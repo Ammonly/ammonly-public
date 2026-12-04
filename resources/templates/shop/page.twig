@@ -17,6 +17,10 @@
 {% set rawSidePos = sidebar_position|default(page.sidebarPosition|default('left')) %}
 {% set sidePos = rawSidePos == 'default' ? (layout_cfg.show_sidebar|default(true) ? 'left' : 'none') : rawSidePos %}
 {% set menuLineage = menu_route.effectiveLineageIds()|default(menu_route.menuLineageIds|default([])) %}
+{% set prev_page_ctx = (prev_article|default(null) and prev_article_url|default(null))
+    ? {'title': prev_article.pageTitle(), 'url': prev_article_url} : null %}
+{% set next_page_ctx = (next_article|default(null) and next_article_url|default(null))
+    ? {'title': next_article.pageTitle(), 'url': next_article_url} : null %}
 {% set pos_ctx = (pos_ctx|default({}))|merge({
     'menu_item_id': menu_route.menuItemId|default(0),
     'menu_lineage_ids': menuLineage,
@@ -26,9 +30,18 @@
     'current_path': current_path|default(''),
     'current_slug': page.slug|default(''),
     'nav_pages': nav_pages|default([]),
-    'headings': article_headings|default([])
+    'headings': article_headings|default([]),
+    'prev_page': prev_page_ctx,
+    'next_page': next_page_ctx
 }) %}
 {% set docsTree = docs_sidebar_tree|default([]) %}
+{% set raw_back_href = (breadcrumbs|default([])|length) >= 2
+    ? breadcrumbs[(breadcrumbs|length) - 2].url
+    : home_href %}
+{% set back_href = raw_back_href|safe_storefront_url(home_href) %}
+{% set showCatalogCta = docsTree is empty
+    ? layout_cfg.show_catalog_cta|default(true)
+    : layout_cfg.show_catalog_cta|default(false) %}
 {% set hasLeftPosition = has_position('sidebar-left', 'shop', pos_ctx) %}
 {% set hasLeftContent = (docsTree is not empty) or (nav_pages|default([]) is not empty) or hasLeftPosition %}
 {% set hasRightContent = has_position('sidebar-right', 'shop', pos_ctx) %}
@@ -248,18 +261,62 @@
                     </div>
                 {% endif %}
 
-                <footer class="border-top shop-border-subtle mt-5 pt-4 d-flex flex-wrap
+                {% if layout_cfg.show_prev_next|default(true)
+                    and (prev_page_ctx is not null or next_page_ctx is not null) %}
+                    <nav aria-label="{{ 'cms_article_nav'|trans('shop')|default('Article navigation')|e('html_attr') }}"
+                         class="cms-article-prev-next border-top shop-border-subtle mt-5 pt-4">
+                        <div class="row g-3">
+                            <div class="col-12 col-sm-6">
+                                {% if prev_page_ctx is not null %}
+                                    <a href="{{ prev_page_ctx.url|safe_storefront_url(home_href)|e('html_attr') }}"
+                                       rel="prev"
+                                       class="shop-surface-inset text-decoration-none p-3 h-100 d-flex flex-column
+                                              justify-content-center rounded-3 border shop-border-subtle">
+                                        <span class="small shop-text-muted mb-1">
+                                            <i class="bi bi-arrow-left me-1" aria-hidden="true"></i>
+                                            {{- 'cms_prev_article'|trans('shop')|default('Previous article') -}}
+                                        </span>
+                                        <span class="fw-semibold shop-text-heading">
+                                            {{- prev_page_ctx.title|e('html') -}}
+                                        </span>
+                                    </a>
+                                {% endif %}
+                            </div>
+                            <div class="col-12 col-sm-6">
+                                {% if next_page_ctx is not null %}
+                                    <a href="{{ next_page_ctx.url|safe_storefront_url(home_href)|e('html_attr') }}"
+                                       rel="next"
+                                       class="shop-surface-inset text-decoration-none p-3 h-100 d-flex flex-column
+                                              justify-content-center text-sm-end rounded-3 border shop-border-subtle">
+                                        <span class="small shop-text-muted mb-1">
+                                            {{- 'cms_next_article'|trans('shop')|default('Next article') -}}
+                                            <i class="bi bi-arrow-right ms-1" aria-hidden="true"></i>
+                                        </span>
+                                        <span class="fw-semibold shop-text-heading">
+                                            {{- next_page_ctx.title|e('html') -}}
+                                        </span>
+                                    </a>
+                                {% endif %}
+                            </div>
+                        </div>
+                    </nav>
+                {% endif %}
+
+                <footer class="border-top shop-border-subtle mt-4 pt-4 d-flex flex-wrap
                                justify-content-between align-items-center gap-3">
-                    <a href="{{ home_href|e('html_attr') }}"
+                    <a href="{{ back_href|e('html_attr') }}"
+                       data-cms-back="1"
                        class="btn btn-shop-ghost btn-sm px-3 d-inline-flex align-items-center gap-1">
                         <i class="bi bi-arrow-left" aria-hidden="true"></i>
-                        <span>{{ 'back_to_store'|trans('shop')|default('Back to store') }}</span>
+                        <span>{{ 'cms_back'|trans('shop')|default('Back') }}</span>
                     </a>
-                    <a href="{{ (root_url ~ '/products')|e('html_attr') }}"
-                       class="btn btn-shop-primary btn-sm px-4 d-inline-flex align-items-center gap-1">
-                        <i class="bi bi-grid-fill" aria-hidden="true"></i>
-                        <span>{{ 'go_to_catalog'|trans('shop')|default('Go to catalog') }}</span>
-                    </a>
+                    {% if showCatalogCta %}
+                        <a href="{{ (root_url ~ '/products')|e('html_attr') }}"
+                           class="btn btn-shop-primary btn-sm px-4 d-inline-flex align-items-center gap-1">
+                            <i class="bi bi-grid-fill" aria-hidden="true"></i>
+                            <span>{{ 'go_to_catalog'|trans('shop')|default('Go to catalog') }}</span>
+                        </a>
+                    {% endif %}
                 </footer>
             </article>
         </div>
@@ -267,8 +324,10 @@
         {% if showSidebar and sidePos == 'both' %}
         <aside class="col-12 col-lg-3 order-lg-3"
                aria-label="{{ 'region_sidebar_right'|trans('shop')|default('Secondary sidebar')|e('html_attr') }}">
-            {% set sb_right_ctx = pos_ctx|merge({'chrome': shop_default_chrome|default('card')}) %}
-            {{ render_position('sidebar-right', 'shop', sb_right_ctx) }}
+            <div class="shop-toc-sticky">
+                {% set sb_right_ctx = pos_ctx|merge({'chrome': shop_default_chrome|default('card')}) %}
+                {{ render_position('sidebar-right', 'shop', sb_right_ctx) }}
+            </div>
         </aside>
         {% endif %}
     </div>

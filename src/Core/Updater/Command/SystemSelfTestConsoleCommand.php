@@ -70,6 +70,12 @@ final class SystemSelfTestConsoleCommand extends Command
             session_write_close();
         }
 
+        $themeTokensDir = rtrim($this->projectRoot, '/\\') . '/public/assets/theme-tokens';
+        $hadThemeTokensDir = is_dir($themeTokensDir);
+        $probeTokenSlug = substr($tier->value, 0, 1) . '-1-00000000';
+        $probeTokenFile = $themeTokensDir . '/' . $probeTokenSlug . '.css';
+        $hadProbeTokenFile = is_file($probeTokenFile);
+
         try {
             $effectivePdo = $this->pdo ?? FallbackPdoResolver::resolveDefaultConnection();
             if ($effectivePdo !== null) {
@@ -79,7 +85,11 @@ final class SystemSelfTestConsoleCommand extends Command
             $app = new ApplicationBootstrap($this->projectRoot, $effectivePdo);
             $factory = new Psr17Factory();
             $loginProbePath = $tier->isStorefront() ? '/account/login' : '/login';
-            $paths = ['/api/v1/guest/health', $loginProbePath];
+            $paths = [
+                '/api/v1/guest/health',
+                $loginProbePath,
+                '/assets/theme-tokens/' . $probeTokenSlug . '.css',
+            ];
             if ($tier->isPanel()) {
                 $paths[] = '/api/v1/system/updates';
             }
@@ -109,8 +119,33 @@ final class SystemSelfTestConsoleCommand extends Command
 
             return Command::FAILURE;
         } finally {
+            $this->cleanupThemeTokenProbeArtifact(
+                $themeTokensDir,
+                $probeTokenFile,
+                $hadThemeTokensDir,
+                $hadProbeTokenFile
+            );
             $this->restoreProfileEnvironment($prevServerProfile, $prevEnvProfile, $prevProcessEnv);
             CentralErrorHandler::unregister();
+        }
+    }
+
+    private function cleanupThemeTokenProbeArtifact(
+        string $themeTokensDir,
+        string $probeTokenFile,
+        bool $hadThemeTokensDir,
+        bool $hadProbeTokenFile,
+    ): void {
+        set_error_handler(static fn(): bool => true);
+        try {
+            if (!$hadProbeTokenFile && !is_link($probeTokenFile) && is_file($probeTokenFile)) {
+                unlink($probeTokenFile);
+            }
+            if (!$hadThemeTokensDir && !is_link($themeTokensDir) && is_dir($themeTokensDir)) {
+                rmdir($themeTokensDir);
+            }
+        } finally {
+            restore_error_handler();
         }
     }
 

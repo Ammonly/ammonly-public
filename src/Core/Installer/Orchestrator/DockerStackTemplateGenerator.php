@@ -26,7 +26,9 @@ final readonly class DockerStackTemplateGenerator
     private const string YAML_NETWORKS = '    networks:';
 
     /** @var list<string> Application code & runtime directories shared with host for Panel ZIP self-updates. */
-    private const array SHARED_CODE_DIRS = ['bin', 'profiles', 'public', 'resources', 'runtime', 'src', 'vendor'];
+    private const array SHARED_CODE_DIRS = [
+        'bin', 'config', 'database', 'licenses', 'profiles', 'public', 'resources', 'runtime', 'src', 'vendor',
+    ];
 
     private DockerTierManifestResolver $tierResolver;
     private DockerNginxConfigRenderer $nginxRenderer;
@@ -114,10 +116,7 @@ final readonly class DockerStackTemplateGenerator
         InstallerFileSystemHelper::writeSecretFile($path, implode("\n", $lines) . "\n", 0600);
     }
 
-    /**
-     * @param array<string, mixed>  $tlsMeta
-     * @param array<string, string> $envVars
-     */
+    /** @param array<string, mixed> $tlsMeta @param array<string, string> $extraEnv */
     private function renderDockerCompose(InstallBlueprintDto $blueprint, array $tlsMeta, array $envVars): string
     {
         $tiers = $blueprint->enabledTiers;
@@ -212,10 +211,7 @@ final readonly class DockerStackTemplateGenerator
         ];
     }
 
-    /**
-     * @param array<string, string> $envVars
-     * @return list<string>
-     */
+    /** @param array<string, string> $envVars @return list<string> */
     private function renderAppTierService(string $tier, InstallBlueprintDto $blueprint, array $envVars): array
     {
         $allEnabledTiers = $blueprint->enabledTiers;
@@ -267,9 +263,9 @@ final readonly class DockerStackTemplateGenerator
             self::YAML_VOLUMES,
             "      - vol_{$tier}_storage:/var/www/html/storage",
             "      - vol_{$tier}_cluster:/var/www/html/storage/cluster",
+            ...$this->renderSharedCodeMounts($tier),
             "      - vol_{$tier}_settings:/var/www/html/config/settings",
             '      - ./storage/topology.php:/var/www/html/storage/topology.php:ro',
-            ...$this->renderSharedCodeMounts($tier),
         ];
         $cleanRoot = rtrim($this->rootDir, '/\\');
         if ($desc->mountsExtensions && is_dir($cleanRoot . '/extensions')) {

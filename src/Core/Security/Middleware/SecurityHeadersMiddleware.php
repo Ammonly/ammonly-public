@@ -8,6 +8,7 @@ namespace App\Core\Security\Middleware;
 
 defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
+use App\Core\Security\Csp\CspDynamicPolicyInterface;
 use App\Core\Security\Csp\CspNonceManager;
 use App\Core\Security\Csp\CspNonceManagerInterface;
 use App\Core\Tier\Application\Service\TierSearchIndexingPolicy;
@@ -55,17 +56,27 @@ final readonly class SecurityHeadersMiddleware implements MiddlewareInterface
         $nonce = $this->nonceManager->regenerateNonce();
         $enrichedRequest = $request->withAttribute('csp_nonce', $nonce);
         $response = $handler->handle($enrichedRequest);
-        $extraFrames = $this->extractSafeFrameOrigins($response->getHeaderLine(self::INTERNAL_FRAME_SRC_HEADER));
+        $dynPolicy = $this->nonceManager instanceof CspDynamicPolicyInterface ? $this->nonceManager : null;
+        $headerFrameSrc = $response->getHeaderLine(self::INTERNAL_FRAME_SRC_HEADER);
+        $mergedFrameRaw = trim($headerFrameSrc . ' ' . implode(' ', $dynPolicy?->getAllowedFrameOrigins() ?? []));
+        $extraFrames = $this->extractSafeFrameOrigins($mergedFrameRaw);
         $response = $response->withoutHeader(self::INTERNAL_FRAME_SRC_HEADER);
+        $scriptExtra = implode(' ', $dynPolicy?->getAllowedScriptOrigins() ?? []);
+        $connectExtra = implode(' ', $dynPolicy?->getAllowedConnectOrigins() ?? []);
+        $ttExtra = implode(' ', $dynPolicy?->getAllowedTrustedTypesPolicies() ?? []);
+        $scriptSrc = "script-src 'self' 'nonce-{$nonce}'" . ($scriptExtra !== '' ? ' ' . $scriptExtra : '');
+        $connectSrc = "connect-src 'self'" . ($connectExtra !== '' ? ' ' . $connectExtra : '');
         $frameSrc = "frame-src 'self' blob: data:" . ($extraFrames !== '' ? ' ' . $extraFrames : '');
+        $trustedTypes = 'trusted-types ammonly-policy default svelte-trusted-html'
+            . ($ttExtra !== '' ? ' ' . $ttExtra : '') . " 'allow-duplicates'";
 
         $cspDirectives = [
             "default-src 'self'",
-            "script-src 'self' 'nonce-{$nonce}'",
+            $scriptSrc,
             "style-src 'self' 'unsafe-inline'",
             "font-src 'self' data:",
             "img-src 'self' data: https: blob:",
-            "connect-src 'self'",
+            $connectSrc,
             "object-src 'none'",
             $frameSrc,
             "worker-src 'self' blob:",
@@ -75,7 +86,7 @@ final readonly class SecurityHeadersMiddleware implements MiddlewareInterface
             "base-uri 'self'",
             "form-action 'self'",
             "require-trusted-types-for 'script'",
-            "trusted-types ammonly-policy default svelte-trusted-html 'allow-duplicates'",
+            $trustedTypes,
         ];
 
         if ($this->isHttps($request)) {

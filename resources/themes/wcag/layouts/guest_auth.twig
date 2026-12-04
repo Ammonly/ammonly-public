@@ -18,6 +18,9 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0, interactive-widget=resizes-content">
+    <meta name="robots" content="{{ tier_search_indexable|default(false)
+        ? 'index, follow'
+        : 'noindex, nofollow, noarchive, nosnippet' }}">
     <meta name="description"
           content="{{ pageDescription|default('Ammonly Accessible Authentication Portal WCAG 2')|e('html_attr') }}">
     <meta name="theme-color" content="#ffffff">
@@ -29,10 +32,10 @@
         | {{ app_name|default(defaultAppName) }} (WCAG AAA)
     </title>
     <link rel="icon" type="image/x-icon" href="/favicon.ico">
-    <link rel="stylesheet" href="/assets/vendor/bootstrap/bootstrap.min.css">
-    <link rel="stylesheet" href="/assets/vendor/bootstrap-icons/bootstrap-icons.min.css">
+    <link rel="stylesheet" href="{{ asset('/assets/vendor/bootstrap/bootstrap.min.css') }}">
+    <link rel="stylesheet" href="{{ asset('/assets/vendor/bootstrap-icons/bootstrap-icons.min.css') }}">
     {% if active_shell_template.uses_fontawesome|default(false) %}
-    <link rel="stylesheet" href="/assets/vendor/fontawesome/css/all.min.css">
+    <link rel="stylesheet" href="{{ asset('/assets/vendor/fontawesome/css/all.min.css') }}">
     {% endif %}
     {% set safeUserMode = user_ui_mode|default('desktop')|e('html_attr') %}
     <link rel="stylesheet" href="{{ asset('/assets/themes/wcag/shared/base.css') }}">
@@ -46,7 +49,7 @@
     <link rel="stylesheet" href="{{ shell_tok_url|e('html_attr') }}">
     {% endif %}
     {{ csrf_meta()|raw }}
-    <script {{ csp_script_attr() }} src="/assets/js/error-logger.js" defer></script>
+    <script {{ csp_script_attr() }} src="{{ asset('/assets/js/error-logger.js') }}" defer></script>
 </head>
 <body id="wcag-app"
       class="d-flex flex-column auth-body-container min-vh-100 position-relative theme-wcag ui-mode-{{ safeUserMode }}"
@@ -130,14 +133,15 @@
     {% endif %}
 
     {% if i18n_js_asset_path is defined and i18n_js_asset_path %}
-        <script {{ csp_script_attr() }} src="{{ asset(i18n_js_asset_path) }}"></script>
+        <script {{ csp_script_attr() }} src="{{ asset(i18n_js_asset_path) }}" defer></script>
     {% else %}
         <script type="application/json" id="ammonly-i18n-catalog">
             {{ (i18n_js_dictionary|default({}))|json_encode(15)|raw }}
         </script>
     {% endif %}
-    <script {{ csp_script_attr() }} src="/assets/vendor/bootstrap/bootstrap.bundle.min.js" defer></script>
-    <script {{ csp_script_attr() }} src="/assets/vendor/htmx/htmx.min.js" defer></script>
+    <script {{ csp_script_attr() }}
+            src="{{ asset('/assets/vendor/bootstrap/bootstrap.bundle.min.js') }}" defer></script>
+    <script {{ csp_script_attr() }} src="{{ asset('/assets/vendor/htmx/htmx.min.js') }}" defer></script>
     <script {{ csp_script_attr() }} src="{{ asset('/assets/shared/js/csrf-handler.js') }}" defer></script>
     <script {{ csp_script_attr() }} src="{{ asset('/assets/shared/js/safe-redirector.js') }}" defer></script>
     <script {{ csp_script_attr() }} src="{{ asset('/assets/js/auth-reset.js') }}" defer></script>

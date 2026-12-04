@@ -6,7 +6,8 @@
                and contact links in Storefront footers from `sf_cfg` (Shop Structure backed).
   @var array sf_cfg StorefrontConfigService Twig export map.
 #}
-{% if sf_cfg.has_seller_identity|default(false) %}
+{% if sf_cfg.has_seller_identity|default(false)
+    and (sf_cfg.contact_display_scope|default('everywhere')) != 'contact_only' %}
     <address class="small shop-text-muted mb-3 fst-normal d-flex flex-column gap-1">
         {% if sf_cfg.company_name|default('') != '' %}
             <strong class="shop-text-heading">{{ sf_cfg.company_name|e('html') }}</strong>

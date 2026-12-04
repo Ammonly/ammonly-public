@@ -77,7 +77,7 @@ final readonly class ShopExtendedWebRouteDispatcher implements ModuleRouteDispat
         return str_starts_with($path, '/withdrawal')
             || str_starts_with($path, '/odstapienie-od-umowy')
             || str_starts_with($path, '/cart/shared/')
-            || preg_match('#^/assets/theme-tokens/\d+\.css$#', $path) === 1
+            || preg_match('#^/assets/theme-tokens/(?:[a-z]+-)?\d+(?:-[a-f0-9]{6,32})?\.css$#', $path) === 1
             || preg_match('#^/p/[A-Za-z0-9_-]+/quick-view$#', $path) === 1
             || (str_starts_with($path, '/p/') && str_ends_with($path, '.md'))
             || preg_match(
@@ -118,9 +118,13 @@ final readonly class ShopExtendedWebRouteDispatcher implements ModuleRouteDispat
         }
         $response = null;
         if ($this->themeAssetController !== null
-            && preg_match('#^/assets/theme-tokens/(\d+)\.css$#', $path, $m) === 1
+            && preg_match('#^/assets/theme-tokens/((?:[a-z]+-)?(\d+)(?:-([a-f0-9]{6,32}))?)\.css$#', $path, $m) === 1
         ) {
-            $response = $this->themeAssetController->themeTokensCss($req, (int) $m[1]);
+            $response = $this->themeAssetController->themeTokensCss(
+                $req,
+                (int) $m[2],
+                ($m[3] ?? '') !== '' ? $m[1] : null
+            );
         } elseif ($this->quickViewController !== null
             && preg_match('#^/p/([A-Za-z0-9_-]+)/quick-view$#', $path, $m) === 1
         ) {

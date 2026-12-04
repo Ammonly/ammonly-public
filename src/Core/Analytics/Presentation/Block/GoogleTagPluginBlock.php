@@ -1,0 +1,239 @@
+<?php
+
+declare(strict_types=1);
+
+/** @license For full copyright and license information, please see the LICENSE.md file. */
+
+namespace App\Core\Analytics\Presentation\Block;
+
+defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
+
+use App\Core\Analytics\Application\Service\GoogleTagConfigResolver;
+use App\Core\Analytics\Domain\Model\GoogleTagConfig;
+use App\Core\Layout\Domain\Contract\BlockInterface;
+use App\Core\Memory\Domain\Contract\RequestMemoryResettableInterface;
+use App\Core\Security\Csp\CspDynamicPolicyInterface;
+use App\Core\Security\Csp\CspNonceManagerInterface;
+use App\Core\Security\Csp\TwigCspExtension;
+use DateTimeImmutable;
+use Exception;
+use Twig\Environment as TwigEnvironment;
+
+/**
+ * Universal Multi-Tier (`Tier 1..N`) `<head>` Layout Plugin Block (`google_tag`) rendering Google Tag Manager
+ * (`gtm.js`) or Google Tag (`gtag/js`) with CSP Level 3 nonce/origin registration, W3C Trusted Types support,
+ * auth-screen isolation, nonce-scoped request deduplication, and Google Consent Mode v2 synchronization.
+ */
+final class GoogleTagPluginBlock implements BlockInterface, RequestMemoryResettableInterface
+{
+    private const string TEMPLATE_PATH = 'layouts/partials/google_tag.twig';
+    private const string SENSITIVE_PATH_REGEX =
+        '#(?:^|/)(?:login|logout|auth|mfa|forgot-password|reset-password|password-reset|register)(?:/|$)#i';
+
+    /** @var array<string, bool> */
+    private array $renderedTagIds = [];
+
+    private string $lastSeenNonce = '';
+
+    public function __construct(
+        private readonly GoogleTagConfigResolver $resolver = new GoogleTagConfigResolver(),
+        private readonly ?TwigEnvironment $twig = null,
+        private readonly ?CspDynamicPolicyInterface $cspPolicy = null,
+    ) {
+    }
+
+    public function resetRequestMemory(): void
+    {
+        $this->renderedTagIds = [];
+        $this->lastSeenNonce = '';
+    }
+
+    /**
+     * @param array<string, mixed> $options
+     */
+    public function render(array $options = []): string
+    {
+        if ($this->isSensitiveAuthRoute($options) || !$this->isWithinSchedule($options)) {
+            return '';
+        }
+
+        $this->syncRequestNonceScope();
+        $config = $this->resolver->resolve($options);
+        if ($config === null || isset($this->renderedTagIds[$config->tagId])) {
+            return '';
+        }
+        $this->renderedTagIds[$config->tagId] = true;
+
+        $this->registerCspAllowlist($config);
+        $this->registerNoscriptBodyStart($config, $options);
+
+        $consentState = $this->extractConsentState($options);
+        $viewContext = [
+            'script_origin' => $config->scriptOrigin,
+            'loader_url'    => $config->loaderUrl(),
+            'client_config' => $config->toClientBootstrapPayload($consentState),
+        ];
+
+        $twigHtml = $this->renderViaTwig($viewContext);
+
+        return $twigHtml ?? $this->renderHtmlFallback($viewContext);
+    }
+
+    /**
+     * Hard-blocks external tag scripts on authentication, registration, password-reset, and MFA routes.
+     *
+     * @param array<string, mixed> $options
+     */
+    private function isSensitiveAuthRoute(array $options): bool
+    {
+        $globals = $this->twig !== null ? $this->twig->getGlobals() : [];
+        if (!empty($options['is_shop_auth']) || !empty($globals['is_shop_auth'])) {
+            return true;
+        }
+        $rawPath = (string) ($options['current_path'] ?? $globals['current_path'] ?? ($_SERVER['REQUEST_URI'] ?? ''));
+        $cleanPath = (string) strtok($rawPath, '?');
+
+        return $cleanPath !== '' && preg_match(self::SENSITIVE_PATH_REGEX, $cleanPath) === 1;
+    }
+
+    /**
+     * @param array<string, mixed> $options
+     */
+    private function isWithinSchedule(array $options): bool
+    {
+        $now = new DateTimeImmutable();
+        $pubUp = trim((string) ($options['publish_up'] ?? ''));
+        if ($pubUp !== '' && ($tsUp = strtotime($pubUp)) !== false && $now->getTimestamp() < $tsUp) {
+            return false;
+        }
+        $pubDown = trim((string) ($options['publish_down'] ?? ''));
+        if ($pubDown !== '' && ($tsDown = strtotime($pubDown)) !== false && $now->getTimestamp() > $tsDown) {
+            return false;
+        }
+
+        return true;
+    }
+
+    private function syncRequestNonceScope(): void
+    {
+        $nonce = $this->resolveCurrentNonce();
+        if ($nonce !== '' && $nonce !== $this->lastSeenNonce) {
+            $this->renderedTagIds = [];
+            $this->lastSeenNonce = $nonce;
+        }
+    }
+
+    private function resolveCurrentNonce(): string
+    {
+        if ($this->cspPolicy instanceof CspNonceManagerInterface) {
+            return $this->cspPolicy->getNonce();
+        }
+        if ($this->twig !== null && $this->twig->hasExtension(TwigCspExtension::class)) {
+            return $this->twig->getExtension(TwigCspExtension::class)->getNonceManager()->getNonce();
+        }
+
+        return '';
+    }
+
+    private function registerCspAllowlist(GoogleTagConfig $config): void
+    {
+        $policy = $this->resolveCspPolicy();
+        if ($policy === null) {
+            return;
+        }
+        $policy->allowScriptOrigin($config->scriptOrigin);
+        $policy->allowTrustedTypesPolicy('goog#html');
+        foreach ($config->connectOrigins as $origin) {
+            $policy->allowConnectOrigin($origin);
+        }
+        if ($config->noscriptIframeUrl() !== null) {
+            $policy->allowFrameOrigin($config->scriptOrigin);
+        }
+    }
+
+    /**
+     * @param array<string, mixed> $options
+     */
+    private function registerNoscriptBodyStart(GoogleTagConfig $config, array $options): void
+    {
+        $noscriptUrl = $config->noscriptIframeUrl();
+        $hook = $options['register_body_start'] ?? null;
+        if ($noscriptUrl === null || !is_callable($hook)) {
+            return;
+        }
+
+        $safeSrc = htmlspecialchars($noscriptUrl, ENT_QUOTES, 'UTF-8');
+        $noscriptHtml = '<noscript><iframe src="' . $safeSrc . '" height="0" width="0" '
+            . 'class="d-none" title="Google Tag Manager" sandbox=""></iframe></noscript>';
+        $hook('google_tag_noscript_' . $config->tagId, $noscriptHtml);
+    }
+
+    private function resolveCspPolicy(): ?CspDynamicPolicyInterface
+    {
+        if ($this->cspPolicy !== null) {
+            return $this->cspPolicy;
+        }
+        if ($this->twig !== null && $this->twig->hasExtension(TwigCspExtension::class)) {
+            $manager = $this->twig->getExtension(TwigCspExtension::class)->getNonceManager();
+            if ($manager instanceof CspDynamicPolicyInterface) {
+                return $manager;
+            }
+        }
+
+        return null;
+    }
+
+    /**
+     * @param array<string, mixed> $options
+     * @return array<string, mixed>
+     */
+    private function extractConsentState(array $options): array
+    {
+        $privacy = is_array($options['shop_privacy'] ?? null) ? $options['shop_privacy'] : [];
+        if ($privacy === [] && $this->twig !== null) {
+            $globals = $this->twig->getGlobals();
+            $privacy = is_array($globals['shop_privacy'] ?? null) ? $globals['shop_privacy'] : [];
+        }
+
+        return is_array($privacy['consent'] ?? null) ? $privacy['consent'] : [];
+    }
+
+    /**
+     * @param array<string, mixed> $ctx
+     */
+    private function renderViaTwig(array $ctx): ?string
+    {
+        if ($this->twig === null || !$this->twig->getLoader()->exists(self::TEMPLATE_PATH)) {
+            return null;
+        }
+        try {
+            return $this->twig->render(self::TEMPLATE_PATH, $ctx);
+        } catch (Exception $e) {
+            error_log('[GoogleTagPluginBlock] Twig render fallback: ' . $e->getMessage());
+
+            return null;
+        }
+    }
+
+    /**
+     * @param array<string, mixed> $ctx
+     */
+    private function renderHtmlFallback(array $ctx): string
+    {
+        $nonceAttr = '';
+        if ($this->twig !== null && $this->twig->hasExtension(TwigCspExtension::class)) {
+            $nonceAttr = ' ' . $this->twig->getExtension(TwigCspExtension::class)->renderNonceAttr();
+        }
+        $json = (string) json_encode(
+            $ctx['client_config'] ?? [],
+            JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT
+        );
+        $safeOrigin = htmlspecialchars((string) ($ctx['script_origin'] ?? ''), ENT_QUOTES, 'UTF-8');
+        $safeLoader = htmlspecialchars((string) ($ctx['loader_url'] ?? ''), ENT_QUOTES, 'UTF-8');
+
+        return '<meta name="ammonly-trusted-script-origins" content="' . $safeOrigin . '">'
+            . '<script type="application/json" id="ammonly-google-tag-config">' . $json . '</script>'
+            . '<script' . $nonceAttr . ' src="/assets/js/google-tag-init.js"></script>'
+            . '<script' . $nonceAttr . ' async src="' . $safeLoader . '"></script>';
+    }
+}

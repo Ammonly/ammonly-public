@@ -25,9 +25,12 @@
 {% set wishlist_cnt = wishlist_count|default(0) %}
 {% set cart_aria = 'shop_cart_open_aria'|trans('shop')|default('Open shopping cart') %}
 {% set has_prefs_pos = use_plugins ? (count_position('header-prefs', 'shop', ctx) > 0) : true %}
-{% set phone_val = sf.company_phone|default('')|trim %}
-{% set email_val = sf.company_email|default('')|trim %}
-{% set show_utility_strip = has_prefs_pos or phone_val != '' or email_val != '' %}
+{% set contact_only_mode = (sf.contact_display_scope|default('everywhere')) == 'contact_only' %}
+{% set phone_val = contact_only_mode ? '' : (sf.company_phone|default(sf.contact_phone|default(''))|trim) %}
+{% set email_val = contact_only_mode ? '' : (sf.company_email|default(sf.contact_email|default(''))|trim) %}
+{% set contact_href = (sf.contact_url|default(''))|safe_storefront_url('') %}
+{% set show_utility_strip = has_prefs_pos or phone_val != '' or email_val != ''
+    or (contact_only_mode and contact_href != '') %}
 
 <header class="shop-navbar shop-header-v2 sticky-top {{ hdr_cls }}"
         data-header-variant="{{ hdr_mode|e('html_attr') }}"
@@ -36,6 +39,12 @@
     <div class="shop-hdr-utility d-none d-lg-block" role="region" aria-label="{{ util_aria|e('html_attr') }}">
         <div class="container-xl shop-hdr-utility__inner">
             <div class="shop-hdr-utility__start">
+                {% if contact_only_mode and contact_href != '' %}
+                    <a href="{{ contact_href|e('html_attr') }}" class="shop-hdr-utility__link">
+                        <i class="bi bi-chat-dots" aria-hidden="true"></i>
+                        <span>{{ 'contact'|trans('shop')|default('Contact') }}</span>
+                    </a>
+                {% endif %}
                 {% if phone_val != '' %}
                     {% set tel_href = 'tel:' ~ phone_val|replace({' ': '', '-': '', '(': '', ')': ''}) %}
                     <a href="{{ tel_href|e('html_attr') }}"

@@ -34,11 +34,23 @@ use PDO;
  */
 final readonly class FileIntegrityVerifierService
 {
+    /** @var list<string> Non-runtime root distribution metadata omitted from isolated container mounts. */
+    private const array CONTAINER_OPTIONAL_ROOT_FILES = [
+        'AGENTS.md', 'CHANGELOG.md', 'CODE_OF_CONDUCT.md', 'CONTRIBUTING.md', 'DEPLOYMENT.md',
+        'Dockerfile', 'README.md', 'SECURITY.md', 'SUPPORT.md', 'composer.json', 'composer.lock',
+        'install.sh', 'sbom.cdx.json', '.gitattributes', '.gitignore',
+    ];
+
+    private bool $isContainerRuntime;
+
     public function __construct(
         private string $projectRoot,
         private ?PDO $pdo = null,
         private ZipSecurityGuard $securityGuard = new ZipSecurityGuard(),
+        ?bool $isContainerRuntime = null,
     ) {
+        $this->isContainerRuntime = $isContainerRuntime
+            ?? (is_file('/.dockerenv') || is_file('/run/.containerenv'));
     }
 
     /** @return IntegrityReport */
@@ -86,19 +98,15 @@ final readonly class FileIntegrityVerifierService
             if ($relPath === '') {
                 continue;
             }
-            if (isset($hotfixOverrides[$relPath])) {
-                $overridden[] = $relPath;
-                $verified++;
-                continue;
-            }
-            $status = $this->checkExpectedFile($relPath, strtolower(trim($item['sha256'])));
-            if ($status === 'ok') {
-                $verified++;
-            } elseif ($status === 'missing') {
-                $missing[] = $relPath;
-            } else {
-                $modified[] = $relPath;
-            }
+            $this->recordManifestItemStatus(
+                $relPath,
+                strtolower(trim($item['sha256'])),
+                $hotfixOverrides,
+                $verified,
+                $modified,
+                $missing,
+                $overridden
+            );
         }
 
         foreach ($manifest->filesDelete as $rawDelPath) {
@@ -123,6 +131,38 @@ final readonly class FileIntegrityVerifierService
             'overridden_by_hotfix'  => array_values(array_unique($overridden)),
             'healthy'               => $modified === [] && $missing === [],
         ];
+    }
+
+    /**
+     * @param array<string, true> $hotfixOverrides
+     * @param list<string>        $modified
+     * @param list<string>        $missing
+     * @param list<string>        $overridden
+     */
+    private function recordManifestItemStatus(
+        string $relPath,
+        string $expectedSha,
+        array $hotfixOverrides,
+        int &$verified,
+        array &$modified,
+        array &$missing,
+        array &$overridden,
+    ): void {
+        if (isset($hotfixOverrides[$relPath])) {
+            $overridden[] = $relPath;
+            $verified++;
+            return;
+        }
+        $status = $this->checkExpectedFile($relPath, $expectedSha);
+        if ($status === 'ok') {
+            $verified++;
+        } elseif ($status === 'missing') {
+            if (!$this->isOptionalUnmountedContainerMetadata($relPath)) {
+                $missing[] = $relPath;
+            }
+        } else {
+            $modified[] = $relPath;
+        }
     }
 
     private function checkExpectedFile(string $relPath, string $expectedSha256): string
@@ -162,6 +202,13 @@ final readonly class FileIntegrityVerifierService
             && isset($decoded['keyring_version'])
             && is_numeric($decoded['keyring_version'])
             && (int) $decoded['keyring_version'] > 1;
+    }
+
+    private function isOptionalUnmountedContainerMetadata(string $relPath): bool
+    {
+        return $this->isContainerRuntime
+            && (in_array($relPath, self::CONTAINER_OPTIONAL_ROOT_FILES, true)
+                || preg_match('#\A\.agents/skills/[a-z0-9-]+/SKILL\.md\z#', $relPath) === 1);
     }
 
     private function doesSafeFileExist(string $relPath): bool

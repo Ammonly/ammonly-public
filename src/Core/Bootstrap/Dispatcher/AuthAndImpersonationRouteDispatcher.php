@@ -64,12 +64,18 @@ final readonly class AuthAndImpersonationRouteDispatcher implements ModuleRouteD
     public function dispatch(string $path, ServerRequestInterface $request): ?ResponseInterface
     {
         return match (true) {
-            (bool) preg_match('#^/assets/theme-tokens/(\d+)\.css$#', $path, $tm) => (
+            (bool) preg_match(
+                '#^/assets/theme-tokens/((?:([a-z]+)-)?(\d+)(?:-([a-f0-9]{6,32}))?)\.css$#',
+                $path,
+                $tm
+            ) => (
                 new \App\Core\Template\Presentation\Web\TierThemeTokensCssController(
                     $this->psr17Factory,
-                    $this->shellResolver
+                    $this->shellResolver,
+                    null,
+                    dirname(__DIR__, 4) . '/public/assets/theme-tokens'
                 )
-            )->themeTokensCss($request, (int) $tm[1]),
+            )->themeTokensCss($request, (int) $tm[3], ($tm[4] ?? '') !== '' ? $tm[1] : null),
             $path === '/impersonation/panel'
             || $path === '/settings/impersonation'
             || $path === '/settings/impersonation/' => $this->dispatchImpersonationPanelRoute($request),

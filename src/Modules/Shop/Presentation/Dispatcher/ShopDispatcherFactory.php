@@ -191,6 +191,7 @@ final readonly class ShopDispatcherFactory
             'sessionMgr' => $sessionManager, 'account' => $accountService, 'config' => $configService,
             'newsletter' => $newsletter['newsletterService'], 'pages' => $pageService,
             'policy' => $viewAccessPolicy, 'outbox' => $outboxService, 'isShopCtx' => $isShopCtx,
+            'hierarchyRouter' => $hierarchyRouter,
         ];
         $tickets = ShopExtendedServicesAssembler::createTicketsBundle($shared);
         $contextSynchronizer = new StorefrontRequestContextSynchronizer(

@@ -227,6 +227,7 @@ final readonly class ShellTemplatePackageImporter
             $content = $this->sanitizeStaticAssetContent($ext, (string) file_get_contents($file->getPathname()), $rel);
             $dest = TemplateLayoutSecuritySanitizer::resolveAndPrepareWritablePath($assetsRoot, $rel, 0755);
             file_put_contents($dest, $content);
+            SafeDirectory::chmodQuietly($dest, 0644);
             $copiedRel[$rel] = $publicPrefix . $rel;
         }
 

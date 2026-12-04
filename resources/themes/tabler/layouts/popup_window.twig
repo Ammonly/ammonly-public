@@ -20,8 +20,8 @@
           content="{{ pageDescription|default('Ammonly Distraction-Free Window')|e('html_attr') }}">
     <meta name="theme-color" content="#206bc4" media="(prefers-color-scheme: light)">
     <meta name="theme-color" content="#0b0f17" media="(prefers-color-scheme: dark)">
-    <script {{ csp_script_attr() }} src="/assets/js/trusted-types-policy.js"></script>
-    <script {{ csp_script_attr() }} src="/assets/shared/js/theme-init.js"></script>
+    <script {{ csp_script_attr() }} src="{{ asset('/assets/js/trusted-types-policy.js') }}"></script>
+    <script {{ csp_script_attr() }} src="{{ asset('/assets/shared/js/theme-init.js') }}"></script>
     {% set defaultSiteName = app_name|default(
         app_profile == 'crm' ? 'Ammonly User' : 'Ammonly Admin'
     ) %}
@@ -32,9 +32,9 @@
           as="font"
           type="font/woff2"
           crossorigin>
-    <link rel="stylesheet" href="/assets/vendor/tabler/tabler.min.css">
-    <link rel="stylesheet" href="/assets/vendor/bootstrap-icons/bootstrap-icons.min.css">
-    <link rel="stylesheet" href="/assets/vendor/tom-select/tom-select.bootstrap5.min.css">
+    <link rel="stylesheet" href="{{ asset('/assets/vendor/tabler/tabler.min.css') }}">
+    <link rel="stylesheet" href="{{ asset('/assets/vendor/bootstrap-icons/bootstrap-icons.min.css') }}">
+    <link rel="stylesheet" href="{{ asset('/assets/vendor/tom-select/tom-select.bootstrap5.min.css') }}">
     <link rel="stylesheet" href="{{ asset('/assets/vendor/ammonly/ammonly.min.css') }}">
     {% if active_shell_template.template_id|default(0) > 0 %}
     {% set shell_tok_url = (base_path|default('')) ~ '/assets/theme-tokens/'
@@ -44,9 +44,9 @@
     {% block styles %}{% endblock %}
     {{ csrf_meta()|raw }}
     <script {{ csp_script_attr() }}
-            src="/assets/vendor/tom-select/tom-select.complete.min.js"
+            src="{{ asset('/assets/vendor/tom-select/tom-select.complete.min.js') }}"
             charset="utf-8" defer></script>
-    <script {{ csp_script_attr() }} src="/assets/js/error-logger.js" defer></script>
+    <script {{ csp_script_attr() }} src="{{ asset('/assets/js/error-logger.js') }}" defer></script>
 </head>
 {% set runtime_tier_val = active_tier|default(app_profile|default('panel')) %}
 <body hx-headers='{"X-CSRF-Token": "{{ csrf_token() }}", "X-App-Tier": "{{ runtime_tier_val|e('js') }}"}'
@@ -87,8 +87,15 @@
     {% include 'layouts/partials/_system_messages.twig' %}
 
     <!-- Scripts -->
-    <script {{ csp_script_attr() }} src="/assets/vendor/tabler/tabler.min.js" defer></script>
-    <script {{ csp_script_attr() }} src="/assets/vendor/htmx/htmx.min.js" defer></script>
+    {% if i18n_js_asset_path is defined and i18n_js_asset_path %}
+    <script {{ csp_script_attr() }} src="{{ asset(i18n_js_asset_path) }}" defer></script>
+    {% else %}
+    <script type="application/json" id="ammonly-i18n-catalog">
+        {{ (i18n_js_dictionary|default({}))|json_encode(15)|raw }}
+    </script>
+    {% endif %}
+    <script {{ csp_script_attr() }} src="{{ asset('/assets/vendor/tabler/tabler.min.js') }}" defer></script>
+    <script {{ csp_script_attr() }} src="{{ asset('/assets/vendor/htmx/htmx.min.js') }}" defer></script>
     <script {{ csp_script_attr() }} src="{{ asset('/assets/vendor/ammonly/ammonly-core.min.js') }}" defer></script>
     <script {{ csp_script_attr() }}
             src="{{ asset('/assets/engine/record/entity-relation-modal.js') }}" defer></script>
@@ -138,13 +145,6 @@
     <script {{ csp_script_attr() }} src="{{ asset('/assets/engine/uitypes/color-picker.js') }}" defer></script>
     <script {{ csp_script_attr() }} src="{{ asset('/assets/modules/map/address-autocomplete.js') }}" defer></script>
     <script {{ csp_script_attr() }} src="{{ asset('/assets/modules/map/gps-picker.js') }}" defer></script>
-    {% if i18n_js_asset_path is defined and i18n_js_asset_path %}
-    <script {{ csp_script_attr() }} src="{{ asset(i18n_js_asset_path) }}"></script>
-    {% else %}
-    <script type="application/json" id="ammonly-i18n-catalog">
-        {{ (i18n_js_dictionary|default({}))|json_encode(15)|raw }}
-    </script>
-    {% endif %}
     {% block scripts %}{% endblock %}
 </body>
 </html>

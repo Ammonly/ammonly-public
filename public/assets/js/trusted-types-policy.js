@@ -247,18 +247,37 @@
         return sanitizeHTML(raw);
     }
 
+    function parseTrustedScriptOrigins() {
+        const origins = new Set();
+        const raw = globalThis.document
+            ?.querySelector?.('meta[name="ammonly-trusted-script-origins"]')
+            ?.getAttribute?.('content') || '';
+        for (const token of String(raw).split(/\s+/)) {
+            const candidate = token.trim().toLowerCase();
+            if (/^https:\/\/[a-z0-9.-]+(?::\d+)?$/.test(candidate)) {
+                origins.add(candidate);
+            }
+        }
+        return origins;
+    }
+
+    const TRUSTED_SCRIPT_ORIGINS = parseTrustedScriptOrigins();
+
     /**
-     * Validates that script URLs are same-origin.
+     * Validates that script URLs are same-origin or match a server-declared HTTPS script origin.
      *
      * @param {string} input Candidate script URL.
      * @returns {string} Safe script URL.
-     * @throws {TypeError} If URL is cross-origin or untrusted.
+     * @throws {TypeError} If URL is cross-origin and not server-authorized.
      */
     function sanitizeScriptURL(input) {
         const urlStr = String(input);
         try {
             const parsed = new URL(urlStr, globalThis.location.origin);
-            if (parsed.origin === globalThis.location.origin) {
+            if (
+                parsed.origin === globalThis.location.origin ||
+                (parsed.protocol === 'https:' && TRUSTED_SCRIPT_ORIGINS.has(parsed.origin.toLowerCase()))
+            ) {
                 return parsed.href;
             }
         } catch (err) {

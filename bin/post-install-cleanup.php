@@ -143,6 +143,7 @@ $removeTree(
         'src/Core/Installer/Dto/InstallNodeSpecDto.php',
         'src/Core/Installer/Dto/TierInstallDefinition.php',
         'src/Core/Installer/Infrastructure/NativeShellCommandRunner.php',
+        'src/Core/Installer/Orchestrator/DockerNginxConfigRenderer.php',
         'src/Core/Installer/PostInstall/ProfilePermissionsPostInstallHook.php',
         'src/Core/Installer/Service/DockerTierManifestResolver.php',
         'src/Core/Installer/Service/ExtensionOverlayProvisioner.php',

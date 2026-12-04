@@ -13,8 +13,16 @@
     )
 ) %}
 {% set indexing_allowed = tier_search_indexable is not defined or tier_search_indexable %}
+{% set raw_robots = (meta_robots|default('index, follow'))|trim %}
+{% set lower_robots = raw_robots|lower %}
+{% set expanded_robots = (('index' in lower_robots)
+    and not ('noindex' in lower_robots)
+    and not ('nosnippet' in lower_robots)
+    and not ('max-snippet' in lower_robots))
+    ? (raw_robots ~ ', max-snippet:-1, max-image-preview:large, max-video-preview:-1')
+    : raw_robots %}
 {% set effective_robots = indexing_allowed
-    ? meta_robots|default('index, follow')
+    ? expanded_robots
     : 'noindex, nofollow, noarchive, nosnippet' %}
 {% set seo_prefix = base_path is defined and base_path is not null
     ? base_path : (shop_path_prefix is defined and shop_path_prefix is not null

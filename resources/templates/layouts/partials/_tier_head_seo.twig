@@ -1,0 +1,61 @@
+{# For full copyright and license information, please see the LICENSE.md file. #}
+{#
+  @file resources/templates/layouts/partials/_tier_head_seo.twig
+  @description Universal Tier 1..N `<head>` SEO & robots directives for `tabler` and `wcag` shells.
+               Fail-closed (`noindex, nofollow, noarchive, nosnippet`) unless `tier_search_indexable` is enabled
+               for the active tier in `/panel/server/instances`.
+#}
+{% types {
+    default_description: 'string',
+    tier_search_indexable?: 'bool|null',
+    meta_robots?: 'string|null',
+    meta_description?: 'string|null',
+    pageDescription?: 'string|null',
+    page_keywords?: 'string|null',
+    canonical_url?: 'string|null',
+    app_base_url?: 'string|null',
+    hreflang_tags?: 'array|null',
+    schema_json_ld?: 'string|null'
+} %}
+{% set tier_indexing_on = tier_search_indexable|default(false) %}
+{% set raw_tier_robots = (meta_robots|default('index, follow'))|trim %}
+{% set lower_tier_robots = raw_tier_robots|lower %}
+{% set expanded_tier_robots = (('index' in lower_tier_robots)
+    and not ('noindex' in lower_tier_robots)
+    and not ('nosnippet' in lower_tier_robots)
+    and not ('max-snippet' in lower_tier_robots))
+    ? (raw_tier_robots ~ ', max-snippet:-1, max-image-preview:large, max-video-preview:-1')
+    : raw_tier_robots %}
+{% set effective_tier_robots = tier_indexing_on
+    ? expanded_tier_robots
+    : 'noindex, nofollow, noarchive, nosnippet' %}
+{% set effective_tier_desc = meta_description|default(pageDescription|default(default_description)) %}
+{% set clean_base = (app_base_url|default(''))|trim('/') %}
+<meta name="robots" content="{{ effective_tier_robots|e('html_attr') }}">
+<meta name="format-detection" content="telephone=no">
+<meta name="description" content="{{ effective_tier_desc|e('html_attr') }}">
+{% if tier_indexing_on and page_keywords|default('') != '' %}
+<meta name="keywords" content="{{ page_keywords|e('html_attr') }}">
+{% endif %}
+{% if tier_indexing_on and canonical_url|default('') != '' %}
+{% set eff_canon = (clean_base != '' and (canonical_url starts with '/') and not (canonical_url starts with '//'))
+    ? (clean_base ~ canonical_url)
+    : canonical_url %}
+<link rel="canonical" href="{{ eff_canon|e('html_attr') }}">
+<meta property="og:type" content="website">
+<meta property="og:description" content="{{ effective_tier_desc|e('html_attr') }}">
+<meta property="og:url" content="{{ eff_canon|e('html_attr') }}">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:description" content="{{ effective_tier_desc|e('html_attr') }}">
+{% endif %}
+{% if tier_indexing_on %}
+{% for tag in hreflang_tags|default([]) %}
+{% set eff_href = (clean_base != '' and (tag.href starts with '/') and not (tag.href starts with '//'))
+    ? (clean_base ~ tag.href)
+    : tag.href %}
+<link rel="alternate" hreflang="{{ tag.hreflang|e('html_attr') }}" href="{{ eff_href|e('html_attr') }}">
+{% endfor %}
+{% endif %}
+{% if tier_indexing_on and schema_json_ld|default('') != '' %}
+<script type="application/ld+json">{{ schema_json_ld|raw }}</script>
+{% endif %}

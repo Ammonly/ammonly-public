@@ -171,10 +171,10 @@ final class ManifestValidator
         if (
             $currentSystemVersion !== null
             && trim($currentSystemVersion) !== ''
-            && version_compare($manifest->version, $currentSystemVersion, '<=')
+            && version_compare($manifest->version, $currentSystemVersion, '<')
         ) {
             $errors[] = sprintf(
-                'Target release version %s must be greater than installed system version %s.',
+                'Target release version %s cannot be lower than installed system version %s.',
                 $manifest->version,
                 $currentSystemVersion
             );

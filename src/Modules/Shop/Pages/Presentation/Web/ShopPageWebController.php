@@ -62,7 +62,7 @@ final readonly class ShopPageWebController implements ExtendedCmsRouteActionHand
         $kgBuilder = $effSeoBuilder->knowledgeGraphBuilder();
         $this->cmsAssembler = new CmsViewContextAssembler(
             $catalogAdapter, $shortcodeExpander, $contentPluginProcessor?->richMediaParser(),
-            $kgBuilder, $hierarchyRouter, 'Ammonly Store'
+            $kgBuilder, $hierarchyRouter, $kgBuilder->defaultPublisherName()
         );
         $this->extendedRenderer = new ShopCmsExtendedRenderer(
             $pageService, $catalogService, $twig, $responseFactory, $this->accessPolicy,
@@ -250,9 +250,10 @@ final readonly class ShopPageWebController implements ExtendedCmsRouteActionHand
             'style_config' => StorefrontThemeModeResolver::enrichStyleConfig($request, $resolvedTpl['style_config']),
             'current_locale' => $this->resolveRequestLocale($request, 'en'),
         ]);
-        $resp = $this->localizationService->attachSyncedCookieIfNeeded(
-            $request, $this->htmlResponse($this->twig->render($twigPath, $viewParams), 200), $syncedLocale
+        $rawResp = StorefrontWebContextHelper::createHtmlResponse(
+            $this->responseFactory, $this->twig->render($twigPath, $viewParams), 200
         );
+        $resp = $this->localizationService->attachSyncedCookieIfNeeded($request, $rawResp, $syncedLocale);
 
         return $enriched['frame_origins'] !== []
             ? $resp->withHeader(
@@ -304,9 +305,9 @@ final readonly class ShopPageWebController implements ExtendedCmsRouteActionHand
             ]
         ));
 
-        return $this->localizationService->attachSyncedCookieIfNeeded(
-            $req, $this->htmlResponse($html, 200), $syncedLoc
-        );
+        $rawResp = StorefrontWebContextHelper::createHtmlResponse($this->responseFactory, $html, 200);
+
+        return $this->localizationService->attachSyncedCookieIfNeeded($req, $rawResp, $syncedLoc);
     }
 
     /** @param array<string, mixed> $vCtx @param list<Category> $visCats @return list<ShopPage> */
@@ -389,9 +390,5 @@ final readonly class ShopPageWebController implements ExtendedCmsRouteActionHand
             return $preferred;
         }
         return $loader->exists($fallback) ? $fallback : self::DEFAULT_PAGE_TWIG;
-    }
-    private function htmlResponse(string $html, int $status): ResponseInterface
-    {
-        return StorefrontWebContextHelper::createHtmlResponse($this->responseFactory, $html, $status);
     }
 }

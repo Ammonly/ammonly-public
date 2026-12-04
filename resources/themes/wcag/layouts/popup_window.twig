@@ -20,16 +20,16 @@
     <meta name="description"
           content="{{ pageDescription|default('Ammonly Accessible Window WCAG 2'|trans)|e('html_attr') }}">
     <meta name="theme-color" content="#ffffff">
-    <script {{ csp_script_attr() }} src="/assets/js/trusted-types-policy.js"></script>
-    <script {{ csp_script_attr() }} src="/assets/shared/js/theme-init.js"></script>
+    <script {{ csp_script_attr() }} src="{{ asset('/assets/js/trusted-types-policy.js') }}"></script>
+    <script {{ csp_script_attr() }} src="{{ asset('/assets/shared/js/theme-init.js') }}"></script>
     {% set defaultSiteName = app_name|default(
         app_profile == 'crm' ? 'Ammonly User' : 'Ammonly Admin'
     ) %}
     <title>{{ pageTitle|default(app_name) }} | {{ defaultSiteName }} {{ '(WCAG Accessibility)'|trans }}</title>
     <link rel="icon" type="image/x-icon" href="/favicon.ico">
-    <link rel="stylesheet" href="/assets/vendor/bootstrap/bootstrap.min.css">
-    <link rel="stylesheet" href="/assets/vendor/bootstrap-icons/bootstrap-icons.min.css">
-    <link rel="stylesheet" href="/assets/vendor/tom-select/tom-select.bootstrap5.min.css">
+    <link rel="stylesheet" href="{{ asset('/assets/vendor/bootstrap/bootstrap.min.css') }}">
+    <link rel="stylesheet" href="{{ asset('/assets/vendor/bootstrap-icons/bootstrap-icons.min.css') }}">
+    <link rel="stylesheet" href="{{ asset('/assets/vendor/tom-select/tom-select.bootstrap5.min.css') }}">
     <link rel="stylesheet" href="{{ asset('/assets/vendor/ammonly/ammonly.min.css') }}">
     {% block styles %}{% endblock %}
     {% set safeUserMode = user_ui_mode()|default('desktop')|e('html_attr') %}
@@ -41,9 +41,9 @@
           href="{{ asset('/assets/themes/wcag/shared/custom-views.css') }}">
     {{ csrf_meta()|raw }}
     <script {{ csp_script_attr() }}
-            src="/assets/vendor/tom-select/tom-select.complete.min.js"
+            src="{{ asset('/assets/vendor/tom-select/tom-select.complete.min.js') }}"
             charset="utf-8" defer></script>
-    <script {{ csp_script_attr() }} src="/assets/js/error-logger.js" defer></script>
+    <script {{ csp_script_attr() }} src="{{ asset('/assets/js/error-logger.js') }}" defer></script>
 </head>
 {% set runtime_tier_val = active_tier|default(app_profile|default('panel')) %}
 <body id="wcag-app"
@@ -76,14 +76,15 @@
 
     <!-- Scripts -->
     {% if i18n_js_asset_path is defined and i18n_js_asset_path %}
-    <script {{ csp_script_attr() }} src="{{ asset(i18n_js_asset_path) }}"></script>
+    <script {{ csp_script_attr() }} src="{{ asset(i18n_js_asset_path) }}" defer></script>
     {% else %}
     <script type="application/json" id="ammonly-i18n-catalog">
         {{ (i18n_js_dictionary|default({}))|json_encode(15)|raw }}
     </script>
     {% endif %}
-    <script {{ csp_script_attr() }} src="/assets/vendor/bootstrap/bootstrap.bundle.min.js" defer></script>
-    <script {{ csp_script_attr() }} src="/assets/vendor/htmx/htmx.min.js" defer></script>
+    <script {{ csp_script_attr() }}
+            src="{{ asset('/assets/vendor/bootstrap/bootstrap.bundle.min.js') }}" defer></script>
+    <script {{ csp_script_attr() }} src="{{ asset('/assets/vendor/htmx/htmx.min.js') }}" defer></script>
     <script {{ csp_script_attr() }} src="{{ asset('/assets/vendor/ammonly/ammonly-core.min.js') }}" defer></script>
     <script {{ csp_script_attr() }} src="{{ asset('/assets/engine/record/entity-relation-modal.js') }}" defer></script>
     <script {{ csp_script_attr() }} src="{{ asset('/assets/themes/wcag/wcag-tools.js') }}" defer></script>

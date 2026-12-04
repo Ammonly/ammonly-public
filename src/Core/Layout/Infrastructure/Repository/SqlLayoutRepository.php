@@ -11,6 +11,7 @@ defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 use App\Core\Database\Security\SqlIdentifierValidator;
 use App\Core\Engine\Infrastructure\Schema\SqlTableSchemaHelper;
 use App\Core\Layout\Domain\Contract\LayoutRepositoryInterface;
+use App\Core\Layout\Domain\Service\HeadScriptPluginNormalizer;
 use App\Core\Tier\Application\Service\TierPrefixResolver;
 use Exception;
 use PDO;
@@ -251,9 +252,10 @@ final class SqlLayoutRepository implements LayoutRepositoryInterface
                 if (!is_array($row) || (isset($row['is_active']) && (int) $row['is_active'] !== 1)) {
                     continue;
                 }
-                $pos = trim((string) ($row['position_code'] ?? ''));
+                $normalized = HeadScriptPluginNormalizer::normalizePluginRow($row);
+                $pos = trim((string) ($normalized['position_code'] ?? ''));
                 if ($pos !== '') {
-                    $grouped[$pos][] = $row;
+                    $grouped[$pos][] = $normalized;
                 }
             }
 
@@ -286,7 +288,7 @@ final class SqlLayoutRepository implements LayoutRepositoryInterface
             /** @var mixed $row */
             $row = $stmt->fetch(PDO::FETCH_ASSOC);
 
-            return is_array($row) ? $row : null;
+            return is_array($row) ? HeadScriptPluginNormalizer::normalizePluginRow($row) : null;
         } catch (Exception $e) {
             error_log('[SqlLayoutRepository] findPluginByKey notice: ' . $e->getMessage());
             return null;

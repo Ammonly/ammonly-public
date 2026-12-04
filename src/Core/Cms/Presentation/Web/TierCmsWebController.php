@@ -22,6 +22,7 @@ use App\Core\Cms\Presentation\Service\CmsExtendedViewsAssembler;
 use App\Core\Cms\Presentation\Service\CmsViewContextAssembler;
 use App\Core\Security\Middleware\SecurityHeadersMiddleware;
 use App\Core\Seo\Application\Service\KnowledgeGraphSchemaBuilder;
+use App\Core\Seo\Application\Service\SiteIdentitySchemaBuilder;
 use App\Core\Template\Application\Service\ViewTemplateResolverService;
 use App\Core\Tier\Domain\Model\AppTier;
 use Psr\Http\Message\ResponseFactoryInterface;
@@ -47,15 +48,21 @@ final readonly class TierCmsWebController implements ExtendedCmsRouteActionHandl
         ?CategoryHierarchyRouter $hierarchyRouter = null,
         ?KnowledgeGraphSchemaBuilder $schemaBuilder = null,
         private string $baseLayoutTwig = 'layouts/admin_main.twig',
+        ?SiteIdentitySchemaBuilder $identitySchemaBuilder = null,
     ) {
         $hier = $hierarchyRouter ?? new CategoryHierarchyRouter(
             $dataProvider, $dataProvider, '/' . $tier->folderName()
         );
-        $effSchema = $schemaBuilder ?? new KnowledgeGraphSchemaBuilder();
-        $this->assembler = new CmsViewContextAssembler(
-            $dataProvider, null, new CmsRichMediaParser(), $effSchema, $hier, 'Ammonly ' . ucfirst($tier->value)
+        $effSchema = $schemaBuilder ?? new KnowledgeGraphSchemaBuilder(
+            defaultPublisherName: 'Ammonly ' . ucfirst($tier->value)
         );
-        $this->extendedAssembler = new CmsExtendedViewsAssembler($hier, $effSchema);
+        $publisherName = $schemaBuilder !== null
+            ? $schemaBuilder->defaultPublisherName()
+            : 'Ammonly ' . ucfirst($tier->value);
+        $this->assembler = new CmsViewContextAssembler(
+            $dataProvider, null, new CmsRichMediaParser(), $effSchema, $hier, $publisherName
+        );
+        $this->extendedAssembler = new CmsExtendedViewsAssembler($hier, $effSchema, $identitySchemaBuilder);
     }
 
     public function show(ServerRequestInterface $req, string $slug, ?int $tplId = null): ResponseInterface

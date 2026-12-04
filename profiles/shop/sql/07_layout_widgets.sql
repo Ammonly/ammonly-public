@@ -50,4 +50,9 @@ INSERT IGNORE INTO `s_core_layout_widgets` (
          'Modern B2C &amp; B2B online store powered by Ammonly CRM &amp; Commerce with automated invoicing, ',
          'customer portal, and transparent RMA support.</p>"}'
      ),
-     'en', 'guest', 'all', NULL, 1, 1, 1, 1, 1);
+     'en', 'guest', 'all', NULL, 1, 1, 1, 1, 1),
+    ('ui_shop_google_tag', 1081, 'seo', 'google_tag', 'Google Tag / Tag Manager', 0, 'h6',
+     'head-scripts', '*', 'default', 'raw',
+     'App\\Core\\Analytics\\Presentation\\Block\\GoogleTagPluginBlock',
+     '{"tag_id":"","loader_mode":"auto","consent_mode":1,"render_noscript":1}',
+     '*', 'guest', 'all', NULL, 1, 0, 1, 1, 1);

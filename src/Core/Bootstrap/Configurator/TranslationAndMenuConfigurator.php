@@ -189,6 +189,18 @@ final readonly class TranslationAndMenuConfigurator
                 $activeTier,
                 $twig
             ),
+            \App\Core\Analytics\Presentation\Block\GoogleTagPluginBlock::class =>
+                new \App\Core\Analytics\Presentation\Block\GoogleTagPluginBlock(
+                    new \App\Core\Analytics\Application\Service\GoogleTagConfigResolver(
+                        new \App\Core\Analytics\Infrastructure\Repository\SqlTierGoogleTagSettingsProvider(
+                            $pdo,
+                            $activeTier,
+                            $prefix
+                        ),
+                        new \App\Core\Cms\Infrastructure\Repository\SqlRichMediaIntegrationRepository($pdo, $prefix)
+                    ),
+                    $twig
+                ),
         ], $twig, $trans);
 
         $positionManager = new PositionManager(

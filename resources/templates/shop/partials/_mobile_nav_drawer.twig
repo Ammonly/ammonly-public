@@ -41,7 +41,7 @@
      aria-labelledby="shopMobileNavDrawerLabel"
      aria-label="{{ drawer_aria|e('html_attr') }}">
     <div class="shop-sheet__header">
-        <h2 class="shop-sheet__title" id="shopMobileNavDrawerLabel">{{ drawer_title }}</h2>
+        <div class="shop-sheet__title fw-bold" id="shopMobileNavDrawerLabel">{{ drawer_title }}</div>
         <button type="button"
                 class="shop-btn shop-btn--icon shop-btn--ghost shop-btn--sm"
                 data-bs-dismiss="offcanvas"
@@ -54,9 +54,9 @@
     <div class="shop-sheet__body shop-mobile-drawer__body">
         {% if nav_items is not empty %}
         <section class="shop-drawer-section" aria-labelledby="shopDrawerCatHeading">
-            <h3 class="shop-drawer-section__title" id="shopDrawerCatHeading">
+            <div class="shop-drawer-section__title" id="shopDrawerCatHeading">
                 {{ 'hdr_categories_heading'|trans('shop')|default('Categories') }}
-            </h3>
+            </div>
             <nav aria-label="{{ 'hdr_categories_heading'|trans('shop')|default('Categories')|e('html_attr') }}">
                 <ul class="shop-drawer-nav" role="list">
                     {% for item in nav_items %}
@@ -144,9 +144,9 @@
 
         {% if show_account|default(true) %}
         <section class="shop-drawer-section" aria-labelledby="shopDrawerAcctHeading">
-            <h3 class="shop-drawer-section__title" id="shopDrawerAcctHeading">
+            <div class="shop-drawer-section__title" id="shopDrawerAcctHeading">
                 {{ 'hdr_account_section'|trans('shop')|default('Account') }}
-            </h3>
+            </div>
             {% if customer %}
                 <p class="shop-drawer-account-email text-truncate">{{ customer.email }}</p>
                 <div class="shop-drawer-links-grid">
@@ -226,9 +226,9 @@
         {% endif %}
 
         <section class="shop-drawer-section" aria-labelledby="shopDrawerPrefsHeading">
-            <h3 class="shop-drawer-section__title" id="shopDrawerPrefsHeading">
+            <div class="shop-drawer-section__title" id="shopDrawerPrefsHeading">
                 {{ 'hdr_preferences_section'|trans('shop')|default('Preferences') }}
-            </h3>
+            </div>
             <div class="shop-drawer-prefs">
                 {% if show_lang|default(true) %}
                 <div class="shop-drawer-pref-row">
@@ -239,8 +239,10 @@
                         {% if language_switcher_urls is defined and language_switcher_urls is not empty %}
                             {% for lang_code, lang_item in language_switcher_urls %}
                                 {% set is_cur_l = active_locale == lang_code %}
-                                <a href="{{ lang_item.url|safe_storefront_url('?lang=' ~ lang_code)|e('html_attr') }}"
+                                {% set safe_l_href = lang_item.url|safe_storefront_url('?lang=' ~ lang_code) %}
+                                <a href="{{ safe_l_href|e('html_attr') }}"
                                    class="shop-chip{{ is_cur_l ? ' is-active' : '' }}"
+                                   {% if 'lang=' in safe_l_href %}rel="nofollow" {% endif %}
                                    {% if is_cur_l %}aria-current="true"{% endif %}>
                                     {{ lang_code|upper }}
                                 </a>
@@ -251,6 +253,7 @@
                                 {% if l_code != '' %}
                                     {% set is_cur_l = active_locale == l_code %}
                                     <a href="?lang={{ l_code|e('url') }}"
+                                       rel="nofollow"
                                        class="shop-chip{{ is_cur_l ? ' is-active' : '' }}"
                                        {% if is_cur_l %}aria-current="true"{% endif %}>
                                         {{ l_code|upper }}
@@ -258,10 +261,10 @@
                                 {% endif %}
                             {% endfor %}
                         {% else %}
-                            <a href="?lang=en"
+                            <a href="?lang=en" rel="nofollow"
                                class="shop-chip{{ active_locale == 'en' ? ' is-active' : '' }}"
                                {% if active_locale == 'en' %}aria-current="true"{% endif %}>EN</a>
-                            <a href="?lang=pl"
+                            <a href="?lang=pl" rel="nofollow"
                                class="shop-chip{{ active_locale == 'pl' ? ' is-active' : '' }}"
                                {% if active_locale == 'pl' %}aria-current="true"{% endif %}>PL</a>
                         {% endif %}

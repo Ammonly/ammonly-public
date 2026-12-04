@@ -172,7 +172,8 @@ final readonly class ShopExtendedServicesAssembler
      *     pages?: ShopPageService,
      *     policy?: StorefrontViewAccessPolicy,
      *     outbox?: ?ShopSyncOutboxService,
-     *     isShopCtx?: bool
+     *     isShopCtx?: bool,
+     *     hierarchyRouter?: ?\App\Core\Cms\Application\Service\CategoryHierarchyRouter
      * } $shared
      */
     public static function createExtendedDispatcher(array $shared): ShopExtendedWebRouteDispatcher
@@ -290,37 +291,25 @@ final readonly class ShopExtendedServicesAssembler
             viewAccessPolicy: $shared['policy'] ?? new StorefrontViewAccessPolicy(),
             configService: $shared['config'],
             activeProfile: $activeProfile,
-            integrations: \App\Modules\Shop\Application\Service\StorefrontIntegrationAvailabilityService::fromPdo($pdo)
+            integrations: \App\Modules\Shop\Application\Service\StorefrontIntegrationAvailabilityService::fromPdo($pdo),
+            hierarchyRouter: $shared['hierarchyRouter'] ?? null
         );
         $tplResolver = new \App\Core\Template\Application\Service\ViewTemplateResolverService(
             new \App\Core\Template\Infrastructure\Repository\SqlViewTemplateRepository($pdo, 's_')
         );
         $themeAssetCtrl = new \App\Modules\Shop\Presentation\Web\StorefrontThemeAssetController(
-            $d->psr17Factory,
-            $tplResolver
+            $d->psr17Factory, $tplResolver, null, dirname(__DIR__, 5) . '/public/assets/theme-tokens'
         );
         $quickViewCtrl = $d->twig !== null
             ? new \App\Modules\Shop\Catalog\Presentation\Htmx\ShopQuickViewHtmxController(
-            $shared['catalog'],
-            $d->twig,
-            $d->psr17Factory,
-            new \App\Modules\Shop\Catalog\Application\Service\ShopOmnibusPriceService($pdo),
-            $shared['policy'] ?? new StorefrontViewAccessPolicy(),
-            $shared['sessionMgr'],
-            $d->session
-        ) : null;
+                $shared['catalog'], $d->twig, $d->psr17Factory,
+                new \App\Modules\Shop\Catalog\Application\Service\ShopOmnibusPriceService($pdo),
+                $shared['policy'] ?? new StorefrontViewAccessPolicy(), $shared['sessionMgr'], $d->session
+            ) : null;
 
         return new ShopExtendedWebRouteDispatcher(
-            $d->psr17Factory,
-            $legalWeb,
-            $d->csrfMiddleware,
-            $compareWeb,
-            $pdpActionWeb,
-            $cartExtWeb,
-            $trackingWeb,
-            $b2bWeb,
-            $portalErpWeb,
-            $aiFeedWeb,
+            $d->psr17Factory, $legalWeb, $d->csrfMiddleware, $compareWeb, $pdpActionWeb,
+            $cartExtWeb, $trackingWeb, $b2bWeb, $portalErpWeb, $aiFeedWeb,
             ['themeAsset' => $themeAssetCtrl, 'quickView' => $quickViewCtrl]
         );
     }

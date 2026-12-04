@@ -1,6 +1,6 @@
 # Ammonly — Unified Business Operating System & Extensible Multi-Tier Platform
 
-[![Status: v0.0.7 Preview — Not for Production][status-badge]](#early-public-preview-status-v007)
+[![Status: v0.0.8 Preview — Not for Production][status-badge]](#early-public-preview-status-v008)
 [![PHP 8.6 (8.4+ Ready)][php-badge]](https://www.php.net/)
 [![Database: MariaDB 12.3 LTS][db-badge]](https://mariadb.org/)
 [![Framework: Yii3 + DDD][yii-badge]](https://yiiframework.com/)
@@ -20,8 +20,8 @@
 [terms-doc]: licenses/TERMS.md
 
 > [!WARNING]
-> **Early Public Preview (`v0.0.7`) — Testing & Evaluation Only (NOT for Production):**
-> This is an **early public preview** of Ammonly, released specifically for **testing, community feedback, and early security & architectural review** — **do not deploy `v0.0.7` in live production environments**. While core multi-tier isolation, CBAC/BOLA security, the metadata engine, installer, and signed updater are in place for inspection, many UI/UX surfaces (such as **polished 360° record workspace views** and visual refinements) are **not yet implemented**.
+> **Early Public Preview (`v0.0.8`) — Testing & Evaluation Only (NOT for Production):**
+> This is an **early public preview** of Ammonly, released specifically for **testing, community feedback, and early security & architectural review** — **do not deploy `v0.0.8` in live production environments**. While core multi-tier isolation, CBAC/BOLA security, the metadata engine, installer, and signed updater are in place for inspection, many UI/UX surfaces (such as **polished 360° record workspace views** and visual refinements) are **not yet implemented**.
 
 ---
 
@@ -31,10 +31,10 @@
 
 Deploy all **4 ready-to-run business tiers** out of the box — or start with just the subset you need today — onboard **unlimited employees, operators, and external clients** under predictable company-size pricing, and extend the platform with **any number of custom domain tiers** as your business evolves, without ever rewriting the core.
 
-### Early Public Preview Status (`v0.0.7`)
+### Early Public Preview Status (`v0.0.8`)
 - **Why We Published Early**: To open up our multi-tier architecture (`p_` / `h_` / `c_` / `s_`), universal metadata engine, API-First contracts, console cluster installer, and `Ed25519` updater for transparent **community feedback, architectural critique, and security testing** from day one.
 - **What Is Ready to Test**: Multi-tier runtime & SQL isolation, capability-based authorization (`CBAC` + `BOLA` + Profile MFA), `51` `UITypes`, CRUD/DataGrid/Kanban/Calendar engines, Webmail/CalDAV/CardDAV, Storefront/CMS foundations, `./install.sh` topologies, versionless hotfixes, and signed update rollbacks.
-- **What Is Not Finished Yet**: **Do not use `v0.0.7` on production data.** Several user-experience layers — most notably **rich, polished 360° customer/record overview workspaces**, visual UI polish across domain modules, and final workflow ergonomics — have not been built yet and are scheduled for upcoming releases.
+- **What Is Not Finished Yet**: **Do not use `v0.0.8` on production data.** Several user-experience layers — most notably **rich, polished 360° customer/record overview workspaces**, visual UI polish across domain modules, and final workflow ergonomics — have not been built yet and are scheduled for upcoming releases.
 - **Where to Share Findings**: Post architecture, UX, and roadmap feedback in **[GitHub Discussions](https://github.com/Ammonly/ammonly-public/discussions)**, file reproducible bugs in **[GitHub Issues](https://github.com/Ammonly/ammonly-public/issues)**, and report security vulnerabilities privately to **`security@ammonly.com`** (see [`SECURITY.md`](SECURITY.md)).
 
 ---
@@ -246,7 +246,7 @@ php bin/clear-cache
 # Inspect cluster/tier status or apply an Ed25519-signed migration archive (or upload via /panel/system/updates):
 php bin/install --status
 AMMONLY_DB_ADMIN_PASS="YourSchemaAdminPass!" \
-php bin/yii system:update ammonly-update-0.0.6-to-0.0.7.zip --profile=panel --force
+php bin/yii system:update ammonly-update-0.0.7-to-0.0.8.zip --profile=panel --force
 ```
 
 ---

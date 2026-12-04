@@ -12,6 +12,8 @@
  */
 (function () {
     const CANONICAL_POSITIONS = [
+        ["head-scripts", "Document <head> Scripts & Tags (head-scripts)"],
+        ["body-start", "Document <body> Start / Noscript (body-start)"],
         ["customtop", "Top Announcement Banner (customtop)"],
         ["topbar", "Top Utility Bar (topbar)"],
         ["below-top", "Below Top Bar / Alerts (below-top)"],
@@ -159,6 +161,7 @@
         ["App\\Modules\\Shop\\Presentation\\Block\\LatestArticlesWidgetBlock", "Latest Articles"],
         ["App\\Modules\\Shop\\Presentation\\Block\\NewsletterPluginBlock", "Newsletter Subscription"],
         ["App\\Modules\\Shop\\Presentation\\Block\\ContactFormPluginBlock", "Contact Form"],
+        ["App\\Core\\Analytics\\Presentation\\Block\\GoogleTagPluginBlock", "Google Tag / Tag Manager (<head>)"],
         ["App\\Modules\\Calendar\\Presentation\\Block\\CalendarFilterSidebarPluginBlock", "Calendar Filter Sidebar"],
         ["App\\Modules\\Documents\\Presentation\\Block\\DocumentFoldersTreePluginBlock", "Document Folders Tree"],
         ["App\\Modules\\Map\\Presentation\\Block\\MapToolsSidebarPluginBlock", "Maps Tools & Routing Sidebar"],
@@ -250,6 +253,34 @@
         return Boolean(findInput(root, "position_code") && findInput(root, "block_class"));
     }
 
+    function setFieldValue(el, val) {
+        if (!el) return;
+        el.value = val;
+        if (el.tomselect?.setValue) {
+            el.tomselect.addOption?.({ value: val, text: val });
+            el.tomselect.setValue(val, true);
+        }
+    }
+
+    function bindWidgetTypeAutoPresets(scope) {
+        const typeEl = findInput(scope, "widget_type");
+        if (!typeEl || typeEl.dataset?.widgetPresetBound === "1") return;
+        typeEl.dataset.widgetPresetBound = "1";
+        typeEl.addEventListener("change", () => {
+            if (String(typeEl.value || "").trim().toLowerCase() !== "google_tag") return;
+            setFieldValue(findInput(scope, "position_code"), "head-scripts");
+            setFieldValue(findInput(scope, "chrome"), "raw");
+            setFieldValue(findInput(scope, "plugin_type"), "seo");
+            setFieldValue(findInput(scope, "view_access"), "guest");
+            setFieldValue(
+                findInput(scope, "block_class"),
+                "App\\Core\\Analytics\\Presentation\\Block\\GoogleTagPluginBlock"
+            );
+            const showTitleEl = findInput(scope, "show_title");
+            if (showTitleEl && "checked" in showTitleEl) showTitleEl.checked = false;
+        });
+    }
+
     function initLayoutWidgetPositionHelper(root) {
         const scope = root || document;
         if (!isLayoutWidgetsFormContext(scope)) return;
@@ -270,6 +301,7 @@
                 enhanceSelectControl(sel, cfg.allowCustom);
             }
         }
+        bindWidgetTypeAutoPresets(scope);
         if (posEl) posEl.dataset.layoutPosBound = "1";
     }
 

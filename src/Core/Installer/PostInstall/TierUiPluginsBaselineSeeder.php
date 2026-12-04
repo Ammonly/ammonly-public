@@ -9,8 +9,9 @@ namespace App\Core\Installer\PostInstall;
 defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
 use App\Core\{
-    Assistant\Presentation\Block\AiCopilotLauncherPluginBlock, Database\Security\SqlIdentifierValidator,
-    Installer\Contract\PostInstallHookInterface, Search\Presentation\Block\GlobalSearchPluginBlock,
+    Analytics\Presentation\Block\GoogleTagPluginBlock, Assistant\Presentation\Block\AiCopilotLauncherPluginBlock,
+    Database\Security\SqlIdentifierValidator, Installer\Contract\PostInstallHookInterface,
+    Search\Presentation\Block\GlobalSearchPluginBlock, Tier\Application\Policy\TierDescriptorCompatHelper,
     Tier\Domain\Model\AppTier, Tier\Domain\Service\TierRegistry, Tier\Presentation\Block\TierSwitcherPluginBlock,
     Translation\Presentation\Block\LanguageSwitcherPluginBlock,
 };
@@ -34,8 +35,7 @@ use App\Modules\{
     Shop\Presentation\Block\StorefrontB2bControlsPluginBlock, Shop\Presentation\Block\StorefrontBrandPluginBlock,
     Shop\Presentation\Block\StoreIdentityWidgetBlock, User\Presentation\Block\AuthLoginFormPluginBlock,
     User\Presentation\Block\ImpersonationSwitcherPluginBlock, User\Presentation\Block\LogoutActionPluginBlock,
-    User\Presentation\Block\TierShowcasePluginBlock,
-    User\Webmail\Presentation\Block\WebmailQuickActionPluginBlock,
+    User\Presentation\Block\TierShowcasePluginBlock, User\Webmail\Presentation\Block\WebmailQuickActionPluginBlock,
 };
 use PDO;
 use PDOException;
@@ -106,8 +106,7 @@ final readonly class TierUiPluginsBaselineSeeder implements PostInstallHookInter
         if ($isControlPlane) {
             return [];
         }
-        $desc = TierRegistry::descriptor($tierName);
-        $descMods = \App\Core\Tier\Application\Policy\TierDescriptorCompatHelper::modules($desc);
+        $descMods = TierDescriptorCompatHelper::modules(TierRegistry::descriptor($tierName));
         if ($descMods !== []) {
             return array_fill_keys($descMods, 1);
         }
@@ -222,8 +221,8 @@ final readonly class TierUiPluginsBaselineSeeder implements PostInstallHookInter
         $insert = $pdo->prepare("INSERT INTO {$table} (`widget_key`, `owner_module_id`, `plugin_type`, `widget_type`, "
             . '`title`, `show_title`, `module_tag`, `heading_tag`, `position_code`, `theme_name`, `display_variant`, '
             . '`chrome`, `block_class`, `language_code`, `view_access`, `menu_assignment`, `sort_order`, `is_active`, '
-            . "`special_access`, `owner`, `created_by`) VALUES (:wkey, :mod_id, 'ui_shell', :wtype, :title, 0, "
-            . "'div', 'h3', :pos, :theme, :variant, :chrome, :bclass, '*', :access, 'all', :sort, 1, 1, 1, 1)");
+            . "`special_access`, `owner`, `created_by`) VALUES (:wkey, :mod_id, :ptype, :wtype, :title, 0, "
+            . "'div', 'h3', :pos, :theme, :variant, :chrome, :bclass, '*', :access, 'all', :sort, :active, 1, 1, 1)");
         if ($insert === false) {
             return;
         }
@@ -233,10 +232,11 @@ final readonly class TierUiPluginsBaselineSeeder implements PostInstallHookInter
                 $modName = is_string($def['mod_name'] ?? null) ? $def['mod_name'] : '';
                 $modId = $modName !== '' ? ($moduleIds[$modName] ?? null) : null;
                 $insert->execute([':wkey' => $def['wkey'], ':mod_id' => $modId,
-                    ':wtype' => $def['wtype'], ':title' => $def['title'], ':pos' => $def['pos'],
-                    ':theme' => $def['theme'] ?? '*', ':variant' => $def['variant'] ?? 'default',
-                    ':chrome' => $def['chrome'] ?? 'inherited', ':bclass' => $def['bclass'],
-                    ':access' => $def['access'], ':sort' => $def['sort']]);
+                    ':ptype' => $def['ptype'] ?? 'ui_shell', ':wtype' => $def['wtype'], ':title' => $def['title'],
+                    ':pos' => $def['pos'], ':theme' => $def['theme'] ?? '*',
+                    ':variant' => $def['variant'] ?? 'default', ':chrome' => $def['chrome'] ?? 'inherited',
+                    ':bclass' => $def['bclass'], ':access' => $def['access'], ':sort' => $def['sort'],
+                    ':active' => (int) ($def['active'] ?? 1)]);
             }
             if ($startedTx && $pdo->inTransaction()) {
                 $pdo->commit();
@@ -316,6 +316,9 @@ final readonly class TierUiPluginsBaselineSeeder implements PostInstallHookInter
                 'Sidebar Collapse Toggle Button', 'sidebar-bottom', SidebarCollapseTogglePluginBlock::class, [$a, 20]),
             self::def('ui_mobile_bottom_nav', 'system_menu', 'mobile_bottom_nav',
                 'Mobile Bottom Navigation Dock', 'mobile-nav', MobileBottomNavPluginBlock::class, [$a, 10]),
+            self::def('ui_shell_google_tag', 'layout_widgets', 'google_tag', 'Google Tag / Tag Manager',
+                'head-scripts', GoogleTagPluginBlock::class, [$a, 1, 'ptype' => 'seo', 'chrome' => 'raw',
+                    'active' => 0]),
         ]);
     }
 
@@ -383,6 +386,9 @@ final readonly class TierUiPluginsBaselineSeeder implements PostInstallHookInter
                 'Storefront Customer Account Menu', self::POS_STATUS, $am, [$g, 30]),
             self::def('ui_shop_cart_indicator', 'layout_widgets', 'cart_indicator',
                 'Storefront Mini-Cart Indicator', self::POS_STATUS, CartIndicatorPluginBlock::class, [$g, 40]),
+            self::def('ui_shop_google_tag', 'layout_widgets', 'google_tag', 'Google Tag / Tag Manager',
+                'head-scripts', GoogleTagPluginBlock::class, [$g, 1, 'ptype' => 'seo', 'chrome' => 'raw',
+                    'active' => 0]),
         ];
     }
 }

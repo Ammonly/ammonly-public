@@ -1,0 +1,1601 @@
+{
+  "bomFormat": "CycloneDX",
+  "specVersion": "1.5",
+  "serialNumber": "urn:uuid:f856adfe-12ed-5cd6-9cdb-81c9959257aa",
+  "version": 1,
+  "metadata": {
+    "timestamp": "2026-12-04T13:10:56.002Z",
+    "tools": [
+      {
+        "vendor": "Ammonly",
+        "name": "ammonly-release-sbom-generator",
+        "version": "1.0.0"
+      }
+    ],
+    "component": {
+      "type": "application",
+      "bom-ref": "pkg:generic/ammonly@0.0.8",
+      "name": "ammonly",
+      "version": "0.0.8",
+      "licenses": [
+        {
+          "license": {
+            "name": "Business Source License 1.1"
+          }
+        }
+      ]
+    },
+    "properties": [
+      {
+        "name": "ammonly:build:profile",
+        "value": "production-no-dev"
+      },
+      {
+        "name": "ammonly:php:minimum",
+        "value": "8.4.0"
+      },
+      {
+        "name": "ammonly:git:commit",
+        "value": "f08d3169d765414febe1b3b1c9eb8a0766d858ff"
+      }
+    ]
+  },
+  "components": [
+    {
+      "type": "library",
+      "bom-ref": "pkg:composer/bacon/bacon-qr-code@3.1.1",
+      "name": "bacon/bacon-qr-code",
+      "version": "3.1.1",
+      "purl": "pkg:composer/bacon/bacon-qr-code@3.1.1",
+      "licenses": [
+        {
+          "license": {
+            "id": "BSD-2-Clause"
+          }
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "bom-ref": "pkg:composer/brick/math@1.0.0",
+      "name": "brick/math",
+      "version": "1.0.0",
+      "purl": "pkg:composer/brick/math@1.0.0",
+      "licenses": [
+        {
+          "license": {
+            "id": "MIT"
+          }
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "bom-ref": "pkg:composer/brick/money@0.15.2",
+      "name": "brick/money",
+      "version": "0.15.2",
+      "purl": "pkg:composer/brick/money@0.15.2",
+      "licenses": [
+        {
+          "license": {
+            "id": "MIT"
+          }
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "bom-ref": "pkg:composer/dasprid/enum@1.0.7",
+      "name": "dasprid/enum",
+      "version": "1.0.7",
+      "purl": "pkg:composer/dasprid/enum@1.0.7",
+      "licenses": [
+        {
+          "license": {
+            "id": "BSD-2-Clause"
+          }
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "bom-ref": "pkg:composer/doctrine/lexer@3.0.3",
+      "name": "doctrine/lexer",
+      "version": "3.0.3",
+      "purl": "pkg:composer/doctrine/lexer@3.0.3",
+      "licenses": [
+        {
+          "license": {
+            "id": "MIT"
+          }
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "bom-ref": "pkg:composer/egulias/email-validator@4.0.5",
+      "name": "egulias/email-validator",
+      "version": "4.0.5",
+      "purl": "pkg:composer/egulias/email-validator@4.0.5",
+      "licenses": [
+        {
+          "license": {
+            "id": "MIT"
+          }
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "bom-ref": "pkg:composer/endroid/qr-code@6.1.3",
+      "name": "endroid/qr-code",
+      "version": "6.1.3",
+      "purl": "pkg:composer/endroid/qr-code@6.1.3",
+      "licenses": [
+        {
+          "license": {
+            "id": "MIT"
+          }
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "bom-ref": "pkg:composer/league/uri-interfaces@7.10.0",
+      "name": "league/uri-interfaces",
+      "version": "7.10.0",
+      "purl": "pkg:composer/league/uri-interfaces@7.10.0",
+      "licenses": [
+        {
+          "license": {
+            "id": "MIT"
+          }
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "bom-ref": "pkg:composer/league/uri@7.10.0",
+      "name": "league/uri",
+      "version": "7.10.0",
+      "purl": "pkg:composer/league/uri@7.10.0",
+      "licenses": [
+        {
+          "license": {
+            "id": "MIT"
+          }
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "bom-ref": "pkg:composer/nikic/fast-route@1.3.1",
+      "name": "nikic/fast-route",
+      "version": "1.3.1",
+      "purl": "pkg:composer/nikic/fast-route@1.3.1",
+      "licenses": [
+        {
+          "license": {
+            "id": "BSD-3-Clause"
+          }
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "bom-ref": "pkg:composer/nyholm/psr7-server@1.1.0",
+      "name": "nyholm/psr7-server",
+      "version": "1.1.0",
+      "purl": "pkg:composer/nyholm/psr7-server@1.1.0",
+      "licenses": [
+        {
+          "license": {
+            "id": "MIT"
+          }
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "bom-ref": "pkg:composer/nyholm/psr7@1.8.2",
+      "name": "nyholm/psr7",
+      "version": "1.8.2",
+      "purl": "pkg:composer/nyholm/psr7@1.8.2",
+      "licenses": [
+        {
+          "license": {
+            "id": "MIT"
+          }
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "bom-ref": "pkg:composer/psr/container@2.0.2",
+      "name": "psr/container",
+      "version": "2.0.2",
+      "purl": "pkg:composer/psr/container@2.0.2",
+      "licenses": [
+        {
+          "license": {
+            "id": "MIT"
+          }
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "bom-ref": "pkg:composer/psr/event-dispatcher@1.0.0",
+      "name": "psr/event-dispatcher",
+      "version": "1.0.0",
+      "purl": "pkg:composer/psr/event-dispatcher@1.0.0",
+      "licenses": [
+        {
+          "license": {
+            "id": "MIT"
+          }
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "bom-ref": "pkg:composer/psr/http-factory@1.1.0",
+      "name": "psr/http-factory",
+      "version": "1.1.0",
+      "purl": "pkg:composer/psr/http-factory@1.1.0",
+      "licenses": [
+        {
+          "license": {
+            "id": "MIT"
+          }
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "bom-ref": "pkg:composer/psr/http-message@2.0",
+      "name": "psr/http-message",
+      "version": "2.0",
+      "purl": "pkg:composer/psr/http-message@2.0",
+      "licenses": [
+        {
+          "license": {
+            "id": "MIT"
+          }
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "bom-ref": "pkg:composer/psr/http-server-handler@1.0.2",
+      "name": "psr/http-server-handler",
+      "version": "1.0.2",
+      "purl": "pkg:composer/psr/http-server-handler@1.0.2",
+      "licenses": [
+        {
+          "license": {
+            "id": "MIT"
+          }
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "bom-ref": "pkg:composer/psr/http-server-middleware@1.0.2",
+      "name": "psr/http-server-middleware",
+      "version": "1.0.2",
+      "purl": "pkg:composer/psr/http-server-middleware@1.0.2",
+      "licenses": [
+        {
+          "license": {
+            "id": "MIT"
+          }
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "bom-ref": "pkg:composer/psr/log@3.0.2",
+      "name": "psr/log",
+      "version": "3.0.2",
+      "purl": "pkg:composer/psr/log@3.0.2",
+      "licenses": [
+        {
+          "license": {
+            "id": "MIT"
+          }
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "bom-ref": "pkg:composer/psr/simple-cache@3.0.0",
+      "name": "psr/simple-cache",
+      "version": "3.0.0",
+      "purl": "pkg:composer/psr/simple-cache@3.0.0",
+      "licenses": [
+        {
+          "license": {
+            "id": "MIT"
+          }
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "bom-ref": "pkg:composer/sabre/uri@3.1.0",
+      "name": "sabre/uri",
+      "version": "3.1.0",
+      "purl": "pkg:composer/sabre/uri@3.1.0",
+      "licenses": [
+        {
+          "license": {
+            "id": "BSD-3-Clause"
+          }
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "bom-ref": "pkg:composer/sabre/vobject@5.0.0",
+      "name": "sabre/vobject",
+      "version": "5.0.0",
+      "purl": "pkg:composer/sabre/vobject@5.0.0",
+      "licenses": [
+        {
+          "license": {
+            "id": "BSD-3-Clause"
+          }
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "bom-ref": "pkg:composer/sabre/xml@4.1.0",
+      "name": "sabre/xml",
+      "version": "4.1.0",
+      "purl": "pkg:composer/sabre/xml@4.1.0",
+      "licenses": [
+        {
+          "license": {
+            "id": "BSD-3-Clause"
+          }
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "bom-ref": "pkg:composer/symfony/console@8.1.12",
+      "name": "symfony/console",
+      "version": "8.1.12",
+      "purl": "pkg:composer/symfony/console@8.1.12",
+      "licenses": [
+        {
+          "license": {
+            "id": "MIT"
+          }
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "bom-ref": "pkg:composer/symfony/deprecation-contracts@3.8.1",
+      "name": "symfony/deprecation-contracts",
+      "version": "3.8.1",
+      "purl": "pkg:composer/symfony/deprecation-contracts@3.8.1",
+      "licenses": [
+        {
+          "license": {
+            "id": "MIT"
+          }
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "bom-ref": "pkg:composer/symfony/event-dispatcher-contracts@3.8.1",
+      "name": "symfony/event-dispatcher-contracts",
+      "version": "3.8.1",
+      "purl": "pkg:composer/symfony/event-dispatcher-contracts@3.8.1",
+      "licenses": [
+        {
+          "license": {
+            "id": "MIT"
+          }
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "bom-ref": "pkg:composer/symfony/event-dispatcher@8.1.5",
+      "name": "symfony/event-dispatcher",
+      "version": "8.1.5",
+      "purl": "pkg:composer/symfony/event-dispatcher@8.1.5",
+      "licenses": [
+        {
+          "license": {
+            "id": "MIT"
+          }
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "bom-ref": "pkg:composer/symfony/html-sanitizer@8.1.12",
+      "name": "symfony/html-sanitizer",
+      "version": "8.1.12",
+      "purl": "pkg:composer/symfony/html-sanitizer@8.1.12",
+      "licenses": [
+        {
+          "license": {
+            "id": "MIT"
+          }
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "bom-ref": "pkg:composer/symfony/mailer@8.1.12",
+      "name": "symfony/mailer",
+      "version": "8.1.12",
+      "purl": "pkg:composer/symfony/mailer@8.1.12",
+      "licenses": [
+        {
+          "license": {
+            "id": "MIT"
+          }
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "bom-ref": "pkg:composer/symfony/mime@8.1.12",
+      "name": "symfony/mime",
+      "version": "8.1.12",
+      "purl": "pkg:composer/symfony/mime@8.1.12",
+      "licenses": [
+        {
+          "license": {
+            "id": "MIT"
+          }
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "bom-ref": "pkg:composer/symfony/polyfill-ctype@1.37.0",
+      "name": "symfony/polyfill-ctype",
+      "version": "1.37.0",
+      "purl": "pkg:composer/symfony/polyfill-ctype@1.37.0",
+      "licenses": [
+        {
+          "license": {
+            "id": "MIT"
+          }
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "bom-ref": "pkg:composer/symfony/polyfill-intl-grapheme@1.43.3",
+      "name": "symfony/polyfill-intl-grapheme",
+      "version": "1.43.3",
+      "purl": "pkg:composer/symfony/polyfill-intl-grapheme@1.43.3",
+      "licenses": [
+        {
+          "license": {
+            "id": "MIT"
+          }
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "bom-ref": "pkg:composer/symfony/polyfill-intl-idn@1.43.0",
+      "name": "symfony/polyfill-intl-idn",
+      "version": "1.43.0",
+      "purl": "pkg:composer/symfony/polyfill-intl-idn@1.43.0",
+      "licenses": [
+        {
+          "license": {
+            "id": "MIT"
+          }
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "bom-ref": "pkg:composer/symfony/polyfill-intl-normalizer@1.43.0",
+      "name": "symfony/polyfill-intl-normalizer",
+      "version": "1.43.0",
+      "purl": "pkg:composer/symfony/polyfill-intl-normalizer@1.43.0",
+      "licenses": [
+        {
+          "license": {
+            "id": "MIT"
+          }
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "bom-ref": "pkg:composer/symfony/polyfill-mbstring@1.43.3",
+      "name": "symfony/polyfill-mbstring",
+      "version": "1.43.3",
+      "purl": "pkg:composer/symfony/polyfill-mbstring@1.43.3",
+      "licenses": [
+        {
+          "license": {
+            "id": "MIT"
+          }
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "bom-ref": "pkg:composer/symfony/polyfill-php85@1.44.0",
+      "name": "symfony/polyfill-php85",
+      "version": "1.44.0",
+      "purl": "pkg:composer/symfony/polyfill-php85@1.44.0",
+      "licenses": [
+        {
+          "license": {
+            "id": "MIT"
+          }
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "bom-ref": "pkg:composer/symfony/service-contracts@3.8.1",
+      "name": "symfony/service-contracts",
+      "version": "3.8.1",
+      "purl": "pkg:composer/symfony/service-contracts@3.8.1",
+      "licenses": [
+        {
+          "license": {
+            "id": "MIT"
+          }
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "bom-ref": "pkg:composer/symfony/string@8.1.12",
+      "name": "symfony/string",
+      "version": "8.1.12",
+      "purl": "pkg:composer/symfony/string@8.1.12",
+      "licenses": [
+        {
+          "license": {
+            "id": "MIT"
+          }
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "bom-ref": "pkg:composer/twig/twig@3.31.1",
+      "name": "twig/twig",
+      "version": "3.31.1",
+      "purl": "pkg:composer/twig/twig@3.31.1",
+      "licenses": [
+        {
+          "license": {
+            "id": "BSD-3-Clause"
+          }
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "bom-ref": "pkg:composer/yiisoft/access@2.0.2",
+      "name": "yiisoft/access",
+      "version": "2.0.2",
+      "purl": "pkg:composer/yiisoft/access@2.0.2",
+      "licenses": [
+        {
+          "license": {
+            "id": "BSD-3-Clause"
+          }
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "bom-ref": "pkg:composer/yiisoft/aliases@3.1.1",
+      "name": "yiisoft/aliases",
+      "version": "3.1.1",
+      "purl": "pkg:composer/yiisoft/aliases@3.1.1",
+      "licenses": [
+        {
+          "license": {
+            "id": "BSD-3-Clause"
+          }
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "bom-ref": "pkg:composer/yiisoft/arrays@3.2.2",
+      "name": "yiisoft/arrays",
+      "version": "3.2.2",
+      "purl": "pkg:composer/yiisoft/arrays@3.2.2",
+      "licenses": [
+        {
+          "license": {
+            "id": "BSD-3-Clause"
+          }
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "bom-ref": "pkg:composer/yiisoft/assets@5.1.2",
+      "name": "yiisoft/assets",
+      "version": "5.1.2",
+      "purl": "pkg:composer/yiisoft/assets@5.1.2",
+      "licenses": [
+        {
+          "license": {
+            "id": "BSD-3-Clause"
+          }
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "bom-ref": "pkg:composer/yiisoft/auth@3.3.1",
+      "name": "yiisoft/auth",
+      "version": "3.3.1",
+      "purl": "pkg:composer/yiisoft/auth@3.3.1",
+      "licenses": [
+        {
+          "license": {
+            "id": "BSD-3-Clause"
+          }
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "bom-ref": "pkg:composer/yiisoft/cache-file@3.2.0",
+      "name": "yiisoft/cache-file",
+      "version": "3.2.0",
+      "purl": "pkg:composer/yiisoft/cache-file@3.2.0",
+      "licenses": [
+        {
+          "license": {
+            "id": "BSD-3-Clause"
+          }
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "bom-ref": "pkg:composer/yiisoft/cache@3.2.0",
+      "name": "yiisoft/cache",
+      "version": "3.2.0",
+      "purl": "pkg:composer/yiisoft/cache@3.2.0",
+      "licenses": [
+        {
+          "license": {
+            "id": "BSD-3-Clause"
+          }
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "bom-ref": "pkg:composer/yiisoft/cookies@1.2.4",
+      "name": "yiisoft/cookies",
+      "version": "1.2.4",
+      "purl": "pkg:composer/yiisoft/cookies@1.2.4",
+      "licenses": [
+        {
+          "license": {
+            "id": "BSD-3-Clause"
+          }
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "bom-ref": "pkg:composer/yiisoft/csrf@2.2.3",
+      "name": "yiisoft/csrf",
+      "version": "2.2.3",
+      "purl": "pkg:composer/yiisoft/csrf@2.2.3",
+      "licenses": [
+        {
+          "license": {
+            "id": "BSD-3-Clause"
+          }
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "bom-ref": "pkg:composer/yiisoft/data-response@2.2.0",
+      "name": "yiisoft/data-response",
+      "version": "2.2.0",
+      "purl": "pkg:composer/yiisoft/data-response@2.2.0",
+      "licenses": [
+        {
+          "license": {
+            "id": "BSD-3-Clause"
+          }
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "bom-ref": "pkg:composer/yiisoft/data@2.0.0",
+      "name": "yiisoft/data",
+      "version": "2.0.0",
+      "purl": "pkg:composer/yiisoft/data@2.0.0",
+      "licenses": [
+        {
+          "license": {
+            "id": "BSD-3-Clause"
+          }
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "bom-ref": "pkg:composer/yiisoft/db-mysql@2.0.0",
+      "name": "yiisoft/db-mysql",
+      "version": "2.0.0",
+      "purl": "pkg:composer/yiisoft/db-mysql@2.0.0",
+      "licenses": [
+        {
+          "license": {
+            "id": "BSD-3-Clause"
+          }
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "bom-ref": "pkg:composer/yiisoft/db@2.1.0",
+      "name": "yiisoft/db",
+      "version": "2.1.0",
+      "purl": "pkg:composer/yiisoft/db@2.1.0",
+      "licenses": [
+        {
+          "license": {
+            "id": "BSD-3-Clause"
+          }
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "bom-ref": "pkg:composer/yiisoft/definitions@3.4.2",
+      "name": "yiisoft/definitions",
+      "version": "3.4.2",
+      "purl": "pkg:composer/yiisoft/definitions@3.4.2",
+      "licenses": [
+        {
+          "license": {
+            "id": "BSD-3-Clause"
+          }
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "bom-ref": "pkg:composer/yiisoft/di@1.5.0",
+      "name": "yiisoft/di",
+      "version": "1.5.0",
+      "purl": "pkg:composer/yiisoft/di@1.5.0",
+      "licenses": [
+        {
+          "license": {
+            "id": "BSD-3-Clause"
+          }
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "bom-ref": "pkg:composer/yiisoft/event-dispatcher@1.1.1",
+      "name": "yiisoft/event-dispatcher",
+      "version": "1.1.1",
+      "purl": "pkg:composer/yiisoft/event-dispatcher@1.1.1",
+      "licenses": [
+        {
+          "license": {
+            "id": "BSD-3-Clause"
+          }
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "bom-ref": "pkg:composer/yiisoft/files@2.1.1",
+      "name": "yiisoft/files",
+      "version": "2.1.1",
+      "purl": "pkg:composer/yiisoft/files@2.1.1",
+      "licenses": [
+        {
+          "license": {
+            "id": "BSD-3-Clause"
+          }
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "bom-ref": "pkg:composer/yiisoft/friendly-exception@1.2.1",
+      "name": "yiisoft/friendly-exception",
+      "version": "1.2.1",
+      "purl": "pkg:composer/yiisoft/friendly-exception@1.2.1",
+      "licenses": [
+        {
+          "license": {
+            "id": "BSD-3-Clause"
+          }
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "bom-ref": "pkg:composer/yiisoft/http@1.3.0",
+      "name": "yiisoft/http",
+      "version": "1.3.0",
+      "purl": "pkg:composer/yiisoft/http@1.3.0",
+      "licenses": [
+        {
+          "license": {
+            "id": "BSD-3-Clause"
+          }
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "bom-ref": "pkg:composer/yiisoft/hydrator-validator@2.0.2",
+      "name": "yiisoft/hydrator-validator",
+      "version": "2.0.2",
+      "purl": "pkg:composer/yiisoft/hydrator-validator@2.0.2",
+      "licenses": [
+        {
+          "license": {
+            "id": "BSD-3-Clause"
+          }
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "bom-ref": "pkg:composer/yiisoft/hydrator@1.6.3",
+      "name": "yiisoft/hydrator",
+      "version": "1.6.3",
+      "purl": "pkg:composer/yiisoft/hydrator@1.6.3",
+      "licenses": [
+        {
+          "license": {
+            "id": "BSD-3-Clause"
+          }
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "bom-ref": "pkg:composer/yiisoft/i18n@1.2.3",
+      "name": "yiisoft/i18n",
+      "version": "1.2.3",
+      "purl": "pkg:composer/yiisoft/i18n@1.2.3",
+      "licenses": [
+        {
+          "license": {
+            "id": "BSD-3-Clause"
+          }
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "bom-ref": "pkg:composer/yiisoft/injector@1.2.2",
+      "name": "yiisoft/injector",
+      "version": "1.2.2",
+      "purl": "pkg:composer/yiisoft/injector@1.2.2",
+      "licenses": [
+        {
+          "license": {
+            "id": "BSD-3-Clause"
+          }
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "bom-ref": "pkg:composer/yiisoft/json@1.1.1",
+      "name": "yiisoft/json",
+      "version": "1.1.1",
+      "purl": "pkg:composer/yiisoft/json@1.1.1",
+      "licenses": [
+        {
+          "license": {
+            "id": "BSD-3-Clause"
+          }
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "bom-ref": "pkg:composer/yiisoft/middleware-dispatcher@5.4.0",
+      "name": "yiisoft/middleware-dispatcher",
+      "version": "5.4.0",
+      "purl": "pkg:composer/yiisoft/middleware-dispatcher@5.4.0",
+      "licenses": [
+        {
+          "license": {
+            "id": "BSD-3-Clause"
+          }
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "bom-ref": "pkg:composer/yiisoft/mutex-file@1.1.2",
+      "name": "yiisoft/mutex-file",
+      "version": "1.1.2",
+      "purl": "pkg:composer/yiisoft/mutex-file@1.1.2",
+      "licenses": [
+        {
+          "license": {
+            "id": "BSD-3-Clause"
+          }
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "bom-ref": "pkg:composer/yiisoft/mutex-pdo-mysql@1.1.0",
+      "name": "yiisoft/mutex-pdo-mysql",
+      "version": "1.1.0",
+      "purl": "pkg:composer/yiisoft/mutex-pdo-mysql@1.1.0",
+      "licenses": [
+        {
+          "license": {
+            "id": "BSD-3-Clause"
+          }
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "bom-ref": "pkg:composer/yiisoft/mutex@1.1.2",
+      "name": "yiisoft/mutex",
+      "version": "1.1.2",
+      "purl": "pkg:composer/yiisoft/mutex@1.1.2",
+      "licenses": [
+        {
+          "license": {
+            "id": "BSD-3-Clause"
+          }
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "bom-ref": "pkg:composer/yiisoft/network-utilities@1.2.2",
+      "name": "yiisoft/network-utilities",
+      "version": "1.2.2",
+      "purl": "pkg:composer/yiisoft/network-utilities@1.2.2",
+      "licenses": [
+        {
+          "license": {
+            "id": "BSD-3-Clause"
+          }
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "bom-ref": "pkg:composer/yiisoft/proxy-middleware@1.0.3",
+      "name": "yiisoft/proxy-middleware",
+      "version": "1.0.3",
+      "purl": "pkg:composer/yiisoft/proxy-middleware@1.0.3",
+      "licenses": [
+        {
+          "license": {
+            "id": "BSD-3-Clause"
+          }
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "bom-ref": "pkg:composer/yiisoft/psr-emitter@1.0.1",
+      "name": "yiisoft/psr-emitter",
+      "version": "1.0.1",
+      "purl": "pkg:composer/yiisoft/psr-emitter@1.0.1",
+      "licenses": [
+        {
+          "license": {
+            "id": "BSD-3-Clause"
+          }
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "bom-ref": "pkg:composer/yiisoft/rate-limiter@3.0.0",
+      "name": "yiisoft/rate-limiter",
+      "version": "3.0.0",
+      "purl": "pkg:composer/yiisoft/rate-limiter@3.0.0",
+      "licenses": [
+        {
+          "license": {
+            "id": "BSD-3-Clause"
+          }
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "bom-ref": "pkg:composer/yiisoft/response-download@1.1.0",
+      "name": "yiisoft/response-download",
+      "version": "1.1.0",
+      "purl": "pkg:composer/yiisoft/response-download@1.1.0",
+      "licenses": [
+        {
+          "license": {
+            "id": "BSD-3-Clause"
+          }
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "bom-ref": "pkg:composer/yiisoft/router-fastroute@4.0.3",
+      "name": "yiisoft/router-fastroute",
+      "version": "4.0.3",
+      "purl": "pkg:composer/yiisoft/router-fastroute@4.0.3",
+      "licenses": [
+        {
+          "license": {
+            "id": "BSD-3-Clause"
+          }
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "bom-ref": "pkg:composer/yiisoft/router@4.0.2",
+      "name": "yiisoft/router",
+      "version": "4.0.2",
+      "purl": "pkg:composer/yiisoft/router@4.0.2",
+      "licenses": [
+        {
+          "license": {
+            "id": "BSD-3-Clause"
+          }
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "bom-ref": "pkg:composer/yiisoft/security@1.2.0",
+      "name": "yiisoft/security",
+      "version": "1.2.0",
+      "purl": "pkg:composer/yiisoft/security@1.2.0",
+      "licenses": [
+        {
+          "license": {
+            "id": "BSD-3-Clause"
+          }
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "bom-ref": "pkg:composer/yiisoft/session@3.0.3",
+      "name": "yiisoft/session",
+      "version": "3.0.3",
+      "purl": "pkg:composer/yiisoft/session@3.0.3",
+      "licenses": [
+        {
+          "license": {
+            "id": "BSD-3-Clause"
+          }
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "bom-ref": "pkg:composer/yiisoft/strings@2.8.0",
+      "name": "yiisoft/strings",
+      "version": "2.8.0",
+      "purl": "pkg:composer/yiisoft/strings@2.8.0",
+      "licenses": [
+        {
+          "license": {
+            "id": "BSD-3-Clause"
+          }
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "bom-ref": "pkg:composer/yiisoft/translator-message-db@1.1.0",
+      "name": "yiisoft/translator-message-db",
+      "version": "1.1.0",
+      "purl": "pkg:composer/yiisoft/translator-message-db@1.1.0",
+      "licenses": [
+        {
+          "license": {
+            "id": "BSD-3-Clause"
+          }
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "bom-ref": "pkg:composer/yiisoft/translator@3.2.2",
+      "name": "yiisoft/translator",
+      "version": "3.2.2",
+      "purl": "pkg:composer/yiisoft/translator@3.2.2",
+      "licenses": [
+        {
+          "license": {
+            "id": "BSD-3-Clause"
+          }
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "bom-ref": "pkg:composer/yiisoft/user@2.3.2",
+      "name": "yiisoft/user",
+      "version": "2.3.2",
+      "purl": "pkg:composer/yiisoft/user@2.3.2",
+      "licenses": [
+        {
+          "license": {
+            "id": "BSD-3-Clause"
+          }
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "bom-ref": "pkg:composer/yiisoft/validator@2.6.2",
+      "name": "yiisoft/validator",
+      "version": "2.6.2",
+      "purl": "pkg:composer/yiisoft/validator@2.6.2",
+      "licenses": [
+        {
+          "license": {
+            "id": "BSD-3-Clause"
+          }
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "bom-ref": "pkg:npm/%40event-calendar/core@5.22.0",
+      "name": "@event-calendar/core",
+      "version": "5.22.0",
+      "purl": "pkg:npm/%40event-calendar/core@5.22.0",
+      "hashes": [
+        {
+          "alg": "SHA-256",
+          "content": "802d04e24eb7f375ca010fffe0d2f9d2754412fd5696466e94a3b8358e554fa6"
+        }
+      ],
+      "licenses": [
+        {
+          "license": {
+            "id": "MIT"
+          }
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "bom-ref": "pkg:npm/%40floating-ui/dom@1.8.0",
+      "name": "@floating-ui/dom",
+      "version": "1.8.0",
+      "purl": "pkg:npm/%40floating-ui/dom@1.8.0",
+      "hashes": [
+        {
+          "alg": "SHA-256",
+          "content": "eac91f669a98019a2b1b6853f4c973c09a6b3e01d02aae5537d9c42d4236a126"
+        }
+      ],
+      "licenses": [
+        {
+          "license": {
+            "id": "MIT"
+          }
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "bom-ref": "pkg:npm/%40fortawesome/fontawesome-free@6.7.2",
+      "name": "@fortawesome/fontawesome-free",
+      "version": "6.7.2",
+      "purl": "pkg:npm/%40fortawesome/fontawesome-free@6.7.2",
+      "hashes": [
+        {
+          "alg": "SHA-256",
+          "content": "898f62be6d0828f2658e68486a0f98872ee271caa5b1bcc16d8fad3b2cb49aea"
+        }
+      ],
+      "licenses": [
+        {
+          "expression": "CC-BY-4.0 AND MIT"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "bom-ref": "pkg:npm/%40tabler/core@1.7.5",
+      "name": "@tabler/core",
+      "version": "1.7.5",
+      "purl": "pkg:npm/%40tabler/core@1.7.5",
+      "hashes": [
+        {
+          "alg": "SHA-256",
+          "content": "f1ffa31c982cae2d337310dd0a3f2eebab9cc3439d3338ca0e2ff8a1797ec733"
+        }
+      ],
+      "licenses": [
+        {
+          "license": {
+            "id": "MIT"
+          }
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "bom-ref": "pkg:npm/bootstrap-icons@1.13.2",
+      "name": "bootstrap-icons",
+      "version": "1.13.2",
+      "purl": "pkg:npm/bootstrap-icons@1.13.2",
+      "hashes": [
+        {
+          "alg": "SHA-256",
+          "content": "c92cc7c31a4e767972bcc9b2a1fc6dff9a8e4590ababf95dee5fe29a5e97c5b2"
+        }
+      ],
+      "licenses": [
+        {
+          "license": {
+            "id": "MIT"
+          }
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "bom-ref": "pkg:npm/bootstrap@5.3.9",
+      "name": "bootstrap",
+      "version": "5.3.9",
+      "purl": "pkg:npm/bootstrap@5.3.9",
+      "hashes": [
+        {
+          "alg": "SHA-256",
+          "content": "b863c17f52f4ab9ae105bd4395b581034c26447971ed88d590eeb69ed20a015d"
+        }
+      ],
+      "licenses": [
+        {
+          "license": {
+            "id": "MIT"
+          }
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "bom-ref": "pkg:npm/canvas-confetti@1.9.4",
+      "name": "canvas-confetti",
+      "version": "1.9.4",
+      "purl": "pkg:npm/canvas-confetti@1.9.4",
+      "hashes": [
+        {
+          "alg": "SHA-256",
+          "content": "e3e84e638267c70a8b4cb320f9d8542632bb0b4ab6d33c9807c044de2827db8c"
+        }
+      ],
+      "licenses": [
+        {
+          "license": {
+            "id": "ISC"
+          }
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "bom-ref": "pkg:npm/driver.js@1.14.0",
+      "name": "driver.js",
+      "version": "1.14.0",
+      "purl": "pkg:npm/driver.js@1.14.0",
+      "hashes": [
+        {
+          "alg": "SHA-256",
+          "content": "543130f97a01ff055329cdfa78e103786a366cace4ceacd59ffe041ab42b3732"
+        }
+      ],
+      "licenses": [
+        {
+          "license": {
+            "id": "MIT"
+          }
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "bom-ref": "pkg:npm/echarts@6.1.0",
+      "name": "echarts",
+      "version": "6.1.0",
+      "purl": "pkg:npm/echarts@6.1.0",
+      "hashes": [
+        {
+          "alg": "SHA-256",
+          "content": "cf9ebac71df7ef808470462fc12b5f42561a6d73f50bb6769eb772b2a60854bf"
+        }
+      ],
+      "licenses": [
+        {
+          "license": {
+            "id": "Apache-2.0"
+          }
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "bom-ref": "pkg:npm/gridstack@14.1.1",
+      "name": "gridstack",
+      "version": "14.1.1",
+      "purl": "pkg:npm/gridstack@14.1.1",
+      "hashes": [
+        {
+          "alg": "SHA-256",
+          "content": "c3a7eec316fbf5dd7863155c7959c5afcf1678e6a8eb100a1942ef052178bc8d"
+        }
+      ],
+      "licenses": [
+        {
+          "license": {
+            "id": "MIT"
+          }
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "bom-ref": "pkg:npm/htmx.org@2.0.11",
+      "name": "htmx.org",
+      "version": "2.0.11",
+      "purl": "pkg:npm/htmx.org@2.0.11",
+      "hashes": [
+        {
+          "alg": "SHA-256",
+          "content": "f2524a90187e0e76e49ecf5fd22a5298514f5786d72bd6d72934c868f0addae4"
+        }
+      ],
+      "licenses": [
+        {
+          "license": {
+            "id": "BSD-2-Clause"
+          }
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "bom-ref": "pkg:npm/leaflet@1.9.4",
+      "name": "leaflet",
+      "version": "1.9.4",
+      "purl": "pkg:npm/leaflet@1.9.4",
+      "hashes": [
+        {
+          "alg": "SHA-256",
+          "content": "0f8699ef8258b27b17f89903a8d0b1a346c3696d0e40af929220743b686cc3ff"
+        }
+      ],
+      "licenses": [
+        {
+          "license": {
+            "id": "BSD-2-Clause"
+          }
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "bom-ref": "pkg:npm/sortablejs@1.15.7",
+      "name": "sortablejs",
+      "version": "1.15.7",
+      "purl": "pkg:npm/sortablejs@1.15.7",
+      "hashes": [
+        {
+          "alg": "SHA-256",
+          "content": "ad398538448551d78b6465d832cb4c19932b16c7cf062ad0cc5fd57cc32d6574"
+        }
+      ],
+      "licenses": [
+        {
+          "license": {
+            "id": "MIT"
+          }
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "bom-ref": "pkg:npm/swagger-ui-dist@5.36.0",
+      "name": "swagger-ui-dist",
+      "version": "5.36.0",
+      "purl": "pkg:npm/swagger-ui-dist@5.36.0",
+      "hashes": [
+        {
+          "alg": "SHA-256",
+          "content": "082741ba2432ed3a350c0ed2ac0932f0d9d69a979ce1dc0a1a832b9627075677"
+        }
+      ],
+      "licenses": [
+        {
+          "license": {
+            "id": "Apache-2.0"
+          }
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "bom-ref": "pkg:npm/tom-select@2.7.0",
+      "name": "tom-select",
+      "version": "2.7.0",
+      "purl": "pkg:npm/tom-select@2.7.0",
+      "hashes": [
+        {
+          "alg": "SHA-256",
+          "content": "f057b8769d9ed48c0ebe3019c59a6254cb2e6f449ee73c7df688c6dd0c0f216f"
+        }
+      ],
+      "licenses": [
+        {
+          "license": {
+            "id": "Apache-2.0"
+          }
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "bom-ref": "pkg:npm/treeselectjs@1.0.2",
+      "name": "treeselectjs",
+      "version": "1.0.2",
+      "purl": "pkg:npm/treeselectjs@1.0.2",
+      "hashes": [
+        {
+          "alg": "SHA-256",
+          "content": "641fb65afaa209052b14f9a6a4346112eac39902c2550ac0ae984cbc6b763593"
+        }
+      ],
+      "licenses": [
+        {
+          "license": {
+            "id": "MIT"
+          }
+        }
+      ]
+    }
+  ],
+  "dependencies": [
+    {
+      "ref": "pkg:generic/ammonly@0.0.8",
+      "dependsOn": [
+        "pkg:composer/bacon/bacon-qr-code@3.1.1",
+        "pkg:composer/brick/math@1.0.0",
+        "pkg:composer/brick/money@0.15.2",
+        "pkg:composer/dasprid/enum@1.0.7",
+        "pkg:composer/doctrine/lexer@3.0.3",
+        "pkg:composer/egulias/email-validator@4.0.5",
+        "pkg:composer/endroid/qr-code@6.1.3",
+        "pkg:composer/league/uri-interfaces@7.10.0",
+        "pkg:composer/league/uri@7.10.0",
+        "pkg:composer/nikic/fast-route@1.3.1",
+        "pkg:composer/nyholm/psr7-server@1.1.0",
+        "pkg:composer/nyholm/psr7@1.8.2",
+        "pkg:composer/psr/container@2.0.2",
+        "pkg:composer/psr/event-dispatcher@1.0.0",
+        "pkg:composer/psr/http-factory@1.1.0",
+        "pkg:composer/psr/http-message@2.0",
+        "pkg:composer/psr/http-server-handler@1.0.2",
+        "pkg:composer/psr/http-server-middleware@1.0.2",
+        "pkg:composer/psr/log@3.0.2",
+        "pkg:composer/psr/simple-cache@3.0.0",
+        "pkg:composer/sabre/uri@3.1.0",
+        "pkg:composer/sabre/vobject@5.0.0",
+        "pkg:composer/sabre/xml@4.1.0",
+        "pkg:composer/symfony/console@8.1.12",
+        "pkg:composer/symfony/deprecation-contracts@3.8.1",
+        "pkg:composer/symfony/event-dispatcher-contracts@3.8.1",
+        "pkg:composer/symfony/event-dispatcher@8.1.5",
+        "pkg:composer/symfony/html-sanitizer@8.1.12",
+        "pkg:composer/symfony/mailer@8.1.12",
+        "pkg:composer/symfony/mime@8.1.12",
+        "pkg:composer/symfony/polyfill-ctype@1.37.0",
+        "pkg:composer/symfony/polyfill-intl-grapheme@1.43.3",
+        "pkg:composer/symfony/polyfill-intl-idn@1.43.0",
+        "pkg:composer/symfony/polyfill-intl-normalizer@1.43.0",
+        "pkg:composer/symfony/polyfill-mbstring@1.43.3",
+        "pkg:composer/symfony/polyfill-php85@1.44.0",
+        "pkg:composer/symfony/service-contracts@3.8.1",
+        "pkg:composer/symfony/string@8.1.12",
+        "pkg:composer/twig/twig@3.31.1",
+        "pkg:composer/yiisoft/access@2.0.2",
+        "pkg:composer/yiisoft/aliases@3.1.1",
+        "pkg:composer/yiisoft/arrays@3.2.2",
+        "pkg:composer/yiisoft/assets@5.1.2",
+        "pkg:composer/yiisoft/auth@3.3.1",
+        "pkg:composer/yiisoft/cache-file@3.2.0",
+        "pkg:composer/yiisoft/cache@3.2.0",
+        "pkg:composer/yiisoft/cookies@1.2.4",
+        "pkg:composer/yiisoft/csrf@2.2.3",
+        "pkg:composer/yiisoft/data-response@2.2.0",
+        "pkg:composer/yiisoft/data@2.0.0",
+        "pkg:composer/yiisoft/db-mysql@2.0.0",
+        "pkg:composer/yiisoft/db@2.1.0",
+        "pkg:composer/yiisoft/definitions@3.4.2",
+        "pkg:composer/yiisoft/di@1.5.0",
+        "pkg:composer/yiisoft/event-dispatcher@1.1.1",
+        "pkg:composer/yiisoft/files@2.1.1",
+        "pkg:composer/yiisoft/friendly-exception@1.2.1",
+        "pkg:composer/yiisoft/http@1.3.0",
+        "pkg:composer/yiisoft/hydrator-validator@2.0.2",
+        "pkg:composer/yiisoft/hydrator@1.6.3",
+        "pkg:composer/yiisoft/i18n@1.2.3",
+        "pkg:composer/yiisoft/injector@1.2.2",
+        "pkg:composer/yiisoft/json@1.1.1",
+        "pkg:composer/yiisoft/middleware-dispatcher@5.4.0",
+        "pkg:composer/yiisoft/mutex-file@1.1.2",
+        "pkg:composer/yiisoft/mutex-pdo-mysql@1.1.0",
+        "pkg:composer/yiisoft/mutex@1.1.2",
+        "pkg:composer/yiisoft/network-utilities@1.2.2",
+        "pkg:composer/yiisoft/proxy-middleware@1.0.3",
+        "pkg:composer/yiisoft/psr-emitter@1.0.1",
+        "pkg:composer/yiisoft/rate-limiter@3.0.0",
+        "pkg:composer/yiisoft/response-download@1.1.0",
+        "pkg:composer/yiisoft/router-fastroute@4.0.3",
+        "pkg:composer/yiisoft/router@4.0.2",
+        "pkg:composer/yiisoft/security@1.2.0",
+        "pkg:composer/yiisoft/session@3.0.3",
+        "pkg:composer/yiisoft/strings@2.8.0",
+        "pkg:composer/yiisoft/translator-message-db@1.1.0",
+        "pkg:composer/yiisoft/translator@3.2.2",
+        "pkg:composer/yiisoft/user@2.3.2",
+        "pkg:composer/yiisoft/validator@2.6.2",
+        "pkg:npm/%40event-calendar/core@5.22.0",
+        "pkg:npm/%40floating-ui/dom@1.8.0",
+        "pkg:npm/%40fortawesome/fontawesome-free@6.7.2",
+        "pkg:npm/%40tabler/core@1.7.5",
+        "pkg:npm/bootstrap-icons@1.13.2",
+        "pkg:npm/bootstrap@5.3.9",
+        "pkg:npm/canvas-confetti@1.9.4",
+        "pkg:npm/driver.js@1.14.0",
+        "pkg:npm/echarts@6.1.0",
+        "pkg:npm/gridstack@14.1.1",
+        "pkg:npm/htmx.org@2.0.11",
+        "pkg:npm/leaflet@1.9.4",
+        "pkg:npm/sortablejs@1.15.7",
+        "pkg:npm/swagger-ui-dist@5.36.0",
+        "pkg:npm/tom-select@2.7.0",
+        "pkg:npm/treeselectjs@1.0.2"
+      ]
+    }
+  ]
+}

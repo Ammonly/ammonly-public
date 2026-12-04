@@ -190,9 +190,12 @@ final readonly class StorefrontRequestContextSynchronizer
             $tckCount = ($customerId !== null && $customerId > 0 && $this->ticketsService !== null)
                 ? $this->ticketsService->countOpenTicketsForCustomer($customerId) : 0;
             $cfg = $this->configService ?? new StorefrontConfigService();
+            $assocUrls = is_array($ui['assoc_urls'] ?? null) ? $ui['assoc_urls'] : [];
+            $menuRouteObj = $ui['menu_route'] ?? null;
+            $routeRobots = $menuRouteObj instanceof ResolvedMenuRouteDto ? $menuRouteObj->metaRobots : null;
             foreach ([
                 'current_locale' => $locale, 'current_path' => $path, 'shop_theme_mode' => $ui['theme_mode'],
-                'active_menu_id' => $activeMenuId ?? 0, 'menu_route' => $ui['menu_route'] ?? null,
+                'active_menu_id' => $activeMenuId ?? 0, 'menu_route' => $menuRouteObj,
                 'shop_ui_theme' => $ui['ui_theme'], 'shop_preset' => $ui['preset'] ?? 'clean-retail',
                 'active_storefront_theme' => $ui['storefront_theme'] ?? null,
                 'available_storefront_themes' => $ui['available_themes'] ?? [],
@@ -200,8 +203,12 @@ final readonly class StorefrontRequestContextSynchronizer
                 'storefront_preview_pv_token' => $ui['pv_token'] ?? null,
                 'storefront_tokens_query' => (string) ($ui['tokens_query'] ?? 'v=1'),
                 'storefront_base_style' => $ui['base_style'] ?? [], 'shop_privacy' => $ui['privacy'],
-                'language_switcher_urls' => $this->buildQueryPreservingLanguageUrls(
-                    $path, $allowedLocales, $ui['query'], is_array($ui['assoc_urls'] ?? null) ? $ui['assoc_urls'] : []
+                'language_switcher_urls' => StorefrontGlobalsCacheService::buildQueryPreservingLanguageUrls(
+                    $path, $allowedLocales, $ui['query'], $assocUrls,
+                    $this->languageRepository, $this->twig, self::SHOP_PREFIX
+                ),
+                'hreflang_tags' => StorefrontGlobalsCacheService::resolveMenuHreflangTags(
+                    $assocUrls, $cfg->defaultLocale(), $routeRobots
                 ),
                 'customer_inquiries_count' => $inqCount, 'customer_tickets_count' => $tckCount,
                 'storefront_config' => $cfg->toTwigArray($locale),
@@ -219,28 +226,37 @@ final readonly class StorefrontRequestContextSynchronizer
             if (!array_key_exists('base_currency', $this->twig->getGlobals())) {
                 $this->twig->addGlobal('base_currency', $ui['base_currency'] ?? $cfg->defaultCurrency());
             }
-            $this->publishMenuAndPositionGlobals($locale, $visitorContext, $activeMenuId);
+            $this->publishMenuAndPositionGlobals(
+                $locale, $visitorContext, $activeMenuId, (bool) ($ui['is_preview'] ?? false)
+            );
         } catch (LogicException $e) {
             error_log('[StorefrontRequestContextSynchronizer] Twig globals locked: ' . $e->getMessage());
         }
     }
 
     /** @param array<string, mixed> $visitorContext */
-    private function publishMenuAndPositionGlobals(string $locale, array $visitorContext, ?int $activeMenuId): void
-    {
-        if ($this->menuRouter !== null && $this->twig !== null) {
-            foreach (['storefront_header', 'storefront_footer', 'storefront_user'] as $group) {
-                $this->twig->addGlobal(
-                    $group . '_menu',
-                    $this->menuRouter->getNavigationTree($group, $locale, $visitorContext)
-                );
-            }
+    private function publishMenuAndPositionGlobals(
+        string $locale, array $visitorContext, ?int $activeMenuId, bool $isPreview = false
+    ): void {
+        if ($this->twig === null || ($this->menuRouter === null && $this->layoutWidgetService === null)) {
+            return;
         }
-        if ($this->layoutWidgetService !== null && $this->twig !== null) {
-            $positions = $this->layoutWidgetService->renderAllPositions($locale, $activeMenuId, $visitorContext);
-            $this->twig->addGlobal('storefront_positions', array_map(
-                static fn(string $html): Markup => new Markup($html, 'UTF-8'), $positions
-            ));
+        $resolved = StorefrontGlobalsCacheService::resolveMenusAndPositions(
+            $this->menuRouter,
+            $this->layoutWidgetService,
+            $locale,
+            $visitorContext,
+            $activeMenuId,
+            [
+                'is_preview'     => $isPreview,
+                'disk_cache_dir' => dirname(__DIR__, 5) . '/storage/cache/storefront_globals',
+            ]
+        );
+        foreach ($resolved['menus'] as $group => $tree) {
+            $this->twig->addGlobal($group . '_menu', $tree);
+        }
+        if ($this->layoutWidgetService !== null) {
+            $this->twig->addGlobal('storefront_positions', $resolved['positions']);
         }
     }
 
@@ -370,29 +386,5 @@ final readonly class StorefrontRequestContextSynchronizer
             }
         }
         return $codes !== [] ? array_values(array_unique($codes)) : UiPreferencesContract::ALLOWED_LOCALES;
-    }
-
-    /** @param list<string> $locales @param array<string, mixed> $queryParams @param array<string, string> $assocUrls
-     *  @return array<string, array{url: string, native_name: string}> */
-    private function buildQueryPreservingLanguageUrls(
-        string $path, array $locales, array $queryParams, array $assocUrls = []
-    ): array {
-        $names = StorefrontMultilingualRouteService::resolveLanguageNativeNames($this->languageRepository, $this->twig)
-            + ['pl' => 'Polski', 'en' => 'English'];
-        $safePath = $path !== '' ? $path : self::SHOP_PREFIX;
-        $allowed = array_flip([
-            'q', 'sort', 'page', 'per_page', 'brand', 'in_stock', 'price_min', 'price_max',
-            'min_price', 'max_price', 'attr', 'category', 'supplier', 'view',
-        ]);
-        $safeQuery = array_intersect_key($queryParams, $allowed);
-        $urls = [];
-        foreach ($locales as $code) {
-            $fallbackUrl = $safePath . '?' . http_build_query($safeQuery + ['lang' => $code]);
-            $urls[$code] = [
-                'url'         => $assocUrls[$code] ?? $fallbackUrl,
-                'native_name' => $names[$code] ?? strtoupper($code),
-            ];
-        }
-        return $urls;
     }
 }

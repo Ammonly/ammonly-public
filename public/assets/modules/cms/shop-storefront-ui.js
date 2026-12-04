@@ -119,10 +119,46 @@
         }
     }
 
+    function shouldUseHistoryBack(anchor, evt) {
+        if (evt.defaultPrevented || evt.button !== 0 || evt.ctrlKey || evt.metaKey || evt.shiftKey || evt.altKey) {
+            return false;
+        }
+        const rawRef = typeof document.referrer === 'string' ? document.referrer.trim() : '';
+        const rawHref = anchor.getAttribute('href') || '';
+        if (rawRef === '' || rawHref === '' || (globalThis.history?.length || 0) <= 1) {
+            return false;
+        }
+        try {
+            const baseOrigin = globalThis.location?.origin || 'http://localhost';
+            const refUrl = new URL(rawRef, baseOrigin);
+            const targetUrl = new URL(rawHref, baseOrigin);
+            return refUrl.origin === baseOrigin && refUrl.pathname === targetUrl.pathname;
+        } catch {
+            return false;
+        }
+    }
+
+    function initContextualBackLinks(root) {
+        const backLinks = root.querySelectorAll('a[data-cms-back="1"]');
+        for (const link of backLinks) {
+            if (link.dataset.cmsBackBound === '1') {
+                continue;
+            }
+            link.dataset.cmsBackBound = '1';
+            link.addEventListener('click', function (evt) {
+                if (shouldUseHistoryBack(link, evt)) {
+                    evt.preventDefault();
+                    globalThis.history.back();
+                }
+            });
+        }
+    }
+
     function initStorefrontUi(root) {
         const scope = root instanceof Element || root instanceof Document ? root : document;
         initAccessibleTabs(scope);
         initGallerySwitchers(scope);
+        initContextualBackLinks(scope);
     }
 
     if (document.readyState === 'loading') {

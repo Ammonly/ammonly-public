@@ -17,6 +17,8 @@ final readonly class PluginArchetypeCatalogMap
 {
     private const string ROUTE_PRODUCTS = '/products';
     private const string LABEL_MANAGE_PRODUCTS = 'Manage Products';
+    private const string ROUTE_PAGES = '/shop-pages';
+    private const string LABEL_MANAGE_PAGES = 'Manage Pages';
     private const string ROUTE_SETTINGS_PARAMS = '/settings/parameters';
 
     /** @var array<string, array{0: string, 1: string, 2: list<string>}> */
@@ -111,8 +113,21 @@ final readonly class PluginArchetypeCatalogMap
         'latest_articles' => [
             'bi bi-journal-richtext',
             'Lists recently published CMS pages and articles as cards or compact list.',
-            '/shop-pages', 'Manage Pages',
+            self::ROUTE_PAGES, self::LABEL_MANAGE_PAGES,
             ['default', 'cards', 'card', 'compact'], ['limit', 'root_category', 'schema_type'],
+        ],
+        'article_toc' => [
+            'bi bi-list-nested',
+            'Dynamic Article Table of Contents with ScrollSpy, reading progress, and section switcher.',
+            self::ROUTE_PAGES, self::LABEL_MANAGE_PAGES,
+            ['card', 'default', 'inline', 'compact'],
+            ['default_mode', 'min_headings', 'show_progress', 'collapsible_subheadings'],
+        ],
+        'article_prev_next' => [
+            'bi bi-arrow-left-right',
+            'Previous and Next adjacent article navigation cards for CMS & Knowledge Base pages.',
+            self::ROUTE_PAGES, self::LABEL_MANAGE_PAGES,
+            ['default', 'card', 'compact'], [],
         ],
         'categories_tree' => [
             'bi bi-diagram-3', 'Renders N-level category/subcategory or Knowledge Base tree starting from any root.',
@@ -131,6 +146,13 @@ final readonly class PluginArchetypeCatalogMap
                 'integration_id', 'source_url', 'parser_driver', 'include_prereleases',
                 'cache_ttl', 'fallback_label', 'fallback_releases_url', 'cli_template',
             ],
+        ],
+        'google_tag' => [
+            'bi bi-google',
+            'Injects Google Tag Manager (GTM-*) or Google Tag (G-* / GT-* / AW-*) into <head> with CSP & Consent Mode.',
+            self::ROUTE_SETTINGS_PARAMS, 'Edit Store Settings',
+            ['default'],
+            ['tag_id', 'loader_mode', 'consent_mode', 'render_noscript', 'data_layer_name', 'integration_id'],
         ],
         'store_identity' => [
             'bi bi-building-check', 'Displays seller legal identity, address, Tax ID, and contact data from Settings.',
@@ -242,8 +264,11 @@ final readonly class PluginArchetypeCatalogMap
         'NotificationBannerPluginBlock' => 'notification_banner',
         'FeaturedProductsWidgetBlock' => 'featured_products',
         'LatestArticlesWidgetBlock' => 'latest_articles',
+        'ArticleTocPluginBlock' => 'article_toc',
+        'ArticlePrevNextPluginBlock' => 'article_prev_next',
         'CategoriesTreeWidgetBlock' => 'categories_tree',
         'ReleaseFeedWidgetBlock' => 'release_feed',
+        'GoogleTagPluginBlock' => 'google_tag',
         'PricingComparisonWidgetBlock' => 'pricing_comparison',
         'CalendarFilterSidebarPluginBlock' => 'calendar_filter_sidebar',
         'DocumentFoldersTreePluginBlock' => 'document_folders_tree',

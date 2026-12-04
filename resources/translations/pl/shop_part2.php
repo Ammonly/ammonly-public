@@ -208,7 +208,8 @@ return [
     'home_articles_eyebrow' => 'Baza wiedzy i poradniki',
     'home_articles_title' => 'Poradniki eksperckie i wdrożenia',
     'home_meta_desc' =>
-        'Nowoczesna platforma zakupowa B2B i B2C zintegrowana z CRM, produktami, usługami i fakturami VAT 23%.',
+        'Platforma zakupowa B2B i B2C na własny serwer zintegrowana z CRM, magazynem, '
+        . 'usługami i bazą wiedzy. Sprawdź katalog, cenniki hurtowe i dokumentację.',
     'home_newsletter_heading' => 'Bądź na bieżąco z nowościami i promocjami B2B',
     'home_seo_title' => 'Sklep Internetowy B2B i B2C',
     'hotline_hours' => 'pn-pt 8-16',

@@ -10,8 +10,11 @@
 {% import 'shop/macros/ui.twig' as ui %}
 {% set var_cls = variant|default('card') %}
 
+{% set has_sec_title = title|default('') != '' %}
+{% set pillar_htag = has_sec_title ? 'h4' : 'h3' %}
+
 <section class="shop-pillars shop-pillars--{{ var_cls|e('html_attr') }}">
-    {% if title|default('') != '' %}
+    {% if has_sec_title %}
         {{ ui.section_head({'title': title, 'level': 3}) }}
     {% endif %}
 
@@ -47,7 +50,7 @@
                                 </div>
                             {% endif %}
                             {% if p.title != '' %}
-                                <h4 class="shop-pillar__title">{{ p.title }}</h4>
+                                <{{ pillar_htag }} class="shop-pillar__title">{{ p.title }}</{{ pillar_htag }}>
                             {% endif %}
                             {% if p.description != '' %}
                                 <p class="shop-pillar__desc">{{ p.description }}</p>

@@ -13,9 +13,11 @@
 {% set is_cards = variant|default('default') in ['cards', 'card'] %}
 
 {% if is_cards %}
+    {% set show_sec_head = not wrapped_by_chrome|default(false) and title|default('') != '' %}
+    {% set card_htag = show_sec_head ? 'h3' : 'h3' %}
     <section class="shop-articles-widget shop-articles-widget--cards">
-        {% if not wrapped_by_chrome|default(false) and title|default('') != '' %}
-            {{ ui.section_head({'title': title, 'level': 3}) }}
+        {% if show_sec_head %}
+            {{ ui.section_head({'title': title, 'level': 2}) }}
         {% endif %}
         <div class="shop-articles-cards-grid">
             {% for art in articles %}
@@ -42,9 +44,9 @@
                                 </span>
                             {% endif %}
                         </div>
-                        <h4 class="shop-article-v2-card__title">
+                        <{{ card_htag }} class="shop-article-v2-card__title">
                             <a href="{{ art_url }}">{{ art.title }}</a>
-                        </h4>
+                        </{{ card_htag }}>
                         {% if art.excerpt|default('') != '' %}
                             <p class="shop-article-v2-card__excerpt">{{ art.excerpt }}</p>
                         {% endif %}

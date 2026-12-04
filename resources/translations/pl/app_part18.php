@@ -103,4 +103,14 @@ return [
     'Mail Reputation' => 'Reputacja poczty',
     'Mail Reputation Events' => 'Zdarzenia reputacji poczty',
     'All Messages' => 'Wszystkie wiadomości',
+    'Google Tag / Container ID' => 'Identyfikator Google Tag / Kontenera (np. GTM-XXXXXXX lub G-XXXXXXXXXX)',
+    'Tag Loader Mode (auto / gtm / gtag)' => 'Tryb ładowania tagu (auto / gtm / gtag)',
+    'Google Consent Mode v2 (0 = Off, 1 = Cookie Banner)' =>
+        'Google Consent Mode v2 (0 = Wył., 1 = Baner Cookies)',
+    'Render GTM <noscript> in <body> (0 / 1)' => 'Generuj zapasowy <noscript> GTM w <body> (0 / 1)',
+    'Custom dataLayer Name (optional)' => 'Własna nazwa dataLayer (opcjonalnie)',
+    'Custom Tagging Server URL (optional)' => 'Własny adres serwera tagowania Server-Side GTM (opcjonalnie)',
+    'Injects Google Tag Manager (GTM-*) or Google Tag (G-* / GT-* / AW-*) into <head> with CSP & Consent Mode.' =>
+        'Wstrzykuje Google Tag Manager (GTM-*) lub Google Tag (G-* / GT-* / AW-*) '
+        . 'do sekcji <head> z obsługą CSP i Consent Mode.',
 ];

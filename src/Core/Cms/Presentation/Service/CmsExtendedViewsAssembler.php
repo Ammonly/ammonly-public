@@ -16,6 +16,7 @@ use App\Core\Cms\Domain\Contract\PageNodeInterface;
 use App\Core\Cms\Domain\Model\MenuPresentationParamsDto;
 use App\Core\Security\Sanitizer\HtmlSanitizerService;
 use App\Core\Seo\Application\Service\KnowledgeGraphSchemaBuilder;
+use App\Core\Seo\Application\Service\SiteIdentitySchemaBuilder;
 use Psr\Http\Message\ResponseFactoryInterface;
 use Psr\Http\Message\ResponseInterface;
 use Psr\Http\Message\ServerRequestInterface;
@@ -32,6 +33,7 @@ final readonly class CmsExtendedViewsAssembler
     public function __construct(
         private ?CategoryHierarchyRouter $hierarchyRouter = null,
         private ?KnowledgeGraphSchemaBuilder $schemaBuilder = null,
+        private ?SiteIdentitySchemaBuilder $identitySchemaBuilder = null,
     ) {
         $this->enricher = new BlogEditorialEnricher();
     }
@@ -53,18 +55,37 @@ final readonly class CmsExtendedViewsAssembler
         $pres = MenuPresentationParamsDto::fromMixed($route?->routeParams());
         $heroTitle = $heroPage?->pageTitle() ?: $fallbackTitle;
         $rawHtml = $heroPage?->pageContent() ?? '';
+        $lang = (string) ($scopeCtx['lang'] ?? '*');
+        $prefix = (string) ($scopeCtx['prefix'] ?? '');
         $catUrls = [];
         if ($this->hierarchyRouter !== null) {
             /** @var array<string, mixed> $vCtx */
             $vCtx = is_array($scopeCtx['visitor_ctx'] ?? null) ? $scopeCtx['visitor_ctx'] : [];
-            $lang = (string) ($scopeCtx['lang'] ?? '*');
-            $prefix = (string) ($scopeCtx['prefix'] ?? '');
             foreach ($categories as $cat) {
                 $catUrls[$cat->categoryId()] = $this->hierarchyRouter->buildCategoryUrl(
                     $cat, $categories, $lang, $prefix, 'blog', $vCtx
                 );
             }
         }
+        $metaDesc = CmsSeoMetaHelper::coalesceNullable([
+            $route?->metaDescription(), $heroPage?->pageMetaDescription(), $heroPage?->pageExcerpt(),
+        ]);
+        $fallbackCanonical = $prefix !== '' ? $prefix : '/';
+        $canonical = $route?->routeUrl() ?: $fallbackCanonical;
+        $effIdentity = ($scopeCtx['identity_schema_builder'] ?? null) instanceof SiteIdentitySchemaBuilder
+            ? $scopeCtx['identity_schema_builder']
+            : $this->identitySchemaBuilder;
+        $defaultSearchTpl = rtrim($prefix, '/') . '/cms/search?q={search_term_string}';
+        $effLang = ($lang !== '*' && $lang !== '') ? $lang : 'en';
+        $schemaJsonLd = $effIdentity !== null ? $effIdentity->buildHomeIdentityGraphJsonLd([
+            'site_url'            => $canonical,
+            'base_url'            => (string) ($scopeCtx['base_url'] ?? ''),
+            'language'            => $effLang,
+            'description'         => $metaDesc ?? '',
+            'search_url_template' => (string) ($scopeCtx['search_url_template'] ?? $defaultSearchTpl),
+            'contact_email'       => (string) ($scopeCtx['contact_email'] ?? ''),
+            'contact_phone'       => (string) ($scopeCtx['contact_phone'] ?? ''),
+        ]) : '';
 
         return [
             'page'                => $heroPage,
@@ -76,6 +97,9 @@ final readonly class CmsExtendedViewsAssembler
             'menu_route'          => $route,
             'presentation_params' => $pres,
             'page_title'          => $route?->metaTitle() ?: $heroTitle,
+            'meta_description'    => $metaDesc,
+            'canonical_url'       => $canonical,
+            'schema_json_ld'      => $schemaJsonLd,
         ];
     }
 

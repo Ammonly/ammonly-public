@@ -157,7 +157,7 @@ final class PreUpdateCheckService
     public function assertVersionUpgradeAllowed(
         ?string $currentVersion,
         string $targetVersion,
-        bool $allowSameVersionReinstall = false
+        bool $allowSameVersionReinstall = true
     ): void {
         $cleanTarget = trim($targetVersion);
         if ($cleanTarget === '') {

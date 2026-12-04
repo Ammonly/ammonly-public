@@ -19,8 +19,8 @@
     <script {{ csp_script_attr() }} src="{{ asset('/assets/shared/js/theme-init.js') }}"></script>
     <title>{{ pageTitle|default('Error'|trans('app')) }} | {{ app_name|default('Ammonly') }}</title>
     <link rel="icon" type="image/x-icon" href="/favicon.ico">
-    <link rel="stylesheet" href="/assets/vendor/tabler/tabler.min.css">
-    <link rel="stylesheet" href="/assets/vendor/bootstrap-icons/bootstrap-icons.min.css">
+    <link rel="stylesheet" href="{{ asset('/assets/vendor/tabler/tabler.min.css') }}">
+    <link rel="stylesheet" href="{{ asset('/assets/vendor/bootstrap-icons/bootstrap-icons.min.css') }}">
     <link rel="stylesheet" href="{{ asset('/assets/vendor/ammonly/ammonly.min.css') }}">
     {% if active_shell_template.template_id|default(0) > 0 %}
     {% set shell_tok_url = (base_path|default('')) ~ '/assets/theme-tokens/'

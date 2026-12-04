@@ -62,4 +62,13 @@ return [
     'Mail Reputation' => 'Mail Reputation',
     'Mail Reputation Events' => 'Mail Reputation Events',
     'All Messages' => 'All Messages',
+    'Google Tag / Container ID' => 'Google Tag / Container ID',
+    'Tag Loader Mode (auto / gtm / gtag)' => 'Tag Loader Mode (auto / gtm / gtag)',
+    'Google Consent Mode v2 (0 = Off, 1 = Cookie Banner)' =>
+        'Google Consent Mode v2 (0 = Off, 1 = Cookie Banner)',
+    'Render GTM <noscript> in <body> (0 / 1)' => 'Render GTM <noscript> in <body> (0 / 1)',
+    'Custom dataLayer Name (optional)' => 'Custom dataLayer Name (optional)',
+    'Custom Tagging Server URL (optional)' => 'Custom Tagging Server URL (optional)',
+    'Injects Google Tag Manager (GTM-*) or Google Tag (G-* / GT-* / AW-*) into <head> with CSP & Consent Mode.' =>
+        'Injects Google Tag Manager (GTM-*) or Google Tag (G-* / GT-* / AW-*) into <head> with CSP & Consent Mode.',
 ];

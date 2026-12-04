@@ -209,7 +209,8 @@ return [
     'home_articles_eyebrow' => 'Knowledge & Briefings',
     'home_articles_title' => 'Expert Guides & Case Studies',
     'home_meta_desc' =>
-        'Modern B2B and B2C commerce platform integrated with CRM, products, services, and 23% VAT invoices.',
+        'Self-hosted B2B and B2C commerce platform integrated with CRM, live inventory, '
+        . 'services, and knowledge base. Explore catalog, wholesale pricing, and guides.',
     'home_newsletter_heading' => 'Stay updated on new releases and B2B promotions',
     'home_seo_title' => 'Online Store B2B & B2C',
     'hotline_hours' => 'Mon-Fri 8am-4pm',

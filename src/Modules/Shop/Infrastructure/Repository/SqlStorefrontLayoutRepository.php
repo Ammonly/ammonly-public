@@ -10,6 +10,7 @@ defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
 use App\Core\Database\Security\SqlIdentifierValidator;
 use App\Core\Engine\Infrastructure\Schema\SqlTableSchemaHelper;
+use App\Core\Layout\Domain\Service\HeadScriptPluginNormalizer;
 use PDO;
 use PDOException;
 
@@ -28,8 +29,8 @@ final class SqlStorefrontLayoutRepository
         . '`meta_title`, `meta_description`, `meta_robots`, `label`, `route_url`, '
         . '`icon_class`, `params_json`, `sort_order`, `is_active`, `owner`, `co_owners`';
 
-    private const string DEFAULT_WIDGET_COLS = '`id`, `widget_key`, `title`, `show_title`, `position_code`, '
-        . '`block_class`, `language_code`, `association_key`, `view_access`, `menu_assignment`, '
+    private const string DEFAULT_WIDGET_COLS = '`id`, `widget_key`, `widget_type`, `title`, `show_title`, '
+        . '`position_code`, `block_class`, `language_code`, `association_key`, `view_access`, `menu_assignment`, '
         . '`assigned_menu_ids`, `chrome`, `params_json`, `publish_up`, `publish_down`, `sort_order`, '
         . '`is_active`, `special_access`, `owner`, `co_owners`';
     private const string SQL_ORDER_SORT_ID = 'ORDER BY `sort_order` ASC, `id` ASC';
@@ -82,8 +83,9 @@ final class SqlStorefrontLayoutRepository
         try {
             $stmt = $this->pdo->prepare($sql);
             $stmt->execute([':lang' => $normLang]);
-            /** @var list<array<string, mixed>> $rows */
-            $rows = $stmt->fetchAll(PDO::FETCH_ASSOC);
+            /** @var list<array<string, mixed>> $rawRows */
+            $rawRows = $stmt->fetchAll(PDO::FETCH_ASSOC);
+            $rows = array_map(HeadScriptPluginNormalizer::normalizePluginRow(...), $rawRows);
             $this->widgetsByTableAndLang[$cacheKey] = $rows;
 
             return $rows;

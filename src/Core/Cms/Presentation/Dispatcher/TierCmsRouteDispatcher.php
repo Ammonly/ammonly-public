@@ -17,6 +17,9 @@ use App\Core\Cms\Infrastructure\Repository\SqlTierCmsDataRepository;
 use App\Core\Cms\Presentation\Web\TierCmsWebController;
 use App\Core\Engine\Application\Security\PermissionContextFactory;
 use App\Core\Engine\Application\Security\PermissionGuard;
+use App\Core\Seo\Application\Service\KnowledgeGraphSchemaBuilder;
+use App\Core\Seo\Application\Service\SiteIdentitySchemaBuilder;
+use App\Core\Seo\Application\Service\TierSeoPublisherResolver;
 use App\Core\Template\Application\Service\TierShellTemplateResolver;
 use App\Core\Template\Application\Service\ViewTemplateResolverService;
 use App\Core\Template\Infrastructure\Repository\SqlViewTemplateRepository;
@@ -31,7 +34,7 @@ use Twig\Environment as TwigEnvironment;
 /**
  * Tier-isolated Web Route Dispatcher enabling predefined CMS Menu Views (Blog, Knowledge Base Hub,
  * FAQ Accordion, Contact Card, Directory Cards, Landing Canvas, Tagged & Archived items)
- * across authenticated backoffice/portal tiers (`panel`, `helpdesk`, `crm`).
+ * across authenticated backoffice/portal tiers (`panel`, `helpdesk`, `crm`) and custom tiers (`Tier 5..N`).
  */
 final readonly class TierCmsRouteDispatcher implements ModuleRouteDispatcherInterface
 {
@@ -43,6 +46,7 @@ final readonly class TierCmsRouteDispatcher implements ModuleRouteDispatcherInte
      * @param \Closure(AppTier): TierCmsDataProviderInterface    $providerFactory
      * @param \Closure(AppTier): ?ViewTemplateResolverService    $templateResolverFactory
      * @param \Closure(AppTier): ?TierShellTemplateResolver      $shellResolverFactory
+     * @param \Closure(AppTier): ?KnowledgeGraphSchemaBuilder    $schemaBuilderFactory
      */
     public function __construct(
         private \Closure $providerFactory,
@@ -54,6 +58,8 @@ final readonly class TierCmsRouteDispatcher implements ModuleRouteDispatcherInte
         private ?\Closure $templateResolverFactory = null,
         private ?\Closure $shellResolverFactory = null,
         private ?string $appProfile = null,
+        private ?\Closure $schemaBuilderFactory = null,
+        private ?\Closure $identitySchemaFactory = null,
     ) {
     }
 
@@ -75,6 +81,10 @@ final readonly class TierCmsRouteDispatcher implements ModuleRouteDispatcherInte
             shellResolverFactory: static fn(AppTier $t): TierShellTemplateResolver =>
                 new TierShellTemplateResolver($pdo, null, $t),
             appProfile: $d->appProfile,
+            schemaBuilderFactory: static fn(AppTier $t): KnowledgeGraphSchemaBuilder =>
+                TierSeoPublisherResolver::createSchemaBuilder($pdo, $t),
+            identitySchemaFactory: static fn(AppTier $t): SiteIdentitySchemaBuilder =>
+                TierSeoPublisherResolver::createSiteIdentityBuilder($pdo, $t),
         );
     }
 
@@ -112,7 +122,8 @@ final readonly class TierCmsRouteDispatcher implements ModuleRouteDispatcherInte
             new class(
                 $activeTier, $norm, $path, $basePrefix, $provider, $hierRouter,
                 $this->twig, $this->responseFactory, $this->contextFactory,
-                $this->permissionGuard, $this->templateResolverFactory, $this->shellResolverFactory
+                $this->permissionGuard, $this->templateResolverFactory,
+                $this->shellResolverFactory, $this->schemaBuilderFactory, $this->identitySchemaFactory
             ) implements RequestHandlerInterface {
                 public function __construct(
                     private readonly AppTier $tier,
@@ -127,6 +138,8 @@ final readonly class TierCmsRouteDispatcher implements ModuleRouteDispatcherInte
                     private readonly ?PermissionGuard $guard,
                     private readonly ?\Closure $tplFactory,
                     private readonly ?\Closure $shellFactory,
+                    private readonly ?\Closure $schemaFactory,
+                    private readonly ?\Closure $identityFactory = null,
                 ) {
                 }
 
@@ -162,9 +175,11 @@ final readonly class TierCmsRouteDispatcher implements ModuleRouteDispatcherInte
                         ? $shell->resolveActiveShell(null, null)['main_twig_template']
                         : 'layouts/admin_main.twig';
                     $tplResolver = $this->tplFactory !== null ? ($this->tplFactory)($this->tier) : null;
+                    $schemaBuilder = $this->schemaFactory !== null ? ($this->schemaFactory)($this->tier) : null;
+                    $identityBuilder = $this->identityFactory !== null ? ($this->identityFactory)($this->tier) : null;
                     $webCtrl = new TierCmsWebController(
                         $this->provider, $this->twig, $this->psr17, $this->tier,
-                        $tplResolver, $this->hierRouter, null, $shellTwig
+                        $tplResolver, $this->hierRouter, $schemaBuilder, $shellTwig, $identityBuilder
                     );
                     $cmsDispatcher = new CmsMenuRouteDispatcher(
                         $webCtrl, $this->psr17, $this->provider, $this->hierRouter,

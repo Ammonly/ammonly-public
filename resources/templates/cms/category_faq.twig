@@ -85,11 +85,6 @@
             {{ 'search_empty'|trans('cms')|default('No matching articles found for your query.') }}
         </div>
     {% endif %}
-
-    {% if tier_search_indexable|default(false) and (base_layout_twig|default('')) != 'shop/layout.twig'
-        and schema_json_ld|default('') != '' %}
-        <script type="application/ld+json">{{ schema_json_ld|raw }}</script>
-    {% endif %}
 </div>
 {% endblock %}
 

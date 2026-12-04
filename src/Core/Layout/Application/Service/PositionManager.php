@@ -39,6 +39,8 @@ class PositionManager
     private array $registeredInstances = [];
     /** @var array<string, string> */
     private array $companionMarkup = [];
+    /** @var array<string, string> */
+    private array $bodyStartMarkup = [];
     private readonly LayoutRepositoryInterface|LayoutBlockProviderInterface
         |TierApiClientInterface|ApiClientInterface|null $source;
     private readonly ModuleDisplayConditionEvaluator $evaluator;
@@ -48,16 +50,13 @@ class PositionManager
     public function __construct(
         LayoutRepositoryInterface|LayoutBlockProviderInterface
             |TierApiClientInterface|ApiClientInterface|PDO|null $source = null,
-        private readonly ?ContainerInterface $container = null,
-        ?string $tablePrefix = null,
-        ?ModuleDisplayConditionEvaluator $evaluator = null,
-        ?ModuleCacheManager $cacheManager = null,
+        private readonly ?ContainerInterface $container = null, ?string $tablePrefix = null,
+        ?ModuleDisplayConditionEvaluator $evaluator = null, ?ModuleCacheManager $cacheManager = null,
         ?ModuleChromeRenderer $chromeRenderer = null,
         private readonly ?LayoutBlockProviderInterface $pluginProvider = null,
     ) {
         $this->source = $source instanceof PDO
-            ? new SqlLayoutRepository($source, $tablePrefix ?? (new TierPrefixResolver())->resolvePrefix())
-            : $source;
+            ? new SqlLayoutRepository($source, $tablePrefix ?? (new TierPrefixResolver())->resolvePrefix()) : $source;
         $this->evaluator = $evaluator ?? new ModuleDisplayConditionEvaluator();
         $this->cacheManager = $cacheManager ?? new ModuleCacheManager();
         $this->chromeRenderer = $chromeRenderer ?? new ModuleChromeRenderer();
@@ -68,6 +67,7 @@ class PositionManager
     {
         return $this->countPosition($positionCode, $themeName, $options) > 0;
     }
+
     /** @param array<string, mixed> $options */
     public function countPosition(string $expression, string $themeName = 'authenticated', array $options = []): int
     {
@@ -76,24 +76,30 @@ class PositionManager
             fn(string $singlePos): int => $this->evaluateSinglePosition($singlePos, $themeName, $options)['count']
         );
     }
+
     /** @param array<string, mixed> $options */
     public function renderPosition(
-        string $positionCode,
-        string $themeName = 'authenticated',
-        array $options = [],
+        string $positionCode, string $themeName = 'authenticated', array $options = [],
     ): string {
         return $this->evaluateSinglePosition($positionCode, $themeName, $options)['html'];
     }
 
     public function registerCompanionMarkup(string $companionKey, string $html): void
     {
-        $cleanKey = trim($companionKey);
-        if ($cleanKey !== '' && trim($html) !== '' && !isset($this->companionMarkup[$cleanKey])) {
-            $this->companionMarkup[$cleanKey] = $html;
+        if (($k = trim($companionKey)) !== '' && trim($html) !== '') {
+            $this->companionMarkup[$k] ??= $html;
+        }
+    }
+
+    public function registerBodyStartMarkup(string $slotKey, string $html): void
+    {
+        if (($k = trim($slotKey)) !== '' && trim($html) !== '') {
+            $this->bodyStartMarkup[$k] ??= $html;
         }
     }
 
     public function renderCompanions(): string { return implode("\n", array_values($this->companionMarkup)); }
+    public function renderBodyStart(): string { return implode("\n", array_values($this->bodyStartMarkup)); }
 
     public function hasConfiguredPlugins(): bool
     {
@@ -207,11 +213,7 @@ class PositionManager
         return trim($sanitized) !== '' ? $this->chromeRenderer->renderChrome($sanitized, $chrome, $mergedOptions) : '';
     }
 
-    /**
-     * @param array<string, mixed> $pluginRow
-     * @param array<string, mixed> $runtimeOptions
-     * @return array<string, mixed>
-     */
+    /** @param array<string, mixed> $pluginRow @param array<string, mixed> $runtimeOptions */
     private function mergePluginOptions(array $pluginRow, array $runtimeOptions): array
     {
         $rawJson = (string) ($pluginRow['params_json'] ?? $pluginRow['config_json'] ?? '');
@@ -219,23 +221,21 @@ class PositionManager
         $dbChrome = trim((string) ($pluginRow['chrome'] ?? 'inherited'));
         $contentHtml = trim((string) ($pluginRow['content_html'] ?? ''));
         $baseOpts = [
-            'title'           => (string) ($pluginRow['title'] ?? ''),
-            'show_title'      => !isset($pluginRow['show_title']) || (int) $pluginRow['show_title'] === 1,
-            'module_tag'      => (string) ($pluginRow['module_tag'] ?? 'div'),
-            'heading_tag'     => (string) ($pluginRow['heading_tag'] ?? 'h3'),
-            'header_class'    => (string) ($pluginRow['header_class'] ?? ''),
-            'css_classes'     => (string) ($pluginRow['css_classes'] ?? ''),
+            'title' => (string) ($pluginRow['title'] ?? ''),
+            'show_title' => !isset($pluginRow['show_title']) || (int) $pluginRow['show_title'] === 1,
+            'module_tag' => (string) ($pluginRow['module_tag'] ?? 'div'),
+            'heading_tag' => (string) ($pluginRow['heading_tag'] ?? 'h3'),
+            'header_class' => (string) ($pluginRow['header_class'] ?? ''),
+            'css_classes' => (string) ($pluginRow['css_classes'] ?? ''),
             'display_variant' => (string) ($pluginRow['display_variant'] ?? 'default'),
-            'position_code'   => (string) ($pluginRow['position_code'] ?? ''),
+            'position_code' => (string) ($pluginRow['position_code'] ?? ''),
         ];
         $merged = array_merge($baseOpts, is_array($decodedRaw) ? $decodedRaw : [], $runtimeOptions);
         if ($contentHtml !== '') {
-            $merged['content_html'] = $contentHtml;
-            $merged['html'] = $contentHtml;
+            $merged['content_html'] = $merged['html'] = $contentHtml;
         }
         $merged['chrome'] = ($dbChrome !== '' && $dbChrome !== 'inherited')
-            ? $dbChrome
-            : (string) ($runtimeOptions['chrome'] ?? 'raw');
+            ? $dbChrome : (string) ($runtimeOptions['chrome'] ?? 'raw');
 
         return $merged;
     }
@@ -283,15 +283,13 @@ class PositionManager
         if (isset($this->pluginsCache[$cacheKey])) {
             return $this->pluginsCache[$cacheKey];
         }
-
         $provider = $this->pluginProvider ?? $this->source;
-        $plugins = [];
         if ($provider instanceof LayoutRepositoryInterface) {
-            $plugins = $provider->findPluginsForPosition($positionCode, $themeName);
-        } elseif ($provider !== null && method_exists($provider, 'fetchPositionPluginsFromDb')) {
-            /** @var list<array<string, mixed>> $plugins */
-            $plugins = $provider->fetchPositionPluginsFromDb($positionCode, $themeName);
+            return $this->pluginsCache[$cacheKey] = $provider->findPluginsForPosition($positionCode, $themeName);
         }
+        /** @var list<array<string, mixed>> $plugins */
+        $plugins = ($provider !== null && method_exists($provider, 'fetchPositionPluginsFromDb'))
+            ? $provider->fetchPositionPluginsFromDb($positionCode, $themeName) : [];
 
         return $this->pluginsCache[$cacheKey] = $plugins;
     }
@@ -303,12 +301,9 @@ class PositionManager
         if ($provider instanceof LayoutRepositoryInterface) {
             return $provider->findPluginByKey($pluginKey);
         }
-        if ($provider !== null && method_exists($provider, 'fetchPluginByKeyFromDb')) {
-            /** @var array<string, mixed>|null */
-            return $provider->fetchPluginByKeyFromDb($pluginKey);
-        }
 
-        return null;
+        return ($provider !== null && method_exists($provider, 'fetchPluginByKeyFromDb'))
+            ? $provider->fetchPluginByKeyFromDb($pluginKey) : null;
     }
 
     /** @param array<string, mixed> $options */
@@ -329,7 +324,7 @@ class PositionManager
             if ($block instanceof ConfigurableBlockInterface) {
                 $result = $this->renderConfigurableBlock($block, $blockClass, $options);
             } elseif ($block instanceof BlockInterface) {
-                $rendered = $block->render($options + ['register_companion' => $this->registerCompanionMarkup(...)]);
+                $rendered = $block->render($options + $this->runtimeHooks());
                 $chrome = (string) ($options['chrome'] ?? 'raw');
                 $result = $this->chromeRenderer->renderChrome($rendered, $chrome, $options);
             }
@@ -364,7 +359,7 @@ class PositionManager
         if ($cached !== null) {
             return $cached;
         }
-        $rendered = $block->render($mergedOptions + ['register_companion' => $this->registerCompanionMarkup(...)]);
+        $rendered = $block->render($mergedOptions + $this->runtimeHooks());
         $output = '';
         if ($rendered !== '') {
             $output = $this->chromeRenderer->renderChrome(
@@ -376,15 +371,18 @@ class PositionManager
         }
         return $output;
     }
-
+    /** @return array<string, mixed> */
+    private function runtimeHooks(): array
+    {
+        return ['register_companion' => $this->registerCompanionMarkup(...),
+            'register_body_start' => $this->registerBodyStartMarkup(...)];
+    }
     /** @param array<string, mixed> $options */
     private function hashRuntimeOptions(array $options): string
     {
-        return $options === []
-            ? 'empty'
+        return $options === [] ? 'empty'
             : hash('sha256', (string) json_encode($this->normalizeForHash($options), JSON_UNESCAPED_SLASHES));
     }
-
     private function normalizeForHash(mixed $value): mixed
     {
         if (is_array($value)) {

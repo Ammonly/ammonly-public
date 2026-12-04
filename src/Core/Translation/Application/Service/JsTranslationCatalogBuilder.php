@@ -12,6 +12,7 @@ use App\Core\Memory\Domain\Contract\ResettableCacheInterface;
 use App\Core\Memory\Domain\Support\BoundedLruMap;
 use App\Core\Translation\Domain\Security\TranslationSecurityValidator;
 use App\Core\Translation\Infrastructure\Storage\SafeTranslationFileStorage;
+use App\Shared\Infrastructure\Filesystem\SafeDirectory;
 
 /**
  * Builds a flat key-value translation catalog for frontend JavaScript consumption.
@@ -265,13 +266,15 @@ final class JsTranslationCatalogBuilder implements ResettableCacheInterface
         } finally {
             fclose($handle);
         }
-        if (!$ok || !rename($tmpFile, $absFile)) {
+        $renamed = $ok && SafeDirectory::chmodQuietly($tmpFile, 0644) && rename($tmpFile, $absFile);
+        if (!$renamed) {
             error_log('[JsTranslationCatalogBuilder] Failed to atomically write bundle: ' . $absFile);
             if (is_file($tmpFile)) {
                 unlink($tmpFile);
             }
             return false;
         }
+        SafeDirectory::chmodQuietly($absFile, 0644);
         return true;
     }
 

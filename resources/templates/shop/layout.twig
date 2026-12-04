@@ -74,34 +74,33 @@
     : (active_preset == 'atelier-editorial'
         ? 'editorial_box'
         : (active_preset == 'pulse-bento' ? 'bento_tile' : 'card')) %}
+{% set color_pri = layout_cfg.color_primary|default('') %}
+{% set color_acc = layout_cfg.color_accent|default('') %}
+{% set head_pos_ctx = pos_ctx|merge({'chrome': 'raw', 'shop_privacy': shop_privacy|default({})}) %}
 <!DOCTYPE html>
-<html lang="{{ current_locale|default('en')|e('html_attr') }}"
-      data-tier="{{ shop_tier|e('html_attr') }}"
-      data-registered-tier="1"
-      data-bs-theme="{{ theme_mode }}"
-      data-theme="{{ ui_theme }}"
-      data-shop-preset="{{ active_preset|e('html_attr') }}"
-      data-shop-theme-id="{{ active_tpl_id|e('html_attr') }}"
+<html lang="{{ current_locale|default('en')|e('html_attr') }}" data-tier="{{ shop_tier|e('html_attr') }}"
+      data-registered-tier="1" data-bs-theme="{{ theme_mode }}" data-theme="{{ ui_theme }}"
+      data-shop-preset="{{ active_preset|e('html_attr') }}" data-shop-theme-id="{{ active_tpl_id|e('html_attr') }}"
       data-shell-template-id="{{ active_tpl_id|e('html_attr') }}"
       {%- if font_token != '' %} data-shop-font="{{ font_token|e('html_attr') }}"{% endif %}
-      {%- if layout_cfg.color_primary|default('') != '' %}
-      data-shop-color-primary="{{ layout_cfg.color_primary|e('html_attr') }}"
-      {%- endif %}
-      {%- if layout_cfg.color_accent|default('') != '' %}
-      data-shop-color-accent="{{ layout_cfg.color_accent|e('html_attr') }}"
-      {%- endif %}
-      {%- if raw_font_cfg != '' %}
-      data-shop-font-family="{{ raw_font_cfg|e('html_attr') }}"
-      {%- endif %}>
+      {%- if color_pri != '' %} data-shop-color-primary="{{ color_pri|e('html_attr') }}"{% endif %}
+      {%- if color_acc != '' %} data-shop-color-accent="{{ color_acc|e('html_attr') }}"{% endif %}
+      {%- if raw_font_cfg != '' %} data-shop-font-family="{{ raw_font_cfg|e('html_attr') }}"{% endif %}>
 <head>
     <meta charset="utf-8">
     <meta name="viewport"
           content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content">
+    {{ render_position('head-scripts', 'shop', head_pos_ctx) }}
     <meta name="theme-color" content="{{ theme_mode == 'dark' ? '#0b0f17' : '#f7f8fa' }}">
     {{ csrf_meta()|raw }}
+    {% set probe_title = page_title|default('Online Store') %}
+    {% set brand_short = (sf_cfg.company_name|default((app_name|default('Ammonly Store'))|split(' - ')|first))|trim %}
+    {% set append_brand = brand_short != ''
+        and (brand_short|lower not in probe_title|lower)
+        and ((probe_title|length + brand_short|length + 3) <= 60) %}
     <title>
-        {%- block title -%}{{ page_title|default('Online Store')|e('html') }}{%- endblock %}
-        - {{ app_name|default('Ammonly Store')|e('html') -}}
+        {%- block title -%}{{ probe_title|e('html') }}{%- endblock -%}
+        {%- if append_brand %} - {{ brand_short|e('html') }}{% endif -%}
     </title>
     {% if font_token == 'serif' or active_preset == 'atelier-editorial' %}
     <link rel="preload"
@@ -119,31 +118,28 @@
     <link rel="preload"
           href="/assets/vendor/bootstrap-icons/fonts/bootstrap-icons.woff2?e34853135f9e39acf64315236852cd5a"
           as="font" type="font/woff2" crossorigin>
-    <link rel="stylesheet" href="/assets/vendor/tabler/tabler.min.css">
-    <link rel="stylesheet" href="/assets/vendor/bootstrap-icons/bootstrap-icons.min.css">
+    <link rel="stylesheet" href="{{ asset('/assets/vendor/tabler/tabler.min.css') }}">
+    <link rel="stylesheet" href="{{ asset('/assets/vendor/bootstrap-icons/bootstrap-icons.min.css') }}">
     {% if active_shell_template.uses_fontawesome|default(false) %}
-    <link rel="stylesheet" href="/assets/vendor/fontawesome/css/all.min.css">
+    <link rel="stylesheet" href="{{ asset('/assets/vendor/fontawesome/css/all.min.css') }}">
     {% endif %}
     <link rel="stylesheet" href="{{ asset('/assets/vendor/ammonly/shop.min.css') }}">
     {% if active_tpl_id > 0 %}
     {% set tok_qs = storefront_tokens_query|default('v=1') %}
-    <link rel="stylesheet"
-          href="{{ shop_base|e('html_attr') }}/assets/theme-tokens/{{ active_tpl_id }}.css?{{ tok_qs|e('html_attr') }}">
+    {% set tpl_ver = active_storefront_theme.version_hash|default('') %}
+    {% set use_static_tok = not (storefront_theme_preview|default(false))
+        and tpl_ver|length >= 6 and ('pv_token=' not in tok_qs) and ('preview_' not in tok_qs) %}
+    {% set eff_tok_href = use_static_tok
+        ? (shop_base ~ '/assets/theme-tokens/s-' ~ active_tpl_id ~ '-' ~ tpl_ver ~ '.css')
+        : (shop_base ~ '/assets/theme-tokens/' ~ active_tpl_id ~ '.css?' ~ tok_qs) %}
+    <link rel="stylesheet" href="{{ eff_tok_href|e('html_attr') }}">
     {% endif %}
     {% block styles %}{% endblock %}
     {{ render_extension_css() }}
     {{ block('head_seo') }}
     <script {{ csp_script_attr() }} src="{{ asset('/assets/js/trusted-types-policy.js') }}"></script>
-    <script {{ csp_script_attr() }} src="/assets/vendor/tabler/tabler.min.js" defer></script>
-    <script {{ csp_script_attr() }} src="/assets/vendor/htmx/htmx.min.js" defer></script>
-    <script {{ csp_script_attr() }} src="{{ asset('/assets/shared/js/AmmonlyUtils.js') }}" defer></script>
-    <script {{ csp_script_attr() }} src="{{ asset('/assets/shared/js/safe-redirector.js') }}" defer></script>
-    <script {{ csp_script_attr() }} src="{{ asset('/assets/shared/js/ammonly-pow-solver.js') }}" defer></script>
-    <script {{ csp_script_attr() }} src="{{ asset('/assets/js/shop-privacy.js') }}" defer></script>
-    <script {{ csp_script_attr() }} src="{{ asset('/assets/js/shop-ui.js') }}" defer></script>
-    <script {{ csp_script_attr() }} src="{{ asset('/assets/js/shop-header-v2.js') }}" defer></script>
-    <script {{ csp_script_attr() }} src="{{ asset('/assets/js/shop-facets-search.js') }}" defer></script>
-    <script {{ csp_script_attr() }} src="{{ asset('/assets/js/shop-wishlist.js') }}" defer></script>
+    <script {{ csp_script_attr() }} src="{{ asset('/assets/vendor/tabler/tabler.min.js') }}" defer></script>
+    <script {{ csp_script_attr() }} src="{{ asset('/assets/vendor/htmx/htmx.min.js') }}" defer></script>
 </head>
 {% set priv_ctx = shop_privacy|default({}) %}
 {% set priv_ep = priv_ctx.endpoints|default({}) %}
@@ -175,6 +171,8 @@
       data-shop-privacy-preferences="{{ ep_prefs|e('html_attr') }}"
       data-shop-privacy-clear="{{ ep_clear|e('html_attr') }}"
       hx-headers='{"X-CSRF-Token": "{{ csrf_token()|e('js') }}", "X-App-Tier": "{{ shop_tier|e('js') }}"}'>
+    {{ render_position_body_start() }}
+    {{ render_position('body-start', 'shop', pos_ctx|merge({'chrome': 'raw'})) }}
     <a href="#main-content" class="shop-skip-link">
         {{ 'skip_to_content'|trans('shop')|default('Skip to main content') }}
     </a>
@@ -370,20 +368,25 @@
     {% endif %}
     {% include 'shop/partials/cookie_consent.twig' %}
     {% if i18n_js_asset_path is defined and i18n_js_asset_path %}
-    <script {{ csp_script_attr() }} src="{{ asset(i18n_js_asset_path) }}"></script>
+    <script {{ csp_script_attr() }} src="{{ asset(i18n_js_asset_path) }}" defer></script>
     {% else %}
     <script type="application/json" id="ammonly-i18n-catalog">
         {{ (i18n_js_dictionary|default({}))|json_encode(15)|raw }}
     </script>
     {% endif %}
-    <script {{ csp_script_attr() }} src="{{ asset('/assets/modules/cms/shop-storefront-ui.js') }}" defer></script>
+    <script {{ csp_script_attr() }} src="{{ asset('/assets/vendor/ammonly/shop-core.min.js') }}" defer></script>
+    {% if page is defined or faq_answers_markup is defined %}
     <script {{ csp_script_attr() }} src="{{ asset('/assets/js/cms-content-enhancer.js') }}" defer></script>
-    <script {{ csp_script_attr() }} src="{{ asset('/assets/js/shop-cart-drawer.js') }}" defer></script>
-    <script {{ csp_script_attr() }} src="{{ asset('/assets/js/shop-b2b-switcher.js') }}" defer></script>
+    {% endif %}
+    {% if article_headings is defined and article_headings is not empty %}
+    <script {{ csp_script_attr() }} src="{{ asset('/assets/js/cms-toc-navigator.js') }}" defer></script>
+    {% endif %}
+    {% if is_cust_actor %}
     <script {{ csp_script_attr() }} src="{{ asset('/assets/engine/ai/ai-copilot-renderer.js') }}" defer></script>
     <script {{ csp_script_attr() }} src="{{ asset('/assets/engine/ai/ai-copilot-speech.js') }}" defer></script>
     <script {{ csp_script_attr() }} src="{{ asset('/assets/engine/ai/ai-copilot-workspace.js') }}" defer></script>
     <script {{ csp_script_attr() }} src="{{ asset('/assets/engine/ai/ai-copilot.js') }}" defer></script>
+    {% endif %}
     {% block scripts %}{% endblock %}
     {{ render_extension_js() }}
     {{ render_position('debug', 'shop', pos_ctx) }}

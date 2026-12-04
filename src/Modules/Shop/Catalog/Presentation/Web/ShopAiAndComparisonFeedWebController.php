@@ -8,6 +8,7 @@ namespace App\Modules\Shop\Catalog\Presentation\Web;
 
 defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
+use App\Core\Cms\Application\Service\CategoryHierarchyRouter;
 use App\Core\Security\Http\ClientIpResolver;
 use App\Core\Security\Tier\Policy\StorefrontViewAccessPolicy;
 use App\Modules\Shop\Application\Service\StorefrontConfigService;
@@ -42,7 +43,8 @@ final readonly class ShopAiAndComparisonFeedWebController
         private TrustedDomainService $trustedDomainService = new TrustedDomainService(),
         private ?StorefrontConfigService $configService = null,
         private string $activeProfile = '',
-        private StorefrontIntegrationAvailabilityService $integrations = new StorefrontIntegrationAvailabilityService()
+        private StorefrontIntegrationAvailabilityService $integrations = new StorefrontIntegrationAvailabilityService(),
+        private ?CategoryHierarchyRouter $hierarchyRouter = null,
     ) {
     }
 
@@ -79,7 +81,31 @@ final readonly class ShopAiAndComparisonFeedWebController
             )
         ));
         $storeName = $this->configService?->appName() ?: 'Ammonly Store';
-        $md = $this->formatter->formatLlmsTxt($products, $categories, $pages, $baseUrl, $prefix, $storeName);
+        $canonicalPages = [];
+        $canonicalCats = [];
+        if ($this->hierarchyRouter !== null) {
+            foreach ($pages as $pg) {
+                $lang = $pg->languageCode !== '' ? $pg->languageCode : '*';
+                $canonicalPages[$pg->id] = $this->hierarchyRouter->buildArticleUrl(
+                    $pg, $allCategories, $lang, $prefix, $guestCtx
+                );
+            }
+            foreach ($categories as $cat) {
+                $cLang = $cat->languageCode !== '' ? $cat->languageCode : '*';
+                $canonicalCats[$cat->id] = $this->hierarchyRouter->buildCategoryUrl(
+                    $cat, $allCategories, $cLang, $prefix, 'catalog', $guestCtx
+                );
+            }
+        }
+        $md = $this->formatter->formatLlmsTxt(
+            $products,
+            $categories,
+            $pages,
+            $baseUrl,
+            $prefix,
+            $storeName,
+            ['canonical_pages' => $canonicalPages, 'canonical_categories' => $canonicalCats]
+        );
 
         return $this->textResponse($md, self::MIME_MARKDOWN, 'all');
     }

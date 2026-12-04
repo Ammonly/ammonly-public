@@ -280,6 +280,26 @@ final readonly class MetadataV006CatalogRepairer
             );
         }
 
+        return $repairs + $this->repairShopNewsletterPicklist($existingTables);
+    }
+
+    /** @param array<string, bool> $existingTables */
+    private function repairShopNewsletterPicklist(array $existingTables): int
+    {
+        $repairs = isset($existingTables['s_core_picklist_records']) ? $this->execAffected(
+            "UPDATE `s_core_picklist_records` "
+            . "SET `description` = 'Multi-channel newsletter topic and consent categories dictionary' "
+            . "WHERE `id` = 221 AND `description` = 'Multi-storefront and CRM newsletter topic categories'"
+        ) : 0;
+        if (!isset($existingTables['s_core_picklist_value_records'])) {
+            return $repairs;
+        }
+        foreach ([22101 => ['blue', 'primary'], 22102 => ['green', 'success'], 22103 => ['cyan', 'info'],
+            22104 => ['purple', 'indigo'], 22105 => ['indigo', 'teal']] as $id => [$old, $new]) {
+            $repairs += $this->execAffected("UPDATE `s_core_picklist_value_records` SET `color` = '{$new}' "
+                . "WHERE `id` = {$id} AND `picklist_id` = 221 AND `color` = '{$old}'");
+        }
+
         return $repairs;
     }
 

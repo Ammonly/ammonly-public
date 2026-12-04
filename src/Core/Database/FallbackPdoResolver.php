@@ -9,6 +9,7 @@ namespace App\Core\Database;
 defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
 use App\Core\Memory\Domain\Contract\ResettableCacheInterface;
+use App\Core\Tier\Domain\Model\AppTier;
 use App\Shared\Infrastructure\Config\InstallerConfigLoader;
 use Exception;
 use PDO;
@@ -112,7 +113,14 @@ final class FallbackPdoResolver implements ResettableCacheInterface
             return null;
         }
 
-        $dbParams = $baseDb;
+        $activeProfile = self::readEnv(['AMMONLY_APP_PROFILE']);
+        if ($activeProfile === '' && defined('AMMONLY_APP_PROFILE')) {
+            $activeProfile = trim((string) constant('AMMONLY_APP_PROFILE'));
+        }
+        $tier = $activeProfile !== '' ? AppTier::tryFromProfile($activeProfile) : null;
+        $dbParams = $tier !== null
+            ? InstallerConfigLoader::resolveTierDbConfig($tier, $config)
+            : $baseDb;
         unset($dbParams['tiers'], $dbParams['schema_admin']);
         if (empty($dbParams['dbname'])) {
             $dbParams['dbname'] = self::DEFAULT_DB_NAME;

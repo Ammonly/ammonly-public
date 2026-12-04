@@ -53,9 +53,10 @@ final class YiiAssetManager implements AssetManagerInterface, ResettableCacheInt
             return $cleanPath . '?v=' . self::$hashCache[$safePath];
         }
 
-        $mtime = (int) filemtime($safePath);
-        $size = (int) filesize($safePath);
-        $hash = substr(hash('sha256', $mtime . ':' . $size), 0, 12);
+        $digest = hash_file('xxh128', $safePath);
+        $hash = $digest !== false
+            ? substr($digest, 0, 12)
+            : substr(hash('sha256', ((int) filemtime($safePath)) . ':' . ((int) filesize($safePath))), 0, 12);
         self::$hashCache[$safePath] = $hash;
 
         return $cleanPath . '?v=' . $hash;

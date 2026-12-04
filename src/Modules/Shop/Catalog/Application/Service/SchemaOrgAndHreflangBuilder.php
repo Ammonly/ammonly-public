@@ -27,6 +27,8 @@ final readonly class SchemaOrgAndHreflangBuilder
         | JSON_UNESCAPED_SLASHES
         | JSON_UNESCAPED_UNICODE;
 
+    private const string DEFAULT_PUBLISHER = 'Ammonly Store';
+
     private string $normalizedContextUrl;
     private string $normalizedDefaultCountry;
     private KnowledgeGraphSchemaBuilder $graphBuilder;
@@ -36,11 +38,18 @@ final readonly class SchemaOrgAndHreflangBuilder
         private float $freeShippingThreshold = 0.0,
         private float $standardCourierPrice = 0.0,
         string $defaultCountry = '',
-        private string $defaultLanguage = 'en'
+        private string $defaultLanguage = 'en',
+        string $publisherName = self::DEFAULT_PUBLISHER,
+        string $publisherLogoUrl = '',
     ) {
         $this->normalizedContextUrl = rtrim(trim($schemaContextUrl), '/');
         $this->normalizedDefaultCountry = strtoupper(trim($defaultCountry));
-        $this->graphBuilder = new KnowledgeGraphSchemaBuilder($this->normalizedContextUrl, $this->defaultLanguage);
+        $this->graphBuilder = new KnowledgeGraphSchemaBuilder(
+            $this->normalizedContextUrl,
+            $this->defaultLanguage,
+            $publisherName,
+            $publisherLogoUrl
+        );
     }
 
     public function contextUrl(): string
@@ -56,7 +65,7 @@ final readonly class SchemaOrgAndHreflangBuilder
     public function buildArticleJsonLd(
         ShopPage $page,
         string $canonicalUrl,
-        string $publisherName = 'Ammonly Store',
+        string $publisherName = self::DEFAULT_PUBLISHER,
         ?string $articleSection = null
     ): string {
         $graphJson = $this->graphBuilder->buildArticleGraphJsonLd(
@@ -96,7 +105,7 @@ final readonly class SchemaOrgAndHreflangBuilder
         array $videos = [],
         ?string $articleSection = null,
         string $baseUrl = '',
-        string $publisherName = 'Ammonly Store'
+        string $publisherName = self::DEFAULT_PUBLISHER
     ): string {
         if ($breadcrumbs === [] && $videos === []) {
             return $this->buildArticleJsonLd($page, $canonicalUrl, $publisherName, $articleSection);

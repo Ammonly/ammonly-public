@@ -8,6 +8,7 @@ namespace App\Modules\Shop\Catalog\Application\Service;
 
 defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
+use App\Core\Seo\Application\Service\SitemapAndRobotsBuilder;
 use App\Modules\Shop\Catalog\Domain\Model\Category;
 use App\Modules\Shop\Catalog\Domain\Model\Product;
 use App\Modules\Shop\Pages\Domain\Model\ShopPage;
@@ -64,9 +65,14 @@ final readonly class ShopAiCommerceFeedFormatter
     }
 
     /**
-     * @param list<Product>  $products
-     * @param list<Category> $categories
-     * @param list<ShopPage> $pages
+     * @param list<Product>      $products
+     * @param list<Category>     $categories
+     * @param list<ShopPage>     $pages
+     * @param array{
+     *     canonical_pages?: array<int, string>,
+     *     canonical_categories?: array<int, string>,
+     *     description?: string
+     * } $seoContext
      */
     public function formatLlmsTxt(
         array $products,
@@ -74,23 +80,73 @@ final readonly class ShopAiCommerceFeedFormatter
         array $pages,
         string $baseUrl,
         string $prefix,
-        string $storeName = 'Ammonly Store'
+        string $storeName = 'Ammonly Store',
+        array $seoContext = [],
     ): string {
+        $siteDescription = trim((string) ($seoContext['description'] ?? ''));
+        $summary = $siteDescription !== ''
+            ? $siteDescription
+            : 'Structured B2C & B2B Commerce Catalog and Knowledge Base for AI Assistants & Search Agents.';
         $lines = [
             '# ' . $storeName,
             '',
-            '> Structured B2C & B2B Commerce Catalog for AI Shopping Assistants & Search Agents.',
+            '> ' . $summary,
             '',
             '## Machine-Readable Feeds',
             "- [AI Products JSONL]({$baseUrl}{$prefix}/feeds/ai-products.jsonl)",
             "- [Google Merchant XML]({$baseUrl}{$prefix}/feed.xml)",
             "- [Ceneo Offers XML]({$baseUrl}{$prefix}/feeds/ceneo.xml)",
-            '',
-            '## Categories',
+            "- [XML Sitemap]({$baseUrl}{$prefix}/sitemap.xml)",
         ];
-        foreach ($categories as $cat) {
+        $this->appendLlmsCategoriesSection(
+            $lines,
+            $categories,
+            $seoContext['canonical_categories'] ?? [],
+            $baseUrl,
+            $prefix
+        );
+        $this->appendLlmsProductsSection($lines, $products, $baseUrl, $prefix);
+        $this->appendLlmsPagesSection($lines, $pages, $seoContext['canonical_pages'] ?? [], $baseUrl, $prefix);
+
+        return implode("\n", $lines) . "\n";
+    }
+
+    /**
+     * @param list<string>       $lines
+     * @param list<Category>     $categories
+     * @param array<int, string> $canonicalCategoryUrls
+     */
+    private function appendLlmsCategoriesSection(
+        array &$lines,
+        array $categories,
+        array $canonicalCategoryUrls,
+        string $baseUrl,
+        string $prefix,
+    ): void {
+        $indexable = array_values(array_filter(
+            $categories,
+            static fn(Category $cat): bool => !SitemapAndRobotsBuilder::isNoindexDirective($cat->metaRobots)
+        ));
+        if ($indexable === []) {
+            return;
+        }
+        $lines[] = '';
+        $lines[] = '## Categories';
+        foreach ($indexable as $cat) {
             $catLabel = $cat->categoryName ?: $cat->name;
-            $lines[] = "- [{$catLabel}]({$baseUrl}{$prefix}/category/" . rawurlencode($cat->slug) . ')';
+            $catPath = $canonicalCategoryUrls[$cat->id] ?? ("{$prefix}/category/" . rawurlencode($cat->slug));
+            $lines[] = "- [{$catLabel}](" . $this->resolveAbsUrl($catPath, $baseUrl) . ')';
+        }
+    }
+
+    /**
+     * @param list<string>  $lines
+     * @param list<Product> $products
+     */
+    private function appendLlmsProductsSection(array &$lines, array $products, string $baseUrl, string $prefix): void
+    {
+        if ($products === []) {
+            return;
         }
         $lines[] = '';
         $lines[] = '## Featured Products (Markdown Spec Cards)';
@@ -100,15 +156,33 @@ final readonly class ShopAiCommerceFeedFormatter
             $lines[] = "- [{$prod->productName}]({$baseUrl}{$prefix}/p/" . rawurlencode($prod->slug)
                 . ".md) - {$price} ({$avail})";
         }
-        if ($pages !== []) {
-            $lines[] = '';
-            $lines[] = '## Store Policies & Knowledge';
-            foreach ($pages as $pg) {
-                $lines[] = "- [{$pg->title}]({$baseUrl}{$prefix}/page/" . rawurlencode($pg->slug) . ')';
-            }
-        }
+    }
 
-        return implode("\n", $lines) . "\n";
+    /**
+     * @param list<string>       $lines
+     * @param list<ShopPage>     $pages
+     * @param array<int, string> $canonicalPageUrls
+     */
+    private function appendLlmsPagesSection(
+        array &$lines,
+        array $pages,
+        array $canonicalPageUrls,
+        string $baseUrl,
+        string $prefix,
+    ): void {
+        $indexablePages = array_values(array_filter(
+            $pages,
+            static fn(ShopPage $pg): bool => !SitemapAndRobotsBuilder::isNoindexDirective($pg->metaRobots)
+        ));
+        if ($indexablePages === []) {
+            return;
+        }
+        $lines[] = '';
+        $lines[] = '## Knowledge Base & Documentation';
+        foreach ($indexablePages as $pg) {
+            $pgPath = $canonicalPageUrls[$pg->id] ?? ("{$prefix}/page/" . rawurlencode($pg->slug));
+            $lines[] = "- [{$pg->title}](" . $this->resolveAbsUrl($pgPath, $baseUrl) . ')';
+        }
     }
 
     public function formatProductMarkdown(Product $prod, string $baseUrl, string $prefix): string

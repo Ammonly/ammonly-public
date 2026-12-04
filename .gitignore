@@ -16,7 +16,3 @@
 /.env.local
 *.log
 *.tmp
-/extensions/custom/*
-!/extensions/custom/.gitkeep
-/extensions/release/*
-!/extensions/release/.gitkeep

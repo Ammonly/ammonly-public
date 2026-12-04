@@ -10,6 +10,7 @@ defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
 use App\Core\Bootstrap\Configurator\SecurityAndTemplateConfigurator;
 use App\Core\Layout\Application\Service\PositionManager;
+use App\Core\Layout\Domain\Service\HeadScriptPluginNormalizer;
 use App\Core\Template\Infrastructure\Twig\AbstractAttributeTwigExtension;
 use Twig\Attribute\AsTwigFunction;
 use Twig\Markup;
@@ -135,7 +136,12 @@ class TwigPositionExtension extends AbstractAttributeTwigExtension
         if ($this->isPreviewPositionsEnabled($options)) {
             $tier = strtolower(trim((string) ($options['active_tier'] ?? ($themeName === 'shop' ? 'shop' : 'panel'))));
             $plugins = $this->positionManager->listPluginsForPosition($positionCode, $themeName);
-            $html = PositionPreviewChromeRenderer::wrap($positionCode, $themeName, $html, $plugins, $tier);
+            if (HeadScriptPluginNormalizer::isHeadPosition($positionCode)) {
+                $card = PositionPreviewChromeRenderer::wrap($positionCode, $themeName, '', $plugins, $tier);
+                $this->positionManager->registerCompanionMarkup('tp_head_' . $positionCode, $card);
+            } else {
+                $html = PositionPreviewChromeRenderer::wrap($positionCode, $themeName, $html, $plugins, $tier);
+            }
         }
 
         return new Markup($html, 'UTF-8');
@@ -160,6 +166,12 @@ class TwigPositionExtension extends AbstractAttributeTwigExtension
     public function renderPositionCompanions(): Markup
     {
         return new Markup($this->positionManager->renderCompanions(), 'UTF-8');
+    }
+
+    #[AsTwigFunction('render_position_body_start', isSafe: ['html'])]
+    public function renderPositionBodyStart(): Markup
+    {
+        return new Markup($this->positionManager->renderBodyStart(), 'UTF-8');
     }
 
     #[AsTwigFunction('has_configured_plugins')]

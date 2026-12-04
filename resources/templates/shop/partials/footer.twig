@@ -54,8 +54,24 @@
                 {% if foot_about_html|trim != '' %}
                     {{ foot_about_html }}
                 {% endif %}
-                {% if '<address' not in (foot_about_html ~ '') %}
+                {% if '<address' not in (foot_about_html ~ '')
+                    and (sf_cfg.contact_display_scope|default('everywhere')) != 'contact_only' %}
                     {% include 'shop/partials/_footer_seller_identity.twig' with { 'sf_cfg': sf_cfg } %}
+                {% endif %}
+                {% set social_links = sf_cfg.seo_social_links|default([]) %}
+                {% if social_links is not empty %}
+                    <div class="d-flex flex-wrap align-items-center gap-2 mb-3">
+                        {% for sl in social_links %}
+                            <a href="{{ sl.url|e('html_attr') }}"
+                               target="_blank"
+                               rel="noopener noreferrer"
+                               class="shop-btn shop-btn--icon shop-btn--ghost shop-btn--sm"
+                               title="{{ sl.label|e('html_attr') }}"
+                               aria-label="{{ sl.label|e('html_attr') }}">
+                                <i class="bi {{ sl.icon|e('html_attr') }}" aria-hidden="true"></i>
+                            </a>
+                        {% endfor %}
+                    </div>
                 {% endif %}
                 {{ render_position('footer-col-1', 'shop', pos_ctx) }}
             </div>
@@ -68,10 +84,10 @@
 
             <div class="col-12 col-lg-3">
                 <div class="shop-surface-card p-3.5">
-                    <h6 class="shop-text-heading fw-bold mb-1">
+                    <div class="h6 shop-text-heading fw-bold mb-1">
                         <i class="bi bi-broadcast text-info me-1" aria-hidden="true"></i>
                         <span>{{ 'newsletter_title'|trans('shop')|default('Newsletter') }}</span>
-                    </h6>
+                    </div>
                     <p class="extra-small shop-text-muted mb-2.5">
                         {{ 'newsletter_subtitle'|trans('shop')|default(
                             'Receive technical briefings, new releases, and B2B promotions.'

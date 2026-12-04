@@ -8,9 +8,12 @@ namespace App\Modules\Shop\Presentation\Service;
 
 defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
+use App\Core\Analytics\Application\Service\GoogleTagConfigResolver;
+use App\Core\Analytics\Presentation\Block\GoogleTagPluginBlock;
 use App\Core\Cms\Application\Service\CategoryHierarchyRouter;
 use App\Core\Layout\Application\Service\ModuleDisplayConditionEvaluator;
 use App\Core\Layout\Domain\Contract\BlockInterface;
+use App\Core\Layout\Domain\Service\HeadScriptPluginNormalizer;
 use App\Core\Security\Tier\Policy\StorefrontViewAccessPolicy;
 use App\Modules\Admin\Notifications\Application\Service\ActiveNotificationFeedService;
 use App\Modules\Admin\Notifications\Infrastructure\Repository\SqlNotificationFeedRepository;
@@ -106,7 +109,7 @@ final readonly class StorefrontLayoutWidgetService
         $positions = [];
         foreach ($eligible as $row) {
             $pos = trim((string) ($row['position_code'] ?? ''));
-            if ($pos === '') {
+            if ($pos === '' || HeadScriptPluginNormalizer::isHeadPosition($pos)) {
                 continue;
             }
             $html = $this->renderWidgetRow($row, $languageCode, $visitorContext);
@@ -255,6 +258,7 @@ final readonly class StorefrontLayoutWidgetService
         $showTitle = !isset($row['show_title']) || (int) $row['show_title'] === 1;
         $runtimeHints = array_intersect_key($visitorContext, array_flip([
             'active_menu_category_id', 'active_category_id', 'current_path', 'current_slug', 'base_path',
+            'headings', 'nav_pages', 'prev_page', 'next_page',
         ]));
         $options = array_merge($params, $runtimeHints, [
             'title'           => $showTitle ? (string) ($row['title'] ?? '') : '',
@@ -335,13 +339,14 @@ final readonly class StorefrontLayoutWidgetService
             ),
             'ReleaseFeedWidgetBlock' => new ReleaseFeedWidgetBlock(
                 new \App\Modules\Shop\Application\Service\ReleaseFeedFetcherService($this->integrationProvider),
-                $this->twig,
-                $this->translator
+                $this->twig, $this->translator
+            ),
+            'GoogleTagPluginBlock' => new GoogleTagPluginBlock(
+                new GoogleTagConfigResolver($this->configService, $this->integrationProvider),
+                $this->twig
             ),
             'FeaturedProductsWidgetBlock' => new FeaturedProductsWidgetBlock(
-                $this->catalogService,
-                $this->accessPolicy,
-                $this->twig
+                $this->catalogService, $this->accessPolicy, $this->twig
             ),
             'LanguageSwitcherWidgetBlock' => new LanguageSwitcherWidgetBlock(),
             'CustomHtmlWidgetBlock' => new CustomHtmlWidgetBlock($this->configService),
@@ -361,8 +366,8 @@ final readonly class StorefrontLayoutWidgetService
                 null,
                 $this->translator
             ),
-            'ArticleTocPluginBlock' => new ArticleTocPluginBlock(),
-            'ArticlePrevNextPluginBlock' => new ArticlePrevNextPluginBlock(),
+            'ArticleTocPluginBlock' => new ArticleTocPluginBlock($this->translator),
+            'ArticlePrevNextPluginBlock' => new ArticlePrevNextPluginBlock($this->translator),
             'BreadcrumbsPluginBlock' => new BreadcrumbsPluginBlock(),
             'CartIndicatorPluginBlock' => new CartIndicatorPluginBlock(),
             'NavigationMenuPluginBlock' => new NavigationMenuPluginBlock(),

@@ -84,4 +84,11 @@ return [
     'Canceled By Client' => 'Canceled By Client',
     'NEEDS-ACTION' => 'Needs Action',
     'COMPLETED' => 'Completed',
+    'head-scripts' => 'Document <head> Scripts & Tags (head-scripts)',
+    'Document <head> Scripts & Tags (head-scripts)' => 'Document <head> Scripts & Tags (head-scripts)',
+    'body-start' => 'Document <body> Start / Noscript (body-start)',
+    'Document <body> Start / Noscript (body-start)' => 'Document <body> Start / Noscript (body-start)',
+    'google_tag' => 'Google Tag / Tag Manager',
+    'Google Tag / Tag Manager' => 'Google Tag / Tag Manager',
+    'Google Tag & Tag Manager (GTM / GA4)' => 'Google Tag & Tag Manager (GTM / GA4)',
 ];

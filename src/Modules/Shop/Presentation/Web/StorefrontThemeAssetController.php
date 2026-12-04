@@ -8,10 +8,12 @@ namespace App\Modules\Shop\Presentation\Web;
 
 defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
+use App\Core\Security\Path\SafeStoragePathResolver;
 use App\Core\Template\Application\Service\StorefrontColorTokenResolver;
 use App\Core\Template\Application\Service\StorefrontPreviewTokenService;
 use App\Core\Template\Application\Service\StorefrontStyleTokenCompiler;
 use App\Core\Template\Application\Service\ViewTemplateResolverService;
+use App\Shared\Infrastructure\Filesystem\SafeDirectory;
 use Psr\Http\Message\ResponseFactoryInterface;
 use Psr\Http\Message\ResponseInterface;
 use Psr\Http\Message\ServerRequestInterface;
@@ -28,18 +30,25 @@ final readonly class StorefrontThemeAssetController
         . 'url\s*\(\s*[\'"]?\s*(?:https?:|\/\/|javascript:|vbscript:|data\s*:\s*text\/html)|'
         . 'expression\s*\(|-moz-binding\s*:|behavior\s*:)/i';
 
+    private const string IMMUTABLE_CACHE = 'public, max-age=31536000, immutable';
+    private const string DEFAULT_CACHE = 'public, max-age=3600, stale-while-revalidate=86400';
+
     private StorefrontPreviewTokenService $previewTokenService;
 
     public function __construct(
         private ResponseFactoryInterface $responseFactory,
         private ?ViewTemplateResolverService $templateResolver = null,
-        ?StorefrontPreviewTokenService $previewTokenService = null
+        ?StorefrontPreviewTokenService $previewTokenService = null,
+        private ?string $publicCacheDir = null,
     ) {
         $this->previewTokenService = $previewTokenService ?? new StorefrontPreviewTokenService();
     }
 
-    public function themeTokensCss(ServerRequestInterface $request, int $themeId): ResponseInterface
-    {
+    public function themeTokensCss(
+        ServerRequestInterface $request,
+        int $themeId,
+        ?string $versionSlug = null,
+    ): ResponseInterface {
         $query = $request->getQueryParams();
         $hasValidToken = $this->isPreviewTokenAuthorized($query, $themeId);
         $resolved = $this->templateResolver !== null && $themeId > 0
@@ -54,9 +63,13 @@ final readonly class StorefrontThemeAssetController
 
         $css = StorefrontColorTokenResolver::buildThemeTokensCss($themeId, $styleConfig)
             . $this->loadSafeCustomThemeCss($resolved, $styleConfig);
-        $cacheControl = ($hasValidToken || $hasPreviewQuery)
-            ? 'private, no-store'
-            : 'public, max-age=3600, stale-while-revalidate=86400';
+        $isPrivate = $hasValidToken || $hasPreviewQuery;
+        $isPinned = !$isPrivate && $this->hasPinnedVersion($query, $versionSlug);
+        if ($isPinned) {
+            $this->persistStaticTokenFile($versionSlug, $css);
+        }
+        $publicCache = $isPinned ? self::IMMUTABLE_CACHE : self::DEFAULT_CACHE;
+        $cacheControl = $isPrivate ? 'private, no-store' : $publicCache;
 
         $response = $this->responseFactory->createResponse(200)
             ->withHeader('Content-Type', 'text/css; charset=UTF-8')
@@ -65,6 +78,36 @@ final readonly class StorefrontThemeAssetController
         $response->getBody()->write($css);
 
         return $response;
+    }
+
+    /** @param array<string, mixed> $query */
+    private function hasPinnedVersion(array $query, ?string $versionSlug): bool
+    {
+        if ($versionSlug !== null && $versionSlug !== '') {
+            return true;
+        }
+        $ver = is_string($query['v'] ?? null) ? trim($query['v']) : '';
+
+        return $ver !== '' && $ver !== '1';
+    }
+
+    private function persistStaticTokenFile(?string $versionSlug, string $css): void
+    {
+        if (
+            $this->publicCacheDir === null
+            || $versionSlug === null
+            || preg_match('/^[a-z]+-\d+-[a-f0-9]{6,32}$/', $versionSlug) !== 1
+        ) {
+            return;
+        }
+        $dir = rtrim($this->publicCacheDir, '/\\');
+        if (!SafeDirectory::ensureIfWritable($dir, 0755)) {
+            return;
+        }
+        $target = SafeStoragePathResolver::resolveWritable($dir, $versionSlug . '.css');
+        if ($target !== null) {
+            SafeDirectory::writeFileAtomically($target, $css, 0644, 0755);
+        }
     }
 
     /**

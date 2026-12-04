@@ -1,0 +1,12 @@
+{# For full copyright and license information, please see the LICENSE.md file. #}
+{#
+  @file resources/templates/layouts/partials/google_tag.twig
+  @description Universal Multi-Tier (Tier 1..N) CSP Level 3 & Trusted Types compliant `<head>` Google Tag / GTM loader.
+  @var string script_origin
+  @var string loader_url
+  @var array<string, mixed> client_config
+#}
+<meta name="ammonly-trusted-script-origins" content="{{ script_origin|e('html_attr') }}">
+<script type="application/json" id="ammonly-google-tag-config">{{ client_config|json_encode(15)|raw }}</script>
+<script {{ csp_script_attr() }} src="{{ asset('/assets/js/google-tag-init.js') }}"></script>
+<script {{ csp_script_attr() }} async src="{{ loader_url|e('html_attr') }}"></script>

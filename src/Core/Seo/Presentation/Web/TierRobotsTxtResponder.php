@@ -42,11 +42,54 @@ final readonly class TierRobotsTxtResponder
         ?TierSearchIndexingPolicy $indexingPolicy = null,
         ?string $appProfile = null,
     ): ?ResponseInterface {
-        if ($path !== '/robots.txt' || !in_array(strtoupper($request->getMethod()), ['GET', 'HEAD'], true)) {
+        if (!in_array(strtoupper($request->getMethod()), ['GET', 'HEAD'], true)) {
             return null;
         }
 
-        return self::respond($request, $responseFactory, $indexingPolicy, $appProfile);
+        return match ($path) {
+            '/llms.txt'   => self::respondLlmsTxt($request, $responseFactory, $indexingPolicy, $appProfile),
+            '/robots.txt' => self::respond($request, $responseFactory, $indexingPolicy, $appProfile),
+            default       => null,
+        };
+    }
+
+    public static function respondLlmsTxt(
+        ServerRequestInterface $request,
+        ResponseFactoryInterface $responseFactory,
+        ?TierSearchIndexingPolicy $indexingPolicy = null,
+        ?string $appProfile = null,
+        ?TrustedDomainService $trustedDomainService = null,
+    ): ResponseInterface {
+        $tier = ActiveTierRequestResolver::resolve($request, $appProfile);
+        $policy = $indexingPolicy ?? new TierSearchIndexingPolicy();
+        $isIndexable = $policy->isTierIndexable($tier);
+        if (!$isIndexable) {
+            $disabled = $responseFactory->createResponse(404)
+                ->withHeader('Content-Type', self::TEXT_PLAIN_UTF8)
+                ->withHeader('X-Robots-Tag', TierSearchIndexingPolicy::NOINDEX_DIRECTIVE);
+            if (strtoupper($request->getMethod()) !== 'HEAD') {
+                $disabled->getBody()->write('llms.txt disabled because search engine indexing is off for this tier.');
+            }
+
+            return $disabled;
+        }
+
+        $label = self::TIER_LABELS[$tier->value] ?? ('Ammonly ' . ucfirst($tier->value));
+        $baseUrl = self::resolveSafeBaseUrl($request, $trustedDomainService ?? new TrustedDomainService());
+        $prefix = $tier->isPanel() ? '/panel' : ('/' . $tier->folderName());
+        $md = "# {$label}\n\n"
+            . "> Structured Knowledge Base & Documentation Index for AI Search Agents.\n\n"
+            . "## Crawl Endpoints\n"
+            . "- [XML Sitemap]({$baseUrl}{$prefix}/sitemap.xml)\n"
+            . "- [Robots Policy]({$baseUrl}/robots.txt)\n";
+        $response = $responseFactory->createResponse(200)
+            ->withHeader('Content-Type', 'text/markdown; charset=utf-8')
+            ->withHeader('X-Robots-Tag', 'all');
+        if (strtoupper($request->getMethod()) !== 'HEAD') {
+            $response->getBody()->write($md);
+        }
+
+        return $response;
     }
 
     public static function respond(

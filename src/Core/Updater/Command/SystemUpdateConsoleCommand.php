@@ -323,6 +323,9 @@ final class SystemUpdateConsoleCommand extends Command
             if ($relCleaned > 0) {
                 $summary[] = sprintf('Cleaned %d temporary file(s) from extensions/release/.', $relCleaned);
             }
+            if (!empty($result['gateway_config_updated'])) {
+                $summary[] = 'Docker Nginx config updated: run "docker restart ammonly_ingress" to apply new rules.';
+            }
             $io->success($summary);
 
             return Command::SUCCESS;

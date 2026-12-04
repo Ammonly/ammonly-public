@@ -19,11 +19,8 @@ use App\Core\Cms\Domain\Contract\CmsContentCatalogProviderInterface;
 use App\Core\Cms\Domain\Contract\MenuRouteNodeInterface;
 use App\Core\Cms\Domain\Contract\PageNodeInterface;
 use App\Core\Cms\Domain\Model\MenuPresentationParamsDto;
-use App\Core\Security\Http\ClientIpResolver;
 use App\Core\Security\Sanitizer\HtmlSanitizerService;
 use App\Core\Seo\Application\Service\KnowledgeGraphSchemaBuilder;
-use App\Shared\Http\Psr7HostHeaderNormalizer;
-use App\Shared\Infrastructure\Security\TrustedDomainService;
 use Closure;
 use Psr\Http\Message\ServerRequestInterface;
 
@@ -37,7 +34,7 @@ final readonly class CmsViewContextAssembler
         private ?CmsContentCatalogProviderInterface $catalogProvider = null,
         private ?Closure $shortcodeExpander = null, private ?CmsRichMediaParser $richMediaParser = null,
         private ?KnowledgeGraphSchemaBuilder $schemaBuilder = null,
-        private ?CategoryHierarchyRouter $hierarchyRouter = null, private string $publisherName = 'Ammonly',
+        private ?CategoryHierarchyRouter $hierarchyRouter = null, private string $publisherName = '',
     ) {
     }
 
@@ -67,9 +64,12 @@ final readonly class CmsViewContextAssembler
             $rawContent, $processedPage->pageTitle(), $processedPage->pagePublishUp() ?? $processedPage->pageCreatedAt()
         ) ?? [];
         $frameOrigins = $this->richMediaParser?->collectAllowedFrameOrigins($rawContent) ?? [];
+        $effPublisher = trim($this->publisherName) !== ''
+            ? $this->publisherName
+            : ($this->schemaBuilder?->defaultPublisherName() ?? 'Ammonly');
         $schemaJsonLd = $this->schemaBuilder?->buildArticleGraphJsonLd(
             $processedPage, $canonicalUrl, $breadcrumbs, $videos, $category?->categoryTitle(),
-            $this->publisherName, $this->resolveRequestBaseUrl($request)
+            $effPublisher, CmsSeoMetaHelper::resolveRequestBaseUrl($request)
         ) ?? '';
         $sidebarPos = ($menuRoute !== null && $menuRoute->sidebarPosition() !== 'default')
             ? $menuRoute->sidebarPosition() : $processedPage->effectiveSidebarPosition('left');
@@ -86,10 +86,11 @@ final readonly class CmsViewContextAssembler
                 'article_headings' => $headings, 'breadcrumbs' => $breadcrumbs, 'menu_route' => $menuRoute,
                 'docs_sidebar_tree' => $docsTree, 'sidebar_position' => $sidebarPos,
                 'presentation_params' => MenuPresentationParamsDto::fromMixed($menuRoute?->routeParams()),
-                'page_title' => $this->coalesceText([
+                'page_title' => CmsSeoMetaHelper::coalesceText([
                     $menuRoute?->metaTitle(), $processedPage->pageMetaTitle(), $processedPage->pageTitle(),
                 ]),
-                'meta_description' => $this->coalesceNullable($descCandidates),
+                'meta_description' => CmsSeoMetaHelper::coalesceNullable($descCandidates),
+                'page_keywords' => CmsSeoMetaHelper::formatKeywords($processedPage->pageTags()),
                 'meta_robots' => $menuRoute?->metaRobots() ?: $processedPage->pageMetaRobots(),
                 'canonical_url' => $canonicalUrl, 'schema_json_ld' => $schemaJsonLd,
             ], $editorial),
@@ -115,11 +116,11 @@ final readonly class CmsViewContextAssembler
         $breadcrumbs = $this->resolveBreadcrumbs($request, $cat, null, $ctx);
         [$artUrls, $subUrls] = $this->buildCategoryLinkMaps($cat, $articles, $allCats, $lang, $basePrefix, $visitorCtx);
         $treeNodes = $this->buildHubTreeNodes($cat, $targetType, $lang, $basePrefix, $visitorCtx);
-        $pageTitle = $this->coalesceText([$menuRoute?->metaTitle(), $cat?->categoryMetaTitle(), $catName]);
-        $metaDesc = $this->coalesceNullable([
+        $pageTitle = CmsSeoMetaHelper::coalesceText([$menuRoute?->metaTitle(), $cat?->categoryMetaTitle(), $catName]);
+        $metaDesc = CmsSeoMetaHelper::coalesceNullable([
             $menuRoute?->metaDescription(), $cat?->categoryMetaDescription(), $cat?->categoryDescription(),
         ]);
-        $baseUrl = $this->resolveContextBaseUrl($request, $ctx);
+        $baseUrl = CmsSeoMetaHelper::resolveContextBaseUrl($request, $ctx);
         $schemaJsonLd = $this->buildCategorySchemaJsonLd(
             $targetType, $pageTitle, $metaDesc, $articles, $canonicalUrl, $breadcrumbs, $baseUrl
         );
@@ -289,25 +290,6 @@ final readonly class CmsViewContextAssembler
             ]);
     }
 
-    /** @param array<string, mixed> $ctx */
-    private function resolveContextBaseUrl(ServerRequestInterface $request, array $ctx = []): string
-    {
-        $explicit = isset($ctx['base_url']) && is_string($ctx['base_url']) ? rtrim($ctx['base_url'], '/') : '';
-        return $explicit !== '' ? $explicit : $this->resolveRequestBaseUrl($request);
-    }
-
-    private function resolveRequestBaseUrl(ServerRequestInterface $request): string
-    {
-        $attr = $request->getAttribute('app_base_url');
-        if (is_string($attr) && $attr !== '') {
-            return rtrim($attr, '/');
-        }
-        $norm = Psr7HostHeaderNormalizer::normalize($request);
-        $host = Psr7HostHeaderNormalizer::extractSingleConsistentHost($norm);
-        return ($host !== '' && (new TrustedDomainService())->isHostTrusted($host))
-            ? ClientIpResolver::resolveScheme($norm) . '://' . strtolower(trim(explode(':', $host)[0])) : '';
-    }
-
     /**
      * @param array<string, mixed> $visitorCtx
      * @return array{0: PageNodeInterface, 1: list<array{id: string, text: string, level: int}>}
@@ -376,23 +358,5 @@ final readonly class CmsViewContextAssembler
             $cat, $page, $allCats, (string) ($ctx['lang'] ?? '*'), (string) ($ctx['prefix'] ?? ''),
             (string) ($ctx['home_label'] ?? 'Home'), $vCtx
         );
-    }
-
-    /** @param list<?string> $candidates */
-    private function coalesceText(array $candidates): string
-    {
-        return $this->coalesceNullable($candidates) ?? '';
-    }
-
-    /** @param list<?string> $candidates */
-    private function coalesceNullable(array $candidates): ?string
-    {
-        foreach ($candidates as $val) {
-            if ($val !== null && trim($val) !== '') {
-                return $val;
-            }
-        }
-
-        return null;
     }
 }

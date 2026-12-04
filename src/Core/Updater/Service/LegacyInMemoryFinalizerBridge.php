@@ -34,7 +34,8 @@ final class LegacyInMemoryFinalizerBridge
      *     schema_failed: int,
      *     metadata_synced: bool,
      *     tiers_synced: bool,
-     *     assets_published: int
+     *     assets_published: int,
+     *     gateway_config_updated: bool
      * }
      */
     public static function runSubprocess(
@@ -101,11 +102,12 @@ PHP;
         }
 
         return [
-            'schema_applied'   => (int) ($decoded['schema_applied'] ?? 0),
-            'schema_failed'    => (int) ($decoded['schema_failed'] ?? 0),
-            'metadata_synced'  => (bool) ($decoded['metadata_synced'] ?? false),
-            'tiers_synced'     => (bool) ($decoded['tiers_synced'] ?? false),
-            'assets_published' => (int) ($decoded['assets_published'] ?? 0),
+            'schema_applied'         => (int) ($decoded['schema_applied'] ?? 0),
+            'schema_failed'          => (int) ($decoded['schema_failed'] ?? 0),
+            'metadata_synced'        => (bool) ($decoded['metadata_synced'] ?? false),
+            'tiers_synced'           => (bool) ($decoded['tiers_synced'] ?? false),
+            'assets_published'       => (int) ($decoded['assets_published'] ?? 0),
+            'gateway_config_updated' => (bool) ($decoded['gateway_config_updated'] ?? false),
         ];
     }
 

@@ -23,6 +23,8 @@ return [
         'js' => ['ammonly-core.min.js'],
     ],
     'regions' => [
+        'head-scripts',
+        'body-start',
         'customtop',
         'topbar',
         'below-top',

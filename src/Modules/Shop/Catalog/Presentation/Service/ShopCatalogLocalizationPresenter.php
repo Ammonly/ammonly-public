@@ -10,6 +10,7 @@ defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
 use App\Core\Cms\Application\Service\CategoryHierarchyRouter;
 use App\Core\Security\{Http\SafeRedirectPathNormalizer, Tier\Policy\StorefrontViewAccessPolicy};
+use App\Core\Seo\Application\Service\SiteIdentitySchemaBuilder;
 use App\Modules\Shop\Catalog\Application\Service\{
     SchemaOrgAndHreflangBuilder, ShopCatalogQueryFilterService, ShopCatalogService, ShopCategoryHierarchyService
 };
@@ -66,7 +67,35 @@ final readonly class ShopCatalogLocalizationPresenter
             'bestseller_products' => $visFeat,
             'promo_products'      => array_reverse($visNew),
             'featured_services'   => $tr !== null ? $tr->overlayServices($srvs, $locale) : $srvs,
+            'schema_json_ld'      => $this->buildHomeIdentityJsonLd($locale),
         ];
+    }
+
+    private function buildHomeIdentityJsonLd(string $locale): string
+    {
+        $globals = $this->twig->getGlobals();
+        $sfCfg = is_array($globals['storefront_config'] ?? null) ? $globals['storefront_config'] : [];
+        $ctxUrl = trim((string) ($sfCfg['seo_schema_context_url'] ?? ($this->seoBuilder?->contextUrl() ?? '')));
+        if ($ctxUrl === '') {
+            return '';
+        }
+        $baseUrl = rtrim(trim((string) ($globals['app_base_url'] ?? '')), '/');
+        $prefix = trim((string) ($globals['base_path'] ?? ($globals['shop_path_prefix'] ?? '/shop')));
+        $siteUrl = $prefix !== '' ? $prefix : '/';
+
+        return SiteIdentitySchemaBuilder::fromIdentityConfigMap(
+            $sfCfg + ['app_name' => $sfCfg['app_name'] ?? ($globals['app_name'] ?? 'Ammonly Store')],
+            $ctxUrl,
+            $locale,
+            'Ammonly Store'
+        )->buildHomeIdentityGraphJsonLd([
+            'site_url'            => $siteUrl,
+            'base_url'            => $baseUrl,
+            'language'            => $locale !== '' && $locale !== '*' ? $locale : 'en',
+            'search_url_template' => rtrim($prefix, '/') . '/search?q={search_term_string}',
+            'contact_email'       => trim((string) ($sfCfg['contact_email'] ?? '')),
+            'contact_phone'       => trim((string) ($sfCfg['contact_phone'] ?? '')),
+        ]);
     }
 
     /**

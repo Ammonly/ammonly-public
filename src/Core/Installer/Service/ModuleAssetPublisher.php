@@ -8,6 +8,7 @@ namespace App\Core\Installer\Service;
 
 use App\Core\Bootstrap\Configurator\ExtensionClassOverlayAutoloader;
 use App\Core\Installer\InstallerException;
+use App\Shared\Infrastructure\Filesystem\SafeDirectory;
 use InvalidArgumentException;
 
 defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
@@ -227,6 +228,7 @@ final readonly class ModuleAssetPublisher
         $base = rtrim($this->publicAssetsBasePath, '/\\');
         if (!is_dir($base)) {
             self::invokeQuietly(static fn(): bool => mkdir($base, 0755, true));
+            self::invokeQuietly(static fn(): bool => chmod($base, 0755));
         }
         $realBase = realpath($base);
         if ($realBase === false) {
@@ -238,6 +240,7 @@ final readonly class ModuleAssetPublisher
         }
         if (!is_dir($modulesRoot)) {
             self::invokeQuietly(static fn(): bool => mkdir($modulesRoot, 0755, true));
+            self::invokeQuietly(static fn(): bool => chmod($modulesRoot, 0755));
         }
         $realModulesRoot = realpath($modulesRoot);
 
@@ -286,6 +289,7 @@ final readonly class ModuleAssetPublisher
         }
         if (!is_dir($target)) {
             self::invokeQuietly(static fn(): bool => mkdir($target, 0755, true));
+            self::invokeQuietly(static fn(): bool => chmod($target, 0755));
         }
         $realSource = realpath($source);
         $realTarget = realpath($target);
@@ -328,6 +332,7 @@ final readonly class ModuleAssetPublisher
         $needsCopy = !file_exists($dstPath) || filemtime($dstPath) !== $srcMtime || filesize($dstPath) !== $srcSize;
         if ($needsCopy && is_writable(dirname($dstPath)) && (!file_exists($dstPath) || is_writable($dstPath))) {
             self::invokeQuietly(static fn(): bool => copy($srcPath, $dstPath));
+            SafeDirectory::markPublicAssetReadable($dstPath);
             if ($srcMtime !== false) {
                 self::invokeQuietly(static fn(): bool => touch($dstPath, $srcMtime));
             }

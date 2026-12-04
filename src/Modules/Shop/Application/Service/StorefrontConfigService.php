@@ -8,20 +8,22 @@ namespace App\Modules\Shop\Application\Service;
 
 defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
+use App\Core\Analytics\Domain\Contract\GoogleTagSettingsProviderInterface;
+use App\Core\Seo\Application\Service\SiteIdentitySchemaBuilder;
 use App\Modules\Shop\Checkout\Domain\Repository\ShopShippingAndPaymentMethodRepositoryInterface;
 use App\Modules\Shop\Checkout\Infrastructure\Repository\SqlShopShippingAndPaymentMethodRepository;
-use App\Modules\Shop\Domain\Model\StorefrontOperationalPolicy;
-use App\Modules\Shop\Domain\Model\StorefrontRetentionPolicy;
-use App\Modules\Shop\Domain\Model\StorefrontShippingCutoffPolicy;
+use App\Modules\Shop\Domain\Model\{
+    StorefrontOperationalPolicy, StorefrontRetentionPolicy, StorefrontShippingCutoffPolicy,
+};
 use App\Modules\Shop\Infrastructure\Repository\SqlStorefrontLayoutRepository;
 
 /**
- * Centralized storefront configuration service backed by `s_mod_structure_records` (merchant identity & logo),
- * `s_core_settings_records`, `s_core_language_records`, and `#135 s_mod_shipping_methods_records`.
+ * Centralized storefront configuration service backed by `s_mod_structure_records`, `s_core_settings_records`,
+ * `s_core_language_records`, and `#135 s_mod_shipping_methods_records`.
  *
  * @phpstan-import-type EffectiveMerchantIdentity from StorefrontStructureIdentityResolver
  */
-final class StorefrontConfigService
+final class StorefrontConfigService implements GoogleTagSettingsProviderInterface
 {
     private const array FALLBACK_LOCALES = ['en', 'pl'];
     public const array ALLOWED_PRESETS = [
@@ -32,7 +34,6 @@ final class StorefrontConfigService
     public const string DEFAULT_LOGO_ON_LIGHT = '/assets/images/brand/ammonly-store-logo-dark.svg?v=1.2.0';
     private const string SHOP_PREFIX = '/shop/';
     private const string LEGAL_PREFIX = '/shop/legal/';
-
     /** @var list<string> */
     public const array DEFAULT_SHIPPABLE_COUNTRIES = [
         'AT', 'BE', 'BG', 'CH', 'CY', 'CZ', 'DE', 'DK', 'EE', 'ES', 'FI', 'FR', 'GB', 'GR', 'HR', 'HU',
@@ -51,14 +52,12 @@ final class StorefrontConfigService
     private ?StorefrontOperationalPolicy $operationalCache = null;
     /** @var EffectiveMerchantIdentity|null */
     private ?array $identityCache = null;
-
     /** @param array<string, string> $overrides */
     public function __construct(
         private readonly ?SqlStorefrontLayoutRepository $layoutRepository = null,
         private readonly array $overrides = [],
         private readonly ?ShopShippingAndPaymentMethodRepositoryInterface $methodRepository = null
-    ) {
-    }
+    ) {}
 
     public function appName(): string { return $this->readString('app_name', '', 'Ammonly Shop'); }
     public function defaultCurrency(): string { return strtoupper($this->readString('default_currency', '', 'EUR')); }
@@ -139,10 +138,28 @@ final class StorefrontConfigService
         $raw = strtolower(trim($this->readString('shop.theme_preset', 'SHOP_THEME_PRESET', 'clean-retail')));
         return in_array($raw, self::ALLOWED_PRESETS, true) ? $raw : 'clean-retail';
     }
-    public function seoSchemaContextUrl(): string
+    public function seoSchemaContextUrl(): string {
+        return $this->readScoped('seo_schema_context_url', 'AMMONLY_SCHEMA_CONTEXT_URL');
+    }
+    public function entityRoleType(): string {
+        return SiteIdentitySchemaBuilder::normalizeEntityRoleType($this->readScoped('entity_role_type'));
+    }
+    public function contactDisplayScope(): string {
+        return SiteIdentitySchemaBuilder::normalizeContactDisplayScope($this->readScoped('contact_display_scope'));
+    }
+    /** @return list<string> */
+    public function seoSameAsUrls(): array {
+        return SiteIdentitySchemaBuilder::parseSameAsUrls($this->readScoped('seo_same_as_urls'));
+    }
+    public function seoSoftwareApplicationCategory(): string
     {
-        $scoped = $this->readString('shop.seo_schema_context_url', '', '');
-        return $scoped !== '' ? $scoped : $this->readString('seo_schema_context_url', 'AMMONLY_SCHEMA_CONTEXT_URL', '');
+        return $this->readScoped('seo_software_application_category');
+    }
+    public function googleTagScriptBaseUrl(): string {
+        return $this->readScoped('google_tag_script_base_url', 'AMMONLY_GOOGLE_TAG_SCRIPT_BASE_URL');
+    }
+    public function googleTagConnectOrigins(): string {
+        return $this->readScoped('google_tag_connect_origins', 'AMMONLY_GOOGLE_TAG_CONNECT_ORIGINS');
     }
     public function hasSellerAddress(): bool { return $this->companyStreet() !== '' || $this->companyCity() !== ''; }
     public function hasSellerIdentity(): bool
@@ -254,12 +271,10 @@ final class StorefrontConfigService
     }
     public function privacyUrl(string $loc = 'en'): string { return self::SHOP_PREFIX . $this->privacyPageSlug($loc); }
     public function newsletterUnsubscribeUrl(): string { return '/shop/newsletter/unsubscribe'; }
-    public function withdrawalUrl(string $loc = 'en'): string
-    {
+    public function withdrawalUrl(string $loc = 'en'): string {
         return strtolower(trim($loc)) === 'pl' ? '/shop/odstapienie-od-umowy' : '/shop/withdrawal';
     }
-    public function accessibilityUrl(string $loc = 'en'): string
-    {
+    public function accessibilityUrl(string $loc = 'en'): string {
         return strtolower(trim($loc)) === 'pl' ? '/shop/deklaracja-dostepnosci' : '/shop/accessibility-statement';
     }
     public function returnsPageSlug(string $loc = 'en'): string
@@ -276,8 +291,6 @@ final class StorefrontConfigService
     {
         return $this->localizeSlug($this->readString('shop.' . $type . '_page_slug', '', $default), $loc);
     }
-
-    /** @return array<string, string> */
     public function toSellerPdfArray(): array
     {
         $id = $this->identity();
@@ -335,41 +348,41 @@ final class StorefrontConfigService
             'newsletter_unsubscribe_url' => '/shop/newsletter/unsubscribe', 'theme_preset' => $this->themePreset(),
             'withdrawal_url' => $this->withdrawalUrl($locale), 'accessibility_url' => $this->accessibilityUrl($locale),
             'eu_oss_enabled' => $this->euOssEnabled(), 'seo_schema_context_url' => $this->seoSchemaContextUrl(),
+            'entity_role_type' => $this->entityRoleType(), 'contact_display_scope' => $this->contactDisplayScope(),
+            'seo_same_as_urls' => $this->seoSameAsUrls(),
+            'seo_social_links' => SiteIdentitySchemaBuilder::buildSocialLinksForFooter($this->seoSameAsUrls()),
+            'seo_software_application_category' => $this->seoSoftwareApplicationCategory(),
             'shipping_cutoff' => $this->shippingCutoffInfo(),
             'password_min_length' => $ops->passwordMinLength, 'return_window_days' => $ops->returnWindowDays,
             'return_ewallet_bonus_rate' => $ops->returnEwalletBonusRate,
             'return_ewallet_bonus_pct' => (int) round($ops->returnEwalletBonusRate * 100),
-            'order_grace_window_minutes' => $ops->orderGraceWindowMinutes,
-            'catalog_per_page' => $ops->catalogPerPage, 'orders_per_page' => $ops->ordersPerPage,
-            'loyalty_enabled' => $ops->loyaltyEnabled,
+            'order_grace_window_minutes' => $ops->orderGraceWindowMinutes, 'catalog_per_page' => $ops->catalogPerPage,
+            'orders_per_page' => $ops->ordersPerPage, 'loyalty_enabled' => $ops->loyaltyEnabled,
             'operational' => $ops->toArray(), 'retention' => $this->retentionPolicy()->toArray(),
         ]);
     }
     /** @return EffectiveMerchantIdentity */
-    private function identity(): array
-    {
+    private function identity(): array {
         return $this->identityCache ??= StorefrontStructureIdentityResolver::resolveMerchantIdentity(
             $this->layoutRepository?->fetchStorefrontIdentityStructureRow(),
-            $this->loadSettings(),
-            self::DEFAULT_LOGO_ON_LIGHT,
-            self::DEFAULT_LOGO_ON_DARK
+            $this->loadSettings(), self::DEFAULT_LOGO_ON_LIGHT, self::DEFAULT_LOGO_ON_DARK
         );
     }
-    private function localizeSlug(string $slug, string $locale): string
-    {
+    private function localizeSlug(string $slug, string $locale): string {
         $cleanSlug = trim($slug, '/ ');
         if (strtolower(trim($locale)) === 'en' && isset(self::DEFAULT_EN_SLUGS[$cleanSlug])) {
             return self::DEFAULT_EN_SLUGS[$cleanSlug];
         }
         return $cleanSlug !== '' ? $cleanSlug : 'terms';
     }
-    private function readString(string $key, string $envKey, string $default): string
-    {
+    private function readScoped(string $key, string $envKey = ''): string {
+        return $this->readString('shop.' . $key, '', '') ?: $this->readString($key, $envKey, '');
+    }
+    private function readString(string $key, string $envKey, string $default): string {
         $resolved = StorefrontStructureIdentityResolver::readSettingOrEnv($this->loadSettings(), $key, $envKey);
         return $resolved !== '' ? $resolved : $default;
     }
-    private function readBool(string $key, bool $default): bool
-    {
+    private function readBool(string $key, bool $default): bool {
         $settings = $this->loadSettings();
         if (!array_key_exists($key, $settings) || $settings[$key] === '') {
             return $default;
@@ -377,8 +390,7 @@ final class StorefrontConfigService
         return in_array(strtolower($settings[$key]), ['1', 'true', 'yes', 'on'], true);
     }
     /** @return array<string, string> */
-    private function loadSettings(): array
-    {
+    private function loadSettings(): array {
         return $this->settingsCache ??= array_merge(
             $this->layoutRepository?->fetchStorefrontSettingsMap() ?? [], $this->overrides
         );

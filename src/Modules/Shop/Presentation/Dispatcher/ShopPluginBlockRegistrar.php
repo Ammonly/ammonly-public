@@ -8,6 +8,8 @@ namespace App\Modules\Shop\Presentation\Dispatcher;
 
 defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
+use App\Core\Analytics\Application\Service\GoogleTagConfigResolver;
+use App\Core\Analytics\Presentation\Block\GoogleTagPluginBlock;
 use App\Core\Assistant\Application\Security\AiChatAvailabilityGate;
 use App\Core\Assistant\Application\Service\AiRuntimeLimitsConfig;
 use App\Core\Assistant\Infrastructure\Repository\SqlAiIntegrationRepository;
@@ -131,6 +133,7 @@ final readonly class ShopPluginBlockRegistrar
             $pageService, $catalogService, $policy, $twig, $hierarchyRouter
         );
         $releaseFeed = self::createReleaseFeedBlock($pdo, $twig, $translator);
+        $googleTag = self::createGoogleTagBlock($pdo, $configService, $twig);
         $featuredProducts = new FeaturedProductsWidgetBlock($catalogService, $policy, $twig);
         $customHtml = new CustomHtmlWidgetBlock($configService);
         $uspBar = new UspBarWidgetBlock($twig);
@@ -174,45 +177,44 @@ final readonly class ShopPluginBlockRegistrar
                 ),
                 LatestArticlesWidgetBlock::class            => $latestArticles,
                 ReleaseFeedWidgetBlock::class               => $releaseFeed,
+                GoogleTagPluginBlock::class                 => $googleTag,
                 FeaturedProductsWidgetBlock::class          => $featuredProducts,
                 LanguageSwitcherWidgetBlock::class          => new LanguageSwitcherWidgetBlock(),
                 CustomHtmlWidgetBlock::class                => $customHtml,
                 ContactFormPluginBlock::class               => $contactForm,
                 StoreIdentityWidgetBlock::class             => $storeIdentity,
-                StorefrontBrandPluginBlock::class           => new StorefrontBrandPluginBlock(
-                    $configService, $twig, $translator
-                ),
+                StorefrontBrandPluginBlock::class           =>
+                    new StorefrontBrandPluginBlock($configService, $twig, $translator),
                 StorefrontB2bControlsPluginBlock::class     => new StorefrontB2bControlsPluginBlock($twig, $translator),
                 StorefrontAccountMenuPluginBlock::class     => new StorefrontAccountMenuPluginBlock($twig, $translator),
                 ShippingPaymentMatrixPluginBlock::class     => $shippingMatrix,
                 PrivacyRetentionMatrixPluginBlock::class    => $privacyMatrix,
                 ProductInquiryPluginBlock::class            => $productInquiry,
                 NewsletterPluginBlock::class                => $newsletter,
-                ArticleTocPluginBlock::class                => new ArticleTocPluginBlock(),
-                ArticlePrevNextPluginBlock::class           => new ArticlePrevNextPluginBlock(),
+                ArticleTocPluginBlock::class                => new ArticleTocPluginBlock($translator),
+                ArticlePrevNextPluginBlock::class           => new ArticlePrevNextPluginBlock($translator),
                 BreadcrumbsPluginBlock::class               => new BreadcrumbsPluginBlock(),
                 CartIndicatorPluginBlock::class             => new CartIndicatorPluginBlock($twig, $translator),
                 NavigationMenuPluginBlock::class            => new NavigationMenuPluginBlock(),
                 SearchBoxPluginBlock::class                 => new SearchBoxPluginBlock(),
-                CheckoutTrustAndCrossSellPluginBlock::class => new CheckoutTrustAndCrossSellPluginBlock(
-                    $configService, $translator, $twig
-                ),
-                \App\Core\Translation\Presentation\Block\LanguageSwitcherPluginBlock::class
-                    => new \App\Core\Translation\Presentation\Block\LanguageSwitcherPluginBlock($twig, $translator),
-                \App\Modules\Admin\ViewTemplates\Presentation\Block\AccessibilityControlsPluginBlock::class
-                    => new \App\Modules\Admin\ViewTemplates\Presentation\Block\AccessibilityControlsPluginBlock(
+                CheckoutTrustAndCrossSellPluginBlock::class =>
+                    new CheckoutTrustAndCrossSellPluginBlock($configService, $translator, $twig),
+                \App\Core\Translation\Presentation\Block\LanguageSwitcherPluginBlock::class =>
+                    new \App\Core\Translation\Presentation\Block\LanguageSwitcherPluginBlock($twig, $translator),
+                \App\Modules\Admin\ViewTemplates\Presentation\Block\AccessibilityControlsPluginBlock::class =>
+                    new \App\Modules\Admin\ViewTemplates\Presentation\Block\AccessibilityControlsPluginBlock(
                         $twig, $translator
                     ),
-                \App\Modules\Admin\ViewTemplates\Presentation\Block\GuestTemplateSwitcherPluginBlock::class
-                    => new \App\Modules\Admin\ViewTemplates\Presentation\Block\GuestTemplateSwitcherPluginBlock(
+                \App\Modules\Admin\ViewTemplates\Presentation\Block\GuestTemplateSwitcherPluginBlock::class =>
+                    new \App\Modules\Admin\ViewTemplates\Presentation\Block\GuestTemplateSwitcherPluginBlock(
                         $twig, $translator
                     ),
-                \App\Modules\Admin\ViewTemplates\Presentation\Block\BrandIdentityPluginBlock::class
-                    => new \App\Modules\Admin\ViewTemplates\Presentation\Block\BrandIdentityPluginBlock(
+                \App\Modules\Admin\ViewTemplates\Presentation\Block\BrandIdentityPluginBlock::class =>
+                    new \App\Modules\Admin\ViewTemplates\Presentation\Block\BrandIdentityPluginBlock(
                         $twig, $translator
                     ),
-                \App\Core\Search\Presentation\Block\GlobalSearchPluginBlock::class
-                    => new \App\Core\Search\Presentation\Block\GlobalSearchPluginBlock($twig, $translator),
+                \App\Core\Search\Presentation\Block\GlobalSearchPluginBlock::class =>
+                    new \App\Core\Search\Presentation\Block\GlobalSearchPluginBlock($twig, $translator),
             ];
             foreach ($blocks as $fqcn => $instance) {
                 $pm->registerBlockInstance($fqcn, $instance);
@@ -242,6 +244,21 @@ final readonly class ShopPluginBlockRegistrar
             'lookbook_hotspots'        => $lookbookHotspots,
             'home_merchandising_tabs'  => $homeMerchTabs,
         ];
+    }
+
+    private static function createGoogleTagBlock(
+        ?\PDO $pdo,
+        StorefrontConfigService $configService,
+        TwigEnvironment $twig,
+    ): GoogleTagPluginBlock {
+        $repo = $pdo !== null
+            ? new \App\Modules\Shop\Infrastructure\Repository\SqlShopIntegrationConfigRepository($pdo)
+            : null;
+
+        return new GoogleTagPluginBlock(
+            new GoogleTagConfigResolver($configService, $repo),
+            $twig
+        );
     }
 
     private static function createReleaseFeedBlock(
@@ -326,7 +343,9 @@ final readonly class ShopPluginBlockRegistrar
             $configService->freeShippingThreshold(),
             $configService->shippingCourierPrice(),
             $country,
-            $activeLang
+            $activeLang,
+            $configService->displayCompanyName(),
+            $configService->logoUrl()
         );
     }
 }

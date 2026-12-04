@@ -11,9 +11,9 @@
                 ? (grp_raw|trans('shop')|default(grp_raw|trans|default(grp_raw)))
                 : grp_raw %}
             <div class="col-6 col-md-4">
-                <h6 class="shop-text-heading fw-bold text-uppercase extra-small tracking-wider mb-3">
+                <div class="shop-text-heading fw-bold text-uppercase extra-small tracking-wider mb-3">
                     {{ grp_title|e('html') }}
-                </h6>
+                </div>
                 <ul class="list-unstyled small d-flex flex-column gap-2 mb-0">
                     {% for child in foot_group.children|default([]) %}
                         {% if child.show_in_menu|default(1) != 0 %}

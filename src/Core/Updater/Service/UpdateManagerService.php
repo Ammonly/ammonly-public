@@ -30,7 +30,7 @@ use PDO;
  * @phpstan-type UpdateExecutionResult array{
  *     success: bool, record_id: int, from_version: ?string, to_version: string,
  *     files_updated: int, files_deleted: int, schema_changes: int, duration_ms: int, backup_path: string,
- *     preserved_modified_files?: list<string>, release_overlay_cleaned?: int
+ *     preserved_modified_files?: list<string>, release_overlay_cleaned?: int, gateway_config_updated?: bool
  * }
  */
 final class UpdateManagerService
@@ -238,9 +238,12 @@ final class UpdateManagerService
             }
 
             $lock->refreshHeartbeat();
-            $schemaChanges = $this->postUpdateFinalizer !== null
-                ? $this->postUpdateFinalizer->finalize()['schema_applied']
-                : 0;
+            $finalizerRes = $this->postUpdateFinalizer?->finalize();
+            $schemaChanges = $finalizerRes['schema_applied'] ?? 0;
+            $gatewayUpdated = (bool) ($finalizerRes['gateway_config_updated'] ?? false);
+            if ($gatewayUpdated) {
+                $report('docker_gateway', 'Updated nginx-gateway.generated.conf; reload ammonly_ingress.');
+            }
 
             $lock->refreshHeartbeat();
             $report('self_test', 'Running isolated subprocess health probe before committing release...');
@@ -269,6 +272,7 @@ final class UpdateManagerService
                 'files_deleted' => $filesReport['deleted'], 'schema_changes' => $schemaChanges,
                 'duration_ms' => $durationMs, 'backup_path' => $backupPath,
                 'preserved_modified_files' => $preserved, 'release_overlay_cleaned' => $cleanedRelease,
+                'gateway_config_updated' => $gatewayUpdated,
             ];
         } catch (Exception | Error $e) {
             $report('error', 'Update encountered an error: ' . $e->getMessage() . '. Triggering atomic rollback...');

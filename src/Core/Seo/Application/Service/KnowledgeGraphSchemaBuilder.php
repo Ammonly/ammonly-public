@@ -25,6 +25,8 @@ final readonly class KnowledgeGraphSchemaBuilder
     public function __construct(
         string $schemaContextUrl = '',
         private string $defaultLanguage = 'en',
+        private string $defaultPublisherName = 'Ammonly',
+        private string $defaultPublisherLogoUrl = '',
     ) {
         $this->normalizedContextUrl = rtrim(trim($schemaContextUrl), '/');
     }
@@ -32,6 +34,16 @@ final readonly class KnowledgeGraphSchemaBuilder
     public function hasActiveContextUrl(): bool
     {
         return $this->normalizedContextUrl !== '';
+    }
+
+    public function defaultPublisherName(): string
+    {
+        return $this->defaultPublisherName;
+    }
+
+    public function defaultPublisherLogoUrl(): string
+    {
+        return $this->defaultPublisherLogoUrl;
     }
 
     /**
@@ -47,14 +59,23 @@ final readonly class KnowledgeGraphSchemaBuilder
         array $breadcrumbs = [],
         array $embeddedVideos = [],
         ?string $articleSection = null,
-        string $publisherName = 'Ammonly',
-        string $baseUrl = ''
+        string $publisherName = '',
+        string $baseUrl = '',
     ): string {
         if ($this->normalizedContextUrl === '') {
             return '';
         }
+        $effPublisher = $this->resolveEffectivePublisher($publisherName);
+        $effLogo = trim($this->defaultPublisherLogoUrl);
         $qualifiedCanonical = $this->qualifyUrl($canonicalUrl, $baseUrl);
-        $articleNode = $this->buildArticleNode($page, $qualifiedCanonical, $publisherName, $articleSection);
+        $articleNode = $this->buildArticleNode(
+            $page,
+            $qualifiedCanonical,
+            $effPublisher,
+            $articleSection,
+            $effLogo !== '' ? $this->qualifyUrl($effLogo, $baseUrl) : '',
+            $baseUrl
+        );
         $videoNodes = $this->buildVideoNodes(
             $embeddedVideos,
             $page,
@@ -67,6 +88,17 @@ final readonly class KnowledgeGraphSchemaBuilder
         if ($breadcrumbs !== []) {
             $graph[] = $this->buildBreadcrumbNode($breadcrumbs, $baseUrl);
         }
+        if ($page->pageSchemaType() !== 'FAQPage') {
+            $inlineFaq = InlineFaqSchemaExtractor::extractFaqNode(
+                $page->pageContent(),
+                $page->pageTitle(),
+                $qualifiedCanonical,
+                (string) $articleNode['inLanguage']
+            );
+            if ($inlineFaq !== null) {
+                $graph[] = $inlineFaq;
+            }
+        }
 
         return (string) json_encode(
             ['@context' => $this->normalizedContextUrl, '@graph' => $graph],
@@ -74,25 +106,16 @@ final readonly class KnowledgeGraphSchemaBuilder
         );
     }
 
-    /**
-     * @param list<array{label: string, url: string}> $breadcrumbs
-     */
+    /** @param list<array{label: string, url: string}> $breadcrumbs */
     public function buildCollectionPageJsonLd(
-        string $title,
-        ?string $description,
-        string $canonicalUrl,
-        array $breadcrumbs = [],
-        string $baseUrl = ''
+        string $title, ?string $description, string $canonicalUrl, array $breadcrumbs = [], string $baseUrl = ''
     ): string {
         if ($this->normalizedContextUrl === '') {
             return '';
         }
         $node = [
-            '@type'       => 'CollectionPage',
-            'name'        => $title,
-            'description' => trim((string) ($description ?? '')),
-            'url'         => $this->qualifyUrl($canonicalUrl, $baseUrl),
-            'inLanguage'  => $this->defaultLanguage,
+            '@type' => 'CollectionPage', 'name' => $title, 'description' => trim((string) ($description ?? '')),
+            'url' => $this->qualifyUrl($canonicalUrl, $baseUrl), 'inLanguage' => $this->defaultLanguage,
         ];
         if ($breadcrumbs !== []) {
             return (string) json_encode([
@@ -102,23 +125,16 @@ final readonly class KnowledgeGraphSchemaBuilder
         }
 
         return (string) json_encode(
-            array_merge(['@context' => $this->normalizedContextUrl], $node),
-            self::JSON_SAFE_FLAGS
+            array_merge(['@context' => $this->normalizedContextUrl], $node), self::JSON_SAFE_FLAGS
         );
     }
 
     /**
-     * Builds a Google Rich Results compliant `FAQPage` JSON-LD `@graph` from question/answer nodes.
-     *
      * @param list<PageNodeInterface>                 $qaArticles
      * @param list<array{label: string, url: string}> $breadcrumbs
      */
     public function buildFaqPageJsonLd(
-        string $title,
-        array $qaArticles,
-        string $canonicalUrl,
-        array $breadcrumbs = [],
-        string $baseUrl = '',
+        string $title, array $qaArticles, string $canonicalUrl, array $breadcrumbs = [], string $baseUrl = ''
     ): string {
         if ($this->normalizedContextUrl === '') {
             return '';
@@ -127,43 +143,31 @@ final readonly class KnowledgeGraphSchemaBuilder
         foreach ($qaArticles as $item) {
             $question = trim($item->pageTitle());
             $answer = trim((string) preg_replace('/\s+/u', ' ', strip_tags($item->pageContent())));
-            if ($question === '' || $answer === '') {
-                continue;
+            if ($question !== '' && $answer !== '') {
+                $entities[] = [
+                    '@type' => 'Question', 'name' => $question,
+                    'acceptedAnswer' => ['@type' => 'Answer', 'text' => $answer],
+                ];
             }
-            $entities[] = [
-                '@type'          => 'Question',
-                'name'           => $question,
-                'acceptedAnswer' => ['@type' => 'Answer', 'text' => $answer],
-            ];
         }
         $faqNode = [
-            '@type'      => 'FAQPage',
-            'name'       => $title,
-            'url'        => $this->qualifyUrl($canonicalUrl, $baseUrl),
-            'inLanguage' => $this->defaultLanguage,
-            'mainEntity' => $entities,
+            '@type' => 'FAQPage', 'name' => $title, 'url' => $this->qualifyUrl($canonicalUrl, $baseUrl),
+            'inLanguage' => $this->defaultLanguage, 'mainEntity' => $entities,
         ];
         $graph = $breadcrumbs !== [] ? [$faqNode, $this->buildBreadcrumbNode($breadcrumbs, $baseUrl)] : [$faqNode];
 
         return (string) json_encode(
-            ['@context' => $this->normalizedContextUrl, '@graph' => $graph],
-            self::JSON_SAFE_FLAGS
+            ['@context' => $this->normalizedContextUrl, '@graph' => $graph], self::JSON_SAFE_FLAGS
         );
     }
 
     /**
-     * Builds a Schema.org `ContactPage` JSON-LD `@graph` with optional `ContactPoint` metadata.
-     *
      * @param array<string, mixed>                    $contactMeta
      * @param list<array{label: string, url: string}> $breadcrumbs
      */
     public function buildContactPageJsonLd(
-        string $title,
-        ?string $description,
-        string $canonicalUrl,
-        array $contactMeta = [],
-        array $breadcrumbs = [],
-        string $baseUrl = '',
+        string $title, ?string $description, string $canonicalUrl,
+        array $contactMeta = [], array $breadcrumbs = [], string $baseUrl = ''
     ): string {
         if ($this->normalizedContextUrl === '') {
             return '';
@@ -176,24 +180,51 @@ final readonly class KnowledgeGraphSchemaBuilder
             $contactPoint['email'] = $contactMeta['contact_email'];
         }
         $node = [
-            '@type'       => 'ContactPage',
-            'name'        => $title,
-            'description' => trim((string) ($description ?? '')),
-            'url'         => $this->qualifyUrl($canonicalUrl, $baseUrl),
-            'inLanguage'  => $this->defaultLanguage,
-            'mainEntity'  => array_merge(
+            '@type' => 'ContactPage', 'name' => $title, 'description' => trim((string) ($description ?? '')),
+            'url' => $this->qualifyUrl($canonicalUrl, $baseUrl), 'inLanguage' => $this->defaultLanguage,
+            'mainEntity' => array_merge(
                 ['@type' => 'Organization', 'name' => $title, 'contactPoint' => [$contactPoint]],
                 !empty($contactMeta['contact_address']) && is_string($contactMeta['contact_address'])
-                    ? ['address' => $contactMeta['contact_address']]
-                    : []
+                    ? ['address' => $contactMeta['contact_address']] : []
             ),
         ];
         $graph = $breadcrumbs !== [] ? [$node, $this->buildBreadcrumbNode($breadcrumbs, $baseUrl)] : [$node];
 
         return (string) json_encode(
-            ['@context' => $this->normalizedContextUrl, '@graph' => $graph],
-            self::JSON_SAFE_FLAGS
+            ['@context' => $this->normalizedContextUrl, '@graph' => $graph], self::JSON_SAFE_FLAGS
         );
+    }
+
+    private function resolveEffectivePublisher(string $publisherName): string
+    {
+        $explicit = trim($publisherName);
+        if ($explicit !== '') {
+            return $explicit;
+        }
+
+        return $this->defaultPublisherName !== '' ? $this->defaultPublisherName : 'Ammonly';
+    }
+
+    /**
+     * @return array{0: array<string, string>, 1: array<string, mixed>}
+     */
+    private function buildAuthorAndPublisherNodes(
+        PageNodeInterface $page,
+        string $publisherName,
+        string $qualifiedLogoUrl,
+    ): array {
+        $rawAuthor = trim((string) ($page->pageAuthorName() ?? ''));
+        $isPerson = $rawAuthor !== '' && strcasecmp($rawAuthor, $publisherName) !== 0;
+        $authorNode = [
+            '@type' => $isPerson ? 'Person' : 'Organization',
+            'name'  => $isPerson ? $rawAuthor : $publisherName,
+        ];
+        $publisherNode = ['@type' => 'Organization', 'name' => $publisherName];
+        if ($qualifiedLogoUrl !== '') {
+            $publisherNode['logo'] = ['@type' => 'ImageObject', 'url' => $qualifiedLogoUrl];
+        }
+
+        return [$authorNode, $publisherNode];
     }
 
     /** @return array<string, mixed> */
@@ -201,24 +232,51 @@ final readonly class KnowledgeGraphSchemaBuilder
         PageNodeInterface $page,
         string $canonicalUrl,
         string $publisherName,
-        ?string $articleSection
+        ?string $articleSection,
+        string $qualifiedLogoUrl = '',
+        string $baseUrl = '',
     ): array {
         $rawType = $page->pageSchemaType();
         $schemaType = in_array($rawType, self::ALLOWED_ARTICLE_TYPES, true) ? $rawType : 'Article';
         $plainWords = preg_split('/\s+/u', trim(strip_tags($page->pageContent())), -1, PREG_SPLIT_NO_EMPTY);
         $wordCount = is_array($plainWords) ? count($plainWords) : 0;
+        [$authorNode, $publisherNode] = $this->buildAuthorAndPublisherNodes($page, $publisherName, $qualifiedLogoUrl);
 
         $langCode = $page->pageLanguageCode();
+        $excerpt = trim((string) ($page->pageExcerpt() ?? ''));
         $payload = [
             '@type'            => $schemaType,
             'headline'         => $page->pageMetaTitle() ?: $page->pageTitle(),
-            'description'      => $page->pageMetaDescription() ?: ($page->pageExcerpt() ?? ''),
+            'description'      => $page->pageMetaDescription() ?: $excerpt,
             'url'              => $canonicalUrl,
             'mainEntityOfPage' => ['@type' => 'WebPage', '@id' => $canonicalUrl],
             'inLanguage'       => $langCode !== '*' ? $langCode : $this->defaultLanguage,
-            'author'           => ['@type' => 'Person', 'name' => $page->pageAuthorName() ?: $publisherName],
-            'publisher'        => ['@type' => 'Organization', 'name' => $publisherName],
+            'author'           => $authorNode,
+            'publisher'        => $publisherNode,
         ];
+
+        return $this->enrichOptionalArticleFields($payload, $page, $excerpt, $wordCount, $articleSection, $baseUrl);
+    }
+
+    /**
+     * @param array<string, mixed> $payload
+     * @return array<string, mixed>
+     */
+    private function enrichOptionalArticleFields(
+        array $payload,
+        PageNodeInterface $page,
+        string $excerpt,
+        int $wordCount,
+        ?string $articleSection,
+        string $baseUrl,
+    ): array {
+        if ($excerpt !== '') {
+            $payload['abstract'] = $excerpt;
+        }
+        $tags = $page->pageTags();
+        if ($tags !== []) {
+            $payload['keywords'] = $tags;
+        }
         if ($wordCount > 0) {
             $payload['wordCount'] = $wordCount;
         }
@@ -227,7 +285,7 @@ final readonly class KnowledgeGraphSchemaBuilder
         }
         $imageUrl = $page->pageImageUrl();
         if ($imageUrl !== null && $imageUrl !== '') {
-            $payload['image'] = [$imageUrl];
+            $payload['image'] = [$this->qualifyUrl($imageUrl, $baseUrl)];
         }
         $pubDate = $this->formatIso8601($page->pagePublishUp() ?? $page->pageCreatedAt());
         if ($pubDate !== null) {

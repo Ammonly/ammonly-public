@@ -65,11 +65,14 @@ final readonly class SqlRichMediaIntegrationRepository implements RichMediaInteg
             $selectKey = isset($cols['api_key']) ? ', `api_key`' : '';
             $selectCfg = isset($cols['config_parameters']) ? ', `config_parameters`' : '';
             $accessFilter = isset($cols['special_access']) ? ' AND `special_access` = 1' : '';
+            $isIdLookup = ctype_digit($driver) && (int) $driver > 0;
+            $whereCol = $isIdLookup ? '`id` = :lookup' : '`driver` = :lookup';
             $stmt = $this->pdo?->prepare(
                 "SELECT `api_url`{$selectKey}{$selectCfg} FROM {$quoted} "
-                . "WHERE `driver` = :driver AND `status` = 'active'{$accessFilter} ORDER BY `id` ASC LIMIT 1"
+                . "WHERE {$whereCol} AND `status` = 'active'{$accessFilter} ORDER BY `id` ASC LIMIT 1"
             );
-            $row = ($stmt !== false && $stmt !== null && $stmt->execute([':driver' => $driver]))
+            $paramVal = $isIdLookup ? (int) $driver : $driver;
+            $row = ($stmt !== false && $stmt !== null && $stmt->execute([':lookup' => $paramVal]))
                 ? $stmt->fetch(PDO::FETCH_ASSOC)
                 : false;
             if (is_array($row)) {

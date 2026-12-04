@@ -98,14 +98,16 @@ final readonly class LanguageSwitcherPluginBlock extends AbstractConfigurablePlu
         foreach ($languages as $lang) {
             $codeEsc = $this->esc($lang['code']);
             $hrefEsc = $this->esc($lang['href']);
+            $relAttr = str_contains($lang['href'], 'lang=') ? ' rel="nofollow"' : '';
             $itemCls = 'dropdown-item d-flex align-items-center justify-content-between gap-2 p-2'
                 . ($isWcag ? ' fw-bold' : '')
                 . ($lang['active'] ? ' active fw-bold' : '');
             $itemsHtml .= sprintf(
-                '<li><a class="%s" href="%s"><span>%s</span>'
+                '<li><a class="%s" href="%s"%s><span>%s</span>'
                 . '<span class="badge text-uppercase text-secondary">%s</span></a></li>',
                 $itemCls,
                 $hrefEsc,
+                $relAttr,
                 $this->esc($lang['label']),
                 strtoupper($codeEsc)
             );

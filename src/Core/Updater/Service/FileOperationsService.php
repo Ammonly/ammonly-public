@@ -11,6 +11,7 @@ defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 use App\Core\Updater\Dto\UpdateManifestDto;
 use App\Core\Updater\Exception\UpdaterException;
 use App\Core\Updater\Security\ZipSecurityGuard;
+use App\Shared\Infrastructure\Filesystem\SafeDirectory;
 use Yiisoft\Files\FileHelper;
 use ZipArchive;
 
@@ -135,6 +136,7 @@ final class FileOperationsService
         $deleted = $this->deleteObsoleteFiles(
             $filesToDelete, $modGuard, $prevMap, $activeHotfixMap, $preservedModified
         );
+        $this->refreshPrecompiledI18nBundleMtimes($manifest);
         sort($preservedModified);
 
         return [
@@ -198,7 +200,10 @@ final class FileOperationsService
             return false;
         }
 
-        FileHelper::ensureDirectory(dirname($destPath));
+        $parentDir = dirname($destPath);
+        if (!SafeDirectory::ensureIfWritable($parentDir, 0755)) {
+            FileHelper::ensureDirectory($parentDir, 0755);
+        }
         $this->atomicSwapFile($stagingFile, $destPath, (string) ($fileItem['permissions'] ?? '0644'));
 
         return true;
@@ -359,5 +364,27 @@ final class FileOperationsService
     private function isProtectedRuntimeSettingsFile(string $relPath): bool
     {
         return ZipSecurityGuard::isProtectedRuntimePath($relPath);
+    }
+
+    /**
+     * Aligns precompiled `i18n-*.min.js` `mtime` after extracting `resources/translations/*` (`'r' > 'p'`)
+     * so `JsTranslationCatalogBuilder` does not redundantly rebuild verified release bundles on first web hit.
+     */
+    private function refreshPrecompiledI18nBundleMtimes(UpdateManifestDto $manifest): void
+    {
+        $now = time();
+        foreach ($manifest->filesAddOrUpdate as $item) {
+            $rel = ltrim(str_replace('\\', '/', $item['target_path']), '/');
+            if (preg_match('#\Apublic/assets/vendor/ammonly/i18n-[a-z0-9_-]+\.min\.js\z#', $rel) !== 1) {
+                continue;
+            }
+            $expectedSha = isset($item['sha256']) ? trim((string) $item['sha256']) : '';
+            $abs = rtrim(str_replace('\\', '/', $this->projectRoot), '/') . '/' . $rel;
+            if (!is_link($abs) && is_file($abs) && is_writable($abs)
+                && $expectedSha !== '' && $this->securityGuard->verifyChecksum($abs, $expectedSha)
+            ) {
+                AtomicFileWriter::invokeFilesystem(static fn(): bool => touch($abs, $now));
+            }
+        }
     }
 }

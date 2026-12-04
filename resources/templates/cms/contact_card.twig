@@ -6,6 +6,24 @@
 {% extends base_layout_twig|default('layouts/admin_main.twig') %}
 
 {% set pres = presentation_params|default(null) %}
+{% set sf = storefront_config|default({}) %}
+{% set raw_role_type = (sf.entity_role_type|default(''))|lower %}
+{% set fallback_role_badge = raw_role_type == 'licensor'
+    ? ('entity_role_licensor'|trans('cms')|default('Licensor'))
+    : (raw_role_type == 'operator'
+        ? ('entity_role_operator'|trans('cms')|default('Operator'))
+        : (sf.company_name|default('') != '' ? ('entity_role_seller'|trans('cms')|default('Seller')) : '')) %}
+{% set eff_role_badge = (pres and pres.departmentRole) ? pres.departmentRole : fallback_role_badge %}
+{% set eff_entity_name = sf.company_name|default('')|trim %}
+{% set eff_phone = (pres and pres.contactPhone) ? pres.contactPhone : (sf.contact_phone|default('')|trim) %}
+{% set eff_email = (pres and pres.contactEmail) ? pres.contactEmail : (sf.contact_email|default('')|trim) %}
+{% set sf_addr_tail = ((sf.company_postal_code|default('')) ~ ' ' ~ (sf.company_city|default('')))|trim %}
+{% set sf_addr = sf.company_street|default('') != '' and sf_addr_tail != ''
+    ? (sf.company_street ~ ', ' ~ sf_addr_tail)
+    : (sf.company_street|default(sf_addr_tail))|trim %}
+{% set eff_address = (pres and pres.contactAddress) ? pres.contactAddress : sf_addr %}
+{% set eff_hours = (pres and pres.openingHours) ? pres.openingHours : '' %}
+{% set eff_tax_id = (pres and pres.companyTaxId) ? pres.companyTaxId : (sf.company_nip|default('')|trim) %}
 {% set rootPath = base_path|default('/shop') %}
 {% set isShop = (active_tier|default('shop')) == 'shop' %}
 {% set menuId = menu_route ? menu_route.menuItemId() : 0 %}
@@ -33,9 +51,9 @@
                 <div class="d-flex flex-wrap align-items-start justify-content-between gap-3 mb-4">
                     <div>
                         <h1 class="h2 fw-bold mb-1">{{ (page_title|default('Contact'))|e('html') }}</h1>
-                        {% if pres and pres.departmentRole %}
+                        {% if eff_role_badge != '' %}
                             <span class="badge bg-primary-subtle text-primary-emphasis">
-                                {{ pres.departmentRole|e('html') }}
+                                {{ eff_role_badge|e('html') }}
                             </span>
                         {% endif %}
                     </div>
@@ -48,48 +66,58 @@
                 </div>
 
                 <dl class="row g-3 mb-4">
-                    {% if pres and pres.contactPhone %}
+                    {% if eff_entity_name != '' %}
+                        <dt class="col-sm-4 text-body-secondary">
+                            <i class="bi bi-person-badge me-1" aria-hidden="true"></i>
+                            {{- eff_role_badge != ''
+                                ? eff_role_badge|e('html')
+                                : ('contact_entity_label'|trans('cms')|default('Entity')) -}}
+                        </dt>
+                        <dd class="col-sm-8 mb-0 fw-semibold">{{ eff_entity_name|e('html') }}</dd>
+                    {% endif %}
+                    {% if eff_phone != '' %}
                         <dt class="col-sm-4 text-body-secondary">
                             <i class="bi bi-telephone me-1" aria-hidden="true"></i>
                             {{- 'contact_phone_label'|trans('cms')|default('Phone') -}}
                         </dt>
                         <dd class="col-sm-8 mb-0 fw-semibold">
-                            <a href="tel:{{ pres.contactPhone|e('html_attr') }}" class="text-decoration-none">
-                                {{ pres.contactPhone|e('html') }}
+                            <a href="tel:{{ eff_phone|replace({' ': ''})|e('html_attr') }}"
+                               class="text-decoration-none">
+                                {{ eff_phone|e('html') }}
                             </a>
                         </dd>
                     {% endif %}
-                    {% if pres and pres.contactEmail %}
+                    {% if eff_email != '' %}
                         <dt class="col-sm-4 text-body-secondary">
                             <i class="bi bi-envelope me-1" aria-hidden="true"></i>
                             {{- 'contact_email_label'|trans('cms')|default('Email address') -}}
                         </dt>
                         <dd class="col-sm-8 mb-0 fw-semibold">
-                            <a href="mailto:{{ pres.contactEmail|e('html_attr') }}" class="text-decoration-none">
-                                {{ pres.contactEmail|e('html') }}
+                            <a href="mailto:{{ eff_email|e('html_attr') }}" class="text-decoration-none">
+                                {{ eff_email|e('html') }}
                             </a>
                         </dd>
                     {% endif %}
-                    {% if pres and pres.contactAddress %}
+                    {% if eff_address != '' %}
                         <dt class="col-sm-4 text-body-secondary">
                             <i class="bi bi-geo-alt me-1" aria-hidden="true"></i>
                             {{- 'address'|trans('cms')|default('Address') -}}
                         </dt>
-                        <dd class="col-sm-8 mb-0">{{ pres.contactAddress|e('html') }}</dd>
+                        <dd class="col-sm-8 mb-0">{{ eff_address|e('html') }}</dd>
                     {% endif %}
-                    {% if pres and pres.openingHours %}
+                    {% if eff_hours != '' %}
                         <dt class="col-sm-4 text-body-secondary">
                             <i class="bi bi-clock me-1" aria-hidden="true"></i>
                             {{- 'contact_hours_label'|trans('cms')|default('Opening hours') -}}
                         </dt>
-                        <dd class="col-sm-8 mb-0">{{ pres.openingHours|e('html') }}</dd>
+                        <dd class="col-sm-8 mb-0">{{ eff_hours|e('html') }}</dd>
                     {% endif %}
-                    {% if pres and pres.companyTaxId %}
+                    {% if eff_tax_id != '' %}
                         <dt class="col-sm-4 text-body-secondary">
                             <i class="bi bi-building me-1" aria-hidden="true"></i>
                             {{- 'contact_tax_id_label'|trans('cms')|default('Tax ID') -}}
                         </dt>
-                        <dd class="col-sm-8 mb-0">{{ pres.companyTaxId|e('html') }}</dd>
+                        <dd class="col-sm-8 mb-0">{{ eff_tax_id|e('html') }}</dd>
                     {% endif %}
                 </dl>
 
@@ -105,10 +133,5 @@
             </div>
         {% endif %}
     </div>
-
-    {% if tier_search_indexable|default(false) and (base_layout_twig|default('')) != 'shop/layout.twig'
-        and schema_json_ld|default('') != '' %}
-        <script type="application/ld+json">{{ schema_json_ld|raw }}</script>
-    {% endif %}
 </div>
 {% endblock %}

@@ -53,6 +53,7 @@ final readonly class DockerNginxConfigRenderer
             . "error_log /var/log/nginx/error.log warn;\nevents { worker_connections 2048; }\nhttp {\n"
             . "    include /etc/nginx/mime.types;\n    default_type application/octet-stream;\n"
             . "    server_tokens off;\n    client_max_body_size 128M;\n"
+            . $this->renderCompressionDirectives()
             . implode("\n", $upstreams) . "\n"
             . "    map \$request_uri \$effective_backend {\n" . implode("\n", $uriMaps) . "\n"
             . "        default {$defaultPool};\n    }\n"
@@ -61,6 +62,17 @@ final readonly class DockerNginxConfigRenderer
             . "        location / { return 444; }\n    }\n"
             . "    ssl_protocols TLSv1.2 TLSv1.3;\n    ssl_certificate {$certPath};\n"
             . "    ssl_certificate_key {$keyPath};\n" . $serverBlocks . "}\n";
+    }
+
+    private function renderCompressionDirectives(): string
+    {
+        return "    gzip on;\n"
+            . "    gzip_vary on;\n"
+            . "    gzip_proxied any;\n"
+            . "    gzip_comp_level 6;\n"
+            . "    gzip_min_length 256;\n"
+            . "    gzip_types text/plain text/css text/xml application/json application/javascript\n"
+            . "               application/xml application/xml+rss application/atom+xml image/svg+xml font/woff2;\n";
     }
 
     private function renderTierUriMapLine(string $tier, string $routeSegment): string
@@ -119,8 +131,8 @@ final readonly class DockerNginxConfigRenderer
             . "        server_name {$serverName} _;\n"
             . "        root /var/www/html/public;\n        index index.php;\n        autoindex off;\n"
             . $this->renderSecurityHeaders()
-            . "        location ^~ /assets/theme-tokens/ { try_files \$uri /index.php?\$query_string; }\n"
-            . "        location /assets/ { expires 7d; access_log off; try_files \$uri =404; }\n"
+            . $this->renderThemeTokensLocation()
+            . $this->renderStaticAssetsLocation()
             . $this->renderMaintenanceShieldLocation()
             . "        location = / { try_files /portal.html /index.php?\$query_string; }\n"
             . "        location / { try_files \$uri /index.php?\$query_string; }\n"
@@ -143,8 +155,8 @@ final readonly class DockerNginxConfigRenderer
                 . "        server_name {$domain};\n"
                 . "        root /var/www/html/public;\n        index index.php;\n        autoindex off;\n"
                 . $this->renderSecurityHeaders()
-                . "        location ^~ /assets/theme-tokens/ { try_files \$uri /index.php?\$query_string; }\n"
-                . "        location /assets/ { expires 7d; access_log off; try_files \$uri =404; }\n"
+                . $this->renderThemeTokensLocation()
+                . $this->renderStaticAssetsLocation()
                 . $this->renderMaintenanceShieldLocation()
                 . "        location / { try_files \$uri /index.php?\$query_string; }\n"
                 . $this->renderFastCgiLocations("php_{$tier}", $profileParam)
@@ -152,6 +164,28 @@ final readonly class DockerNginxConfigRenderer
         }
 
         return implode('', $blocks);
+    }
+
+    private function renderThemeTokensLocation(): string
+    {
+        return "        location ^~ /assets/theme-tokens/ {\n"
+            . "            expires 365d;\n"
+            . "            add_header Cache-Control \"public, max-age=31536000, no-transform, immutable\" always;\n"
+            . $this->renderSecurityHeaderDirectives('            ')
+            . "            access_log off;\n"
+            . "            try_files \$uri /index.php?\$query_string;\n"
+            . "        }\n";
+    }
+
+    private function renderStaticAssetsLocation(): string
+    {
+        return "        location /assets/ {\n"
+            . "            expires 365d;\n"
+            . "            add_header Cache-Control \"public, max-age=31536000, no-transform, immutable\" always;\n"
+            . $this->renderSecurityHeaderDirectives('            ')
+            . "            access_log off;\n"
+            . "            try_files \$uri =404;\n"
+            . "        }\n";
     }
 
     private function renderFastCgiLocations(string $upstream, string $extraParam): string
@@ -185,11 +219,16 @@ final readonly class DockerNginxConfigRenderer
     {
         $blocked = 'config|storage|src|vendor|profiles|database|bin|tests|\\.git|\\.agents';
 
-        return "        add_header Strict-Transport-Security \"max-age=31536000; includeSubDomains\" always;\n"
-            . "        add_header X-Content-Type-Options \"nosniff\" always;\n"
-            . "        add_header X-Frame-Options \"SAMEORIGIN\" always;\n"
-            . "        add_header Referrer-Policy \"strict-origin-when-cross-origin\" always;\n"
+        return $this->renderSecurityHeaderDirectives('        ')
             . "        location ~ /\\.(?!well-known) { deny all; access_log off; log_not_found off; }\n"
             . "        location ~ ^/({$blocked})/ { deny all; return 404; }\n";
+    }
+
+    private function renderSecurityHeaderDirectives(string $indent): string
+    {
+        return $indent . "add_header Strict-Transport-Security \"max-age=31536000; includeSubDomains\" always;\n"
+            . $indent . "add_header X-Content-Type-Options \"nosniff\" always;\n"
+            . $indent . "add_header X-Frame-Options \"SAMEORIGIN\" always;\n"
+            . $indent . "add_header Referrer-Policy \"strict-origin-when-cross-origin\" always;\n";
     }
 }

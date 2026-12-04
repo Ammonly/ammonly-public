@@ -21,6 +21,7 @@ VALUES
 (9616,  182, 'anthropic', 'Anthropic Claude Messages API', 92, 'warning', 'bi bi-chat-square-quote', 0, 1, 1, 1),
 (9617,  182, 'gemini', 'Google Gemini generateContent API', 94, 'info', 'bi bi-gem', 0, 1, 1, 1),
 (9628,  182, 'youtube_embed', 'YouTube Privacy-Enhanced Video Embed', 155, 'danger', 'bi bi-play-btn', 0, 1, 1, 1),
+(9629,  182, 'google_tag', 'Google Tag & Tag Manager (GTM / GA4)', 156, 'info', 'bi bi-google', 0, 1, 1, 1),
 (20701, 207, 'executed_get', 'Executed (Read)', 10, 'success', 'bi bi-check-circle', 1, 1, 1, 1),
 (20702, 207, 'proposed_mutation', 'Proposed (Dry-Run)', 20, 'info', 'bi bi-shield-exclamation', 0, 1, 1, 1),
 (20703, 207, 'confirmed_mutation', 'Confirmed & Applied', 30, 'primary', 'bi bi-check2-all', 0, 1, 1, 1),
@@ -87,12 +88,20 @@ INSERT INTO `p_mod_integrations_records`
  `last_tested_at`, `last_test_status`, `last_test_response`, `created_by`, `owner`)
 VALUES
 (20, 'YouTube Privacy-Enhanced Video Embed', 'youtube_embed',
- 'inactive', 'configured', 'sdk', 'ecommerce', 'panel,helpdesk,crm,shop',
+ 'inactive', 'configured', 'sdk', 'ecommerce', 'all',
  NULL, 'https://www.youtube-nocookie.com/embed',
  '{"thumbnail_base_url":"https://i.ytimg.com/vi","autoplay_on_click":true}',
  'https://support.google.com/youtube/answer/171780',
- CONCAT('Disabled by default (zero external traffic). Activate on Shop tier to render ',
+ CONCAT('Disabled by default (zero external traffic). Activate on any tier to render ',
    '{{ video:youtube id="11_CHAR_ID" }} Lite Video Facades in Knowledge Base articles.'),
+ NULL, 'pending', NULL, 1, 1),
+(21, 'Google Tag & Tag Manager (GTM / GA4)', 'google_tag',
+ 'inactive', 'requires_configuration', 'sdk', 'ecommerce', 'all',
+ NULL, 'https://www.googletagmanager.com',
+ CONCAT('{"connect_origins":["https://www.google-analytics.com","https://analytics.google.com",',
+   '"https://region1.google-analytics.com","https://stats.g.doubleclick.net"]}'),
+ 'https://developers.google.com/tag-platform/gtagjs',
+ 'Optional #80 override for Google Tag / Tag Manager plugin (or configure Tag ID directly in Plugins).',
  NULL, 'pending', NULL, 1, 1)
 ON DUPLICATE KEY UPDATE
   `name` = VALUES(`name`),

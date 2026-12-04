@@ -20,19 +20,33 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0, interactive-widget=resizes-content">
     <meta name="app-schema-version" content="2026.09.29.1">
-    <meta name="robots" content="noindex, nofollow">
-    <meta name="format-detection" content="telephone=no">
-    <meta name="description"
-          content="{{ pageDescription|default('Ammonly Enterprise Accessible Platform WCAG 2'|trans)|e('html_attr') }}">
+    {% include 'layouts/partials/_tier_head_seo.twig' with {
+        default_description: 'Ammonly Enterprise Accessible Platform WCAG 2'|trans,
+        tier_search_indexable: tier_search_indexable|default(false),
+        meta_robots: meta_robots|default(null),
+        meta_description: meta_description|default(null),
+        pageDescription: pageDescription|default(null),
+        page_keywords: page_keywords|default(null),
+        canonical_url: canonical_url|default(null),
+        app_base_url: app_base_url|default(null),
+        hreflang_tags: hreflang_tags|default(null),
+        schema_json_ld: schema_json_ld|default(null)
+    } only %}
     <meta name="theme-color" content="#ffffff">
+    {{ render_position('head-scripts', 'wcag', {'chrome': 'raw'}) }}
     <script {{ csp_script_attr() }} src="{{ asset('/assets/js/trusted-types-policy.js') }}"></script>
     <script {{ csp_script_attr() }} src="{{ asset('/assets/shared/js/theme-init.js') }}"></script>
     {% set defaultSiteName = app_name|default(
         app_profile == 'crm' ? 'Ammonly User' : 'Ammonly Admin'
     ) %}
+    {% set probeTitle = pageTitle|default(app_name|default(defaultSiteName)) %}
+    {% set wcagBrandSuffix = defaultSiteName ~ ' ' ~ ('(WCAG Accessibility)'|trans) %}
+    {% set appendWcagBrand = defaultSiteName != ''
+        and (defaultSiteName|lower not in probeTitle|lower)
+        and ((probeTitle|length + wcagBrandSuffix|length + 3) <= 60) %}
     <title>
-        {%- block title -%}{{ pageTitle|default(app_name) }}{%- endblock %}
-        | {{ defaultSiteName }} {{ '(WCAG Accessibility)'|trans -}}
+        {%- block title -%}{{ probeTitle }}{%- endblock -%}
+        {%- if appendWcagBrand %} | {{ wcagBrandSuffix }}{% endif -%}
     </title>
     <link rel="icon" type="image/x-icon" href="/favicon.ico">
     <link rel="preload"
@@ -40,20 +54,25 @@
           as="font"
           type="font/woff2"
           crossorigin>
-    <link rel="stylesheet" href="/assets/vendor/bootstrap/bootstrap.min.css">
-    <link rel="stylesheet" href="/assets/vendor/bootstrap-icons/bootstrap-icons.min.css">
+    <link rel="stylesheet" href="{{ asset('/assets/vendor/bootstrap/bootstrap.min.css') }}">
+    <link rel="stylesheet" href="{{ asset('/assets/vendor/bootstrap-icons/bootstrap-icons.min.css') }}">
     {% if active_shell_template.uses_fontawesome|default(false) %}
-    <link rel="stylesheet" href="/assets/vendor/fontawesome/css/all.min.css">
+    <link rel="stylesheet" href="{{ asset('/assets/vendor/fontawesome/css/all.min.css') }}">
     {% endif %}
-    <link rel="stylesheet" href="/assets/vendor/tom-select/tom-select.bootstrap5.min.css">
+    <link rel="stylesheet" href="{{ asset('/assets/vendor/tom-select/tom-select.bootstrap5.min.css') }}">
     <link rel="stylesheet" href="{{ asset('/assets/vendor/ammonly/ammonly.min.css') }}">
     {% if active_shell_template.template_id|default(0) > 0 %}
-    {% set shell_tok_url = (base_path|default('')) ~ '/assets/theme-tokens/'
-        ~ active_shell_template.template_id ~ '.css?v=' ~ (active_shell_template.version_hash|default('1')) %}
+    {% set shell_ver = active_shell_template.version_hash|default('1') %}
+    {% set shell_tier_code = (app_profile|default(active_tier|default('panel')))|slice(0, 1) %}
+    {% set shell_tok_url = shell_ver|length >= 6
+        ? (base_path|default('')) ~ '/assets/theme-tokens/' ~ shell_tier_code ~ '-'
+            ~ active_shell_template.template_id ~ '-' ~ shell_ver ~ '.css'
+        : (base_path|default('')) ~ '/assets/theme-tokens/'
+            ~ active_shell_template.template_id ~ '.css?v=' ~ shell_ver %}
     <link rel="stylesheet" href="{{ shell_tok_url|e('html_attr') }}">
     {% endif %}
-    <link rel="stylesheet" href="/assets/vendor/treeselectjs/treeselectjs.css">
-    <link rel="stylesheet" href="/assets/vendor/driverjs/driver.css">
+    <link rel="stylesheet" href="{{ asset('/assets/vendor/treeselectjs/treeselectjs.css') }}">
+    <link rel="stylesheet" href="{{ asset('/assets/vendor/driverjs/driver.css') }}">
     {% if is_mobile_mode() or is_tablet_mode() %}
     <link rel="stylesheet" href="{{ asset('/assets/css/engine-mobile-template.css') }}">
     {% endif %}
@@ -66,9 +85,9 @@
     <link rel="stylesheet" href="{{ asset('/assets/themes/wcag/shared/custom-views.css') }}">
     {{ csrf_meta()|raw }}
     <script {{ csp_script_attr() }}
-            src="/assets/vendor/tom-select/tom-select.complete.min.js"
+            src="{{ asset('/assets/vendor/tom-select/tom-select.complete.min.js') }}"
             charset="utf-8" defer></script>
-    <script {{ csp_script_attr() }} src="/assets/js/error-logger.js" defer></script>
+    <script {{ csp_script_attr() }} src="{{ asset('/assets/js/error-logger.js') }}" defer></script>
 </head>
 {% import 'shared/macros/shell_layout.twig' as shell_layout %}
 {% set active_tier_obj = admin_active_tier() %}
@@ -90,6 +109,8 @@
           app_debug|default(false),
           mail_sync_interval|default(120)
       ) }}>
+    {{ render_position_body_start() }}
+    {{ render_position('body-start', 'wcag', {'chrome': 'raw'}) }}
 
     <a href="#main-content"
        class="visually-hidden-focusable btn btn-primary fw-bold p-2 m-2 position-absolute top-0 start-0 z-3"

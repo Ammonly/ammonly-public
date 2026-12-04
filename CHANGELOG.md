@@ -7,6 +7,64 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ---
 
+## [0.0.8] - 2026-12-04 (Early Public Preview — Testing Only, Not for Production)
+
+> [!WARNING]
+> **Early Testing & Architecture Review Release (`v0.0.8`):** Intended strictly for sandbox evaluation and community
+> security/architecture feedback — **not for live production use**. Use `ammonly-v0.0.8.{zip,tar.gz}` for fresh
+> installations and `ammonly-update-0.0.7-to-0.0.8.zip` (+ `.sig`) for upgrading existing `0.0.7` preview instances.
+
+### Added
+- **4-Tier `head-scripts` / `body-start` Layout Slots & Turnkey `GoogleTagPluginBlock` (`Core\Analytics`)**: Added
+  `<head>`-safe `head-scripts` and `body-start` layout positions across `shop`, `tabler`, and `wcag` shells,
+  `HeadScriptPluginNormalizer`, `GoogleTagConfig`, `GoogleTagConfigResolver`, `SqlTierGoogleTagSettingsProvider`,
+  `GoogleTagPluginBlock`, per-request `CspNonceManager` dynamic `connect-src` / Trusted Types collectors, and Google
+  Consent Mode v2 synchronization.
+- **Multi-Tier CMS TOC Navigator, Contextual Back/Prev-Next Navigation & `FAQPage` JSON-LD**: Added progressive
+  CSP-safe `cms-toc-navigator.js` (Full Article vs Section `1/N` mode, `hidden="until-found"`, `beforematch`,
+  ScrollSpy, and docked mobile bar), `article_toc` and `article_prev_next` plugin blocks, contextual Back navigation
+  with `history.back()` anti-loop protection, `InlineFaqSchemaExtractor`, and `max-snippet` directives across tiers.
+- **Unified `SiteIdentitySchemaBuilder` `@graph`, Neutral 4-Tier Identity Settings & Canonical `/llms.txt`**: Added
+  `SiteIdentitySchemaBuilder` (`Organization` / `Brand`, `sameAs`, `WebSite` `SearchAction`, optional
+  `SoftwareApplication`, and `Person` licensor) backed by empty-by-default 4-tier settings (`entity_role_type`,
+  `contact_display_scope`, `seo_same_as_urls`, `seo_software_application_category`), plus canonical
+  `CategoryHierarchyRouter` URLs in `/llms.txt` (`TierRobotsTxtResponder` and `ShopAiCommerceFeedFormatter`).
+
+### Changed
+- **4-Tier Core Web Vitals, `xxh128` Asset Cache-Busting, `shop-core.min.js` Bundling & Low-TTFB Caching**: Switched
+  `YiiAssetManager` to 12-character `xxh128` content digests across all 4 tiers, enabled Nginx `gzip_types` and
+  `expires 365d` (`immutable`) static caching, bundled 11 Storefront JS modules into `shop-core.min.js`, deferred
+  `i18n-*.min.js` catalogs, gated `ai-copilot*.js` to authenticated customers and `cms-*.js` to CMS views in Shop,
+  persisted version-addressed `/assets/theme-tokens/{tier}-{id}-{ver}.css` files, and added
+  `StorefrontGlobalsCacheService` + `StorefrontGlobalsDiskCache`.
+- **On-Page Heading Hierarchy (`H1 -> H2 -> H3`), `<title>` Budgets & Multilingual `hreflang` / `nofollow` Hygiene**:
+  Eliminated pre-`<main>` mobile-drawer headings and `<h6>` footer jumps, added smart `<= 60`-character `<title>`
+  brand suffix budgets across `shop`, `tabler`, and `wcag` layouts, wired mutual `hreflang` + OpenGraph/Twitter meta
+  tags into `_tier_head_seo.twig`, and marked fallback `?lang=` switcher URLs with `rel="nofollow"`.
+
+### Fixed
+- **Tier-Scoped `FallbackPdoResolver` CLI Self-Test Credential Selection**: Updated
+  `FallbackPdoResolver::resolveDefaultConnection()` to honor the active `AMMONLY_APP_PROFILE` via
+  `InstallerConfigLoader::resolveTierDbConfig()` so `system:self-test --profile={helpdesk,crm,shop}` and post-update
+  health probes connect under each tier's least-privilege `usr_{tier}` database account on multi-tier hosts.
+- **Shop Picklist `#221` (`newsletter_category`) `1:1` Upgrade Parity**: Aligned
+  `src/Modules/Shop/Newsletter/Infrastructure/Sql/03_picklists.sql` and `MetadataV006CatalogRepairer` with the
+  canonical Panel dictionary colors and description so upgraded `0.0.7 -> 0.0.8` Shop catalogs match fresh `0.0.8`
+  installations `1:1`.
+- **Read-Only Docker Mount & PHP-FPM `umask 0027` Asset Persistence Guards**: Hardened `SafeDirectory`,
+  `TierThemeTokensCssController`, `StorefrontThemeAssetController`, `StorefrontGlobalsDiskCache`,
+  `JsTranslationCatalogBuilder`, `ModuleAssetPublisher`, and `FileOperationsService` to skip disk writes without
+  `E_WARNING` on read-only workload mounts (`:ro`), enforce world-readable `0755`/`0644` static asset permissions for
+  isolated `ammonly_ingress` containers, and probe `/assets/theme-tokens/` during `system:self-test`.
+- **Docker Ingress Upgrade Reconciliation, Container `dm-verity` Parity & Same-Version Rebuild Re-Application**: Added
+  `DockerGatewayConfigReconciler` to refresh `config/docker/nginx-gateway.generated.conf` during `system:update` while
+  preserving tier domains and TLS paths, mounted `config`/`database`/`licenses` in `DockerStackTemplateGenerator`,
+  exempted unmounted host-root distribution metadata in `FileIntegrityVerifierService` inside isolated containers, and
+  updated `ManifestValidator` / `PreUpdateCheckService` to allow re-applying newer builds of the currently installed
+  version (`epoch >= currentEpoch`) while blocking all version and epoch downgrades.
+
+---
+
 ## [0.0.7] - 2026-12-03 (Early Public Preview — Testing Only, Not for Production)
 
 > [!WARNING]

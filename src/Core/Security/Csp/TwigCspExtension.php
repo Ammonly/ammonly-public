@@ -23,6 +23,11 @@ final class TwigCspExtension extends AbstractAttributeTwigExtension
     ) {
     }
 
+    public function getNonceManager(): CspNonceManagerInterface
+    {
+        return $this->nonceManager;
+    }
+
     #[AsTwigFunction('csp_nonce')]
     public function getNonce(): string
     {

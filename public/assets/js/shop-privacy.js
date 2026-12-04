@@ -150,6 +150,9 @@
         syncCartUi(privacy.clearable_data?.cart || {});
         syncPreferenceTexts(privacy.preferences || {}, consent, Boolean(options?.applyTheme));
         syncNewsletterUi(privacy.newsletter);
+        if (typeof CustomEvent === "function") {
+            document.dispatchEvent?.(new CustomEvent("ammonly:privacy-consent-updated", { detail: consent }));
+        }
     }
 
     async function postJson(url, payload) {

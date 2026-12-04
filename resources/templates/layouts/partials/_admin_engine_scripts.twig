@@ -11,16 +11,26 @@
     i18n_js_asset_path?: 'string|null',
     i18n_js_dictionary?: 'array|null'
 } %}
-{% if theme_code == 'wcag' %}
-<script {{ csp_script_attr() }} src="/assets/vendor/bootstrap/bootstrap.bundle.min.js" defer></script>
+{% if i18n_js_asset_path is defined and i18n_js_asset_path %}
+<script {{ csp_script_attr() }} src="{{ asset(i18n_js_asset_path) }}" defer></script>
 {% else %}
-<script {{ csp_script_attr() }} src="/assets/vendor/tabler/tabler.min.js" defer></script>
+<script type="application/json" id="ammonly-i18n-catalog">
+    {{ (i18n_js_dictionary|default({}))|json_encode(15)|raw }}
+</script>
 {% endif %}
-<script {{ csp_script_attr() }} src="/assets/vendor/htmx/htmx.min.js" defer></script>
-<script {{ csp_script_attr() }} src="/assets/vendor/driverjs/driver.js.iife.js" defer></script>
-<script {{ csp_script_attr() }} src="/assets/vendor/canvas-confetti/confetti.browser.min.js" defer></script>
-<script {{ csp_script_attr() }} src="/assets/vendor/floating-ui/floating-ui.core.umd.min.js" defer></script>
-<script {{ csp_script_attr() }} src="/assets/vendor/floating-ui/floating-ui.dom.umd.min.js" defer></script>
+{% if theme_code == 'wcag' %}
+<script {{ csp_script_attr() }} src="{{ asset('/assets/vendor/bootstrap/bootstrap.bundle.min.js') }}" defer></script>
+{% else %}
+<script {{ csp_script_attr() }} src="{{ asset('/assets/vendor/tabler/tabler.min.js') }}" defer></script>
+{% endif %}
+<script {{ csp_script_attr() }} src="{{ asset('/assets/vendor/htmx/htmx.min.js') }}" defer></script>
+<script {{ csp_script_attr() }} src="{{ asset('/assets/vendor/driverjs/driver.js.iife.js') }}" defer></script>
+<script {{ csp_script_attr() }}
+        src="{{ asset('/assets/vendor/canvas-confetti/confetti.browser.min.js') }}" defer></script>
+<script {{ csp_script_attr() }}
+        src="{{ asset('/assets/vendor/floating-ui/floating-ui.core.umd.min.js') }}" defer></script>
+<script {{ csp_script_attr() }}
+        src="{{ asset('/assets/vendor/floating-ui/floating-ui.dom.umd.min.js') }}" defer></script>
 <script {{ csp_script_attr() }} src="{{ asset('/assets/shared/js/ammonly-tour.js') }}" defer></script>
 <script {{ csp_script_attr() }} src="{{ asset('/assets/vendor/ammonly/ammonly-core.min.js') }}" defer></script>
 <script {{ csp_script_attr() }} src="{{ asset('/assets/engine/value-presenter.js') }}" defer></script>
@@ -41,8 +51,8 @@
 <script {{ csp_script_attr() }} src="{{ asset('/assets/engine/form/engine-advanced-uitypes.js') }}" defer></script>
 <script {{ csp_script_attr() }} src="{{ asset('/assets/engine/form/engine-field-help.js') }}" defer></script>
 <script {{ csp_script_attr() }} src="{{ asset('/assets/engine/uitypes/multi-image.js') }}" defer></script>
-<script {{ csp_script_attr() }} src="/assets/vendor/treeselectjs/treeselectjs.umd.js" defer></script>
-<script {{ csp_script_attr() }} src="/assets/vendor/sortable/sortable.min.js" defer></script>
+<script {{ csp_script_attr() }} src="{{ asset('/assets/vendor/treeselectjs/treeselectjs.umd.js') }}" defer></script>
+<script {{ csp_script_attr() }} src="{{ asset('/assets/vendor/sortable/sortable.min.js') }}" defer></script>
 <script {{ csp_script_attr() }} src="{{ asset('/assets/engine/uitypes/tree-select.js') }}" defer></script>
 <script {{ csp_script_attr() }} src="{{ asset('/assets/js/user-password-change.js') }}" defer></script>
 <script {{ csp_script_attr() }} src="{{ asset('/assets/js/record-password-change.js') }}" defer></script>
@@ -141,13 +151,8 @@
 <script {{ csp_script_attr() }} src="{{ asset('/assets/engine/uitypes/avatar-picker.js') }}" defer></script>
 <script {{ csp_script_attr() }} src="{{ asset('/assets/engine/uitypes/avatar-zoom.js') }}" defer></script>
 <script {{ csp_script_attr() }} src="{{ asset('/assets/engine/uitypes/color-picker.js') }}" defer></script>
+<script {{ csp_script_attr() }} src="{{ asset('/assets/js/cms-content-enhancer.js') }}" defer></script>
+<script {{ csp_script_attr() }} src="{{ asset('/assets/js/cms-toc-navigator.js') }}" defer></script>
 {% if is_mobile_mode() or is_tablet_mode() %}
 <script {{ csp_script_attr() }} src="{{ asset('/assets/shared/js/mobile-app.js') }}" defer></script>
-{% endif %}
-{% if i18n_js_asset_path is defined and i18n_js_asset_path %}
-<script {{ csp_script_attr() }} src="{{ asset(i18n_js_asset_path) }}"></script>
-{% else %}
-<script type="application/json" id="ammonly-i18n-catalog">
-    {{ (i18n_js_dictionary|default({}))|json_encode(15)|raw }}
-</script>
 {% endif %}

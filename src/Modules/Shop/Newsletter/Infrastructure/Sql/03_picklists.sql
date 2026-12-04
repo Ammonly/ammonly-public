@@ -9,7 +9,7 @@ INSERT INTO `s_core_picklist_records`
  `is_system`, `status`, `special_access`, `created_by`, `owner`)
 VALUES
 (221, 125, 'newsletter_category', 'Newsletter Category',
- 'Multi-storefront and CRM newsletter topic categories',
+ 'Multi-channel newsletter topic and consent categories dictionary',
  1, 1, 'active', 1, 1, 1)
 ON DUPLICATE KEY UPDATE
   `label` = VALUES(`label`),
@@ -21,15 +21,15 @@ INSERT INTO `s_core_picklist_value_records`
  `color`, `icon_class`, `is_default`, `is_editable`, `is_active`, `created_by`, `owner`)
 VALUES
 (22101, 221, 'shop_news', 'NEWS', 'Notify me about store news',
- 10, 'blue', 'bi bi-megaphone', 1, 1, 1, 1, 1),
+ 10, 'primary', 'bi bi-megaphone', 1, 1, 1, 1, 1),
 (22102, 221, 'shop_promotions', 'PROMO', 'Promotions, special offers and discount codes',
- 20, 'green', 'bi bi-tag', 0, 1, 1, 1, 1),
+ 20, 'success', 'bi bi-tag', 0, 1, 1, 1, 1),
 (22103, 221, 'product_updates', 'PROD', 'Product launches and technical updates',
- 30, 'cyan', 'bi bi-box-seam', 0, 1, 1, 1, 1),
+ 30, 'info', 'bi bi-box-seam', 0, 1, 1, 1, 1),
 (22104, 221, 'b2b_partner', 'B2B', 'Commercial updates for B2B companies and partners',
- 40, 'purple', 'bi bi-building', 0, 1, 1, 1, 1),
+ 40, 'indigo', 'bi bi-building', 0, 1, 1, 1, 1),
 (22105, 221, 'company_blog', 'BLOG', 'Company newsletter and knowledge base',
- 50, 'indigo', 'bi bi-journal-richtext', 0, 1, 1, 1, 1)
+ 50, 'teal', 'bi bi-journal-richtext', 0, 1, 1, 1, 1)
 ON DUPLICATE KEY UPDATE
   `label` = VALUES(`label`),
   `sort_order` = VALUES(`sort_order`),

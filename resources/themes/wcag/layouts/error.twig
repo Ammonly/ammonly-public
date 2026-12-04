@@ -20,8 +20,8 @@
     <script {{ csp_script_attr() }} src="{{ asset('/assets/shared/js/theme-init.js') }}"></script>
     <title>{{ pageTitle|default('Error'|trans('app')) }} | {{ app_name|default('Ammonly') }}</title>
     <link rel="icon" type="image/x-icon" href="/favicon.ico">
-    <link rel="stylesheet" href="/assets/vendor/bootstrap/bootstrap.min.css">
-    <link rel="stylesheet" href="/assets/vendor/bootstrap-icons/bootstrap-icons.min.css">
+    <link rel="stylesheet" href="{{ asset('/assets/vendor/bootstrap/bootstrap.min.css') }}">
+    <link rel="stylesheet" href="{{ asset('/assets/vendor/bootstrap-icons/bootstrap-icons.min.css') }}">
     <link rel="stylesheet" href="{{ asset('/assets/vendor/ammonly/ammonly.min.css') }}">
     {% set safeUserMode = user_ui_mode()|default('desktop')|e('html_attr') %}
     <link rel="stylesheet" href="{{ asset('/assets/themes/wcag/shared/base.css') }}">

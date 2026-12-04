@@ -16,6 +16,7 @@ use App\Core\Cms\Domain\Model\MenuPresentationParamsDto;
 use App\Core\Cms\Presentation\Service\CmsExtendedViewsAssembler;
 use App\Core\Security\Tier\Policy\StorefrontViewAccessPolicy;
 use App\Core\Seo\Application\Service\KnowledgeGraphSchemaBuilder;
+use App\Core\Seo\Application\Service\SiteIdentitySchemaBuilder;
 use App\Core\Template\Application\Service\ViewTemplateResolverService;
 use App\Modules\Shop\Catalog\Application\Service\ShopCatalogListingEnricher;
 use App\Modules\Shop\Catalog\Application\Service\ShopCatalogQueryFilterService;
@@ -51,8 +52,9 @@ final readonly class ShopCmsExtendedRenderer
         private ?ViewTemplateResolverService $templateResolver = null,
         ?CategoryHierarchyRouter $hierarchyRouter = null,
         ?KnowledgeGraphSchemaBuilder $schemaBuilder = null,
+        private ?SiteIdentitySchemaBuilder $identitySchemaBuilder = null,
     ) {
-        $this->assembler = new CmsExtendedViewsAssembler($hierarchyRouter, $schemaBuilder);
+        $this->assembler = new CmsExtendedViewsAssembler($hierarchyRouter, $schemaBuilder, $identitySchemaBuilder);
     }
 
     /** @param array<string, mixed> $commonCtx @param array<string, mixed> $visitorCtx */
@@ -68,12 +70,27 @@ final readonly class ShopCmsExtendedRenderer
         $cats = $this->catalogService?->filterAccessibleCategories(
             $this->catalogService->getAllCategories(), $this->accessPolicy, $visitorCtx
         ) ?? [];
+        $prefix = array_key_exists('base_path', $commonCtx)
+            ? (string) $commonCtx['base_path']
+            : self::DEFAULT_SHOP_PREFIX;
+        $globals = $this->twig->getGlobals();
+        $sfCfg = is_array($globals['storefront_config'] ?? null) ? $globals['storefront_config'] : [];
+        $effIdentity = $this->identitySchemaBuilder ?? SiteIdentitySchemaBuilder::fromIdentityConfigMap(
+            $sfCfg + ['app_name' => $sfCfg['app_name'] ?? ($globals['app_name'] ?? 'Ammonly Store')],
+            '',
+            $lang,
+            'Ammonly Store'
+        );
         $ctx = $this->assembler->buildLandingContext($hero, $featured, $cats, $route, 'Storefront', [
-            'all_cats'    => $cats,
-            'lang'        => $lang,
-            'prefix'      => array_key_exists('base_path', $commonCtx)
-                ? (string) $commonCtx['base_path'] : self::DEFAULT_SHOP_PREFIX,
-            'visitor_ctx' => $visitorCtx,
+            'all_cats'                => $cats,
+            'lang'                    => $lang,
+            'prefix'                  => $prefix,
+            'visitor_ctx'             => $visitorCtx,
+            'base_url'                => trim((string) ($globals['app_base_url'] ?? '')),
+            'search_url_template'     => rtrim($prefix, '/') . '/search?q={search_term_string}',
+            'contact_email'           => trim((string) ($sfCfg['contact_email'] ?? '')),
+            'contact_phone'           => trim((string) ($sfCfg['contact_phone'] ?? '')),
+            'identity_schema_builder' => $effIdentity,
         ]);
 
         return $this->renderShopCms(

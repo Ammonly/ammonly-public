@@ -158,6 +158,10 @@ VALUES
  61, 'orange', 'bi bi-megaphone', 0, 1, 1, 1, 1),
 (130462, 1304, 'auth-main', 'AUTH_MAIN', 'Authentication Main Form Slot (auth-main)',
  62, 'orange', 'bi bi-shield-lock', 0, 1, 1, 1, 1),
+(130463, 1304, 'head-scripts', 'HEAD_SCR', 'Document <head> Scripts & Tags (head-scripts)',
+ 63, 'indigo', 'bi bi-code-slash', 0, 1, 1, 1, 1),
+(130464, 1304, 'body-start', 'BODY_TOP', 'Document <body> Start / Noscript (body-start)',
+ 64, 'indigo', 'bi bi-braces', 0, 1, 1, 1, 1),
 
 -- Picklist 1305: layout_target_template (Target Template)
 (130501, 1305, '*', 'ALL', 'All Templates (*)', 1, 'blue', 'bi bi-asterisk', 1, 1, 1, 1, 1),
@@ -346,7 +350,9 @@ VALUES
 (130857, 1308, 'privacy_retention_matrix', 'GDPR_MTX', 'GDPR Data Retention Matrix',
  57, 'teal', 'bi bi-shield-check', 0, 1, 1, 1, 1),
 (130858, 1308, 'release_feed', 'REL_FEED', 'External Release & Version Feed',
- 58, 'teal', 'bi bi-box-seam-fill', 0, 1, 1, 1, 1)
+ 58, 'teal', 'bi bi-box-seam-fill', 0, 1, 1, 1, 1),
+(130859, 1308, 'google_tag', 'GTAG_GTM', 'Google Tag / Tag Manager',
+ 59, 'blue', 'bi bi-google', 0, 1, 1, 1, 1)
 ON DUPLICATE KEY UPDATE
     `value`      = VALUES(`value`),
     `short_code` = VALUES(`short_code`),

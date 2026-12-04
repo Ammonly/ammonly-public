@@ -64,21 +64,30 @@
         show_empty_categories: { label: "Show Empty Categories (0 / 1)", type: "number", placeholder: "1" },
         expand_mode: { label: "Tree Expand Mode (active_branch / all / collapsed)", type: "text", placeholder: "all" },
         category_code: { label: "Newsletter Category Code", type: "text", placeholder: "shop_news" },
+        tag_id: { label: "Google Tag / Container ID", type: "text", placeholder: "GTM-XXXXXXX or G-XXXXXXXXXX" },
+        loader_mode: { label: "Tag Loader Mode (auto / gtm / gtag)", type: "text", placeholder: "auto" },
+        consent_mode: {
+            label: "Google Consent Mode v2 (1 = GDPR Denied Default, 0 = Off)", type: "number", placeholder: "1",
+        },
+        render_noscript: { label: "Render GTM <noscript> in <body> (0 / 1)", type: "number", placeholder: "1" },
+        data_layer_name: { label: "Custom dataLayer Name (optional)", type: "text", placeholder: "dataLayer" },
+        integration_id: { label: "Override Integration ID (#80 Integrations)", type: "number", placeholder: "21" },
+        default_mode: { label: "TOC Default Mode (scroll / sections)", type: "text", placeholder: "scroll" },
+        min_headings: { label: "Minimum Headings Count", type: "number", placeholder: "2" },
+        show_progress: { label: "Show Reading Progress (0 / 1)", type: "number", placeholder: "1" },
+        collapsible_subheadings: { label: "Collapsible H3 Subsections (0 / 1)", type: "number", placeholder: "1" },
     };
 
     function getCsrfToken() {
         return globalThis.AmmonlyUtils?.getCsrfToken?.()
-            || document.querySelector('meta[name="csrf-token"]')?.getAttribute("content")
-            || "";
+            || document.querySelector('meta[name="csrf-token"]')?.getAttribute("content") || "";
     }
 
     function parseJsonObj(raw) {
         try {
             const parsed = JSON.parse(String(raw || "{}"));
             return parsed && typeof parsed === "object" && !Array.isArray(parsed) ? parsed : {};
-        } catch {
-            return {};
-        }
+        } catch { return {}; }
     }
 
     function buildApiUrl(root) {
@@ -318,11 +327,7 @@
         const params = parseJsonObj(root.dataset.initialParams);
 
         let configFields = [];
-        try {
-            configFields = JSON.parse(root.dataset.configFields || "[]");
-        } catch {
-            configFields = [];
-        }
+        try { configFields = JSON.parse(root.dataset.configFields || "[]"); } catch { configFields = []; }
 
         if (dynWrap && Array.isArray(configFields)) {
             configFields.forEach((key) => {

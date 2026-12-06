@@ -12,7 +12,7 @@ return [
     'label' => 'Discounts & Offers',
     'type' => 'dynamic',
     'version' => '1.0.0',
-    'table_name' => 'p_mod_discounts_records',
+    'table_name' => \App\Core\Tier\Domain\Model\AppTier::from('panel')->moduleTable('discounts'),
     'table_alias' => 'disc',
     'route_url' => '/settings/discounts',
     'api_endpoint' => '/htmx/discount/list',

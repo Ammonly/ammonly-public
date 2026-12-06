@@ -8,6 +8,8 @@ namespace App\Core\Engine\Infrastructure\Repository\Loader;
 
 defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
+use App\Core\Engine\Application\Persistence\CoOwnerSnapshotColumn;
+use App\Core\Engine\Application\Query\Clause\Filter\RecordsTableCoOwnerPredicate;
 use App\Core\Database\Security\SqlIdentifierValidator;
 use App\Core\Engine\Application\Security\PermissionGuard;
 use App\Core\Engine\Domain\Model\FieldMetadata;
@@ -18,7 +20,6 @@ use App\Core\Engine\Domain\Repository\MetadataRepositoryInterface;
 use App\Core\Engine\Infrastructure\Repository\SqlFilterUserColumnsRepository;
 use App\Core\Engine\Infrastructure\Schema\SqlTableSchemaHelper;
 use App\Core\Tier\Application\Service\TierPrefixResolver;
-use App\Shared\Utils\JsonArrayHelper;
 use PDO;
 
 /**
@@ -27,6 +28,8 @@ use PDO;
  */
 final readonly class SqlFilterMetadataLoader
 {
+    private const string FILTER_TABLE = 'core_filter_records';
+
     private string $tablePrefix;
     private ?FilterUserColumnsRepositoryInterface $userColumnsRepo;
     private ?PermissionGuard $guard;
@@ -78,11 +81,11 @@ final readonly class SqlFilterMetadataLoader
         PermissionContext $context,
         MetadataRepositoryInterface $metadataRepo
     ): array {
-        $filterTable = "{$this->tablePrefix}core_filter_records";
+        $filterTable = $this->tablePrefix . self::FILTER_TABLE;
         SqlIdentifierValidator::assertIdentifier($filterTable);
         $safeTable = SqlIdentifierValidator::quote($filterTable);
         $cols = SqlTableSchemaHelper::getTableColumns($this->pdo, $filterTable);
-        $selectCols = $this->buildSelectColumnsSql($cols);
+        $selectCols = $this->buildSelectColumnsSql($filterTable, $safeTable, $cols);
 
         $canViewAll = $this->canViewAllFilters($context);
         [$sql, $params] = $canViewAll
@@ -152,24 +155,37 @@ final readonly class SqlFilterMetadataLoader
     ): array {
         $params = [':module_id' => $moduleId];
         $ownerSql = $this->buildOwnerMatchSql($cols, $context->actorUserId, $params);
-        $isSqlite = strtolower((string) $this->pdo->getAttribute(PDO::ATTR_DRIVER_NAME)) === 'sqlite';
-
-        if ($isSqlite) {
-            $coOwnerSql = '(`co_owners` IS NOT NULL AND `co_owners` LIKE :actor_like)';
-            $params[':actor_like'] = '%' . $context->actorUserId . '%';
-        } else {
-            $coOwnerSql = '(`co_owners` IS NOT NULL AND JSON_CONTAINS(`co_owners`, :actor_json))';
-            $params[':actor_json'] = (string) json_encode($context->actorUserId);
-        }
+        $coOwnerSql = (new RecordsTableCoOwnerPredicate($this->pdo))->build(
+            $this->tablePrefix . self::FILTER_TABLE,
+            $safeTable . '.`id`',
+            'flt_co',
+            $context->actorUserId,
+            $params
+        );
+        $sharedSql = $coOwnerSql !== null ? "OR (`scope` = 'shared' AND {$coOwnerSql}) " : '';
 
         $sql = "SELECT {$selectCols} FROM {$safeTable} "
             . 'WHERE `module_id` = :module_id AND `special_access` = 1 AND ('
             . "`scope` = 'public' OR `is_system` = 1 "
             . "OR (`scope` IN ('private', 'shared') AND {$ownerSql}) "
-            . "OR (`scope` = 'shared' AND {$coOwnerSql})) "
+            . $sharedSql . ') '
             . 'ORDER BY `is_default` DESC, `is_system` DESC, `label` ASC';
 
         return [$sql, $params];
+    }
+
+    private function isFilterCoOwner(int $filterId, int $userId): bool
+    {
+        $params = [':flt_id' => $filterId];
+        $existsSql = (new RecordsTableCoOwnerPredicate($this->pdo))
+            ->build($this->tablePrefix . self::FILTER_TABLE, ':flt_id', 'flt_co', $userId, $params);
+        if ($existsSql === null || $filterId <= 0) {
+            return false;
+        }
+        $stmt = $this->pdo->prepare('SELECT ' . $existsSql);
+        $stmt->execute($params);
+
+        return (int) $stmt->fetchColumn() === 1;
     }
 
     /**
@@ -208,7 +224,7 @@ final readonly class SqlFilterMetadataLoader
         return $userId !== null && $userId > 0 && match ($scope) {
             'private' => $this->resolveFilterOwnerId($row) === $userId,
             'shared'  => $this->resolveFilterOwnerId($row) === $userId
-                || in_array($userId, JsonArrayHelper::toIntList($row['co_owners'] ?? []), true),
+                || $this->isFilterCoOwner((int) ($row['id'] ?? 0), $userId),
             default   => false,
         };
     }
@@ -249,11 +265,11 @@ final readonly class SqlFilterMetadataLoader
     /** @return array<string, mixed>|null */
     private function fetchFilterRow(int $moduleId, ?int $filterId): ?array
     {
-        $filterTable = "{$this->tablePrefix}core_filter_records";
+        $filterTable = $this->tablePrefix . self::FILTER_TABLE;
         SqlIdentifierValidator::assertIdentifier($filterTable);
         $safeTable = SqlIdentifierValidator::quote($filterTable);
         $cols = SqlTableSchemaHelper::getTableColumns($this->pdo, $filterTable);
-        $selectCols = $this->buildSelectColumnsSql($cols);
+        $selectCols = $this->buildSelectColumnsSql($filterTable, $safeTable, $cols);
         $saSql = ($cols === [] || isset($cols['special_access'])) ? ' AND `special_access` = 1' : '';
 
         $isSpecific = $filterId !== null;
@@ -274,18 +290,27 @@ final readonly class SqlFilterMetadataLoader
     }
 
     /** @param array<string, mixed> $cols */
-    private function buildSelectColumnsSql(array $cols): string
+    private function buildSelectColumnsSql(string $filterTable, string $safeTable, array $cols): string
     {
         $desired = [
             'id', 'module_id', 'name', 'label', 'icon_class', 'visible_fields',
             'default_sort', 'default_order', 'per_page', 'is_default',
-            'is_system', 'scope', 'special_access', 'created_by', 'owner', 'co_owners', 'conditions',
+            'is_system', 'scope', 'special_access', 'created_by', 'owner', 'conditions',
         ];
         $selected = $cols === []
             ? $desired
             : array_values(array_filter($desired, static fn(string $c): bool => isset($cols[$c])));
+        $exprs = array_map(static fn(string $c): string => SqlIdentifierValidator::quote($c), $selected);
+        $coExpr = $cols !== []
+            ? (new CoOwnerSnapshotColumn())->expressionForTable($this->pdo, $filterTable, $safeTable)
+            : null;
+        if ($coExpr !== null) {
+            $exprs[] = $coExpr;
+        } elseif ($cols === [] || isset($cols[CoOwnerSnapshotColumn::COLUMN])) {
+            $exprs[] = SqlIdentifierValidator::quote(CoOwnerSnapshotColumn::COLUMN);
+        }
 
-        return implode(', ', array_map(static fn(string $c): string => SqlIdentifierValidator::quote($c), $selected));
+        return implode(', ', $exprs);
     }
 
     private function buildFallbackFilter(int $moduleId, MetadataRepositoryInterface $metadataRepo): FilterMetadata

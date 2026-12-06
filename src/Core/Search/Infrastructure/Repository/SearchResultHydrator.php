@@ -134,6 +134,10 @@ final readonly class SearchResultHydrator
             return false;
         }
 
+        if ($ctx->actorTierId === 2 && !$guard->canRecord($ctx, $payload, 'read')) {
+            return false;
+        }
+
         return !array_key_exists('owner', $row)
             || !$guard->shouldApplyOwnerScope($mod, $ctx)
             || $guard->canRecord($ctx, $payload, 'read');

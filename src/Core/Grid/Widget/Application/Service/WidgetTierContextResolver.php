@@ -32,6 +32,7 @@ use App\Core\Grid\Widget\WidgetRegistry;
 use App\Core\Preference\Domain\Repository\UserPreferenceRepositoryInterface;
 use App\Core\Tier\Application\Service\TierPrefixResolver;
 use App\Core\Tier\Domain\Model\AppTier;
+use App\Core\Tier\Domain\Service\TierRegistry;
 use PDO;
 use Psr\Http\Message\ServerRequestInterface;
 use Twig\Environment as TwigEnvironment;
@@ -46,13 +47,6 @@ use Yiisoft\Translator\TranslatorInterface;
  */
 final readonly class WidgetTierContextResolver
 {
-    private const array KNOWN_TIER_PREFIXES = [
-        AppTier::PREFIX_PANEL,
-        AppTier::PREFIX_HELPDESK,
-        AppTier::PREFIX_CRM,
-        AppTier::PREFIX_SHOP,
-    ];
-
     public function __construct(
         private ?TierScopedWidgetRegistryFactoryInterface $registryFactory = null
     ) {
@@ -95,7 +89,7 @@ final readonly class WidgetTierContextResolver
         if (
             $allowSessionFallback
             && $hostTier->isPanel()
-            && in_array($resolvedHostPrefix, self::KNOWN_TIER_PREFIXES, true)
+            && TierRegistry::isValidPrefix($resolvedHostPrefix)
             && $context->isAuthenticated()
             && $context->actorTierId === AppTier::from('panel')->tierId()
         ) {

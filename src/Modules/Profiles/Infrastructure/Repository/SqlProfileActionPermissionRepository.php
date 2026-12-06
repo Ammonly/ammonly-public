@@ -127,7 +127,13 @@ final class SqlProfileActionPermissionRepository implements ResettableCacheInter
         self::clearCache();
         $tierId = (new TierPrefixResolver())->resolveTier($this->tablePrefix)->tierId();
         $quotedTable = SqlIdentifierValidator::quote($this->tablePrefix . 'core_profile_actions');
-        $sql = "INSERT INTO {$quotedTable} (`profile_id`, `tier_id`, `module_name`, `action_name`, `is_permitted`)
+        $isSqlite = (string) $this->pdo->getAttribute(PDO::ATTR_DRIVER_NAME) === 'sqlite';
+        $sql = $isSqlite
+            ? "INSERT INTO {$quotedTable} (`profile_id`, `tier_id`, `module_name`, `action_name`, `is_permitted`)
+                VALUES (:pid, :tid, :mod, :act, :perm)
+                ON CONFLICT(`profile_id`, `tier_id`, `module_name`, `action_name`) DO UPDATE SET
+                `is_permitted` = excluded.`is_permitted`, `updated_at` = CURRENT_TIMESTAMP"
+            : "INSERT INTO {$quotedTable} (`profile_id`, `tier_id`, `module_name`, `action_name`, `is_permitted`)
                 VALUES (:pid, :tid, :mod, :act, :perm)
                 ON DUPLICATE KEY UPDATE `is_permitted` = VALUES(`is_permitted`), " . self::SQL_UPDATE_TS;
 

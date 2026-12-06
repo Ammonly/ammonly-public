@@ -76,7 +76,7 @@ final readonly class Record360WorkspaceViewProvider implements RecordViewProvide
         $prefix = $this->resolveActiveTierPrefix($context, $level);
 
         return [
-            'workspace_360' => $this->hydrator->hydrateWorkspace(
+            'workspace_360' => $this->hydrator->hydrateHeroShell(
                 $this->pdo,
                 $prefix,
                 $moduleName,
@@ -95,10 +95,10 @@ final readonly class Record360WorkspaceViewProvider implements RecordViewProvide
             return $actorTier->prefix();
         }
         $mapped = match (strtolower(trim((string) $level))) {
-            'panel'    => 'p_',
-            'helpdesk' => 'h_',
-            'crm'      => 'c_',
-            'shop'     => 's_',
+            'panel'    => AppTier::panel()->prefix(),
+            'helpdesk' => AppTier::helpdesk()->prefix(),
+            'crm'      => AppTier::crm()->prefix(),
+            'shop'     => AppTier::shop()->prefix(),
             default    => null,
         };
         if ($mapped !== null) {
@@ -108,6 +108,6 @@ final readonly class Record360WorkspaceViewProvider implements RecordViewProvide
             ? $this->defaultPrefix
             : trim((new TierPrefixResolver())->resolvePrefix());
 
-        return TierRegistry::isValidPrefix((string) ($candidate)) ? $candidate : 'c_';
+        return TierRegistry::isValidPrefix((string) ($candidate)) ? $candidate : AppTier::crm()->prefix();
     }
 }

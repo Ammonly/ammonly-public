@@ -8,6 +8,10 @@ namespace App\Core\Engine\Application\Service;
 
 defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
+use App\Core\Engine\Application\Persistence\RecordSecurityRowReader;
+use App\Core\Engine\Application\Security\Support\RecordCapabilityEvaluator;
+use App\Core\Engine\Infrastructure\Repository\CoOwnerTableWriter;
+use App\Core\Tier\Domain\Model\AppTier;
 use App\Core\Tier\Domain\Service\TierRegistry;
 use App\Core\Database\Security\SqlIdentifierValidator;
 use App\Core\Engine\Application\Security\PermissionGuard;
@@ -32,10 +36,9 @@ final readonly class UniversalRecordMergeService
     ];
 
     private const array FORBIDDEN_PRIVILEGE_OVERRIDES = [
-        'id', 'is_superuser', 'password', 'password_hash', 'profile_id', 'access_id',
-        'owner', 'co_owners', 'created_by', 'created_at', 'special_access',
-        'is_locked', 'locked_by', 'locked_at', 'is_system', 'tier_id', 'company_id',
-        'mfa_secret', 'api_key', 'token_hash',
+        ...RecordSecurityRowReader::SECURITY_COLUMNS,
+        'password', 'password_hash', 'profile_id', 'access_id', 'created_at',
+        'is_locked', 'locked_by', 'locked_at', 'tier_id', 'mfa_secret', 'api_key', 'token_hash',
     ];
 
     private PermissionGuard $permissionGuard;
@@ -77,7 +80,7 @@ final readonly class UniversalRecordMergeService
         }
 
         $validatedOverrides = $this->validateFieldOverrides($moduleName, $tableName, $fieldOverrides, $context);
-        $isHelpdesk = str_starts_with($tableName, 'h_') || $context->actorTierId === 2;
+        $isHelpdesk = str_starts_with($tableName, AppTier::helpdesk()->prefix()) || $context->actorTierId === 2;
         $masterRow = $this->loadValidatedMasterRow($moduleName, $tableName, $masterId, $isHelpdesk, $context);
         $sourceRows = $this->loadValidatedSourceRows(
             $moduleName, $tableName, $cleanMergedIds, $masterRow, $isHelpdesk, $context
@@ -156,12 +159,8 @@ final readonly class UniversalRecordMergeService
      * @return array<int, array<string, mixed>>
      */
     private function loadValidatedSourceRows(
-        string $moduleName,
-        string $tableName,
-        array $cleanMergedIds,
-        array $masterRow,
-        bool $isHelpdesk,
-        PermissionContext $context
+        string $moduleName, string $tableName, array $cleanMergedIds,
+        array $masterRow, bool $isHelpdesk, PermissionContext $context
     ): array {
         $sourceRows = [];
         foreach ($cleanMergedIds as $sourceId) {
@@ -181,10 +180,7 @@ final readonly class UniversalRecordMergeService
 
     /** @param array<string, mixed> $record */
     private function assertRecordMutableAndUnlocked(
-        string $moduleName,
-        array $record,
-        PermissionContext $context,
-        bool $requireDelete
+        string $moduleName, array $record, PermissionContext $context, bool $requireDelete
     ): void {
         if ((int) ($record['is_locked'] ?? 0) === 1 || (int) ($record['is_system'] ?? 0) === 1) {
             throw new PermissionDeniedException('Locked or system records cannot be merged.');
@@ -222,10 +218,7 @@ final readonly class UniversalRecordMergeService
      * @return array<string, mixed>
      */
     private function validateFieldOverrides(
-        string $moduleName,
-        string $tableName,
-        array $fieldOverrides,
-        PermissionContext $context
+        string $moduleName, string $tableName, array $fieldOverrides, PermissionContext $context
     ): array {
         $validated = [];
         foreach ($fieldOverrides as $rawCol => $val) {
@@ -240,9 +233,7 @@ final readonly class UniversalRecordMergeService
                 continue;
             }
             if (!$this->permissionGuard->canField($context, $moduleName, $col, 'write')) {
-                throw new PermissionDeniedException(
-                    sprintf('Write permission denied for override field "%s".', $col)
-                );
+                throw new PermissionDeniedException(sprintf('Write permission denied for override field "%s".', $col));
             }
             if (SqlTableSchemaHelper::hasColumn($this->pdo, $tableName, $col)) {
                 $validated[$col] = $val;
@@ -277,6 +268,7 @@ final readonly class UniversalRecordMergeService
         array $validatedOverrides = [],
     ): void {
         $updates = [];
+        $mergedCoOwners = null;
         $params = [':id' => $masterId];
         foreach ($validatedOverrides as $col => $val) {
             $safeCol = SqlIdentifierValidator::quote($col);
@@ -284,11 +276,14 @@ final readonly class UniversalRecordMergeService
             $params[":ov_{$col}"] = $val;
         }
         if (SqlTableSchemaHelper::hasColumn($this->pdo, $tableName, 'co_owners')) {
-            $co = JsonArrayHelper::toIntList($masterRow['co_owners'] ?? []);
-            foreach ($sourceRows as $src) {
-                $co = array_merge($co, JsonArrayHelper::toIntList($src['co_owners'] ?? []));
+            $co = [];
+            foreach ([$masterRow, ...$sourceRows] as $row) {
+                $owners = RecordCapabilityEvaluator::extractCoOwnerNamespaces($row['co_owners'] ?? null);
+                $structures = array_map(static fn(int $id): string => 'struct_' . $id, $owners['structures']);
+                $co = [...$co, ...$owners['users'], ...$structures];
             }
-            $uniqueCo = array_values(array_unique($co));
+            $uniqueCo = array_values(array_unique($co, SORT_REGULAR));
+            $mergedCoOwners = $uniqueCo;
             $updates[] = '`co_owners` = :co_owners';
             $params[':co_owners'] = $uniqueCo !== [] ? json_encode($uniqueCo) : null;
         }
@@ -306,6 +301,9 @@ final readonly class UniversalRecordMergeService
             $this->pdo->prepare(sprintf('UPDATE %s SET %s WHERE `id` = :id', $safeTable, implode(', ', $updates)))
                 ->execute($params);
         }
+        if ($mergedCoOwners !== null) {
+            (new CoOwnerTableWriter($this->pdo))->replaceForRecordsTable($tableName, $masterId, $mergedCoOwners);
+        }
     }
 
     /** @param array<int, int> $mergedIds */
@@ -319,7 +317,7 @@ final readonly class UniversalRecordMergeService
         if (!str_ends_with($tableName, 'mod_tickets_records')) {
             return;
         }
-        $prefix = $tierPrefix !== '' ? $tierPrefix : 'c_';
+        $prefix = $tierPrefix !== '' ? $tierPrefix : AppTier::crm()->prefix();
         $wtTable = $prefix . 'mod_work_time_records';
         $safeTable = SqlIdentifierValidator::quote($tableName);
         if (
@@ -362,13 +360,9 @@ final readonly class UniversalRecordMergeService
         if ($cols === []) {
             return null;
         }
-        $safeTable = SqlIdentifierValidator::quote($tableName);
-        $colSql = implode(', ', array_map(static fn(string $c): string => SqlIdentifierValidator::quote($c), $cols));
-        $stmt = $this->pdo->prepare("SELECT {$colSql} FROM {$safeTable} WHERE `id` = :id LIMIT 1");
-        $stmt->execute([':id' => $recordId]);
-        $row = $stmt->fetch(PDO::FETCH_ASSOC);
+        $extra = array_values(array_diff($cols, RecordSecurityRowReader::SECURITY_COLUMNS));
 
-        return is_array($row) ? $row : null;
+        return (new RecordSecurityRowReader())->fetch($this->pdo, $tableName, $recordId, $extra);
     }
 
     /** @return list<string> */

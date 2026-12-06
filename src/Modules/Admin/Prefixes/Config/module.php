@@ -36,7 +36,7 @@ return [
             'placeholder' => 'Select module',
             'relation' => [
                 'module' => 'system_modules',
-                'table' => 'p_core_module_records',
+                'table' => \App\Core\Tier\Domain\Model\AppTier::from('panel')->coreTable('module_records'),
                 'key' => 'id',
                 'label' => 'label',
             ],
@@ -49,7 +49,7 @@ return [
             'placeholder' => 'Select field',
             'relation' => [
                 'module' => 'system_fields',
-                'table' => 'p_core_field_records',
+                'table' => \App\Core\Tier\Domain\Model\AppTier::from('panel')->coreTable('field_records'),
                 'key' => 'id',
                 'label' => 'label',
             ],

@@ -40,6 +40,8 @@ final readonly class GridRequest
      * @param int|null              $specialAccess        Special access level (0..3, null=All).
      * @param string|null           $level                System operational level (admin, user, etc.).
      * @param string|null           $search               Optional cross-column search query (`?search=` / `?q=`).
+     * @param bool                  $reuseFacets          Client already holds total and status counts for this
+     *                                                    filter set (`?facets=0`, sent on paging and sorting).
      */
     public function __construct(
         public int $page = 1,
@@ -53,6 +55,7 @@ final readonly class GridRequest
         public ?int $specialAccess = null,
         public ?string $level = null,
         public ?string $search = null,
+        public bool $reuseFacets = false,
     ) {
     }
 
@@ -100,7 +103,8 @@ final readonly class GridRequest
             $specialAccess,
             $specialAccess,
             $level,
-            $search
+            $search,
+            ($queryParams['facets'] ?? null) === '0'
         );
     }
 
@@ -202,7 +206,8 @@ final readonly class GridRequest
             $this->recordStatus,
             $this->specialAccess,
             $this->level,
-            $this->search
+            $this->search,
+            $this->reuseFacets
         );
     }
 

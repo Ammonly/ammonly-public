@@ -10,6 +10,7 @@ defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
 use App\Core\Database\Security\SqlIdentifierValidator;
 use App\Core\Module\Application\Service\ExtensionPackageManagerService;
+use App\Core\Tier\Domain\Model\AppTier;
 use PDO;
 use PDOException;
 
@@ -56,7 +57,7 @@ final readonly class ExtensionRecordInstallerService
             $packagesRoot, $templateFilter, $languageFilter, $userId, $profile
         );
 
-        if (empty($options['_defer_physical_sync']) && $targetPrefix === 'p_') {
+        if (empty($options['_defer_physical_sync']) && $targetPrefix === AppTier::panel()->prefix()) {
             TierPhysicalTableSynchronizer::syncExtensionPackageTables($pdo);
         }
 

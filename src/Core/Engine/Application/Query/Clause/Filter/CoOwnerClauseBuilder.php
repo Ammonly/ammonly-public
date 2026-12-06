@@ -11,6 +11,7 @@ defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 use App\Core\Tier\Domain\Service\TierRegistry;
 use App\Core\Database\Security\SqlIdentifierValidator;
 use App\Core\Engine\Domain\Model\ModuleMetadata;
+use App\Core\Engine\Infrastructure\Repository\CoOwnerTableResolver;
 use App\Core\Engine\Infrastructure\Schema\SqlTableSchemaHelper;
 use App\Core\Memory\Domain\Contract\ResettableCacheInterface;
 use App\Core\Memory\Domain\Support\RuntimeMemoryRegistry;
@@ -25,9 +26,6 @@ use PDO;
  */
 final class CoOwnerClauseBuilder implements ResettableCacheInterface
 {
-    /** @var array<int, array<string, bool>> */
-    private static array $tableExistsCache = [];
-
     /** @var array<int, array<string, bool>> */
     private static array $ownerTypeColumnCache = [];
 
@@ -56,7 +54,7 @@ final class CoOwnerClauseBuilder implements ResettableCacheInterface
 
     public static function clearTableCache(): void
     {
-        self::$tableExistsCache = [];
+        CoOwnerTableResolver::clearTableCache();
         self::$ownerTypeColumnCache = [];
         self::$probeRowExistsCache = [];
     }
@@ -104,16 +102,15 @@ final class CoOwnerClauseBuilder implements ResettableCacheInterface
      */
     public function resolveTable(ModuleMetadata $module): string
     {
+        if ($this->pdo === null) {
+            return $module->tableName . '_co_owners';
+        }
         $prefix = TierRegistry::extractTablePrefix($module->tableName)
             ?? (new TierPrefixResolver())->resolvePrefix($module->name);
-        $centralTable = $prefix . 'core_record_co_owners';
+        $target = (new CoOwnerTableResolver($this->pdo, $prefix, $module->tableName))
+            ->resolveTarget($module->name, $prefix, $module->tableName);
 
-        $dedicatedTable = $module->tableName . '_co_owners';
-        if ($this->pdo === null || $this->isTablePresent($dedicatedTable)) {
-            return $dedicatedTable;
-        }
-
-        return $this->resolveFallbackTable($module, $centralTable, $prefix);
+        return $target['table'] ?? ($prefix . 'core_record_co_owners');
     }
 
     /**
@@ -186,25 +183,6 @@ final class CoOwnerClauseBuilder implements ResettableCacheInterface
     }
 
     /**
-     * Resolves fallback alternative table name strictly within the active tier when dedicated table is absent.
-     */
-    private function resolveFallbackTable(ModuleMetadata $module, string $centralTable, string $prefix = ''): string
-    {
-        $altCandidates = array_values(array_unique(array_filter([
-            $prefix . 'mod_' . $module->name . '_records_co_owners',
-            $centralTable,
-        ])));
-
-        foreach ($altCandidates as $candidate) {
-            if ($this->isTablePresent($candidate)) {
-                return $candidate;
-            }
-        }
-
-        return $centralTable;
-    }
-
-    /**
      * Builds EXISTS subquery for co-ownership checks.
      *
      * @param string      $coTable           Co-owners table name.
@@ -274,6 +252,38 @@ final class CoOwnerClauseBuilder implements ResettableCacheInterface
     }
 
     /**
+     * Co-owner predicate for callers that cannot run the full security filter. Reads the co-owner table, never
+     * the JSON column; returns null when the module has no co-owner table (then nobody is a co-owner).
+     *
+     * @param array<string, mixed> $params
+     */
+    public function buildTablePredicate(
+        ModuleMetadata $module,
+        string $parentAlias,
+        string $paramKey,
+        int $userId,
+        array &$params,
+    ): ?string {
+        $coTable = $this->resolveTable($module);
+        if (
+            $this->pdo === null
+            || !SqlIdentifierValidator::isValid($coTable)
+            || !SqlTableSchemaHelper::tableExists($this->pdo, $coTable)
+        ) {
+            return null;
+        }
+        $modPlaceholder = null;
+        if (str_ends_with($coTable, 'core_record_co_owners')) {
+            $modPlaceholder = ':' . $paramKey . '_mod';
+            $params[$modPlaceholder] = $module->name;
+        }
+        $userPlaceholder = ':' . $paramKey . '_uid';
+        $params[$userPlaceholder] = $userId;
+
+        return $this->buildSubquery($coTable, $parentAlias, '_co_' . $paramKey, $userPlaceholder, $modPlaceholder);
+    }
+
+    /**
      * Resolves the tier-scoped `{prefix}core_record_shared_emails` table name (empty if absent on test DB).
      */
     public function resolveSharedEmailsTable(ModuleMetadata $module): string
@@ -285,7 +295,7 @@ final class CoOwnerClauseBuilder implements ResettableCacheInterface
             return $table;
         }
 
-        return $this->isTablePresent($table) ? $table : '';
+        return SqlTableSchemaHelper::tableExists($this->pdo, $table) ? $table : '';
     }
 
     /**
@@ -337,30 +347,5 @@ final class CoOwnerClauseBuilder implements ResettableCacheInterface
         $cols = SqlTableSchemaHelper::getTableColumns($this->pdo, $coTable);
 
         return $cols === [] || isset($cols[$column]);
-    }
-
-    private function isTablePresent(string $tableName): bool
-    {
-        $pdoKey = $this->pdo !== null ? spl_object_id($this->pdo) : 0;
-        if (isset(self::$tableExistsCache[$pdoKey][$tableName])) {
-            return self::$tableExistsCache[$pdoKey][$tableName];
-        }
-
-        try {
-            $stmt = $this->pdo?->query(sprintf('SELECT 1 FROM `%s` LIMIT 0', $tableName));
-            $exists = $stmt !== false;
-            if ($stmt !== false && $stmt !== null) {
-                $stmt->closeCursor();
-            }
-        } catch (\PDOException) {
-            $exists = false;
-        }
-
-        if (count(self::$tableExistsCache) >= 16 && !isset(self::$tableExistsCache[$pdoKey])) {
-            array_shift(self::$tableExistsCache);
-        }
-        self::$tableExistsCache[$pdoKey][$tableName] = $exists;
-        RuntimeMemoryRegistry::register(self::class);
-        return $exists;
     }
 }

@@ -8,7 +8,10 @@ namespace App\Modules\Shop\Catalog\Infrastructure\Repository;
 
 defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
+use App\Core\Database\Security\SqlParameterSanitizer;
+use App\Core\Tier\Domain\Model\AppTier;
 use DateTimeImmutable;
+use PDO;
 
 /**
  * Builds parameterized SQL `WHERE` and `ORDER BY` clauses for `SqlShopCatalogRepository` product queries,
@@ -31,21 +34,23 @@ final readonly class ShopCatalogSqlQueryBuilder
         string $selectProductsSql,
         array $filters,
         bool $isCount,
-        ?DateTimeImmutable $now = null
+        ?DateTimeImmutable $now = null,
+        ?PDO $pdo = null,
     ): array {
+        $shopPrefix = AppTier::shop()->prefix();
         $today = ($now ?? new DateTimeImmutable())->format('Y-m-d');
         $where = [self::PROD_AVAILABILITY];
         $params = [':p_today_start' => $today, ':p_today_end' => $today];
 
         self::appendAccessibleCategoriesClause($filters, $where, $params);
         self::appendCategoryFilterClause($filters, $where, $params);
-        self::appendSearchAndScalarClauses($filters, $where, $params);
+        self::appendSearchAndScalarClauses($filters, $where, $params, $pdo);
 
         $whereClause = ' WHERE ' . implode(' AND ', $where);
         if ($isCount) {
             return [
-                'SELECT COUNT(*) FROM `s_mod_products_records` p '
-                . 'LEFT JOIN `s_mod_suppliers_records` sup ON p.`supplier_id` = sup.`id`' . $whereClause,
+                "SELECT COUNT(*) FROM `{$shopPrefix}mod_products_records` p "
+                . "LEFT JOIN `{$shopPrefix}mod_suppliers_records` sup ON p.`supplier_id` = sup.`id`" . $whereClause,
                 $params,
             ];
         }
@@ -101,6 +106,7 @@ final readonly class ShopCatalogSqlQueryBuilder
      */
     private static function appendCategoryFilterClause(array $filters, array &$where, array &$params): void
     {
+        $shopPrefix = AppTier::shop()->prefix();
         $rawIds = $filters['category_ids'] ?? null;
         if (is_array($rawIds) && count($rawIds) > 1) {
             $phs = [];
@@ -119,8 +125,8 @@ final readonly class ShopCatalogSqlQueryBuilder
                 $inList = implode(', ', $phs);
                 $parList = implode(', ', $parPhs);
                 $where[] = "(p.`category_id` IN ({$inList}) OR p.`category_id` IN ("
-                    . 'SELECT sub.`id` FROM `s_mod_categories_records` sub '
-                    . "INNER JOIN `s_mod_categories_records` par ON par.`id` IN ({$parList}) "
+                    . "SELECT sub.`id` FROM `{$shopPrefix}mod_categories_records` sub "
+                    . "INNER JOIN `{$shopPrefix}mod_categories_records` par ON par.`id` IN ({$parList}) "
                     . 'AND par.`special_access` = 1 WHERE sub.`special_access` = 1 '
                     . 'AND ((par.`lft` > 0 AND sub.`lft` BETWEEN par.`lft` AND par.`rgt`) '
                     . 'OR sub.`parent_id` = par.`id`)))';
@@ -132,8 +138,8 @@ final readonly class ShopCatalogSqlQueryBuilder
         }
         $cid = (int) $filters['category_id'];
         $where[] = '(p.`category_id` = :cid OR p.`category_id` IN ('
-            . 'SELECT sub.`id` FROM `s_mod_categories_records` sub '
-            . 'INNER JOIN `s_mod_categories_records` par ON par.`id` = :cid_par '
+            . "SELECT sub.`id` FROM `{$shopPrefix}mod_categories_records` sub "
+            . "INNER JOIN `{$shopPrefix}mod_categories_records` par ON par.`id` = :cid_par "
             . 'AND par.`special_access` = 1 '
             . 'WHERE sub.`special_access` = 1 '
             . 'AND ((par.`lft` > 0 AND sub.`lft` BETWEEN par.`lft` AND par.`rgt`) '
@@ -146,20 +152,26 @@ final readonly class ShopCatalogSqlQueryBuilder
      * @param list<string>         $where
      * @param array<string, mixed> $params
      */
-    private static function appendSearchAndScalarClauses(array $filters, array &$where, array &$params): void
-    {
+    private static function appendSearchAndScalarClauses(
+        array $filters,
+        array &$where,
+        array &$params,
+        ?PDO $pdo = null,
+    ): void {
+        $shopPrefix = AppTier::shop()->prefix();
         if (!empty($filters['query'])) {
-            $escaped = strtr(trim((string) $filters['query']), ['!' => '!!', '%' => '!%', '_' => '!_']);
+            $escaped = SqlParameterSanitizer::escapeLikeWildcards(trim((string) $filters['query']));
+            $esc = $pdo !== null ? SqlParameterSanitizer::likeEscapeClause($pdo) : '';
             $term = '%' . $escaped . '%';
             $transClause = !empty($filters['has_product_translations'])
-                ? ' OR EXISTS (SELECT 1 FROM `s_mod_product_translations_records` pt '
+                ? " OR EXISTS (SELECT 1 FROM `{$shopPrefix}mod_product_translations_records` pt "
                     . 'WHERE pt.`product_id` = p.`id` '
-                    . "AND (pt.`product_name` LIKE :q_tr_name ESCAPE '!' "
-                    . "OR pt.`short_description` LIKE :q_tr_desc ESCAPE '!'))"
+                    . "AND (pt.`product_name` LIKE :q_tr_name{$esc} "
+                    . "OR pt.`short_description` LIKE :q_tr_desc{$esc}))"
                 : '';
-            $where[] = "(p.`product_name` LIKE :q_name ESCAPE '!' "
-                . "OR p.`sku` LIKE :q_sku ESCAPE '!' "
-                . "OR p.`short_description` LIKE :q_desc ESCAPE '!'{$transClause})";
+            $where[] = "(p.`product_name` LIKE :q_name{$esc} "
+                . "OR p.`sku` LIKE :q_sku{$esc} "
+                . "OR p.`short_description` LIKE :q_desc{$esc}{$transClause})";
             $params += [':q_name' => $term, ':q_sku' => $term, ':q_desc' => $term];
             if ($transClause !== '') {
                 $params += [':q_tr_name' => $term, ':q_tr_desc' => $term];
@@ -176,7 +188,7 @@ final readonly class ShopCatalogSqlQueryBuilder
         self::appendSupplierClauses($filters, $where, $params);
         if (!empty($filters['in_stock'])) {
             $where[] = '(p.`stock_quantity` > 0 OR (p.`has_variants` = 1 AND EXISTS ('
-                . 'SELECT 1 FROM `s_mod_product_variants_records` pv '
+                . "SELECT 1 FROM `{$shopPrefix}mod_product_variants_records` pv "
                 . 'WHERE pv.`product_id` = p.`id` AND pv.`is_active` = 1 AND pv.`stock_quantity` > 0)))';
         }
         self::appendProductIdClauses($filters, $where, $params);

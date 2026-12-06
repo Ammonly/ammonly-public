@@ -8,15 +8,12 @@ namespace App\Modules\Security\Infrastructure\Repository;
 
 defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
-use App\Core\Database\Security\SqlIdentifierValidator;
+use App\Core\Database\Security\{SqlIdentifierValidator, SqlParameterSanitizer};
 use App\Core\Engine\Application\Service\SystemLevelResolver;
 use App\Core\Instance\Infrastructure\Client\RemoteInstanceApiClient;
-use App\Core\Tier\Application\Service\LocalHostingTierResolver;
-use App\Core\Tier\Application\Service\TierPrefixResolver;
+use App\Core\Tier\Application\Service\{LocalHostingTierResolver, TierPrefixResolver};
 use App\Core\Tier\Domain\Model\AppTier;
-use App\Modules\Security\Domain\Model\AccountLockout;
-use App\Modules\Security\Domain\Model\LockoutStatus;
-use App\Modules\Security\Domain\Model\LockoutType;
+use App\Modules\Security\Domain\Model\{AccountLockout, LockoutStatus, LockoutType};
 use App\Modules\Security\Domain\Repository\AccountLockoutRepositoryInterface;
 use Closure;
 use DateTimeImmutable;
@@ -24,12 +21,13 @@ use Exception;
 use PDO;
 use PDOException;
 
-/**
- * SQL Implementation of AccountLockoutRepositoryInterface.
- */
+/** SQL implementation of AccountLockoutRepositoryInterface. */
 final class SqlAccountLockoutRepository implements AccountLockoutRepositoryInterface
 {
     private const string MICROSECOND_FORMAT = 'Y-m-d H:i:s.u';
+    /** Failures of one account under any login spelling; refusals of a locked account / blocked IP do not count. */
+    private const string ATTEMPT_SUBJECT_FILTER =
+        '(login_identifier = :ident OR user_id = :uid) AND status = 0 AND failure_reason NOT IN (0, 4)';
     private const string SELECT_COLUMNS_QUERY =
         'SELECT id, subject_type, subject_id, login_identifier, lockout_type, status, ' .
         'failed_attempts_count, source_ips, last_user_agent, locked_at, locked_until, ' .
@@ -128,21 +126,21 @@ final class SqlAccountLockoutRepository implements AccountLockoutRepositoryInter
         return (int) $lockout->getId();
     }
 
-    public function countFailedAttemptsInWindow(string $loginIdentifier, int $windowSeconds): int
+    public function countFailedAttemptsInWindow(string $loginIdentifier, int $windowSeconds, ?int $userId = null): int
     {
         $table = SqlIdentifierValidator::quote($this->tablePrefix . 'logs_user_auth_records');
         $lockoutTable = SqlIdentifierValidator::quote($this->tablePrefix . 'sys_account_lockouts');
         $windowStart = (new DateTimeImmutable())->modify("-{$windowSeconds} seconds")->format(self::MICROSECOND_FORMAT);
         $sql = "SELECT COUNT(*) FROM {$table} " .
-               'WHERE login_identifier = :ident AND status = 0 AND created_at >= :window_start ' .
+               'WHERE ' . self::ATTEMPT_SUBJECT_FILTER . ' AND created_at >= :window_start ' .
                "AND created_at > COALESCE((SELECT MAX(unlocked_at) FROM {$lockoutTable} " .
-               "WHERE login_identifier = :ident_unlock AND unlocked_at IS NOT NULL), '1970-01-01 00:00:00')";
+               'WHERE (login_identifier = :ident_unlock OR subject_id = :uid_unlock) ' .
+               "AND unlocked_at IS NOT NULL), '1970-01-01 00:00:00')";
 
         $stmt = $this->pdo->prepare($sql);
         $stmt->execute([
-            ':ident' => $loginIdentifier,
-            ':window_start' => $windowStart,
-            ':ident_unlock' => $loginIdentifier,
+            ':ident' => $loginIdentifier, ':uid' => $userId, ':window_start' => $windowStart,
+            ':ident_unlock' => $loginIdentifier, ':uid_unlock' => $userId,
         ]);
 
         return (int) $stmt->fetchColumn();
@@ -160,14 +158,14 @@ final class SqlAccountLockoutRepository implements AccountLockoutRepositoryInter
         return (int) $stmt->fetchColumn();
     }
 
-    public function getRecentFailedIps(string $loginIdentifier, int $windowSeconds): array
+    public function getRecentFailedIps(string $loginIdentifier, int $windowSeconds, ?int $userId = null): array
     {
         $table = SqlIdentifierValidator::quote($this->tablePrefix . 'logs_user_auth_records');
         $windowStart = (new DateTimeImmutable())->modify("-{$windowSeconds} seconds")->format(self::MICROSECOND_FORMAT);
-        $sql = "SELECT ip_address FROM {$table} WHERE login_identifier = :ident AND status = 0 " .
+        $sql = "SELECT ip_address FROM {$table} WHERE " . self::ATTEMPT_SUBJECT_FILTER . ' ' .
                'AND created_at >= :window_start GROUP BY ip_address ORDER BY MAX(created_at) DESC LIMIT 25';
         $stmt = $this->pdo->prepare($sql);
-        $stmt->execute([':ident' => $loginIdentifier, ':window_start' => $windowStart]);
+        $stmt->execute([':ident' => $loginIdentifier, ':uid' => $userId, ':window_start' => $windowStart]);
 
         /** @var list<string> */
         return $stmt->fetchAll(PDO::FETCH_COLUMN);
@@ -239,9 +237,9 @@ final class SqlAccountLockoutRepository implements AccountLockoutRepositoryInter
             $params[':status'] = $statusFilter;
         }
         if ($search !== null && trim($search) !== '') {
-            $clauses[] = '(login_identifier LIKE :search1 OR unlock_note LIKE :search2)';
-            $params[':search1'] = '%' . trim($search) . '%';
-            $params[':search2'] = '%' . trim($search) . '%';
+            $escape = SqlParameterSanitizer::likeEscapeClause($this->pdo);
+            $clauses[] = "(login_identifier LIKE :search1{$escape} OR unlock_note LIKE :search2{$escape})";
+            $params[':search1'] = $params[':search2'] = SqlParameterSanitizer::likeContains(trim($search));
         }
 
         return ['WHERE ' . implode(' AND ', $clauses), $params];

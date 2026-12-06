@@ -10,6 +10,7 @@ defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
 use App\Core\Database\Security\SqlIdentifierValidator;
 use App\Core\Engine\Infrastructure\Schema\SqlTableSchemaHelper;
+use App\Core\Tier\Domain\Model\AppTier;
 use InvalidArgumentException;
 use PDO;
 use PDOException;
@@ -30,11 +31,15 @@ final class SqlStorefrontMenuRouterRepository
 
     /** @var array<string, list<array<string, mixed>>> */
     private array $activeRowsByTableAndLang = [];
+    private readonly string $menuTable;
 
     public function __construct(
         private readonly PDO $pdo,
-        private readonly string $menuTable = 's_core_menu_records'
+        ?string $menuTable = null
     ) {
+        $this->menuTable = ($menuTable !== null && trim($menuTable) !== '')
+            ? trim($menuTable)
+            : AppTier::shop()->coreTable('menu_records');
     }
 
     public function getPdo(): PDO

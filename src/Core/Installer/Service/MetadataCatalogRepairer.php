@@ -9,6 +9,7 @@ namespace App\Core\Installer\Service;
 defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
 use App\Core\Database\Security\SqlIdentifierValidator;
+use App\Core\Tier\Domain\Model\AppTier;
 use App\Core\Tier\Domain\Service\TierRegistry;
 use PDO;
 use PDOException;
@@ -64,8 +65,10 @@ final class MetadataCatalogRepairer
         $iso = new MetadataWorkloadIsolationRepairer($this->pdo);
         $zero = new MetadataZeroLicenseAndRegionalRepairer($this->pdo);
         $v006 = new MetadataV006CatalogRepairer($this->pdo);
+        $decollide = new MetadataPicklistIdCollisionRepairer($this->pdo);
 
-        return $this->repairFieldsAndSections($safePrefix, $driver, $existingTables)
+        return $decollide->repairTier($safePrefix, $driver, $existingTables)
+            + $this->repairFieldsAndSections($safePrefix, $driver, $existingTables)
             + $this->repairModuleCapabilities($safePrefix, $driver, $existingTables)
             + $v006->repairTier($safePrefix, $driver, $existingTables)
             + $iso->repairTier($safePrefix, $driver, $existingTables)
@@ -79,7 +82,7 @@ final class MetadataCatalogRepairer
     {
         $repairs = $this->migrateLegacyViewTemplates($pfx, $existingTables);
         $desc = TierRegistry::findByPrefix($pfx);
-        $isShop = $pfx === 's_' || ($desc !== null && $desc->hasCapability('storefront'));
+        $isShop = $pfx === AppTier::shop()->prefix() || ($desc !== null && $desc->hasCapability('storefront'));
         $widgetsTable = $pfx . 'core_layout_widgets';
         if ($isShop || !isset($existingTables[$widgetsTable])) {
             return $repairs;
@@ -233,6 +236,7 @@ final class MetadataCatalogRepairer
     /** @param array<string, bool> $existingTables */
     private function repairModuleCapabilities(string $prefix, string $driver, array $existingTables): int
     {
+        $shopPrefix = AppTier::shop()->prefix();
         $modulesTable = $prefix . 'core_module_records';
         if (!isset($existingTables[$modulesTable])) {
             return 0;
@@ -241,7 +245,7 @@ final class MetadataCatalogRepairer
         $cols = $this->fetchTableColumns($modulesTable, $driver);
         $repairs = 0;
         $desc = TierRegistry::findByPrefix($prefix);
-        if ($prefix === 'p_' || ($desc !== null && $desc->hasCapability('control_plane'))) {
+        if ($prefix === AppTier::panel()->prefix() || ($desc !== null && $desc->hasCapability('control_plane'))) {
             $repairs += $this->updateColumns($modulesTable, $cols,
                 ['has_list' => 1, 'has_grid' => 1, 'has_tree' => 0, 'default_view' => 'list'],
                 "(`id` = 65 OR `name` = 'workflows')");
@@ -259,17 +263,17 @@ final class MetadataCatalogRepairer
             $pruneSql = implode(', ', array_map(static fn(string $n): string => "'{$n}'", $prune));
             $repairs += $this->execAffected("DELETE FROM {$qModules} WHERE `name` IN ({$pruneSql})");
         }
-        if ($prefix === 'c_' || $prefix === 'p_') {
+        if ($prefix === AppTier::crm()->prefix() || $prefix === AppTier::panel()->prefix()) {
             $repairs += $this->repairCrmModules($modulesTable, $cols);
         }
-        if ($prefix === 'h_' || $prefix === 'p_') {
+        if ($prefix === AppTier::helpdesk()->prefix() || $prefix === AppTier::panel()->prefix()) {
             $repairs += $this->updateColumns($modulesTable, $cols,
                 ['route_url' => '/process-targets', 'has_list' => 1, 'is_active' => 1], '`id` = 2109');
         }
-        if ($prefix === 's_' || $prefix === 'p_') {
+        if ($prefix === AppTier::shop()->prefix() || $prefix === AppTier::panel()->prefix()) {
             $repairs += $this->updateColumns($modulesTable, $cols,
                 ['name' => 'shop_inquiries', 'has_list' => 0, 'has_grid' => 0, 'is_active' => 1],
-                "(`id` = 129 OR `name` = 'shop_chat' OR `table_name` = 's_mod_product_chats_records')");
+                "(`id` = 129 OR `name` = 'shop_chat' OR `table_name` = '{$shopPrefix}mod_product_chats_records')");
         }
         $repairs += $this->updateColumns($modulesTable, $cols,
             ['has_cards' => 1, 'cards_config_json' => self::USERS_CARDS_CONFIG], "`name` IN ('users', 'system_users')");
@@ -301,12 +305,14 @@ final class MetadataCatalogRepairer
     /** @param array<string, bool> $existingTables */
     private function repairSalesMenu(string $prefix, array $existingTables): int
     {
+        $crmPrefix = AppTier::crm()->prefix();
+        $panelPrefix = AppTier::panel()->prefix();
         $menuTable = $prefix . 'core_menu_records';
-        if (!isset($existingTables[$menuTable]) || ($prefix !== 'c_' && $prefix !== 'p_')) {
+        if (!isset($existingTables[$menuTable]) || ($prefix !== $crmPrefix && $prefix !== $panelPrefix)) {
             return 0;
         }
         $qMenu = SqlIdentifierValidator::quote($menuTable);
-        $tierScope = $prefix === 'p_' ? '`target_tier_id` = 3 AND ' : '';
+        $tierScope = $prefix === AppTier::panel()->prefix() ? '`target_tier_id` = 3 AND ' : '';
         $repairs = $this->execAffected(
             "UPDATE {$qMenu} SET `is_active` = 0 "
             . "WHERE ((`id` IN (3840, 3880) AND `module_name` IN ('abandoned_carts', 'product_chats')) "

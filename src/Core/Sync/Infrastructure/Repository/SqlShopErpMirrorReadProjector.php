@@ -10,6 +10,7 @@ defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
 use App\Core\Engine\Infrastructure\Schema\SqlTableSchemaHelper;
 use App\Core\Sync\Application\Service\SyncExecutionContext;
+use App\Core\Tier\Domain\Model\AppTier;
 use PDO;
 
 /**
@@ -56,7 +57,7 @@ final readonly class SqlShopErpMirrorReadProjector
     public function projectCrmContractsAndProjectsToShop(int $limit = 100): int
     {
         return SyncExecutionContext::runSuppressed(function () use ($limit): int {
-            $compMap = $this->preloadShopCatalogByCrmId('s_mod_companies_records', 'crm_company_id');
+            $compMap = $this->preloadShopCatalogByCrmId(AppTier::shop()->moduleTable('companies'), 'crm_company_id');
 
             return $this->syncContracts($compMap, $limit) + $this->syncProjects($compMap, $limit);
         });
@@ -74,7 +75,9 @@ final readonly class SqlShopErpMirrorReadProjector
 
     public function projectKnowledgeBaseToShop(int $limit = 100): int
     {
-        if (!$this->hasPair('c_mod_knowledge_base_records', 's_mod_kb_articles_records')) {
+        $crmKnowledgeBaseTable = AppTier::crm()->moduleTable('knowledge_base');
+        $shopKbArticlesTable = AppTier::shop()->moduleTable('kb_articles');
+        if (!$this->hasPair($crmKnowledgeBaseTable, $shopKbArticlesTable)) {
             return 0;
         }
 
@@ -83,17 +86,18 @@ final readonly class SqlShopErpMirrorReadProjector
 
     private function syncKnowledgeBaseBatch(int $limit): int
     {
+        $crmPrefix = AppTier::crm()->prefix();
         $pool = $this->repo->getPool();
         $crmPdo = $pool->crm();
         $shopPdo = $pool->shop();
-        $kbCols = SqlTableSchemaHelper::getTableColumns($crmPdo, 'c_mod_knowledge_base_records');
+        $kbCols = SqlTableSchemaHelper::getTableColumns($crmPdo, AppTier::crm()->moduleTable('knowledge_base'));
         if (!isset($kbCols['is_shared'])) {
             return 0;
         }
 
-        $prodMap = $this->preloadShopCatalogByCrmId('s_mod_products_records', 'crm_product_id');
-        $srvMap = $this->preloadShopCatalogByCrmId('s_mod_services_records', 'crm_service_id');
-        $existingKb = $this->preloadShopCatalogByCrmId('s_mod_kb_articles_records', 'crm_article_id');
+        $prodMap = $this->preloadShopCatalogByCrmId(AppTier::shop()->moduleTable('products'), 'crm_product_id');
+        $srvMap = $this->preloadShopCatalogByCrmId(AppTier::shop()->moduleTable('services'), 'crm_service_id');
+        $existingKb = $this->preloadShopCatalogByCrmId(AppTier::shop()->moduleTable('kb_articles'), 'crm_article_id');
         $visCol = isset($kbCols['visibility_scope'])
             ? ', `visibility_scope`'
             : ", 'public_helpdesk' AS `visibility_scope`";
@@ -103,7 +107,7 @@ final readonly class SqlShopErpMirrorReadProjector
         $stmt = $crmPdo->prepare(
             'SELECT `id`, `article_no`, `title`, `summary`, `solution_content`, `product_id`, '
             . "`service_id`, `language_code`, {$activeCol}, `article_status`, `is_shared`, `special_access`{$visCol} "
-            . "FROM `c_mod_knowledge_base_records` WHERE {$where} ORDER BY `id` DESC LIMIT :lim"
+            . "FROM `{$crmPrefix}mod_knowledge_base_records` WHERE {$where} ORDER BY `id` DESC LIMIT :lim"
         );
         $stmt->bindValue(':lim', max(1, $limit), PDO::PARAM_INT);
         $stmt->execute();
@@ -132,6 +136,7 @@ final readonly class SqlShopErpMirrorReadProjector
         array $srvMap,
         bool $exists
     ): bool {
+        $shopPrefix = AppTier::shop()->prefix();
         $crmId = (int) $r['id'];
         $visScope = strtolower(trim((string) ($r['visibility_scope'] ?? 'public_helpdesk')));
         $isPublicScope = !in_array($visScope, self::PRIVATE_KB_SCOPES, true);
@@ -154,10 +159,11 @@ final readonly class SqlShopErpMirrorReadProjector
             ':lng' => (string) ($r['language_code'] ?? '*'), ':sa' => $active ? 1 : 0,
         ];
         $sql = $exists
-            ? 'UPDATE `s_mod_kb_articles_records` SET `article_no` = :ano, `title` = :ttl, `summary` = :sum, '
+            ? "UPDATE `{$shopPrefix}mod_kb_articles_records` SET `article_no` = :ano, `title` = :ttl, `summary` = "
+                . ":sum, "
             . '`content_html` = :htm, `product_id` = :spid, `crm_product_id` = :cpid, `service_id` = :sid, '
             . '`language_code` = :lng, `special_access` = :sa WHERE `crm_article_id` = :c'
-            : 'INSERT INTO `s_mod_kb_articles_records` (`crm_article_id`, `article_no`, `title`, `summary`, '
+            : "INSERT INTO `{$shopPrefix}mod_kb_articles_records` (`crm_article_id`, `article_no`, `title`, `summary`, "
             . '`content_html`, `product_id`, `crm_product_id`, `service_id`, `language_code`, `special_access`) '
             . 'VALUES (:c, :ano, :ttl, :sum, :htm, :spid, :cpid, :sid, :lng, :sa)';
         $shopPdo->prepare($sql)->execute($params);
@@ -168,22 +174,24 @@ final readonly class SqlShopErpMirrorReadProjector
     /** @param array<int, int> $compMap */
     private function syncContracts(array $compMap, int $limit): int
     {
-        if (!$this->hasPair('c_mod_contracts_records', 's_mod_contracts_records')) {
+        $crmPrefix = AppTier::crm()->prefix();
+        $shopContractsTable = AppTier::shop()->moduleTable('contracts');
+        if (!$this->hasPair(AppTier::crm()->moduleTable('contracts'), AppTier::shop()->moduleTable('contracts'))) {
             return 0;
         }
         $pool = $this->repo->getPool();
         $crmPdo = $pool->crm();
-        $cCols = SqlTableSchemaHelper::getTableColumns($crmPdo, 'c_mod_contracts_records');
+        $cCols = SqlTableSchemaHelper::getTableColumns($crmPdo, AppTier::crm()->moduleTable('contracts'));
         if (!isset($cCols['is_shared'])) {
             return 0;
         }
-        $existingContracts = $this->preloadShopCatalogByCrmId('s_mod_contracts_records', 'crm_contract_id');
+        $existingContracts = $this->preloadShopCatalogByCrmId($shopContractsTable, 'crm_contract_id');
         $where = $this->buildSharedOrExistingWhere(array_keys($existingContracts));
         $stmt = $crmPdo->prepare(
             'SELECT `id`, `contract_no`, `contract_name`, `contract_type`, `sla_level`, `contract_status`, '
             . '`company_id`, `contract_value_net`, `currency`, `payment_terms_days`, `included_hours`, '
             . '`used_hours_current_cycle`, `remaining_hours_current_cycle`, `start_date`, `end_date`, '
-            . "`is_shared`, `special_access` FROM `c_mod_contracts_records` WHERE {$where} "
+            . "`is_shared`, `special_access` FROM `{$crmPrefix}mod_contracts_records` WHERE {$where} "
             . 'ORDER BY `id` DESC LIMIT :lim'
         );
         $stmt->bindValue(':lim', max(1, $limit), PDO::PARAM_INT);
@@ -208,6 +216,7 @@ final readonly class SqlShopErpMirrorReadProjector
      */
     private function upsertSingleContractMirror(PDO $shopPdo, array $r, array $compMap, bool $exists): bool
     {
+        $shopPrefix = AppTier::shop()->prefix();
         $cid = (int) $r['id'];
         $ccmp = (int) $r['company_id'];
         $shopCompId = $compMap[$ccmp] ?? null;
@@ -229,12 +238,12 @@ final readonly class SqlShopErpMirrorReadProjector
             ':sd' => $r['start_date'] ?? null, ':ed' => $r['end_date'] ?? null, ':sa' => $targetAccess,
         ];
         $sql = $exists
-            ? 'UPDATE `s_mod_contracts_records` SET `contract_no` = :no, `contract_name` = :nm, '
+            ? "UPDATE `{$shopPrefix}mod_contracts_records` SET `contract_no` = :no, `contract_name` = :nm, "
             . '`contract_type` = :tp, `sla_level` = :sla, `contract_status` = :st, `company_id` = :sc, '
             . '`crm_company_id` = :cc, `contract_value_net` = :vn, `currency` = :cur, `payment_terms_days` = :pt, '
             . '`included_hours` = :ih, `used_hours_current_cycle` = :uh, `remaining_hours_current_cycle` = :rh, '
             . '`start_date` = :sd, `end_date` = :ed, `special_access` = :sa WHERE `crm_contract_id` = :c'
-            : 'INSERT INTO `s_mod_contracts_records` (`crm_contract_id`, `contract_no`, `contract_name`, '
+            : "INSERT INTO `{$shopPrefix}mod_contracts_records` (`crm_contract_id`, `contract_no`, `contract_name`, "
             . '`contract_type`, `sla_level`, `contract_status`, `company_id`, `crm_company_id`, '
             . '`contract_value_net`, `currency`, `payment_terms_days`, `included_hours`, '
             . '`used_hours_current_cycle`, `remaining_hours_current_cycle`, `start_date`, `end_date`, '
@@ -248,21 +257,23 @@ final readonly class SqlShopErpMirrorReadProjector
     /** @param array<int, int> $compMap */
     private function syncProjects(array $compMap, int $limit): int
     {
-        if (!$this->hasPair('c_mod_projects_records', 's_mod_projects_records')) {
+        $crmPrefix = AppTier::crm()->prefix();
+        $shopProjectsTable = AppTier::shop()->moduleTable('projects');
+        if (!$this->hasPair(AppTier::crm()->moduleTable('projects'), AppTier::shop()->moduleTable('projects'))) {
             return 0;
         }
         $pool = $this->repo->getPool();
         $crmPdo = $pool->crm();
-        $pCols = SqlTableSchemaHelper::getTableColumns($crmPdo, 'c_mod_projects_records');
+        $pCols = SqlTableSchemaHelper::getTableColumns($crmPdo, AppTier::crm()->moduleTable('projects'));
         if (!isset($pCols['is_shared'])) {
             return 0;
         }
-        $ctrMap = $this->preloadShopCatalogByCrmId('s_mod_contracts_records', 'crm_contract_id');
-        $existingProjects = $this->preloadShopCatalogByCrmId('s_mod_projects_records', 'crm_project_id');
+        $ctrMap = $this->preloadShopCatalogByCrmId(AppTier::shop()->moduleTable('contracts'), 'crm_contract_id');
+        $existingProjects = $this->preloadShopCatalogByCrmId($shopProjectsTable, 'crm_project_id');
         $where = $this->buildSharedOrExistingWhere(array_keys($existingProjects));
         $stmt = $crmPdo->prepare(
             'SELECT `id`, `project_name`, `project_status`, `company_id`, `contract_id`, `progress`, '
-            . "`start_date`, `target_end_date`, `is_shared`, `special_access` FROM `c_mod_projects_records` "
+            . "`start_date`, `target_end_date`, `is_shared`, `special_access` FROM `{$crmPrefix}mod_projects_records` "
             . "WHERE {$where} ORDER BY `id` DESC LIMIT :lim"
         );
         $stmt->bindValue(':lim', max(1, $limit), PDO::PARAM_INT);
@@ -305,6 +316,7 @@ final readonly class SqlShopErpMirrorReadProjector
         array $ctrMap,
         bool $exists
     ): bool {
+        $shopPrefix = AppTier::shop()->prefix();
         $pid = (int) $r['id'];
         $ccmp = !empty($r['company_id']) ? (int) $r['company_id'] : null;
         $cctr = !empty($r['contract_id']) ? (int) $r['contract_id'] : null;
@@ -324,10 +336,11 @@ final readonly class SqlShopErpMirrorReadProjector
             ':ed' => $r['target_end_date'] ?? null, ':sa' => $targetAccess,
         ];
         $sql = $exists
-            ? 'UPDATE `s_mod_projects_records` SET `project_name` = :nm, `project_status` = :st, `company_id` = :sc, '
+            ? "UPDATE `{$shopPrefix}mod_projects_records` SET `project_name` = :nm, `project_status` = :st, "
+                . "`company_id` = :sc, "
             . '`crm_company_id` = :cc, `contract_id` = :sctr, `crm_contract_id` = :cctr, `progress` = :prg, '
             . '`start_date` = :sd, `target_end_date` = :ed, `special_access` = :sa WHERE `crm_project_id` = :p'
-            : 'INSERT INTO `s_mod_projects_records` (`crm_contract_id`, `crm_project_id`, `project_name`, '
+            : "INSERT INTO `{$shopPrefix}mod_projects_records` (`crm_contract_id`, `crm_project_id`, `project_name`, "
             . '`project_status`, `company_id`, `crm_company_id`, `contract_id`, `progress`, `start_date`, '
             . '`target_end_date`, `special_access`) VALUES (:cctr, :p, :nm, :st, :sc, :cc, :sctr, :prg, :sd, :ed, :sa)';
         $shopPdo->prepare($sql)->execute($params);

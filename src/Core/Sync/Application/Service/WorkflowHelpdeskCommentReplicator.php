@@ -10,6 +10,7 @@ defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
 use App\Core\Sync\Domain\DTO\SyncIdentityMapPayloadDto;
 use App\Core\Sync\Infrastructure\Repository\SqlDeclarativeSyncProfileReader;
+use App\Core\Tier\Domain\Model\AppTier;
 use PDO;
 
 /**
@@ -37,15 +38,15 @@ final readonly class WorkflowHelpdeskCommentReplicator
     public function syncComments(array $ticketMap, int $workflowId): int
     {
         if (
-            !$this->bridge->tableExists('c_mod_comments_records')
-            || !$this->bridge->tableExists('h_mod_comments_records')
+            !$this->bridge->tableExists(AppTier::crm()->moduleTable('comments'))
+            || !$this->bridge->tableExists(AppTier::helpdesk()->moduleTable('comments'))
             || !SqlDeclarativeSyncProfileReader::isModulePairActive('crm', 'helpdesk', 'comments', null, $this->rawPdo)
         ) {
             return 0;
         }
 
-        $crmCols = $this->bridge->getColumns('c_mod_comments_records');
-        $hdCols = $this->bridge->getColumns('h_mod_comments_records');
+        $crmCols = $this->bridge->getColumns(AppTier::crm()->moduleTable('comments'));
+        $hdCols = $this->bridge->getColumns(AppTier::helpdesk()->moduleTable('comments'));
         $idMap = $this->bridge->preloadIdentityMap('crm', 'comments', 'helpdesk', 'comments');
         $rows = $this->bridge->fetchPublicCrmComments(in_array('is_internal', $crmCols, true));
         $mappings = $this->fieldMapper->resolveFieldMappings('comments');
@@ -87,6 +88,7 @@ final readonly class WorkflowHelpdeskCommentReplicator
         array $filterCriteria,
         int $workflowId
     ): bool {
+        $helpdeskCommentsTable = AppTier::helpdesk()->moduleTable('comments');
         $crmTicketId = $this->isPublicSharedComment($row)
             && $this->fieldMapper->matchesFilterCriteria('comments', $row, $filterCriteria)
             ? $this->resolveEligibleCrmTicketId($row)
@@ -103,7 +105,7 @@ final readonly class WorkflowHelpdeskCommentReplicator
         }
 
         $existingId = $idMap[$crmId]['target_id'] ?? null;
-        $targetId = $this->bridge->upsertRecord('h_mod_comments_records', $hdCols, $payload, $existingId);
+        $targetId = $this->bridge->upsertRecord($helpdeskCommentsTable, $hdCols, $payload, $existingId);
         if ($targetId > 0) {
             $base = new SyncIdentityMapPayloadDto(
                 $workflowId,

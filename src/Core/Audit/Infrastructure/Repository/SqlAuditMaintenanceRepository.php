@@ -10,6 +10,7 @@ defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
 use App\Core\Audit\Domain\Repository\AuditMaintenanceRepositoryInterface;
 use App\Core\Database\Security\SqlIdentifierValidator;
+use App\Core\Engine\Infrastructure\Schema\SqlTableSchemaHelper;
 use App\Core\Tier\Application\Service\TierPrefixResolver;
 use PDO;
 use PDOException;
@@ -42,6 +43,12 @@ final readonly class SqlAuditMaintenanceRepository implements AuditMaintenanceRe
         $effectivePrefix = $this->resolvePrefix($prefixOverride);
         $quotedTable = SqlIdentifierValidator::quote($effectivePrefix . $validTable);
         $totalDeleted = 0;
+        if (
+            in_array($validTable, self::SYNC_TRANSPORT_TABLES, true)
+            && !SqlTableSchemaHelper::tableExists($this->pdo, $effectivePrefix . $validTable)
+        ) {
+            return 0;
+        }
 
         try {
             $isSqlite = $this->pdo->getAttribute(PDO::ATTR_DRIVER_NAME) === 'sqlite';
@@ -114,9 +121,13 @@ final readonly class SqlAuditMaintenanceRepository implements AuditMaintenanceRe
     private function buildPruneSql(string $validTable, string $quotedTable, bool $isSqlite): string
     {
         $batchSize = self::DELETE_BATCH_SIZE;
-        $whereClause = $validTable === 'mod_user_sessions'
-            ? '`ended_at` IS NOT NULL AND `created_at` < :cutoff'
-            : '`created_at` < :cutoff';
+        $whereClause = match ($validTable) {
+            'mod_user_sessions'       => '`ended_at` IS NOT NULL AND `created_at` < :cutoff',
+            'core_sync_outbox'        => "`status` IN ('acked', 'completed') AND `created_at` < :cutoff",
+            'core_sync_queue_records' => "`status` IN ('completed', 'skipped') AND `created_at` < :cutoff",
+            'core_sync_inbox'         => '`applied_at` < :cutoff',
+            default                   => '`created_at` < :cutoff',
+        };
         if ($isSqlite) {
             return "DELETE FROM {$quotedTable} WHERE `id` IN ("
                 . "SELECT `id` FROM {$quotedTable} WHERE {$whereClause} LIMIT {$batchSize})";

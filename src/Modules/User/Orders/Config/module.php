@@ -11,7 +11,7 @@ return [
     'label' => 'Orders',
     'type' => 'crud',
     'version' => '1.0.0',
-    'table_name' => 'c_mod_orders_records',
+    'table_name' => \App\Core\Tier\Domain\Model\AppTier::from('crm')->moduleTable('orders'),
     'table_alias' => 'ord',
     'route_url' => '/orders',
     'api_endpoint' => '/htmx/engine/orders/list',

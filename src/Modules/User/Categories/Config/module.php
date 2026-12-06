@@ -12,7 +12,7 @@ return [
     'label' => 'Categories',
     'type' => 'crud',
     'version' => '1.0.0',
-    'table_name' => 'c_mod_categories_records',
+    'table_name' => \App\Core\Tier\Domain\Model\AppTier::from('crm')->moduleTable('categories'),
     'table_alias' => 'cat',
     'route_url' => '/categories',
     'api_endpoint' => '/htmx/engine/categories/list',

@@ -9,6 +9,7 @@ namespace App\Modules\Comments\Infrastructure\Repository;
 defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
 use App\Core\Database\Security\SqlIdentifierValidator;
+use App\Core\Database\Security\SqlParameterSanitizer;
 use App\Core\Engine\Infrastructure\Schema\SqlTableSchemaHelper;
 use App\Core\Tier\Application\Service\TierPrefixResolver;
 use App\Modules\Comments\Domain\Repository\CommentMentionsRepositoryInterface;
@@ -294,13 +295,11 @@ final readonly class SqlCommentMentionsRepository implements CommentMentionsRepo
 
     private function resolveLikeEscapeClause(): string
     {
-        $driver = (string) $this->pdo->getAttribute(PDO::ATTR_DRIVER_NAME);
-
-        return $driver === 'sqlite' ? "ESCAPE '\\'" : "ESCAPE '\\\\'";
+        return SqlParameterSanitizer::likeEscapeClause($this->pdo);
     }
 
     public static function escapeLike(string $value): string
     {
-        return str_replace(['\\', '%', '_'], ['\\\\', '\\%', '\\_'], $value);
+        return SqlParameterSanitizer::escapeLikeWildcards($value);
     }
 }

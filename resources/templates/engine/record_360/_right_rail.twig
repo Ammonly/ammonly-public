@@ -167,3 +167,8 @@
         {% endif %}
     </div>
 </section>
+{% if ws.hx_oob|default(false) %}
+    <div class="engine-r360-kpi-value fw-bold text-body"
+         id="r360-kpi-val-{{ record_id|e('html_attr') }}-actions"
+         hx-swap-oob="true">{{ ws.oob_open_actions_count|default(tasks|length) }}</div>
+{% endif %}

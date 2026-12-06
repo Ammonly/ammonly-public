@@ -9,6 +9,7 @@ namespace App\Modules\Mail\Infrastructure\Repository;
 defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
 use App\Core\Database\Security\SqlIdentifierValidator;
+use App\Core\Engine\Application\Persistence\RecordSecurityRowReader;
 use App\Core\Engine\Application\Security\PermissionGuard;
 use App\Core\Engine\Domain\Model\PermissionContext;
 use App\Core\Engine\Infrastructure\Schema\SqlTableSchemaHelper;
@@ -63,7 +64,7 @@ final readonly class SqlWebmailVcardContactImporter implements WebmailVcardConta
         $lastName = trim($vcardData['last_name'] ?? '');
         $fullName = trim($vcardData['full_name'] ?? trim($firstName . ' ' . $lastName));
 
-        $existing = $this->findAccessibleExistingContact($table, $cols, $email, $fullName, $context);
+        $existing = $this->findAccessibleExistingContact($rawTable, $table, $cols, $email, $fullName, $context);
         if ($existing !== null) {
             return $existing;
         }
@@ -84,6 +85,7 @@ final readonly class SqlWebmailVcardContactImporter implements WebmailVcardConta
      * @return array{id: int, created: bool, name: string}|null
      */
     private function findAccessibleExistingContact(
+        string $rawTable,
         string $table,
         array $cols,
         string $email,
@@ -93,21 +95,15 @@ final readonly class SqlWebmailVcardContactImporter implements WebmailVcardConta
         if ($email === '' || !isset($cols['email'])) {
             return null;
         }
-        $selectCols = ['`id`'];
-        foreach (['formatted_name', 'owner', 'co_owners', 'special_access'] as $col) {
-            if (isset($cols[$col])) {
-                $selectCols[] = "`{$col}`";
-            }
-        }
         $accessSql = isset($cols['special_access']) ? ' AND `special_access` = 1' : '';
-        $findSql = 'SELECT ' . implode(', ', $selectCols)
-            . " FROM {$table} WHERE `email` = :email{$accessSql} LIMIT 1";
-        $findStmt = $this->pdo->prepare($findSql);
+        $findStmt = $this->pdo->prepare("SELECT `id` FROM {$table} WHERE `email` = :email{$accessSql} LIMIT 1");
         $findStmt->execute([':email' => $email]);
-        $existing = $findStmt->fetch(PDO::FETCH_ASSOC);
+        $foundId = (int) $findStmt->fetchColumn();
         $findStmt->closeCursor();
-
-        if (!is_array($existing) || !isset($existing['id'])) {
+        $existing = $foundId > 0
+            ? (new RecordSecurityRowReader())->fetch($this->pdo, $rawTable, $foundId, ['formatted_name'])
+            : null;
+        if ($existing === null) {
             return null;
         }
         if (!$this->permissionGuard->canRecord($context, $existing + ['module_name' => 'contacts'], 'read')) {
@@ -115,7 +111,7 @@ final readonly class SqlWebmailVcardContactImporter implements WebmailVcardConta
         }
 
         return [
-            'id'      => (int) $existing['id'],
+            'id'      => $foundId,
             'created' => false,
             'name'    => (string) (($existing['formatted_name'] ?? '') ?: $fullName),
         ];

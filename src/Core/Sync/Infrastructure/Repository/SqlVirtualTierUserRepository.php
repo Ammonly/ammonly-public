@@ -8,9 +8,12 @@ namespace App\Core\Sync\Infrastructure\Repository;
 
 defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
+use App\Core\Access\Application\Service\DefaultUserRoleAssignmentResolver;
 use App\Core\Database\Security\SqlIdentifierValidator;
 use App\Core\Engine\Infrastructure\Schema\SqlTableSchemaHelper;
 use App\Core\Sync\Domain\Repository\VirtualTierUserRepositoryInterface;
+use App\Core\Tier\Domain\Model\AppTier;
+use App\Core\Tier\Domain\Service\TierRegistry;
 use InvalidArgumentException;
 use PDO;
 
@@ -22,11 +25,6 @@ use PDO;
  */
 final readonly class SqlVirtualTierUserRepository implements VirtualTierUserRepositoryInterface
 {
-    private const array ALLOWED_TABLES = [
-        's_mod_users_records',
-        'h_mod_users_records',
-    ];
-
     public function __construct(private PDO $pdo)
     {
     }
@@ -88,6 +86,14 @@ final readonly class SqlVirtualTierUserRepository implements VirtualTierUserRepo
     public function insertUser(string $table, array $insertCols): int
     {
         $this->assertAllowedTable($table);
+        $prefix = TierRegistry::extractTablePrefix($table) ?? AppTier::shop()->prefix();
+        $tableCols = SqlTableSchemaHelper::getTableColumns($this->pdo, $table);
+        $defaults = DefaultUserRoleAssignmentResolver::resolve($this->pdo, $prefix);
+        foreach (['profile_id', 'access_id', 'structure_id'] as $roleCol) {
+            if (!isset($insertCols[$roleCol]) && isset($tableCols[$roleCol]) && $defaults[$roleCol] !== null) {
+                $insertCols[$roleCol] = $defaults[$roleCol];
+            }
+        }
         $colNames = [];
         $placeholders = [];
         $params = [];
@@ -111,7 +117,8 @@ final readonly class SqlVirtualTierUserRepository implements VirtualTierUserRepo
 
     private function assertAllowedTable(string $table): void
     {
-        if (!in_array($table, self::ALLOWED_TABLES, true)) {
+        $allowed = [AppTier::shop()->usersTable(), AppTier::helpdesk()->usersTable()];
+        if (!in_array($table, $allowed, true)) {
             throw new InvalidArgumentException(sprintf('Unsupported virtual user table "%s".', $table));
         }
     }

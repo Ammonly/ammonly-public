@@ -81,9 +81,10 @@ final readonly class TierMetadataSnapshotLoader
     /** @return array{0: list<array<string, mixed>>, 1: list<string>} */
     private function loadActiveAndDisabledModules(AppTier $tier, string $prefix): array
     {
+        $panelCoreModuleRecordsTable = AppTier::panel()->coreTable('module_records');
         $rows = $this->catalogRepository->queryModuleRows($prefix . 'core_module_records', $tier, false);
-        if ($rows === [] && $prefix !== 'p_') {
-            $rows = $this->catalogRepository->queryModuleRows('p_core_module_records', $tier, true);
+        if ($rows === [] && $prefix !== AppTier::panel()->prefix()) {
+            $rows = $this->catalogRepository->queryModuleRows($panelCoreModuleRecordsTable, $tier, true);
         }
 
         $seen = [];

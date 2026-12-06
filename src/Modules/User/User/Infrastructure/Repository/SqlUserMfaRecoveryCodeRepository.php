@@ -10,6 +10,7 @@ defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
 use App\Core\Database\Security\SqlIdentifierValidator;
 use App\Core\Tier\Domain\Model\AppTier;
+use App\Core\Tier\Domain\Service\TierRegistry;
 use App\Modules\User\Domain\Repository\UserMfaRecoveryCodeRepositoryInterface;
 use DateTimeImmutable;
 use Exception;
@@ -29,13 +30,14 @@ final readonly class SqlUserMfaRecoveryCodeRepository implements UserMfaRecovery
 
     public function __construct(
         private PDO $pdo,
-        string $tableCodes = 'c_mod_user_mfa_recovery_codes'
+        ?string $tableCodes = null
     ) {
-        $prefix = substr($tableCodes, 0, 2);
-        if (AppTier::tryFromPrefix($prefix) === null) {
-            throw new InvalidArgumentException(sprintf('Invalid MFA recovery table prefix in "%s".', $tableCodes));
+        $resolvedCodes = $tableCodes ?? AppTier::crm()->moduleSubTable('user_mfa_recovery_codes');
+        $prefix = TierRegistry::extractTablePrefix($resolvedCodes);
+        if ($prefix === null || AppTier::tryFromPrefix($prefix) === null) {
+            throw new InvalidArgumentException(sprintf('Invalid MFA recovery table prefix in "%s".', $resolvedCodes));
         }
-        $safeTable = SqlIdentifierValidator::assertIdentifier($tableCodes);
+        $safeTable = SqlIdentifierValidator::assertIdentifier($resolvedCodes);
         $this->quotedTableCodes = SqlIdentifierValidator::quote($safeTable);
     }
 

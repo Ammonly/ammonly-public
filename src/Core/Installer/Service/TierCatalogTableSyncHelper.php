@@ -29,10 +29,15 @@ final class TierCatalogTableSyncHelper implements ResettableCacheInterface
     /** @var array<string, bool>|null */
     private static ?array $baseTableSet = null;
     private static ?int $cachedPdoId = null;
+    private static bool $allMysqlColumnsPreloaded = false;
 
     public static function resetMemoryState(): void
     {
-        [self::$columnCache, self::$columnDefaultCache, self::$baseTableSet, self::$cachedPdoId] = [[], [], null, null];
+        self::$columnCache = [];
+        self::$columnDefaultCache = [];
+        self::$baseTableSet = null;
+        self::$cachedPdoId = null;
+        self::$allMysqlColumnsPreloaded = false;
     }
 
     private static function syncCacheScope(PDO $pdo): void
@@ -54,6 +59,8 @@ final class TierCatalogTableSyncHelper implements ResettableCacheInterface
     public static function preloadMysqlColumns(PDO $pdo): void
     {
         self::syncCacheScope($pdo);
+        self::$columnCache = [];
+        self::$columnDefaultCache = [];
         try {
             $stmt = $pdo->query('SELECT TABLE_NAME, COLUMN_NAME, EXTRA, COLUMN_DEFAULT FROM information_schema.COLUMNS '
                 . 'WHERE TABLE_SCHEMA = DATABASE() ORDER BY TABLE_NAME, ORDINAL_POSITION');
@@ -68,9 +75,10 @@ final class TierCatalogTableSyncHelper implements ResettableCacheInterface
                     self::$columnDefaultCache[$tbl][strtolower($col)] = $def !== null ? (string) $def : null;
                 }
             }
+            self::$allMysqlColumnsPreloaded = true;
         } catch (PDOException $e) {
             error_log('TierPhysicalTableSynchronizer preload columns error: ' . $e->getMessage());
-            [self::$columnCache, self::$columnDefaultCache] = [[], []];
+            [self::$columnCache, self::$columnDefaultCache, self::$allMysqlColumnsPreloaded] = [[], [], false];
         }
     }
 
@@ -145,17 +153,19 @@ final class TierCatalogTableSyncHelper implements ResettableCacheInterface
         string $alias = '',
         bool $excludeApiMethodId = true,
     ): string {
+        $panelCoreSystemVersionTable = AppTier::panel()->coreTable('system_version');
+        $panelCoreTierApiMethodsTable = AppTier::panel()->coreTable('tier_api_methods');
         $safeSource = SqlIdentifierValidator::assertIdentifier($sourceTable, 'source_table');
         $safeTarget = SqlIdentifierValidator::assertIdentifier($targetTable, 'target_table');
         $safeAlias = $alias !== '' ? SqlIdentifierValidator::assertIdentifier($alias, 'table_alias') : '';
-        if (in_array($safeSource, ['p_core_system_version', 'p_core_tier_api_methods'], true)
+        if (in_array($safeSource, [$panelCoreSystemVersionTable, $panelCoreTierApiMethodsTable], true)
             || !self::isBaseTable($pdo, $safeSource) || !self::isBaseTable($pdo, $safeTarget)
         ) {
             return '';
         }
         $sourceNames = self::$columnCache[$safeSource] ??= self::fetchNonGeneratedColumns($pdo, $safeSource);
         $targetSet = array_flip(self::$columnCache[$safeTarget] ??= self::fetchNonGeneratedColumns($pdo, $safeTarget));
-        $skipId = $excludeApiMethodId && $safeSource === 'p_core_api_methods';
+        $skipId = $excludeApiMethodId && $safeSource === AppTier::panel()->coreTable('api_methods');
         $names = array_values(array_filter(
             $sourceNames,
             static fn(string $c): bool => isset($targetSet[$c]) && (!$skipId || $c !== 'id')
@@ -251,7 +261,7 @@ final class TierCatalogTableSyncHelper implements ResettableCacheInterface
     /** @return array<string, array<string, bool>> */
     private static function loadMysqlColumnsMap(PDO $pdo): array
     {
-        if (self::$columnCache === []) {
+        if (!self::$allMysqlColumnsPreloaded) {
             self::preloadMysqlColumns($pdo);
         }
         $map = [];
@@ -298,10 +308,11 @@ final class TierCatalogTableSyncHelper implements ResettableCacheInterface
     /** Returns an optional SQL WHERE filter restricting catalog replication to the target tier. */
     public static function resolveCatalogWhereClause(string $baseName, string $targetPrefix, string $cols): string
     {
+        $panelPrefix = AppTier::panel()->prefix();
         $desc = TierRegistry::findByPrefix($targetPrefix);
         $resolvedTier = AppTier::tryFromPrefix($targetPrefix);
         $tierName = $resolvedTier->value ?? $desc->name ?? 'panel';
-        $isWorkload = $targetPrefix !== 'p_' && ($desc === null || !$desc->hasCapability('control_plane'));
+        $isWorkload = $targetPrefix !== $panelPrefix && ($desc === null || !$desc->hasCapability('control_plane'));
 
         if ($baseName === 'core_widget_records' && str_contains($cols, '`target_tier`')) {
             return " WHERE `target_tier` IN ('all', '{$tierName}')";
@@ -336,10 +347,11 @@ final class TierCatalogTableSyncHelper implements ResettableCacheInterface
     /** @return list<string> */
     public static function buildWorkloadMenuSyncBatch(string $tierTable, string $cols, int $tierId): array
     {
+        $panelPrefix = AppTier::panel()->prefix();
         $batch = [
-            "REPLACE INTO `p_core_menu_records` ({$cols}) SELECT {$cols} FROM `{$tierTable}` "
+            "REPLACE INTO `{$panelPrefix}core_menu_records` ({$cols}) SELECT {$cols} FROM `{$tierTable}` "
                 . "WHERE `target_tier_id` = {$tierId}",
-            "REPLACE INTO `{$tierTable}` ({$cols}) SELECT {$cols} FROM `p_core_menu_records` "
+            "REPLACE INTO `{$tierTable}` ({$cols}) SELECT {$cols} FROM `{$panelPrefix}core_menu_records` "
                 . "WHERE `target_tier_id` = {$tierId}",
         ];
         if ($tierId === 1 || !str_contains($cols, '`module_name`')) {
@@ -355,7 +367,7 @@ final class TierCatalogTableSyncHelper implements ResettableCacheInterface
         if ($cfgMods !== []) {
             $cfgSql = implode(', ', array_map(static fn(string $n): string => "'{$n}'", $cfgMods));
             $batch[] = "DELETE FROM `{$tierTable}` WHERE `module_name` IN ({$cfgSql})";
-            $batch[] = "DELETE FROM `p_core_menu_records` WHERE `target_tier_id` = {$tierId} "
+            $batch[] = "DELETE FROM `{$panelPrefix}core_menu_records` WHERE `target_tier_id` = {$tierId} "
                 . "AND `module_name` IN ({$cfgSql})";
         }
 

@@ -11,6 +11,7 @@ defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 use App\Core\Database\Security\SqlIdentifierValidator;
 use App\Core\Engine\Infrastructure\Schema\SqlTableSchemaHelper;
 use App\Core\Sync\Domain\Repository\TicketEmailSyncRepositoryInterface;
+use App\Core\Tier\Domain\Model\AppTier;
 use Exception;
 use PDO;
 
@@ -29,13 +30,16 @@ final readonly class SqlTicketEmailSyncRepository implements TicketEmailSyncRepo
     /** {@inheritdoc} */
     public function findCrmEmailById(int $crmEmailId): ?array
     {
+        $crmPrefix = AppTier::crm()->prefix();
+        $crmEmailsTable = AppTier::crm()->moduleTable('emails');
         try {
-            $cols = array_keys(SqlTableSchemaHelper::getTableColumns($this->pdo, 'c_mod_emails_records'));
+            $cols = array_keys(SqlTableSchemaHelper::getTableColumns($this->pdo, $crmEmailsTable));
             if ($cols === []) {
                 return null;
             }
             $colSql = implode(', ', array_map(SqlIdentifierValidator::quote(...), $cols));
-            $stmt = $this->pdo->prepare("SELECT {$colSql} FROM `c_mod_emails_records` WHERE `id` = :id LIMIT 1");
+            $stmt = $this->pdo->prepare("SELECT {$colSql} FROM `{$crmPrefix}mod_emails_records` WHERE `id` = :id "
+                . "LIMIT 1");
             $stmt->execute([':id' => $crmEmailId]);
             $row = $stmt->fetch(PDO::FETCH_ASSOC);
 
@@ -49,9 +53,10 @@ final readonly class SqlTicketEmailSyncRepository implements TicketEmailSyncRepo
     /** {@inheritdoc} */
     public function findSyncEnabledCrmEmailIdsByTicket(int $crmTicketId): array
     {
+        $crmPrefix = AppTier::crm()->prefix();
         try {
             $stmt = $this->pdo->prepare(
-                'SELECT `id` FROM `c_mod_emails_records` '
+                "SELECT `id` FROM `{$crmPrefix}mod_emails_records` "
                 . 'WHERE `ticket_id` = :tid AND `is_sync_enabled` = 1 AND `special_access` = 1'
             );
             $stmt->execute([':tid' => $crmTicketId]);
@@ -72,8 +77,9 @@ final readonly class SqlTicketEmailSyncRepository implements TicketEmailSyncRepo
     /** {@inheritdoc} */
     public function upsertHelpdeskEmailFromCrm(int $crmEmailId, int $hdTicketId, array $crmEmail): int
     {
+        $helpdeskPrefix = AppTier::helpdesk()->prefix();
         $existingStmt = $this->pdo->prepare(
-            'SELECT `id` FROM `h_mod_emails_records` WHERE `crm_email_id` = :eid LIMIT 1'
+            "SELECT `id` FROM `{$helpdeskPrefix}mod_emails_records` WHERE `crm_email_id` = :eid LIMIT 1"
         );
         $existingStmt->execute([':eid' => $crmEmailId]);
         $existingId = $existingStmt->fetchColumn();
@@ -101,7 +107,7 @@ final readonly class SqlTicketEmailSyncRepository implements TicketEmailSyncRepo
             unset($updPayload[':crm_id']);
             $updPayload[':id'] = $targetId;
             $upd = $this->pdo->prepare(
-                'UPDATE `h_mod_emails_records` SET `ticket_id` = :tid, `company_id` = :cid, '
+                "UPDATE `{$helpdeskPrefix}mod_emails_records` SET `ticket_id` = :tid, `company_id` = :cid, "
                 . '`contact_id` = :cnt_id, `direction` = :dir, `from_name` = :fname, `from_email` = :femail, '
                 . '`to_emails` = :to_em, `subject` = :subj, `body_html` = :bhtml, `body_text` = :btext, '
                 . '`sent_at` = :sent_at WHERE `id` = :id'
@@ -112,7 +118,8 @@ final readonly class SqlTicketEmailSyncRepository implements TicketEmailSyncRepo
         }
 
         $ins = $this->pdo->prepare(
-            'INSERT INTO `h_mod_emails_records` (`crm_email_id`, `ticket_id`, `company_id`, `contact_id`, '
+            "INSERT INTO `{$helpdeskPrefix}mod_emails_records` (`crm_email_id`, `ticket_id`, `company_id`, "
+                . "`contact_id`, "
             . '`direction`, `from_name`, `from_email`, `to_emails`, `subject`, `body_html`, `body_text`, '
             . '`sent_at`, `is_sync_enabled`, `special_access`, `created_by`, `owner`) '
             . 'VALUES (:crm_id, :tid, :cid, :cnt_id, :dir, :fname, :femail, :to_em, :subj, :bhtml, :btext, '
@@ -153,8 +160,10 @@ final readonly class SqlTicketEmailSyncRepository implements TicketEmailSyncRepo
      */
     private function findHelpdeskTicketMetadata(int $hdTicketId): array
     {
+        $helpdeskPrefix = AppTier::helpdesk()->prefix();
+        $helpdeskTicketsTable = AppTier::helpdesk()->moduleTable('tickets');
         $result = ['company_id' => null, 'contact_id' => null];
-        $cols = $hdTicketId > 0 ? SqlTableSchemaHelper::getTableColumns($this->pdo, 'h_mod_tickets_records') : [];
+        $cols = $hdTicketId > 0 ? SqlTableSchemaHelper::getTableColumns($this->pdo, $helpdeskTicketsTable) : [];
         $select = array_values(array_filter(
             ['company_id', 'contact_id'],
             static fn(string $c): bool => isset($cols[$c])
@@ -165,7 +174,8 @@ final readonly class SqlTicketEmailSyncRepository implements TicketEmailSyncRepo
 
         try {
             $quoted = implode(', ', array_map(SqlIdentifierValidator::quote(...), $select));
-            $stmt = $this->pdo->prepare("SELECT {$quoted} FROM `h_mod_tickets_records` WHERE `id` = :tid LIMIT 1");
+            $stmt = $this->pdo->prepare("SELECT {$quoted} FROM `{$helpdeskPrefix}mod_tickets_records` "
+                . "WHERE `id` = :tid LIMIT 1");
             $stmt->execute([':tid' => $hdTicketId]);
             $row = $stmt->fetch(PDO::FETCH_ASSOC);
             if (is_array($row)) {

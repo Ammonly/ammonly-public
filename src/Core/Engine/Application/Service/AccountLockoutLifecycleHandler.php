@@ -8,6 +8,7 @@ namespace App\Core\Engine\Application\Service;
 
 defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
+use App\Core\Tier\Domain\Model\AppTier;
 use App\Core\Tier\Domain\Service\TierRegistry;
 use App\Core\Engine\Domain\Model\ModuleMetadata;
 use App\Core\Engine\Domain\Model\PermissionContext;
@@ -183,14 +184,14 @@ final readonly class AccountLockoutLifecycleHandler
 
     private function extractPrefix(string $tableName): string
     {
-        return TierRegistry::extractTablePrefix(strtolower((string) ($tableName))) ?? 'p_';
+        return TierRegistry::extractTablePrefix(strtolower((string) ($tableName))) ?? AppTier::panel()->prefix();
     }
 
     private function defaultSubjectTypeForPrefix(string $prefix): string
     {
         return match ($prefix) {
-            'p_'    => 'admin',
-            's_'    => 'customer',
+            AppTier::panel()->prefix()    => 'admin',
+            AppTier::shop()->prefix()    => 'customer',
             default => 'user',
         };
     }

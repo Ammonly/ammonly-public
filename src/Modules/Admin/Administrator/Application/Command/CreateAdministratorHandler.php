@@ -10,6 +10,7 @@ defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
 use App\Core\Security\Password\PasswordStrengthValidator;
 use App\Core\Settings\Infrastructure\Service\RuntimeSettingResolver;
+use App\Core\Tier\Domain\Model\AppTier;
 use App\Modules\Admin\Administrator\Domain\Model\Administrator;
 use App\Modules\Admin\Administrator\Domain\Repository\AdministratorRepositoryInterface;
 use DateTimeImmutable;
@@ -54,7 +55,7 @@ final readonly class CreateAdministratorHandler
 
         $minLength = max(
             PasswordStrengthValidator::MIN_PASSWORD_LENGTH,
-            RuntimeSettingResolver::getInt('auth_min_password_length', $this->pdo, 'p_', 128)
+            RuntimeSettingResolver::getInt('auth_min_password_length', $this->pdo, AppTier::panel()->prefix(), 128)
         );
         if (mb_strlen($command->plainPassword) < $minLength) {
             throw new InvalidArgumentException(

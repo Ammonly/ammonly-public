@@ -9,6 +9,7 @@ namespace App\Modules\User\Presentation\Api;
 defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
 use App\Core\Security\Sso\Application\SsoAuthenticationOrchestrator;
+use App\Core\Session\Domain\Model\SessionAuthMethod;
 use App\Core\Tier\Application\Service\AppUrlResolver;
 use App\Core\Tier\Domain\Model\AppTier;
 use App\Modules\Security\Application\Service\AccountLockoutManager;
@@ -233,7 +234,7 @@ final readonly class SsoPublicApiController
                 $ua,
                 $this->readSessionBindingToken()
             );
-            $lockedResponse = $this->checkActiveLockoutForSsoResult($result, $ip, $ua);
+            $lockedResponse = $this->checkActiveLockoutForSsoResult($result);
 
             return $lockedResponse
                 ?? $this->jsonSuccess($this->responseFactory, $this->enrichEnrollmentResult($result, $tier, $request));
@@ -264,7 +265,7 @@ final readonly class SsoPublicApiController
                 $ua,
                 $this->readSessionBindingToken()
             );
-            $lockedResponse = $this->checkActiveLockoutForSsoResult($result, $ip, $ua);
+            $lockedResponse = $this->checkActiveLockoutForSsoResult($result);
 
             return $lockedResponse
                 ?? $this->jsonSuccess($this->responseFactory, $this->enrichEnrollmentResult($result, $tier, $request));
@@ -276,7 +277,7 @@ final readonly class SsoPublicApiController
     }
 
     /** @param array<string, mixed> $result */
-    private function checkActiveLockoutForSsoResult(array $result, string $ip, ?string $ua): ?ResponseInterface
+    private function checkActiveLockoutForSsoResult(array $result): ?ResponseInterface
     {
         $userData = is_array($result['data'] ?? null) ? $result['data'] : [];
         $resolvedUserId = (int) ($userData['user_id'] ?? $result['user_id'] ?? 0);
@@ -284,7 +285,7 @@ final readonly class SsoPublicApiController
             return null;
         }
         $identifier = (string) ($userData['email'] ?? $userData['username'] ?? ('user:' . $resolvedUserId));
-        $active = $this->lockoutManager->checkAndExtendActiveLockout($identifier, $ip, $ua, $resolvedUserId);
+        $active = $this->lockoutManager->checkActiveLockout($identifier, $resolvedUserId);
         if ($active === null) {
             return null;
         }
@@ -313,6 +314,11 @@ final readonly class SsoPublicApiController
      */
     private function enrichEnrollmentResult(array $result, AppTier $tier, ServerRequestInterface $request): array
     {
+        if (!empty($result['mfa_required'])) {
+            $pendingMethod = (SessionAuthMethod::tryFrom((string) ($result['auth_method'] ?? ''))
+                ?? SessionAuthMethod::SsoOidc)->value;
+            $this->session?->set('mfa_pending_auth_method', $pendingMethod);
+        }
         if (!empty($result['mfa_enrollment_required'])) {
             $this->session?->set('mfa_enrollment_required', true);
             $base = rtrim($tier->baseUri($request->getUri()->getHost()), '/');

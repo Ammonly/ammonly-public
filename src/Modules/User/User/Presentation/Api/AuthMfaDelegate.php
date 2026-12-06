@@ -9,10 +9,12 @@ namespace App\Modules\User\Presentation\Api;
 defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
 use App\Core\Security\Mfa\WebAuthn\WebAuthnCeremonyServiceInterface;
+use App\Core\Session\Domain\Model\SessionAuthMethod;
 use App\Core\Tier\Domain\Model\AppTier;
 use App\Modules\Security\Application\Service\AccountLockoutManager;
 use App\Modules\User\Application\DTO\MfaVerifyRequestDto;
 use App\Modules\User\Application\DTO\WebAuthnAuthVerifyDto;
+use App\Modules\User\Application\Service\UserMfaDeviceService;
 use App\Modules\User\Application\Service\UserMfaDeviceServiceInterface;
 use App\Modules\User\Domain\Model\AuthAttemptLog;
 use App\Modules\User\Domain\Model\AuthFailureReason;
@@ -24,6 +26,7 @@ use App\Shared\Infrastructure\Validation\RequestValidationService;
 use Psr\Http\Message\ResponseFactoryInterface;
 use Psr\Http\Message\ResponseInterface;
 use Psr\Http\Message\ServerRequestInterface;
+use Yiisoft\Session\SessionInterface;
 
 /**
  * Delegate handling multi-factor authentication (MFA) verification operations (TOTP, recovery codes, and WebAuthn).
@@ -49,7 +52,8 @@ final readonly class AuthMfaDelegate
         ?RequestValidationService $validationService = null,
         private ?AccountLockoutManager $lockoutManager = null,
         private ?WebAuthnCeremonyServiceInterface $webAuthnCeremonyService = null,
-        ?TrustedDomainService $trustedDomainService = null
+        ?TrustedDomainService $trustedDomainService = null,
+        private ?SessionInterface $session = null
     ) {
         $this->validationService = $validationService ?? new RequestValidationService();
         $this->trustedDomainService = $trustedDomainService ?? new TrustedDomainService();
@@ -77,9 +81,15 @@ final readonly class AuthMfaDelegate
         /** @var MfaVerifyRequestDto $dto */
         $dto = $validation->getDto();
         $tier = $this->userContextResolver->resolveTier($request);
-        $userOrError = $this->validateAndResolveMfaUser($dto->mfaTicket, $dto->code, $request, $tier, null);
+        $matchedFactor = null;
+        $userOrError = $this->validateAndResolveMfaUser(
+            $dto->mfaTicket, $dto->code, $request, $tier, null, $matchedFactor
+        );
+        $resolvedMethod = $matchedFactor === SessionAuthMethod::RecoveryCode
+            ? SessionAuthMethod::RecoveryCode
+            : ($this->resolvePendingSsoAuthMethod() ?? SessionAuthMethod::PasswordLogin);
 
-        return $this->consumeTicketAndComplete($request, $dto->mfaTicket, $tier, $userOrError, 'password');
+        return $this->consumeTicketAndComplete($request, $dto->mfaTicket, $tier, $userOrError, $resolvedMethod->value);
     }
 
     private function verifyWebAuthnMfa(ServerRequestInterface $request, WebAuthnAuthVerifyDto $dto): ResponseInterface
@@ -90,8 +100,9 @@ final readonly class AuthMfaDelegate
 
         $tier = $this->userContextResolver->resolveTier($request);
         $userOrError = $this->validateAndResolveMfaUser($dto->mfaTicket, '', $request, $tier, $dto);
+        $resolvedMethod = $this->resolvePendingSsoAuthMethod() ?? SessionAuthMethod::WebAuthn;
 
-        return $this->consumeTicketAndComplete($request, $dto->mfaTicket, $tier, $userOrError, 'webauthn');
+        return $this->consumeTicketAndComplete($request, $dto->mfaTicket, $tier, $userOrError, $resolvedMethod->value);
     }
 
     private function consumeTicketAndComplete(
@@ -99,7 +110,7 @@ final readonly class AuthMfaDelegate
         string $ticket,
         AppTier $tier,
         User|ResponseInterface $userOrError,
-        string $authMethod = 'password',
+        string $authMethod = SessionAuthMethod::PasswordLogin->value,
     ): ResponseInterface {
         if ($userOrError instanceof ResponseInterface) {
             return $userOrError;
@@ -113,6 +124,7 @@ final readonly class AuthMfaDelegate
                 401
             );
         }
+        $this->session?->remove('mfa_pending_auth_method');
 
         return $this->completeMfaAuthentication($request, $userOrError, $tier, $authMethod);
     }
@@ -122,7 +134,8 @@ final readonly class AuthMfaDelegate
         string $code,
         ServerRequestInterface $request,
         AppTier $tier,
-        ?WebAuthnAuthVerifyDto $webAuthnDto
+        ?WebAuthnAuthVerifyDto $webAuthnDto,
+        ?SessionAuthMethod &$matchedFactor = null
     ): User|ResponseInterface {
         $ip = $this->userContextResolver->resolveClientIp($request);
         if ($this->lockoutManager !== null && $this->lockoutManager->isIpBlocked($ip)) {
@@ -151,20 +164,10 @@ final readonly class AuthMfaDelegate
 
         return $lockoutCheck instanceof ResponseInterface
             ? $lockoutCheck
-            : $this->verifyFactorAndActiveUser(
-                $request,
-                $user,
-                $tier,
-                $webAuthnDto,
-                [
-                    'ticket'     => $ticket,
-                    'code'       => $code,
-                    'user_id'    => $userId,
-                    'tier_id'    => $tierId,
-                    'identifier' => $identifier,
-                    'ip'         => $ip,
-                ]
-            );
+            : $this->verifyFactorAndActiveUser($request, $user, $tier, $webAuthnDto, [
+                'ticket' => $ticket, 'code' => $code, 'user_id' => $userId,
+                'tier_id' => $tierId, 'identifier' => $identifier, 'ip' => $ip,
+            ], $matchedFactor);
     }
 
     /**
@@ -175,20 +178,20 @@ final readonly class AuthMfaDelegate
         ?User $user,
         AppTier $tier,
         ?WebAuthnAuthVerifyDto $webAuthnDto,
-        array $ctx
+        array $ctx,
+        ?SessionAuthMethod &$matchedFactor = null
     ): User|ResponseInterface {
-        $factorVerified = $webAuthnDto !== null
-            ? $this->verifyWebAuthnFactor($request, $webAuthnDto, $ctx['user_id'], $ctx['tier_id'])
-            : ($this->mfaService !== null && $this->mfaService->verifyUserMfa($ctx['user_id'], $ctx['code']));
+        if ($webAuthnDto !== null) {
+            $factorVerified = $this->verifyWebAuthnFactor($request, $webAuthnDto, $ctx['user_id'], $ctx['tier_id']);
+            $matchedFactor = $factorVerified ? SessionAuthMethod::WebAuthn : null;
+        } else {
+            $matchedFactor = $this->verifyCodeFactor($ctx['user_id'], $ctx['code']);
+            $factorVerified = $matchedFactor !== null;
+        }
 
         if (!$factorVerified) {
             return $this->handleFailedMfaVerification(
-                $request,
-                $ctx['ticket'],
-                $ctx['user_id'],
-                $tier,
-                $ctx['identifier'],
-                $ctx['ip']
+                $request, $ctx['ticket'], $ctx['user_id'], $tier, $ctx['identifier'], $ctx['ip']
             );
         }
 
@@ -231,12 +234,7 @@ final readonly class AuthMfaDelegate
         $rawUa = (string) ($request->getHeaderLine('User-Agent') ?: 'API-Client');
         $cleanUa = substr(strip_tags($rawUa), 0, 512);
 
-        $activeLockout = $this->lockoutManager?->checkAndExtendActiveLockout(
-            loginIdentifier: $identifier,
-            ipAddress:       $ip,
-            userAgent:       $cleanUa,
-            knownUserId:     $userId
-        );
+        $activeLockout = $this->lockoutManager?->checkActiveLockout($identifier, $userId);
         if ($activeLockout === null) {
             return $user;
         }
@@ -308,11 +306,32 @@ final readonly class AuthMfaDelegate
         return $this->jsonError($this->responseFactory, 'Invalid MFA verification code.', 401);
     }
 
+    private function verifyCodeFactor(int $userId, string $code): ?SessionAuthMethod
+    {
+        if ($this->mfaService instanceof UserMfaDeviceService) {
+            return $this->mfaService->verifyUserMfaFactor($userId, $code);
+        }
+        if ($this->mfaService === null || !$this->mfaService->verifyUserMfa($userId, $code)) {
+            return null;
+        }
+
+        return preg_match('/^\d{6,8}$/', trim($code)) === 1
+            ? SessionAuthMethod::PasswordLogin
+            : SessionAuthMethod::RecoveryCode;
+    }
+
+    private function resolvePendingSsoAuthMethod(): ?SessionAuthMethod
+    {
+        $raw = $this->session?->get('mfa_pending_auth_method');
+
+        return is_string($raw) ? SessionAuthMethod::tryFrom(trim($raw)) : null;
+    }
+
     private function completeMfaAuthentication(
         ServerRequestInterface $request,
         User $user,
         AppTier $tier,
-        string $authMethod = 'password',
+        string $authMethod = SessionAuthMethod::PasswordLogin->value,
     ): ResponseInterface {
         $userId = (int) $user->getId();
         $userAgent = (string) ($request->getHeaderLine('User-Agent') ?: 'API-Client');

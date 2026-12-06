@@ -15,6 +15,7 @@ use App\Core\AnalyticalReports\Domain\Model\ReportParameterDefinition;
 use App\Core\AnalyticalReports\Domain\Model\ReportParameterType;
 use App\Core\AnalyticalReports\Infrastructure\Security\ReadOnlySqlSelectGuard;
 use App\Core\Database\Security\SqlIdentifierValidator;
+use App\Core\Database\Security\SqlParameterSanitizer;
 
 /**
  * Compiles declarative `AnalyticalReportDefinition` specifications and user filter parameters
@@ -145,7 +146,7 @@ final readonly class SqlAnalyticalReportQueryCompiler
         $ph = ':rp_' . $paramSeq++;
         if ($paramDef->operator === 'like') {
             $whereParts[] = "{$quotedCol} LIKE {$ph}";
-            $bindings[$ph] = '%' . str_replace(['%', '_'], ['\\%', '\\_'], (string) $normalized) . '%';
+            $bindings[$ph] = SqlParameterSanitizer::likeContains((string) $normalized);
             return;
         }
 

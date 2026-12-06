@@ -70,7 +70,6 @@ CREATE TABLE IF NOT EXISTS `p_core_relation_grid_records` (
     KEY        `idx_relation_grid_is_active`    (`is_active`),
     KEY        `idx_relation_grid_status`       (`status`),
     KEY        `idx_relation_grid_sort_order`   (`sort_order`),
-    KEY        `idx_relation_grid_special_access` (`special_access`),
     KEY        `idx_relation_grid_created_by`   (`created_by`),
     KEY        `idx_relation_grid_owner`        (`owner`),
     CONSTRAINT `fk_rel_grid_module` FOREIGN KEY (`module_id`)

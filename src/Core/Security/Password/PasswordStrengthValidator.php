@@ -9,6 +9,7 @@ namespace App\Core\Security\Password;
 defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
 use App\Core\Settings\Infrastructure\Service\RuntimeSettingResolver;
+use App\Core\Tier\Domain\Model\AppTier;
 
 /**
  * Validates password strength in accordance with NIST SP 800-63B and OWASP ASVS standards.
@@ -40,7 +41,7 @@ final readonly class PasswordStrengthValidator
     {
         $minLength = max(
             self::MIN_PASSWORD_LENGTH,
-            RuntimeSettingResolver::getInt('auth_min_password_length', null, 'p_', 128)
+            RuntimeSettingResolver::getInt('auth_min_password_length', null, AppTier::panel()->prefix(), 128)
         );
         if (mb_strlen($password) < $minLength) {
             return sprintf('Password must be at least %d characters long.', $minLength);

@@ -9,7 +9,9 @@ namespace App\Modules\Comments\Infrastructure\Repository;
 defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
 use App\Core\Database\Security\SqlIdentifierValidator;
+use App\Core\Database\Security\SqlParameterSanitizer;
 use App\Core\Engine\Infrastructure\Schema\SqlTableSchemaHelper;
+use App\Core\Tier\Domain\Model\AppTier;
 use App\Modules\Comments\Domain\Repository\CommentMentionCompanyScopeRepositoryInterface;
 use PDO;
 
@@ -20,7 +22,6 @@ use PDO;
  */
 final readonly class SqlCommentMentionCompanyScopeRepository implements CommentMentionCompanyScopeRepositoryInterface
 {
-    private const string HELPDESK_USERS_TABLE = 'h_mod_users_records';
     private const string COL_COMPANY_ID = 'company_id';
     private const string COL_SPECIAL_ACCESS = 'special_access';
 
@@ -29,18 +30,23 @@ final readonly class SqlCommentMentionCompanyScopeRepository implements CommentM
     ) {
     }
 
+    private static function helpdeskUsersTable(): string
+    {
+        return AppTier::helpdesk()->usersTable();
+    }
+
     /** {@inheritdoc} */
     public function findActiveUserCompanyId(int $userId): int
     {
         if (
             $userId <= 0
-            || !SqlTableSchemaHelper::hasColumn($this->pdo, self::HELPDESK_USERS_TABLE, self::COL_COMPANY_ID)
+            || !SqlTableSchemaHelper::hasColumn($this->pdo, self::helpdeskUsersTable(), self::COL_COMPANY_ID)
         ) {
             return 0;
         }
 
-        $safeTable = SqlIdentifierValidator::quote(self::HELPDESK_USERS_TABLE);
-        $accessSql = SqlTableSchemaHelper::hasColumn($this->pdo, self::HELPDESK_USERS_TABLE, self::COL_SPECIAL_ACCESS)
+        $safeTable = SqlIdentifierValidator::quote(self::helpdeskUsersTable());
+        $accessSql = SqlTableSchemaHelper::hasColumn($this->pdo, self::helpdeskUsersTable(), self::COL_SPECIAL_ACCESS)
             ? ' AND special_access = 1'
             : '';
         $stmt = $this->pdo->prepare(
@@ -56,12 +62,12 @@ final readonly class SqlCommentMentionCompanyScopeRepository implements CommentM
     {
         if (
             $userId <= 0
-            || !SqlTableSchemaHelper::hasColumn($this->pdo, self::HELPDESK_USERS_TABLE, self::COL_COMPANY_ID)
+            || !SqlTableSchemaHelper::hasColumn($this->pdo, self::helpdeskUsersTable(), self::COL_COMPANY_ID)
         ) {
             return 0;
         }
 
-        $safeTable = SqlIdentifierValidator::quote(self::HELPDESK_USERS_TABLE);
+        $safeTable = SqlIdentifierValidator::quote(self::helpdeskUsersTable());
         $stmt = $this->pdo->prepare('SELECT company_id FROM ' . $safeTable . ' WHERE id = :id LIMIT 1');
         $stmt->execute([':id' => $userId]);
 
@@ -73,28 +79,28 @@ final readonly class SqlCommentMentionCompanyScopeRepository implements CommentM
     {
         if (
             $companyId <= 0
-            || !SqlTableSchemaHelper::hasColumn($this->pdo, self::HELPDESK_USERS_TABLE, self::COL_COMPANY_ID)
+            || !SqlTableSchemaHelper::hasColumn($this->pdo, self::helpdeskUsersTable(), self::COL_COMPANY_ID)
         ) {
             return [];
         }
 
         $where = ['company_id = :cid'];
         $params = [':cid' => $companyId];
-        if (SqlTableSchemaHelper::hasColumn($this->pdo, self::HELPDESK_USERS_TABLE, self::COL_SPECIAL_ACCESS)) {
+        if (SqlTableSchemaHelper::hasColumn($this->pdo, self::helpdeskUsersTable(), self::COL_SPECIAL_ACCESS)) {
             $where[] = 'special_access = 1';
         }
-        if (SqlTableSchemaHelper::hasColumn($this->pdo, self::HELPDESK_USERS_TABLE, 'status')) {
+        if (SqlTableSchemaHelper::hasColumn($this->pdo, self::helpdeskUsersTable(), 'status')) {
             $where[] = "status = 'active'";
         }
         if ($query !== '') {
             $escapeClause = $this->resolveLikeEscapeClause();
-            $escaped = str_replace(['\\', '%', '_'], ['\\\\', '\\%', '\\_'], $query);
+            $escaped = SqlParameterSanitizer::escapeLikeWildcards($query);
             $where[] = '(username LIKE :q_user ' . $escapeClause . ' OR email LIKE :q_mail ' . $escapeClause . ')';
             $params[':q_user'] = '%' . $escaped . '%';
             $params[':q_mail'] = '%' . $escaped . '%';
         }
 
-        $safeTable = SqlIdentifierValidator::quote(self::HELPDESK_USERS_TABLE);
+        $safeTable = SqlIdentifierValidator::quote(self::helpdeskUsersTable());
         $sql = 'SELECT id, username, email, company_id FROM ' . $safeTable . ' '
             . 'WHERE ' . implode(' AND ', $where)
             . sprintf(' ORDER BY username ASC LIMIT %d', max(1, $limit));
@@ -107,8 +113,6 @@ final readonly class SqlCommentMentionCompanyScopeRepository implements CommentM
 
     private function resolveLikeEscapeClause(): string
     {
-        $driver = (string) $this->pdo->getAttribute(PDO::ATTR_DRIVER_NAME);
-
-        return $driver === 'sqlite' ? "ESCAPE '\\'" : "ESCAPE '\\\\'";
+        return SqlParameterSanitizer::likeEscapeClause($this->pdo);
     }
 }

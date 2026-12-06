@@ -12,6 +12,7 @@ use App\Core\Settings\Infrastructure\Service\RuntimeSettingResolver;
 use App\Core\Sync\Domain\Repository\ShopSyncOutboxRepositoryInterface;
 use App\Core\Sync\Infrastructure\Repository\PanelShopTierConnectionPool;
 use App\Core\Sync\Infrastructure\Repository\SqlShopSyncOutboxRepository;
+use App\Core\Tier\Domain\Model\AppTier;
 use Exception;
 use PDO;
 
@@ -62,22 +63,22 @@ final readonly class ShopToCrmSyncOutboxWorker
         $staleSeconds = max(1, RuntimeSettingResolver::getInt(
             'sync.outbox_stale_lease_seconds',
             $this->pdo,
-            's_',
+            AppTier::shop()->prefix(),
             RuntimeSettingResolver::getInt(
                 'sync.outbox_stale_lease_seconds',
                 $this->pdo,
-                'p_',
+                AppTier::panel()->prefix(),
                 self::FALLBACK_STALE_LOCK_SECONDS
             )
         ));
         $maxAttempts = max(1, RuntimeSettingResolver::getInt(
             'sync.outbox_max_attempts',
             $this->pdo,
-            's_',
+            AppTier::shop()->prefix(),
             RuntimeSettingResolver::getInt(
                 'sync.outbox_max_attempts',
                 $this->pdo,
-                'p_',
+                AppTier::panel()->prefix(),
                 self::FALLBACK_MAX_ATTEMPTS
             )
         ));

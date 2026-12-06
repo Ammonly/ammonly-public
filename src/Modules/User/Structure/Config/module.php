@@ -9,6 +9,7 @@ defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 $icon = 'bi bi-diagram-3';
 
 return [
+    'id' => 82,
     'name' => 'system_structure',
     'is_configuration' => true,
     'label' => 'Structure',

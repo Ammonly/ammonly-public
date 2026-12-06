@@ -13,6 +13,7 @@ use App\Core\Security\Mfa\MfaTotpServiceInterface;
 use App\Core\Security\Mfa\QrCodeSvgRenderer;
 use App\Core\Security\Mfa\QrCodeSvgRendererInterface;
 use App\Core\Security\Mfa\WebAuthn\WebAuthnCredentialRepositoryInterface;
+use App\Core\Session\Domain\Model\SessionAuthMethod;
 use App\Core\Tier\Application\Service\TierPrefixResolver;
 use App\Modules\User\Domain\Repository\UserMfaDeviceRepositoryInterface;
 use App\Modules\User\Domain\Repository\UserRepositoryInterface;
@@ -173,19 +174,27 @@ final readonly class UserMfaDeviceService implements UserMfaDeviceServiceInterfa
     /** {@inheritdoc} */
     public function verifyUserMfa(int $userId, string $code): bool
     {
+        return $this->verifyUserMfaFactor($userId, $code) !== null;
+    }
+
+    /**
+     * Verifies TOTP or emergency recovery code and returns the matching `SessionAuthMethod` factor, or `null`.
+     */
+    public function verifyUserMfaFactor(int $userId, string $code): ?SessionAuthMethod
+    {
         $clean = trim($code);
         $isTotp = (bool) preg_match('/^\d{6,8}$/', $clean);
         $isRecovery = (bool) preg_match('/^(?:[A-Za-z0-9]{5}-[A-Za-z0-9]{5}|[A-Za-z0-9]{10})$/', $clean);
 
-        if (!$isTotp && !$isRecovery) {
-            return false;
-        }
-
         if ($isTotp && $this->verifyAgainstTotpDevices($userId, $clean)) {
-            return true;
+            return SessionAuthMethod::PasswordLogin;
         }
 
-        return $isRecovery && $this->recoveryCodeService->verifyCode($userId, $clean);
+        if ($isRecovery && $this->recoveryCodeService->verifyCode($userId, $clean)) {
+            return SessionAuthMethod::RecoveryCode;
+        }
+
+        return null;
     }
 
     /** {@inheritdoc} */

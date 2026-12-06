@@ -319,6 +319,12 @@ trait ModuleFeaturesTrait
         return $this->hasModuleCapability('exclusive_default_by_type');
     }
 
+    /** Checks whether direct record creation through Universal Engine endpoints is permitted. */
+    public function supportsEngineCreate(): bool
+    {
+        return $this->type === 'crud' && !$this->getAssetFlag('disable_engine_create');
+    }
+
     public function getDisplayTitleColumn(): string
     {
         return $this->isContactModule() ? 'first_name, last_name' : 'name';

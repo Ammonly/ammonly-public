@@ -41,8 +41,10 @@ final readonly class ShopPostDeliveryReviewInviteCronJob implements CronTaskInte
 
     public function run(): string
     {
+        $shopPrefix = AppTier::shop()->prefix();
+        $shopOrdersTable = AppTier::shop()->moduleTable('orders');
         $pdo = $this->resolveShopConnection();
-        $ordCols = $pdo instanceof PDO ? SqlTableSchemaHelper::getTableColumns($pdo, 's_mod_orders_records') : [];
+        $ordCols = $pdo instanceof PDO ? SqlTableSchemaHelper::getTableColumns($pdo, $shopOrdersTable) : [];
         if (!$pdo instanceof PDO || $ordCols === [] || !isset($ordCols['review_invited_at'])) {
             return 'ShopPostDeliveryReviewInvite: skipped (no Shop database schema).';
         }
@@ -65,7 +67,7 @@ final readonly class ShopPostDeliveryReviewInviteCronJob implements CronTaskInte
         $cutoffMax = (new DateTimeImmutable(sprintf('-%d days', $minDays)))->format(self::DATETIME_FORMAT);
 
         $stmt = $pdo->prepare(
-            'SELECT `id`, `order_number`, `shipping_address` FROM `s_mod_orders_records` '
+            "SELECT `id`, `order_number`, `shipping_address` FROM `{$shopPrefix}mod_orders_records` "
             . "WHERE `status` = 'delivered' AND `review_invited_at` IS NULL "
             . "AND {$dateCol} BETWEEN :cmin AND :cmax AND `special_access` = 1 "
             . 'ORDER BY `id` ASC LIMIT :lim'
@@ -76,14 +78,14 @@ final readonly class ShopPostDeliveryReviewInviteCronJob implements CronTaskInte
         $stmt->execute();
         $rows = $stmt->fetchAll(PDO::FETCH_ASSOC);
 
-        $sender = $this->mailSender ?? new SystemMailSenderService($pdo, tablePrefix: 's_');
+        $sender = $this->mailSender ?? new SystemMailSenderService($pdo, tablePrefix: AppTier::shop()->prefix());
         $mailer = $this->transactionalMailer ?? new ShopTransactionalMailerService($pdo, $sender, null, $config);
         $claimStmt = $pdo->prepare(
-            'UPDATE `s_mod_orders_records` SET `review_invited_at` = :inv '
+            "UPDATE `{$shopPrefix}mod_orders_records` SET `review_invited_at` = :inv "
             . 'WHERE `id` = :id AND `review_invited_at` IS NULL'
         );
         $releaseStmt = $pdo->prepare(
-            'UPDATE `s_mod_orders_records` SET `review_invited_at` = NULL WHERE `id` = :id'
+            "UPDATE `{$shopPrefix}mod_orders_records` SET `review_invited_at` = NULL WHERE `id` = :id"
         );
         $baseUrl = $this->resolveCanonicalBaseUrl();
         $sent = 0;

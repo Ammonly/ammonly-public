@@ -9,12 +9,14 @@ namespace App\Core\Engine\Application\Service;
 defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
 use App\Core\Database\Security\SqlIdentifierValidator;
+use App\Core\Engine\Application\Persistence\RecordSecurityRowReader;
 use App\Core\Engine\Application\Security\CrossTierBoundaryGuard;
 use App\Core\Engine\Application\Security\PermissionGuard;
 use App\Core\Engine\Domain\Exception\PermissionDeniedException;
 use App\Core\Engine\Domain\Model\PermissionContext;
 use App\Core\Engine\Infrastructure\Schema\SqlTableSchemaHelper;
 use App\Core\Tier\Domain\Model\AppTier;
+use App\Core\Tier\Domain\Service\TierRegistry;
 use App\Shared\Utils\JsonArrayHelper;
 use PDO;
 
@@ -29,9 +31,6 @@ use PDO;
 final readonly class RecordLockApplicationService
 {
     private const string ERR_TARGET_NOT_FOUND = 'Target record does not exist.';
-    private const array OPTIONAL_SECURITY_COLS = [
-        'owner', 'owner_type', 'co_owners', 'shared_with', 'company_id', 'special_access', 'is_superuser',
-    ];
 
     private PermissionGuard $permissionGuard;
 
@@ -196,7 +195,9 @@ final readonly class RecordLockApplicationService
         array $record,
         PermissionContext $context,
     ): void {
-        $isHd = str_starts_with($tableName, 'h_') || $context->actorTierId === AppTier::from('helpdesk')->tierId();
+        $helpdesk = AppTier::helpdesk();
+        $isHd = TierRegistry::extractTablePrefix($tableName) === $helpdesk->prefix()
+            || $context->actorTierId === $helpdesk->tierId();
         if (
             !$isHd
             || !array_key_exists('company_id', $record)
@@ -216,18 +217,11 @@ final readonly class RecordLockApplicationService
     /** @return array<string, mixed>|null */
     private function fetchRecord(string $tableName, int $recordId): ?array
     {
-        $cols = ['id', 'is_locked', 'locked_by', 'locked_at'];
-        foreach (self::OPTIONAL_SECURITY_COLS as $col) {
-            if (SqlTableSchemaHelper::hasColumn($this->pdo, $tableName, $col)) {
-                $cols[] = $col;
-            }
-        }
-        $colSql = implode(', ', array_map(SqlIdentifierValidator::quote(...), $cols));
-        $safeTable = SqlIdentifierValidator::quote($tableName);
-        $stmt = $this->pdo->prepare("SELECT {$colSql} FROM {$safeTable} WHERE `id` = :id LIMIT 1");
-        $stmt->execute([':id' => $recordId]);
-        $row = $stmt->fetch(PDO::FETCH_ASSOC);
-
-        return is_array($row) ? $row : null;
+        return (new RecordSecurityRowReader())->fetch(
+            $this->pdo,
+            $tableName,
+            $recordId,
+            ['is_locked', 'locked_by', 'locked_at']
+        );
     }
 }

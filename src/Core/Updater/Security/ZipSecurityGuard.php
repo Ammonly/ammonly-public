@@ -82,7 +82,7 @@ final class ZipSecurityGuard
             }
 
             $entryName = $stat['name'];
-            $this->assertSafeArchiveEntryName($entryName);
+            $this->assertEntryName($entryName, true);
             $normalizedKey = $this->normalizeEntryKey($entryName);
             if (isset($seenEntries[$normalizedKey])) {
                 throw new UpdaterException(sprintf('Duplicate ZIP archive entry detected: %s', $entryName));
@@ -144,36 +144,17 @@ final class ZipSecurityGuard
      */
     public function assertSafeEntryName(string $name): void
     {
-        if (str_contains($name, "\0")) {
-            throw new UpdaterException(sprintf('Malicious ZIP entry with null-byte detected: %s', $name));
-        }
-
-        $normalized = str_replace('\\', '/', $name);
-        $segments = explode('/', $normalized);
-
-        if (
-            $normalized === ''
-            || str_starts_with($normalized, '/')
-            || preg_match('/^[A-Za-z]:/', $normalized) === 1
-            || in_array('.', $segments, true)
-            || in_array('..', $segments, true)
-            || str_contains($normalized, '../')
-            || str_contains($normalized, '/..')
-            || $normalized === '..'
-        ) {
-            throw new UpdaterException(sprintf('Malicious Zip Slip entry detected: %s', $name));
-        }
-
-        $this->assertNotProtectedSystemPath($normalized, $name, false);
+        $this->assertEntryName($name, false);
     }
 
     /**
-     * Validates an archive entry during read-only ZIP inspection, allowing canonical `config/updater/keyring.json`
-     * inside full standalone release packages (which `FileOperationsService` skips and never extracts/overwrites).
+     * The single entry-name validator. Read-only ZIP inspection passes `$allowIgnoredReleaseKeyring = true` to
+     * tolerate the canonical `config/updater/keyring.json` of full standalone release packages, which
+     * `FileOperationsService` skips and never extracts or overwrites.
      *
      * @throws UpdaterException
      */
-    private function assertSafeArchiveEntryName(string $name): void
+    private function assertEntryName(string $name, bool $allowIgnoredReleaseKeyring): void
     {
         if (str_contains($name, "\0")) {
             throw new UpdaterException(sprintf('Malicious ZIP entry with null-byte detected: %s', $name));
@@ -181,6 +162,7 @@ final class ZipSecurityGuard
 
         $normalized = str_replace('\\', '/', $name);
         $segments = explode('/', $normalized);
+
         if (
             $normalized === ''
             || str_starts_with($normalized, '/')
@@ -194,7 +176,7 @@ final class ZipSecurityGuard
             throw new UpdaterException(sprintf('Malicious Zip Slip entry detected: %s', $name));
         }
 
-        $this->assertNotProtectedSystemPath($normalized, $name, true);
+        $this->assertNotProtectedSystemPath($normalized, $name, $allowIgnoredReleaseKeyring);
     }
 
     /**

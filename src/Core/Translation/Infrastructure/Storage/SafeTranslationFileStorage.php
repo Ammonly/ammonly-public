@@ -12,6 +12,7 @@ use App\Core\Memory\Domain\Contract\ResettableCacheInterface;
 use App\Core\Memory\Domain\Support\BoundedLruMap;
 use App\Core\Security\Path\SafeStoragePathResolver;
 use App\Core\Translation\Domain\Security\TranslationSecurityValidator;
+use App\Core\Translation\Infrastructure\Source\TranslationSourceStamp;
 use App\Shared\Infrastructure\Filesystem\SafeDirectory;
 use App\Shared\Infrastructure\Filesystem\SafeFilesystemException;
 use UnexpectedValueException;
@@ -99,6 +100,7 @@ final class SafeTranslationFileStorage implements ResettableCacheInterface
             ksort($catalog);
 
             $this->persistArrayToFile($safePath, $catalog);
+            TranslationSourceStamp::invalidate();
             BoundedLruMap::put(
                 self::$fileCache,
                 "{$localeDir}/{$category}",
@@ -143,6 +145,7 @@ final class SafeTranslationFileStorage implements ResettableCacheInterface
             unset($catalog[$key]);
 
             $this->persistArrayToFile($writablePath, $catalog);
+            TranslationSourceStamp::invalidate();
             BoundedLruMap::put(
                 self::$fileCache,
                 "{$localeDir}/{$category}",
@@ -173,8 +176,13 @@ final class SafeTranslationFileStorage implements ResettableCacheInterface
         }
 
         if (!isset(self::$fileCache[$safePath])) {
-            /** @var mixed $data */
-            $data = (static fn(string $file): mixed => include $file)($safePath);
+            set_error_handler(static fn(): bool => true);
+            try {
+                /** @var mixed $data */
+                $data = (static fn(string $file): mixed => include $file)($safePath);
+            } finally {
+                restore_error_handler();
+            }
             if (is_array($data)) {
                 BoundedLruMap::put(self::$fileCache, $safePath, $data, self::MAX_FILE_CACHE, self::class);
             }

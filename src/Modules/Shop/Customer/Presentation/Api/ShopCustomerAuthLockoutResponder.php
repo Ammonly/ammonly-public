@@ -9,6 +9,7 @@ namespace App\Modules\Shop\Customer\Presentation\Api;
 defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
 use App\Core\Security\Http\ClientIpResolver;
+use App\Core\Security\Mfa\MfaTicketIssuerInterface;
 use App\Modules\Security\Application\Service\AccountLockoutManager;
 use App\Modules\Security\Domain\Model\AccountLockout;
 use App\Shared\Infrastructure\Http\ApiResponseTrait;
@@ -39,8 +40,10 @@ final readonly class ShopCustomerAuthLockoutResponder
     public function checkPreAuthLockout(
         string $normalizedEmail,
         string $ipAddress,
-        ?string $userAgent
+        ?string $userAgent,
+        ?int $knownCustomerId = null
     ): ?ResponseInterface {
+        unset($userAgent);
         if ($this->lockoutManager === null) {
             return null;
         }
@@ -51,11 +54,7 @@ final readonly class ShopCustomerAuthLockoutResponder
                 423
             );
         }
-        $activeLockout = $this->lockoutManager->checkAndExtendActiveLockout(
-            $normalizedEmail,
-            $ipAddress,
-            $userAgent
-        );
+        $activeLockout = $this->lockoutManager->checkActiveLockout($normalizedEmail, $knownCustomerId);
 
         return $activeLockout !== null ? $this->buildLockedResponse($activeLockout) : null;
     }
@@ -63,16 +62,17 @@ final readonly class ShopCustomerAuthLockoutResponder
     public function handleFailedPasswordAttempt(
         string $normalizedEmail,
         string $ipAddress,
-        ?string $userAgent
+        ?string $userAgent,
+        ?int $knownCustomerId = null
     ): ResponseInterface {
         if ($this->failedAttemptRecorder !== null) {
-            ($this->failedAttemptRecorder)($normalizedEmail, $ipAddress, $userAgent, null, 1);
+            ($this->failedAttemptRecorder)($normalizedEmail, $ipAddress, $userAgent, $knownCustomerId, 1);
         }
         $lockout = $this->lockoutManager?->recordFailedAttemptAndEvaluate(
             $normalizedEmail,
             $ipAddress,
             $userAgent,
-            null
+            $knownCustomerId
         );
         if ($lockout !== null) {
             return $this->buildLockedResponse($lockout);
@@ -81,23 +81,30 @@ final readonly class ShopCustomerAuthLockoutResponder
         return $this->jsonError($this->responseFactory, 'Invalid email address or password.', 401);
     }
 
-    public function handleFailedMfaAttempt(ServerRequestInterface $request, int $customerId): ResponseInterface
-    {
+    public function handleFailedMfaAttempt(
+        ServerRequestInterface $request,
+        int $customerId,
+        ?MfaTicketIssuerInterface $mfaTicketIssuer = null,
+        string $mfaTicket = ''
+    ): ResponseInterface {
         $ipAddress = ClientIpResolver::fromEnvironment()->resolve($request);
         $ua = trim($request->getHeaderLine('User-Agent'));
         $userAgent = $ua !== '' ? $ua : null;
         $identifier = (string) $customerId;
 
+        if ($this->failedAttemptRecorder !== null) {
+            ($this->failedAttemptRecorder)($identifier, $ipAddress, $userAgent, $customerId, 3);
+        }
         $lockout = $this->lockoutManager?->recordFailedMfaAttemptAndEvaluate(
             $identifier,
             $ipAddress,
             $userAgent,
             $customerId
         );
-        if ($this->failedAttemptRecorder !== null) {
-            ($this->failedAttemptRecorder)($identifier, $ipAddress, $userAgent, $customerId, $lockout !== null ? 4 : 3);
-        }
         if ($lockout !== null) {
+            if ($mfaTicket !== '') {
+                $mfaTicketIssuer?->consumeMfaTicket($mfaTicket);
+            }
             return $this->buildLockedResponse($lockout);
         }
 

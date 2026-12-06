@@ -8,6 +8,7 @@ namespace App\Core\RecordView\Infrastructure\Repository;
 
 defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
+use App\Core\Tier\Domain\Model\AppTier;
 use App\Core\Tier\Domain\Service\TierRegistry;
 use App\Core\Database\Security\SqlIdentifierValidator;
 use App\Core\Memory\Domain\Contract\ResettableCacheInterface;
@@ -234,6 +235,6 @@ final class SqlRecordViewRepository implements RecordViewRepositoryInterface, Re
     {
         $trimmed = trim($prefix);
 
-        return TierRegistry::isValidPrefix((string) ($trimmed)) ? $trimmed : 'p_';
+        return TierRegistry::isValidPrefix((string) ($trimmed)) ? $trimmed : AppTier::panel()->prefix();
     }
 }

@@ -171,7 +171,7 @@ final readonly class ModuleAutoRegistrar
     }
 
     /** @return list<string> */
-    private static function collectModuleManifestPaths(string $projectRoot, bool $onlyExtensions = false): array
+    public static function collectModuleManifestPaths(string $projectRoot, bool $onlyExtensions = false): array
     {
         $r = rtrim(str_replace('\\', '/', $projectRoot), '/');
         $core = [

@@ -10,6 +10,7 @@ defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
 use App\Core\Sync\Domain\DTO\SyncActorPayloadDto;
 use App\Core\Sync\Domain\Repository\SyncActorRepositoryInterface;
+use App\Core\Tier\Domain\Model\AppTier;
 use PDO;
 
 /**
@@ -141,7 +142,7 @@ final readonly class SyncActorRegistryService
     public function seedActorsFromDatabase(): void
     {
         $crmRows = $this->actorRepo->fetchSeedRowsIfTableExists(
-            'c_mod_users_records',
+            AppTier::crm()->moduleTable('users'),
             ['id', 'first_name', 'last_name', 'email', 'avatar_url', 'username']
         );
         foreach ($crmRows as $row) {
@@ -149,7 +150,7 @@ final readonly class SyncActorRegistryService
         }
 
         $helpdeskRows = $this->actorRepo->fetchSeedRowsIfTableExists(
-            'h_mod_users_records',
+            AppTier::helpdesk()->moduleTable('users'),
             ['id', 'first_name', 'last_name', 'full_name', 'email', 'avatar_url', 'contact_id', 'company_id']
         );
         foreach ($helpdeskRows as $row) {
@@ -157,7 +158,7 @@ final readonly class SyncActorRegistryService
         }
 
         $shopRows = $this->actorRepo->fetchSeedRowsIfTableExists(
-            's_mod_users_records',
+            AppTier::shop()->moduleTable('users'),
             ['id', 'first_name', 'last_name', 'email', 'username', 'contact_id', 'company_id']
         );
         foreach ($shopRows as $row) {

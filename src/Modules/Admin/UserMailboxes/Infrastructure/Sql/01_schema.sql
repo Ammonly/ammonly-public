@@ -71,7 +71,6 @@ CREATE TABLE IF NOT EXISTS `p_mod_user_mailboxes_records` (
   KEY `idx_user_mbox_status` (`status`),
   KEY `idx_user_mbox_created_by` (`created_by`),
   KEY `idx_user_mbox_owner` (`owner`),
-  KEY `idx_user_mbox_special_access` (`special_access`),
   KEY `idx_user_mbox_access_owner_sort` (`special_access`,`status`,`owner`,`sort_order`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 

@@ -175,9 +175,9 @@ final readonly class SqlAdminAuthStatisticsRepository implements AdminAuthStatis
     {
         $candidates = [
             $this->tablePrefix . 'logs_user_auth_records',
-            'p_logs_user_auth_records',
-            'h_logs_user_auth_records',
-            'c_logs_user_auth_records',
+            AppTier::panel()->logsTable('user_auth'),
+            AppTier::helpdesk()->logsTable('user_auth'),
+            AppTier::crm()->logsTable('user_auth'),
         ];
         foreach ($candidates as $cand) {
             try {
@@ -197,9 +197,9 @@ final readonly class SqlAdminAuthStatisticsRepository implements AdminAuthStatis
     {
         $candidates = [
             $this->tablePrefix . 'mod_user_password_resets_records',
-            'p_mod_user_password_resets_records',
-            'h_mod_user_password_resets_records',
-            'c_mod_user_password_resets_records',
+            AppTier::panel()->moduleTable('user_password_resets'),
+            AppTier::helpdesk()->moduleTable('user_password_resets'),
+            AppTier::crm()->moduleTable('user_password_resets'),
         ];
         foreach ($candidates as $cand) {
             try {

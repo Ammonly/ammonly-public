@@ -7,14 +7,26 @@
  *
  * Powers Zone 1 collapsible All-Fields drawer, Zone 2 grouped portfolio tab pills & prefilled
  * quick-create modals, Zone 3 unified timeline source filters & quick-note submission, and
- * Zone 4 1-click task completion.
+ * Zone 4 1-click task completion, including idempotent re-binding after lazy HTMX swaps.
  *
  * @package Ammonly\Engine\Assets
  */
 
 (function (root) {
     const __t = (s) => (globalThis.AmmonlyUtils?.t || globalThis.t)?.(s) ?? s;
-    const mountedWorkspaces = new WeakSet();
+    const boundElements = new WeakSet();
+
+    function markBound(el) {
+        if (!el || typeof el !== "object") return false;
+        if (boundElements.has(el) || el.dataset?.r360Bound === "1") {
+            return false;
+        }
+        boundElements.add(el);
+        if (el.dataset) {
+            el.dataset.r360Bound = "1";
+        }
+        return true;
+    }
 
     function escapeHtml(str) {
         if (str === null || str === undefined) return "";
@@ -44,7 +56,7 @@
         const recordId = workspaceEl.dataset?.recordId || "";
         const toggleBtn = workspaceEl.querySelector?.('[data-r360-action="toggle-all-fields"]');
         const drawer = document.getElementById(`r360-all-fields-drawer-${recordId}`);
-        if (!toggleBtn || !drawer) return;
+        if (!toggleBtn || !drawer || !markBound(toggleBtn)) return;
 
         toggleBtn.addEventListener("click", () => {
             const willOpen = drawer.classList.contains("d-none");
@@ -56,6 +68,7 @@
 
     function bindPortfolioTabs(workspaceEl) {
         workspaceEl.querySelectorAll?.(".engine-r360-portfolio-card").forEach((card) => {
+            if (!markBound(card)) return;
             const buttons = card.querySelectorAll?.("[data-r360-tab-target]") || [];
             const panes = card.querySelectorAll?.(".engine-r360-tab-pane") || [];
             buttons.forEach((btn) => {
@@ -76,6 +89,7 @@
 
     function bindQuickCreateModals(workspaceEl) {
         workspaceEl.querySelectorAll?.(".js-r360-open-modal").forEach((btn) => {
+            if (!markBound(btn)) return;
             btn.addEventListener("click", (e) => {
                 e.preventDefault();
                 const url = btn.dataset.modalUrl || "";
@@ -104,7 +118,7 @@
 
     function bindTimelineControls(workspaceEl) {
         const timelineCard = workspaceEl.querySelector?.('[data-r360-timeline="1"]');
-        if (!timelineCard) return;
+        if (!timelineCard || !markBound(timelineCard)) return;
         const filterBtns = timelineCard.querySelectorAll?.("[data-r360-timeline-filter]") || [];
         const feedEl = timelineCard.querySelector?.('[data-r360-role="timeline-feed"]');
         const countBadge = timelineCard.querySelector?.('[data-r360-role="timeline-count"]');
@@ -180,6 +194,7 @@
 
     function bindTaskCompletion(workspaceEl) {
         workspaceEl.querySelectorAll?.("[data-r360-complete-event]").forEach((btn) => {
+            if (!markBound(btn)) return;
             btn.addEventListener("click", async () => {
                 const eventId = btn.dataset.r360CompleteEvent;
                 if (!eventId) return;
@@ -205,8 +220,7 @@
     }
 
     function mountWorkspace(workspaceEl) {
-        if (!workspaceEl || mountedWorkspaces.has(workspaceEl)) return;
-        mountedWorkspaces.add(workspaceEl);
+        if (!workspaceEl) return;
         bindAllFieldsDrawer(workspaceEl);
         bindPortfolioTabs(workspaceEl);
         bindQuickCreateModals(workspaceEl);
@@ -215,17 +229,29 @@
     }
 
     function init(scope = document) {
-        scope.querySelectorAll?.('[data-r360-workspace="1"]').forEach(mountWorkspace);
+        scope?.querySelectorAll?.('[data-r360-workspace="1"]').forEach(mountWorkspace);
+    }
+
+    function handleHtmxAfterSwap(event) {
+        const target = event?.detail?.elt || event?.detail?.target || event?.target;
+        const enclosing = target?.closest?.('[data-r360-workspace="1"]');
+        if (enclosing) {
+            mountWorkspace(enclosing);
+            return;
+        }
+        init(document);
     }
 
     if (document.readyState === "loading") {
-        document.addEventListener("DOMContentLoaded", () => init(document));
+        document.addEventListener?.("DOMContentLoaded", () => init(document));
     } else {
         init(document);
     }
+    document.addEventListener?.("htmx:afterSwap", handleHtmxAfterSwap);
 
     root.AmmonlyRecord360Workspace = Object.freeze({
         init,
         mountWorkspace,
+        handleHtmxAfterSwap,
     });
 })(globalThis);

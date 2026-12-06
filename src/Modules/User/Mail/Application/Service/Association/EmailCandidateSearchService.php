@@ -8,6 +8,7 @@ namespace App\Modules\Mail\Application\Service\Association;
 
 defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
+use App\Core\Database\Security\SqlParameterSanitizer;
 use App\Core\Engine\Application\Query\Clause\Filter\SecurityFilterClauseBuilder;
 use App\Core\Engine\Application\Security\PermissionGuard;
 use App\Core\Engine\Domain\Model\PermissionContext;
@@ -96,7 +97,7 @@ final readonly class EmailCandidateSearchService
         }
 
         $table = $this->tablePrefix . 'mod_contacts_records';
-        $term = '%' . $query . '%';
+        $term = SqlParameterSanitizer::likeContains($query);
         $params = [':q1' => $term, ':q2' => $term, ':q3' => $term];
         $accessPrefix = $this->buildActiveAccessPrefix($table);
         $secSql = $this->buildOwnerScopeClause('contacts', $table, $context, $params);
@@ -130,7 +131,7 @@ final readonly class EmailCandidateSearchService
         }
 
         $table = $this->tablePrefix . 'mod_companies_records';
-        $term = '%' . $query . '%';
+        $term = SqlParameterSanitizer::likeContains($query);
         $params = [':q1' => $term, ':q2' => $term, ':q3' => $term];
         $accessPrefix = $this->buildActiveAccessPrefix($table);
         $secSql = $this->buildOwnerScopeClause('companies', $table, $context, $params);
@@ -162,7 +163,7 @@ final readonly class EmailCandidateSearchService
         }
 
         $table = $this->tablePrefix . 'mod_partners_records';
-        $term = '%' . $query . '%';
+        $term = SqlParameterSanitizer::likeContains($query);
         $params = [':q1' => $term, ':q2' => $term];
         $accessPrefix = $this->buildActiveAccessPrefix($table);
         $secSql = $this->buildOwnerScopeClause('partners', $table, $context, $params);
@@ -193,7 +194,7 @@ final readonly class EmailCandidateSearchService
         }
 
         $table = $this->tablePrefix . 'mod_projects_records';
-        $params = [':q' => '%' . $query . '%'];
+        $params = [':q' => SqlParameterSanitizer::likeContains($query)];
         $accessPrefix = $this->buildActiveAccessPrefix($table);
         $secSql = $this->buildOwnerScopeClause('projects', $table, $context, $params);
         $sql = "SELECT `r`.`id`, `r`.`project_name` FROM `{$table}` `r` "
@@ -221,7 +222,7 @@ final readonly class EmailCandidateSearchService
         }
 
         $table = $this->tablePrefix . 'mod_project_tasks_records';
-        $term = '%' . $query . '%';
+        $term = SqlParameterSanitizer::likeContains($query);
         $params = [':q1' => $term, ':q2' => $term];
         $accessPrefix = $this->buildActiveAccessPrefix($table);
         $secSql = $this->buildOwnerScopeClause('project_tasks', $table, $context, $params);
@@ -252,7 +253,7 @@ final readonly class EmailCandidateSearchService
         }
 
         $table = $this->tablePrefix . 'mod_tickets_records';
-        $term = '%' . $query . '%';
+        $term = SqlParameterSanitizer::likeContains($query);
         $params = [':q1' => $term, ':q2' => $term];
         $accessPrefix = $this->buildActiveAccessPrefix($table);
         $secSql = $this->buildOwnerScopeClause('tickets', $table, $context, $params);
@@ -282,7 +283,7 @@ final readonly class EmailCandidateSearchService
         }
 
         $table = $this->tablePrefix . 'mod_contracts_records';
-        $params = [':q' => '%' . $query . '%'];
+        $params = [':q' => SqlParameterSanitizer::likeContains($query)];
         $accessPrefix = $this->buildActiveAccessPrefix($table);
         $secSql = $this->buildOwnerScopeClause('contracts', $table, $context, $params);
         $sql = "SELECT `r`.`id`, `r`.`contract_name` FROM `{$table}` `r` "

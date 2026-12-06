@@ -14,7 +14,7 @@ return [
     'label' => 'Invoices',
     'type' => 'crud',
     'version' => '1.0.0',
-    'table_name' => 'h_mod_invoices_records',
+    'table_name' => \App\Core\Tier\Domain\Model\AppTier::from('helpdesk')->moduleTable('invoices'),
     'table_alias' => 'hinv',
     'route_url' => '/invoices',
     'api_endpoint' => '/htmx/engine/invoices/list',

@@ -12,7 +12,7 @@ return [
     'label' => 'Carts',
     'type' => 'crud',
     'version' => '1.0.0',
-    'table_name' => 'c_mod_carts_records',
+    'table_name' => \App\Core\Tier\Domain\Model\AppTier::from('crm')->moduleTable('carts'),
     'table_alias' => 'crt',
     'route_url' => '/carts',
     'api_endpoint' => '/htmx/engine/carts/list',

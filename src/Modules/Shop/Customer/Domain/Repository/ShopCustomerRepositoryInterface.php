@@ -27,6 +27,13 @@ interface ShopCustomerRepositoryInterface
 
     public function updateLastLogin(int $id): void;
 
+    /**
+     * Records that the customer has proven control of the account e-mail address.
+     *
+     * @return bool TRUE when a pending confirmation existed.
+     */
+    public function markEmailVerified(int $customerId): bool;
+
     public function revokeOtherSessions(int $customerId, ?string $keepSessionToken = null): void;
 
     /**

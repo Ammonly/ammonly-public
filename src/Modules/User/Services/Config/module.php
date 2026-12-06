@@ -11,7 +11,7 @@ return [
     'label' => 'Services',
     'type' => 'crud',
     'version' => '1.0.0',
-    'table_name' => 'c_mod_services_records',
+    'table_name' => \App\Core\Tier\Domain\Model\AppTier::from('crm')->moduleTable('services'),
     'table_alias' => 'srv',
     'route_url' => '/services',
     'api_endpoint' => '/htmx/engine/services/list',

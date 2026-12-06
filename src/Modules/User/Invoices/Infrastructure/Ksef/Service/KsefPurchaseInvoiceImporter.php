@@ -8,6 +8,7 @@ namespace App\Modules\User\Invoices\Infrastructure\Ksef\Service;
 
 defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
+use App\Core\Tier\Domain\Model\AppTier;
 use App\Modules\User\Invoices\Application\Service\Fa3XmlParserService;
 use App\Modules\User\Invoices\Application\Service\Fa3XsdValidatorService;
 use DateTimeImmutable;
@@ -33,6 +34,7 @@ final readonly class KsefPurchaseInvoiceImporter
      */
     public function importIfNew(array $entry): bool
     {
+        $crmPrefix = AppTier::crm()->prefix();
         if ($this->pdo === null) {
             return false;
         }
@@ -53,7 +55,7 @@ final readonly class KsefPurchaseInvoiceImporter
         );
 
         $stmt = $this->pdo->prepare(
-            'INSERT INTO `c_mod_cost_invoices_records` '
+            "INSERT INTO `{$crmPrefix}mod_cost_invoices_records` "
             . '(`internal_number`, `invoice_number`, `ksef_number`, `invoice_kind`, `invoice_status`, '
             . '`seller_nip`, `seller_name`, `supplier_id`, `issue_date`, `sale_date`, `received_at`, '
             . '`currency`, `exchange_rate`, `grand_total`, `is_split_payment_p18a`, `fa3_xml`, `xml_sha256_hex`, '
@@ -88,11 +90,12 @@ final readonly class KsefPurchaseInvoiceImporter
 
     private function existsByKsefNumber(string $ksefNo): bool
     {
+        $crmPrefix = AppTier::crm()->prefix();
         if ($this->pdo === null) {
             return false;
         }
         $chk = $this->pdo->prepare(
-            'SELECT `id` FROM `c_mod_cost_invoices_records` WHERE `ksef_number` = :k LIMIT 1'
+            "SELECT `id` FROM `{$crmPrefix}mod_cost_invoices_records` WHERE `ksef_number` = :k LIMIT 1"
         );
         $chk->execute([':k' => $ksefNo]);
 
@@ -101,6 +104,7 @@ final readonly class KsefPurchaseInvoiceImporter
 
     private function matchSupplierIdByNip(string $nip): ?int
     {
+        $crmPrefix = AppTier::crm()->prefix();
         $normalized = strtoupper(trim((string) preg_replace('/[^A-Za-z0-9]/', '', $nip)));
         $digitsOnly = (string) preg_replace('/^[A-Z]{2}/', '', $normalized);
         if ($this->pdo === null || $digitsOnly === '') {
@@ -109,7 +113,7 @@ final readonly class KsefPurchaseInvoiceImporter
         $supplierId = null;
         try {
             $stmt = $this->pdo->prepare(
-                'SELECT `id` FROM `c_mod_suppliers_records` '
+                "SELECT `id` FROM `{$crmPrefix}mod_suppliers_records` "
                 . 'WHERE `special_access` = 1 '
                 . 'AND REPLACE(REPLACE(UPPER(`tax_identifier`), \'-\', \'\'), \' \', \'\') IN (:nip, :norm) LIMIT 1'
             );

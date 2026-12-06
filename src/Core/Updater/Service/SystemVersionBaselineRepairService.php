@@ -11,6 +11,7 @@ defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 use App\Core\Database\Security\SqlIdentifierValidator;
 use App\Core\Installer\Service\InstallerReleaseVersionResolver;
 use App\Core\Installer\Service\TierCatalogTableSyncHelper;
+use App\Core\Tier\Domain\Model\AppTier;
 use App\Core\Tier\Domain\Service\TierRegistry;
 use App\Core\Updater\Domain\Repository\SystemVersionRepositoryInterface;
 use App\Core\Updater\Infrastructure\Repository\SqlSystemVersionRepository;
@@ -27,8 +28,6 @@ final readonly class SystemVersionBaselineRepairService
 {
     private const string SAFE_SEMVER_REGEX = '/\A\d+\.\d+\.\d+(?:-[\w.-]+)?\z/';
     private const string VER_TABLE_SUFFIX = 'core_system_version';
-    private const string PANEL_VER_TABLE = 'p_core_system_version';
-    private const string MENU_TABLE = 'p_core_menu_records';
     private const string OP_INITIAL_INSTALL = 'initial_install';
     private const string STATUS_INSTALLED = 'installed';
     private const string COL_INSTALLED_AT = 'installed_at';
@@ -40,13 +39,16 @@ final readonly class SystemVersionBaselineRepairService
         TierCatalogTableSyncHelper::resetMemoryState();
         $schemaMap = array_change_key_case(TierCatalogTableSyncHelper::loadTableColumnsMap($pdo, $driver), CASE_LOWER);
         $tables = $existingTables ?? array_fill_keys(array_keys($schemaMap), true);
-        $repairs = $this->repairUpdatesMenuPlacement($pdo, $tables, $schemaMap[self::MENU_TABLE] ?? []);
+        $menuTable = AppTier::panel()->menuTable();
+        $panelVerTable = AppTier::panel()->coreTable('system_version');
+        $panelPrefix = AppTier::panel()->prefix();
+        $repairs = $this->repairUpdatesMenuPlacement($pdo, $tables, $schemaMap[$menuTable] ?? []);
         $coHosted = self::resolveCoHostedTierPrefixes($pdo, $projectRoot, $tables);
 
         foreach (TierRegistry::all($projectRoot) as $profile => $desc) {
             $prefix = $desc->prefix;
             $verTable = $prefix . self::VER_TABLE_SUFFIX;
-            $installed = $prefix === 'p_'
+            $installed = $prefix === $panelPrefix
                 || isset($tables[$prefix . 'core_module_records'])
                 || isset($tables[$prefix . 'core_settings_records']);
             if (!isset($tables[$verTable]) || !$installed) {
@@ -56,7 +58,7 @@ final readonly class SystemVersionBaselineRepairService
             if ($this->ensureInitialInstallBaseline($pdo, $projectRoot, $prefix, $profile, false, $tables)) {
                 $repairs++;
             }
-            if ($prefix !== 'p_' && in_array($prefix, $coHosted, true) && isset($tables[self::PANEL_VER_TABLE])) {
+            if ($prefix !== $panelPrefix && in_array($prefix, $coHosted, true) && isset($tables[$panelVerTable])) {
                 $repairs += $this->reconcileCoHostedReleasesFromPanel($pdo, $projectRoot, $prefix, $profile);
             }
         }
@@ -120,17 +122,18 @@ final readonly class SystemVersionBaselineRepairService
      */
     public function repairUpdatesMenuPlacement(PDO $pdo, array $tables, array $menuCols): int
     {
-        $hasMenu = isset($tables[self::MENU_TABLE], $menuCols['parent_id'], $menuCols['module_name']);
+        $menuTable = AppTier::panel()->menuTable();
+        $hasMenu = isset($tables[$menuTable], $menuCols['parent_id'], $menuCols['module_name']);
         if (!$hasMenu || !isset($menuCols['sort_order'])) {
             return 0;
         }
         try {
             $chk = $pdo->query(
-                "SELECT 1 FROM `p_core_menu_records` WHERE `id` = 1200 AND `module_name` = 'group_about'"
+                "SELECT 1 FROM `{$menuTable}` WHERE `id` = 1200 AND `module_name` = 'group_about'"
             );
             if ($chk !== false && $chk->fetchColumn() !== false) {
                 $stmt = $pdo->prepare(
-                    'UPDATE `p_core_menu_records` SET `parent_id` = 1200, `sort_order` = 30 '
+                    "UPDATE `{$menuTable}` SET `parent_id` = 1200, `sort_order` = 30 "
                     . "WHERE `module_name` = 'system_updates' AND `parent_id` != 1200"
                 );
                 $stmt->execute();
@@ -149,14 +152,11 @@ final readonly class SystemVersionBaselineRepairService
      * @return list<string>
      */
     public static function resolveCoHostedTierPrefixes(
-        ?PDO $pdo,
-        string $projectRoot,
-        ?array $existingTables = null,
+        ?PDO $pdo, string $projectRoot, ?array $existingTables = null,
     ): array {
         $installedCfg = self::readPhpConfigSafe(InstanceConfigPaths::installedFile($projectRoot));
         $rawList = is_array($installedCfg)
-            ? ($installedCfg['installed_tiers'] ?? $installedCfg['installed_profiles'] ?? [])
-            : [];
+            ? ($installedCfg['installed_tiers'] ?? $installedCfg['installed_profiles'] ?? []) : [];
         $prefixes = [];
         foreach (is_array($rawList) ? $rawList : [] as $prof) {
             $desc = is_string($prof) ? TierRegistry::descriptor($prof, $projectRoot) : null;
@@ -167,8 +167,8 @@ final readonly class SystemVersionBaselineRepairService
         if ($prefixes !== [] || $pdo === null || $installedCfg === null) {
             return array_values(array_unique($prefixes));
         }
-        $apiCfg = self::readPhpConfigSafe(InstanceConfigPaths::apiFile($projectRoot));
-        $extTiers = is_array($apiCfg['domains']['tiers'] ?? null) ? $apiCfg['domains']['tiers'] : [];
+        $apiPath = InstanceConfigPaths::apiFile($projectRoot);
+        $extTiers = (array) (self::readPhpConfigSafe($apiPath)['domains']['tiers'] ?? []);
         $tables = $existingTables ?? self::loadLowerTableSet($pdo);
         foreach (TierRegistry::all($projectRoot) as $profile => $desc) {
             $prefix = $desc->prefix;
@@ -184,9 +184,7 @@ final readonly class SystemVersionBaselineRepairService
 
     /** @param array<string, mixed>|null $earliestExistingRow */
     public static function resolveInitialInstallTimestamp(
-        string $projectRoot,
-        ?PDO $pdo = null,
-        ?array $earliestExistingRow = null,
+        string $projectRoot, ?PDO $pdo = null, ?array $earliestExistingRow = null,
     ): int {
         $panelRaw = $pdo !== null ? self::queryPanelBaselineColumn($pdo, self::COL_INSTALLED_AT) : null;
         $panelTs = $panelRaw !== null ? strtotime($panelRaw) : false;
@@ -226,23 +224,18 @@ final readonly class SystemVersionBaselineRepairService
 
     /** @param array<string, mixed>|null $earliestRow */
     private function resolveBaselineVersion(
-        PDO $pdo,
-        string $projectRoot,
-        string $prefix,
-        ?array $earliestRow,
-        bool $isFreshInstall,
+        PDO $pdo, string $projectRoot, string $prefix, ?array $earliestRow, bool $isFreshInstall,
     ): string {
         if ($isFreshInstall && $earliestRow === null) {
             return InstallerReleaseVersionResolver::resolveVersion($projectRoot);
         }
         if (is_array($earliestRow)) {
             $fromVer = ltrim(trim((string) ($earliestRow['from_version'] ?? '')), 'vV');
-
             return preg_match(self::SAFE_SEMVER_REGEX, $fromVer) === 1
                 ? $fromVer
                 : SystemVersionRepositoryInterface::INITIAL_BASELINE_VERSION;
         }
-        $panelVer = $prefix !== 'p_' ? self::queryPanelBaselineColumn($pdo, 'version') : null;
+        $panelVer = $prefix !== AppTier::panel()->prefix() ? self::queryPanelBaselineColumn($pdo, 'version') : null;
         $cleanPanel = $panelVer !== null ? ltrim($panelVer, 'vV') : '';
         $manifestData = self::readJsonFileSafe(rtrim($projectRoot, '/\\') . '/manifest.json');
         $fallbackVer = is_array($manifestData) && empty($manifestData['from_version'])
@@ -255,26 +248,22 @@ final readonly class SystemVersionBaselineRepairService
     private static function queryPanelBaselineColumn(PDO $pdo, string $column): ?string
     {
         $qCol = SqlIdentifierValidator::quote($column);
+        $panelVerTable = AppTier::panel()->coreTable('system_version');
         try {
             $stmt = $pdo->query(
-                "SELECT {$qCol} FROM `p_core_system_version` "
+                "SELECT {$qCol} FROM `{$panelVerTable}` "
                 . "WHERE `operation_type` = 'initial_install' AND `special_access` = 1 ORDER BY `id` ASC LIMIT 1"
             );
             $val = $stmt !== false ? $stmt->fetchColumn() : false;
-
             return is_string($val) && trim($val) !== '' ? trim($val) : null;
         } catch (Exception $e) {
             error_log('[SystemVersionBaselineRepairService] Panel baseline column notice: ' . $e->getMessage());
-
             return null;
         }
     }
 
     private function reconcileCoHostedReleasesFromPanel(
-        PDO $pdo,
-        string $projectRoot,
-        string $prefix,
-        string $profile,
+        PDO $pdo, string $projectRoot, string $prefix, string $profile,
     ): int {
         $manifest = self::readJsonFileSafe(rtrim($projectRoot, '/\\') . '/storage/updates/installed_manifest.json');
         $mTier = is_array($manifest) ? strtolower(trim((string) ($manifest['target_tier'] ?? ''))) : '';
@@ -284,6 +273,7 @@ final readonly class SystemVersionBaselineRepairService
         $added = 0;
         try {
             $qTarget = SqlIdentifierValidator::quote($prefix . self::VER_TABLE_SUFFIX);
+            $panelVerTable = AppTier::panel()->coreTable('system_version');
             $exStmt = $pdo->query(
                 "SELECT `version` FROM {$qTarget} WHERE `status` = 'installed' AND `special_access` = 1"
             );
@@ -294,7 +284,7 @@ final readonly class SystemVersionBaselineRepairService
                 'SELECT `version`, `from_version`, `epoch`, `operation_type`, `package_filename`, '
                 . '`package_size_bytes`, `package_checksum`, `signing_key_id`, `files_updated`, `files_deleted`, '
                 . '`schema_changes`, `duration_ms`, `backup_reference`, `actor_id`, `applied_by`, '
-                . '`execution_log_json`, `installed_at` FROM `p_core_system_version` WHERE `status` = \'installed\' '
+                . "`execution_log_json`, `installed_at` FROM `{$panelVerTable}` WHERE `status` = 'installed' "
                 . "AND `special_access` = 1 AND `operation_type` != 'initial_install' ORDER BY `installed_at` ASC"
             );
             $repo = new SqlSystemVersionRepository($pdo, $prefix);
@@ -367,19 +357,17 @@ final readonly class SystemVersionBaselineRepairService
     private static function loadLowerTableSet(PDO $pdo): array
     {
         TierCatalogTableSyncHelper::resetMemoryState();
-        $driver = (string) $pdo->getAttribute(PDO::ATTR_DRIVER_NAME);
-        $map = TierCatalogTableSyncHelper::loadTableColumnsMap($pdo, $driver);
-
-        return array_fill_keys(array_map('strtolower', array_keys($map)), true);
+        $drv = (string) $pdo->getAttribute(PDO::ATTR_DRIVER_NAME);
+        return array_fill_keys(array_map('strtolower', array_keys(
+            TierCatalogTableSyncHelper::loadTableColumnsMap($pdo, $drv)
+        )), true);
     }
 
     /** @return array<string, mixed>|null */
     private static function readPhpConfigSafe(string $path): ?array
     {
         $loaded = (!is_link($path) && is_file($path) && is_readable($path))
-            ? (static fn(string $p): mixed => include $p)($path)
-            : null;
-
+            ? (static fn(string $p): mixed => include $p)($path) : null;
         return is_array($loaded) ? $loaded : null;
     }
 

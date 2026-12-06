@@ -9,6 +9,7 @@ namespace App\Modules\Shop\Infrastructure\Repository;
 defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
 use App\Core\Engine\Infrastructure\Schema\SqlTableSchemaHelper;
+use App\Core\Tier\Domain\Model\AppTier;
 use PDO;
 
 /**
@@ -37,27 +38,27 @@ final readonly class SqlStorefrontDashboardAnalyticsRepository
     {
         return [
             'products'         => $this->countWhere(
-                's_mod_products_records',
+                AppTier::shop()->moduleTable('products'),
                 '`is_for_sale` = 1 AND `special_access` = 1'
             ),
             'pdp_views'        => $this->sumMetric30d('pdp_views'),
             'carts'            => $this->countWhere(
-                's_mod_cart_records',
+                AppTier::shop()->moduleTable('cart'),
                 '`items_count` > 0 AND `special_access` = 1'
             ),
             'checkout_entries' => $this->sumMetric30d('checkout_entries'),
-            'orders'           => $this->countWhere('s_mod_orders_records', '`special_access` = 1'),
+            'orders'           => $this->countWhere(AppTier::shop()->moduleTable('orders'), '`special_access` = 1'),
             'paid'             => $this->countWhere(
-                's_mod_orders_records',
+                AppTier::shop()->moduleTable('orders'),
                 "`payment_status` = 'paid' AND `special_access` = 1"
             ),
             'recovered_carts'  => isset(
-                SqlTableSchemaHelper::getTableColumns($this->pdo, 's_mod_cart_records')['is_recovered']
-            ) ? $this->countWhere('s_mod_cart_records', '`is_recovered` = 1') : 0,
+                SqlTableSchemaHelper::getTableColumns($this->pdo, AppTier::shop()->moduleTable('cart'))['is_recovered']
+            ) ? $this->countWhere(AppTier::shop()->moduleTable('cart'), '`is_recovered` = 1') : 0,
             'coupon_orders'    => isset(
-                SqlTableSchemaHelper::getTableColumns($this->pdo, 's_mod_orders_records')['coupon_code']
+                SqlTableSchemaHelper::getTableColumns($this->pdo, AppTier::shop()->moduleTable('orders'))['coupon_code']
             ) ? $this->countWhere(
-                's_mod_orders_records',
+                AppTier::shop()->moduleTable('orders'),
                 "`coupon_code` IS NOT NULL AND `coupon_code` != '' AND `special_access` = 1"
             ) : 0,
         ];
@@ -65,16 +66,19 @@ final readonly class SqlStorefrontDashboardAnalyticsRepository
 
     public function incrementDailyCounter(string $metricKey): void
     {
+        $shopPrefix = AppTier::shop()->prefix();
+        $shopAnalyticsCountersTable = AppTier::shop()->moduleTable('analytics_counters');
         $cleanKey = preg_replace('/[^a-z0-9_]/', '', strtolower(trim($metricKey))) ?? '';
         if (
             $cleanKey === ''
-            || SqlTableSchemaHelper::getTableColumns($this->pdo, 's_mod_analytics_counters_records') === []
+            || SqlTableSchemaHelper::getTableColumns($this->pdo, $shopAnalyticsCountersTable) === []
         ) {
             return;
         }
         $today = date('Y-m-d');
         $isSqlite = ((string) $this->pdo->getAttribute(PDO::ATTR_DRIVER_NAME)) === 'sqlite';
-        $insBase = 'INSERT INTO `s_mod_analytics_counters_records` (`metric_key`, `metric_date`, `hits_count`) '
+        $insBase = "INSERT INTO `{$shopPrefix}mod_analytics_counters_records` (`metric_key`, `metric_date`, "
+            . "`hits_count`) "
             . 'VALUES (:mk, :md, 1)';
         $sql = $isSqlite
             ? $insBase . ' ON CONFLICT(`metric_key`, `metric_date`) DO UPDATE SET `hits_count` = `hits_count` + 1'
@@ -83,7 +87,7 @@ final readonly class SqlStorefrontDashboardAnalyticsRepository
             $this->pdo->prepare($sql)->execute([':mk' => $cleanKey, ':md' => $today]);
         } catch (\PDOException) {
             $upd = $this->pdo->prepare(
-                'UPDATE `s_mod_analytics_counters_records` SET `hits_count` = `hits_count` + 1 '
+                "UPDATE `{$shopPrefix}mod_analytics_counters_records` SET `hits_count` = `hits_count` + 1 "
                 . 'WHERE `metric_key` = :mk AND `metric_date` = :md'
             );
             $upd->execute([':mk' => $cleanKey, ':md' => $today]);
@@ -95,12 +99,14 @@ final readonly class SqlStorefrontDashboardAnalyticsRepository
 
     private function sumMetric30d(string $metricKey): int
     {
-        if (SqlTableSchemaHelper::getTableColumns($this->pdo, 's_mod_analytics_counters_records') === []) {
+        $shopPrefix = AppTier::shop()->prefix();
+        $shopAnalyticsCountersTable = AppTier::shop()->moduleTable('analytics_counters');
+        if (SqlTableSchemaHelper::getTableColumns($this->pdo, $shopAnalyticsCountersTable) === []) {
             return 0;
         }
         $since = date('Y-m-d', strtotime('-30 days'));
         $stmt = $this->pdo->prepare(
-            'SELECT COALESCE(SUM(`hits_count`), 0) FROM `s_mod_analytics_counters_records` '
+            "SELECT COALESCE(SUM(`hits_count`), 0) FROM `{$shopPrefix}mod_analytics_counters_records` "
             . 'WHERE `metric_key` = :mk AND `metric_date` >= :since'
         );
         $stmt->execute([':mk' => $metricKey, ':since' => $since]);
@@ -111,13 +117,16 @@ final readonly class SqlStorefrontDashboardAnalyticsRepository
     /** @return ?list<array<string, mixed>> `null` when table is not provisioned */
     public function fetchTopZeroResultQueries(int $limit = 8): ?array
     {
-        if (SqlTableSchemaHelper::getTableColumns($this->pdo, 's_mod_search_zero_results_records') === []) {
+        $shopPrefix = AppTier::shop()->prefix();
+        $shopSearchZeroResultsTable = AppTier::shop()->moduleTable('search_zero_results');
+        if (SqlTableSchemaHelper::getTableColumns($this->pdo, $shopSearchZeroResultsTable) === []) {
             return null;
         }
         $safeLimit = max(1, min(20, $limit));
         $stmt = $this->pdo->prepare(
             'SELECT `raw_query`, `hits_count`, `last_searched_at` '
-            . 'FROM `s_mod_search_zero_results_records` ORDER BY `hits_count` DESC, `id` DESC LIMIT ' . $safeLimit
+            . "FROM `{$shopPrefix}mod_search_zero_results_records` ORDER BY `hits_count` DESC, `id` DESC LIMIT "
+            . $safeLimit
         );
         $stmt->execute();
 
@@ -128,11 +137,12 @@ final readonly class SqlStorefrontDashboardAnalyticsRepository
     /** @return ?array{subject: string, body_html: string} */
     public function fetchActiveMailTemplate(string $code, string $lang): ?array
     {
-        if (SqlTableSchemaHelper::getTableColumns($this->pdo, 's_mod_mail_template_records') === []) {
+        $shopPrefix = AppTier::shop()->prefix();
+        if (SqlTableSchemaHelper::getTableColumns($this->pdo, AppTier::shop()->moduleTable('mail_template')) === []) {
             return null;
         }
         $stmt = $this->pdo->prepare(
-            'SELECT `subject`, `body_html` FROM `s_mod_mail_template_records` '
+            "SELECT `subject`, `body_html` FROM `{$shopPrefix}mod_mail_template_records` "
             . "WHERE `code` = :code AND `language_code` = :lang AND `status` = 'active' "
             . 'AND `special_access` = 1 LIMIT 1'
         );
@@ -147,8 +157,9 @@ final readonly class SqlStorefrontDashboardAnalyticsRepository
     /** @return list<array<string, mixed>> */
     public function fetchPendingRestockAlertRows(): array
     {
-        $alertCols = SqlTableSchemaHelper::getTableColumns($this->pdo, 's_mod_stock_alerts_records');
-        $prodCols = SqlTableSchemaHelper::getTableColumns($this->pdo, 's_mod_products_records');
+        $shopPrefix = AppTier::shop()->prefix();
+        $alertCols = SqlTableSchemaHelper::getTableColumns($this->pdo, AppTier::shop()->moduleTable('stock_alerts'));
+        $prodCols = SqlTableSchemaHelper::getTableColumns($this->pdo, AppTier::shop()->moduleTable('products'));
         if ($alertCols === [] || $prodCols === []) {
             return [];
         }
@@ -166,8 +177,8 @@ final readonly class SqlStorefrontDashboardAnalyticsRepository
         }
         $stmt = $this->pdo->query(
             'SELECT a.`id`, a.`email`, a.`language_code`, p.`product_name`, p.`slug` '
-            . 'FROM `s_mod_stock_alerts_records` a '
-            . 'INNER JOIN `s_mod_products_records` p ON p.`id` = a.`product_id` '
+            . "FROM `{$shopPrefix}mod_stock_alerts_records` a "
+            . "INNER JOIN `{$shopPrefix}mod_products_records` p ON p.`id` = a.`product_id` "
             . 'WHERE ' . implode(' AND ', $conds) . ' LIMIT 100'
         );
 
@@ -177,8 +188,10 @@ final readonly class SqlStorefrontDashboardAnalyticsRepository
 
     public function markRestockAlertDispatched(int $alertId, string $nowStr): void
     {
+        $shopPrefix = AppTier::shop()->prefix();
         $upd = $this->pdo->prepare(
-            'UPDATE `s_mod_stock_alerts_records` SET `is_notified` = 1, `notified_at` = :now WHERE `id` = :id'
+            "UPDATE `{$shopPrefix}mod_stock_alerts_records` SET `is_notified` = 1, `notified_at` = :now "
+                . "WHERE `id` = :id"
         );
         $upd->execute([':now' => $nowStr, ':id' => $alertId]);
     }
@@ -186,11 +199,13 @@ final readonly class SqlStorefrontDashboardAnalyticsRepository
     /** @return list<array{id: int, slug: string}> */
     public function fetchActiveSaleProductSlugs(): array
     {
-        if (SqlTableSchemaHelper::getTableColumns($this->pdo, 's_mod_products_records') === []) {
+        $shopPrefix = AppTier::shop()->prefix();
+        if (SqlTableSchemaHelper::getTableColumns($this->pdo, AppTier::shop()->moduleTable('products')) === []) {
             return [];
         }
         $stmt = $this->pdo->query(
-            'SELECT `id`, `slug` FROM `s_mod_products_records` WHERE `is_for_sale` = 1 AND `special_access` = 1'
+            "SELECT `id`, `slug` FROM `{$shopPrefix}mod_products_records` WHERE `is_for_sale` = 1 "
+                . "AND `special_access` = 1"
         );
         if ($stmt === false) {
             return [];

@@ -190,33 +190,28 @@ final readonly class AccountLockoutManager
     }
 
     /**
-     * Checks if an account is currently locked and extends the lockout duration on further login attempts.
+     * Checks if an account is currently locked.
+     *
+     * A lock always ends at its original `locked_until`: an attempt against a locked account never prolongs it,
+     * otherwise anyone who knows a login could keep the account locked forever with one request per period (#55).
      */
-    public function checkAndExtendActiveLockout(
+    public function checkActiveLockout(
         string $loginIdentifier,
-        string $ipAddress,
-        ?string $userAgent = null,
         ?int $knownUserId = null,
         string $subjectType = 'user',
         ?DateTimeImmutable $now = null
     ): ?AccountLockout {
-        if (!$this->isLockoutEnabled()) {
-            return null;
-        }
-
-        $active = $this->resolveActiveLockout($loginIdentifier, $knownUserId, $subjectType, $now);
-        if ($active === null) {
-            return null;
-        }
-
-        $active->extendLockout($this->getDurationSeconds(), $ipAddress, $userAgent, $now);
-        $this->lockoutRepository->save($active);
-
-        return $active;
+        return $this->isLockoutEnabled()
+            ? $this->resolveActiveLockout($loginIdentifier, $knownUserId, $subjectType, $now)
+            : null;
     }
 
     /**
-     * Records a failed authentication attempt and triggers or extends account lockout.
+     * Records a failed password attempt and triggers the account lockout once the threshold is reached.
+     *
+     * Failures are counted per subject when the account is known, so alternating username / e-mail spellings of
+     * one account share a single budget (#56). Authenticated sessions survive a password brute-force lockout: the
+     * attacker proved nothing, and revoking them would let anyone log an administrator out (#55).
      */
     public function recordFailedAttemptAndEvaluate(
         string $loginIdentifier,
@@ -226,35 +221,22 @@ final readonly class AccountLockoutManager
         string $subjectType = 'user',
         ?DateTimeImmutable $now = null
     ): ?AccountLockout {
-        if (!$this->isLockoutEnabled()) {
-            return null;
-        }
-
-        $active = $this->resolveActiveLockout($loginIdentifier, $knownUserId, $subjectType, $now);
-        if ($active !== null) {
-            $active->extendLockout($this->getDurationSeconds(), $ipAddress, $userAgent, $now);
-            $this->lockoutRepository->save($active);
-            return $active;
-        }
-
-        $window = $this->getWindowSeconds();
-        $failedCount = $this->lockoutRepository->countFailedAttemptsInWindow($loginIdentifier, $window);
-
-        return $failedCount >= $this->getMaxAttempts()
-            ? $this->triggerLockout(
-                $loginIdentifier,
-                $ipAddress,
-                $userAgent,
-                $knownUserId,
-                $subjectType,
-                $failedCount,
-                $now
-            )
-            : null;
+        return $this->evaluateFailedAttempt(
+            $loginIdentifier,
+            $ipAddress,
+            $userAgent,
+            $knownUserId,
+            $subjectType,
+            $now,
+            $this->getMaxAttempts()
+        )[0];
     }
 
     /**
-     * Records a failed MFA verification attempt and triggers or extends account lockout.
+     * Records a failed MFA verification attempt and triggers the account lockout once the threshold is reached.
+     *
+     * An MFA failure follows a correct password, so the credentials are presumed compromised and a newly triggered
+     * lockout also revokes the subject's sessions.
      */
     public function recordFailedMfaAttemptAndEvaluate(
         string $loginIdentifier,
@@ -264,22 +246,51 @@ final readonly class AccountLockoutManager
         string $subjectType = 'user',
         ?DateTimeImmutable $now = null
     ): ?AccountLockout {
-        if (!$this->isLockoutEnabled()) {
-            return null;
+        [$lockout, $triggered] = $this->evaluateFailedAttempt(
+            $loginIdentifier,
+            $ipAddress,
+            $userAgent,
+            $knownUserId,
+            $subjectType,
+            $now,
+            $this->getMfaMaxAttempts()
+        );
+        $subjectId = $triggered ? $lockout?->getSubjectId() : null;
+        if ($subjectId !== null && $subjectId > 0) {
+            $this->userRepository->revokeAllUserSessions($subjectId, true);
         }
 
+        return $lockout;
+    }
+
+    /**
+     * @return array{0: ?AccountLockout, 1: bool} The lockout in force (if any) and whether this attempt triggered it.
+     *                                            An attempt against a locked account never prolongs the lock.
+     */
+    private function evaluateFailedAttempt(
+        string $loginIdentifier,
+        string $ipAddress,
+        ?string $userAgent,
+        ?int $knownUserId,
+        string $subjectType,
+        ?DateTimeImmutable $now,
+        int $maxAttempts
+    ): array {
+        if (!$this->isLockoutEnabled()) {
+            return [null, false];
+        }
         $active = $this->resolveActiveLockout($loginIdentifier, $knownUserId, $subjectType, $now);
         if ($active !== null) {
-            $active->extendLockout($this->getDurationSeconds(), $ipAddress, $userAgent, $now);
-            $this->lockoutRepository->save($active);
-            return $active;
+            return [$active, false];
         }
+        $failedCount = $this->lockoutRepository->countFailedAttemptsInWindow(
+            $loginIdentifier,
+            $this->getWindowSeconds(),
+            $knownUserId
+        );
 
-        $window = $this->getWindowSeconds();
-        $failedCount = $this->lockoutRepository->countFailedAttemptsInWindow($loginIdentifier, $window);
-
-        return $failedCount >= $this->getMfaMaxAttempts()
-            ? $this->triggerLockout(
+        return $failedCount >= $maxAttempts
+            ? [$this->triggerLockout(
                 $loginIdentifier,
                 $ipAddress,
                 $userAgent,
@@ -287,8 +298,8 @@ final readonly class AccountLockoutManager
                 $subjectType,
                 $failedCount,
                 $now
-            )
-            : null;
+            ), true]
+            : [null, false];
     }
 
     /**
@@ -348,7 +359,11 @@ final readonly class AccountLockoutManager
         $current = $now ?? new DateTimeImmutable();
         $duration = $this->getDurationSeconds();
         $lockedUntil = $current->modify("+{$duration} seconds");
-        $failedIps = $this->lockoutRepository->getRecentFailedIps($loginIdentifier, $this->getWindowSeconds());
+        $failedIps = $this->lockoutRepository->getRecentFailedIps(
+            $loginIdentifier,
+            $this->getWindowSeconds(),
+            $knownUserId
+        );
         if (!in_array($ipAddress, $failedIps, true)) {
             $failedIps[] = $ipAddress;
         }
@@ -368,10 +383,6 @@ final readonly class AccountLockoutManager
 
         $newId = $this->lockoutRepository->save($lockout);
         $lockout->setId($newId);
-
-        if ($subjectId !== null && $subjectId > 0) {
-            $this->userRepository->revokeAllUserSessions($subjectId, true);
-        }
 
         return $lockout;
     }

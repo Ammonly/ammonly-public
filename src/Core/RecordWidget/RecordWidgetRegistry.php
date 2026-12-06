@@ -19,6 +19,7 @@ use App\Core\RecordWidget\Renderer\KpiMetricsWidgetRenderer;
 use App\Core\RecordWidget\Renderer\QuickActionsWidgetRenderer;
 use App\Core\RecordWidget\Renderer\RecordChartWidgetRenderer;
 use App\Core\RecordWidget\Renderer\TimelineWidgetRenderer;
+use App\Core\Tier\Domain\Model\AppTier;
 use PDO;
 use Psr\Http\Message\ServerRequestInterface;
 
@@ -98,7 +99,7 @@ final class RecordWidgetRegistry
         }
         if ($renderer !== null && method_exists($renderer, 'hydrateTile')) {
             /** @var array<string, mixed> */
-            return $renderer->hydrateTile($widget, $record, $moduleName, $tablePrefix ?? 'p_');
+            return $renderer->hydrateTile($widget, $record, $moduleName, $tablePrefix ?? AppTier::panel()->prefix());
         }
 
         return [

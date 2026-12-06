@@ -197,21 +197,6 @@ final readonly class UpdateManifestDto
     }
 
     /**
-     * Generates legacy 6-field payload for backward compatibility with v1 signed manifests.
-     */
-    public function getLegacySignablePayload(): string
-    {
-        return json_encode([
-            'name' => $this->name,
-            'version' => $this->version,
-            'from_version' => $this->fromVersion,
-            'php_min' => $this->phpMin,
-            'files_add_or_update' => $this->filesAddOrUpdate,
-            'files_delete' => $this->filesDelete,
-        ], JSON_THROW_ON_ERROR | JSON_UNESCAPED_SLASHES);
-    }
-
-    /**
      * @param array<string, mixed> $files
      * @return list<array{target_path: string, sha256: string|null, permissions: string}>
      */

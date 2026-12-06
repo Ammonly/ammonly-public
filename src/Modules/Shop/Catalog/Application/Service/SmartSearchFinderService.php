@@ -28,7 +28,7 @@ final readonly class SmartSearchFinderService
     public function __construct(
         PDO|SqlSmartSearchFinderRepository $pdoOrRepository,
         ?StorefrontViewAccessPolicy $accessPolicy = null,
-        string $tablePrefix = 's_'
+        ?string $tablePrefix = null
     ) {
         $this->repository = $pdoOrRepository instanceof SqlSmartSearchFinderRepository
             ? $pdoOrRepository

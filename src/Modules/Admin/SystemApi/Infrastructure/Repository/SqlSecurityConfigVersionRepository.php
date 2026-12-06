@@ -9,8 +9,9 @@ namespace App\Modules\Admin\SystemApi\Infrastructure\Repository;
 defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
 use App\Core\Database\Security\SqlIdentifierValidator;
-use App\Shared\Utils\JsonArrayHelper;
+use App\Core\Tier\Domain\Model\AppTier;
 use App\Modules\Admin\SystemApi\Domain\Repository\SecurityConfigVersionRepositoryInterface;
+use App\Shared\Utils\JsonArrayHelper;
 use PDO;
 use PDOException;
 
@@ -23,9 +24,9 @@ final readonly class SqlSecurityConfigVersionRepository implements SecurityConfi
 
     public function __construct(
         private PDO $pdo,
-        string $tablePrefix = 'p_'
+        ?string $tablePrefix = null
     ) {
-        $this->tablePrefix = SqlIdentifierValidator::assertIdentifier($tablePrefix);
+        $this->tablePrefix = SqlIdentifierValidator::assertIdentifier($tablePrefix ?? AppTier::panel()->prefix());
     }
 
     public function recordVersion(

@@ -10,6 +10,7 @@ defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
 use App\Core\Engine\Infrastructure\Metadata\SqlModuleCatalogReader;
 use App\Core\Engine\Infrastructure\Schema\SqlTableSchemaHelper;
+use App\Core\Tier\Domain\Model\AppTier;
 use PDO;
 
 /**
@@ -17,13 +18,13 @@ use PDO;
  */
 final readonly class SqlShopStockAlertCronRepository
 {
-    private const string ALERTS_TABLE = 's_mod_stock_alerts_records';
-    private const string PRODUCTS_TABLE = 's_mod_products_records';
-    private const string VARIANTS_TABLE = 's_mod_product_variants_records';
+    private string $tablePrefix;
 
     public function __construct(
-        private PDO $pdo
+        private PDO $pdo,
+        ?string $tablePrefix = null
     ) {
+        $this->tablePrefix = $tablePrefix ?? AppTier::shop()->prefix();
     }
 
     public function hasRequiredSchema(): bool
@@ -31,8 +32,8 @@ final readonly class SqlShopStockAlertCronRepository
         if (!SqlModuleCatalogReader::isRealDriver($this->pdo)) {
             return false;
         }
-        $alertCols = SqlTableSchemaHelper::getTableColumns($this->pdo, self::ALERTS_TABLE);
-        $prodCols = SqlTableSchemaHelper::getTableColumns($this->pdo, self::PRODUCTS_TABLE);
+        $alertCols = SqlTableSchemaHelper::getTableColumns($this->pdo, $this->alertsTable());
+        $prodCols = SqlTableSchemaHelper::getTableColumns($this->pdo, $this->productsTable());
 
         return isset($alertCols['product_id'], $alertCols['email'], $alertCols['notified_at'])
             && isset($prodCols['id'], $prodCols['product_name'], $prodCols['slug']);
@@ -55,14 +56,17 @@ final readonly class SqlShopStockAlertCronRepository
             return [];
         }
 
-        $alertCols = SqlTableSchemaHelper::getTableColumns($this->pdo, self::ALERTS_TABLE);
-        $prodCols = SqlTableSchemaHelper::getTableColumns($this->pdo, self::PRODUCTS_TABLE);
-        $varCols = SqlTableSchemaHelper::getTableColumns($this->pdo, self::VARIANTS_TABLE);
+        $alertsTable = $this->alertsTable();
+        $productsTable = $this->productsTable();
+        $variantsTable = $this->tablePrefix . 'mod_product_variants_records';
+        $alertCols = SqlTableSchemaHelper::getTableColumns($this->pdo, $alertsTable);
+        $prodCols = SqlTableSchemaHelper::getTableColumns($this->pdo, $productsTable);
+        $varCols = SqlTableSchemaHelper::getTableColumns($this->pdo, $variantsTable);
 
         $hasVarStock = isset($alertCols['variant_id'], $varCols['id'], $varCols['stock_quantity']);
         $hasVarActive = $hasVarStock && isset($varCols['is_active']);
         $joinVar = $hasVarStock
-            ? 'LEFT JOIN `' . self::VARIANTS_TABLE . '` v ON v.`id` = a.`variant_id` '
+            ? "LEFT JOIN `{$variantsTable}` v ON v.`id` = a.`variant_id` "
             : '';
         $conds = $this->buildRestockConditions($alertCols, $prodCols, $hasVarStock, $hasVarActive);
 
@@ -70,8 +74,8 @@ final readonly class SqlShopStockAlertCronRepository
         $langSel = isset($alertCols['language_code']) ? 'a.`language_code`' : "'pl' AS `language_code`";
         $stmt = $this->pdo->prepare(
             "SELECT a.`id`, a.`product_id`, {$varSel}, a.`email`, {$langSel}, p.`product_name`, p.`slug` "
-            . 'FROM `' . self::ALERTS_TABLE . '` a '
-            . 'INNER JOIN `' . self::PRODUCTS_TABLE . '` p ON p.`id` = a.`product_id` '
+            . "FROM `{$alertsTable}` a "
+            . "INNER JOIN `{$productsTable}` p ON p.`id` = a.`product_id` "
             . $joinVar
             . 'WHERE ' . implode(' AND ', $conds) . ' '
             . 'ORDER BY a.`id` ASC LIMIT :lim'
@@ -84,13 +88,14 @@ final readonly class SqlShopStockAlertCronRepository
 
     public function markAlertNotified(int $alertId, string $nowStr): void
     {
-        $cols = SqlTableSchemaHelper::getTableColumns($this->pdo, self::ALERTS_TABLE);
+        $alertsTable = $this->alertsTable();
+        $cols = SqlTableSchemaHelper::getTableColumns($this->pdo, $alertsTable);
         $sets = ['`notified_at` = :now'];
         if (isset($cols['is_notified'])) {
             $sets[] = '`is_notified` = 1';
         }
         $stmt = $this->pdo->prepare(
-            'UPDATE `' . self::ALERTS_TABLE . '` SET ' . implode(', ', $sets) . ' WHERE `id` = :id'
+            "UPDATE `{$alertsTable}` SET " . implode(', ', $sets) . ' WHERE `id` = :id'
         );
         $stmt->execute([':now' => $nowStr, ':id' => $alertId]);
     }
@@ -173,5 +178,15 @@ final readonly class SqlShopStockAlertCronRepository
         }
 
         return $out;
+    }
+
+    private function alertsTable(): string
+    {
+        return $this->tablePrefix . 'mod_stock_alerts_records';
+    }
+
+    private function productsTable(): string
+    {
+        return $this->tablePrefix . 'mod_products_records';
     }
 }

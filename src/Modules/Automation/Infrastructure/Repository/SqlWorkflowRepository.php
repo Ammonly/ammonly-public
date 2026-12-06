@@ -283,19 +283,20 @@ final readonly class SqlWorkflowRepository implements WorkflowRepositoryInterfac
                  `total_runs`, `owner`, `created_by`)
                 VALUES
                 (:name, :module, :trigger, :freq, :mode, :status, 1, :desc, :graph, :compiled,
-                 0, :actor, :actor)";
+                 0, :owner, :created_by)";
         $stmt = $this->pdo->prepare($sql);
         $stmt->execute([
-            ':name'     => $name,
-            ':module'   => $targetModule,
-            ':trigger'  => $triggerType,
-            ':freq'     => $frequency,
-            ':mode'     => $execMode,
-            ':status'   => $status,
-            ':desc'     => $description,
-            ':graph'    => $graphData,
-            ':compiled' => $compiledFlow,
-            ':actor'    => $actorId,
+            ':name'       => $name,
+            ':module'     => $targetModule,
+            ':trigger'    => $triggerType,
+            ':freq'       => $frequency,
+            ':mode'       => $execMode,
+            ':status'     => $status,
+            ':desc'       => $description,
+            ':graph'      => $graphData,
+            ':compiled'   => $compiledFlow,
+            ':owner'      => $actorId,
+            ':created_by' => $actorId,
         ]);
 
         return (int) $this->pdo->lastInsertId();

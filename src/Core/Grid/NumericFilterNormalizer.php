@@ -8,6 +8,7 @@ namespace App\Core\Grid;
 
 defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
+use App\Core\Database\Security\SqlParameterSanitizer;
 use App\Core\Format\Application\Service\UserNumberFormatService;
 
 /**
@@ -162,7 +163,7 @@ final class NumericFilterNormalizer
             'sql'    => "({$columnExpr} = {$pVal} OR CAST({$columnExpr} AS CHAR) LIKE {$pLike})",
             'params' => [
                 $pVal  => (float)$canonical,
-                $pLike => '%' . $canonical . '%',
+                $pLike => SqlParameterSanitizer::likeContains($canonical),
             ],
         ];
     }

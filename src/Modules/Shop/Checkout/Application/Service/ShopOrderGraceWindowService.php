@@ -12,6 +12,7 @@ use App\Core\Engine\Infrastructure\Schema\SqlTableSchemaHelper;
 use App\Core\Security\Cryptography\AppSecretKeyResolver;
 use App\Core\Security\Tier\Policy\StorefrontViewAccessPolicy;
 use App\Core\Sync\Application\Service\ShopSyncOutboxService;
+use App\Core\Tier\Domain\Model\AppTier;
 use App\Modules\Shop\Application\Service\StorefrontConfigService;
 use App\Modules\Shop\Checkout\Infrastructure\Repository\SqlShopCheckoutLogisticsRepository;
 use App\Modules\Shop\Checkout\Infrastructure\Repository\SqlShopShippingAndPaymentMethodRepository;
@@ -144,28 +145,50 @@ final readonly class ShopOrderGraceWindowService
         }
 
         $shipping = JsonArrayHelper::decode((string) $order['shipping_address']);
-        $billing = JsonArrayHelper::decode((string) $order['billing_address']);
         foreach (['street', 'postal_code', 'city', 'locker_code'] as $field) {
             if (isset($patch[$field]) && trim($patch[$field]) !== '') {
                 $shipping[$field] = ShopInputSanitizer::sanitizeText($patch[$field], 128);
             }
         }
-        if (isset($patch['vat_id']) && trim($patch['vat_id']) !== '') {
-            $cleanVat = strtoupper((string) preg_replace('/[^a-zA-Z0-9]/', '', $patch['vat_id']));
-            $this->assertValidPolishNipIfApplicable($cleanVat);
-            $billing['vat_id'] = $cleanVat;
-        }
-        if (isset($patch['company_name']) && trim($patch['company_name']) !== '') {
-            $billing['company_name'] = ShopInputSanitizer::sanitizeText($patch['company_name'], 255);
-        }
 
         $orderId = (int) $order['id'];
-        $this->repository->updateOrderAddresses(
-            $orderId,
-            (string) json_encode($shipping, JSON_UNESCAPED_UNICODE),
-            (string) json_encode($billing, JSON_UNESCAPED_UNICODE)
-        );
+        $this->transactional(function () use ($order, $orderId, $shipping, $patch): void {
+            $locked = $this->repository->lockOrderForGraceUpdate($orderId);
+            if ($locked === null) {
+                throw new InvalidArgumentException('The self-service order modification window has closed.');
+            }
+            $billing = ShopGraceBillingIdentityGuard::applyPatch(
+                JsonArrayHelper::decode((string) ($locked['billing_address'] ?? $order['billing_address'])),
+                $patch,
+                $locked
+            );
+            $this->repository->updateOrderAddresses(
+                $orderId,
+                (string) json_encode($shipping, JSON_UNESCAPED_UNICODE),
+                (string) json_encode($billing, JSON_UNESCAPED_UNICODE)
+            );
+        });
         $this->outboxService?->enqueueImmediateSync('shop_orders', $orderId, 'update');
+    }
+
+    /** @param callable(): void $work */
+    private function transactional(callable $work): void
+    {
+        $ownTx = !$this->pdo->inTransaction();
+        if ($ownTx) {
+            $this->pdo->beginTransaction();
+        }
+        try {
+            $work();
+            if ($ownTx) {
+                $this->pdo->commit();
+            }
+        } catch (\Exception $e) {
+            if ($ownTx && $this->pdo->inTransaction()) {
+                $this->pdo->rollBack();
+            }
+            throw $e;
+        }
     }
 
     /**
@@ -184,21 +207,7 @@ final readonly class ShopOrderGraceWindowService
 
         $orderId = (int) $order['id'];
         $qty = max(1, min(20, $quantity));
-        $ownTx = !$this->pdo->inTransaction();
-        if ($ownTx) {
-            $this->pdo->beginTransaction();
-        }
-        try {
-            $this->executeLockedAccessoryAppend($order, $orderId, $productId, $qty);
-            if ($ownTx) {
-                $this->pdo->commit();
-            }
-        } catch (\Exception $e) {
-            if ($ownTx && $this->pdo->inTransaction()) {
-                $this->pdo->rollBack();
-            }
-            throw $e;
-        }
+        $this->transactional(fn() => $this->executeLockedAccessoryAppend($order, $orderId, $productId, $qty));
         $this->outboxService?->enqueueImmediateSync('shop_orders', $orderId, 'update');
     }
 
@@ -215,14 +224,9 @@ final readonly class ShopOrderGraceWindowService
             throw new InvalidArgumentException('Selected accessory product is unavailable.');
         }
         $this->assertLockerCapacityNotExceeded($order, $prod, $qty);
-        $unitNet = round((float) $prod['sales_price_net'], 2);
-        $effTax = $this->resolveEffectiveOrderTaxRate($order, (float) $prod['tax_rate']);
-        $unitGross = abs($effTax - (float) $prod['tax_rate']) < 0.01
-            ? round((float) $prod['sales_price_gross'], 2)
-            : round($unitNet * (1.0 + ($effTax / 100.0)), 2);
-        $lineGross = round($unitGross * $qty, 2);
-        $lineNet = round($unitNet * $qty, 2);
-        $b2bCompId = $this->assertAndResolveB2bGraceAddonPolicy($order, $lineGross);
+        $price = ShopGraceAddonPriceResolver::resolve($order, $prod, $qty);
+        $lineGross = $price['line_gross'];
+        $b2bCompId = $this->assertAndResolveB2bGraceAddonPolicy($order, $price);
         $wasPaid = (string) ($order['payment_status'] ?? '') === 'paid';
         $priorPaid = (float) ($order['paid_amount_gross'] ?? 0.0);
         if ($wasPaid && $priorPaid <= 0.0) {
@@ -232,44 +236,68 @@ final readonly class ShopOrderGraceWindowService
             $orderId,
             [
                 ':oid' => $orderId, ':pid' => (int) $prod['id'], ':sku' => $prod['sku'],
-                ':nm' => (string) $prod['product_name'], ':net' => $unitNet, ':gr' => $unitGross,
-                ':tax' => $effTax, ':qty' => $qty, ':tot' => $lineGross,
+                ':nm' => (string) $prod['product_name'], ':net' => $price['unit_net'], ':gr' => $price['unit_gross'],
+                ':tax' => $price['tax_rate'], ':qty' => $qty, ':tot' => $lineGross,
             ],
-            ['net' => $lineNet, 'tax' => round($lineGross - $lineNet, 2), 'gross' => $lineGross],
+            [
+                'net' => $price['line_net'], 'tax' => round($lineGross - $price['line_net'], 2),
+                'gross' => $lineGross, 'credit_gross' => $price['base_line_gross'],
+            ],
             $wasPaid && $lineGross > 0.0, $priorPaid, $b2bCompId
         );
     }
 
-    /** @param array<string, mixed> $order */
-    private function assertAndResolveB2bGraceAddonPolicy(array $order, float $lineGross): ?int
+    /**
+     * B2B spend limits and trade credit are kept in the base currency, so the policy is evaluated on base amounts.
+     *
+     * @param array<string, mixed>                                     $order
+     * @param array{base_line_gross: float, exchange_rate: float, ...} $price
+     */
+    private function assertAndResolveB2bGraceAddonPolicy(array $order, array $price): ?int
     {
+        $lineGross = $price['base_line_gross'];
         if ((string) ($order['order_type'] ?? 'b2c') !== 'b2b' || $lineGross <= 0.0) {
             return null;
         }
         $userId = (int) ($order['user_id'] ?? 0);
-        $isDeferred = in_array(
-            (string) ($order['payment_method'] ?? ''), ['deferred_invoice', 'b2b_deferred', 'trade_credit'], true
-        );
+        $isDeferred = $this->isDeferredB2bPayment((string) ($order['payment_method'] ?? ''));
+        $fallbackCompId = (int) ($order['company_id'] ?? 0);
         if ($userId <= 0) {
-            $compId = (int) ($order['company_id'] ?? 0);
-            if ($isDeferred && $compId <= 0) {
-                throw new InvalidArgumentException('Deferred B2B add-on requires a verified company account.');
-            }
-            return $isDeferred ? $compId : null;
+            return $this->resolveDeferredCompanyOrNull($isDeferred, $fallbackCompId > 0 ? $fallbackCompId : null);
         }
-        $newTotalGross = round((float) ($order['total_gross'] ?? 0.0) + $lineGross, 2);
+        $baseOrderGross = ShopGraceAddonPriceResolver::toBaseCurrency(
+            (float) ($order['total_gross'] ?? 0.0), $price['exchange_rate']
+        );
         $corpPolicy = new \App\Modules\Shop\Cart\Application\Service\ShopB2bCorporatePolicyService($this->pdo);
-        $status = $corpPolicy->evaluateCorporateStatus($userId, $newTotalGross);
+        $status = $corpPolicy->evaluateCorporateStatus($userId, round($baseOrderGross + $lineGross, 2));
         if ($status['requires_approval']) {
             throw new InvalidArgumentException('Order total exceeds your B2B spend limit and requires approval.');
         }
-        $fallbackCompId = (int) ($order['company_id'] ?? 0);
         $resolvedCompId = $status['company_id'] ?? ($fallbackCompId > 0 ? $fallbackCompId : null);
-        if ($isDeferred && ($resolvedCompId === null || $resolvedCompId <= 0)) {
+
+        return $this->resolveDeferredCompanyOrNull($isDeferred, $resolvedCompId);
+    }
+
+    private function isDeferredB2bPayment(string $payCode): bool
+    {
+        if (in_array($payCode, ['deferred_invoice', 'b2b_deferred', 'trade_credit'], true)) {
+            return true;
+        }
+        $payMeta = $payCode !== '' ? $this->methodRepository->findPaymentMethodByCode($payCode) : null;
+
+        return is_array($payMeta) && ($payMeta['gateway_driver'] ?? '') === 'trade_credit';
+    }
+
+    private function resolveDeferredCompanyOrNull(bool $isDeferred, ?int $companyId): ?int
+    {
+        if (!$isDeferred) {
+            return null;
+        }
+        if ($companyId === null || $companyId <= 0) {
             throw new InvalidArgumentException('Deferred B2B add-on requires a verified company account.');
         }
 
-        return $isDeferred ? $resolvedCompId : null;
+        return $companyId;
     }
 
     /**
@@ -306,7 +334,8 @@ final readonly class ShopOrderGraceWindowService
     /** @param array<string, mixed> $visitorCtx */
     private function isAccessoryCategoryAccessible(int $categoryId, array $visitorCtx): bool
     {
-        $catCols = SqlTableSchemaHelper::getTableColumns($this->pdo, 's_mod_categories_records');
+        $shopPrefix = AppTier::shop()->prefix();
+        $catCols = SqlTableSchemaHelper::getTableColumns($this->pdo, AppTier::shop()->moduleTable('categories'));
         if ($categoryId <= 0 || $catCols === []) {
             return true;
         }
@@ -317,7 +346,7 @@ final readonly class ShopOrderGraceWindowService
             $visited[$cursorId] = true;
             $stmt = $this->pdo->prepare(
                 'SELECT `parent_id`, `is_active`, `special_access`, `view_access`, `owner`, `co_owners` '
-                . 'FROM `s_mod_categories_records` WHERE `id` = :id LIMIT 1'
+                . "FROM `{$shopPrefix}mod_categories_records` WHERE `id` = :id LIMIT 1"
             );
             $stmt->execute([':id' => $cursorId]);
             $cat = $stmt->fetch(PDO::FETCH_ASSOC);
@@ -353,34 +382,6 @@ final readonly class ShopOrderGraceWindowService
         $addedWeight = ((float) ($prod['weight_kg'] ?? 0.0)) * $qty;
         if ($pSize === 'none' || $pSize === 'oversize' || ($existingWeight + $addedWeight) > $maxWeight) {
             throw new InvalidArgumentException('Selected item exceeds parcel locker dimensions or weight limit.');
-        }
-    }
-
-    /** @param array<string, mixed> $order */
-    private function resolveEffectiveOrderTaxRate(array $order, float $productTaxRate): float
-    {
-        $orderNet = (float) ($order['total_net'] ?? 0.0);
-        $orderTax = (float) ($order['total_tax'] ?? 0.0);
-        if ($orderNet > 0.0 && $orderTax <= 0.001) {
-            return 0.0;
-        }
-
-        return $productTaxRate;
-    }
-
-    private function assertValidPolishNipIfApplicable(string $cleanVat): void
-    {
-        $digits = str_starts_with($cleanVat, 'PL') ? substr($cleanVat, 2) : $cleanVat;
-        if (preg_match('/^\d{10}$/', $digits) !== 1) {
-            return;
-        }
-        $weights = [6, 5, 7, 2, 3, 4, 5, 6, 7];
-        $sum = 0;
-        for ($i = 0; $i < 9; $i++) {
-            $sum += ((int) $digits[$i]) * $weights[$i];
-        }
-        if (($sum % 11) === 10 || ($sum % 11) !== (int) $digits[9]) {
-            throw new InvalidArgumentException('Invalid Polish NIP checksum.');
         }
     }
 

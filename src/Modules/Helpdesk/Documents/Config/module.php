@@ -12,7 +12,7 @@ return [
     'label' => 'Documents',
     'type' => 'crud',
     'version' => '1.0.0',
-    'table_name' => 'h_mod_documents_records',
+    'table_name' => \App\Core\Tier\Domain\Model\AppTier::from('helpdesk')->moduleTable('documents'),
     'table_alias' => 'doc',
     'route_url' => '/documents',
     'api_endpoint' => '/htmx/engine/documents/list',

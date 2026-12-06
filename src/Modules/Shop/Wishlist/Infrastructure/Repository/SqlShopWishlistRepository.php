@@ -8,6 +8,7 @@ namespace App\Modules\Shop\Wishlist\Infrastructure\Repository;
 
 defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
+use App\Core\Tier\Domain\Model\AppTier;
 use App\Modules\Shop\Catalog\Infrastructure\Hydrator\ShopCatalogHydrator;
 use App\Modules\Shop\Wishlist\Domain\Model\ShopWishlistItem;
 use App\Modules\Shop\Wishlist\Domain\Repository\ShopWishlistRepositoryInterface;
@@ -23,10 +24,7 @@ use PDO;
  */
 final readonly class SqlShopWishlistRepository implements ShopWishlistRepositoryInterface
 {
-    private const string ACTIVE_FROM_JOIN =
-        'FROM `s_mod_shop_wishlist_records` w '
-        . 'INNER JOIN `s_mod_products_records` p ON p.`id` = w.`product_id` ';
-
+    private const string SQL_SELECT_ID_FROM = 'SELECT `id` FROM `';
     private const string ACTIVE_WHERE_CLAUSE =
         'WHERE w.`customer_id` = :cid AND w.`special_access` = 1 '
         . 'AND p.`is_for_sale` = 1 AND p.`special_access` = 1 ';
@@ -41,12 +39,15 @@ final readonly class SqlShopWishlistRepository implements ShopWishlistRepository
         . 'sup.`slug` AS `supplier_slug`';
 
     private ShopCatalogHydrator $hydrator;
+    private string $tablePrefix;
 
     public function __construct(
         private PDO $pdo,
         ?ShopCatalogHydrator $hydrator = null,
+        ?string $tablePrefix = null,
     ) {
-        $this->hydrator = $hydrator ?? new ShopCatalogHydrator();
+        $this->tablePrefix = $tablePrefix ?? AppTier::shop()->prefix();
+        $this->hydrator = $hydrator ?? new ShopCatalogHydrator($this->tablePrefix);
     }
 
     /** {@inheritdoc} */
@@ -60,8 +61,8 @@ final readonly class SqlShopWishlistRepository implements ShopWishlistRepository
 
         $sql = 'SELECT w.`id` AS `wishlist_id`, w.`customer_id`, w.`product_id`, w.`variant_id`, '
             . 'w.`created_at` AS `wishlist_created_at`, ' . self::PRODUCT_COLS . ' '
-            . self::ACTIVE_FROM_JOIN
-            . 'LEFT JOIN `s_mod_suppliers_records` sup ON sup.`id` = p.`supplier_id` '
+            . $this->activeFromJoinSql()
+            . "LEFT JOIN `{$this->tablePrefix}mod_suppliers_records` sup ON sup.`id` = p.`supplier_id` "
             . self::ACTIVE_WHERE_CLAUSE
             . 'ORDER BY w.`created_at` DESC, w.`id` DESC '
             . 'LIMIT ' . $safeLimit . ' OFFSET ' . $safeOffset;
@@ -103,7 +104,7 @@ final readonly class SqlShopWishlistRepository implements ShopWishlistRepository
         }
 
         $sql = 'SELECT DISTINCT w.`product_id` '
-            . self::ACTIVE_FROM_JOIN
+            . $this->activeFromJoinSql()
             . self::ACTIVE_WHERE_CLAUSE
             . 'ORDER BY w.`created_at` DESC, w.`id` DESC';
 
@@ -128,7 +129,7 @@ final readonly class SqlShopWishlistRepository implements ShopWishlistRepository
             return 0;
         }
 
-        $sql = 'SELECT COUNT(DISTINCT w.`id`) ' . self::ACTIVE_FROM_JOIN . self::ACTIVE_WHERE_CLAUSE;
+        $sql = 'SELECT COUNT(DISTINCT w.`id`) ' . $this->activeFromJoinSql() . self::ACTIVE_WHERE_CLAUSE;
 
         $stmt = $this->pdo->prepare($sql);
         $stmt->execute([':cid' => $customerId]);
@@ -143,7 +144,7 @@ final readonly class SqlShopWishlistRepository implements ShopWishlistRepository
             return false;
         }
 
-        $sql = 'SELECT `id` FROM `s_mod_shop_wishlist_records` '
+        $sql = self::SQL_SELECT_ID_FROM . $this->wishlistTable() . '` '
             . 'WHERE `customer_id` = :cid AND `product_id` = :pid '
             . 'AND `variant_id` = :vid AND `special_access` = 1 LIMIT 1';
 
@@ -164,15 +165,16 @@ final readonly class SqlShopWishlistRepository implements ShopWishlistRepository
             return false;
         }
 
+        $wishlistTable = $this->wishlistTable();
         $driver = (string) $this->pdo->getAttribute(PDO::ATTR_DRIVER_NAME);
         if ($driver === 'sqlite') {
-            $sql = 'INSERT INTO `s_mod_shop_wishlist_records` '
+            $sql = "INSERT INTO `{$wishlistTable}` "
                 . '(`customer_id`, `product_id`, `variant_id`, `special_access`) '
                 . 'VALUES (:cid, :pid, :vid, 1) '
                 . 'ON CONFLICT(`customer_id`, `product_id`, `variant_id`) '
                 . 'DO UPDATE SET `special_access` = 1, `created_at` = CURRENT_TIMESTAMP';
         } else {
-            $sql = 'INSERT INTO `s_mod_shop_wishlist_records` '
+            $sql = "INSERT INTO `{$wishlistTable}` "
                 . '(`customer_id`, `product_id`, `variant_id`, `special_access`) '
                 . 'VALUES (:cid, :pid, :vid, 1) '
                 . 'ON DUPLICATE KEY UPDATE `special_access` = 1, `created_at` = CURRENT_TIMESTAMP(6)';
@@ -194,8 +196,9 @@ final readonly class SqlShopWishlistRepository implements ShopWishlistRepository
             return 0;
         }
 
+        $wishlistTable = $this->wishlistTable();
         if ($variantId !== null && $variantId >= 0) {
-            $sql = 'UPDATE `s_mod_shop_wishlist_records` SET `special_access` = 3 '
+            $sql = "UPDATE `{$wishlistTable}` SET `special_access` = 3 "
                 . 'WHERE `customer_id` = :cid AND `product_id` = :pid '
                 . 'AND `variant_id` = :vid AND `special_access` = 1';
             $stmt = $this->pdo->prepare($sql);
@@ -208,7 +211,7 @@ final readonly class SqlShopWishlistRepository implements ShopWishlistRepository
             return $stmt->rowCount();
         }
 
-        $sql = 'UPDATE `s_mod_shop_wishlist_records` SET `special_access` = 3 '
+        $sql = "UPDATE `{$wishlistTable}` SET `special_access` = 3 "
             . 'WHERE `customer_id` = :cid AND `product_id` = :pid AND `special_access` = 1';
         $stmt = $this->pdo->prepare($sql);
         $stmt->execute([
@@ -226,14 +229,14 @@ final readonly class SqlShopWishlistRepository implements ShopWishlistRepository
             return false;
         }
 
-        $sql = 'SELECT `id` FROM `s_mod_products_records` '
+        $sql = self::SQL_SELECT_ID_FROM . $this->productsTable() . '` '
             . 'WHERE `id` = :pid AND `is_for_sale` = 1 AND `special_access` = 1 LIMIT 1';
         $stmt = $this->pdo->prepare($sql);
         $stmt->execute([':pid' => $productId]);
         $eligible = $stmt->fetchColumn() !== false;
 
         if ($eligible && $variantId > 0) {
-            $vSql = 'SELECT `id` FROM `s_mod_product_variants_records` '
+            $vSql = "SELECT `id` FROM `{$this->tablePrefix}mod_product_variants_records` "
                 . 'WHERE `id` = :vid AND `product_id` = :pid AND `is_active` = 1 LIMIT 1';
             $vStmt = $this->pdo->prepare($vSql);
             $vStmt->execute([':vid' => $variantId, ':pid' => $productId]);
@@ -264,7 +267,7 @@ final readonly class SqlShopWishlistRepository implements ShopWishlistRepository
             $params[$key] = $pid;
         }
 
-        $sql = 'SELECT `id` FROM `s_mod_products_records` '
+        $sql = self::SQL_SELECT_ID_FROM . $this->productsTable() . '` '
             . 'WHERE `id` IN (' . implode(', ', $placeholders) . ') '
             . 'AND `is_for_sale` = 1 AND `special_access` = 1';
 
@@ -272,5 +275,21 @@ final readonly class SqlShopWishlistRepository implements ShopWishlistRepository
         $stmt->execute($params);
 
         return array_values(array_map('intval', $stmt->fetchAll(PDO::FETCH_COLUMN)));
+    }
+
+    private function activeFromJoinSql(): string
+    {
+        return 'FROM `' . $this->wishlistTable() . '` w '
+            . 'INNER JOIN `' . $this->productsTable() . '` p ON p.`id` = w.`product_id` ';
+    }
+
+    private function wishlistTable(): string
+    {
+        return $this->tablePrefix . 'mod_shop_wishlist_records';
+    }
+
+    private function productsTable(): string
+    {
+        return $this->tablePrefix . 'mod_products_records';
     }
 }

@@ -11,23 +11,18 @@ defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 use App\Core\Tier\Domain\Service\TierRegistry;
 use App\Core\Access\Infrastructure\Repository\SqlAccessRepository;
 use App\Core\Database\Security\SqlIdentifierValidator;
+use App\Core\Engine\Application\Persistence\{CoOwnerSnapshotColumn, RecordSecurityRowReader};
 use App\Core\Engine\Application\Query\Clause\Filter\SecurityFilterClauseBuilder;
 use App\Core\Engine\Application\Security\PermissionGuard;
-use App\Core\Engine\Domain\Model\ModuleMetadata;
-use App\Core\Engine\Domain\Model\PermissionContext;
+use App\Core\Engine\Domain\Model\{ModuleMetadata, PermissionContext};
 use App\Core\Engine\Infrastructure\Schema\SqlTableSchemaHelper;
 use App\Core\Tier\Application\Service\TierPrefixResolver;
 use App\Modules\Profiles\Infrastructure\Repository\SqlProfilePermissionRepository;
-use App\Modules\Projects\Domain\Model\Project;
-use App\Modules\Projects\Domain\Model\ProjectStage;
-use App\Modules\Projects\Domain\Model\ProjectTask;
 use App\Modules\Projects\Application\Repository\ProjectGanttRepositoryInterface;
+use App\Modules\Projects\Domain\Model\{Project, ProjectStage, ProjectTask};
 use PDO;
 
-/**
- * SQL Repository for querying Project, Stage, and Task data for Gantt chart generation
- * with CBAC and SecurityFilterClauseBuilder record-scope enforcement.
- */
+/** SQL Repository for querying Project, Stage, and Task data for Gantt chart generation with CBAC & BOLA. */
 final readonly class SqlProjectGanttRepository implements ProjectGanttRepositoryInterface
 {
     private const string MODULE_PROJECTS = 'projects';
@@ -48,25 +43,10 @@ final readonly class SqlProjectGanttRepository implements ProjectGanttRepository
         $this->tablePrefix = $tablePrefix ?? (new TierPrefixResolver())->resolvePrefix(self::MODULE_PROJECTS);
     }
 
-    public function getPdo(): PDO
-    {
-        return $this->pdo;
-    }
-
-    public function projectsTable(): string
-    {
-        return $this->tablePrefix . 'mod_projects_records';
-    }
-
-    private function stagesTable(): string
-    {
-        return $this->tablePrefix . 'mod_project_stages_records';
-    }
-
-    private function tasksTable(): string
-    {
-        return $this->tablePrefix . 'mod_project_tasks_records';
-    }
+    public function getPdo(): PDO { return $this->pdo; }
+    public function projectsTable(): string { return $this->tablePrefix . 'mod_projects_records'; }
+    private function stagesTable(): string { return $this->tablePrefix . 'mod_project_stages_records'; }
+    private function tasksTable(): string { return $this->tablePrefix . 'mod_project_tasks_records'; }
 
     /** @return array<string, mixed>|null */
     public function fetchProjectRow(int $id, ?PermissionContext $ctx = null, ?PermissionGuard $guard = null): ?array
@@ -270,15 +250,17 @@ final readonly class SqlProjectGanttRepository implements ProjectGanttRepository
     /** @param array<string, mixed> $tableCols */
     private function buildTaskSelectList(array $tableCols): string
     {
-        $candidates = [
+        $taskCols = [
             'id', 'project_id', 'stage_id', 'task_name', 'start_date', 'end_date',
-            'progress', 'task_status', 'depends_on_task_id', 'priority', 'estimated_hours',
-            'actual_hours', 'owner', 'co_owners', 'company_id', 'special_access',
+            'progress', 'task_status', 'depends_on_task_id', 'priority', 'estimated_hours', 'actual_hours',
         ];
+        $defaultWhenUnintrospected = [...$taskCols, 'owner', 'special_access'];
+        $coOwners = (new CoOwnerSnapshotColumn())->expressionForTable($this->pdo, $this->tasksTable(), '`r`');
         $selected = [];
-        foreach ($candidates as $col) {
-            $includeByDefault = !in_array($col, ['co_owners', 'company_id'], true);
-            if ($tableCols === [] ? $includeByDefault : isset($tableCols[$col])) {
+        foreach (array_values(array_unique([...$taskCols, ...RecordSecurityRowReader::SECURITY_COLUMNS])) as $col) {
+            if ($col === CoOwnerSnapshotColumn::COLUMN && $coOwners !== null) {
+                $selected[] = $coOwners;
+            } elseif ($tableCols === [] ? in_array($col, $defaultWhenUnintrospected, true) : isset($tableCols[$col])) {
                 $selected[] = "`r`.`{$col}`";
             }
         }
@@ -327,9 +309,15 @@ final readonly class SqlProjectGanttRepository implements ProjectGanttRepository
     private function resolveExtraOwnershipColumns(string $table): string
     {
         $cols = SqlTableSchemaHelper::getTableColumns($this->pdo, $table);
+        $coOwners = (new CoOwnerSnapshotColumn())->expressionForTable($this->pdo, $table, '`r`');
         $extra = [];
-        foreach (['owner', 'co_owners', 'shared_with', 'company_id', 'special_access'] as $col) {
-            if (isset($cols[$col])) {
+        foreach (RecordSecurityRowReader::SECURITY_COLUMNS as $col) {
+            if ($col === 'id') {
+                continue;
+            }
+            if ($col === CoOwnerSnapshotColumn::COLUMN && $coOwners !== null) {
+                $extra[] = $coOwners;
+            } elseif (isset($cols[$col])) {
                 $extra[] = "`r`.`{$col}`";
             }
         }

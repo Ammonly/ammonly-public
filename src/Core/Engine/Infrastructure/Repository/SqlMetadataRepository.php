@@ -18,6 +18,7 @@ use App\Core\Engine\Infrastructure\Repository\Loader\{SqlFieldMetadataLoader, Sq
 use App\Core\Engine\Infrastructure\Schema\SqlTableSchemaHelper;
 use App\Core\Tier\Application\Service\TierPrefixResolver;
 use App\Core\Tier\Domain\Model\AppTier;
+use App\Core\Tier\Domain\Service\TierRegistry;
 use PDO;
 
 /** Concrete PDO implementation of MetadataRepositoryInterface. */
@@ -164,8 +165,8 @@ final readonly class SqlMetadataRepository implements MetadataRepositoryInterfac
     private function resolveRowExplicitTier(array $row): ?AppTier
     {
         $rowTier = isset($row['tier']) && is_string($row['tier']) ? AppTier::tryFromProfile($row['tier']) : null;
-        $table = (string) ($row['table_name'] ?? '');
-        $tableTier = $rowTier ?? (strlen($table) >= 2 ? AppTier::tryFromPrefix(substr($table, 0, 2)) : null);
+        $tablePrefix = TierRegistry::extractTablePrefix((string) ($row['table_name'] ?? ''));
+        $tableTier = $rowTier ?? ($tablePrefix !== null ? AppTier::tryFromPrefix($tablePrefix) : null);
         if ($tableTier !== null) {
             return $tableTier;
         }

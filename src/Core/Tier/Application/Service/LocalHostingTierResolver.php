@@ -72,7 +72,7 @@ final class LocalHostingTierResolver
      */
     public static function isRemotePaired(AppTier $targetTier, ?PDO $pdo = null): bool
     {
-        if ($pdo === null || SqlTableSchemaHelper::getTableColumns($pdo, 'p_core_tiers') === []) {
+        if ($pdo === null || SqlTableSchemaHelper::getTableColumns($pdo, AppTier::controlPlaneTiersTable()) === []) {
             return false;
         }
         $dtos = (new TierTopologyService($pdo))->listTiers('all', $targetTier->value, true);
@@ -104,7 +104,7 @@ final class LocalHostingTierResolver
      */
     private static function resolveLocalTiersFromTopology(?PDO $pdo): ?array
     {
-        if ($pdo === null || SqlTableSchemaHelper::getTableColumns($pdo, 'p_core_tiers') === []) {
+        if ($pdo === null || SqlTableSchemaHelper::getTableColumns($pdo, AppTier::controlPlaneTiersTable()) === []) {
             return null;
         }
         $dtos = (new TierTopologyService($pdo))->listTiers('all', null, true);

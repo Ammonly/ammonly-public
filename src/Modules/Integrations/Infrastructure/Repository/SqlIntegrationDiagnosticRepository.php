@@ -10,6 +10,7 @@ defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
 use App\Core\Database\FallbackPdoResolver;
 use App\Core\Database\Security\SqlIdentifierValidator;
+use App\Core\Engine\Application\Persistence\RecordSecurityRowReader;
 use App\Core\Engine\Infrastructure\Schema\SqlTableSchemaHelper;
 use App\Core\Tier\Application\Service\TierPrefixResolver;
 use App\Core\Tier\Domain\Model\AppTier;
@@ -53,25 +54,12 @@ final readonly class SqlIntegrationDiagnosticRepository
     public function findActiveRecordById(PDO $conn, string $prefix, int $id): ?array
     {
         $table = $prefix . 'mod_integrations_records';
-        $cols = SqlTableSchemaHelper::getTableColumns($conn, $table);
-        if ($cols === [] || $id <= 0) {
+        if ($id <= 0 || SqlTableSchemaHelper::getTableColumns($conn, $table) === []) {
             return null;
         }
-        $select = ['`id`', '`driver`', '`api_url`', '`api_key`'];
-        foreach (['owner', 'co_owners', 'created_by', 'special_access'] as $bolaCol) {
-            if (isset($cols[$bolaCol])) {
-                $select[] = "`{$bolaCol}`";
-            }
-        }
-        $quoted = SqlIdentifierValidator::quote($table);
-        $stmt = $conn->prepare(
-            'SELECT ' . implode(', ', $select) . " FROM {$quoted} "
-            . 'WHERE `id` = :id AND `special_access` = 1 LIMIT 1'
-        );
-        $stmt->execute([':id' => $id]);
-        $row = $stmt->fetch(PDO::FETCH_ASSOC);
+        $row = (new RecordSecurityRowReader())->fetch($conn, $table, $id, ['driver', 'api_url', 'api_key']);
 
-        return is_array($row) ? $row : null;
+        return ($row !== null && (int) ($row['special_access'] ?? 1) === 1) ? $row : null;
     }
 
     public function persistDiagnosticResult(

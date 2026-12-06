@@ -86,7 +86,7 @@ return [
         'last_status' => [
             'label' => 'Last Status',
             'uitype' => 8001,
-            'picklist_id' => 10,
+            'picklist_id' => 189,
             'is_system' => true,
             'is_readonly' => true,
             'sort_order' => 90,

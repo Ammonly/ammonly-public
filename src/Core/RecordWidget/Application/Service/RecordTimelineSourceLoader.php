@@ -9,50 +9,34 @@ namespace App\Core\RecordWidget\Application\Service;
 defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
 use App\Core\Database\Security\SqlIdentifierValidator;
-use App\Core\Engine\Application\Security\PermissionGuard;
-use App\Core\Engine\Domain\Model\PermissionContext;
-use App\Core\Engine\Infrastructure\Schema\SqlTableSchemaHelper;
+use App\Core\Engine\Application\Persistence\{CoOwnerSnapshotColumn, RecordSecurityRowReader};
+use App\Core\Engine\Application\Service\RecordEmailAccessPolicy;
+use App\Core\Engine\{
+    Application\Security\PermissionGuard, Domain\Model\PermissionContext, Infrastructure\Schema\SqlTableSchemaHelper
+};
 use App\Core\Tier\Domain\Model\AppTier;
 use PDO;
 use PDOException;
 
-/**
- * Loads security-scoped timeline entries from `comments`, `calendar`, `checklist`, and `webmail_messages`
- * strictly within the active tier, enforcing `canView()`, `canRecord()`, and Helpdesk `company_id` isolation.
- *
- * @package App\Core\RecordWidget\Application\Service
- */
+/** Loads security-scoped timeline entries strictly within the active tier with SQL-level CBAC enforcement. */
 final readonly class RecordTimelineSourceLoader
 {
     private const string SQL_FROM = 'FROM ';
     private const string MOD_COMMENTS = 'comments';
     private const string MOD_CALENDAR = 'calendar';
     private const string MOD_CHECKLIST = 'checklist';
-    private const string MOD_WEBMAIL = 'webmail_messages';
+    private const string MOD_EMAILS = 'emails';
     private const string MOD_AUDIT = 'logs_audit_update';
-    private const array PREFIX_TIER_SLUG = [
-        'p_' => 'panel',
-        'h_' => 'helpdesk',
-        'c_' => 'crm',
-        's_' => 'shop',
-    ];
-
     private RecordTimelineSecurityFilter $securityFilter;
 
-    public function __construct(
-        private ?PDO $pdo = null,
-        ?RecordTimelineSecurityFilter $securityFilter = null,
-    ) {
+    public function __construct(private ?PDO $pdo = null, ?RecordTimelineSecurityFilter $securityFilter = null)
+    {
         $this->securityFilter = $securityFilter ?? new RecordTimelineSecurityFilter();
     }
 
     /** @return list<array<string, mixed>> */
     public function loadCommentEntries(
-        string $prefix,
-        string $mod,
-        int $recordId,
-        PermissionContext $context,
-        PermissionGuard $guard,
+        string $prefix, string $mod, int $recordId, PermissionContext $context, PermissionGuard $guard
     ): array {
         $table = $this->securityFilter->canViewModule($context, $guard, self::MOD_COMMENTS)
             ? $this->findTierTable($prefix . 'mod_comments_records')
@@ -61,19 +45,14 @@ final readonly class RecordTimelineSourceLoader
         $params = [':mod' => $mod, ':rid' => $recordId];
         $hdSuffix = $table !== null
             ? $this->securityFilter->buildHelpdeskCompanySuffix(
-                $prefix,
-                $cols,
-                self::MOD_COMMENTS,
-                $context,
-                $guard,
-                $params
+                $prefix, $cols, self::MOD_COMMENTS, $context, $guard, $params
             )
             : null;
         if ($table === null || $hdSuffix === null) {
             return [];
         }
 
-        $extra = $this->buildOptionalSelectList($cols, ['co_owners', 'shared_with', 'company_id', 'special_access']);
+        $extra = $this->buildOptionalSelectList($cols, $this->securityColumnsExcept(['created_by', 'owner']), $table);
         $sql = 'SELECT `id`, `content`, `is_pinned`, `created_by`, `owner`, `created_at`' . $extra . ' '
              . self::SQL_FROM . SqlIdentifierValidator::quote($table)
              . " WHERE `target_module` = :mod AND `target_record_id` = :rid AND `special_access` = 1{$hdSuffix} "
@@ -118,22 +97,14 @@ final readonly class RecordTimelineSourceLoader
         $params = [':r1' => $ref, ':r2' => $ref];
         $hdSuffix = ($table !== null && isset($cols['process_ref']))
             ? $this->securityFilter->buildHelpdeskCompanySuffix(
-                $prefix,
-                $cols,
-                self::MOD_CALENDAR,
-                $context,
-                $guard,
-                $params
+                $prefix, $cols, self::MOD_CALENDAR, $context, $guard, $params
             )
             : null;
         if ($table === null || !isset($cols['process_ref']) || $hdSuffix === null) {
             return [];
         }
 
-        $extra = $this->buildOptionalSelectList(
-            $cols,
-            ['co_owners', 'shared_with', 'company_id', 'created_by', 'special_access']
-        );
+        $extra = $this->buildOptionalSelectList($cols, $this->securityColumnsExcept(['owner']), $table);
         $sql = 'SELECT `id`, `subject`, `status`, `event_type`, `owner`, `start_date`, `created_at`'
              . $extra . ' ' . self::SQL_FROM . SqlIdentifierValidator::quote($table)
              . " WHERE (`process_ref` = :r1 OR `related_party_ref` = :r2) AND `special_access` = 1{$hdSuffix} "
@@ -190,7 +161,7 @@ final readonly class RecordTimelineSourceLoader
             return [];
         }
 
-        $extra = $this->buildOptionalSelectList($cols, RecordTimelineSecurityFilter::OPTIONAL_SECURITY_COLUMNS);
+        $extra = $this->buildOptionalSelectList($cols, $this->securityColumnsExcept(), $table);
         $sql = 'SELECT `id`, `item_title_snapshot`, `is_completed`, `completion_note`, '
              . '`completed_by`, `completed_at`, `updated_at`' . $extra . ' '
              . self::SQL_FROM . SqlIdentifierValidator::quote($table)
@@ -222,52 +193,38 @@ final readonly class RecordTimelineSourceLoader
 
     /** @return list<array<string, mixed>> */
     public function loadEmailEntries(
-        string $prefix,
-        string $mod,
-        int $recordId,
-        PermissionContext $context,
-        PermissionGuard $guard,
+        string $prefix, string $mod, int $recordId, PermissionContext $context, PermissionGuard $guard
     ): array {
-        $table = $this->securityFilter->canViewModule($context, $guard, self::MOD_WEBMAIL)
-            ? $this->findTierTable($prefix . 'mod_webmail_messages_records')
-            : null;
+        $canView = $this->securityFilter->canViewModule($context, $guard, self::MOD_EMAILS)
+            || $this->securityFilter->canViewModule($context, $guard, 'webmail');
+        $table = $canView ? $this->findTierTable($prefix . 'mod_emails_records') : null;
         $cols = $this->getTableColumns($table);
         $fkCol = str_ends_with($mod, 'ies') ? (substr($mod, 0, -3) . 'y_id') : (rtrim($mod, 's') . '_id');
-        $hasSchema = $table !== null && isset($cols[$fkCol], $cols['subject'], $cols['special_access']);
-        $params = [':rid' => $recordId];
-        $hdSuffix = $hasSchema
-            ? $this->securityFilter->buildHelpdeskCompanySuffix(
-                $prefix,
-                $cols,
-                self::MOD_WEBMAIL,
-                $context,
-                $guard,
-                $params
-            )
-            : null;
-        if (!$hasSchema || $hdSuffix === null) {
+        if ($table === null || !isset($cols[$fkCol], $cols['subject'], $cols['from_email'], $cols['special_access'])) {
             return [];
         }
-
-        $dateCol = isset($cols['sent_at']) ? 'sent_at' : 'created_at';
-        $extra = $this->buildOptionalSelectList($cols, RecordTimelineSecurityFilter::OPTIONAL_SECURITY_COLUMNS);
-        $sql = 'SELECT `id`, `subject`, `from_address`, ' . SqlIdentifierValidator::quote($dateCol) . ' AS `dt`'
-             . $extra . ' ' . self::SQL_FROM . SqlIdentifierValidator::quote($table)
-             . ' WHERE ' . SqlIdentifierValidator::quote($fkCol) . " = :rid AND `special_access` = 1{$hdSuffix} "
-             . 'ORDER BY `id` DESC LIMIT 20';
-        $rows = $this->securityFilter->filterAuthorizedRows(
-            $this->safeFetchAll($sql, $params),
-            self::MOD_WEBMAIL,
-            $context,
-            $guard
+        $params = [':rid' => $recordId];
+        $scopedCtx = ($context->ownerScopeEnabled || $context->isSuperuser) ? $context : new PermissionContext(
+            $context->actorUserId, $context->actorIp, false, true, $context->requestId, $context->actorStructureIds,
+            $context->actorProfileId, $context->realUserId, $context->realUserName, $context->actorTierId,
+            $context->actorCompanyId, $context->actorAccessId, $context->actorStructureId,
+            $context->actorParentId, $context->actorEmail
         );
+        $scopeSql = (new RecordEmailAccessPolicy($this->pdo, $prefix, $guard))
+            ->appendEmailScope($table, $scopedCtx, $params);
+        $dateCol = isset($cols['received_at']) ? 'received_at' : 'created_at';
+        $ownerExpr = isset($cols['owner']) ? ', `owner`' : '';
+        $sql = 'SELECT `id`, `subject`, `from_email`, ' . SqlIdentifierValidator::quote($dateCol) . ' AS `dt`'
+             . $ownerExpr . ' ' . self::SQL_FROM . SqlIdentifierValidator::quote($table)
+             . ' WHERE ' . SqlIdentifierValidator::quote($fkCol) . " = :rid AND `special_access` = 1{$scopeSql} "
+             . 'ORDER BY `id` DESC LIMIT 20';
 
         return array_map(static fn(array $r): array => [
             'id' => 'email:' . (int) ($r['id'] ?? 0), 'type' => 'email', 'icon' => 'bi-envelope-paper',
             'badge_color' => 'azure', 'title' => (string) ($r['subject'] ?? 'Email Message'),
-            'summary' => (string) ($r['from_address'] ?? ''), 'is_pinned' => false,
+            'summary' => (string) ($r['from_email'] ?? ''), 'is_pinned' => false,
             'author_id' => (int) ($r['owner'] ?? 0), 'occurred_at' => (string) ($r['dt'] ?? ''),
-        ], $rows);
+        ], $this->safeFetchAll($sql, $params));
     }
 
     /** @return list<array<string, mixed>> */
@@ -281,17 +238,12 @@ final readonly class RecordTimelineSourceLoader
         $table = $this->findTierTable($prefix . 'logs_audit_update_records');
         $cols = $this->getTableColumns($table);
         $tierObj = AppTier::tryFromPrefix($prefix);
-        $tierSlug = $tierObj !== null ? $tierObj->value : (self::PREFIX_TIER_SLUG[$prefix] ?? 'panel');
+        $tierSlug = $tierObj !== null ? $tierObj->value : 'panel';
         $qualifiedMod = $tierSlug . '.' . $mod;
         $params = [':mod' => $mod, ':qmod' => $qualifiedMod, ':rid' => $recordId];
         $hdSuffix = ($table !== null && isset($cols['module_name'], $cols['record_id']))
             ? $this->securityFilter->buildHelpdeskCompanySuffix(
-                $prefix,
-                $cols,
-                self::MOD_AUDIT,
-                $context,
-                $guard,
-                $params
+                $prefix, $cols, self::MOD_AUDIT, $context, $guard, $params
             )
             : null;
         if ($table === null || $hdSuffix === null) {
@@ -300,12 +252,13 @@ final readonly class RecordTimelineSourceLoader
 
         $fieldExpr = isset($cols['field_key']) ? '`field_key`' : 'NULL AS `field_key`';
         $actorExpr = isset($cols['actor_id']) ? '`actor_id`' : '0 AS `actor_id`';
-        $extra = $this->buildOptionalSelectList($cols, RecordTimelineSecurityFilter::OPTIONAL_SECURITY_COLUMNS);
+        $extra = $this->buildOptionalSelectList($cols, $this->securityColumnsExcept(), $table);
         $saClause = isset($cols['special_access']) ? ' AND `special_access` = 1' : '';
+        $profClause = $this->buildSqlProfileFieldClause($prefix, $table, $mod, $cols, $context, $params);
         $sql = "SELECT `id`, {$fieldExpr}, {$actorExpr}, `created_at`{$extra} "
              . self::SQL_FROM . SqlIdentifierValidator::quote($table)
-             . " WHERE (`module_name` = :mod OR `module_name` = :qmod) AND `record_id` = :rid{$saClause}{$hdSuffix} "
-             . 'ORDER BY `id` DESC LIMIT 20';
+             . " WHERE (`module_name` = :mod OR `module_name` = :qmod) AND `record_id` = :rid"
+             . "{$saClause}{$profClause}{$hdSuffix} ORDER BY `id` DESC LIMIT 20";
         $rows = $this->securityFilter->filterAuthorizedRows(
             $this->safeFetchAll($sql, $params),
             self::MOD_AUDIT,
@@ -332,16 +285,31 @@ final readonly class RecordTimelineSourceLoader
      * @param array<string, mixed> $cols
      * @param list<string>         $optional
      */
-    public function buildOptionalSelectList(array $cols, array $optional): string
+    public function buildOptionalSelectList(array $cols, array $optional, ?string $table = null): string
     {
+        $coOwners = $table !== null && $this->pdo !== null
+            ? (new CoOwnerSnapshotColumn())
+                ->expressionForTable($this->pdo, $table, SqlIdentifierValidator::quote($table))
+            : null;
         $parts = [];
         foreach ($optional as $col) {
-            if (isset($cols[$col])) {
+            if ($col === CoOwnerSnapshotColumn::COLUMN && $coOwners !== null) {
+                $parts[] = $coOwners;
+            } elseif (isset($cols[$col])) {
                 $parts[] = SqlIdentifierValidator::quote($col);
             }
         }
 
         return $parts !== [] ? (', ' . implode(', ', $parts)) : '';
+    }
+
+    /**
+     * @param list<string> $exclude
+     * @return list<string>
+     */
+    private function securityColumnsExcept(array $exclude = []): array
+    {
+        return array_values(array_diff(RecordSecurityRowReader::SECURITY_COLUMNS, ['id', ...$exclude]));
     }
 
     /**
@@ -352,6 +320,27 @@ final readonly class RecordTimelineSourceLoader
         return ($table !== null && $this->pdo !== null)
             ? SqlTableSchemaHelper::getTableColumns($this->pdo, $table)
             : [];
+    }
+
+    /**
+     * @param array<string, mixed> $cols
+     * @param array<string, mixed> $params
+     */
+    private function buildSqlProfileFieldClause(
+        string $prefix, string $table, string $mod, array $cols, PermissionContext $ctx, array &$params
+    ): string {
+        $pfTbl = $this->findTierTable($prefix . 'core_profile_fields');
+        if (!isset($cols['field_key']) || $pfTbl === null || $ctx->isSuperuser || ($ctx->actorProfileId ?? 0) <= 0) {
+            return '';
+        }
+        $params[':pf_id'] = (int) $ctx->actorProfileId;
+        $params[':pf_mod'] = $mod;
+        $qPf = SqlIdentifierValidator::quote($pfTbl);
+        $qTbl = SqlIdentifierValidator::quote($table);
+
+        return " AND (`field_key` IS NULL OR `field_key` = '' OR NOT EXISTS (SELECT 1 FROM {$qPf} pf "
+            . "WHERE pf.`profile_id` = :pf_id AND pf.`module_name` = :pf_mod "
+            . "AND pf.`field_key` = {$qTbl}.`field_key` AND pf.`permission` = 'hide'))";
     }
 
     private function findTierTable(string $tableName): ?string

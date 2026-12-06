@@ -8,6 +8,8 @@ namespace App\Modules\Calendar\Infrastructure\Repository;
 
 defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
+use App\Core\Database\Security\SqlParameterSanitizer;
+use App\Core\Tier\Domain\Model\AppTier;
 use App\Core\Tier\Domain\Service\TierRegistry;
 use App\Core\Database\Security\SqlIdentifierValidator;
 use App\Core\Engine\Infrastructure\Schema\SqlTableSchemaHelper;
@@ -86,9 +88,10 @@ final readonly class SqlCalendarAttendeeRepository implements CalendarAttendeeRe
         $table = $this->tablePrefix . self::TABLE_CALENDAR_SUFFIX;
         $quotedTable = SqlIdentifierValidator::quote($table);
         $accessSql = $this->buildActiveClause($table);
-        $escapedEmail = str_replace(['!', '%', '_'], ['!!', '!%', '!_'], $attendeeEmail);
+        $escapedEmail = SqlParameterSanitizer::escapeLikeWildcards($attendeeEmail);
+        $likeEsc = SqlParameterSanitizer::likeEscapeClause($this->pdo);
         $sql = "SELECT `id`, `c_uid`, `subject` FROM {$quotedTable} "
-            . "WHERE `subject` = :subj AND `attendees` LIKE :email ESCAPE '!' {$accessSql} "
+            . "WHERE `subject` = :subj AND `attendees` LIKE :email{$likeEsc} {$accessSql} "
             . 'ORDER BY `id` DESC LIMIT 1';
 
         $stmt = $this->pdo->prepare($sql);
@@ -168,7 +171,7 @@ final readonly class SqlCalendarAttendeeRepository implements CalendarAttendeeRe
         $candidates = array_unique([
             $this->tablePrefix . self::TABLE_CONTACTS_SUFFIX,
             $this->tablePrefix . self::TABLE_USERS_SUFFIX,
-            'p_' . self::TABLE_USERS_SUFFIX,
+            AppTier::panel()->prefix() . self::TABLE_USERS_SUFFIX,
         ]);
 
         foreach ($candidates as $table) {

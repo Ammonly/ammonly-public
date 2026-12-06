@@ -78,7 +78,7 @@ final readonly class ReconcileShopCartsAndInquiriesTask implements CronTaskInter
         $idleMinutes = max(1, RuntimeSettingResolver::getInt(
             'sync.abandoned_cart_idle_minutes',
             $resolvedPdo,
-            'p_',
+            AppTier::panel()->prefix(),
             self::CART_ABANDON_INACTIVITY_MINUTES
         ));
         $outbox = $worker->processDueBatch(100);

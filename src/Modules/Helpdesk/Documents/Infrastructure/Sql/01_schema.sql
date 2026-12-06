@@ -76,7 +76,6 @@ CREATE TABLE IF NOT EXISTS `h_mod_documents_records` (
   KEY `idx_h_doc_company` (`company_id`),
   KEY `idx_h_doc_contract` (`contract_id`),
   KEY `idx_h_doc_ticket` (`ticket_id`),
-  KEY `idx_h_doc_special_access` (`special_access`),
   CONSTRAINT `fk_h_doc_company`
     FOREIGN KEY (`company_id`) REFERENCES `h_mod_companies_records` (`id`) ON DELETE SET NULL,
   CONSTRAINT `fk_h_doc_fld`

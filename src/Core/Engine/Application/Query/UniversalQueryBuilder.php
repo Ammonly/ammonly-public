@@ -178,7 +178,8 @@ final readonly class UniversalQueryBuilder
         $total = 0;
         $statusCounts = ['system' => 0, 'available' => 0, 'archived' => 0, 'deleted' => 0];
         $availableLetters = null;
-        if ($includeFacets) {
+        $reuseFacets = $includeFacets && $gridRequest->reuseFacets;
+        if ($includeFacets && !$reuseFacets) {
             [$total, $statusCounts, $availableLetters] = $this->countAggregator->resolveCounts(
                 $module,
                 $fields,
@@ -203,20 +204,23 @@ final readonly class UniversalQueryBuilder
         $pkExpr = sprintf(self::FORMAT_COL_ALIAS, $safeAlias, $pkCol);
         $orderSql = $this->orderBuilder->resolveOrderClause($sortColumn, $sortOrder, $pkExpr);
 
-        $rows = $this->fetchDataRows(
-            [
-                'select'  => $selectSql,
-                'from'    => $fromSql,
-                'join'    => $joinClause,
-                'where'   => $whereSql,
-                'order'   => $orderSql,
-                'pk_col'  => $pkCol,
-                'pk_expr' => $pkExpr,
-            ],
-            $limit,
-            $offset,
-            $params
-        );
+        $skipDataFetch = $includeFacets && !$reuseFacets && ($total === 0 || $offset >= $total);
+        $rows = $skipDataFetch
+            ? []
+            : $this->fetchDataRows(
+                [
+                    'select'  => $selectSql,
+                    'from'    => $fromSql,
+                    'join'    => $joinClause,
+                    'where'   => $whereSql,
+                    'order'   => $orderSql,
+                    'pk_col'  => $pkCol,
+                    'pk_expr' => $pkExpr,
+                ],
+                $limit,
+                $offset,
+                $params
+            );
 
         if (!$includeFacets) {
             $total = $this->resolveFacetFreeTotal(
@@ -237,6 +241,7 @@ final readonly class UniversalQueryBuilder
             columns: [],
             statusCounts: $statusCounts,
             availableLetters: $availableLetters,
+            facetsIncluded: !$reuseFacets,
         );
     }
 

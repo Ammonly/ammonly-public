@@ -13,6 +13,7 @@ use App\Core\Engine\Infrastructure\Metadata\SqlModuleCatalogReader;
 use App\Core\Engine\Infrastructure\Schema\SqlTableSchemaHelper;
 use App\Core\Settings\Infrastructure\Service\RuntimeSettingResolver;
 use App\Core\Tier\Application\Service\TierPrefixResolver;
+use App\Core\Tier\Domain\Model\AppTier;
 use PDO;
 use PDOException;
 
@@ -42,11 +43,9 @@ final readonly class SqlInventoryCatalogRepository
         foreach ($this->candidatePrefixes() as $pfx) {
             $table = SqlIdentifierValidator::assertIdentifier($pfx . self::CURRENCIES_SUFFIX);
             $cols = SqlTableSchemaHelper::getTableColumns($this->pdo, $table);
-            if (isset($cols['code'])) {
-                $rows = $this->queryCurrencyRows($this->pdo, $table, $cols);
-                if ($rows !== []) {
-                    return $rows;
-                }
+            $rows = isset($cols['code']) ? $this->queryCurrencyRows($this->pdo, $table, $cols) : [];
+            if ($rows !== []) {
+                return $rows;
             }
         }
         return [];
@@ -179,8 +178,7 @@ final readonly class SqlInventoryCatalogRepository
             $taxCode = is_array($row) && !empty($row['tax_code']) ? (string) $row['tax_code'] : null;
 
             return is_array($row) ? [
-                'id'           => (int) $row['id'],
-                'tax_code'     => $taxCode,
+                'id' => (int) $row['id'], 'tax_code' => $taxCode,
                 'rate_percent' => (float) ($row['rate_percent'] ?? 0.0),
             ] : null;
         } catch (PDOException $e) {
@@ -210,13 +208,11 @@ final readonly class SqlInventoryCatalogRepository
                 "SELECT `id`, {$codeCol}, {$nameCol}, `rate_percent`, {$defCol} FROM `{$table}` {$where} "
                 . 'ORDER BY `rate_percent` DESC, `id` ASC'
             );
-            $rows = $stmt !== false ? $stmt->fetchAll(PDO::FETCH_ASSOC) : [];
-
             return array_map(static fn(array $r): array => [
                 'id' => (int) $r['id'], 'code' => (string) ($r['tax_code'] ?? ''),
                 'name' => (string) ($r['tax_name'] ?? ''), 'rate' => (float) ($r['rate_percent'] ?? 0.0),
                 'is_default' => !empty($r['is_default']),
-            ], $rows);
+            ], $stmt !== false ? $stmt->fetchAll(PDO::FETCH_ASSOC) : []);
         } catch (PDOException $e) {
             error_log('[SqlInventoryCatalogRepository::queryActiveTaxesForPrefix] ' . $e->getMessage());
             return [];
@@ -246,8 +242,7 @@ final readonly class SqlInventoryCatalogRepository
 
             return array_map(static fn(array $r): array => [
                 'id' => (int) $r['id'], 'tax_code' => (string) ($r['tax_code'] ?? ''),
-                'tax_name' => (string) ($r['tax_name'] ?? ''),
-                'rate_percent' => (float) ($r['rate_percent'] ?? 0.0),
+                'tax_name' => (string) ($r['tax_name'] ?? ''), 'rate_percent' => (float) ($r['rate_percent'] ?? 0.0),
             ], $stmt->fetchAll(PDO::FETCH_ASSOC));
         } catch (PDOException $e) {
             error_log('[SqlInventoryCatalogRepository::queryAllowedItemTaxesForPrefix] ' . $e->getMessage());
@@ -270,19 +265,18 @@ final readonly class SqlInventoryCatalogRepository
             isset($cols['special_access']) ? '`special_access` = 1' : null,
         ]));
         $whereSql = $whereParts !== [] ? self::SQL_WHERE_PREFIX . implode(self::SQL_AND_JOIN, $whereParts) : '';
-        $orderParts = array_values(array_filter([
+        $orderSql = implode(', ', array_values(array_filter([
             isset($cols['is_base']) ? '`is_base` DESC' : null,
             isset($cols['sort_order']) ? '`sort_order` ASC' : null,
             '`code` ASC',
-        ]));
+        ])));
         try {
             $stmt = $pdo->query(
                 "SELECT `code`, {$nameExpr}, {$symbolExpr}, {$rateExpr}, {$baseExpr} FROM `{$table}` "
-                . "{$whereSql} ORDER BY " . implode(', ', $orderParts)
+                . "{$whereSql} ORDER BY {$orderSql}"
             );
-            $rows = $stmt !== false ? $stmt->fetchAll(PDO::FETCH_ASSOC) : [];
             $mapped = [];
-            foreach ($rows as $r) {
+            foreach ($stmt !== false ? $stmt->fetchAll(PDO::FETCH_ASSOC) : [] as $r) {
                 $code = strtoupper(trim((string) ($r['code'] ?? '')));
                 if ($code !== '') {
                     $mapped[] = [
@@ -305,18 +299,18 @@ final readonly class SqlInventoryCatalogRepository
      * @return list<array<string, mixed>>
      */
     private function queryCatalogEntityTable(
-        PDO $pdo, string $pfx, string $entityTable, array $cols, array $spec
+        PDO $pdo, string $pfx, string $entityTable, array $cols, array $spec,
     ): array {
         $defaultTax = $this->fetchDefaultTaxRate();
         $taxTable = SqlIdentifierValidator::assertIdentifier($pfx . self::TAX_RATES_SUFFIX);
         $taxCols = SqlTableSchemaHelper::getTableColumns($pdo, $taxTable);
         $canJoinTax = isset($cols['default_tax_rate_id'], $taxCols['id'], $taxCols['rate_percent']);
         $limit = RuntimeSettingResolver::getInt('inventory_catalog_picker_limit', $pdo, $pfx, 500);
-        $sql = self::buildCatalogEntitySql($entityTable, $taxTable, $cols, $taxCols, $spec, $canJoinTax, $limit);
         try {
-            $stmt = $pdo->prepare($sql);
+            $stmt = $pdo->prepare(
+                self::buildCatalogEntitySql($entityTable, $taxTable, $cols, $taxCols, $spec, $canJoinTax, $limit)
+            );
             $stmt->execute([':unit' => $spec['unit'], ':qty_format' => $spec['qty_format']]);
-
             return self::hydrateCatalogEntityTax($stmt->fetchAll(PDO::FETCH_ASSOC), $defaultTax);
         } catch (PDOException $e) {
             error_log('[SqlInventoryCatalogRepository::queryCatalogEntityTable] ' . $e->getMessage());
@@ -324,14 +318,9 @@ final readonly class SqlInventoryCatalogRepository
         }
     }
 
-    /**
-     * @param array<string, mixed> $cols
-     * @param array<string, mixed> $taxCols
-     * @param array{name_col: string, unit: string, qty_format: string, has_barcode: bool} $spec
-     */
     private static function buildCatalogEntitySql(
         string $entityTable, string $taxTable, array $cols, array $taxCols,
-        array $spec, bool $canJoinTax, int $limit = 50
+        array $spec, bool $canJoinTax, int $limit = 50,
     ): string {
         $safeNameCol = $spec['name_col'];
         $safeLimit = max(1, min(500, $limit));
@@ -363,11 +352,6 @@ final readonly class SqlInventoryCatalogRepository
                 . "{$whereSql} ORDER BY e.`{$safeNameCol}` ASC LIMIT {$safeLimit}";
     }
 
-    /**
-     * @param list<array<string, mixed>> $rows
-     * @param array{id: ?int, tax_code: ?string, rate_percent: float} $defaultTax
-     * @return list<array<string, mixed>>
-     */
     private static function hydrateCatalogEntityTax(array $rows, array $defaultTax): array
     {
         foreach ($rows as &$r) {
@@ -377,7 +361,6 @@ final readonly class SqlInventoryCatalogRepository
             $r['tax_code'] = !empty($r['joined_tax_code']) ? (string) $r['joined_tax_code'] : $defaultTax['tax_code'];
         }
         unset($r);
-
         return $rows;
     }
 
@@ -394,6 +377,6 @@ final readonly class SqlInventoryCatalogRepository
             return (new TierPrefixResolver())->resolvePrefix();
         }
         $candidate = rtrim($trimmed, '_') . '_';
-        return preg_match('/^[a-z]+_$/', $candidate) === 1 ? $candidate : 'c_';
+        return preg_match('/^[a-z]+_$/', $candidate) === 1 ? $candidate : AppTier::crm()->prefix();
     }
 }

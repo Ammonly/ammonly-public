@@ -13,7 +13,7 @@ return [
     'label' => 'API Accounts',
     'type' => 'crud',
     'version' => '1.0.0',
-    'table_name' => 'p_core_api_key_records',
+    'table_name' => \App\Core\Tier\Domain\Model\AppTier::from('panel')->coreTable('api_key_records'),
     'table_alias' => 'apik',
     'route_url' => '/system/api',
     'api_endpoint' => '/api/v1/panel/system/engine/system_api',

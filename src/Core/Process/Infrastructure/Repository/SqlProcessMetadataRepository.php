@@ -8,6 +8,7 @@ namespace App\Core\Process\Infrastructure\Repository;
 
 defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
+use App\Core\Tier\Domain\Model\AppTier;
 use App\Core\Tier\Domain\Service\TierRegistry;
 use App\Core\Database\Security\SqlIdentifierValidator;
 use App\Core\Memory\Domain\Contract\ResettableCacheInterface;
@@ -260,6 +261,6 @@ final class SqlProcessMetadataRepository implements ProcessMetadataRepositoryInt
         }
         $resolved = trim((new TierPrefixResolver())->resolvePrefix());
 
-        return TierRegistry::isValidPrefix((string) ($resolved)) ? $resolved : 'p_';
+        return TierRegistry::isValidPrefix((string) ($resolved)) ? $resolved : AppTier::panel()->prefix();
     }
 }

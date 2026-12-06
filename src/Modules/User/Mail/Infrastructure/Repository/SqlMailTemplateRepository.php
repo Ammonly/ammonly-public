@@ -9,6 +9,7 @@ namespace App\Modules\Mail\Infrastructure\Repository;
 defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
 use App\Core\Database\Security\SqlIdentifierValidator;
+use App\Core\Engine\Application\Persistence\CoOwnerSnapshotColumn;
 use App\Core\Engine\Domain\Model\PermissionContext;
 use App\Core\Engine\Infrastructure\Schema\SqlTableSchemaHelper;
 use App\Core\Tier\Application\Service\Contract\AdminTierContextServiceInterface;
@@ -91,13 +92,26 @@ final class SqlMailTemplateRepository implements MailTemplateRepositoryInterface
         $candidateCols = [
             'id', 'code', 'name', 'category', 'subject', 'body_html', 'body_text',
             'blocks_json', 'css_styles', 'language_code', 'status', 'special_access',
-            'created_by', 'owner', 'co_owners', 'tier_id',
+            'created_by', 'owner', 'tier_id',
         ];
         $selectCols = [];
         foreach ($candidateCols as $col) {
             if ($col === 'id' || $this->hasColumn($table, $col)) {
                 $selectCols[] = "`{$col}`";
             }
+        }
+        $driver = strtolower((string) $this->pdo->getAttribute(PDO::ATTR_DRIVER_NAME));
+        $coExpr = in_array($driver, ['mysql', 'sqlite'], true)
+            ? (new CoOwnerSnapshotColumn())->expressionForTable(
+                $this->pdo,
+                $table,
+                SqlIdentifierValidator::quote($table)
+            )
+            : null;
+        if ($coExpr !== null) {
+            $selectCols[] = $coExpr;
+        } elseif ($this->hasColumn($table, CoOwnerSnapshotColumn::COLUMN)) {
+            $selectCols[] = SqlIdentifierValidator::quote(CoOwnerSnapshotColumn::COLUMN);
         }
 
         return implode(', ', $selectCols);

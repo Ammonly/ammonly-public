@@ -28,7 +28,6 @@ CREATE TABLE IF NOT EXISTS `p_core_section_records` (
     UNIQUE KEY `uk_section_module_name` (`module_id`, `name`),
     KEY `idx_section_module_sort`       (`module_id`, `sort_order`),
     KEY `idx_section_status`            (`status`),
-    KEY `idx_section_special_access` (`special_access`),
     KEY `idx_section_created_by`        (`created_by`),
     KEY `idx_section_owner`             (`owner`),
     CONSTRAINT `fk_section_module`     FOREIGN KEY (`module_id`)

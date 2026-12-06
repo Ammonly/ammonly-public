@@ -83,7 +83,6 @@ CREATE TABLE IF NOT EXISTS `s_mod_products_records` (
   KEY `idx_shop_products_sale` (`is_for_sale`,`sale_start_date`,`sale_end_date`),
   KEY `idx_shop_products_sku` (`sku`),
   KEY `idx_shop_products_featured` (`is_featured`),
-  KEY `idx_shop_products_access` (`special_access`),
   KEY `idx_shop_products_esr_cat` (`special_access`, `is_for_sale`, `category_id`, `id`),
   KEY `idx_shop_products_esr_feat` (`special_access`, `is_for_sale`, `is_featured`, `id`),
   CONSTRAINT `fk_shop_prod_cat` FOREIGN KEY (`category_id`)

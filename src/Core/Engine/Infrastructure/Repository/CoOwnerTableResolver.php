@@ -8,12 +8,11 @@ namespace App\Core\Engine\Infrastructure\Repository;
 
 defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
-use App\Core\Tier\Domain\Service\TierRegistry;
 use App\Core\Database\Security\SqlIdentifierValidator;
 use App\Core\Engine\Infrastructure\Schema\SqlTableSchemaHelper;
 use App\Core\Memory\Domain\Contract\ResettableCacheInterface;
-use App\Core\Memory\Domain\Support\BoundedLruMap;
 use App\Core\Tier\Application\Service\TierPrefixResolver;
+use App\Core\Tier\Domain\Service\TierRegistry;
 use InvalidArgumentException;
 use PDO;
 
@@ -23,25 +22,24 @@ use PDO;
  */
 final class CoOwnerTableResolver implements ResettableCacheInterface
 {
-
-    /** @var array<string, bool> */
-    private static array $tableExistsCache = [];
-
     private readonly ?string $tablePrefix;
+    private readonly ?string $recordsTable;
 
     public function __construct(
         private readonly PDO $pdo,
         ?string $tablePrefix = null,
+        ?string $recordsTable = null,
     ) {
-        if ($tablePrefix !== null && !TierRegistry::isValidPrefix((string) ($tablePrefix))) {
+        if ($tablePrefix !== null && !TierRegistry::isValidPrefix($tablePrefix)) {
             throw new InvalidArgumentException(sprintf('Invalid tier table prefix "%s".', $tablePrefix));
         }
         $this->tablePrefix = $tablePrefix;
+        $this->recordsTable = $recordsTable;
     }
 
     public static function clearTableCache(): void
     {
-        self::$tableExistsCache = [];
+        SqlTableSchemaHelper::resetCache();
     }
 
     public static function resetMemoryState(): void
@@ -55,27 +53,45 @@ final class CoOwnerTableResolver implements ResettableCacheInterface
      *
      * @param string      $moduleName      Module machine name.
      * @param string|null $preferredPrefix Optional preferred tier table prefix ('p_', 'h_', 'c_', 's_').
+     * @param string|null $recordsTable    Optional physical records table name checked first (`{table}_co_owners`).
      * @return array{table: string|null, isDedicated: bool}
      */
-    public function resolveTarget(string $moduleName, ?string $preferredPrefix = null): array
-    {
-        $prefix = $preferredPrefix ?? $this->tablePrefix ?? (new TierPrefixResolver())->resolvePrefix($moduleName);
-        if (!TierRegistry::isValidPrefix((string) ($prefix))) {
+    public function resolveTarget(
+        string $moduleName,
+        ?string $preferredPrefix = null,
+        ?string $recordsTable = null,
+    ): array {
+        $effectiveRecordsTable = $recordsTable ?? $this->recordsTable;
+        $prefix = $preferredPrefix
+            ?? ($effectiveRecordsTable !== null ? TierRegistry::extractTablePrefix($effectiveRecordsTable) : null)
+            ?? $this->tablePrefix
+            ?? (new TierPrefixResolver())->resolvePrefix($moduleName);
+        if (!TierRegistry::isValidPrefix((string) $prefix)) {
             throw new InvalidArgumentException(sprintf('Invalid tier table prefix "%s".', $prefix));
         }
 
         $baseModule = str_contains($moduleName, '.') ? explode('.', $moduleName, 2)[1] : $moduleName;
-        if (!SqlIdentifierValidator::isValid($baseModule)) {
+        $hasValidRecordsTable = $effectiveRecordsTable !== null
+            && $effectiveRecordsTable !== ''
+            && SqlIdentifierValidator::isValid($effectiveRecordsTable);
+        $hasValidBaseModule = SqlIdentifierValidator::isValid($baseModule);
+        if (!$hasValidRecordsTable && !$hasValidBaseModule) {
             return ['table' => null, 'isDedicated' => false];
         }
 
-        $candidates = array_values(array_unique([
-            $baseModule . '_co_owners',
-            $prefix . 'mod_' . $baseModule . '_records_co_owners',
-            $prefix . 'mod_' . $baseModule . '_co_owners',
-        ]));
+        $candidates = [];
+        if ($hasValidRecordsTable) {
+            $candidates[] = $effectiveRecordsTable . '_co_owners';
+        }
+        if ($hasValidBaseModule) {
+            $candidates[] = $prefix . 'mod_' . $baseModule . '_records_co_owners';
+            $candidates[] = $prefix . 'mod_' . $baseModule . '_co_owners';
+            if (!$hasValidRecordsTable) {
+                $candidates[] = $baseModule . '_co_owners';
+            }
+        }
 
-        foreach ($candidates as $candidate) {
+        foreach (array_values(array_unique($candidates)) as $candidate) {
             if ($this->tableExists($candidate)) {
                 return ['table' => $candidate, 'isDedicated' => true];
             }
@@ -134,24 +150,8 @@ final class CoOwnerTableResolver implements ResettableCacheInterface
         if (!SqlIdentifierValidator::isValid($tableName)) {
             return false;
         }
-        $cacheKey = spl_object_id($this->pdo) . ':' . $tableName;
-        if (BoundedLruMap::has(self::$tableExistsCache, $cacheKey)) {
-            return (bool) BoundedLruMap::get(self::$tableExistsCache, $cacheKey);
-        }
 
-        try {
-            $safeTable = SqlIdentifierValidator::quote($tableName);
-            $stmt = $this->pdo->query(sprintf('SELECT 1 FROM %s LIMIT 0', $safeTable));
-            $exists = $stmt !== false;
-            if ($stmt !== false) {
-                $stmt->closeCursor();
-            }
-        } catch (\PDOException) {
-            $exists = false;
-        }
-
-        BoundedLruMap::put(self::$tableExistsCache, $cacheKey, $exists, 256, self::class);
-        return $exists;
+        return SqlTableSchemaHelper::tableExists($this->pdo, $tableName);
     }
 
     public function hasColumn(string $tableName, string $column): bool

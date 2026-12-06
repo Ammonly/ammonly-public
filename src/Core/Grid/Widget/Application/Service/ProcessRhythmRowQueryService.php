@@ -9,6 +9,7 @@ namespace App\Core\Grid\Widget\Application\Service;
 defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
 use App\Core\Database\Security\SqlIdentifierValidator;
+use App\Core\Engine\Application\Persistence\CoOwnerSnapshotColumn;
 use App\Core\Engine\Application\Query\Clause\Filter\CoOwnerClauseBuilder;
 use App\Core\Engine\Application\Query\Clause\Filter\SecurityFilterClauseBuilder;
 use App\Core\Engine\Application\Security\PermissionGuard;
@@ -64,13 +65,20 @@ final readonly class ProcessRhythmRowQueryService
         $this->appendOwnerSecurityPredicate($modName, $table, $cols, $context, $guard, $whereParts, $params);
 
         $unique = array_values(array_unique($selectCols));
-        $colSql = implode(
-            ', ',
-            array_map(
-                static fn(string $c): string => '`t`.' . SqlIdentifierValidator::quote($c),
-                $unique
-            )
-        );
+        $coExpr = (new CoOwnerSnapshotColumn())->expressionForTable($this->pdo, $table, '`t`');
+        $selectExprs = [];
+        foreach ($unique as $c) {
+            if ($c === CoOwnerSnapshotColumn::COLUMN) {
+                if ($coExpr !== null) {
+                    $selectExprs[] = $coExpr;
+                } elseif (isset($cols[CoOwnerSnapshotColumn::COLUMN])) {
+                    $selectExprs[] = '`t`.' . SqlIdentifierValidator::quote($c);
+                }
+            } else {
+                $selectExprs[] = '`t`.' . SqlIdentifierValidator::quote($c);
+            }
+        }
+        $colSql = implode(', ', $selectExprs);
         $whereSql = $whereParts !== [] ? (' WHERE ' . implode(' AND ', $whereParts)) : '';
         $sql = sprintf(
             'SELECT %s FROM %s AS `t`%s ORDER BY `t`.`id` DESC LIMIT %d',
@@ -187,15 +195,10 @@ final readonly class ProcessRhythmRowQueryService
         $ownerOr = ['`t`.`owner` = :rhythm_owner_id'];
         $params[':rhythm_owner_id'] = $context->actorUserId;
 
-        if (isset($cols['co_owners'])) {
-            if ($driver === 'sqlite') {
-                $ownerOr[] = "(`t`.`co_owners` IS NOT NULL AND (',' || REPLACE(REPLACE(REPLACE("
-                    . "`t`.`co_owners`, '[', ''), ']', ''), ' ', '') || ',') LIKE :rhythm_co_like)";
-                $params[':rhythm_co_like'] = '%,' . $context->actorUserId . ',%';
-            } else {
-                $ownerOr[] = '(`t`.`co_owners` IS NOT NULL AND JSON_CONTAINS(`t`.`co_owners`, :rhythm_co_json))';
-                $params[':rhythm_co_json'] = (string) json_encode($context->actorUserId);
-            }
+        $coOwnerPart = $coOwnerBuilder
+            ->buildTablePredicate($moduleMeta, self::TABLE_ALIAS, 'rhythm_co', $context->actorUserId, $params);
+        if ($coOwnerPart !== null) {
+            $ownerOr[] = $coOwnerPart;
         }
 
         $whereParts[] = '(' . implode(' OR ', $ownerOr) . ')';

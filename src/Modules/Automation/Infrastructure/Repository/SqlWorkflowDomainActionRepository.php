@@ -13,6 +13,7 @@ use App\Core\Engine\Infrastructure\Metadata\SqlModuleCatalogReader;
 use App\Core\Engine\Infrastructure\Schema\SqlTableSchemaHelper;
 use App\Core\Mail\Infrastructure\Repository\SqlSystemMailTemplateRepository;
 use App\Core\Tier\Application\Service\TierPrefixResolver;
+use App\Core\Tier\Domain\Model\AppTier;
 use DateTimeImmutable;
 use Exception;
 use PDO;
@@ -52,10 +53,11 @@ final readonly class SqlWorkflowDomainActionRepository
 
     public function findPdfTemplateFilenamePattern(int $templateId): ?string
     {
+        $panelPdfTemplateTable = AppTier::panel()->moduleTable('pdf_template');
         if ($templateId <= 0 || $this->pdo === null || !SqlModuleCatalogReader::isRealDriver($this->pdo)) {
             return null;
         }
-        foreach ([$this->tablePrefix . 'mod_pdf_template_records', 'p_mod_pdf_template_records'] as $tbl) {
+        foreach ([$this->tablePrefix . 'mod_pdf_template_records', $panelPdfTemplateTable] as $tbl) {
             if (!SqlIdentifierValidator::isValid($tbl)) {
                 continue;
             }

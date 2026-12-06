@@ -9,6 +9,7 @@ namespace App\Modules\User\Tickets\Application\Service;
 defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
 use App\Core\Engine\Infrastructure\Metadata\SqlPicklistSemanticsRepository;
+use App\Core\Tier\Domain\Model\AppTier;
 use App\Modules\User\Contracts\Application\Service\SlaBusinessHoursCalculatorService;
 use App\Modules\User\Tickets\Infrastructure\Repository\SqlTicketSlaLifecycleRepository;
 use DateTimeImmutable;
@@ -47,8 +48,10 @@ final readonly class SlaPauseLifecycleService
         string $newStatus,
         ?DateTimeImmutable $now = null,
     ): array {
+        $helpdeskPrefix = AppTier::helpdesk()->prefix();
+        $crmPrefix = AppTier::crm()->prefix();
         $current = $now ?? new DateTimeImmutable();
-        $prefix = str_starts_with($tableName, 'h_') ? 'h_' : 'c_';
+        $prefix = str_starts_with($tableName, $helpdeskPrefix) ? $helpdeskPrefix : $crmPrefix;
         $semantics = new SqlPicklistSemanticsRepository($this->pdo, $prefix);
         $pausable = array_values(array_unique(array_merge(
             $semantics->getValuesByCategories('ticket_status', ['on_hold']),

@@ -32,18 +32,11 @@ final readonly class SqlMenuTierSyncBuilder
         'created_at', 'updated_at', 'created_by', 'owner', 'co_owners',
     ];
 
-    /** @var array<int, string> */
-    public const array TIER_TABLES = [
-        2 => 'h_core_menu_records',
-        3 => 'c_core_menu_records',
-        4 => 's_core_menu_records',
-    ];
-
     public static function resolveTierMenuTable(int $tierId): ?string
     {
         $tier = AppTier::tryFromTierId($tierId);
 
-        return ($tier !== null && !$tier->isPanel()) ? $tier->menuTable() : (self::TIER_TABLES[$tierId] ?? null);
+        return ($tier !== null && !$tier->isPanel()) ? $tier->menuTable() : null;
     }
 
     /**

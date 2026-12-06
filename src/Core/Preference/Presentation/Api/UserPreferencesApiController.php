@@ -276,7 +276,7 @@ final readonly class UserPreferencesApiController
         }
         $tier = UiPreferencesContract::resolveTier($request, $this->session);
         if ($dto->key === 'record_view' && $dto->moduleName !== null && $dto->moduleName !== '') {
-            $prefix = TierRegistry::descriptor($tier)->prefix ?? AppTier::tryFromProfile($tier)?->prefix() ?? 'p_';
+            $prefix = TierRegistry::descriptor($tier)->prefix ?? AppTier::fromProfile($tier)->prefix();
             $sKey = sprintf('record_view_pref.%s.%d.%s', $prefix, $actorId, strtolower(trim($dto->moduleName)));
             if ($this->session !== null && $this->session->isActive()) {
                 $this->session->set($sKey, strtolower(trim($dto->value)));

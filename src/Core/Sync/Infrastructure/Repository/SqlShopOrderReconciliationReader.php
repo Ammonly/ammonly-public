@@ -8,6 +8,7 @@ namespace App\Core\Sync\Infrastructure\Repository;
 
 defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
+use App\Core\Tier\Domain\Model\AppTier;
 use PDO;
 
 /**
@@ -26,10 +27,11 @@ final readonly class SqlShopOrderReconciliationReader
     /** @return list<int> */
     public function findUnsyncedShopOrderIds(int $limit = 100): array
     {
+        $shopPrefix = AppTier::shop()->prefix();
         if (!$this->hasOrderTables()) {
             return [];
         }
-        $cols = $this->helper->getColumns('s_mod_orders_records');
+        $cols = $this->helper->getColumns(AppTier::shop()->moduleTable('orders'));
         $conds = ['`crm_order_id` IS NULL'];
         if (in_array('is_shared', $cols, true)) {
             $conds[] = '`is_shared` = 1';
@@ -38,8 +40,8 @@ final readonly class SqlShopOrderReconciliationReader
             $conds[] = 'COALESCE(`special_access`, 1) = 1';
         }
         $whereSql = implode(' AND ', $conds);
-        $stmt = $this->helper->pdoForTable('s_mod_orders_records')->prepare(
-            "SELECT `id` FROM `s_mod_orders_records` WHERE {$whereSql} ORDER BY `id` ASC LIMIT :lim"
+        $stmt = $this->helper->pdoForTable(AppTier::shop()->moduleTable('orders'))->prepare(
+            "SELECT `id` FROM `{$shopPrefix}mod_orders_records` WHERE {$whereSql} ORDER BY `id` ASC LIMIT :lim"
         );
         $stmt->bindValue(':lim', max(1, $limit), PDO::PARAM_INT);
         $stmt->execute();
@@ -50,12 +52,13 @@ final readonly class SqlShopOrderReconciliationReader
     /** @return list<array<string, mixed>> */
     public function findLinkedOrderPairsForReconciliation(int $limit = 200): array
     {
+        $shopPrefix = AppTier::shop()->prefix();
         if (!$this->hasOrderTables()) {
             return [];
         }
-        $shopStmt = $this->helper->pdoForTable('s_mod_orders_records')->prepare(
+        $shopStmt = $this->helper->pdoForTable(AppTier::shop()->moduleTable('orders'))->prepare(
             'SELECT `id`, `order_number`, `status`, `crm_order_id` '
-            . 'FROM `s_mod_orders_records` ORDER BY `id` DESC LIMIT :lim'
+            . "FROM `{$shopPrefix}mod_orders_records` ORDER BY `id` DESC LIMIT :lim"
         );
         $shopStmt->bindValue(':lim', max(1, $limit), PDO::PARAM_INT);
         $shopStmt->execute();
@@ -71,8 +74,8 @@ final readonly class SqlShopOrderReconciliationReader
 
     private function hasOrderTables(): bool
     {
-        return $this->helper->tableExists('c_mod_orders_records')
-            && $this->helper->tableExists('s_mod_orders_records');
+        return $this->helper->tableExists(AppTier::crm()->moduleTable('orders'))
+            && $this->helper->tableExists(AppTier::shop()->moduleTable('orders'));
     }
 
     /**
@@ -81,6 +84,7 @@ final readonly class SqlShopOrderReconciliationReader
      */
     private function fetchMatchingCrmOrders(array $shopRows): array
     {
+        $crmPrefix = AppTier::crm()->prefix();
         $crmIds = array_values(array_filter(array_map(
             static fn(array $s): int => (int) ($s['crm_order_id'] ?? 0),
             $shopRows
@@ -102,10 +106,10 @@ final readonly class SqlShopOrderReconciliationReader
             return [[], []];
         }
 
-        $crmCols = $this->helper->getColumns('c_mod_orders_records');
+        $crmCols = $this->helper->getColumns(AppTier::crm()->moduleTable('orders'));
         $saCol = in_array('special_access', $crmCols, true) ? '`special_access`' : '1 AS `special_access`';
-        $crmStmt = $this->helper->pdoForTable('c_mod_orders_records')->prepare(
-            "SELECT `id`, `order_number`, `order_status`, {$saCol} FROM `c_mod_orders_records` WHERE "
+        $crmStmt = $this->helper->pdoForTable(AppTier::crm()->moduleTable('orders'))->prepare(
+            "SELECT `id`, `order_number`, `order_status`, {$saCol} FROM `{$crmPrefix}mod_orders_records` WHERE "
             . implode(' OR ', $conds)
         );
         $crmStmt->execute($bind);

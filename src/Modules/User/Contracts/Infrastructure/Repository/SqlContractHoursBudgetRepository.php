@@ -12,6 +12,7 @@ use App\Core\Database\Security\SqlIdentifierValidator;
 use App\Core\Engine\Infrastructure\Metadata\SqlPicklistSemanticsRepository;
 use App\Core\Engine\Infrastructure\Schema\SqlTableSchemaHelper;
 use App\Core\Settings\Infrastructure\Service\RuntimeSettingResolver;
+use App\Core\Tier\Domain\Model\AppTier;
 use App\Modules\User\Contracts\Domain\Repository\ContractHoursBudgetRepositoryInterface;
 use PDO;
 
@@ -356,6 +357,6 @@ final readonly class SqlContractHoursBudgetRepository implements ContractHoursBu
 
     private function sanitizePrefix(string $prefix): string
     {
-        return $prefix === 'h_' ? 'h_' : 'c_';
+        return $prefix === AppTier::helpdesk()->prefix() ? AppTier::helpdesk()->prefix() : AppTier::crm()->prefix();
     }
 }

@@ -10,6 +10,7 @@ defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
 use App\Core\Database\Security\SqlIdentifierValidator;
 use App\Core\Memory\Domain\Contract\ResettableCacheInterface;
+use App\Core\Tier\Domain\Model\AppTier;
 use App\Modules\Admin\Administrator\Domain\Model\Administrator;
 use App\Modules\Admin\Administrator\Domain\Repository\AdministratorRepositoryInterface;
 use DateTimeImmutable;
@@ -22,8 +23,6 @@ use PDO;
  */
 final class SqlAdministratorRepository implements AdministratorRepositoryInterface, ResettableCacheInterface
 {
-    private const string DEFAULT_TABLE = 'p_mod_users_records';
-
     private const string SELECT_COLUMNS = '`id`, `username`, `email`, `password_hash`, `is_superuser`, '
         . '`locale`, `created_at`, `updated_at`, `created_by`, `owner`, `is_mfa_enabled`, `status`, `special_access`';
 
@@ -46,7 +45,7 @@ final class SqlAdministratorRepository implements AdministratorRepositoryInterfa
         private readonly PDO $pdo,
         ?string $tableName = null
     ) {
-        $resolved = $tableName ?? self::DEFAULT_TABLE;
+        $resolved = $tableName ?? AppTier::panel()->usersTable();
         $this->tableName = SqlIdentifierValidator::assertIdentifier($resolved);
         $this->quotedTable = SqlIdentifierValidator::quote($this->tableName);
     }

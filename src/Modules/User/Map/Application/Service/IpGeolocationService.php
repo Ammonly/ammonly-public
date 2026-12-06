@@ -8,6 +8,7 @@ namespace App\Modules\Map\Application\Service;
 
 defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
+use App\Core\Tier\Domain\Model\AppTier;
 use App\Core\Tier\Domain\Service\TierRegistry;
 use App\Core\Database\Security\SqlIdentifierValidator;
 use App\Core\Security\Http\SsrfGuard;
@@ -47,7 +48,7 @@ final class IpGeolocationService implements IpGeolocationServiceInterface
     ) {
         $this->httpRequester = $httpRequester;
         $resolved = $tablePrefix ?? (new TierPrefixResolver())->resolvePrefix();
-        $this->tablePrefix = TierRegistry::isValidPrefix((string) ($resolved)) ? $resolved : 'c_';
+        $this->tablePrefix = TierRegistry::isValidPrefix((string) ($resolved)) ? $resolved : AppTier::crm()->prefix();
     }
 
     /**
@@ -112,14 +113,70 @@ final class IpGeolocationService implements IpGeolocationServiceInterface
         $resolved = [];
         $uniqueIps = array_unique(array_filter(array_map('trim', $ipAddresses)));
 
+        $cached = $this->fetchManyFromCache(array_values(array_filter(
+            $uniqueIps,
+            fn (string $ip): bool => !$this->isPrivateOrLoopback($ip)
+        )));
         foreach ($uniqueIps as $ip) {
-            $loc = $this->resolveIp($ip);
+            $loc = $cached[$ip] ?? ($this->isPrivateOrLoopback($ip)
+                ? $this->getLocalhostLocation($ip)
+                : $this->resolveAndCache($ip));
             if ($loc !== null) {
                 $resolved[$ip] = $loc;
             }
         }
 
         return $resolved;
+    }
+
+    /**
+     * Reads every cached location of the batch with one SELECT and one hit-counter UPDATE.
+     *
+     * @param list<string> $ips
+     * @return array<string, IpLocationDto>
+     */
+    private function fetchManyFromCache(array $ips): array
+    {
+        $found = [];
+        if ($this->pdo === null || $ips === []) {
+            return $found;
+        }
+        try {
+            $quoted = SqlIdentifierValidator::quote($this->getCacheTable());
+            $marks = implode(', ', array_fill(0, count($ips), '?'));
+            $stmt = $this->pdo->prepare(
+                'SELECT ip_address, country_code, country_name, city_name, latitude, longitude, timezone '
+                . "FROM {$quoted} WHERE `ip_address` IN ({$marks})"
+            );
+            $stmt->execute($ips);
+            foreach ($stmt->fetchAll(PDO::FETCH_ASSOC) as $row) {
+                $found[(string) $row['ip_address']] = self::hydrateCacheRow((string) $row['ip_address'], $row);
+            }
+            if ($found !== []) {
+                $hitMarks = implode(', ', array_fill(0, count($found), '?'));
+                $this->pdo
+                    ->prepare("UPDATE {$quoted} SET `hits` = `hits` + 1 WHERE `ip_address` IN ({$hitMarks})")
+                    ->execute(array_map(strval(...), array_keys($found)));
+            }
+        } catch (Exception $e) {
+            error_log($e->getMessage());
+        }
+
+        return $found;
+    }
+
+    /** @param array<string, mixed> $row */
+    private static function hydrateCacheRow(string $ip, array $row): IpLocationDto
+    {
+        return new IpLocationDto(
+            ipAddress:   $ip,
+            latitude:    $row['latitude'] !== null ? (float) $row['latitude'] : null,
+            longitude:   $row['longitude'] !== null ? (float) $row['longitude'] : null,
+            countryName: !empty($row['country_name']) ? (string) $row['country_name'] : null,
+            countryCode: !empty($row['country_code']) ? (string) $row['country_code'] : null,
+            cityName:    !empty($row['city_name']) ? (string) $row['city_name'] : null,
+            timezone:    !empty($row['timezone']) ? (string) $row['timezone'] : null
+        );
     }
 
     /**
@@ -265,48 +322,7 @@ final class IpGeolocationService implements IpGeolocationServiceInterface
      */
     private function fetchFromCache(string $ip): ?IpLocationDto
     {
-        if ($this->pdo === null) {
-            return null;
-        }
-
-        $dto = null;
-        try {
-            $row = $this->queryCacheRow($ip);
-            if ($row !== null) {
-                $dto = new IpLocationDto(
-                    ipAddress:   $ip,
-                    latitude:    $row['latitude'] !== null ? (float) $row['latitude'] : null,
-                    longitude:   $row['longitude'] !== null ? (float) $row['longitude'] : null,
-                    countryName: !empty($row['country_name']) ? (string) $row['country_name'] : null,
-                    countryCode: !empty($row['country_code']) ? (string) $row['country_code'] : null,
-                    cityName:    !empty($row['city_name']) ? (string) $row['city_name'] : null,
-                    timezone:    !empty($row['timezone']) ? (string) $row['timezone'] : null
-                );
-            }
-        } catch (Exception $e) {
-            error_log($e->getMessage());
-        }
-
-        return $dto;
-    }
-
-    private function queryCacheRow(string $ip): ?array
-    {
-        $quoted = SqlIdentifierValidator::quote($this->getCacheTable());
-        $sql = 'SELECT country_code, country_name, city_name, latitude, longitude, timezone '
-            . "FROM {$quoted} WHERE `ip_address` = :ip LIMIT 1";
-        $stmt = $this->pdo?->prepare($sql);
-        $stmt?->execute([':ip' => $ip]);
-        $row = $stmt?->fetch(PDO::FETCH_ASSOC);
-
-        if (!is_array($row)) {
-            return null;
-        }
-
-        $updateSql = "UPDATE {$quoted} SET `hits` = `hits` + 1 WHERE `ip_address` = :ip";
-        $this->pdo?->prepare($updateSql)->execute([':ip' => $ip]);
-
-        return $row;
+        return $this->fetchManyFromCache([$ip])[$ip] ?? null;
     }
 
     /**

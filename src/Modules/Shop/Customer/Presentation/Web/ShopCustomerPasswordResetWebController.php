@@ -125,7 +125,7 @@ final readonly class ShopCustomerPasswordResetWebController
         );
         if ($result['success']) {
             if ($verifiedUserId > 0) {
-                $this->customerService?->promoteVerifiedGuestStatus($verifiedUserId);
+                $this->customerService?->confirmEmailOwnership($verifiedUserId);
             }
             return $this->redirect(self::ROUTE_LOGIN_RESET_OK);
         }

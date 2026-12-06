@@ -9,12 +9,13 @@ defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 $icon = 'bi bi-chat-dots';
 
 return [
+    'id' => 85,
     'name' => 'comments',
     'label' => 'Comments',
     'type' => 'crud',
     'archetype' => 'crud',
     'version' => '1.0.0',
-    'table_name' => 'c_mod_comments_records',
+    'table_name' => \App\Core\Tier\Domain\Model\AppTier::from('crm')->moduleTable('comments'),
     'table_alias' => 'cmm',
     'route_url' => '/comments',
     'api_endpoint' => '/htmx/engine/comments/list',

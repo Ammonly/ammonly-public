@@ -9,6 +9,7 @@ namespace App\Modules\Mail\Infrastructure\Repository;
 defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
 use App\Core\Database\Security\SqlIdentifierValidator;
+use App\Core\Database\Security\SqlParameterSanitizer;
 use App\Core\Engine\Infrastructure\Metadata\SqlModuleCatalogReader;
 use App\Core\Engine\Infrastructure\Schema\SqlTableSchemaHelper;
 use PDO;
@@ -73,7 +74,7 @@ final readonly class SqlEmailPrefixMatchRepository
                     "SELECT {$colSql} FROM `{$tableName}` WHERE (`{$titleField}` LIKE :patt OR `id` = :id) LIMIT 1"
                 );
                 $stmt->execute([
-                    ':patt' => '%' . $matchedToken . '%',
+                    ':patt' => SqlParameterSanitizer::likeContains($matchedToken),
                     ':id'   => (int) preg_replace('/\D/', '', $matchedToken),
                 ]);
                 $row = $stmt->fetch(PDO::FETCH_ASSOC);

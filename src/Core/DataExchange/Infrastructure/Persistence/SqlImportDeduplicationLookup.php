@@ -8,6 +8,7 @@ namespace App\Core\DataExchange\Infrastructure\Persistence;
 
 defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
+use App\Core\Engine\Application\Query\Clause\Filter\CoOwnerClauseBuilder;
 use App\Core\Database\Security\SqlIdentifierValidator;
 use App\Core\DataExchange\Domain\Model\ImportMappingConfig;
 use App\Core\Engine\Application\Query\Clause\Filter\SecurityFilterClauseBuilder;
@@ -176,12 +177,17 @@ final readonly class SqlImportDeduplicationLookup
         if ($context->actorCompanyId === null || $context->actorCompanyId <= 0) {
             return self::SQL_DENY;
         }
-        $hasCompanyCol = $cols === [] || isset($cols['company_id']);
-        if ($hasCompanyCol) {
+        $tenantCol = \App\Core\Engine\Application\Security\Support\HelpdeskTenantKeyPolicy::tenantColumn(
+            $modName,
+            $cols === [] || isset($cols['company_id'])
+        );
+        if ($tenantCol !== null) {
             $params[':_dedup_cid'] = $context->actorCompanyId;
         }
 
-        return $hasCompanyCol ? "{$quotedAlias}.`company_id` = :_dedup_cid" : '';
+        return $tenantCol !== null
+            ? "{$quotedAlias}." . SqlIdentifierValidator::quote($tenantCol) . ' = :_dedup_cid'
+            : '';
     }
 
     /**
@@ -207,31 +213,17 @@ final readonly class SqlImportDeduplicationLookup
             return $this->securityBuilder->buildOwnerCondition($module->withTableName($fullTable), $context, $params);
         }
 
-        return $this->buildDirectOwnerAndCoOwnerPredicate($quotedAlias, $cols, $context, $params);
-    }
-
-    /**
-     * @param array<string, mixed> $cols
-     * @param array<string, mixed> $params
-     */
-    private function buildDirectOwnerAndCoOwnerPredicate(
-        string $quotedAlias,
-        array $cols,
-        PermissionContext $context,
-        array &$params
-    ): string {
         $params[':_dedup_uid'] = $context->actorUserId;
-        if (!isset($cols['co_owners'])) {
-            return "{$quotedAlias}.`owner` = :_dedup_uid";
-        }
-        if ($this->pdo->getAttribute(PDO::ATTR_DRIVER_NAME) === 'sqlite') {
-            $params[':_dedup_co_uid'] = (int) $context->actorUserId;
-            return "({$quotedAlias}.`owner` = :_dedup_uid OR EXISTS ("
-                . "SELECT 1 FROM json_each({$quotedAlias}.`co_owners`) WHERE CAST(value AS INTEGER) = :_dedup_co_uid))";
-        }
-        $params[':_dedup_co_uid'] = (string) ((int) $context->actorUserId);
+        $ownerSql = "{$quotedAlias}.`owner` = :_dedup_uid";
+        $coOwnerSql = $module === null ? null : (new CoOwnerClauseBuilder($this->pdo))->buildTablePredicate(
+            $module->withTableName($fullTable),
+            trim($quotedAlias, '`'),
+            '_dedup_co',
+            $context->actorUserId,
+            $params
+        );
 
-        return "({$quotedAlias}.`owner` = :_dedup_uid OR JSON_CONTAINS({$quotedAlias}.`co_owners`, :_dedup_co_uid))";
+        return $coOwnerSql === null ? $ownerSql : '(' . $ownerSql . ' OR ' . $coOwnerSql . ')';
     }
 
     private function canUseFullSecurityBuilder(ModuleMetadata $module, string $fullTable): bool

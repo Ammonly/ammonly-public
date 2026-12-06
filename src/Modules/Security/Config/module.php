@@ -23,7 +23,7 @@ return [
     'icon_class'       => 'bi bi-shield-lock',
     'route_url'        => '/security/lockouts',
     'api_endpoint'     => '/htmx/engine/account_lockouts/list',
-    'table_name'       => 'p_sys_account_lockouts',
+    'table_name'       => \App\Core\Tier\Domain\Model\AppTier::from('panel')->sysTable('account_lockouts'),
     'table_alias'      => 'lck',
     'default_view'     => 'list',
     'has_list'         => true,

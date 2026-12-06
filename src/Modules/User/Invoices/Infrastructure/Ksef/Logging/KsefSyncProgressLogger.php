@@ -9,6 +9,7 @@ namespace App\Modules\User\Invoices\Infrastructure\Ksef\Logging;
 defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
 use App\Core\Database\Security\SqlIdentifierValidator;
+use App\Core\Tier\Domain\Model\AppTier;
 use PDO;
 
 /**
@@ -62,9 +63,9 @@ final readonly class KsefSyncProgressLogger
             'sanitized_metadata_json' => $metadata,
         ];
 
-        $panelLogId = $this->insertIntoTable('p_logs_ksef_sync_records', $row);
-        if ($this->mirrorToCrmTable && $this->tableExists('c_logs_ksef_sync_records')) {
-            $this->insertIntoTable('c_logs_ksef_sync_records', $row);
+        $panelLogId = $this->insertIntoTable(AppTier::panel()->logsTable('ksef_sync'), $row);
+        if ($this->mirrorToCrmTable && $this->tableExists(AppTier::crm()->logsTable('ksef_sync'))) {
+            $this->insertIntoTable(AppTier::crm()->logsTable('ksef_sync'), $row);
         }
 
         return $panelLogId;
@@ -110,11 +111,11 @@ final readonly class KsefSyncProgressLogger
             );
         }
 
-        $this->updateTableById('p_logs_ksef_sync_records', $logId, $changes);
-        if ($this->mirrorToCrmTable && $this->tableExists('c_logs_ksef_sync_records')) {
+        $this->updateTableById(AppTier::panel()->logsTable('ksef_sync'), $logId, $changes);
+        if ($this->mirrorToCrmTable && $this->tableExists(AppTier::crm()->logsTable('ksef_sync'))) {
             $traceId = $this->findTraceIdByPanelId($logId);
             if ($traceId !== null) {
-                $this->updateTableByTraceId('c_logs_ksef_sync_records', $traceId, $changes);
+                $this->updateTableByTraceId(AppTier::crm()->logsTable('ksef_sync'), $traceId, $changes);
             }
         }
     }
@@ -166,13 +167,14 @@ final readonly class KsefSyncProgressLogger
      */
     public function findLogsForInvoice(int $invoiceId, string $invoiceModule = 'invoices', int $limit = 100): array
     {
+        $panelPrefix = AppTier::panel()->prefix();
         $safeLimit = max(1, min(500, $limit));
         $stmt = $this->pdo->prepare(
             'SELECT `id`, `trace_id`, `direction`, `operation_stage`, `sync_status`, `total_items`, '
             . '`processed_items`, `accepted_items`, `rejected_items`, `progress_percent`, `ksef_session_ref`, '
             . '`ksef_number`, `upo_reference_number`, `http_status`, `duration_ms`, `ksef_exception_code`, '
             . '`error_message`, `sanitized_metadata_json`, `created_at` '
-            . 'FROM `p_logs_ksef_sync_records` WHERE `invoice_module` = :mod AND `invoice_id` = :iid '
+            . "FROM `{$panelPrefix}logs_ksef_sync_records` WHERE `invoice_module` = :mod AND `invoice_id` = :iid "
             . 'ORDER BY `id` DESC LIMIT ' . $safeLimit
         );
         $stmt->execute([':mod' => $invoiceModule, ':iid' => $invoiceId]);
@@ -239,7 +241,9 @@ final readonly class KsefSyncProgressLogger
 
     private function findTraceIdByPanelId(int $panelLogId): ?string
     {
-        $stmt = $this->pdo->prepare('SELECT `trace_id` FROM `p_logs_ksef_sync_records` WHERE `id` = :id LIMIT 1');
+        $panelPrefix = AppTier::panel()->prefix();
+        $stmt = $this->pdo->prepare("SELECT `trace_id` FROM `{$panelPrefix}logs_ksef_sync_records` WHERE `id` = :id "
+            . "LIMIT 1");
         $stmt->execute([':id' => $panelLogId]);
         $val = $stmt->fetchColumn();
 

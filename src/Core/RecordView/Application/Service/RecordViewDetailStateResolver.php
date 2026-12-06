@@ -8,6 +8,7 @@ namespace App\Core\RecordView\Application\Service;
 
 defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
+use App\Core\Tier\Domain\Model\AppTier;
 use App\Core\Tier\Domain\Service\TierRegistry;
 use App\Core\Engine\Application\Security\PermissionGuard;
 use App\Core\RecordView\Application\DTO\RecordViewResolveQuery;
@@ -82,10 +83,10 @@ final readonly class RecordViewDetailStateResolver
     {
         $normalizedLevel = strtolower(trim((string) $level));
         $mapped = match ($normalizedLevel) {
-            'panel'    => 'p_',
-            'helpdesk' => 'h_',
-            'crm'      => 'c_',
-            'shop'     => 's_',
+            'panel'    => AppTier::panel()->prefix(),
+            'helpdesk' => AppTier::helpdesk()->prefix(),
+            'crm'      => AppTier::crm()->prefix(),
+            'shop'     => AppTier::shop()->prefix(),
             default    => null,
         };
         if ($mapped !== null) {
@@ -97,6 +98,6 @@ final readonly class RecordViewDetailStateResolver
         }
         $resolved = trim((new TierPrefixResolver())->resolvePrefix());
 
-        return TierRegistry::isValidPrefix((string) ($resolved)) ? $resolved : 'p_';
+        return TierRegistry::isValidPrefix((string) ($resolved)) ? $resolved : AppTier::panel()->prefix();
     }
 }

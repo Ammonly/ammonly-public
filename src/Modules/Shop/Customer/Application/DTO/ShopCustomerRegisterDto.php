@@ -33,7 +33,7 @@ final class ShopCustomerRegisterDto
         #[Length(max: 191)]
         public string $email = '',
         #[Required(message: 'Password is required.')]
-        #[Length(min: 8, max: 128, lessThanMinMessage: 'Password must be at least 8 characters.')]
+        #[Length(min: 12, max: 128, lessThanMinMessage: 'Password must be at least 12 characters.')]
         public string $password = '',
         #[Length(max: 100, skipOnEmpty: true)]
         public string $firstName = '',

@@ -15,7 +15,7 @@ return [
     'label'            => 'Knowledge Base',
     'type'             => 'crud',
     'version'          => '1.0.0',
-    'table_name'       => 'c_mod_knowledge_base_records',
+    'table_name'       => \App\Core\Tier\Domain\Model\AppTier::from('crm')->moduleTable('knowledge_base'),
     'table_alias'      => 'kb',
     'primary_key'      => 'id',
     'route_url'        => '/knowledge-base',

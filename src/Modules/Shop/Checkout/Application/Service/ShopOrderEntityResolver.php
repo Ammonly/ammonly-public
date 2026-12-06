@@ -12,16 +12,21 @@ use App\Core\Engine\Infrastructure\Schema\SqlTableSchemaHelper;
 use App\Core\Sync\Application\Service\VirtualTierUserProvisioner;
 use App\Core\Tier\Domain\Model\AppTier;
 use App\Modules\Shop\Cart\Domain\Model\Cart;
-use App\Modules\Shop\Cart\Domain\Model\CartItem;
 use App\Modules\Shop\Cart\Infrastructure\Repository\SqlShopB2bMembershipRepository;
-use App\Modules\Shop\Checkout\Domain\Exception\ShopCheckoutException;
-use InvalidArgumentException;
+use App\Modules\Shop\Checkout\Infrastructure\Repository\SqlShopCheckoutStockAndConsentRepository;
 use PDO;
 
 /** Resolves or registers customer companies, contacts, and identities for storefront orders. */
 final readonly class ShopOrderEntityResolver
 {
-    public function __construct(private PDO $pdo) {}
+    private string $tablePrefix;
+
+    public function __construct(
+        private PDO $pdo,
+        ?string $tablePrefix = null
+    ) {
+        $this->tablePrefix = $tablePrefix ?? AppTier::shop()->prefix();
+    }
 
     /** Resolves storefront customer user ID strictly from the authenticated session ID. */
     public function resolveShopUserId(?int $userId): ?int
@@ -38,7 +43,7 @@ final readonly class ShopOrderEntityResolver
         }
         $cleanData = is_array($customerContext['cleanData'] ?? null) ? $customerContext['cleanData'] : [];
         return (new VirtualTierUserProvisioner($this->pdo))->resolveOrCreateVirtualUser(
-            tier: AppTier::from('shop'),
+            tier: AppTier::tryFromPrefix($this->tablePrefix) ?? AppTier::shop(),
             email: (string) ($customerContext['email'] ?? ''),
             attributes: [
                 'first_name' => (string) ($customerContext['firstName'] ?? ''),
@@ -56,13 +61,14 @@ final readonly class ShopOrderEntityResolver
     /** @param array<string, mixed> $c */
     public function resolveOrCreateShopCompany(string $name, string $vatId, array $c, ?int $crmId): int
     {
-        $stmt = $this->pdo->prepare('SELECT `id` FROM `s_mod_companies_records` WHERE `vat_id` = :vat LIMIT 1');
+        $companiesTable = $this->companiesTable();
+        $stmt = $this->pdo->prepare("SELECT `id` FROM `{$companiesTable}` WHERE `vat_id` = :vat LIMIT 1");
         $stmt->execute([':vat' => $vatId]);
         $existingId = $stmt->fetchColumn();
         if ($existingId !== false && (int) $existingId > 0) {
             if ($crmId !== null && $crmId > 0) {
                 $upd = $this->pdo->prepare(
-                    'UPDATE `s_mod_companies_records` '
+                    "UPDATE `{$companiesTable}` "
                     . 'SET `crm_company_id` = COALESCE(`crm_company_id`, :crm) WHERE `id` = :id'
                 );
                 $upd->execute([':crm' => $crmId, ':id' => (int) $existingId]);
@@ -71,7 +77,7 @@ final readonly class ShopOrderEntityResolver
         }
 
         $ins = $this->pdo->prepare(
-            'INSERT INTO `s_mod_companies_records` ('
+            "INSERT INTO `{$companiesTable}` ("
             . '`crm_company_id`, `company_name`, `vat_id`, `country_code`, `street`, `building_number`, '
             . '`postal_code`, `city`, `email`, `phone`) '
             . 'VALUES (:crm, :name, :vat, :cc, :str, :bld, :post, :city, :email, :phone)'
@@ -93,7 +99,7 @@ final readonly class ShopOrderEntityResolver
     }
 
     /**
-     * Resolves B2B company linkage strictly within `s_mod_companies_records` without cross-tier `c_*` queries
+     * Resolves B2B company linkage strictly within `<prefix>mod_companies_records` without cross-tier `c_*` queries
      * or unverified company takeover.
      *
      * @param array<string, mixed> $c
@@ -106,16 +112,17 @@ final readonly class ShopOrderEntityResolver
         ?int $userId,
         string $email
     ): array {
-        $compCols = SqlTableSchemaHelper::getTableColumns($this->pdo, 's_mod_companies_records');
+        $companiesTable = $this->companiesTable();
+        $compCols = SqlTableSchemaHelper::getTableColumns($this->pdo, $companiesTable);
         $crmSelect = isset($compCols['crm_company_id']) ? ', `crm_company_id`' : '';
         $stmt = $this->pdo->prepare(
-            "SELECT `id`{$crmSelect} FROM `s_mod_companies_records` WHERE `vat_id` = :vat LIMIT 1"
+            "SELECT `id`{$crmSelect} FROM `{$companiesTable}` WHERE `vat_id` = :vat LIMIT 1"
         );
         $stmt->execute([':vat' => $vatId]);
         $existing = $stmt->fetch(PDO::FETCH_ASSOC);
         if (is_array($existing) && !empty($existing['id'])) {
             $existingId = (int) $existing['id'];
-            $isMember = (new SqlShopB2bMembershipRepository($this->pdo))
+            $isMember = (new SqlShopB2bMembershipRepository($this->pdo, $this->tablePrefix))
                 ->isVerifiedCompanyMember($userId, $email, $existingId);
             if (!$isMember) {
                 return ['company_id' => null, 'crm_company_id' => null, 'contact_company_id' => null];
@@ -143,13 +150,14 @@ final readonly class ShopOrderEntityResolver
         ?int $crmContactId,
         array $c
     ): int {
-        $stmt = $this->pdo->prepare('SELECT `id` FROM `s_mod_contacts_records` WHERE `email` = :email LIMIT 1');
+        $contactsTable = $this->tablePrefix . 'mod_contacts_records';
+        $stmt = $this->pdo->prepare("SELECT `id` FROM `{$contactsTable}` WHERE `email` = :email LIMIT 1");
         $stmt->execute([':email' => $email]);
         $existingId = $stmt->fetchColumn();
         if ($existingId !== false && (int) $existingId > 0) {
             if ($crmContactId !== null && $crmContactId > 0) {
                 $upd = $this->pdo->prepare(
-                    'UPDATE `s_mod_contacts_records` SET '
+                    "UPDATE `{$contactsTable}` SET "
                     . '`crm_contact_id` = COALESCE(`crm_contact_id`, :crm) WHERE `id` = :id'
                 );
                 $upd->execute([':crm' => $crmContactId, ':id' => (int) $existingId]);
@@ -158,7 +166,7 @@ final readonly class ShopOrderEntityResolver
         }
 
         $ins = $this->pdo->prepare(
-            'INSERT INTO `s_mod_contacts_records` ('
+            "INSERT INTO `{$contactsTable}` ("
             . '`crm_contact_id`, `company_id`, `first_name`, `last_name`, `email`, `phone`, '
             . '`street`, `building_number`, `postal_code`, `city`, `country_code`) '
             . 'VALUES (:crm, :cmp, :fn, :ln, :email, :phone, :str, :bld, :post, :city, :cc)'
@@ -182,141 +190,20 @@ final readonly class ShopOrderEntityResolver
 
     public function cartRequiresDigitalConsent(Cart $cart): bool
     {
-        $prodCols = SqlTableSchemaHelper::getTableColumns($this->pdo, 's_mod_products_records');
-        $productIds = [];
-        foreach ($cart->items as $item) {
-            if ($item->itemType === 'service' || !empty($item->attributesSnapshot['cpq'])) {
-                return true;
-            }
-            if ($item->productId !== null && $item->productId > 0) {
-                $productIds[$item->productId] = $item->productId;
-            }
-        }
-        if ($productIds === [] || !isset($prodCols['is_digital_or_custom'])) {
-            return false;
-        }
-        $ids = array_values($productIds);
-        $inSql = implode(', ', array_fill(0, count($ids), '?'));
-        $stmt = $this->pdo->prepare(
-            "SELECT 1 FROM `s_mod_products_records` WHERE `id` IN ({$inSql}) AND `is_digital_or_custom` = 1 LIMIT 1"
-        );
-        $stmt->execute($ids);
-
-        return $stmt->fetchColumn() !== false;
+        return (new SqlShopCheckoutStockAndConsentRepository($this->pdo, $this->tablePrefix))
+            ->cartRequiresDigitalConsent($cart);
     }
 
     /** @param array<string, mixed> $formData */
     public function verifyAvailabilityAndDigitalConsent(Cart $cart, string $orderType, array $formData): void
     {
-        $prodCols = SqlTableSchemaHelper::getTableColumns($this->pdo, 's_mod_products_records');
-        $varCols = SqlTableSchemaHelper::getTableColumns($this->pdo, 's_mod_product_variants_records');
-        $requiresDigital = !empty($formData['digital_consent_required']);
-
-        $orderedItems = $cart->items;
-        usort(
-            $orderedItems,
-            static fn(CartItem $a, CartItem $b): int => ($a->productId ?? 0) <=> ($b->productId ?? 0)
-                ?: (($a->variantId ?? 0) <=> ($b->variantId ?? 0))
-        );
-
-        foreach ($orderedItems as $item) {
-            if ($item->itemType === 'service' || !empty($item->attributesSnapshot['cpq'])) {
-                $requiresDigital = true;
-            }
-            if ($prodCols !== [] && $this->verifyCartItemAndDetectDigital($item, $prodCols, $varCols)) {
-                $requiresDigital = true;
-            }
-        }
-
-        if ($orderType === 'b2c' && $requiresDigital && empty($formData['digital_consent_accepted'])) {
-            throw new InvalidArgumentException(
-                'Explicit consent for immediate digital/custom performance (Art. 38) is required.'
-            );
-        }
+        (new SqlShopCheckoutStockAndConsentRepository($this->pdo, $this->tablePrefix))
+            ->verifyAvailabilityAndDigitalConsent($cart, $orderType, $formData);
     }
 
-    /**
-     * @param array<string, mixed> $prodCols
-     * @param array<string, mixed> $varCols
-     */
-    private function verifyCartItemAndDetectDigital(CartItem $item, array $prodCols, array $varCols): bool
+    private function companiesTable(): string
     {
-        if ($item->itemType !== 'product' || $item->productId === null) {
-            return false;
-        }
-        $qty = max(1, $item->quantity);
-        if ($item->variantId !== null && $varCols !== []) {
-            $this->verifyAndReserveVariantStock($item, $varCols, $qty);
-        }
-        $cols = ['`id`'];
-        if (isset($prodCols['is_digital_or_custom'])) {
-            $cols[] = '`is_digital_or_custom`';
-        }
-        if (isset($prodCols['stock_quantity'])) {
-            $cols[] = '`stock_quantity`';
-        }
-        $selectCols = implode(', ', $cols);
-        $predParts = ['1 = 1'];
-        if (isset($prodCols['is_for_sale'])) {
-            $predParts[] = '`is_for_sale` = 1';
-        }
-        if (isset($prodCols['special_access'])) {
-            $predParts[] = '`special_access` = 1';
-        }
-        $pred = implode(' AND ', $predParts);
-        $pStmt = $this->pdo->prepare(
-            "SELECT {$selectCols} FROM `s_mod_products_records` WHERE `id` = :id AND {$pred} LIMIT 1"
-        );
-        $pStmt->execute([':id' => $item->productId]);
-        $pRow = $pStmt->fetch(PDO::FETCH_ASSOC);
-        if (!is_array($pRow)) {
-            throw new ShopCheckoutException('Product is currently unavailable: ' . $item->itemName);
-        }
-        $hasProdStock = array_key_exists('stock_quantity', $pRow) && $pRow['stock_quantity'] !== null;
-        if ($item->variantId === null && $hasProdStock) {
-            $this->decrementProductStockAtomically($item->productId, $qty, $item->itemName);
-        }
-
-        return !empty($pRow['is_digital_or_custom']);
-    }
-
-    /** @param array<string, mixed> $varCols */
-    private function verifyAndReserveVariantStock(CartItem $item, array $varCols, int $qty): void
-    {
-        $hasStock = isset($varCols['stock_quantity']);
-        $sel = $hasStock ? '`id`, `stock_quantity`' : '`id`';
-        $activePred = isset($varCols['is_active']) ? ' AND `is_active` = 1' : '';
-        $vStmt = $this->pdo->prepare(
-            "SELECT {$sel} FROM `s_mod_product_variants_records` "
-            . "WHERE `id` = :vid AND `product_id` = :pid{$activePred} LIMIT 1"
-        );
-        $vStmt->execute([':vid' => $item->variantId, ':pid' => $item->productId]);
-        $vRow = $vStmt->fetch(PDO::FETCH_ASSOC);
-        if (!is_array($vRow)) {
-            throw new ShopCheckoutException('Selected product variant is unavailable: ' . $item->itemName);
-        }
-        if ($hasStock && $vRow['stock_quantity'] !== null) {
-            $upd = $this->pdo->prepare(
-                'UPDATE `s_mod_product_variants_records` SET `stock_quantity` = `stock_quantity` - :qty '
-                . "WHERE `id` = :vid AND `product_id` = :pid{$activePred} AND `stock_quantity` >= :min_qty"
-            );
-            $upd->execute([':qty' => $qty, ':vid' => $item->variantId, ':pid' => $item->productId, ':min_qty' => $qty]);
-            if ($upd->rowCount() !== 1) {
-                throw new ShopCheckoutException('Insufficient variant stock available: ' . $item->itemName);
-            }
-        }
-    }
-
-    private function decrementProductStockAtomically(int $productId, int $qty, string $itemName): void
-    {
-        $upd = $this->pdo->prepare(
-            'UPDATE `s_mod_products_records` SET `stock_quantity` = `stock_quantity` - :qty '
-            . 'WHERE `id` = :id AND `stock_quantity` >= :min_qty'
-        );
-        $upd->execute([':qty' => $qty, ':id' => $productId, ':min_qty' => $qty]);
-        if ($upd->rowCount() !== 1) {
-            throw new ShopCheckoutException('Insufficient stock available for product: ' . $itemName);
-        }
+        return $this->tablePrefix . 'mod_companies_records';
     }
 
     /**

@@ -9,6 +9,7 @@ namespace App\Modules\Shop\Customer\Application\Service;
 defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
 use App\Core\Engine\Infrastructure\Schema\SqlTableSchemaHelper;
+use App\Core\Tier\Domain\Model\AppTier;
 use InvalidArgumentException;
 use PDO;
 
@@ -18,10 +19,21 @@ use PDO;
  */
 final readonly class ShopOrderRefundCapCalculator
 {
-    /** @return array<string, mixed>|null */
-    public static function findCustomerOrder(PDO $pdo, int $orderId, int $customerId): ?array
+    /**
+     * `$forUpdate` locks the order row for the surrounding transaction: return and withdrawal requests of one
+     * order are serialized, so their quantity and refund-cap checks cannot race each other.
+     *
+     * @return array<string, mixed>|null
+     */
+    public static function findCustomerOrder(PDO $pdo, int $orderId, int $customerId, bool $forUpdate = false): ?array
     {
-        $cols = SqlTableSchemaHelper::getTableColumns($pdo, 's_mod_orders_records');
+        if (!\App\Modules\Shop\Customer\Infrastructure\Repository\SqlShopCustomerEmailVerificationRepository
+            ::isCustomerEmailVerified($pdo, $customerId)
+        ) {
+            return null;
+        }
+        $shopPrefix = AppTier::shop()->prefix();
+        $cols = SqlTableSchemaHelper::getTableColumns($pdo, AppTier::shop()->moduleTable('orders'));
         $ownerCol = isset($cols['user_id']) ? 'user_id' : 'customer_id';
         $optCols = [
             'status', 'payment_status', 'discount_gross', 'total_gross',
@@ -30,8 +42,10 @@ final readonly class ShopOrderRefundCapCalculator
         $extra = array_values(array_filter($optCols, static fn(string $c): bool => isset($cols[$c])));
         $select = '`id`, `order_number`, `created_at`'
             . ($extra !== [] ? ', `' . implode('`, `', $extra) . '`' : '');
+        $lock = $forUpdate && (string) $pdo->getAttribute(PDO::ATTR_DRIVER_NAME) !== 'sqlite' ? ' FOR UPDATE' : '';
         $stmt = $pdo->prepare(
-            "SELECT {$select} FROM `s_mod_orders_records` WHERE `id` = :oid AND `{$ownerCol}` = :cid LIMIT 1"
+            "SELECT {$select} FROM `{$shopPrefix}mod_orders_records` WHERE `id` = :oid AND `{$ownerCol}` = :cid "
+                . "LIMIT 1{$lock}"
         );
         $stmt->execute([':oid' => $orderId, ':cid' => $customerId]);
         $row = $stmt->fetch(PDO::FETCH_ASSOC);
@@ -70,12 +84,14 @@ final readonly class ShopOrderRefundCapCalculator
 
     public static function fetchOrderItemsSubtotalGross(PDO $pdo, int $orderId): float
     {
-        if ($orderId <= 0 || SqlTableSchemaHelper::getTableColumns($pdo, 's_mod_order_items_records') === []) {
+        $shopPrefix = AppTier::shop()->prefix();
+        $shopOrderItemsTable = AppTier::shop()->moduleTable('order_items');
+        if ($orderId <= 0 || SqlTableSchemaHelper::getTableColumns($pdo, $shopOrderItemsTable) === []) {
             return 0.0;
         }
         $stmt = $pdo->prepare(
             'SELECT COALESCE(SUM(`unit_price_gross` * `quantity`), 0) '
-            . 'FROM `s_mod_order_items_records` WHERE `order_id` = :oid'
+            . "FROM `{$shopPrefix}mod_order_items_records` WHERE `order_id` = :oid"
         );
         $stmt->execute([':oid' => $orderId]);
 
@@ -84,13 +100,14 @@ final readonly class ShopOrderRefundCapCalculator
 
     public static function fetchActiveRefundedGross(PDO $pdo, int $orderId): float
     {
-        $cols = SqlTableSchemaHelper::getTableColumns($pdo, 's_mod_returns_records');
+        $shopPrefix = AppTier::shop()->prefix();
+        $cols = SqlTableSchemaHelper::getTableColumns($pdo, AppTier::shop()->moduleTable('returns'));
         if ($orderId <= 0 || $cols === []) {
             return 0.0;
         }
         $amountCol = isset($cols['total_refund_gross']) ? 'total_refund_gross' : 'refund_amount';
         $stmt = $pdo->prepare(
-            "SELECT COALESCE(SUM(`{$amountCol}`), 0) FROM `s_mod_returns_records` "
+            "SELECT COALESCE(SUM(`{$amountCol}`), 0) FROM `{$shopPrefix}mod_returns_records` "
             . "WHERE `order_id` = :oid AND `status` NOT IN ('rejected', 'cancelled')"
         );
         $stmt->execute([':oid' => $orderId]);

@@ -232,6 +232,10 @@ final readonly class VirtualTierUserProvisioner
         $username = $this->allocateUniqueUsername($table, $email);
 
         $insertCols = ['username' => $username, 'email' => $email, 'password_hash' => $passwordHash];
+        $useRepoDefaults = $this->repository instanceof SqlVirtualTierUserRepository;
+        $defaultTierProfile = $tier === AppTier::from('shop') ? 1 : 2;
+        $fallbackProfile = $useRepoDefaults ? null : $defaultTierProfile;
+        $fallbackAccess = $useRepoDefaults ? null : 2;
         $optional = [
             'status'         => self::STATUS_VIRTUAL,
             'is_active'      => 1,
@@ -246,8 +250,9 @@ final readonly class VirtualTierUserProvisioner
             'account_type'   => (string) ($attributes['account_type'] ?? 'b2c'),
             'locale'         => (string) ($attributes['locale'] ?? 'en'),
             'role'           => 'customer',
-            'profile_id'     => $tier === AppTier::from('shop') ? 1 : 2,
-            'access_id'      => 2,
+            'profile_id'     => $this->positiveIntOrNull($attributes['profile_id'] ?? null) ?? $fallbackProfile,
+            'access_id'      => $this->positiveIntOrNull($attributes['access_id'] ?? null) ?? $fallbackAccess,
+            'structure_id'   => $this->positiveIntOrNull($attributes['structure_id'] ?? null),
             'created_by'     => 1,
             'owner'          => 1,
         ];

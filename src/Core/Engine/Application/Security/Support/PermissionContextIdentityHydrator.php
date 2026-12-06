@@ -162,7 +162,7 @@ final class PermissionContextIdentityHydrator implements ResettableCacheInterfac
             . "`parent_id`, `email`, `status` FROM {$quotedTable} WHERE `id` = :u LIMIT 1";
         $withoutCompany = "SELECT `is_superuser`, `special_access`, `profile_id`, `access_id`, `parent_id`, "
             . "`email`, `status` FROM {$quotedTable} WHERE `id` = :u LIMIT 1";
-        $queries = str_starts_with($tableName, 'p_')
+        $queries = str_starts_with($tableName, AppTier::panel()->prefix())
             ? [$withoutCompany, $withCompany]
             : [$withCompany, $withoutCompany];
         $queries[] = "SELECT `profile_id`, `access_id`, `parent_id`, `email`, `status` "

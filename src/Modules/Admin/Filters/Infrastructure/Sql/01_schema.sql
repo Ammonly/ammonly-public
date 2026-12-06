@@ -33,7 +33,6 @@ CREATE TABLE IF NOT EXISTS `p_core_filter_records` (
     KEY `idx_filter_module_default` (`module_id`, `is_default`),
     KEY `idx_filter_module_system`  (`module_id`, `is_system`),
     KEY `idx_filter_module_sort`    (`module_id`, `is_default`, `is_system`, `label`),
-    KEY `idx_filter_special_access` (`special_access`),
     KEY `idx_filter_status`         (`status`),
     KEY `idx_filter_scope`          (`scope`),
     KEY `idx_filter_created_by`     (`created_by`),

@@ -9,6 +9,7 @@ namespace App\Modules\Calendar\Application\Service;
 defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
 use App\Core\Tier\Application\Service\TierPrefixResolver;
+use App\Core\Tier\Domain\Model\AppTier;
 use App\Modules\Calendar\Domain\Repository\CalendarAttendeeRepositoryInterface;
 use App\Modules\Calendar\Infrastructure\Repository\SqlCalendarAttendeeRepository;
 use App\Modules\Mail\Domain\Repository\MailRepositoryInterface;
@@ -183,9 +184,10 @@ final readonly class CalendarAttendeeManager
         return $this->repository->findLocaleByEmail($email);
     }
 
-    public static function queryLocaleByEmail(PDO $pdo, string $email, string $tablePrefix = 'c_'): ?string
+    public static function queryLocaleByEmail(PDO $pdo, string $email, ?string $tablePrefix = null): ?string
     {
-        return (new SqlCalendarAttendeeRepository($pdo, $tablePrefix))->findLocaleByEmail($email);
+        return (new SqlCalendarAttendeeRepository($pdo, $tablePrefix ?? AppTier::crm()->prefix()))
+            ->findLocaleByEmail($email);
     }
 
     /**

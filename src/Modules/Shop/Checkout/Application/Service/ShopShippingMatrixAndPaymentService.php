@@ -14,6 +14,7 @@ use App\Modules\Shop\Application\Service\StorefrontConfigService;
 use App\Modules\Shop\Cart\Domain\Model\Cart;
 use App\Modules\Shop\Checkout\Domain\Exception\ShopCheckoutException;
 use App\Modules\Shop\Checkout\Infrastructure\Repository\SqlShopCheckoutLogisticsRepository;
+use App\Modules\Shop\Checkout\Infrastructure\Repository\SqlShopOrderPaymentLedgerRepository;
 use App\Modules\Shop\Checkout\Infrastructure\Repository\SqlShopShippingAndPaymentMethodRepository;
 use App\Modules\Shop\Infrastructure\Repository\SqlStorefrontLayoutRepository;
 use DateTimeImmutable;
@@ -31,6 +32,7 @@ final readonly class ShopShippingMatrixAndPaymentService
     private ShopSyncOutboxService $outbox;
     private SqlShopShippingAndPaymentMethodRepository $methodRepository;
     private StorefrontConfigService $configService;
+    private SqlShopOrderPaymentLedgerRepository $paymentLedger;
 
     public function __construct(
         private PDO $pdo,
@@ -46,6 +48,7 @@ final readonly class ShopShippingMatrixAndPaymentService
         );
         $this->methodRepository = $methodRepository ?? new SqlShopShippingAndPaymentMethodRepository($pdo);
         $this->configService = $configService ?? new StorefrontConfigService(new SqlStorefrontLayoutRepository($pdo));
+        $this->paymentLedger = new SqlShopOrderPaymentLedgerRepository($pdo);
     }
 
     /**
@@ -166,7 +169,8 @@ final readonly class ShopShippingMatrixAndPaymentService
     }
 
     /**
-     * Verifies HMAC-SHA256 webhook signature and marks order as paid idempotently.
+     * Verifies HMAC-SHA256 webhook signature and marks order as paid idempotently. A transaction id settles an
+     * order once: a re-delivered notification never pays a later Grace Window surcharge.
      *
      * @return array{order_number: string, payment_status: string, idempotent: bool}
      */
@@ -186,14 +190,12 @@ final readonly class ShopShippingMatrixAndPaymentService
         [$row, $idempotent, $updatedToPaid] = $this->applyWebhookStateInTransaction(
             trim($orderNumber), $normStatus, $transactionId, $amountGross
         );
-        if ($idempotent) {
-            return ['order_number' => $orderNumber, 'payment_status' => 'paid', 'idempotent' => true];
-        }
         if ($updatedToPaid) {
             $this->dispatchPaidOrderSideEffects((int) $row['id'], $orderNumber, $row);
         }
+        $payStatus = $idempotent ? strtolower((string) ($row['payment_status'] ?? '')) : $normStatus;
 
-        return ['order_number' => $orderNumber, 'payment_status' => $normStatus, 'idempotent' => false];
+        return ['order_number' => $orderNumber, 'payment_status' => $payStatus, 'idempotent' => $idempotent];
     }
 
     /** @return array{0: array<string, mixed>, 1: bool, 2: bool} */
@@ -215,7 +217,8 @@ final readonly class ShopShippingMatrixAndPaymentService
                 throw new InvalidArgumentException('Cannot apply payment webhook to cancelled or refunded order.');
             }
             $updatedToPaid = false;
-            $idempotent = $currentPayStatus === 'paid';
+            $idempotent = $currentPayStatus === 'paid'
+                || ($normStatus === 'paid' && $this->paymentLedger->isAlreadySettled($row, $transactionId));
             if (!$idempotent) {
                 $updatedToPaid = $this->applyWebhookTransition($row, $normStatus, $transactionId, $amountGross);
             }
@@ -248,7 +251,8 @@ final readonly class ShopShippingMatrixAndPaymentService
             }
             $newPaidGross = min((float) $row['total_gross'], round($priorPaid + $amountGross, 2));
 
-            return $this->repository->markOrderPaid($orderId, $transactionId, $newPaidGross);
+            return $this->repository->markOrderPaid($orderId, $transactionId, $newPaidGross)
+                && $this->paymentLedger->recordSettlement($orderId, $transactionId, $amountGross);
         }
         if ($normStatus === 'failed') {
             $this->repository->markOrderPaymentFailed($orderId);

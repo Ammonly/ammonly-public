@@ -9,6 +9,7 @@ namespace App\Core\Sync\Infrastructure\Repository;
 defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
 use App\Core\Sync\Domain\DTO\SyncIdentityMapPayloadDto;
+use App\Core\Tier\Domain\Model\AppTier;
 use Exception;
 use PDO;
 
@@ -33,6 +34,7 @@ final readonly class SqlWorkflowCrossTierAuditWriter
         string $ruleExpression,
         callable $upsertCallback
     ): void {
+        $panelPrefix = AppTier::panel()->prefix();
         $sTier = $correlation->sourceTier;
         $sMod = $correlation->sourceModule;
         $sId = $correlation->sourceRecordId;
@@ -42,16 +44,16 @@ final readonly class SqlWorkflowCrossTierAuditWriter
         $hash = (string) ($correlation->sourceVersionHash ?? '');
         $workflowId = (int) ($correlation->profileId ?? 0);
         $now = date('Y-m-d H:i:s');
-        if ($this->schema->tableExists('p_core_sync_identity_map')) {
+        if ($this->schema->tableExists(AppTier::panel()->coreTable('sync_identity_map'))) {
             $chk = $this->schema->prepareCached(
-                'SELECT `id` FROM `p_core_sync_identity_map` '
+                "SELECT `id` FROM `{$panelPrefix}core_sync_identity_map` "
                 . 'WHERE `source_tier` = :st AND `source_module` = :sm AND `source_record_id` = :sid '
                 . 'AND `target_tier` = :tt AND `target_module` = :tm LIMIT 1'
             );
             $chk->execute([':st' => $sTier, ':sm' => $sMod, ':sid' => $sId, ':tt' => $tTier, ':tm' => $tMod]);
             if ($chk->fetchColumn() !== false) {
                 $this->schema->prepareCached(
-                    'UPDATE `p_core_sync_identity_map` SET `target_record_id` = :tid, '
+                    "UPDATE `{$panelPrefix}core_sync_identity_map` SET `target_record_id` = :tid, "
                     . '`source_version_hash` = :sh, `target_version_hash` = :th, `last_synced_at` = :ts '
                     . 'WHERE `source_tier` = :st AND `source_module` = :sm AND `source_record_id` = :sid '
                     . 'AND `target_tier` = :tt AND `target_module` = :tm'
@@ -61,7 +63,7 @@ final readonly class SqlWorkflowCrossTierAuditWriter
                 ]);
             } else {
                 $this->schema->prepareCached(
-                    'INSERT INTO `p_core_sync_identity_map` '
+                    "INSERT INTO `{$panelPrefix}core_sync_identity_map` "
                     . '(`source_tier`, `source_module`, `source_record_id`, `target_tier`, `target_module`, '
                     . '`target_record_id`, `profile_id`, `source_version_hash`, `target_version_hash`, '
                     . '`last_synced_at`) '
@@ -73,7 +75,7 @@ final readonly class SqlWorkflowCrossTierAuditWriter
             }
         }
 
-        if ($this->schema->tableExists('p_mod_sync_monitor_records')) {
+        if ($this->schema->tableExists(AppTier::panel()->moduleTable('sync_monitor'))) {
             $shortHash = substr($hash, 0, 8);
             $uuid = sprintf('wf-%d-%s-%s-%d-%d-%s', $workflowId, $tTier, $sMod, $sId, $tId, $shortHash);
             $summary = json_encode([
@@ -81,8 +83,8 @@ final readonly class SqlWorkflowCrossTierAuditWriter
             ]);
             try {
                 $upsertCallback(
-                    'p_mod_sync_monitor_records',
-                    $this->schema->getColumns('p_mod_sync_monitor_records'),
+                    AppTier::panel()->moduleTable('sync_monitor'),
+                    $this->schema->getColumns(AppTier::panel()->moduleTable('sync_monitor')),
                     [
                         'event_uuid' => $uuid, 'trace_id' => $uuid, 'profile_id' => $workflowId,
                         'source_tier' => $sTier, 'source_module' => $sMod, 'module_name' => $sMod,
@@ -108,7 +110,7 @@ final readonly class SqlWorkflowCrossTierAuditWriter
 
     public function resolveActiveSyncWorkflowId(int $defaultId, bool $allowManualMode = false): ?int
     {
-        foreach (['p_mod_workflows_records', 'c_mod_workflows_records'] as $table) {
+        foreach ([AppTier::panel()->moduleTable('workflows'), AppTier::crm()->moduleTable('workflows')] as $table) {
             if (!$this->schema->tableExists($table)) {
                 continue;
             }
@@ -178,7 +180,7 @@ final readonly class SqlWorkflowCrossTierAuditWriter
             'executed_at'       => $now,
         ]);
 
-        foreach (['p_', 'c_'] as $prefix) {
+        foreach ([AppTier::panel()->prefix(), AppTier::crm()->prefix()] as $prefix) {
             $wfTable = $prefix . 'mod_workflows_records';
             $runsTable = $prefix . 'mod_workflow_runs_records';
 

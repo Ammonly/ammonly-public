@@ -38,7 +38,7 @@ final class QuickActionsWidgetRenderer implements RecordWidgetRendererInterface
         RecordWidgetMetadata $widget,
         array $record,
         string $moduleName,
-        string $tablePrefix = 'p_',
+        ?string $tablePrefix = null,
     ): array {
         unset($record, $tablePrefix);
 

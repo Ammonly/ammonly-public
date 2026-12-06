@@ -9,6 +9,7 @@ namespace App\Modules\Structure\Infrastructure\Repository;
 defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
 use App\Core\Database\Security\SqlIdentifierValidator;
+use App\Core\Engine\Infrastructure\Repository\CoOwnerTableWriter;
 use App\Core\Memory\Domain\Contract\ResettableCacheInterface;
 use App\Core\Tier\Application\Service\TierPrefixResolver;
 use App\Core\Tier\Domain\Model\AppTier;
@@ -322,11 +323,11 @@ final class SqlStructureRepository implements StructureRepositoryInterface, Rese
                 . ':address_city, :address_country, :address_latitude, :address_longitude)';
 
             $stmt = $this->pdo->prepare($sql);
-            $params[':created_at'] = $now;
-            $params[':created_by'] = $node->getCreatedBy();
-            $stmt->execute($params);
+            $stmt->execute($params + [':created_at' => $now, ':created_by' => $node->getCreatedBy()]);
+            $newId = (int) $this->pdo->lastInsertId();
+            (new CoOwnerTableWriter($this->pdo))->replaceForRecordsTable($tableName, $newId, $node->getCoOwners());
 
-            return (int) $this->pdo->lastInsertId();
+            return $newId;
         }
 
         $sql = "UPDATE {$tableName} SET name = :name, code = :code, parent_id = :parent_id, "
@@ -341,8 +342,10 @@ final class SqlStructureRepository implements StructureRepositoryInterface, Rese
         $stmt = $this->pdo->prepare($sql);
         $params[':id'] = $node->getId();
         $stmt->execute($params);
+        $nodeId = (int) $node->getId();
+        (new CoOwnerTableWriter($this->pdo))->replaceForRecordsTable($tableName, $nodeId, $node->getCoOwners());
 
-        return (int) $node->getId();
+        return $nodeId;
     }
 
     /**

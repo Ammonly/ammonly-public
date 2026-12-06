@@ -9,6 +9,7 @@ namespace App\Modules\Shop\Cart\Infrastructure\Repository;
 defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
 use App\Core\Engine\Infrastructure\Schema\SqlTableSchemaHelper;
+use App\Core\Tier\Domain\Model\AppTier;
 use PDO;
 
 /**
@@ -17,25 +18,25 @@ use PDO;
  */
 final readonly class SqlShopB2bCommercialRepository
 {
-    private const string SHOP_QUOTES_TABLE = 's_mod_quotes_records';
-    private const string SHOP_CONTRACTS_TABLE = 's_mod_contracts_records';
-    private const string SQL_FROM_QUOTES = 'FROM `s_mod_quotes_records` ';
+    private string $tablePrefix;
 
     public function __construct(
-        private PDO $pdo
+        private PDO $pdo,
+        ?string $tablePrefix = null
     ) {
+        $this->tablePrefix = $tablePrefix ?? AppTier::shop()->prefix();
     }
 
     public function hasQuotesTable(): bool
     {
-        return SqlTableSchemaHelper::getTableColumns($this->pdo, self::SHOP_QUOTES_TABLE) !== [];
+        return SqlTableSchemaHelper::getTableColumns($this->pdo, $this->quotesTable()) !== [];
     }
 
     /** @param array<string, mixed> $params */
     public function insertShopQuoteRow(array $params): int
     {
         $ins = $this->pdo->prepare(
-            'INSERT INTO `' . self::SHOP_QUOTES_TABLE . '` '
+            'INSERT INTO `' . $this->quotesTable() . '` '
             . '(`subject`, `quote_number`, `quote_stage`, `company_id`, `crm_company_id`, `user_id`, `cart_id`, '
             . '`valid_until`, `currency`, `subtotal`, `tax_total`, `grand_total`, `items_json`, `rfq_notes`, '
             . '`special_access`) '
@@ -67,7 +68,7 @@ final readonly class SqlShopB2bCommercialRepository
         $stmt = $this->pdo->prepare(
             'SELECT `id`, `crm_quote_id`, `subject`, `quote_number`, `quote_stage`, `valid_until`, `currency`, '
             . '`subtotal`, `tax_total`, `grand_total`, `created_at` '
-            . self::SQL_FROM_QUOTES . "WHERE ({$whereSql}) AND `special_access` = 1 "
+            . $this->fromQuotesSql() . "WHERE ({$whereSql}) AND `special_access` = 1 "
             . 'ORDER BY `id` DESC LIMIT 50'
         );
         $stmt->execute($params);
@@ -86,7 +87,7 @@ final readonly class SqlShopB2bCommercialRepository
         $stmt = $this->pdo->prepare(
             'SELECT `id`, `crm_quote_id`, `user_id`, `company_id`, `crm_company_id`, `quote_stage`, '
             . '`valid_until`, `currency`, `items_json`, `rfq_notes` '
-            . self::SQL_FROM_QUOTES
+            . $this->fromQuotesSql()
             . "WHERE `id` = :id AND `special_access` = 1 AND `quote_stage` IN ('sent', 'approved', 'accepted') "
             . 'AND (`valid_until` IS NULL OR `valid_until` >= :today) LIMIT 1'
         );
@@ -99,7 +100,7 @@ final readonly class SqlShopB2bCommercialRepository
     public function markQuoteAccepted(int $quoteId): void
     {
         $upd = $this->pdo->prepare(
-            'UPDATE `' . self::SHOP_QUOTES_TABLE . "` SET `quote_stage` = 'accepted' WHERE `id` = :id"
+            'UPDATE `' . $this->quotesTable() . "` SET `quote_stage` = 'accepted' WHERE `id` = :id"
         );
         $upd->execute([':id' => $quoteId]);
     }
@@ -108,7 +109,7 @@ final readonly class SqlShopB2bCommercialRepository
     public function insertSharedCartRow(array $params): void
     {
         $ins = $this->pdo->prepare(
-            'INSERT INTO `s_mod_shared_carts_records` '
+            "INSERT INTO `{$this->tablePrefix}mod_shared_carts_records` "
             . '(`selector`, `verifier_hash`, `created_by_user_id`, `is_price_locked`, '
             . '`currency`, `items_json`, `expires_at`) '
             . 'VALUES (:sel, :vh, :uid, :lck, :cur, :items, :exp)'
@@ -121,7 +122,7 @@ final readonly class SqlShopB2bCommercialRepository
     {
         $stmt = $this->pdo->prepare(
             'SELECT `verifier_hash`, `is_price_locked`, `currency`, `items_json` '
-            . 'FROM `s_mod_shared_carts_records` '
+            . "FROM `{$this->tablePrefix}mod_shared_carts_records` "
             . 'WHERE `selector` = :sel AND `expires_at` > :now AND `special_access` = 1 LIMIT 1'
         );
         $stmt->execute([':sel' => $selector, ':now' => $nowStr]);
@@ -133,43 +134,33 @@ final readonly class SqlShopB2bCommercialRepository
     /** @return ?array<string, mixed> */
     public function fetchBuyerCompanyRow(int $userId): ?array
     {
-        return (new SqlShopB2bMembershipRepository($this->pdo))->fetchVerifiedBuyerCompanyRow($userId);
+        return (new SqlShopB2bMembershipRepository($this->pdo, $this->tablePrefix))
+            ->fetchVerifiedBuyerCompanyRow($userId);
     }
 
     /** @return list<int> */
     public function fetchChildBranchCompanyIds(int $rootCompanyId): array
     {
-        $cols = SqlTableSchemaHelper::getTableColumns($this->pdo, 's_mod_companies_records');
-        if (!isset($cols['parent_company_id'])) {
-            return [];
-        }
-        $stmt = $this->pdo->prepare(
-            'SELECT `id` FROM `s_mod_companies_records` '
-            . 'WHERE `parent_company_id` = :pid AND `special_access` = 1'
-        );
-        $stmt->execute([':pid' => $rootCompanyId]);
-
-        return array_values(array_map('intval', $stmt->fetchAll(PDO::FETCH_COLUMN)));
+        return (new SqlShopB2bMembershipRepository($this->pdo, $this->tablePrefix))
+            ->fetchChildBranchCompanyIds($rootCompanyId);
     }
 
     /** @return ?array<string, mixed> */
     public function fetchContractPriceRow(int $companyId, int $productId, ?int $categoryId): ?array
     {
-        if (
-            $companyId <= 0
-            || SqlTableSchemaHelper::getTableColumns($this->pdo, 's_mod_b2b_contract_prices_records') === []
-        ) {
+        $pricesTable = $this->tablePrefix . 'mod_b2b_contract_prices_records';
+        if ($companyId <= 0 || SqlTableSchemaHelper::getTableColumns($this->pdo, $pricesTable) === []) {
             return null;
         }
         $pStmt = $this->pdo->prepare(
-            'SELECT `unit_price_net`, `discount_percent` FROM `s_mod_b2b_contract_prices_records` '
+            "SELECT `unit_price_net`, `discount_percent` FROM `{$pricesTable}` "
             . 'WHERE `company_id` = :cid AND `product_id` = :pid AND `special_access` = 1 LIMIT 1'
         );
         $pStmt->execute([':cid' => $companyId, ':pid' => $productId]);
         $matched = $pStmt->fetch(PDO::FETCH_ASSOC);
         if (!is_array($matched) && $categoryId !== null && $categoryId > 0) {
             $cStmt = $this->pdo->prepare(
-                'SELECT `unit_price_net`, `discount_percent` FROM `s_mod_b2b_contract_prices_records` '
+                "SELECT `unit_price_net`, `discount_percent` FROM `{$pricesTable}` "
                 . 'WHERE `company_id` = :cid AND `category_id` = :cat AND `product_id` IS NULL '
                 . 'AND `special_access` = 1 LIMIT 1'
             );
@@ -186,14 +177,15 @@ final readonly class SqlShopB2bCommercialRepository
      */
     public function fetchOrdersByCompanyIds(array $companyIds): array
     {
-        if ($companyIds === [] || SqlTableSchemaHelper::getTableColumns($this->pdo, 's_mod_orders_records') === []) {
+        $ordersTable = $this->tablePrefix . 'mod_orders_records';
+        if ($companyIds === [] || SqlTableSchemaHelper::getTableColumns($this->pdo, $ordersTable) === []) {
             return [];
         }
         [$inSql, $params] = $this->buildInClause($companyIds, 'ord_cid');
         $stmt = $this->pdo->prepare(
             'SELECT `id`, `order_number`, `status`, `payment_status`, `payment_method`, '
             . '`total_net`, `total_gross`, `currency`, `created_at` '
-            . "FROM `s_mod_orders_records` WHERE `company_id` IN ({$inSql}) "
+            . "FROM `{$ordersTable}` WHERE `company_id` IN ({$inSql}) "
             . 'AND `special_access` = 1 ORDER BY `id` DESC LIMIT 40'
         );
         $stmt->execute($params);
@@ -205,9 +197,10 @@ final readonly class SqlShopB2bCommercialRepository
     /** @return list<array<string, mixed>> */
     public function fetchBlanketContractsByCrmCompanyId(int $crmCompanyId, ?int $shopCompanyId = null): array
     {
+        $contractsTable = $this->tablePrefix . 'mod_contracts_records';
         if (
             ($crmCompanyId <= 0 && ($shopCompanyId === null || $shopCompanyId <= 0))
-            || SqlTableSchemaHelper::getTableColumns($this->pdo, self::SHOP_CONTRACTS_TABLE) === []
+            || SqlTableSchemaHelper::getTableColumns($this->pdo, $contractsTable) === []
         ) {
             return [];
         }
@@ -225,7 +218,7 @@ final readonly class SqlShopB2bCommercialRepository
         $stmt = $this->pdo->prepare(
             'SELECT `id`, `crm_contract_id`, `contract_no`, `contract_name`, `contract_type`, `contract_status`, '
             . '`contract_value_net`, `currency`, `payment_terms_days`, `start_date`, `end_date` '
-            . 'FROM `' . self::SHOP_CONTRACTS_TABLE . "` WHERE ({$whereSql}) AND `special_access` = 1 "
+            . "FROM `{$contractsTable}` WHERE ({$whereSql}) AND `special_access` = 1 "
             . 'ORDER BY `id` DESC LIMIT 20'
         );
         $stmt->execute($params);
@@ -238,7 +231,7 @@ final readonly class SqlShopB2bCommercialRepository
     public function insertCartApprovalRow(array $params): int
     {
         $ins = $this->pdo->prepare(
-            'INSERT INTO `s_mod_b2b_cart_approvals_records` '
+            'INSERT INTO `' . $this->approvalsTable() . '` '
             . '(`requester_user_id`, `company_id`, `status`, `total_gross`, `currency`, `items_json`, `note`) '
             . "VALUES (:uid, :cid, 'pending', :tot, :cur, :items, :note)"
         );
@@ -257,15 +250,13 @@ final readonly class SqlShopB2bCommercialRepository
     /** @return ?array<string, mixed> */
     public function fetchApprovalRowById(int $approvalId): ?array
     {
-        if (
-            $approvalId <= 0
-            || SqlTableSchemaHelper::getTableColumns($this->pdo, 's_mod_b2b_cart_approvals_records') === []
-        ) {
+        $approvalsTable = $this->approvalsTable();
+        if ($approvalId <= 0 || SqlTableSchemaHelper::getTableColumns($this->pdo, $approvalsTable) === []) {
             return null;
         }
         $stmt = $this->pdo->prepare(
             'SELECT `id`, `requester_user_id`, `company_id`, `approver_user_id`, `status`, `total_gross`, '
-            . '`currency`, `items_json` FROM `s_mod_b2b_cart_approvals_records` '
+            . "`currency`, `items_json` FROM `{$approvalsTable}` "
             . 'WHERE `id` = :id AND `special_access` = 1 LIMIT 1'
         );
         $stmt->execute([':id' => $approvalId]);
@@ -281,7 +272,7 @@ final readonly class SqlShopB2bCommercialRepository
             return false;
         }
         $upd = $this->pdo->prepare(
-            'UPDATE `s_mod_companies_records` '
+            "UPDATE `{$this->tablePrefix}mod_companies_records` "
             . 'SET `credit_used_gross` = `credit_used_gross` + CAST(:amt AS DECIMAL(15,2)) '
             . 'WHERE `id` = :cid AND `payment_term_days` > 0 '
             . 'AND (`credit_limit_gross` - `credit_used_gross`) >= CAST(:amt2 AS DECIMAL(15,2))'
@@ -294,8 +285,8 @@ final readonly class SqlShopB2bCommercialRepository
     public function updateCartApprovalDecision(int $approvalId, int $managerId, string $status, string $nowStr): bool
     {
         $upd = $this->pdo->prepare(
-            'UPDATE `s_mod_b2b_cart_approvals_records` '
-            . "SET `status` = :st, `approver_user_id` = :mid, `decided_at` = :now "
+            'UPDATE `' . $this->approvalsTable() . '` '
+            . 'SET `status` = :st, `approver_user_id` = :mid, `decided_at` = :now '
             . "WHERE `id` = :id AND `status` = 'pending'"
         );
         $upd->execute([':st' => $status, ':mid' => $managerId, ':now' => $nowStr, ':id' => $approvalId]);
@@ -309,16 +300,14 @@ final readonly class SqlShopB2bCommercialRepository
      */
     public function fetchCompanyApprovals(array $companyIds): array
     {
-        if (
-            $companyIds === []
-            || SqlTableSchemaHelper::getTableColumns($this->pdo, 's_mod_b2b_cart_approvals_records') === []
-        ) {
+        $approvalsTable = $this->approvalsTable();
+        if ($companyIds === [] || SqlTableSchemaHelper::getTableColumns($this->pdo, $approvalsTable) === []) {
             return [];
         }
         [$inSql, $params] = $this->buildInClause($companyIds, 'cid');
         $stmt = $this->pdo->prepare(
             'SELECT `id`, `requester_user_id`, `status`, `total_gross`, `currency`, `note`, `created_at` '
-            . "FROM `s_mod_b2b_cart_approvals_records` WHERE `company_id` IN ({$inSql}) "
+            . "FROM `{$approvalsTable}` WHERE `company_id` IN ({$inSql}) "
             . 'AND `special_access` = 1 ORDER BY `id` DESC LIMIT 30'
         );
         $stmt->execute($params);
@@ -330,7 +319,8 @@ final readonly class SqlShopB2bCommercialRepository
     /** @return list<array<string, mixed>> */
     public function fetchActiveCurrencyRows(): array
     {
-        $cols = SqlTableSchemaHelper::getTableColumns($this->pdo, 's_mod_currencies_records');
+        $currenciesTable = $this->tablePrefix . 'mod_currencies_records';
+        $cols = SqlTableSchemaHelper::getTableColumns($this->pdo, $currenciesTable);
         if ($cols === []) {
             return [];
         }
@@ -345,12 +335,28 @@ final readonly class SqlShopB2bCommercialRepository
         $orderBy = (isset($cols['is_base']) ? '`is_base` DESC, ' : '')
             . (isset($cols['sort_order']) ? '`sort_order` ASC, `id` ASC' : '`id` ASC');
         $stmt = $this->pdo->query(
-            "SELECT `code`, `symbol`, `exchange_rate`, {$rateCol}{$baseCol}{$dateCol} FROM `s_mod_currencies_records` "
+            "SELECT `code`, `symbol`, `exchange_rate`, {$rateCol}{$baseCol}{$dateCol} "
+            . "FROM `{$currenciesTable}` "
             . "WHERE `is_active` = 1 AND `special_access` = 1 ORDER BY {$orderBy}"
         );
 
         /** @var list<array<string, mixed>> */
         return $stmt !== false ? $stmt->fetchAll(PDO::FETCH_ASSOC) : [];
+    }
+
+    private function quotesTable(): string
+    {
+        return $this->tablePrefix . 'mod_quotes_records';
+    }
+
+    private function fromQuotesSql(): string
+    {
+        return 'FROM `' . $this->quotesTable() . '` ';
+    }
+
+    private function approvalsTable(): string
+    {
+        return $this->tablePrefix . 'mod_b2b_cart_approvals_records';
     }
 
     /**

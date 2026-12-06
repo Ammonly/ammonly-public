@@ -8,6 +8,7 @@ namespace App\Modules\Automation\Application\Service\Dag;
 
 defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
+use App\Core\Tier\Domain\Model\AppTier;
 use App\Core\Tier\Domain\Service\TierRegistry;
 use App\Core\Process\Infrastructure\Repository\SqlProcessMetadataRepository;
 use App\Core\Tier\Application\Service\TierPrefixResolver;
@@ -167,6 +168,6 @@ final readonly class WorkflowProcessCadenceActionHandler
         }
         $resolved = trim((new TierPrefixResolver())->resolvePrefix());
 
-        return TierRegistry::isValidPrefix((string) ($resolved)) ? $resolved : 'p_';
+        return TierRegistry::isValidPrefix((string) ($resolved)) ? $resolved : AppTier::panel()->prefix();
     }
 }

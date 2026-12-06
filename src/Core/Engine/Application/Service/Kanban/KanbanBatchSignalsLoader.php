@@ -8,6 +8,7 @@ namespace App\Core\Engine\Application\Service\Kanban;
 
 defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
+use App\Core\Tier\Domain\Model\AppTier;
 use App\Core\Tier\Domain\Service\TierRegistry;
 use App\Core\Database\Security\SqlIdentifierValidator;
 use App\Core\Engine\Application\Dto\EngineViewScopeDto;
@@ -317,6 +318,6 @@ final readonly class KanbanBatchSignalsLoader
         }
         $resolved = trim((new TierPrefixResolver())->resolvePrefix());
 
-        return TierRegistry::isValidPrefix((string) ($resolved)) ? $resolved : 'p_';
+        return TierRegistry::isValidPrefix((string) ($resolved)) ? $resolved : AppTier::panel()->prefix();
     }
 }

@@ -201,7 +201,7 @@ final class WidgetAggregationQueryBuilder
             $extraWhere[] = sprintf('`%s`.`owner` = :curr_actor_user', $safeAlias);
             $queryParams[':curr_actor_user'] = $context->actorUserId;
         } elseif ($userScope === 'owner_and_co_owners' || $userScope === 'current_user') {
-            $this->appendCoOwnerCondition($module, $fields, $context, $extraWhere, $queryParams);
+            $this->appendCoOwnerCondition($module, $context, $extraWhere, $queryParams);
         }
 
         if (!isset($columnFilters['created_at'])) {
@@ -252,18 +252,16 @@ final class WidgetAggregationQueryBuilder
     /**
      * Appends SQL condition matching primary owner or assigned co-owners and structure.
      *
-     * @param array<int, FieldMetadata> $fields
-     * @param list<string>              &$extraWhere
-     * @param array<string, mixed>      &$queryParams
+     * @param list<string>         &$extraWhere
+     * @param array<string, mixed> &$queryParams
      */
     public function appendCoOwnerCondition(
         ModuleMetadata $module,
-        array $fields,
         PermissionContext $context,
         array &$extraWhere,
         array &$queryParams
     ): void {
-        $this->coOwnerBuilder->appendCoOwnerCondition($module, $fields, $context, $extraWhere, $queryParams);
+        $this->coOwnerBuilder->appendCoOwnerCondition($module, $context, $extraWhere, $queryParams);
     }
 
     /**

@@ -46,7 +46,6 @@ CREATE TABLE IF NOT EXISTS `c_mod_projects_records` (
   KEY `idx_projects_pinned` (`is_pinned`,`id`),
   KEY `idx_projects_owner` (`owner`),
   KEY `idx_projects_created_by` (`created_by`),
-  KEY `idx_projects_status_owner` (`special_access`,`owner`,`id`),
   CONSTRAINT `fk_projects_company`
     FOREIGN KEY (`company_id`) REFERENCES `c_mod_companies_records` (`id`) ON DELETE SET NULL,
   CONSTRAINT `fk_projects_contract`
@@ -86,7 +85,6 @@ CREATE TABLE IF NOT EXISTS `c_mod_project_stages_records` (
   `shared_with` JSON DEFAULT NULL,
   `is_shared` TINYINT(1) UNSIGNED NOT NULL DEFAULT 0,
   PRIMARY KEY (`id`),
-  KEY `idx_stages_special_access` (`special_access`),
   KEY `idx_stages_project` (`project_id`),
   KEY `idx_stages_status` (`stage_status`),
   KEY `idx_stages_dates` (`start_date`,`end_date`),
@@ -131,7 +129,6 @@ CREATE TABLE IF NOT EXISTS `c_mod_project_tasks_records` (
   `shared_with` JSON DEFAULT NULL,
   `is_shared` TINYINT(1) UNSIGNED NOT NULL DEFAULT 0,
   PRIMARY KEY (`id`),
-  KEY `idx_tasks_special_access` (`special_access`),
   KEY `idx_tasks_project` (`project_id`),
   KEY `idx_tasks_stage` (`stage_id`),
   KEY `idx_tasks_status` (`task_status`),

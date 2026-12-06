@@ -20,6 +20,7 @@ return [
     'description' => 'Background task processing and job queue monitor',
     'id' => 20,
     'tier' => 'panel',
+    'assets' => ['disable_engine_create' => true],
     'allowed_profiles' => array_values(array_map(
         static fn($d): string => $d->name,
         array_filter(

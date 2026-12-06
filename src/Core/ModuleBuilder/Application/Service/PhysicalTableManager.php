@@ -130,6 +130,7 @@ final class PhysicalTableManager
                 $pdo->exec(sprintf('DROP TABLE IF EXISTS "%s"', $coTableName));
             }
             $pdo->exec(sprintf('DROP TABLE IF EXISTS "%s"', $tableName));
+            \App\Core\Engine\Infrastructure\Schema\SqlTableSchemaHelper::resetCache();
             return;
         }
 
@@ -138,6 +139,7 @@ final class PhysicalTableManager
             ? sprintf('DROP TABLE IF EXISTS %s, %s', SqlIdentifierValidator::quote($coTableName), $safeName)
             : sprintf('DROP TABLE IF EXISTS %s', $safeName);
         $pdo->exec($sql);
+        \App\Core\Engine\Infrastructure\Schema\SqlTableSchemaHelper::resetCache();
     }
 
     /**
@@ -161,6 +163,7 @@ final class PhysicalTableManager
             $this->dropTableIfExists($tableName);
             throw $e;
         }
+        \App\Core\Engine\Infrastructure\Schema\SqlTableSchemaHelper::resetCache();
 
         return $ddl;
     }
@@ -210,6 +213,10 @@ final class PhysicalTableManager
             $pdo->exec($sql);
             $executedSqls[] = $sql;
             $existingColumns[] = $colName;
+        }
+
+        if ($executedSqls !== []) {
+            \App\Core\Engine\Infrastructure\Schema\SqlTableSchemaHelper::resetCache();
         }
 
         return $executedSqls;

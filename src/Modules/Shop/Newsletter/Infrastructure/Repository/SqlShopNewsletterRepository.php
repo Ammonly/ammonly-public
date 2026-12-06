@@ -9,6 +9,7 @@ namespace App\Modules\Shop\Newsletter\Infrastructure\Repository;
 defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
 use App\Core\Database\Security\SqlIdentifierValidator;
+use App\Core\Tier\Domain\Model\AppTier;
 use App\Modules\Shop\Newsletter\Domain\Repository\ShopNewsletterRepositoryInterface;
 use PDO;
 use PDOException;
@@ -79,10 +80,11 @@ final readonly class SqlShopNewsletterRepository implements ShopNewsletterReposi
 
     public function __construct(
         private PDO $pdo,
-        string $tablePrefix = 's_'
+        ?string $tablePrefix = null
     ) {
-        $clean = rtrim(trim($tablePrefix), '_');
-        $this->prefix = ($clean !== '' && SqlIdentifierValidator::isValid($clean)) ? $clean . '_' : 's_';
+        $shopPrefix = AppTier::shop()->prefix();
+        $clean = $tablePrefix !== null ? rtrim(trim($tablePrefix), '_') : '';
+        $this->prefix = ($clean !== '' && SqlIdentifierValidator::isValid($clean)) ? $clean . '_' : $shopPrefix;
     }
 
     public function findByEmail(string $email): ?array

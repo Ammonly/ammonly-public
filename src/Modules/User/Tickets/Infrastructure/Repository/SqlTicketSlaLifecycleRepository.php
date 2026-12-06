@@ -201,8 +201,8 @@ final readonly class SqlTicketSlaLifecycleRepository
             "UPDATE `{$safeTable}`
              SET `ticket_status` = :target_status,
                  `resolution_code` = :resolution_code,
-                 `resolved_at` = COALESCE(`resolved_at`, :now),
-                 `pending_notified_at` = :now,
+                 `resolved_at` = COALESCE(`resolved_at`, :resolved_at),
+                 `pending_notified_at` = :notified_at,
                  `pending_until` = NULL,
                  `sla_is_paused` = 0,
                  `sla_paused_at` = NULL
@@ -211,7 +211,8 @@ final readonly class SqlTicketSlaLifecycleRepository
         $stmt->execute([
             ':target_status'   => $targetStatus,
             ':resolution_code' => $resolutionCode,
-            ':now'             => $nowStr,
+            ':resolved_at'     => $nowStr,
+            ':notified_at'     => $nowStr,
             ':now_check'       => $nowStr,
             ':id'              => $ticketId,
         ]);

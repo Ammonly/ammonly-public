@@ -11,6 +11,7 @@ defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 use App\Core\Security\Sso\Domain\Model\SsoProviderConfig;
 use App\Core\Security\Sso\Domain\Repository\SsoProviderRepositoryInterface;
 use App\Core\Security\StepUp\ReAuthenticationService;
+use App\Core\Session\Domain\Model\SessionAuthMethod;
 use App\Core\Template\Application\Service\TierShellTemplateResolver;
 use App\Core\Theme\Domain\Contract\UiPreferencesContract;
 use App\Core\Tier\Application\Service\TierPrefixResolver;
@@ -133,10 +134,7 @@ final readonly class AuthSessionEstablisher
         if ($authLogId > 0) {
             $session->set('auth_log_id', $authLogId);
         }
-        $authMethod = is_string($userData['auth_method'] ?? null) && $userData['auth_method'] !== ''
-            ? $userData['auth_method']
-            : 'password';
-        $session->set('auth_method', $authMethod);
+        $session->set('auth_method', SessionAuthMethod::normalize($userData['auth_method'] ?? null, true)->value);
         $session->set('is_mfa_verified', !empty($userData['is_mfa_verified']));
         $this->syncPasswordFingerprint($session, $userData);
         if ($mfaEnrollmentRequired) {

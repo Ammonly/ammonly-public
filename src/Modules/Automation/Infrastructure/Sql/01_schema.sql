@@ -36,7 +36,6 @@ CREATE TABLE IF NOT EXISTS `p_mod_cron_records` (
   KEY `idx_cron_owner` (`owner`),
   KEY `idx_cron_is_running` (`is_running`),
   KEY `idx_cron_last_status` (`last_status`),
-  KEY `idx_cron_special_access` (`special_access`),
   KEY `idx_p_mod_cron_records_shared` (`is_shared`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
@@ -76,7 +75,6 @@ CREATE TABLE IF NOT EXISTS `p_mod_queue_records` (
   KEY `idx_queue_created_at` (`created_at`),
   KEY `idx_queue_created_by` (`created_by`),
   KEY `idx_queue_owner` (`owner`),
-  KEY `idx_queue_special_access` (`special_access`),
   KEY `idx_p_mod_queue_records_shared` (`is_shared`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 

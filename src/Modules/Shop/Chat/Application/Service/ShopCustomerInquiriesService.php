@@ -9,6 +9,7 @@ namespace App\Modules\Shop\Chat\Application\Service;
 defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
 use App\Core\Sync\Application\Service\ShopSyncOutboxService;
+use App\Core\Tier\Domain\Model\AppTier;
 use App\Modules\Shop\Chat\Infrastructure\Repository\SqlShopCustomerInquiriesRepository;
 use App\Modules\Shop\Chat\Infrastructure\Repository\SqlShopProductChatRepository;
 use DateTimeImmutable;
@@ -175,7 +176,8 @@ final readonly class ShopCustomerInquiriesService
 
     private function enqueueOutboxIfPresent(int $inquiryId): void
     {
-        if ($this->outboxService === null || !$this->inquiryRepository->tableExists('s_core_sync_outbox')) {
+        $shopCoreSyncOutboxTable = AppTier::shop()->coreTable('sync_outbox');
+        if ($this->outboxService === null || !$this->inquiryRepository->tableExists($shopCoreSyncOutboxTable)) {
             return;
         }
 

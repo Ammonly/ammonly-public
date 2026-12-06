@@ -39,8 +39,11 @@ interface AccountLockoutRepositoryInterface
 
     /**
      * Counts recent failed authentication attempts for a login identifier within a time window.
+     *
+     * With `$userId` the failures of that account under any other login spelling are counted too. Refusals of an
+     * already locked account or blocked IP are never counted.
      */
-    public function countFailedAttemptsInWindow(string $loginIdentifier, int $windowSeconds): int;
+    public function countFailedAttemptsInWindow(string $loginIdentifier, int $windowSeconds, ?int $userId = null): int;
 
     /**
      * Counts recent failed authentication attempts originating from a specific IP address within a time window.
@@ -52,7 +55,7 @@ interface AccountLockoutRepositoryInterface
      *
      * @return list<string>
      */
-    public function getRecentFailedIps(string $loginIdentifier, int $windowSeconds): array;
+    public function getRecentFailedIps(string $loginIdentifier, int $windowSeconds, ?int $userId = null): array;
 
     /**
      * Finds a paginated list of account lockouts matching optional filter and search criteria.

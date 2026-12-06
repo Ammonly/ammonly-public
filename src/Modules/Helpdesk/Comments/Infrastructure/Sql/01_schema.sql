@@ -53,7 +53,6 @@ CREATE TABLE IF NOT EXISTS `h_mod_comments_records` (
   KEY `idx_h_comments_contract` (`contract_id`),
   KEY `idx_h_comments_ticket` (`ticket_id`),
   KEY `idx_h_comments_owner` (`owner`),
-  KEY `idx_h_comments_special_access` (`special_access`),
   CONSTRAINT `fk_h_comments_parent`
     FOREIGN KEY (`parent_id`) REFERENCES `h_mod_comments_records` (`id`) ON DELETE SET NULL,
   KEY `idx_h_mod_comments_records_shared` (`is_shared`)

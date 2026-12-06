@@ -148,69 +148,69 @@ final class StorefrontCurrencyService
     public function convertFromBase(float $amountBase, string $targetCode): float
     {
         $snap = $this->resolveCurrencySnapshot($targetCode);
-        if ($snap['is_base'] || $snap['rate'] <= 0.0) {
-            return round($amountBase, 2);
-        }
 
-        return round($amountBase / $snap['rate'], 2);
+        return ($snap['is_base'] || $snap['rate'] <= 0.0)
+            ? round($amountBase, 2)
+            : round($amountBase / $snap['rate'], 2);
+    }
+
+    public function convertToBase(float $amountForeign, string $sourceCode): float
+    {
+        $snap = $this->resolveCurrencySnapshot($sourceCode);
+
+        return ($snap['is_base'] || $snap['rate'] <= 0.0)
+            ? round($amountForeign, 2)
+            : round($amountForeign * $snap['rate'], 2);
     }
 
     public function projectCartToCurrency(Cart $cart, ?string $targetCode = null): Cart
     {
         $snap = $this->resolveCurrencySnapshot($targetCode);
-        if ($snap['is_base']) {
-            return new Cart(
-                id: $cart->id,
-                sessionToken: $cart->sessionToken,
-                userId: $cart->userId,
-                currency: $snap['code'],
-                itemsCount: $cart->itemsCount,
-                totalNet: $cart->totalNet,
-                totalGross: $cart->totalGross,
-                expiresAt: $cart->expiresAt,
-                items: $cart->items
-            );
-        }
-
         $projectedItems = [];
         foreach ($cart->items as $item) {
-            $unitGross = $this->convertFromBase($item->unitPriceGross, $snap['code']);
-            $unitNet = $this->convertFromBase($item->unitPriceNet, $snap['code']);
+            [$unitNet, $unitGross] = $this->resolveProjectedItemUnitPrices($item, $snap['code'], $snap['is_base']);
             $convertedItem = new CartItem(
-                id: $item->id,
-                cartId: $item->cartId,
-                itemType: $item->itemType,
-                productId: $item->productId,
-                variantId: $item->variantId,
-                serviceId: $item->serviceId,
-                itemName: $item->itemName,
-                sku: $item->sku,
-                unitPriceNet: $unitNet,
-                unitPriceGross: $unitGross,
-                taxRate: $item->taxRate,
-                quantity: $item->quantity,
-                totalGross: round($unitGross * $item->quantity, 2),
-                attributesSnapshot: $item->attributesSnapshot,
-                thumbnailUrl: $item->thumbnailUrl
+                id: $item->id, cartId: $item->cartId, itemType: $item->itemType,
+                productId: $item->productId, variantId: $item->variantId, serviceId: $item->serviceId,
+                itemName: $item->itemName, sku: $item->sku, unitPriceNet: $unitNet, unitPriceGross: $unitGross,
+                taxRate: $item->taxRate, quantity: $item->quantity, totalGross: round($unitGross * $item->quantity, 2),
+                attributesSnapshot: $item->attributesSnapshot, thumbnailUrl: $item->thumbnailUrl
             );
             $convertedItem->recalculate();
             $projectedItems[] = $convertedItem;
         }
-
         $projected = new Cart(
-            id: $cart->id,
-            sessionToken: $cart->sessionToken,
-            userId: $cart->userId,
-            currency: $snap['code'],
-            itemsCount: $cart->itemsCount,
-            totalNet: 0.0,
-            totalGross: 0.0,
-            expiresAt: $cart->expiresAt,
+            id: $cart->id, sessionToken: $cart->sessionToken, userId: $cart->userId, currency: $snap['code'],
+            itemsCount: $cart->itemsCount, totalNet: 0.0, totalGross: 0.0, expiresAt: $cart->expiresAt,
             items: $projectedItems
         );
         $projected->recalculateTotals();
 
         return $projected;
+    }
+
+    /** @return array{0: float, 1: float} `[unitNet, unitGross]` */
+    private function resolveProjectedItemUnitPrices(CartItem $item, string $targetCode, bool $isBase): array
+    {
+        $snap = $item->attributesSnapshot;
+        if (
+            (string) ($snap['price_locked'] ?? '') === '1'
+            && strtoupper((string) ($snap['locked_currency'] ?? '')) === $targetCode
+            && isset($snap['locked_unit_price_net'], $snap['locked_unit_price_gross'])
+        ) {
+            return [
+                round((float) $snap['locked_unit_price_net'], 2),
+                round((float) $snap['locked_unit_price_gross'], 2),
+            ];
+        }
+        if ($isBase) {
+            return [round($item->unitPriceNet, 2), round($item->unitPriceGross, 2)];
+        }
+
+        return [
+            $this->convertFromBase($item->unitPriceNet, $targetCode),
+            $this->convertFromBase($item->unitPriceGross, $targetCode),
+        ];
     }
 
     public function formatAmount(float $amount, ?string $currencyCode = null, string $decimalSep = '.'): string

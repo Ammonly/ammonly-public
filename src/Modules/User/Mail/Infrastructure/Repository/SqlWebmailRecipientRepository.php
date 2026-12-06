@@ -8,6 +8,7 @@ namespace App\Modules\Mail\Infrastructure\Repository;
 
 defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
+use App\Core\Database\Security\SqlParameterSanitizer;
 use App\Core\Engine\Application\Query\Clause\Filter\SecurityFilterClauseBuilder;
 use App\Core\Engine\Application\Security\PermissionGuard;
 use App\Core\Engine\Domain\Model\ModuleMetadata;
@@ -77,7 +78,7 @@ final readonly class SqlWebmailRecipientRepository
             if ($query !== '') {
                 $sql .= 'AND (`r`.`first_name` LIKE :q1 OR `r`.`last_name` LIKE :q2 OR `r`.`email` LIKE :q3 '
                     . 'OR `r`.`secondary_email` LIKE :q4 OR `r`.`c_o` LIKE :q5) ';
-                $pattern = '%' . $query . '%';
+                $pattern = SqlParameterSanitizer::likeContains($query);
                 $bindings[':q1'] = $pattern;
                 $bindings[':q2'] = $pattern;
                 $bindings[':q3'] = $pattern;
@@ -147,7 +148,7 @@ final readonly class SqlWebmailRecipientRepository
 
             if ($query !== '') {
                 $sql .= 'AND (`r`.`name` LIKE :q1 OR `r`.`email` LIKE :q2 OR `r`.`secondary_email` LIKE :q3) ';
-                $pattern = '%' . $query . '%';
+                $pattern = SqlParameterSanitizer::likeContains($query);
                 $bindings[':q1'] = $pattern;
                 $bindings[':q2'] = $pattern;
                 $bindings[':q3'] = $pattern;
@@ -214,7 +215,7 @@ final readonly class SqlWebmailRecipientRepository
             if ($query !== '') {
                 $sql .= 'AND (`r`.`first_name` LIKE :q1 OR `r`.`last_name` LIKE :q2 OR `r`.`username` LIKE :q3 '
                     . 'OR `r`.`email` LIKE :q4) ';
-                $pattern = '%' . $query . '%';
+                $pattern = SqlParameterSanitizer::likeContains($query);
                 $bindings[':q1'] = $pattern;
                 $bindings[':q2'] = $pattern;
                 $bindings[':q3'] = $pattern;
@@ -283,7 +284,7 @@ final readonly class SqlWebmailRecipientRepository
 
             if ($query !== '') {
                 $sql .= 'AND (`r`.`name` LIKE :q1 OR `r`.`email` LIKE :q2 OR `r`.`secondary_email` LIKE :q3) ';
-                $pattern = '%' . $query . '%';
+                $pattern = SqlParameterSanitizer::likeContains($query);
                 $bindings[':q1'] = $pattern;
                 $bindings[':q2'] = $pattern;
                 $bindings[':q3'] = $pattern;

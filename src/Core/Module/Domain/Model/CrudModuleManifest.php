@@ -86,7 +86,8 @@ final readonly class CrudModuleManifest implements CrudModuleManifestInterface
         private array $tierModules = [],
         private array $widgets = [],
         private array $requirements = [],
-        private bool $isConfiguration = false
+        private bool $isConfiguration = false,
+        private array $assets = []
     ) {
     }
 
@@ -263,5 +264,10 @@ final readonly class CrudModuleManifest implements CrudModuleManifestInterface
     public function isConfiguration(): bool
     {
         return $this->isConfiguration;
+    }
+
+    public function getAssets(): array
+    {
+        return $this->assets;
     }
 }

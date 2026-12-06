@@ -1,0 +1,92 @@
+#!/usr/bin/env php
+<?php
+
+declare(strict_types=1);
+
+/** @license For full copyright and license information, please see the LICENSE.md file. */
+
+define('AMMONLY_APP', true);
+
+/**
+ * Read-only report of co-owner table rows whose record has no co-owners in the legacy JSON column.
+ *
+ * It lists candidates for review and never changes data.
+ *
+ * Usage:
+ *   php bin/co-owner-report [--tier=crm|panel|helpdesk|shop] [--exclude=module_a,module_b] [--limit=500] [--csv]
+ *
+ * @package Ammonly\AppAdmin\Bin
+ */
+
+if (PHP_SAPI !== 'cli') {
+    fwrite(STDERR, "This script can only be executed in CLI mode.\n");
+    exit(1);
+}
+
+umask(0027);
+
+$rootDir = dirname(__DIR__);
+require_once $rootDir . '/vendor/autoload.php';
+
+use App\Core\Engine\Infrastructure\Repository\CoOwnerStaleRowReport;
+use App\Core\Tier\Domain\Model\AppTier;
+use App\Shared\Infrastructure\Config\InstallerConfigLoader;
+
+$options = getopt('t:e:l:h', ['tier:', 'exclude:', 'limit:', 'csv', 'help']);
+if (isset($options['help']) || isset($options['h'])) {
+    echo "Usage: php bin/co-owner-report [options]\n";
+    echo "  --tier, -t      Tier to inspect: crm (default), panel, helpdesk or shop\n";
+    echo "  --exclude, -e   Comma-separated modules that keep co-owners in the table only\n";
+    echo "  --limit, -l     Max rows listed per module (default: 500)\n";
+    echo "  --csv           Print module,table,record_id,user_id rows instead of the summary\n";
+    exit(0);
+}
+
+$rawTier = (string) ($options['tier'] ?? $options['t'] ?? 'crm');
+$tier = AppTier::tryFromProfile($rawTier);
+if ($tier === null) {
+    fwrite(STDERR, "Unknown tier '{$rawTier}'.\n");
+    exit(1);
+}
+$rawExcluded = (string) ($options['exclude'] ?? $options['e'] ?? '');
+$excluded = array_values(array_filter(array_map('trim', explode(',', $rawExcluded))));
+$limit = max(1, min(100000, (int) ($options['limit'] ?? $options['l'] ?? 500)));
+
+$dbConfig = InstallerConfigLoader::resolveTierDbConfig($tier, InstallerConfigLoader::load());
+try {
+    $pdo = new PDO(
+        sprintf(
+            'mysql:host=%s;port=%d;dbname=%s;charset=%s',
+            (string) ($dbConfig['host'] ?? '127.0.0.1'),
+            (int) ($dbConfig['port'] ?? 3306),
+            (string) ($dbConfig['dbname'] ?? $dbConfig['database'] ?? ''),
+            (string) ($dbConfig['charset'] ?? 'utf8mb4')
+        ),
+        (string) ($dbConfig['username'] ?? ''),
+        (string) ($dbConfig['password'] ?? ''),
+        [PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION, PDO::ATTR_DEFAULT_FETCH_MODE => PDO::FETCH_ASSOC]
+    );
+} catch (PDOException $e) {
+    fwrite(STDERR, "Database connection failed: {$e->getMessage()}\n");
+    exit(1);
+}
+
+$candidates = (new CoOwnerStaleRowReport($pdo))->findCandidates($tier->prefix(), $excluded, $limit);
+
+if (isset($options['csv'])) {
+    echo "module,table,record_id,user_id\n";
+    foreach ($candidates as $row) {
+        echo implode(',', [$row['module'], $row['table'], $row['record_id'], $row['user_id']]) . "\n";
+    }
+    exit(0);
+}
+
+$perModule = [];
+foreach ($candidates as $row) {
+    $perModule[$row['module']] = ($perModule[$row['module']] ?? 0) + 1;
+}
+echo "Co-owner rows without a matching JSON co-owner list, tier '{$rawTier}' (read-only):\n";
+foreach ($perModule as $module => $count) {
+    echo sprintf("  %-40s %d%s\n", $module, $count, $count >= $limit ? ' (limit reached)' : '');
+}
+echo $perModule === [] ? "  none\n" : "Run again with --csv for the rows. Nothing was changed.\n";

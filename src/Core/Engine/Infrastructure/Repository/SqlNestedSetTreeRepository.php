@@ -272,12 +272,13 @@ final readonly class SqlNestedSetTreeRepository
             . '`created_by`, `owner`, `co_owners`';
         $sql = "INSERT INTO {$table} ({$cols}) SELECT :target_id, `value`, `short_code`, "
             . '`label`, `sort_order`, `color`, `icon_class`, `is_default`, `is_editable`, `is_active`, 0, '
-            . 'CURRENT_TIMESTAMP, CURRENT_TIMESTAMP, :actor_id, :actor_id, `co_owners` '
+            . 'CURRENT_TIMESTAMP, CURRENT_TIMESTAMP, :created_by, :owner, `co_owners` '
             . "FROM {$table} WHERE `picklist_id` = :source_id AND `is_pending_delete` = 0";
         $this->pdo->prepare($sql)->execute([
-            ':target_id' => $targetId,
-            ':source_id' => $sourceId,
-            ':actor_id' => $actorId,
+            ':target_id'  => $targetId,
+            ':source_id'  => $sourceId,
+            ':created_by' => $actorId,
+            ':owner'      => $actorId,
         ]);
     }
 

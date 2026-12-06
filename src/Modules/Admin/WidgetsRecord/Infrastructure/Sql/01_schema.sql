@@ -42,7 +42,6 @@ CREATE TABLE IF NOT EXISTS `p_core_record_widget_records` (
     KEY        `idx_record_widget_is_global`  (`is_global`),
     KEY        `idx_record_widget_is_active`  (`is_active`),
     KEY        `idx_record_widget_status`     (`status`),
-    KEY        `idx_record_widget_access`     (`special_access`),
     KEY        `idx_record_widget_created_by` (`created_by`),
     KEY        `idx_record_widget_owner`      (`owner`),
     KEY `idx_p_core_record_widget_records_shared` (`is_shared`)
@@ -88,7 +87,6 @@ CREATE TABLE IF NOT EXISTS `p_core_relation_record_widget_records` (
     KEY        `idx_rel_record_wdg_user`      (`user_id`),
     KEY        `idx_rel_record_wdg_active`    (`is_active`),
     KEY        `idx_rel_record_wdg_sort`      (`sort_order`),
-    KEY        `idx_rel_record_wdg_access`    (`special_access`),
     KEY        `idx_rel_record_wdg_created`   (`created_by`),
     KEY        `idx_rel_record_wdg_owner`     (`owner`),
     CONSTRAINT `fk_rel_rec_wdg_module` FOREIGN KEY (`module_id`)

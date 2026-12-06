@@ -8,12 +8,14 @@ namespace App\Core\Engine\Application\Service;
 
 defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
+use App\Core\Database\Security\SqlParameterSanitizer;
 use App\Core\Engine\Application\Security\PermissionGuard;
 use App\Core\Engine\Domain\Model\PermissionContext;
 use App\Core\Engine\Infrastructure\Repository\SqlRecordEmailLinkRepository;
 use App\Core\Engine\Infrastructure\Schema\SqlTableSchemaHelper;
 use App\Core\Security\Sanitizer\HtmlSanitizerService;
 use App\Core\Tier\Application\Service\TierPrefixResolver;
+use App\Core\Tier\Domain\Model\AppTier;
 use PDO;
 
 /** Handles email association, scanning, and contextual linking for CRM records. */
@@ -169,7 +171,7 @@ final readonly class RecordEmailLinkService
             . "AND `special_access` = 1{$scopeSql} ";
 
         if ($query !== null && trim($query) !== '') {
-            $term = '%' . trim($query) . '%';
+            $term = SqlParameterSanitizer::likeContains(trim($query));
             $sql .= 'AND (`subject` LIKE :q_sub OR `from_email` LIKE :q_mail OR `from_name` LIKE :q_name) ';
             $params += [':q_sub' => $term, ':q_mail' => $term, ':q_name' => $term];
         }
@@ -282,7 +284,7 @@ final readonly class RecordEmailLinkService
 
         $relTable = $this->tablePrefix . 'rel_tickets_contacts_records';
         $contactsTable = $this->tablePrefix . 'mod_contacts_records';
-        $canJoin = $this->tablePrefix !== 'h_'
+        $canJoin = $this->tablePrefix !== AppTier::helpdesk()->prefix()
             && SqlTableSchemaHelper::hasColumn($this->pdo, $relTable, 'ticket_id')
             && SqlTableSchemaHelper::hasColumn($this->pdo, $contactsTable, 'id');
 

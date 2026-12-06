@@ -25,13 +25,17 @@ final readonly class CertPlWarningListProvider
 {
     public const string FEED_SOURCE = 'cert_pl';
     private const string PROVIDER_NAME = 'CERT Polska Warning List';
-    private const string INDEX_TABLE = 'p_security_threat_feed_domains';
     private const int BATCH_INSERT_SIZE = 500;
 
     public function __construct(
         private ?PDO $pdo = null,
         private ?SsrfProtectionClientInterface $httpClient = null,
     ) {
+    }
+
+    private static function indexTable(): string
+    {
+        return AppTier::panel()->securityTable('threat_feed_domains');
     }
 
     public function checkDomain(string $domainOrUrl): SecurityCheckResult
@@ -44,23 +48,15 @@ final readonly class CertPlWarningListProvider
         }
 
         return new SecurityCheckResult(
-            type: 'cert_pl_warning',
-            target: $domain,
-            isSafe: false,
-            status: 'malicious',
+            type: 'cert_pl_warning', target: $domain, isSafe: false, status: 'malicious',
             summary: sprintf(
-                'Domain %s matches CERT Polska phishing/malware warning list (%s).',
-                $domain,
-                $matchedDomain
+                'Domain %s matches CERT Polska phishing/malware warning list (%s).', $domain, $matchedDomain
             ),
             provider: self::PROVIDER_NAME,
             details: [
-                'inspected_domain' => $domain,
-                'matched_entry'    => $matchedDomain,
-                'feed_source'      => self::FEED_SOURCE,
+                'inspected_domain' => $domain, 'matched_entry' => $matchedDomain, 'feed_source' => self::FEED_SOURCE,
             ],
-            cachedTtl: 300,
-            threatScore: 95
+            cachedTtl: 300, threatScore: 95,
         );
     }
 
@@ -82,7 +78,7 @@ final readonly class CertPlWarningListProvider
                 $imported += $this->upsertDomainChunk($chunk, $batchId);
             }
             $purgeStmt = $this->pdo->prepare(
-                'DELETE FROM `' . self::INDEX_TABLE . '` '
+                'DELETE FROM `' . self::indexTable() . '` '
                 . 'WHERE `feed_source` = :src AND `synced_batch_id` <> :batch'
             );
             $removed = 0;
@@ -265,7 +261,7 @@ final readonly class CertPlWarningListProvider
                 $candidates
             );
             $placeholders = implode(', ', array_fill(0, count($hashes), '?'));
-            $sql = 'SELECT `domain` FROM `' . self::INDEX_TABLE . '` '
+            $sql = 'SELECT `domain` FROM `' . self::indexTable() . '` '
                 . 'WHERE `domain_hash` IN (' . $placeholders . ') LIMIT 1';
             $stmt = $this->pdo->prepare($sql);
             if ($stmt instanceof PDOStatement && $stmt->execute($hashes)) {
@@ -302,7 +298,7 @@ final readonly class CertPlWarningListProvider
                 . '`updated_at` = CURRENT_TIMESTAMP'
             : ' ON DUPLICATE KEY UPDATE `synced_batch_id` = VALUES(`synced_batch_id`), '
                 . '`updated_at` = CURRENT_TIMESTAMP';
-        $sql = 'INSERT INTO `' . self::INDEX_TABLE . '` '
+        $sql = 'INSERT INTO `' . self::indexTable() . '` '
             . '(`domain_hash`, `domain`, `reversed_domain`, `feed_source`, `synced_batch_id`, `updated_at`) VALUES '
             . implode(', ', $tuples)
             . $conflict;
@@ -317,15 +313,8 @@ final readonly class CertPlWarningListProvider
     private function buildSafeResult(string $domain): SecurityCheckResult
     {
         return new SecurityCheckResult(
-            'cert_pl_warning',
-            $domain,
-            true,
-            'safe',
-            'Domain is not listed on CERT Polska warning list.',
-            self::PROVIDER_NAME,
-            ['feed_source' => self::FEED_SOURCE],
-            300,
-            0
+            'cert_pl_warning', $domain, true, 'safe', 'Domain is not listed on CERT Polska warning list.',
+            self::PROVIDER_NAME, ['feed_source' => self::FEED_SOURCE], 300, 0
         );
     }
 

@@ -11,6 +11,7 @@ defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 use App\Core\Database\Security\SqlIdentifierValidator;
 use App\Core\Engine\Infrastructure\Metadata\SqlNumberingPrefixRepository;
 use App\Core\Engine\Infrastructure\Repository\SqlSoldItemsProvisioningRepository;
+use App\Core\Tier\Domain\Model\AppTier;
 use PDO;
 
 /**
@@ -21,12 +22,14 @@ final readonly class SoldItemsProvisioner
 {
     private const int QUANTITY_PRECISION = 4;
 
+    private string $tablePrefix;
     private SqlSoldItemsProvisioningRepository $repository;
 
     public function __construct(
-        private string $tablePrefix = 'c_',
+        ?string $tablePrefix = null,
         ?SqlSoldItemsProvisioningRepository $repository = null,
     ) {
+        $this->tablePrefix = $tablePrefix ?? AppTier::crm()->prefix();
         $this->repository = $repository ?? new SqlSoldItemsProvisioningRepository();
     }
 

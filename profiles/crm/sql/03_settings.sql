@@ -259,5 +259,19 @@ ON DUPLICATE KEY UPDATE
     `is_system`   = VALUES(`is_system`),
     `is_readonly` = VALUES(`is_readonly`);
 
+INSERT IGNORE INTO `c_core_settings_records`
+(`setting_key`, `setting_value`, `value_type`, `is_system`, `is_readonly`, `description`, `category`, `used_by`,
+ `created_by`, `owner`)
+VALUES
+('default_user_profile_id',   '2',  'integer', 0, 0,
+ 'Default permission profile ID assigned to newly created or provisioned users',
+ 'auth', 'DefaultUserRoleAssignmentResolver::resolve()', 1, 1),
+('default_user_access_id',    '2',  'integer', 0, 0,
+ 'Default record access rule ID assigned to newly created or provisioned users',
+ 'auth', 'DefaultUserRoleAssignmentResolver::resolve()', 1, 1),
+('default_user_structure_id', '',   'string',  0, 0,
+ 'Optional default organizational structure node ID assigned to newly created users',
+ 'auth', 'DefaultUserRoleAssignmentResolver::resolve()', 1, 1);
+
 
 -- Required baseline UiType catalog;

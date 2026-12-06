@@ -36,23 +36,23 @@ VALUES
 (315, 71, 'terminated', 'Resolved', 60, 'dark', 'bi bi-slash-circle', 0, 1, 1, 1),
 
 -- Picklist 72: sla_level
-(320, 72, 'no_sla', 'Hidden SLA (Standard / Best Effort)', 10, 'secondary', 'bi bi-dash-circle', 1, 1, 1, 1),
-(321, 72, 'bronze', 'Bronze (Business Days 8-16, NBD)', 20, 'warning', 'bi bi-award', 0, 1, 1, 1),
-(322, 72, 'silver', 'Silver (Business Days 7-19, 4h)', 30, 'info', 'bi bi-award-fill', 0, 1, 1, 1),
-(323, 72, 'gold', 'Gold (24/7 Support, 2h Response)', 40, 'yellow', 'bi bi-star-fill', 0, 1, 1, 1),
+(7201, 72, 'no_sla', 'Hidden SLA (Standard / Best Effort)', 10, 'secondary', 'bi bi-dash-circle', 1, 1, 1, 1),
+(7202, 72, 'bronze', 'Bronze (Business Days 8-16, NBD)', 20, 'warning', 'bi bi-award', 0, 1, 1, 1),
+(7203, 72, 'silver', 'Silver (Business Days 7-19, 4h)', 30, 'info', 'bi bi-award-fill', 0, 1, 1, 1),
+(7204, 72, 'gold', 'Gold (24/7 Support, 2h Response)', 40, 'yellow', 'bi bi-star-fill', 0, 1, 1, 1),
 (324, 72, 'platinum', 'Platinum (24/7 Support, 15m Response)', 50, 'purple', 'bi bi-gem', 0, 1, 1, 1),
 (325, 72, 'custom', 'Custom', 60, 'azure', 'bi bi-sliders', 0, 1, 1, 1),
 
 -- Picklist 73: support_hours
-(330, 73, 'none', 'No Guaranteed Window', 10, 'secondary', 'bi bi-dash', 1, 1, 1, 1),
-(331, 73, 'business_8_16', 'Business Days 8:00 - 16:00', 20, 'azure', 'bi bi-sun', 0, 1, 1, 1),
-(332, 73, 'extended_7_19', 'Business Days 7:00 - 19:00', 30, 'info', 'bi bi-clock', 0, 1, 1, 1),
+(7301, 73, 'none', 'No Guaranteed Window', 10, 'secondary', 'bi bi-dash', 1, 1, 1, 1),
+(7302, 73, 'business_8_16', 'Business Days 8:00 - 16:00', 20, 'azure', 'bi bi-sun', 0, 1, 1, 1),
+(7303, 73, 'extended_7_19', 'Business Days 7:00 - 19:00', 30, 'info', 'bi bi-clock', 0, 1, 1, 1),
 (333, 73, '24_7_365', '24/7/365 Non-stop', 40, 'purple', 'bi bi-stars', 0, 1, 1, 1),
 
 -- Picklist 74: billing_frequency
 (340, 74, 'monthly', 'Monthly', 10, 'azure', 'bi bi-calendar-month', 1, 1, 1, 1),
 (341, 74, 'quarterly', 'Quarterly', 20, 'info', 'bi bi-calendar3', 0, 1, 1, 1),
-(342, 74, 'semi_annual', 'Semi-annually', 30, 'purple', 'bi bi-calendar-range', 0, 1, 1, 1),
+(7401, 74, 'semi_annual', 'Semi-annually', 30, 'purple', 'bi bi-calendar-range', 0, 1, 1, 1),
 (343, 74, 'annual', 'Annually', 40, 'success', 'bi bi-calendar-check', 0, 1, 1, 1),
 (344, 74, 'one_time', 'One-time', 50, 'secondary', 'bi bi-cash', 0, 1, 1, 1),
 
@@ -60,7 +60,8 @@ VALUES
 (350, 75, 'PLN', 'PLN', 10, 'azure', 'bi bi-currency-dollar', 1, 1, 1, 1),
 (351, 75, 'EUR', 'EUR (€)', 20, 'info', 'bi bi-currency-euro', 0, 1, 1, 1),
 (352, 75, 'USD', 'USD ($)', 30, 'success', 'bi bi-currency-dollar', 0, 1, 1, 1),
-(353, 75, 'GBP', 'GBP (£)', 40, 'purple', 'bi bi-currency-pound', 0, 1, 1, 1)
+(353, 75, 'GBP', 'GBP (£)', 40, 'purple', 'bi bi-currency-pound', 0, 1, 1, 1),
+(354, 75, 'CHF', 'CHF', 50, 'warning', 'bi bi-cash-coin', 0, 1, 1, 1)
 ON DUPLICATE KEY UPDATE
     `label` = VALUES(`label`),
     `sort_order` = VALUES(`sort_order`),

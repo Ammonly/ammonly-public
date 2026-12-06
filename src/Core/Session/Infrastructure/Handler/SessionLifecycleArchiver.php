@@ -13,17 +13,13 @@ use App\Core\Engine\Infrastructure\Schema\SqlTableSchemaHelper;
 use App\Core\Security\Http\ClientCountryResolver;
 use App\Core\Security\Http\ClientIpResolver;
 use App\Core\Security\Http\UserAgentTelemetryParser;
+use App\Core\Session\Domain\Model\SessionAuthMethod;
+use App\Core\Tier\Domain\Model\AppTier;
+use App\Core\Tier\Domain\Service\TierRegistry;
 use PDO;
 
 /**
  * Column-aware session telemetry builder and in-place session archiver for `{prefix}mod_user_sessions`.
- *
- * When extended session columns (`ended_at`, `device_type`, `session_hash`) are present in the schema,
- * destroyed, expired, and revoked sessions are archived in-place (`data = ''`, `ended_at`, `duration_seconds`,
- * `end_reason`, rotated `ended:<hash>` session token) instead of hard-deleting historical analytics.
- * Automatically falls back to legacy `INSERT`/`DELETE` on minimal SQLite unit-test schemas.
- *
- * @package App\Core\Session\Infrastructure\Handler
  */
 final readonly class SessionLifecycleArchiver
 {
@@ -89,13 +85,12 @@ final readonly class SessionLifecycleArchiver
 
         $snapshot = (new UserAgentTelemetryParser())->parseServerParams($serverParams);
         $ip = isset($baseParams[':ip_address']) ? (string) $baseParams[':ip_address'] : null;
-        $countryCode = (new ClientCountryResolver(pdo: $pdo, tablePrefix: substr($table, 0, 2)))
+        $prefix = TierRegistry::extractTablePrefix($table) ?? AppTier::panel()->prefix();
+        $countryCode = (new ClientCountryResolver(pdo: $pdo, tablePrefix: $prefix))
             ->resolveFromServerParams($serverParams, $ip);
         $currentPath = self::extractCleanPath($serverParams);
-        $defaultMethod = ($baseParams[':user_id'] ?? null) !== null ? 'password' : 'guest';
-        $authMethod = !empty($sessionVars['auth_method']) && is_string($sessionVars['auth_method'])
-            ? substr(trim($sessionVars['auth_method']), 0, 24)
-            : $defaultMethod;
+        $hasUser = ($baseParams[':user_id'] ?? null) !== null;
+        $authMethod = SessionAuthMethod::normalize($sessionVars['auth_method'] ?? null, $hasUser)->value;
 
         $extendedParams = $baseParams + [
             ':session_hash'    => hash('sha256', (string) $baseParams[':session']),
@@ -208,7 +203,8 @@ final readonly class SessionLifecycleArchiver
     ): int {
         $quoted = SqlIdentifierValidator::quote($table);
         $isSqlite = strtolower((string) $pdo->getAttribute(PDO::ATTR_DRIVER_NAME)) === 'sqlite';
-        [$whereSql, $params] = self::buildUserFilterClause($userId, $onlyRowId, $keepSessionToken);
+        $holder = SessionImpersonationLink::holderClause($pdo, $table, $userId);
+        [$whereSql, $params] = self::buildUserFilterClause($holder, $onlyRowId, $keepSessionToken);
 
         if (!self::hasEndedAtColumn($pdo, $table)) {
             $stmt = $pdo->prepare("DELETE FROM {$quoted} WHERE {$whereSql}");
@@ -239,12 +235,11 @@ final readonly class SessionLifecycleArchiver
         return $count;
     }
 
-    /** @return array{0: string, 1: array<string, mixed>} */
-    private static function buildUserFilterClause(
-        int $userId, ?int $onlyRowId, ?string $keepSessionToken,
-    ): array {
-        $clauses = ['`user_id` = :user_id'];
-        $params = [':user_id' => $userId];
+    /** @param array{0: string, 1: array<string, int>} $holder @return array{0: string, 1: array<string, mixed>} */
+    private static function buildUserFilterClause(array $holder, ?int $onlyRowId, ?string $keepSessionToken): array
+    {
+        [$holderSql, $params] = $holder;
+        $clauses = [$holderSql];
         if ($onlyRowId !== null) {
             $clauses[] = '`id` = :id';
             $params[':id'] = $onlyRowId;

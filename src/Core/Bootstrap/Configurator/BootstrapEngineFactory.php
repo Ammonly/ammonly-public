@@ -215,6 +215,7 @@ final readonly class BootstrapEngineFactory
         $lifecycleHooks->register(new \App\Modules\Shop\Pages\Application\Hook\CmsContentVersionLifecycleHook(
             $context->pdo
         ));
+        $lifecycleHooks->register(new \App\Core\Engine\Application\Hook\MetadataCatalogCacheInvalidationHook());
         foreach (
             \App\Core\Installer\Service\WorkspaceExtensionBridge::getRecordLifecycleHooks(
                 $context->pdo,

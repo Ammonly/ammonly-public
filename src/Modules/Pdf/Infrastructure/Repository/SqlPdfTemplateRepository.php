@@ -84,7 +84,9 @@ final class SqlPdfTemplateRepository implements PdfTemplateRepositoryInterface
     private function resolveQuotedTargetTable(?string $prefixOverride = null): string
     {
         $prefix = $prefixOverride;
-        if (($prefix === null || $prefix === '') && $this->tierContext !== null && $this->tablePrefix === 'p_') {
+        $panelPrefix = AppTier::panel()->prefix();
+        $isPanel = $this->tablePrefix === $panelPrefix;
+        if (($prefix === null || $prefix === '') && $this->tierContext !== null && $isPanel) {
             $prefix = $this->tierContext->getActiveTier()->prefix();
         }
 

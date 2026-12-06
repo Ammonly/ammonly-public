@@ -25,19 +25,6 @@ use PDO;
  */
 final class PolymorphicRelationManager
 {
-    public const string TABLE_PANEL = 'p_core_relations_records';
-    public const string TABLE_HELPDESK = 'h_core_relations_records';
-    public const string TABLE_CRM = 'c_core_relations_records';
-    public const string TABLE_SHOP = 's_core_relations_records';
-
-    /** @var array<string, string> */
-    private const array PREFIX_TABLE_MAP = [
-        'p_' => self::TABLE_PANEL,
-        'h_' => self::TABLE_HELPDESK,
-        'c_' => self::TABLE_CRM,
-        's_' => self::TABLE_SHOP,
-    ];
-
     /** @var array<int, array<string, bool>> */
     private array $tableExistsCache = [];
 
@@ -65,7 +52,7 @@ final class PolymorphicRelationManager
         if (!TierRegistry::isValidPrefix($prefix)) {
             throw new InvalidArgumentException(sprintf('Unsupported tier prefix "%s".', $prefix));
         }
-        $table = self::PREFIX_TABLE_MAP[$prefix] ?? ($prefix . 'core_relations_records');
+        $table = $prefix . 'core_relations_records';
 
         return $this->tableExists($pdo, $table) ? $table : null;
     }

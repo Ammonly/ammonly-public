@@ -15,6 +15,7 @@ use App\Core\Engine\Application\Query\Clause\Filter\LetterFilterClauseBuilder;
 use App\Core\Engine\Application\Query\Clause\Filter\RelationalFilterClauseBuilder;
 use App\Core\Engine\Application\Query\Clause\Filter\SecurityFilterClauseBuilder;
 use App\Core\Engine\Application\Security\PermissionGuard;
+use App\Core\Engine\Application\Security\Support\HelpdeskTenantKeyPolicy;
 use App\Core\Engine\Domain\Model\{FieldMetadata, FilterMetadata, ModuleMetadata, PermissionContext, SpecialAccess};
 use App\Core\Grid\GridRequest;
 use PDO;
@@ -52,7 +53,7 @@ final readonly class UniversalFilterClauseBuilder implements UniversalFilterClau
         $this->securityBuilder = $securityBuilder ?? new SecurityFilterClauseBuilder(null, null, $pdo);
         $this->conditionBuilder = $conditionBuilder ?? new GridConditionClauseBuilder($relBuilder);
         $this->guard = $guard;
-        $this->letterFilterBuilder = $letterFilterBuilder ?? new LetterFilterClauseBuilder();
+        $this->letterFilterBuilder = $letterFilterBuilder ?? new LetterFilterClauseBuilder(pdo: $pdo);
     }
 
     /** @param array<int, FieldMetadata> $securityFields */
@@ -247,9 +248,10 @@ final readonly class UniversalFilterClauseBuilder implements UniversalFilterClau
             $conditions[] = '1 = 0';
             return;
         }
-        if ($this->hasCompanyIdField($fields)) {
+        $tenantColumn = HelpdeskTenantKeyPolicy::tenantColumn($module->name, $this->hasCompanyIdField($fields));
+        if ($tenantColumn !== null) {
             $safeAlias = SqlIdentifierValidator::assertIdentifier($module->tableAlias);
-            $conditions[] = sprintf('`%s`.`company_id` = %s', $safeAlias, $paramName);
+            $conditions[] = sprintf('`%s`.`%s` = %s', $safeAlias, $tenantColumn, $paramName);
             $p[$paramName] = $context->actorCompanyId;
         }
     }

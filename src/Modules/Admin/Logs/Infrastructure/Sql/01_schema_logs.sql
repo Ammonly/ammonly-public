@@ -41,7 +41,6 @@ CREATE TABLE IF NOT EXISTS `p_logs_api_requests_records` (
     KEY `idx_api_req_tier`           (`tier_id`, `created_at`),
     KEY `idx_api_req_plane_created`  (`special_access`, `api_plane`, `created_at`),
     KEY `idx_api_req_created_at`     (`created_at`),
-    KEY `idx_api_req_special_access` (`special_access`),
     KEY `idx_api_req_is_slow`        (`is_slow`, `created_at`),
     KEY `idx_api_req_is_error`       (`is_error`, `created_at`),
     KEY `idx_api_req_status`         (`status_code`, `created_at`),

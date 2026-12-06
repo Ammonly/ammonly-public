@@ -134,7 +134,7 @@ SET `has_cards` = 1,
         '"body_fields":["organizations","email","phone","address_city","tags","owner"],',
         '"density":"standard","show_labels":false,"hide_empty":true,"show_quick_actions":true}'
     )
-WHERE `name` IN ('contacts', 'shop_contacts');
+WHERE `name` = 'contacts';
 
 UPDATE `p_core_module_records`
 SET `assets_json` = CONCAT(
@@ -177,10 +177,10 @@ WHERE `field_key` IN (
     'name', 'subject', 'title', 'username', 'last_name', 'field_key', 'setting_key',
     'contract_name', 'project_name', 'stage_name', 'task_name', 'product_name',
     'service_name', 'digital_name', 'sold_item_name', 'order_number', 'quote_number',
-    'cart_number', 'login_identifier'
+    'cart_number', 'login_identifier', 'category_name', 'company_name', 'inquiry_number'
 ) AND `is_system` = 0;
 
 UPDATE `p_core_field_records`
 SET `is_subtitle` = 1
-WHERE `field_key` IN ('first_name', 'ticket_no', 'contract_no', 'tax_identifier', 'code', 'sku')
+WHERE `field_key` IN ('first_name', 'ticket_no', 'contract_no', 'tax_identifier', 'code', 'sku', 'slug', 'vat_id')
   AND `is_system` = 0;

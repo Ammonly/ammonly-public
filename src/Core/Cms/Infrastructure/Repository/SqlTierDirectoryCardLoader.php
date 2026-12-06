@@ -71,7 +71,7 @@ final readonly class SqlTierDirectoryCardLoader
         if (!$this->tier->isHelpdesk() || $actorCompanyId === null || $actorCompanyId <= 0) {
             return null;
         }
-        if ($table === 'h_mod_companies_records') {
+        if ($table === AppTier::helpdesk()->moduleTable('companies')) {
             return 'id';
         }
 

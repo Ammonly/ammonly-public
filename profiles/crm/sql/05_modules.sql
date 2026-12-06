@@ -172,3 +172,13 @@ SET `has_kanban` = 1,
         '"stage_entered_at_field":"stage_entered_at","transition_reason_field":"status_reason"}'
     )
 WHERE `name` = 'opportunities';
+
+UPDATE `c_core_module_records`
+SET `type` = 'dynamic'
+WHERE `name` IN ('maps', 'pricing_lookup');
+
+UPDATE `c_core_module_records`
+SET `assets_json` = JSON_COMPACT(
+    JSON_MERGE_PATCH(COALESCE(NULLIF(`assets_json`, ''), '{}'), '{"disable_engine_create":true}')
+)
+WHERE `name` IN ('dav', 'inventory');

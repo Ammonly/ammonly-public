@@ -11,6 +11,7 @@ defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 use App\Core\Engine\Infrastructure\Schema\SqlTableSchemaHelper;
 use App\Core\Sync\Application\Service\SyncExecutionContext;
 use App\Core\Sync\Domain\Policy\SharedRecordPolicy;
+use App\Core\Tier\Domain\Model\AppTier;
 use PDO;
 
 /**
@@ -30,8 +31,8 @@ final readonly class SqlShopInvoiceMirrorProjector
     public function projectCrmInvoicesToShop(int $limit = 100): int
     {
         if (
-            !$this->repo->tableExists('c_mod_invoices_records')
-            || !$this->repo->tableExists('s_mod_invoices_records')
+            !$this->repo->tableExists(AppTier::crm()->moduleTable('invoices'))
+            || !$this->repo->tableExists(AppTier::shop()->moduleTable('invoices'))
         ) {
             return 0;
         }
@@ -44,7 +45,7 @@ final readonly class SqlShopInvoiceMirrorProjector
         $pool = $this->repo->getPool();
         $crmPdo = $pool->crm();
         $shopPdo = $pool->shop();
-        $iCols = SqlTableSchemaHelper::getTableColumns($crmPdo, 'c_mod_invoices_records');
+        $iCols = SqlTableSchemaHelper::getTableColumns($crmPdo, AppTier::crm()->moduleTable('invoices'));
         if (!isset($iCols['is_shared'])) {
             return 0;
         }
@@ -56,8 +57,8 @@ final readonly class SqlShopInvoiceMirrorProjector
         }
 
         $maps = [
-            'comp' => $this->preloadShopIdMap($shopPdo, 's_mod_companies_records', 'crm_company_id'),
-            'cont' => $this->preloadShopIdMap($shopPdo, 's_mod_contacts_records', 'crm_contact_id'),
+            'comp' => $this->preloadShopIdMap($shopPdo, AppTier::shop()->moduleTable('companies'), 'crm_company_id'),
+            'cont' => $this->preloadShopIdMap($shopPdo, AppTier::shop()->moduleTable('contacts'), 'crm_contact_id'),
             'ord'  => $this->preloadShopOrderMap($crmPdo, $shopPdo),
         ];
 
@@ -83,6 +84,7 @@ final readonly class SqlShopInvoiceMirrorProjector
      */
     private function fetchCandidateCrmInvoices(PDO $crmPdo, int $limit, array $existingCrmInvoiceIds): array
     {
+        $crmPrefix = AppTier::crm()->prefix();
         $where = "(`is_shared` = 1 AND `invoice_status` = 'accepted' AND COALESCE(`special_access`, 1) = 1)";
         if ($existingCrmInvoiceIds !== []) {
             $idsSql = implode(',', array_map('intval', array_slice($existingCrmInvoiceIds, 0, 500)));
@@ -93,7 +95,7 @@ final readonly class SqlShopInvoiceMirrorProjector
             . '`company_id`, `contact_id`, `order_id`, `issue_date`, `payment_due_date`, `payment_status`, '
             . '`currency`, `subtotal`, `tax_total`, `grand_total`, `ksef_number`, '
             . '`ksef_qr_verification_url`, `is_shared`, `special_access` '
-            . "FROM `c_mod_invoices_records` WHERE {$where} ORDER BY `updated_at` DESC, `id` DESC LIMIT :lim"
+            . "FROM `{$crmPrefix}mod_invoices_records` WHERE {$where} ORDER BY `updated_at` DESC, `id` DESC LIMIT :lim"
         );
         $stmt->bindValue(':lim', max(1, $limit), PDO::PARAM_INT);
         $stmt->execute();
@@ -128,7 +130,7 @@ final readonly class SqlShopInvoiceMirrorProjector
             $targetShared,
             $targetAccess
         );
-        if ($passesGate && $shopOrderId !== null && $this->repo->tableExists('s_mod_orders_records')) {
+        if ($passesGate && $shopOrderId !== null && $this->repo->tableExists(AppTier::shop()->moduleTable('orders'))) {
             $this->syncOrderKsefAndPaymentFromInvoice($shopPdo, $shopOrderId, $inv);
         }
 
@@ -147,6 +149,7 @@ final readonly class SqlShopInvoiceMirrorProjector
         int $targetShared,
         int $targetAccess
     ): int {
+        $shopPrefix = AppTier::shop()->prefix();
         $params = [
             ':cid' => (int) $inv['id'], ':oid' => $links['order'], ':cmp' => $links['company'],
             ':cnt' => $links['contact'], ':no' => (string) $inv['invoice_number'],
@@ -161,7 +164,7 @@ final readonly class SqlShopInvoiceMirrorProjector
         ];
         if ($existingId > 0) {
             $shopPdo->prepare(
-                'UPDATE `s_mod_invoices_records` SET `crm_invoice_id` = :cid, '
+                "UPDATE `{$shopPrefix}mod_invoices_records` SET `crm_invoice_id` = :cid, "
                 . '`order_id` = COALESCE(:oid, `order_id`), `company_id` = COALESCE(:cmp, `company_id`), '
                 . '`contact_id` = COALESCE(:cnt, `contact_id`), `invoice_number` = :no, `invoice_kind` = :knd, '
                 . '`invoice_status` = :st, `buyer_entity_type` = :btp, `issue_date` = :idt, '
@@ -172,7 +175,8 @@ final readonly class SqlShopInvoiceMirrorProjector
             return $existingId;
         }
         $shopPdo->prepare(
-            'INSERT INTO `s_mod_invoices_records` (`crm_invoice_id`, `order_id`, `company_id`, `contact_id`, '
+            "INSERT INTO `{$shopPrefix}mod_invoices_records` (`crm_invoice_id`, `order_id`, `company_id`, "
+                . "`contact_id`, "
             . '`invoice_number`, `invoice_kind`, `invoice_status`, `buyer_entity_type`, `issue_date`, '
             . '`payment_due_date`, `payment_status`, `currency`, `subtotal`, `tax_total`, `grand_total`, '
             . '`ksef_number`, `ksef_qr_verification_url`, `is_shared`, `special_access`) '
@@ -195,6 +199,7 @@ final readonly class SqlShopInvoiceMirrorProjector
     /** @param array<string, mixed> $inv */
     private function syncOrderKsefAndPaymentFromInvoice(PDO $shopPdo, int $shopOrderId, array $inv): void
     {
+        $shopPrefix = AppTier::shop()->prefix();
         $ksef = trim((string) ($inv['ksef_number'] ?? ''));
         $isPaid = (string) ($inv['payment_status'] ?? '') === 'paid';
         if ($ksef === '' && !$isPaid) {
@@ -211,16 +216,18 @@ final readonly class SqlShopInvoiceMirrorProjector
                 . "THEN 'paid' ELSE `payment_status` END";
         }
         $shopPdo->prepare(
-            'UPDATE `s_mod_orders_records` SET ' . implode(', ', $sets) . ' WHERE `id` = :oid'
+            "UPDATE `{$shopPrefix}mod_orders_records` SET " . implode(', ', $sets) . ' WHERE `id` = :oid'
         )->execute($params);
     }
 
     /** @return array{0: array<int, int>, 1: array<string, int>} */
     private function preloadExistingShopInvoices(PDO $shopPdo): array
     {
+        $shopPrefix = AppTier::shop()->prefix();
         $byCrmId = [];
         $byNo = [];
-        $stmt = $shopPdo->query('SELECT `id`, `crm_invoice_id`, `invoice_number` FROM `s_mod_invoices_records`');
+        $stmt = $shopPdo->query("SELECT `id`, `crm_invoice_id`, `invoice_number` "
+            . "FROM `{$shopPrefix}mod_invoices_records`");
         foreach ($stmt !== false ? $stmt->fetchAll(PDO::FETCH_ASSOC) : [] as $row) {
             $sid = (int) $row['id'];
             if (!empty($row['crm_invoice_id'])) {
@@ -253,12 +260,14 @@ final readonly class SqlShopInvoiceMirrorProjector
     /** @return array<int, int> */
     private function preloadShopOrderMap(PDO $crmPdo, PDO $shopPdo): array
     {
-        $map = $this->preloadShopIdMap($shopPdo, 's_mod_orders_records', 'crm_order_id');
-        if ($this->repo->tableExists('c_mod_orders_records')) {
-            $cols = SqlTableSchemaHelper::getTableColumns($crmPdo, 'c_mod_orders_records');
+        $crmPrefix = AppTier::crm()->prefix();
+        $map = $this->preloadShopIdMap($shopPdo, AppTier::shop()->moduleTable('orders'), 'crm_order_id');
+        if ($this->repo->tableExists(AppTier::crm()->moduleTable('orders'))) {
+            $cols = SqlTableSchemaHelper::getTableColumns($crmPdo, AppTier::crm()->moduleTable('orders'));
             if (isset($cols['shop_order_id'])) {
                 $stmt = $crmPdo->query(
-                    'SELECT `id`, `shop_order_id` FROM `c_mod_orders_records` WHERE `shop_order_id` IS NOT NULL'
+                    "SELECT `id`, `shop_order_id` FROM `{$crmPrefix}mod_orders_records` "
+                        . "WHERE `shop_order_id` IS NOT NULL"
                 );
                 foreach ($stmt !== false ? $stmt->fetchAll(PDO::FETCH_ASSOC) : [] as $r) {
                     $map[(int) $r['id']] ??= (int) $r['shop_order_id'];

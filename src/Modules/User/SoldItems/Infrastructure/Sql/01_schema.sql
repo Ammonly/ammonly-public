@@ -36,7 +36,6 @@ CREATE TABLE IF NOT EXISTS `c_mod_sold_items_records` (
   `is_shared` TINYINT(1) UNSIGNED NOT NULL DEFAULT 0,
   PRIMARY KEY (`id`),
   UNIQUE KEY `uk_c_sold_items_no` (`sold_item_no`),
-  KEY `idx_sold_items_special_access` (`special_access`),
   KEY `idx_sold_items_type_list` (`special_access`,`item_type`,`id`),
   KEY `idx_sold_items_status` (`status`),
   KEY `idx_sold_items_company_id` (`company_id`),

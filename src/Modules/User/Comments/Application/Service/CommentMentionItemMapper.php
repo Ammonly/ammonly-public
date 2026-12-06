@@ -8,9 +8,10 @@ namespace App\Modules\Comments\Application\Service;
 
 defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
+use App\Core\Engine\Application\Persistence\RecordSecurityRowReader;
 use App\Core\Engine\Application\Security\PermissionGuard;
 use App\Core\Engine\Domain\Model\PermissionContext;
-use App\Core\Engine\Infrastructure\Schema\SqlTableSchemaHelper;
+use App\Core\Tier\Domain\Model\AppTier;
 use App\Modules\Comments\Application\DTO\CommentMentionItemDto;
 use Exception;
 use PDO;
@@ -20,12 +21,15 @@ use PDO;
  */
 final readonly class CommentMentionItemMapper
 {
+    private string $tablePrefix;
+
     public function __construct(
         private PDO $pdo,
         private CommentMentionParserService $parserService,
-        private string $tablePrefix = 'c_',
+        ?string $tablePrefix = null,
         private ?PermissionGuard $permissionGuard = null,
     ) {
+        $this->tablePrefix = $tablePrefix ?? AppTier::crm()->prefix();
     }
 
     /**
@@ -128,31 +132,14 @@ final readonly class CommentMentionItemMapper
 
         $titles = [];
         try {
-            $params = [];
-            $placeholders = [];
-            foreach (array_values($ids) as $idx => $entityId) {
-                $key = ':id_' . $idx;
-                $placeholders[] = $key;
-                $params[$key] = (int) $entityId;
-            }
-            $accessSql = SqlTableSchemaHelper::hasColumn($this->pdo, $table, 'special_access')
-                ? ' AND `special_access` = 1'
-                : '';
-            $cols = ["`id`", "`{$titleCol}`"];
-            foreach (['owner', 'co_owners', 'special_access'] as $col) {
-                if (SqlTableSchemaHelper::hasColumn($this->pdo, $table, $col)) {
-                    $cols[] = "`{$col}`";
+            $rows = (new RecordSecurityRowReader())->fetchBatch($this->pdo, $table, $ids, [$titleCol]);
+            foreach ($rows as $rowId => $row) {
+                if ((int) ($row['special_access'] ?? 1) !== 1) {
+                    continue;
                 }
-            }
-            $sql = 'SELECT ' . implode(', ', $cols)
-                . " FROM `{$table}` WHERE `id` IN (" . implode(',', $placeholders) . "){$accessSql}";
-            $stmt = $this->pdo->prepare($sql);
-            $stmt->execute($params);
-            foreach ($stmt->fetchAll(PDO::FETCH_ASSOC) as $row) {
                 if ($context !== null && !$this->canReadEntityRow($context, $module, $row)) {
                     continue;
                 }
-                $rowId = (int) $row['id'];
                 $titles[$prefix . $rowId] = (string) ($row[$titleCol] ?? ($defaultLabel . $rowId));
             }
         } catch (Exception $e) {

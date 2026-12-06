@@ -47,7 +47,6 @@ CREATE TABLE IF NOT EXISTS `c_mod_mail_servers_records` (
   KEY `idx_c_mail_servers_status` (`status`),
   KEY `idx_c_mail_servers_created_by` (`created_by`),
   KEY `idx_c_mail_servers_owner` (`owner`),
-  KEY `idx_c_mail_servers_special_access` (`special_access`),
   KEY `idx_c_mod_mail_servers_records_shared` (`is_shared`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
@@ -119,7 +118,6 @@ CREATE TABLE IF NOT EXISTS `c_mod_user_mailboxes_records` (
   KEY `idx_c_user_mbox_status` (`status`),
   KEY `idx_c_user_mbox_created_by` (`created_by`),
   KEY `idx_c_user_mbox_owner` (`owner`),
-  KEY `idx_c_user_mbox_special_access` (`special_access`),
   CONSTRAINT `fk_c_user_mbox_created_by` FOREIGN KEY (`created_by`) REFERENCES `c_mod_users_records` (`id`),
   CONSTRAINT `fk_c_user_mbox_owner` FOREIGN KEY (`owner`) REFERENCES `c_mod_users_records` (`id`),
   CONSTRAINT `fk_c_user_mbox_server` FOREIGN KEY (`mail_server_id`) REFERENCES `c_mod_mail_servers_records` (`id`)
@@ -212,7 +210,6 @@ CREATE TABLE IF NOT EXISTS `c_mod_mail_smtp_records` (
   KEY `idx_c_smtp_status` (`status`),
   KEY `idx_c_smtp_created_by` (`created_by`),
   KEY `idx_c_smtp_owner` (`owner`),
-  KEY `idx_c_mail_smtp_special_access` (`special_access`),
   CONSTRAINT `fk_c_smtp_created_by` FOREIGN KEY (`created_by`) REFERENCES `c_mod_users_records` (`id`),
   CONSTRAINT `fk_c_smtp_mail_server`
     FOREIGN KEY (`mail_server_id`) REFERENCES `c_mod_mail_servers_records` (`id`) ON DELETE SET NULL,
@@ -303,7 +300,6 @@ CREATE TABLE IF NOT EXISTS `c_mod_mail_queue_records` (
   KEY `idx_c_mail_queue_created_by` (`created_by`),
   KEY `idx_c_mail_queue_owner` (`owner`),
   KEY `fk_c_mail_q_tpl` (`template_id`),
-  KEY `idx_c_mail_queue_special_access` (`special_access`),
   CONSTRAINT `fk_c_mail_q_created_by` FOREIGN KEY (`created_by`) REFERENCES `c_mod_users_records` (`id`),
   CONSTRAINT `fk_c_mail_q_owner` FOREIGN KEY (`owner`) REFERENCES `c_mod_users_records` (`id`),
   CONSTRAINT `fk_c_mail_q_smtp` FOREIGN KEY (`smtp_id`) REFERENCES `c_mod_mail_smtp_records` (`id`) ON DELETE CASCADE,

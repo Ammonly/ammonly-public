@@ -8,6 +8,7 @@ namespace App\Core\Engine\Application\Service\Merge;
 
 defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
+use App\Core\Tier\Domain\Model\AppTier;
 use App\Core\Tier\Domain\Service\TierRegistry;
 use App\Core\Database\Security\SqlIdentifierValidator;
 use App\Core\Engine\Infrastructure\Schema\SqlTableSchemaHelper;
@@ -32,7 +33,8 @@ final readonly class RecordMergeRelationRelinker
         int $masterId,
         int $sourceId
     ): int {
-        $fallbackPrefix = TierRegistry::extractTablePrefix(strtolower((string) ($tableName))) ?? 'c_';
+        $crmPrefix = AppTier::crm()->prefix();
+        $fallbackPrefix = TierRegistry::extractTablePrefix(strtolower((string) ($tableName))) ?? $crmPrefix;
         $activePrefix = TierRegistry::isValidPrefix((string) ($tierPrefix)) ? $tierPrefix : $fallbackPrefix;
         $count = $this->relinkSelfHierarchy($tableName, $masterId, $sourceId);
         if ($moduleId > 0) {
@@ -47,11 +49,12 @@ final readonly class RecordMergeRelationRelinker
 
     public function resolveModuleId(string $moduleName, string $tableName): int
     {
-        if (!SqlTableSchemaHelper::hasColumn($this->pdo, 'p_core_module_records', 'name')) {
+        $panelPrefix = AppTier::panel()->prefix();
+        if (!SqlTableSchemaHelper::hasColumn($this->pdo, AppTier::panel()->coreTable('module_records'), 'name')) {
             return 0;
         }
         $stmt = $this->pdo->prepare(
-            'SELECT `id` FROM `p_core_module_records` '
+            "SELECT `id` FROM `{$panelPrefix}core_module_records` "
             . 'WHERE `table_name` = :t OR `name` = :n ORDER BY (`table_name` = :t2) DESC, `id` ASC LIMIT 1'
         );
         $stmt->execute([':t' => $tableName, ':n' => $moduleName, ':t2' => $tableName]);
@@ -77,12 +80,14 @@ final readonly class RecordMergeRelationRelinker
 
     private function relinkOneToManyRelations(int $moduleId, string $tierPrefix, int $masterId, int $sourceId): int
     {
-        if (!SqlTableSchemaHelper::hasColumn($this->pdo, 'p_core_relation_1m_records', 'source_module_id')) {
+        $panelPrefix = AppTier::panel()->prefix();
+        $panelCoreRelation1mRecordsTable = AppTier::panel()->coreTable('relation_1m_records');
+        if (!SqlTableSchemaHelper::hasColumn($this->pdo, $panelCoreRelation1mRecordsTable, 'source_module_id')) {
             return 0;
         }
         $stmt = $this->pdo->prepare(
-            'SELECT r.`target_field_key`, m.`table_name` FROM `p_core_relation_1m_records` r '
-            . 'INNER JOIN `p_core_module_records` m ON m.`id` = r.`target_module_id` '
+            "SELECT r.`target_field_key`, m.`table_name` FROM `{$panelPrefix}core_relation_1m_records` r "
+            . "INNER JOIN `{$panelPrefix}core_module_records` m ON m.`id` = r.`target_module_id` "
             . 'WHERE r.`source_module_id` = :module_id AND r.`is_active` = 1'
         );
         $stmt->execute([':module_id' => $moduleId]);
@@ -109,12 +114,14 @@ final readonly class RecordMergeRelationRelinker
         int $masterId,
         int $sourceId
     ): int {
-        if (!SqlTableSchemaHelper::hasColumn($this->pdo, 'p_core_relation_mm_records', 'intermediate_table')) {
+        $panelPrefix = AppTier::panel()->prefix();
+        $panelCoreRelationMmRecordsTable = AppTier::panel()->coreTable('relation_mm_records');
+        if (!SqlTableSchemaHelper::hasColumn($this->pdo, $panelCoreRelationMmRecordsTable, 'intermediate_table')) {
             return 0;
         }
         $stmt = $this->pdo->query(
             'SELECT `intermediate_table`, `source_module_ids`, `target_module_ids` '
-            . 'FROM `p_core_relation_mm_records` WHERE `is_active` = 1'
+            . "FROM `{$panelPrefix}core_relation_mm_records` WHERE `is_active` = 1"
         );
         $count = 0;
         foreach (($stmt !== false ? $stmt->fetchAll(PDO::FETCH_ASSOC) : []) as $row) {
@@ -155,7 +162,7 @@ final readonly class RecordMergeRelationRelinker
         if ($fk === '') {
             return 0;
         }
-        $p = $prefix !== '' ? $prefix : 'c_';
+        $p = $prefix !== '' ? $prefix : AppTier::crm()->prefix();
         $count = 0;
         $suffixes = [
             'mod_comments_records', 'mod_documents_records', 'mod_work_time_records', 'mod_emails_records',

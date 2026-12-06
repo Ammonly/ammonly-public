@@ -9,6 +9,7 @@ namespace App\Modules\Shop\Cart\Infrastructure\Repository;
 defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
 use App\Core\Engine\Infrastructure\Schema\SqlTableSchemaHelper;
+use App\Core\Tier\Domain\Model\AppTier;
 use PDO;
 use PDOException;
 use PDOStatement;
@@ -18,18 +19,22 @@ use PDOStatement;
  */
 final readonly class SqlShopEwalletEscrowAndGiftCardRepository
 {
-    private const string SQL_UPD_ACCOUNTS = 'UPDATE `s_mod_ewallet_accounts_records` SET ';
     private const string SQL_WHERE_ESCROW_ID = "WHERE `id` = :id AND `status` = 'escrow'";
+    private string $tablePrefix;
 
     public function __construct(
-        private PDO $pdo
+        private PDO $pdo,
+        ?string $tablePrefix = null
     ) {
+        $this->tablePrefix = $tablePrefix ?? AppTier::shop()->prefix();
     }
 
     public function releaseDueEscrowRows(int $userId, string $nowStr, callable $ensureWalletRow): int
     {
+        $ordersTable = $this->ordersTable();
+        $ledgerTable = $this->ledgerTable();
         $stmt = $this->pdo->prepare(
-            'SELECT `id`, `order_id`, `amount_gross`, `points_delta` FROM `s_mod_ewallet_ledger_records` '
+            "SELECT `id`, `order_id`, `amount_gross`, `points_delta` FROM `{$ledgerTable}` "
             . "WHERE `user_id` = :uid AND `status` = 'escrow' AND `unlocks_at` <= :now"
         );
         $stmt->execute([':uid' => $userId, ':now' => $nowStr]);
@@ -43,12 +48,12 @@ final readonly class SqlShopEwalletEscrowAndGiftCardRepository
             $this->pdo->beginTransaction();
         }
         try {
-            $hasOrders = SqlTableSchemaHelper::getTableColumns($this->pdo, 's_mod_orders_records') !== [];
+            $hasOrders = SqlTableSchemaHelper::getTableColumns($this->pdo, $ordersTable) !== [];
             $markRel = $this->pdo->prepare(
-                "UPDATE `s_mod_ewallet_ledger_records` SET `status` = 'released' " . self::SQL_WHERE_ESCROW_ID
+                "UPDATE `{$ledgerTable}` SET `status` = 'released' " . self::SQL_WHERE_ESCROW_ID
             );
             $markVoid = $this->pdo->prepare(
-                "UPDATE `s_mod_ewallet_ledger_records` SET `status` = 'voided' " . self::SQL_WHERE_ESCROW_ID
+                "UPDATE `{$ledgerTable}` SET `status` = 'voided' " . self::SQL_WHERE_ESCROW_ID
             );
             [$sumAmt, $sumPts, $voidedAmt, $releasedCnt] = [0.0, 0, 0.0, 0];
             foreach ($rows as $row) {
@@ -82,8 +87,9 @@ final readonly class SqlShopEwalletEscrowAndGiftCardRepository
         if ($orderId <= 0 || !$hasWalletSchema) {
             return 0;
         }
+        $ledgerTable = $this->ledgerTable();
         $stmt = $this->pdo->prepare(
-            'SELECT `id`, `user_id`, `amount_gross` FROM `s_mod_ewallet_ledger_records` '
+            "SELECT `id`, `user_id`, `amount_gross` FROM `{$ledgerTable}` "
             . "WHERE `order_id` = :oid AND `status` = 'escrow'"
         );
         $stmt->execute([':oid' => $orderId]);
@@ -92,11 +98,11 @@ final readonly class SqlShopEwalletEscrowAndGiftCardRepository
             return 0;
         }
         $markVoid = $this->pdo->prepare(
-            "UPDATE `s_mod_ewallet_ledger_records` SET `status` = 'voided' " . self::SQL_WHERE_ESCROW_ID
+            "UPDATE `{$ledgerTable}` SET `status` = 'voided' " . self::SQL_WHERE_ESCROW_ID
         );
         $clampFn = $this->resolveClampFunction();
         $decAcct = $this->pdo->prepare(
-            self::SQL_UPD_ACCOUNTS
+            $this->updateAccountsSql()
             . "`escrow_balance_gross` = {$clampFn}(0, `escrow_balance_gross` - :esc) WHERE `user_id` = :uid"
         );
         $voided = 0;
@@ -133,6 +139,87 @@ final readonly class SqlShopEwalletEscrowAndGiftCardRepository
         }
     }
 
+    public function restoreCancelledOrderStockAndCredit(int $orderId): void
+    {
+        if ($orderId <= 0) {
+            return;
+        }
+        $this->restoreCancelledOrderItemsStock($orderId);
+        $this->restoreCancelledOrderB2bCredit($orderId);
+    }
+
+    private function restoreCancelledOrderItemsStock(int $orderId): void
+    {
+        $itemsTable = $this->tablePrefix . 'mod_order_items_records';
+        if (SqlTableSchemaHelper::getTableColumns($this->pdo, $itemsTable) === []) {
+            return;
+        }
+        $productsTable = $this->tablePrefix . 'mod_products_records';
+        $variantsTable = $this->tablePrefix . 'mod_product_variants_records';
+        $pCols = SqlTableSchemaHelper::getTableColumns($this->pdo, $productsTable);
+        $vCols = SqlTableSchemaHelper::getTableColumns($this->pdo, $variantsTable);
+        $stmt = $this->pdo->prepare(
+            "SELECT `product_id`, `variant_id`, `quantity` FROM `{$itemsTable}` WHERE `order_id` = :oid"
+        );
+        $stmt->execute([':oid' => $orderId]);
+        foreach ($stmt->fetchAll(PDO::FETCH_ASSOC) as $it) {
+            $qty = max(1, (int) ($it['quantity'] ?? 1));
+            $pid = (int) ($it['product_id'] ?? 0);
+            $vid = (int) ($it['variant_id'] ?? 0);
+            if ($vid > 0 && isset($vCols['stock_quantity'])) {
+                $this->pdo->prepare(
+                    "UPDATE `{$variantsTable}` SET `stock_quantity` = "
+                    . 'CASE WHEN `stock_quantity` IS NULL THEN NULL ELSE `stock_quantity` + :q END WHERE `id` = :id'
+                )->execute([':q' => $qty, ':id' => $vid]);
+            } elseif ($pid > 0 && isset($pCols['stock_quantity'])) {
+                $this->pdo->prepare(
+                    "UPDATE `{$productsTable}` SET `stock_quantity` = "
+                    . 'CASE WHEN `stock_quantity` IS NULL THEN NULL ELSE `stock_quantity` + :q END WHERE `id` = :id'
+                )->execute([':q' => $qty, ':id' => $pid]);
+            }
+        }
+    }
+
+    private function restoreCancelledOrderB2bCredit(int $orderId): void
+    {
+        $ordersTable = $this->ordersTable();
+        $companiesTable = $this->tablePrefix . 'mod_companies_records';
+        $oCols = SqlTableSchemaHelper::getTableColumns($this->pdo, $ordersTable);
+        $cCols = SqlTableSchemaHelper::getTableColumns($this->pdo, $companiesTable);
+        $wCols = SqlTableSchemaHelper::getTableColumns($this->pdo, $this->accountsTable());
+        $sel = ['`total_gross`'];
+        foreach (['company_id', 'payment_method', 'user_id', 'ewallet_used_gross'] as $opt) {
+            if (isset($oCols[$opt])) {
+                $sel[] = "`{$opt}`";
+            }
+        }
+        $oStmt = $this->pdo->prepare('SELECT ' . implode(', ', $sel) . " FROM `{$ordersTable}` WHERE `id` = :oid");
+        $oStmt->execute([':oid' => $orderId]);
+        $ord = $oStmt->fetch(PDO::FETCH_ASSOC);
+        if (!is_array($ord)) {
+            return;
+        }
+        $ewalletUsed = round(max(0.0, (float) ($ord['ewallet_used_gross'] ?? 0.0)), 2);
+        if ($ewalletUsed > 0.0 && !empty($ord['user_id']) && isset($wCols['available_balance_gross'])) {
+            $this->pdo->prepare(
+                $this->updateAccountsSql()
+                . '`available_balance_gross` = `available_balance_gross` + :ew WHERE `user_id` = :uid'
+            )->execute([':ew' => $ewalletUsed, ':uid' => (int) $ord['user_id']]);
+        }
+        $payMethod = (string) ($ord['payment_method'] ?? '');
+        if (
+            isset($cCols['credit_used_gross'])
+            && !empty($ord['company_id'])
+            && in_array($payMethod, ['deferred_invoice', 'b2b_deferred', 'trade_credit'], true)
+        ) {
+            $gross = max(0.0, (float) ($ord['total_gross'] ?? 0.0) - $ewalletUsed);
+            $this->pdo->prepare(
+                "UPDATE `{$companiesTable}` SET `credit_used_gross` = "
+                . 'CASE WHEN `credit_used_gross` > :g THEN `credit_used_gross` - :g2 ELSE 0.00 END WHERE `id` = :id'
+            )->execute([':g' => $gross, ':g2' => $gross, ':id' => (int) $ord['company_id']]);
+        }
+    }
+
     /**
      * @param array<string, mixed> $row
      * @return array{0: float, 1: int, 2: float, 3: int}
@@ -164,10 +251,11 @@ final readonly class SqlShopEwalletEscrowAndGiftCardRepository
 
     private function evaluateEscrowOrderEligibility(int $orderId): string
     {
-        $cols = SqlTableSchemaHelper::getTableColumns($this->pdo, 's_mod_orders_records');
+        $ordersTable = $this->ordersTable();
+        $cols = SqlTableSchemaHelper::getTableColumns($this->pdo, $ordersTable);
         $payCol = isset($cols['payment_status']) ? ', `payment_status`' : ", 'paid' AS `payment_status`";
         $stCol = isset($cols['status']) ? '`status`' : "'paid' AS `status`";
-        $stmt = $this->pdo->prepare("SELECT {$stCol}{$payCol} FROM `s_mod_orders_records` WHERE `id` = :id LIMIT 1");
+        $stmt = $this->pdo->prepare("SELECT {$stCol}{$payCol} FROM `{$ordersTable}` WHERE `id` = :id LIMIT 1");
         $stmt->execute([':id' => $orderId]);
         $ord = $stmt->fetch(PDO::FETCH_ASSOC);
         if (!is_array($ord)) {
@@ -186,7 +274,7 @@ final readonly class SqlShopEwalletEscrowAndGiftCardRepository
     {
         $clampFn = $this->resolveClampFunction();
         $upd = $this->pdo->prepare(
-            self::SQL_UPD_ACCOUNTS
+            $this->updateAccountsSql()
             . "`escrow_balance_gross` = {$clampFn}(0, `escrow_balance_gross` - :esc), "
             . '`available_balance_gross` = `available_balance_gross` + :amt, '
             . '`loyalty_points` = `loyalty_points` + :pts WHERE `user_id` = :uid'
@@ -197,10 +285,11 @@ final readonly class SqlShopEwalletEscrowAndGiftCardRepository
     /** @return ?array<string, mixed> */
     private function lockAndZeroGiftCard(string $code, string $nowStr): ?array
     {
+        $giftCardsTable = $this->tablePrefix . 'mod_gift_cards_records';
         $isSqlite = ((string) $this->pdo->getAttribute(PDO::ATTR_DRIVER_NAME)) === 'sqlite';
         $lockSql = $isSqlite ? '' : ' FOR UPDATE';
         $stmt = $this->pdo->prepare(
-            'SELECT `id`, `remaining_amount_gross` FROM `s_mod_gift_cards_records` '
+            "SELECT `id`, `remaining_amount_gross` FROM `{$giftCardsTable}` "
             . 'WHERE `code` = :code AND `special_access` = 1 '
             . "AND (`expires_at` IS NULL OR `expires_at` > :now) LIMIT 1{$lockSql}"
         );
@@ -210,7 +299,7 @@ final readonly class SqlShopEwalletEscrowAndGiftCardRepository
             return null;
         }
         $zero = $this->pdo->prepare(
-            'UPDATE `s_mod_gift_cards_records` SET `remaining_amount_gross` = 0.00 '
+            "UPDATE `{$giftCardsTable}` SET `remaining_amount_gross` = 0.00 "
             . 'WHERE `id` = :id AND `remaining_amount_gross` > 0'
         );
         $zero->execute([':id' => (int) $row['id']]);
@@ -221,5 +310,25 @@ final readonly class SqlShopEwalletEscrowAndGiftCardRepository
     private function resolveClampFunction(): string
     {
         return ((string) $this->pdo->getAttribute(PDO::ATTR_DRIVER_NAME)) === 'sqlite' ? 'MAX' : 'GREATEST';
+    }
+
+    private function accountsTable(): string
+    {
+        return $this->tablePrefix . 'mod_ewallet_accounts_records';
+    }
+
+    private function updateAccountsSql(): string
+    {
+        return 'UPDATE `' . $this->accountsTable() . '` SET ';
+    }
+
+    private function ledgerTable(): string
+    {
+        return $this->tablePrefix . 'mod_ewallet_ledger_records';
+    }
+
+    private function ordersTable(): string
+    {
+        return $this->tablePrefix . 'mod_orders_records';
     }
 }

@@ -21,22 +21,35 @@ use PDO;
  */
 final readonly class SqlKnowledgeBaseTicketPublisherRepository
 {
-    private const string CRM_KB_TABLE = 'c_mod_knowledge_base_records';
-    private const string HELPDESK_KB_TABLE = 'h_mod_knowledge_base_records';
-    private const string IDENTITY_MAP_TABLE = 'p_core_sync_identity_map';
-
     public function __construct(private PDO $pdo)
     {
+    }
+
+    private static function crmKbTable(): string
+    {
+        return AppTier::crm()->moduleTable('knowledge_base');
+    }
+
+    private static function helpdeskKbTable(): string
+    {
+        return AppTier::helpdesk()->moduleTable('knowledge_base');
+    }
+
+    private static function identityMapTable(): string
+    {
+        return AppTier::panel()->coreTable('sync_identity_map');
     }
 
     /** @return array<string, mixed>|null */
     public function fetchSourceTicket(int $ticketId, int $actorTierId): ?array
     {
+        $helpdeskTicketsTable = AppTier::helpdesk()->moduleTable('tickets');
+        $crmTicketsTable = AppTier::crm()->moduleTable('tickets');
         if ($ticketId <= 0 || !SqlModuleCatalogReader::isRealDriver($this->pdo)) {
             return null;
         }
         $actorTier = AppTier::tryFromTierId($actorTierId);
-        $tables = $actorTier?->isHelpdesk() === true ? ['h_mod_tickets_records'] : ['c_mod_tickets_records'];
+        $tables = $actorTier?->isHelpdesk() === true ? [$helpdeskTicketsTable] : [$crmTicketsTable];
         foreach ($tables as $table) {
             $colMap = SqlTableSchemaHelper::getTableColumns($this->pdo, $table);
             if ($colMap === []) {
@@ -65,7 +78,7 @@ final readonly class SqlKnowledgeBaseTicketPublisherRepository
     public function insertCrmArticle(array $values): int
     {
         $schemaCols = SqlModuleCatalogReader::isRealDriver($this->pdo)
-            ? array_keys(SqlTableSchemaHelper::getTableColumns($this->pdo, self::CRM_KB_TABLE))
+            ? array_keys(SqlTableSchemaHelper::getTableColumns($this->pdo, self::crmKbTable()))
             : [];
         if ($schemaCols === []) {
             throw new InvalidArgumentException('Knowledge Base schema introspection returned no columns.');
@@ -84,7 +97,7 @@ final readonly class SqlKnowledgeBaseTicketPublisherRepository
         foreach ($filtered as $k => $v) {
             $params[":{$k}"] = $v;
         }
-        $quotedTable = SqlIdentifierValidator::quote(self::CRM_KB_TABLE);
+        $quotedTable = SqlIdentifierValidator::quote(self::crmKbTable());
         $this->pdo->prepare("INSERT INTO {$quotedTable} ({$colSql}) VALUES ({$valSql})")
             ->execute($params);
 
@@ -102,10 +115,10 @@ final readonly class SqlKnowledgeBaseTicketPublisherRepository
         int $profileId,
         int $helpdeskOwnerId
     ): ?int {
-        if (!SqlTableSchemaHelper::hasColumn($this->pdo, self::HELPDESK_KB_TABLE, 'article_no')) {
+        if (!SqlTableSchemaHelper::hasColumn($this->pdo, self::helpdeskKbTable(), 'article_no')) {
             return null;
         }
-        $hdSchemaCols = array_keys(SqlTableSchemaHelper::getTableColumns($this->pdo, self::HELPDESK_KB_TABLE));
+        $hdSchemaCols = array_keys(SqlTableSchemaHelper::getTableColumns($this->pdo, self::helpdeskKbTable()));
         $allowedKeys = array_unique([
             ...$copyFields,
             'article_no', 'published_at', 'is_sync_enabled', 'created_by', 'owner', 'special_access',
@@ -143,7 +156,7 @@ final readonly class SqlKnowledgeBaseTicketPublisherRepository
         foreach ($row as $k => $v) {
             $params[":{$k}"] = $v;
         }
-        $quotedHdTable = SqlIdentifierValidator::quote(self::HELPDESK_KB_TABLE);
+        $quotedHdTable = SqlIdentifierValidator::quote(self::helpdeskKbTable());
         $this->pdo->prepare("{$insVerb} {$quotedHdTable} ({$colSql}) VALUES ({$valSql}){$dupSuffix}")
             ->execute($params);
 
@@ -186,12 +199,12 @@ final readonly class SqlKnowledgeBaseTicketPublisherRepository
 
     private function upsertIdentityMapping(int $profileId, int $crmId, int $helpdeskId, bool $isSqlite): void
     {
-        if (!SqlTableSchemaHelper::hasColumn($this->pdo, self::IDENTITY_MAP_TABLE, 'source_module')) {
+        if (!SqlTableSchemaHelper::hasColumn($this->pdo, self::identityMapTable(), 'source_module')) {
             return;
         }
         $verb = $isSqlite ? 'INSERT OR REPLACE INTO' : 'INSERT INTO';
         $dup = $isSqlite ? '' : ' ON DUPLICATE KEY UPDATE `target_record_id` = VALUES(`target_record_id`)';
-        $sql = "{$verb} `" . self::IDENTITY_MAP_TABLE . '` '
+        $sql = "{$verb} `" . self::identityMapTable() . '` '
             . '(`profile_id`, `source_tier`, `source_module`, `source_record_id`, '
             . '`target_tier`, `target_module`, `target_record_id`) '
             . "VALUES (:pid, 'crm', 'knowledge_base', :sid, 'helpdesk', 'knowledge_base', :tid){$dup}";

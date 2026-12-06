@@ -9,6 +9,7 @@ namespace App\Modules\Menu\Infrastructure\Repository;
 defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
 use App\Core\Database\Security\SqlIdentifierValidator;
+use App\Core\Engine\Infrastructure\Schema\SqlTableSchemaHelper;
 use App\Core\Memory\Domain\Contract\ResettableCacheInterface;
 use App\Core\Memory\Domain\Support\BoundedLruMap;
 use App\Core\Tier\Application\Service\TierPrefixResolver;
@@ -29,12 +30,6 @@ final class SqlMenuRepository implements MenuRepositoryInterface, ResettableCach
     /** @var array<string, array<int, MenuItem>> PDO-scoped cache of assembled active menu trees. */
     private static array $staticTreeCache = [];
 
-    /** @var array<string, bool> PDO-scoped cache of verified tables. */
-    private static array $tableExistsCache = [];
-
-    /** @var array<string, bool> PDO-scoped cache of verified columns. */
-    private static array $columnExistsCache = [];
-
     private readonly string $tablePrefix;
     private readonly string $appProfile;
 
@@ -50,8 +45,7 @@ final class SqlMenuRepository implements MenuRepositoryInterface, ResettableCach
     public static function resetCache(): void
     {
         self::$staticTreeCache = [];
-        self::$tableExistsCache = [];
-        self::$columnExistsCache = [];
+        SqlTableSchemaHelper::resetCache();
     }
 
     public static function resetMemoryState(): void
@@ -113,7 +107,7 @@ final class SqlMenuRepository implements MenuRepositoryInterface, ResettableCach
     private function fetchDedicatedRows(string $tableName, int $tierId): array
     {
         $quotedTable = SqlIdentifierValidator::quote($tableName);
-        $isCentralTable = str_contains($tableName, 'p_core_menu_records');
+        $isCentralTable = str_contains($tableName, AppTier::panel()->coreTable('menu_records'));
         $hasTargetTier = $isCentralTable && $this->hasColumn($tableName, 'target_tier_id');
         $hasSpecialAccess = $this->hasColumn($tableName, 'special_access');
         $hasIsActive = $this->hasColumn($tableName, 'is_active');
@@ -151,84 +145,12 @@ final class SqlMenuRepository implements MenuRepositoryInterface, ResettableCach
 
     private function hasColumn(string $tableName, string $columnName): bool
     {
-        $cacheKey = spl_object_id($this->pdo) . ':' . $tableName . '.' . $columnName;
-        if (BoundedLruMap::has(self::$columnExistsCache, $cacheKey)) {
-            return (bool) BoundedLruMap::get(self::$columnExistsCache, $cacheKey);
-        }
-
-        $driver = (string) $this->pdo->getAttribute(PDO::ATTR_DRIVER_NAME);
-        $exists = $driver === 'sqlite'
-            ? $this->hasSqliteColumn($tableName, $columnName)
-            : $this->hasMysqlColumn($tableName, $columnName);
-        BoundedLruMap::put(self::$columnExistsCache, $cacheKey, $exists, 128, self::class);
-
-        return $exists;
-    }
-
-    private function hasMysqlColumn(string $tableName, string $columnName): bool
-    {
-        try {
-            $stmt = $this->pdo->prepare(
-                'SELECT 1 FROM information_schema.COLUMNS ' .
-                'WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = :tbl AND COLUMN_NAME = :col'
-            );
-            $stmt->execute([':tbl' => $tableName, ':col' => $columnName]);
-            $exists = (bool) $stmt->fetchColumn();
-            $stmt->closeCursor();
-
-            return $exists;
-        } catch (\PDOException $e) {
-            error_log('[SqlMenuRepository] hasColumn error: ' . $e->getMessage());
-
-            return false;
-        }
-    }
-
-    private function hasSqliteColumn(string $tableName, string $columnName): bool
-    {
-        $found = false;
-        try {
-            $quotedTable = SqlIdentifierValidator::quote($tableName);
-            $stmt = $this->pdo->query("PRAGMA table_info({$quotedTable})");
-            while ($stmt !== false && ($col = $stmt->fetch(PDO::FETCH_ASSOC))) {
-                if (($col['name'] ?? '') === $columnName) {
-                    $found = true;
-                    break;
-                }
-            }
-            if ($stmt !== false) {
-                $stmt->closeCursor();
-            }
-        } catch (Exception $e) {
-            error_log('[SqlMenuRepository] hasSqliteColumn error: ' . $e->getMessage());
-        }
-
-        return $found;
+        return SqlTableSchemaHelper::hasColumn($this->pdo, $tableName, $columnName);
     }
 
     private function tableExists(string $tableName): bool
     {
-        $cacheKey = spl_object_id($this->pdo) . ':' . $tableName;
-        if (BoundedLruMap::has(self::$tableExistsCache, $cacheKey)) {
-            return (bool) BoundedLruMap::get(self::$tableExistsCache, $cacheKey);
-        }
-
-        $driver = (string) $this->pdo->getAttribute(PDO::ATTR_DRIVER_NAME);
-        $sql = $driver === 'sqlite'
-            ? "SELECT 1 FROM sqlite_master WHERE type IN ('table', 'view') AND name = :tbl"
-            : 'SELECT 1 FROM information_schema.TABLES WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = :tbl';
-
-        try {
-            $stmt = $this->pdo->prepare($sql);
-            $stmt->execute([':tbl' => $tableName]);
-            $exists = (bool) $stmt->fetchColumn();
-            $stmt->closeCursor();
-            BoundedLruMap::put(self::$tableExistsCache, $cacheKey, $exists, 128, self::class);
-            return $exists;
-        } catch (Exception $e) {
-            error_log(sprintf('[SqlMenuRepository] tableExists error: %s', $e->getMessage()));
-            return false;
-        }
+        return SqlTableSchemaHelper::tableExists($this->pdo, $tableName);
     }
 
     /**

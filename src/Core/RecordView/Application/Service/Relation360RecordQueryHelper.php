@@ -10,7 +10,9 @@ defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
 use App\Core\Tier\Domain\Service\TierRegistry;
 use App\Core\Database\Security\SqlIdentifierValidator;
+use App\Core\Engine\Application\Persistence\RecordSecurityRowReader;
 use App\Core\Engine\Application\Security\PermissionGuard;
+use App\Core\Engine\Application\Security\Support\HelpdeskTenantKeyPolicy;
 use App\Core\Engine\Domain\Model\PermissionContext;
 use App\Core\Engine\Infrastructure\Schema\SqlTableSchemaHelper;
 use App\Core\Tier\Domain\Model\AppTier;
@@ -21,7 +23,7 @@ use PDO;
  */
 final readonly class Relation360RecordQueryHelper
 {
-    private const array PARENT_FK_MAP = [
+    public const array PARENT_FK_MAP = [
         'company_id'     => ['module' => 'companies', 'label' => 'Company', 'icon' => 'bi bi-building'],
         'contact_id'     => ['module' => 'contacts', 'label' => 'Contact', 'icon' => 'bi bi-person'],
         'partner_id'     => ['module' => 'partners', 'label' => 'Partner', 'icon' => 'bi bi-people'],
@@ -31,37 +33,27 @@ final readonly class Relation360RecordQueryHelper
     ];
 
     private const array ENTITY_FK_GUESS = [
-        'companies'     => 'company_id',
-        'contacts'      => 'contact_id',
-        'partners'      => 'partner_id',
-        'opportunities' => 'opportunity_id',
-        'projects'      => 'project_id',
-        'tickets'       => 'ticket_id',
-        'products'      => 'product_id',
-        'services'      => 'service_id',
-        'documents'     => 'document_id',
-        'emails'        => 'email_id',
+        'companies' => 'company_id', 'contacts' => 'contact_id', 'partners' => 'partner_id',
+        'opportunities' => 'opportunity_id', 'projects' => 'project_id', 'tickets' => 'ticket_id',
+        'products' => 'product_id', 'services' => 'service_id', 'documents' => 'document_id', 'emails' => 'email_id',
     ];
 
     private Relation360RowProjector $projector;
     private Relation360CatalogLoader $catalog;
 
-    public function __construct(
-        ?Relation360RowProjector $projector = null,
-        ?Relation360CatalogLoader $catalog = null,
-    ) {
+    public function __construct(?Relation360RowProjector $projector = null, ?Relation360CatalogLoader $catalog = null)
+    {
         $this->projector = $projector ?? new Relation360RowProjector();
         $this->catalog = $catalog ?? new Relation360CatalogLoader();
     }
 
-    /** @return list<array<string, mixed>> */
+    /**
+     * @param list<string>|null $onlyTargetModules Optional target module filter for single-zone hydration.
+     * @return list<array<string, mixed>>
+     */
     public function fetchAuthorizedRelations(
-        PDO $pdo,
-        string $prefix,
-        string $moduleName,
-        int $recordId,
-        PermissionContext $context,
-        PermissionGuard $guard,
+        PDO $pdo, string $prefix, string $moduleName, int $recordId,
+        PermissionContext $context, PermissionGuard $guard, ?array $onlyTargetModules = null,
     ): array {
         $srcModule = $this->catalog->findActiveModuleRow($pdo, $prefix, $moduleName);
         if ($srcModule === null) {
@@ -72,6 +64,10 @@ final readonly class Relation360RecordQueryHelper
         $seenTargets = [];
 
         foreach ($this->catalog->load1mDefinitions($pdo, $prefix, $srcId) as $def) {
+            $tName = (string) ($def['target_name'] ?? '');
+            if ($onlyTargetModules !== null && !in_array($tName, $onlyTargetModules, true)) {
+                continue;
+            }
             $hydrated = $this->hydrate1mRelation($pdo, $prefix, $moduleName, $recordId, $def, $context, $guard);
             if ($hydrated !== null) {
                 $seenTargets[$hydrated['target_module'] . ':1m:' . $hydrated['target_field_key']] = true;
@@ -80,7 +76,13 @@ final readonly class Relation360RecordQueryHelper
         }
 
         foreach ($this->catalog->loadMmDefinitions($pdo, $prefix, $srcId) as $mmDef) {
-            $hydrated = $this->hydrateMmRelation($pdo, $prefix, $moduleName, $recordId, $mmDef, $context, $guard);
+            $targetRow = $this->resolveAllowedMmTargetRow($pdo, $prefix, $mmDef, $onlyTargetModules);
+            if ($targetRow === null) {
+                continue;
+            }
+            $hydrated = $this->hydrateMmRelation(
+                $pdo, $prefix, $moduleName, $recordId, $mmDef + ['_target_row' => $targetRow], $context, $guard
+            );
             if ($hydrated !== null && !isset($seenTargets[$hydrated['target_module'] . ':mm'])) {
                 $seenTargets[$hydrated['target_module'] . ':mm'] = true;
                 $relations[] = $hydrated;
@@ -95,13 +97,13 @@ final readonly class Relation360RecordQueryHelper
      * @return list<array<string, mixed>>
      */
     public function resolveParentEntityLinks(
-        PDO $pdo,
-        string $prefix,
-        array $record,
-        PermissionContext $context,
-        PermissionGuard $guard,
+        PDO $pdo, string $prefix, array $record, PermissionContext $context, PermissionGuard $guard,
     ): array {
         $links = [];
+        $extraCols = array_values(array_unique([
+            'first_name', 'last_name', 'email', 'phone', 'mobile', ...Relation360RowProjector::TITLE_CANDIDATES,
+        ]));
+        $reader = new RecordSecurityRowReader();
         foreach (self::PARENT_FK_MAP as $fk => $meta) {
             $pid = (int) ($record[$fk] ?? 0);
             if ($pid <= 0 || !$guard->canView($context, 'module', $meta['module'])) {
@@ -109,10 +111,7 @@ final readonly class Relation360RecordQueryHelper
             }
             $modRow = $this->catalog->findActiveModuleRow($pdo, $prefix, $meta['module']);
             $table = $this->catalog->resolvePhysicalTable($pdo, $prefix, $meta['module'], $modRow);
-            if ($table === null) {
-                continue;
-            }
-            $row = SqlTableSchemaHelper::fetchRecordById($pdo, $table, $pid);
+            $row = $table !== null ? $reader->fetch($pdo, $table, $pid, $extraCols) : null;
             if (
                 $row === null
                 || ((int) ($row['special_access'] ?? 1) !== 1)
@@ -123,15 +122,10 @@ final readonly class Relation360RecordQueryHelper
             }
             $route = (string) ($modRow['route_url'] ?? ('/' . str_replace('_', '-', $meta['module'])));
             $links[] = [
-                'field'  => $fk,
-                'module' => $meta['module'],
-                'label'  => $meta['label'],
-                'icon'   => $meta['icon'],
-                'id'     => $pid,
-                'title'  => $this->projector->extractDisplayTitle($row),
-                'url'    => rtrim($route, '/') . '/' . $pid,
-                'email'  => (string) ($row['email'] ?? ''),
-                'phone'  => (string) ($row['phone'] ?? $row['mobile'] ?? ''),
+                'field' => $fk, 'module' => $meta['module'], 'label' => $meta['label'], 'icon' => $meta['icon'],
+                'id' => $pid, 'title' => $this->projector->extractDisplayTitle($row),
+                'url' => rtrim($route, '/') . '/' . $pid, 'email' => (string) ($row['email'] ?? ''),
+                'phone' => (string) ($row['phone'] ?? $row['mobile'] ?? ''),
             ];
         }
 
@@ -145,7 +139,9 @@ final readonly class Relation360RecordQueryHelper
         if ($ownerId <= 0 || SqlTableSchemaHelper::getTableColumns($pdo, $table) === []) {
             return null;
         }
-        $row = SqlTableSchemaHelper::fetchRecordById($pdo, $table, $ownerId);
+        $row = (new RecordSecurityRowReader())->fetch(
+            $pdo, $table, $ownerId, ['first_name', 'last_name', 'username', 'email']
+        );
         if ($row === null) {
             return null;
         }
@@ -163,13 +159,8 @@ final readonly class Relation360RecordQueryHelper
      * @return array<string, mixed>|null
      */
     private function hydrate1mRelation(
-        PDO $pdo,
-        string $prefix,
-        string $parentModule,
-        int $recordId,
-        array $def,
-        PermissionContext $context,
-        PermissionGuard $guard,
+        PDO $pdo, string $prefix, string $parentModule, int $recordId,
+        array $def, PermissionContext $context, PermissionGuard $guard,
     ): ?array {
         $targetMod = (string) ($def['target_name'] ?? '');
         $fkKey = (string) ($def['target_field_key'] ?? '');
@@ -197,19 +188,35 @@ final readonly class Relation360RecordQueryHelper
         $where .= $hdFragment[0];
 
         $orderCol = in_array('start_date', $cols, true) ? 'start_date' : 'id';
-        $sel = $this->projector->buildSafeSelectColumns($cols);
+        $sel = $this->projector->buildSafeSelectColumns($cols, '', $pdo, $table);
         $sql = "SELECT {$sel} FROM " . SqlIdentifierValidator::quote($table)
             . " WHERE {$where} ORDER BY `{$orderCol}` DESC LIMIT 40";
 
         return $this->projector->packageHydratedRelation(
-            $def,
-            $targetMod,
-            $fkKey,
-            '1:M',
-            $this->catalog->safeFetch($pdo, $sql, $params),
-            $context,
-            $guard
+            $def, $targetMod, $fkKey, '1:M', $this->catalog->safeFetch($pdo, $sql, $params), $context, $guard
         );
+    }
+
+    /**
+     * @param array<string, mixed> $mmDef
+     * @param list<string>|null    $onlyTargetModules
+     * @return array<string, mixed>|null
+     */
+    private function resolveAllowedMmTargetRow(
+        PDO $pdo,
+        string $prefix,
+        array $mmDef,
+        ?array $onlyTargetModules,
+    ): ?array {
+        $targetIds = json_decode((string) ($mmDef['target_module_ids'] ?? '[]'), true);
+        $targetModId = is_array($targetIds) && isset($targetIds[0]) ? (int) $targetIds[0] : 0;
+        $targetRow = $targetModId > 0 ? $this->catalog->findActiveModuleRowById($pdo, $prefix, $targetModId) : null;
+        $targetMod = (string) ($targetRow['name'] ?? '');
+        if ($targetRow === null || ($onlyTargetModules !== null && !in_array($targetMod, $onlyTargetModules, true))) {
+            return null;
+        }
+
+        return $targetRow;
     }
 
     /**
@@ -217,17 +224,10 @@ final readonly class Relation360RecordQueryHelper
      * @return array<string, mixed>|null
      */
     private function hydrateMmRelation(
-        PDO $pdo,
-        string $prefix,
-        string $sourceModule,
-        int $recordId,
-        array $mmDef,
-        PermissionContext $context,
-        PermissionGuard $guard,
+        PDO $pdo, string $prefix, string $sourceModule, int $recordId,
+        array $mmDef, PermissionContext $context, PermissionGuard $guard,
     ): ?array {
-        $targetIds = json_decode((string) ($mmDef['target_module_ids'] ?? '[]'), true);
-        $targetModId = is_array($targetIds) && isset($targetIds[0]) ? (int) $targetIds[0] : 0;
-        $targetRow = $targetModId > 0 ? $this->catalog->findActiveModuleRowById($pdo, $prefix, $targetModId) : null;
+        $targetRow = is_array($mmDef['_target_row'] ?? null) ? $mmDef['_target_row'] : null;
         $targetMod = (string) ($targetRow['name'] ?? '');
         $rawPivot = (string) ($mmDef['intermediate_table'] ?? '');
         $pivotTable = TierRegistry::replaceTablePrefix($rawPivot, $prefix);
@@ -250,7 +250,7 @@ final readonly class Relation360RecordQueryHelper
 
         [$joinCond, $where, $pivotParams] = $pivotJoin;
         $params = array_merge($pivotParams, $hdFragment[1]);
-        $sel = $this->projector->buildSafeSelectColumns($targetCols, 't.');
+        $sel = $this->projector->buildSafeSelectColumns($targetCols, 't.', $pdo, $targetTable);
         if (in_array('special_access', $targetCols, true)) {
             $where .= ' AND t.`special_access` = 1';
         }
@@ -266,13 +266,7 @@ final readonly class Relation360RecordQueryHelper
         ]);
 
         return $this->projector->packageHydratedRelation(
-            $meta,
-            $targetMod,
-            '',
-            'M:M',
-            $this->catalog->safeFetch($pdo, $sql, $params),
-            $context,
-            $guard
+            $meta, $targetMod, '', 'M:M', $this->catalog->safeFetch($pdo, $sql, $params), $context, $guard
         );
     }
 
@@ -347,7 +341,7 @@ final readonly class Relation360RecordQueryHelper
         string $aliasPrefix = '',
     ): ?array {
         if (
-            ($prefix !== 'h_' && $context->actorTierId !== AppTier::from('helpdesk')->tierId())
+            ($prefix !== AppTier::helpdesk()->prefix() && $context->actorTierId !== AppTier::from('helpdesk')->tierId())
             || $guard->canView($context, 'all_companies', $targetMod)
         ) {
             return ['', []];
@@ -355,31 +349,30 @@ final readonly class Relation360RecordQueryHelper
         if ($context->actorCompanyId === null || $context->actorCompanyId <= 0) {
             return null;
         }
+        $tCol = HelpdeskTenantKeyPolicy::tenantColumn($targetMod, in_array('company_id', $cols, true));
         $cidParam = ':_r360_hd_cid';
 
-        return in_array('company_id', $cols, true)
-            ? [" AND {$aliasPrefix}`company_id` = {$cidParam}", [$cidParam => $context->actorCompanyId]]
+        return $tCol !== null
+            ? [
+                " AND {$aliasPrefix}" . SqlIdentifierValidator::quote($tCol) . " = {$cidParam}",
+                [$cidParam => $context->actorCompanyId],
+            ]
             : ['', []];
     }
 
     /** @param array<string, mixed> $row */
-    private function passesHelpdeskCompanyRow(
-        string $prefix,
-        string $mod,
-        array $row,
-        PermissionContext $context,
-        PermissionGuard $guard,
+    public function passesHelpdeskCompanyRow(
+        string $prefix, string $mod, array $row, PermissionContext $context, PermissionGuard $guard,
     ): bool {
         if (
-            ($prefix !== 'h_' && $context->actorTierId !== AppTier::from('helpdesk')->tierId())
+            ($prefix !== AppTier::helpdesk()->prefix() && $context->actorTierId !== AppTier::from('helpdesk')->tierId())
             || $guard->canView($context, 'all_companies', $mod)
-            || !array_key_exists('company_id', $row)
         ) {
             return true;
         }
 
         return $context->actorCompanyId !== null
             && $context->actorCompanyId > 0
-            && (int) $row['company_id'] === $context->actorCompanyId;
+            && HelpdeskTenantKeyPolicy::recordBelongsToCompany($mod, $row, $context->actorCompanyId);
     }
 }

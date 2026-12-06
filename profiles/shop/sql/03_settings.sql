@@ -335,7 +335,16 @@ VALUES
  'storefront', 'StorefrontConfigService::seoSameAsUrls()', 1, 1),
 ('shop.seo_software_application_category', '',           'string',  0, 0,
  'Optional Schema.org SoftwareApplication category (e.g. BusinessApplication; empty disables node)',
- 'storefront', 'StorefrontConfigService::seoSoftwareApplicationCategory()', 1, 1)
+ 'storefront', 'StorefrontConfigService::seoSoftwareApplicationCategory()', 1, 1),
+('default_user_profile_id',       '1',                   'integer', 0, 0,
+ 'Default permission profile ID assigned to newly registered storefront customers',
+ 'auth',       'DefaultUserRoleAssignmentResolver::resolve()', 1, 1),
+('default_user_access_id',        '2',                   'integer', 0, 0,
+ 'Default record access rule ID assigned to newly registered storefront customers',
+ 'auth',       'DefaultUserRoleAssignmentResolver::resolve()', 1, 1),
+('default_user_structure_id',     '',                    'string',  0, 0,
+ 'Optional default organizational structure node ID assigned to newly registered storefront customers',
+ 'auth',       'DefaultUserRoleAssignmentResolver::resolve()', 1, 1)
 ON DUPLICATE KEY UPDATE
   `value_type`  = VALUES(`value_type`),
   `description` = VALUES(`description`);

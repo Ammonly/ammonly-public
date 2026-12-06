@@ -9,6 +9,8 @@ namespace App\Core\ModuleBuilder\Application\Service;
 defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
 use App\Core\Tier\Application\Service\TierPrefixResolver;
+use App\Core\Tier\Domain\Model\AppTier;
+use App\Core\Tier\Domain\Service\TierRegistry;
 use App\Core\ModuleBuilder\Domain\Exception\ModuleBuilderException;
 use App\Core\ModuleBuilder\Domain\Model\ModuleBasicInfoDto;
 use App\Core\ModuleBuilder\Domain\Model\ModuleDefinitionDto;
@@ -94,12 +96,8 @@ final readonly class ModuleBuilderQueryService
         }
 
         $tableName = (string) $modRow['table_name'];
-        $tier = match (true) {
-            str_starts_with($tableName, 'p_') => 'panel',
-            str_starts_with($tableName, 'h_') => 'helpdesk',
-            str_starts_with($tableName, 's_') => 'shop',
-            default => 'crm',
-        };
+        $tierObj = AppTier::tryFromPrefix(TierRegistry::extractTablePrefix($tableName) ?? '');
+        $tier = $tierObj !== null ? $tierObj->value : 'crm';
 
         return new ModuleBasicInfoDto(
             name: (string) $modRow['name'],

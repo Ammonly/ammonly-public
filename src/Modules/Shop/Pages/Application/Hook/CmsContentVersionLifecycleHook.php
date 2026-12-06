@@ -46,6 +46,7 @@ final readonly class CmsContentVersionLifecycleHook implements RecordLifecycleHo
 
     public function handle(RecordLifecycleHookContext $context): array
     {
+        $shopPrefix = AppTier::shop()->prefix();
         $recordId = $context->recordId ?? 0;
         $entityType = ContentVersionManagerService::resolveEntityType($context->module->name);
         if ($recordId <= 0 || $entityType === null) {
@@ -63,7 +64,7 @@ final readonly class CmsContentVersionLifecycleHook implements RecordLifecycleHo
             return $context->payload;
         }
 
-        $prefix = TierRegistry::extractTablePrefix(strtolower((string) ($context->module->tableName))) ?? 's_';
+        $prefix = TierRegistry::extractTablePrefix(strtolower((string) ($context->module->tableName))) ?? $shopPrefix;
         $note = $context->phase === 'after_create' ? 'Initial version' : null;
         try {
             $manager = new ContentVersionManagerService(new SqlContentVersionRepository($this->pdo, $prefix));

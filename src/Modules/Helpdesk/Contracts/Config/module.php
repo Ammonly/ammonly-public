@@ -14,7 +14,7 @@ return [
     'label' => 'Contracts',
     'type' => 'crud',
     'version' => '1.0.0',
-    'table_name' => 'h_mod_contracts_records',
+    'table_name' => \App\Core\Tier\Domain\Model\AppTier::from('helpdesk')->moduleTable('contracts'),
     'table_alias' => 'ctr',
     'route_url' => '/contracts',
     'api_endpoint' => '/htmx/engine/contracts/list',

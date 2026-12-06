@@ -13,7 +13,7 @@ return [
     'label' => 'Users',
     'type' => 'crud',
     'version' => '1.0.0',
-    'table_name' => 'h_mod_users_records',
+    'table_name' => \App\Core\Tier\Domain\Model\AppTier::from('helpdesk')->moduleTable('users'),
     'table_alias' => 'husr',
     'route_url' => '/users',
     'api_endpoint' => '/htmx/engine/users/list',

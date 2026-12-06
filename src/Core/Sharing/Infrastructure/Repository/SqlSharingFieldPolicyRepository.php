@@ -86,15 +86,16 @@ final class SqlSharingFieldPolicyRepository implements SharingFieldPolicyReposit
     /** {@inheritdoc} */
     public function fetchCrudModulesForTier(int $tierId): array
     {
+        $panelCoreModuleRecordsTable = AppTier::panel()->coreTable('module_records');
         $safeTierId = AppTier::tryFromTierId($tierId)?->tierId() ?? 1;
         $prefix = (AppTier::tryFromTierId($safeTierId) ?? AppTier::from('panel'))->prefix();
-        $candidates = array_values(array_unique([$prefix . 'core_module_records', 'p_core_module_records']));
+        $candidates = array_values(array_unique([$prefix . 'core_module_records', $panelCoreModuleRecordsTable]));
 
         foreach ($candidates as $modTable) {
             if (!$this->isTablePresent($modTable)) {
                 continue;
             }
-            $filterByTier = $modTable === 'p_core_module_records' && $safeTierId !== 1;
+            $filterByTier = $modTable === AppTier::panel()->coreTable('module_records') && $safeTierId !== 1;
             $rows = $this->queryCrudModuleRows($modTable, $safeTierId, $filterByTier);
             if ($rows !== []) {
                 return $rows;
@@ -250,7 +251,7 @@ final class SqlSharingFieldPolicyRepository implements SharingFieldPolicyReposit
         $prefix = (AppTier::tryFromTierId($tierId) ?? AppTier::from('panel'))->prefix();
         $candidates = array_values(array_unique([
             $prefix . 'core_sharing_field_policies',
-            'p_core_sharing_field_policies',
+            AppTier::panel()->coreTable('sharing_field_policies'),
         ]));
 
         foreach ($candidates as $candidate) {

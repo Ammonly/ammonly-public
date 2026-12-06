@@ -9,6 +9,7 @@ namespace App\Core\Engine\Application\Service\Calendar;
 defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
 use App\Core\Database\Security\SqlIdentifierValidator;
+use App\Core\Database\Security\SqlParameterSanitizer;
 use App\Core\Engine\Application\Dto\CalendarUsersQueryDto;
 use App\Core\Engine\Application\Security\PermissionGuard;
 use App\Core\Engine\Domain\Model\ModuleMetadata;
@@ -81,7 +82,7 @@ final readonly class CalendarUsersDirectoryService
             return ['active_filter_name' => $filterName] + $empty;
         }
 
-        $this->appendUserSearchWhere($query->resolvedSearch(), $userCols, $userWhere, $userParams);
+        $this->appendUserSearchWhere($pdo, $query->resolvedSearch(), $userCols, $userWhere, $userParams);
         $pinnedIds = ($page === 1 && $query->resolvedSearch() === '')
             ? array_values(array_unique(array_filter([$context->actorUserId, ...$query->resolvedIncludeIds()])))
             : [];
@@ -270,6 +271,7 @@ final readonly class CalendarUsersDirectoryService
      * @param array<string, mixed> $userParams
      */
     private function appendUserSearchWhere(
+        PDO $pdo,
         string $search,
         array $userCols,
         string &$userWhere,
@@ -278,7 +280,7 @@ final readonly class CalendarUsersDirectoryService
         if ($search === '') {
             return;
         }
-        $needle = '%' . strtolower($search) . '%';
+        $needle = SqlParameterSanitizer::likeContains(strtolower($search));
         $searchCols = ['username', 'email'];
         foreach (['first_name', 'last_name', 'c_cn'] as $col) {
             if (in_array($col, $userCols, true)) {
@@ -286,9 +288,10 @@ final readonly class CalendarUsersDirectoryService
             }
         }
         $orParts = [];
+        $escape = SqlParameterSanitizer::likeEscapeClause($pdo);
         foreach ($searchCols as $idx => $col) {
             $ph = ':_cal_uq_' . $idx;
-            $orParts[] = "LOWER(COALESCE(`u`.`{$col}`, '')) LIKE {$ph}";
+            $orParts[] = "LOWER(COALESCE(`u`.`{$col}`, '')) LIKE {$ph}{$escape}";
             $userParams[$ph] = $needle;
         }
         $userWhere .= ' AND (' . implode(' OR ', $orParts) . ')';
@@ -306,7 +309,7 @@ final readonly class CalendarUsersDirectoryService
     ): bool {
         $userTable = "{$prefix}mod_users_records";
         if (
-            ($prefix !== 'h_' && $context->actorTierId !== AppTier::from('helpdesk')->tierId())
+            ($prefix !== AppTier::helpdesk()->prefix() && $context->actorTierId !== AppTier::from('helpdesk')->tierId())
             || $guard->canView($context, 'all_companies', $moduleName)
         ) {
             return true;
@@ -325,12 +328,13 @@ final readonly class CalendarUsersDirectoryService
     /** @return array{event_types: list<array<string, string>>, statuses: list<array<string, string>>} */
     private function loadCalendarFacets(PDO $pdo): array
     {
-        if (SqlTableSchemaHelper::getTableColumns($pdo, 'p_core_picklist_value_records') === []) {
+        $panelPrefix = AppTier::panel()->prefix();
+        if (SqlTableSchemaHelper::getTableColumns($pdo, AppTier::panel()->coreTable('picklist_value_records')) === []) {
             return self::defaultCalendarFacets();
         }
         $sql = 'SELECT `p`.`name` AS `picklist_name`, `v`.`value`, `v`.`label`, `v`.`color`, `v`.`icon_class` '
-            . 'FROM `p_core_picklist_records` `p` '
-            . 'INNER JOIN `p_core_picklist_value_records` `v` ON `v`.`picklist_id` = `p`.`id` '
+            . "FROM `{$panelPrefix}core_picklist_records` `p` "
+            . "INNER JOIN `{$panelPrefix}core_picklist_value_records` `v` ON `v`.`picklist_id` = `p`.`id` "
             . "WHERE `p`.`name` IN ('calendar_event_type', 'calendar_status') AND `v`.`is_active` = 1 "
             . 'ORDER BY `v`.`sort_order` ASC, `v`.`id` ASC';
         $stmt = $pdo->query($sql);

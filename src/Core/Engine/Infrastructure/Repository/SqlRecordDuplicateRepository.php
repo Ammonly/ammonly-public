@@ -8,8 +8,11 @@ namespace App\Core\Engine\Infrastructure\Repository;
 
 defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
+use App\Core\Tier\Domain\Model\AppTier;
 use App\Core\Tier\Domain\Service\TierRegistry;
 use App\Core\Database\Security\SqlIdentifierValidator;
+use App\Core\Engine\Application\Persistence\CoOwnerSnapshotColumn;
+use App\Core\Engine\Application\Persistence\RecordSecurityRowReader;
 use App\Core\Engine\Infrastructure\Schema\SqlTableSchemaHelper;
 use App\Core\Tier\Application\Service\TierPrefixResolver;
 use PDO;
@@ -153,14 +156,22 @@ final readonly class SqlRecordDuplicateRepository
             $params[$pKey] = $val;
         }
 
-        $baseCols = ['id', $titleCol, 'owner', 'co_owners', 'company_id', 'special_access'];
-        $sel = array_values(array_unique(array_filter(
-            array_merge($baseCols, array_keys($matchFields)),
-            static fn(?string $c): bool => $c !== null && isset($cols[$c])
-        )));
-        $colSql = implode(', ', array_map(static fn(string $c): string => SqlIdentifierValidator::quote($c), $sel));
+        $safeTable = SqlIdentifierValidator::quote($table);
+        $coExpr = (new CoOwnerSnapshotColumn())->expressionForTable($this->pdo, $table, $safeTable);
+        $wanted = array_values(array_unique(array_filter([
+            'id', $titleCol, ...RecordSecurityRowReader::SECURITY_COLUMNS, ...array_keys($matchFields),
+        ])));
+        $exprs = [];
+        foreach ($wanted as $c) {
+            if ($c === CoOwnerSnapshotColumn::COLUMN && $coExpr !== null) {
+                $exprs[] = $coExpr;
+            } elseif (isset($cols[$c])) {
+                $exprs[] = SqlIdentifierValidator::quote($c);
+            }
+        }
+        $colSql = implode(', ', $exprs);
         $saClause = isset($cols['special_access']) ? ' AND `special_access` = 1' : '';
-        $sql = "SELECT {$colSql} FROM " . SqlIdentifierValidator::quote($table)
+        $sql = "SELECT {$colSql} FROM {$safeTable}"
              . ' WHERE `id` != :self_id' . $saClause . ' AND (' . implode(' OR ', $orParts) . ') '
              . 'ORDER BY `id` ASC LIMIT 10';
 
@@ -189,6 +200,6 @@ final readonly class SqlRecordDuplicateRepository
         }
         $resolved = trim((new TierPrefixResolver())->resolvePrefix());
 
-        return TierRegistry::isValidPrefix((string) ($resolved)) ? $resolved : 'p_';
+        return TierRegistry::isValidPrefix((string) ($resolved)) ? $resolved : AppTier::panel()->prefix();
     }
 }

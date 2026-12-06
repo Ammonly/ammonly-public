@@ -243,8 +243,9 @@ final readonly class ControlPlaneMutationObserver
 
     private static function detectHostingTier(PDO $pdo): AppTier
     {
+        $panelCoreSecurityConfigVersionsTable = AppTier::panel()->coreTable('security_config_versions');
         $resolved = (new TierPrefixResolver(pdo: $pdo))->resolveTier();
-        $hasPanelTable = SqlTableSchemaHelper::getTableColumns($pdo, 'p_core_security_config_versions') !== [];
+        $hasPanelTable = SqlTableSchemaHelper::getTableColumns($pdo, $panelCoreSecurityConfigVersionsTable) !== [];
         if (!$resolved->isPanel() || $hasPanelTable) {
             return $resolved;
         }

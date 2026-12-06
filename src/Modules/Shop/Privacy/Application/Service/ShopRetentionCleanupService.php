@@ -9,6 +9,7 @@ namespace App\Modules\Shop\Privacy\Application\Service;
 defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
 use App\Core\Audit\Application\Service\AuditRetentionService;
+use App\Core\Tier\Domain\Model\AppTier;
 use App\Modules\Shop\Domain\Model\StorefrontRetentionPolicy;
 use App\Modules\Shop\Infrastructure\Repository\SqlStorefrontLayoutRepository;
 use App\Modules\Shop\Privacy\Infrastructure\Repository\SqlShopPrivacyRepository;
@@ -26,14 +27,16 @@ final readonly class ShopRetentionCleanupService
     private const string SQL_DATETIME_FORMAT = 'Y-m-d H:i:s';
 
     private SqlShopPrivacyRepository $privacyRepo;
+    private string $tablePrefix;
 
     public function __construct(
         private PDO $pdo,
         private ?StorefrontRetentionPolicy $policyOverride = null,
-        private string $tablePrefix = 's_',
+        ?string $tablePrefix = null,
         ?SqlShopPrivacyRepository $privacyRepo = null,
     ) {
-        $this->privacyRepo = $privacyRepo ?? new SqlShopPrivacyRepository($pdo, $tablePrefix);
+        $this->tablePrefix = $tablePrefix ?? AppTier::shop()->prefix();
+        $this->privacyRepo = $privacyRepo ?? new SqlShopPrivacyRepository($pdo, $this->tablePrefix);
     }
 
     /**

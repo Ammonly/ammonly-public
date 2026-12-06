@@ -52,7 +52,7 @@ final readonly class ShopStockAlertNotificationCronJob implements CronTaskInterf
         }
 
         $config = new StorefrontConfigService(new SqlStorefrontLayoutRepository($pdo));
-        $sender = $this->mailSender ?? new SystemMailSenderService($pdo, tablePrefix: 's_');
+        $sender = $this->mailSender ?? new SystemMailSenderService($pdo, tablePrefix: AppTier::shop()->prefix());
         $mailer = $this->transactionalMailer ?? new ShopTransactionalMailerService($pdo, $sender, null, $config);
         $basePrefix = $this->resolveStoreBasePrefix();
         $sent = 0;

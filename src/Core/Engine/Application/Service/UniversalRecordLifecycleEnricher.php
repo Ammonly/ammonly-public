@@ -8,28 +8,28 @@ namespace App\Core\Engine\Application\Service;
 
 defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
-use App\Core\Tier\Domain\Service\TierRegistry;
+use App\Core\Access\Application\Service\DefaultUserRoleAssignmentResolver;
 use App\Core\Assistant\Application\Context\AiExecutionAttributionContext;
-use App\Core\Engine\Application\Persistence\UniversalPersistenceManager;
-use App\Core\Engine\Application\Security\PermissionGuard;
-use App\Core\Engine\Application\Validator\FieldDefinitionUiTypeValidator;
-use App\Core\Engine\Application\Transformer\PolymorphicRelationTransformer;
-use App\Core\Engine\Domain\Exception\PermissionDeniedException;
-use App\Core\Engine\Domain\Exception\ValidationException;
-use App\Core\Engine\Domain\Model\FieldMetadata;
-use App\Core\Engine\Domain\Model\ModuleMetadata;
-use App\Core\Engine\Domain\Model\PermissionContext;
-use App\Core\Engine\Domain\Repository\InventoryRecordRepositoryInterface;
-use App\Core\Engine\Domain\Service\WorkflowEngineInterface;
-use App\Core\Engine\Infrastructure\Repository\SqlInventoryRecordRepository;
-use App\Core\Engine\Infrastructure\Repository\SqlMetadataRepository;
-use App\Core\Engine\Infrastructure\Repository\SqlNestedSetTreeRepository;
-use App\Core\Process\Application\Service\StageTransitionOrchestrator;
-use App\Core\Process\Infrastructure\Repository\SqlProcessMetadataRepository;
+use App\Core\Engine\Application\{
+    Persistence\UniversalPersistenceManager, Security\PermissionGuard,
+    Transformer\PolymorphicRelationTransformer, Validator\FieldDefinitionUiTypeValidator
+};
+use App\Core\Engine\Domain\{
+    Exception\PermissionDeniedException, Exception\ValidationException,
+    Model\FieldMetadata, Model\ModuleMetadata, Model\PermissionContext,
+    Repository\InventoryRecordRepositoryInterface, Service\WorkflowEngineInterface
+};
+use App\Core\Engine\Infrastructure\{
+    Repository\SqlInventoryRecordRepository, Repository\SqlMetadataRepository,
+    Repository\SqlNestedSetTreeRepository, Schema\SqlTableSchemaHelper
+};
+use App\Core\Process\{
+    Application\Service\StageTransitionOrchestrator, Infrastructure\Repository\SqlProcessMetadataRepository
+};
 use App\Core\Search\Application\Service\SearchIndexOptimizer;
 use App\Core\Settings\Domain\Service\SettingsSecretMasker;
-use App\Core\Sync\Application\Service\SyncExecutionContext;
-use App\Core\Sync\Domain\Policy\SharedRecordPolicy;
+use App\Core\Sync\{Application\Service\SyncExecutionContext, Domain\Policy\SharedRecordPolicy};
+use App\Core\Tier\Domain\Service\TierRegistry;
 use App\Modules\Map\Application\Service\MapGeocodingService;
 use App\Modules\Profiles\Application\Service\ProfilePermissionService;
 use App\Modules\Profiles\Domain\Repository\ProfilePermissionRepositoryInterface;
@@ -93,7 +93,9 @@ final readonly class UniversalRecordLifecycleEnricher
     ): array {
         if ($this->geocodingService !== null && $module->supportsGeocoding()) { $this->autoGeocodeRecordData($data); }
         if ($module->isCalendarModule()) { $data['status'] = 'planned'; }
-        if ($module->isIdentityModule()) { $data = $this->enrichUserAccountDefaults($data, $input); }
+        if ($module->isIdentityModule()) {
+            $data = $this->enrichUserAccountDefaults($module->tableName, $data, $input);
+        }
         if ($this->isModuleType($module, 'lockout')) {
             (new AccountLockoutLifecycleHandler($this->persistence->getPdo()))->prepareCreate($module, $data, $input);
         }
@@ -144,18 +146,16 @@ final readonly class UniversalRecordLifecycleEnricher
 
     private function handleProfilePostCreateSideEffects(int $newId, array $input, PermissionContext $context): void
     {
-        $matrixModules = $this->resolveMatrixPayload($input, 'matrix_modules');
-        $matrixFields  = $this->resolveMatrixPayload($input, 'matrix_fields');
-        if ((!is_array($matrixModules) || !is_array($matrixFields)) && empty($input['duplicate_from'])) { return; }
+        $mods = $this->resolveMatrixPayload($input, 'matrix_modules');
+        $flds = $this->resolveMatrixPayload($input, 'matrix_fields');
+        if ((!is_array($mods) || !is_array($flds)) && empty($input['duplicate_from'])) { return; }
         if (!$this->guard->canAction($context, 'manage_permissions', 'profiles')) {
             throw PermissionDeniedException::superuserRequired('profiles');
         }
         if ($this->profileRepo === null) { return; }
-        if (is_array($matrixModules) && is_array($matrixFields)) {
-            $this->profileRepo->saveMatrix($newId, $matrixModules, $matrixFields);
-        } else {
-            $this->profileRepo->copyPermissions((int) $input['duplicate_from'], $newId);
-        }
+        is_array($mods) && is_array($flds)
+            ? $this->profileRepo->saveMatrix($newId, $mods, $flds)
+            : $this->profileRepo->copyPermissions((int) $input['duplicate_from'], $newId);
         ProfilePermissionService::clearCompiledMatrixCache();
     }
 
@@ -365,13 +365,24 @@ final readonly class UniversalRecordLifecycleEnricher
         (new SqlNestedSetTreeRepository($this->persistence->getPdo()))
             ->syncContactOrganizationRelations($contactId, $parsed['module'] ?? null, (int) ($parsed['id'] ?? 0));
     }
-    private function enrichUserAccountDefaults(array $data, array $input): array {
+    private function enrichUserAccountDefaults(string $tableName, array $data, array $input): array {
         $rawPass = (string) ($input['password_hash'] ?? $input['password'] ?? bin2hex(random_bytes(32)));
         $data['password_hash'] = empty($data['password_hash'])
             ? password_hash($rawPass, PASSWORD_DEFAULT) : $data['password_hash'];
         $data['locale'] = empty($data['locale']) ? 'pl' : (string) $data['locale'];
         $data['timezone'] = empty($data['timezone']) ? 'Europe/Warsaw' : (string) $data['timezone'];
         $data['status'] = empty($data['status']) ? 'active' : (string) $data['status'];
+        $pdo = $this->persistence->getPdo();
+        $prefix = TierRegistry::extractTablePrefix(strtolower($tableName));
+        $cols = $tableName !== '' ? SqlTableSchemaHelper::getTableColumns($pdo, $tableName) : [];
+        if ($prefix !== null) {
+            $defaults = DefaultUserRoleAssignmentResolver::resolve($pdo, $prefix);
+            foreach (['profile_id', 'access_id', 'structure_id'] as $col) {
+                if (empty($data[$col]) && ($cols === [] || isset($cols[$col])) && $defaults[$col] !== null) {
+                    $data[$col] = $defaults[$col];
+                }
+            }
+        }
         return $data;
     }
     private function removeUnchangedPasswordFields(array &$data, array $input = []): void {

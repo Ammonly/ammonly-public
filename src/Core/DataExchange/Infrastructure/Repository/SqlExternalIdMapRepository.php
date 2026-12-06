@@ -10,6 +10,7 @@ defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
 use App\Core\Database\Security\SqlIdentifierValidator;
 use App\Core\DataExchange\Domain\Repository\ExternalIdMapRepositoryInterface;
+use App\Core\Engine\Infrastructure\Schema\SqlTableSchemaHelper;
 use App\Core\Installer\Service\TierPhysicalTableSynchronizer;
 use App\Core\Search\Application\Service\SearchIndexOptimizer;
 use App\Core\Tier\Domain\Model\AppTier;
@@ -74,6 +75,7 @@ final readonly class SqlExternalIdMapRepository implements ExternalIdMapReposito
                 . ') ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci'
             );
         }
+        SqlTableSchemaHelper::resetCache();
     }
 
     public function findTargetId(
@@ -137,7 +139,7 @@ final readonly class SqlExternalIdMapRepository implements ExternalIdMapReposito
     ): void {
         $normTier = strtolower(trim($targetTier));
         $tierTable = $this->resolveMapTable($normTier);
-        $tables = array_values(array_unique(['p_' . self::MAP_SUFFIX, $tierTable]));
+        $tables = array_values(array_unique([AppTier::panel()->prefix() . self::MAP_SUFFIX, $tierTable]));
         $params = [
             ':sys' => $sourceSystem,
             ':ent' => $sourceEntity,
@@ -182,7 +184,7 @@ final readonly class SqlExternalIdMapRepository implements ExternalIdMapReposito
                 "DELETE FROM `{$table}` WHERE `source_system` = :sys AND `source_entity` IN ({$inList})"
             );
             $stmt->execute($params);
-            if ($prefix === 'p_') {
+            if ($prefix === AppTier::panel()->prefix()) {
                 $deleted = $stmt->rowCount();
             }
         }
@@ -222,12 +224,12 @@ final readonly class SqlExternalIdMapRepository implements ExternalIdMapReposito
         return (int) $stmt->fetchColumn();
     }
 
-    public function optimizePostMigrationIndexes(array $tierPrefixes = ['p_', 'c_']): void
+    public function optimizePostMigrationIndexes(?array $tierPrefixes = null): void
     {
         try {
             TierPhysicalTableSynchronizer::synchronize($this->pdo);
             $optimizer = new SearchIndexOptimizer($this->pdo);
-            foreach ($tierPrefixes as $prefix) {
+            foreach ($tierPrefixes ?? TierRegistry::prefixes() as $prefix) {
                 $safePrefix = SqlIdentifierValidator::assertIdentifier($prefix, 'table_prefix');
                 $optimizer->synchronizeAllGlobalSearchIndexes($safePrefix);
             }
@@ -293,23 +295,15 @@ final readonly class SqlExternalIdMapRepository implements ExternalIdMapReposito
 
     private function resolveMapTable(string $targetTier): string
     {
-        $prefix = AppTier::tryFromProfile(strtolower(trim($targetTier)))?->prefix() ?? 'p_';
+        $prefix = AppTier::tryFromProfile(strtolower(trim($targetTier)))?->prefix() ?? AppTier::panel()->prefix();
 
         return $prefix . self::MAP_SUFFIX;
     }
 
     private function tableExists(string $tableName): bool
     {
-        if (!SqlIdentifierValidator::isValid($tableName)) {
-            return false;
-        }
-        $sql = $this->isSqlite()
-            ? "SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = :tbl LIMIT 1"
-            : 'SELECT 1 FROM information_schema.TABLES WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = :tbl LIMIT 1';
-        $stmt = $this->pdo->prepare($sql);
-        $stmt->execute([':tbl' => $tableName]);
-
-        return $stmt->fetchColumn() !== false;
+        return SqlIdentifierValidator::isValid($tableName)
+            && SqlTableSchemaHelper::tableExists($this->pdo, $tableName);
     }
 
     private function isSqlite(): bool

@@ -8,6 +8,7 @@ namespace App\Modules\Mail\Infrastructure\Repository;
 
 defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
+use App\Core\Database\Security\SqlParameterSanitizer;
 use App\Core\Engine\Infrastructure\Schema\SqlTableSchemaHelper;
 use App\Core\Tier\Application\Service\TierPrefixResolver;
 use Exception;
@@ -47,7 +48,7 @@ final readonly class SqlEmailOpportunityLinkRepository
         if ($cols === []) {
             return [];
         }
-        $term = '%' . $query . '%';
+        $term = SqlParameterSanitizer::likeContains($query);
         $params = [':q1' => $term, ':q2' => $term] + $securityParams;
         $accessPrefix = isset($cols['special_access']) ? '`r`.`special_access` = 1 AND ' : '';
 

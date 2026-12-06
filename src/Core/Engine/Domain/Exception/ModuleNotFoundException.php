@@ -8,6 +8,7 @@ namespace App\Core\Engine\Domain\Exception;
 
 defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
+use App\Core\Tier\Domain\Model\AppTier;
 use RuntimeException;
 
 /**
@@ -28,8 +29,10 @@ final class ModuleNotFoundException extends RuntimeException
      */
     public static function forName(string $moduleName): self
     {
+        $panelPrefix = AppTier::panel()->prefix();
         return new self(
-            sprintf('Engine module not found: "%s". Register module in p_core_module_records.', $moduleName)
+            sprintf("Engine module not found: \"%s\". Register module in "
+                . "{$panelPrefix}core_module_records.", $moduleName)
         );
     }
 }

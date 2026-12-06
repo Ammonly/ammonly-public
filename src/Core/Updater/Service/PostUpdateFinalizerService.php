@@ -171,8 +171,12 @@ final class PostUpdateFinalizerService
             return $this->runIsolatedSubprocessFinalizer();
         }
         [$schemaApplied, $schemaFailed] = $this->runSchemaSynchronization();
+        \App\Core\Engine\Infrastructure\Schema\SqlTableSchemaHelper::resetCache();
         $metadataSynced = $this->runMetadataSynchronization();
         $tiersSynced = $this->runTierSynchronization($metadataSynced);
+        $this->backfillCoOwnerTables();
+        $this->synchronizeRecordScopeIndexes();
+        $this->synchronizeSearchIndexes();
         $this->runExtensionOverlayProvisioning();
         $this->recompileMetadataCaches();
         $assetsPublished = $this->publishModuleAssets
@@ -299,6 +303,58 @@ final class PostUpdateFinalizerService
         return true;
     }
 
+    /** @return list<AppTier> */
+    private function locallyHostedTiers(PDO $pdo): array
+    {
+        $explicitTier = ($this->profile !== '' && $this->profile !== 'panel')
+            ? AppTier::tryFromProfile($this->profile)
+            : null;
+
+        return \App\Core\Tier\Application\Service\LocalHostingTierResolver::resolveLocallyHostedTiers(
+            $pdo,
+            $explicitTier,
+            'core_module_records'
+        );
+    }
+
+    /** Co-owners written only to the legacy JSON column are copied into the co-owner table (access source). */
+    private function backfillCoOwnerTables(): void
+    {
+        if ($this->pdo === null || (string) $this->pdo->getAttribute(PDO::ATTR_DRIVER_NAME) === 'sqlite') {
+            return;
+        }
+        $backfill = new \App\Core\Engine\Infrastructure\Repository\CoOwnerTableBackfillService($this->pdo);
+        foreach ($this->locallyHostedTiers($this->pdo) as $tier) {
+            try {
+                $backfill->backfillTier($tier->prefix());
+            } catch (\PDOException $e) {
+                error_log('PostUpdateFinalizerService co-owner backfill notice: ' . $e->getMessage());
+            }
+        }
+    }
+
+    /** Ensures isolated workload nodes without `p_*` tables receive `idx_scope_<hash>` indexes on update. */
+    private function synchronizeRecordScopeIndexes(): void
+    {
+        if ($this->pdo === null || (string) $this->pdo->getAttribute(PDO::ATTR_DRIVER_NAME) !== 'mysql') {
+            return;
+        }
+        $schemaMap = \App\Core\Installer\Service\TierCatalogTableSyncHelper::loadTableColumnsMap($this->pdo, 'mysql');
+        (new \App\Core\Installer\Service\RecordScopeIndexProvisioner($this->pdo))->synchronize($schemaMap);
+    }
+
+    /** Existing installations get the search indexes (B-tree and table-wide full-text) of every hosted tier. */
+    private function synchronizeSearchIndexes(): void
+    {
+        if ($this->pdo === null || (string) $this->pdo->getAttribute(PDO::ATTR_DRIVER_NAME) === 'sqlite') {
+            return;
+        }
+        $optimizer = new \App\Core\Search\Application\Service\SearchIndexOptimizer($this->pdo);
+        foreach ($this->locallyHostedTiers($this->pdo) as $tier) {
+            $optimizer->synchronizeAllGlobalSearchIndexes($tier->prefix());
+        }
+    }
+
     private function recompileMetadataCaches(): void
     {
         if ($this->pdo === null || (string) $this->pdo->getAttribute(PDO::ATTR_DRIVER_NAME) === 'sqlite') {
@@ -306,13 +362,7 @@ final class PostUpdateFinalizerService
         }
 
         $pathResolver = new TierStoragePathResolver();
-        $explicitTier = $this->profile !== '' ? AppTier::tryFromProfile($this->profile) : null;
-        $localTiers = \App\Core\Tier\Application\Service\LocalHostingTierResolver::resolveLocallyHostedTiers(
-            $this->pdo,
-            $explicitTier,
-            'core_module_records'
-        );
-        foreach ($localTiers as $tier) {
+        foreach ($this->locallyHostedTiers($this->pdo) as $tier) {
             try {
                 $cacheDir = $pathResolver->getRuntimeCachePath($this->projectRoot, $tier);
                 (new MetadataCompilerService($this->pdo, $cacheDir, $tier->prefix()))->compile($tier->value);

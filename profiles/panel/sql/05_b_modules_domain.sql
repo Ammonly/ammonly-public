@@ -224,3 +224,20 @@ UPDATE `p_core_module_records` SET `has_kanban` = 1, `kanban_field_name` = 'oppo
     )
 WHERE `name` = 'opportunities';
 
+UPDATE `p_core_module_records`
+SET `type` = 'dynamic'
+WHERE `name` IN ('maps', 'pricing_lookup', 'shop_catalog', 'shop_cart');
+
+UPDATE `p_core_module_records`
+SET `has_list` = 0, `has_grid` = 0
+WHERE `name` = 'shop_cart';
+
+UPDATE `p_core_module_records`
+SET `assets_json` = JSON_COMPACT(
+    JSON_MERGE_PATCH(COALESCE(NULLIF(`assets_json`, ''), '{}'), '{"disable_engine_create":true}')
+)
+WHERE `name` IN (
+    'automation_queue', 'data_mapping', 'server_instances',
+    'shop_companies', 'shop_contacts', 'shop_orders', 'shop_inquiries', 'shop_tickets'
+);
+

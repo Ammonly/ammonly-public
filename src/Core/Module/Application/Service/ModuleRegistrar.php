@@ -148,6 +148,15 @@ readonly class ModuleRegistrar
                 $tierId
             );
         }
+        if ($manifest->getAssets() !== []) {
+            SqlModuleTierInspector::persistAssetsJsonIfSupported(
+                $this->pdo,
+                $table,
+                $manifest->getName(),
+                $tierId,
+                $manifest->getAssets()
+            );
+        }
 
         return $moduleId;
     }
@@ -303,9 +312,10 @@ readonly class ModuleRegistrar
 
     private function resolveCollisionFreeId(CrudModuleManifestInterface $manifest, string $quotedTable): ?int
     {
+        $panelPrefix = AppTier::panel()->prefix();
         if (
             $manifest->getId() !== null
-            || $this->tablePrefix === 'p_'
+            || $this->tablePrefix === AppTier::panel()->prefix()
             || $this->pdo->getAttribute(PDO::ATTR_DRIVER_NAME) !== 'mysql'
         ) {
             return $manifest->getId();
@@ -320,7 +330,7 @@ readonly class ModuleRegistrar
             } else {
                 $nextStmt = $this->pdo->query(
                     "SELECT GREATEST(COALESCE((SELECT MAX(`id`) FROM {$quotedTable}), 0), "
-                    . 'COALESCE((SELECT MAX(`id`) FROM `p_core_module_records`), 0), 1199) + 1'
+                    . "COALESCE((SELECT MAX(`id`) FROM `{$panelPrefix}core_module_records`), 0), 1199) + 1"
                 );
                 $resolved = $nextStmt !== false ? (int) $nextStmt->fetchColumn() : null;
             }

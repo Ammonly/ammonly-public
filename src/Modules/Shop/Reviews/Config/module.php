@@ -12,7 +12,7 @@ return [
     'label' => 'Reviews',
     'type' => 'dynamic',
     'version' => '1.0.0',
-    'table_name' => 's_mod_reviews_records',
+    'table_name' => \App\Core\Tier\Domain\Model\AppTier::from('shop')->moduleTable('reviews'),
     'table_alias' => 'rev',
     'route_url' => '/shop/reviews',
     'icon_class' => 'bi bi-star',

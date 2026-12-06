@@ -10,6 +10,8 @@ defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
 use App\Core\Engine\Infrastructure\Metadata\SqlPicklistSemanticsRepository;
 use App\Core\Settings\Infrastructure\Service\RuntimeSettingResolver;
+use App\Core\Tier\Domain\Model\AppTier;
+use App\Core\Tier\Domain\Service\TierRegistry;
 use App\Modules\User\Tickets\Infrastructure\Repository\SqlTicketSlaLifecycleRepository;
 use DateTimeImmutable;
 use PDO;
@@ -46,21 +48,22 @@ final readonly class TicketPendingTimerService
      * }
      */
     public function processExpiredPendingTickets(
-        string $tableName = 'c_mod_tickets_records',
+        ?string $tableName = null,
         ?DateTimeImmutable $now = null,
     ): array {
-        if (!preg_match('/^\w+$/', $tableName)) {
+        $resolvedTable = $tableName ?? AppTier::crm()->moduleTable('tickets');
+        if (!preg_match('/^\w+$/', $resolvedTable)) {
             return ['reminded' => [], 'auto_closed_success' => [], 'auto_closed_unsuccessful' => []];
         }
 
-        $prefix = str_starts_with($tableName, 'h_') ? 'h_' : 'c_';
+        $prefix = TierRegistry::extractTablePrefix($resolvedTable) ?? AppTier::crm()->prefix();
         $semantics = new SqlPicklistSemanticsRepository($this->pdo, $prefix);
         $pendingStatuses = $semantics->getValuesByMetaFlag(self::PICKLIST_STATUS, 'is_pending_timer', true);
         $batchLimit = RuntimeSettingResolver::getInt('helpdesk.sla_monitor_batch_limit', $this->pdo, $prefix, 2000);
 
         $current = $now ?? new DateTimeImmutable();
         $nowStr = $current->format('Y-m-d H:i:s');
-        $rows = $this->repository->fetchExpiredPendingTickets($tableName, $nowStr, $pendingStatuses, $batchLimit);
+        $rows = $this->repository->fetchExpiredPendingTickets($resolvedTable, $nowStr, $pendingStatuses, $batchLimit);
 
         $reminded = [];
         $closedSuccess = [];
@@ -77,14 +80,20 @@ final readonly class TicketPendingTimerService
             );
 
             if ($targetStatus !== '') {
-                $this->repository->closeExpiredPendingTicket($tableName, $id, $resolutionCode, $nowStr, $targetStatus);
+                $this->repository->closeExpiredPendingTicket(
+                    $resolvedTable,
+                    $id,
+                    $resolutionCode,
+                    $nowStr,
+                    $targetStatus
+                );
                 if ($this->isUnsuccessfulOutcome($semantics, $targetStatus, $resolutionCode)) {
                     $closedUnsuccessful[] = $id;
                 } else {
                     $closedSuccess[] = $id;
                 }
             } else {
-                $this->repository->wakeExpiredPendingTicket($tableName, $id, $nowStr, $wakeupStatus);
+                $this->repository->wakeExpiredPendingTicket($resolvedTable, $id, $nowStr, $wakeupStatus);
                 $reminded[] = $id;
             }
         }

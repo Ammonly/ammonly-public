@@ -26,7 +26,6 @@ CREATE TABLE IF NOT EXISTS `p_core_picklist_records` (
     KEY `idx_picklist_module_id`        (`module_id`),
     KEY `idx_picklist_is_active`        (`is_active`),
     KEY `idx_picklist_status`           (`status`),
-    KEY `idx_picklist_special_access` (`special_access`),
     KEY `idx_picklist_created_by`       (`created_by`),
     KEY `idx_picklist_owner`            (`owner`),
     CONSTRAINT `fk_picklist_module`     FOREIGN KEY (`module_id`)
@@ -91,3 +90,34 @@ CREATE TABLE IF NOT EXISTS `p_core_picklist_value_records` (
 CREATE TABLE IF NOT EXISTS `h_core_picklist_value_records` LIKE `p_core_picklist_value_records`;
 CREATE TABLE IF NOT EXISTS `c_core_picklist_value_records` LIKE `p_core_picklist_value_records`;
 CREATE TABLE IF NOT EXISTS `s_core_picklist_value_records` LIKE `p_core_picklist_value_records`;
+
+-- ============================================================================
+-- Table Structure: p_core_picklist_dependencies
+-- ============================================================================
+
+CREATE TABLE IF NOT EXISTS `p_core_picklist_dependencies` (
+    `id`              INT UNSIGNED     NOT NULL AUTO_INCREMENT,
+    `module_id`       INT UNSIGNED     NULL DEFAULT NULL,
+    `module_name`     VARCHAR(64)      NOT NULL DEFAULT '',
+    `source_field`    VARCHAR(64)      NOT NULL,
+    `operator`        VARCHAR(32)      NOT NULL DEFAULT 'eq',
+    `expected_value`  VARCHAR(255)     NULL DEFAULT NULL,
+    `source_value`    VARCHAR(255)     NULL DEFAULT NULL,
+    `conditions_json` JSON             NULL DEFAULT NULL,
+    `target_field`    VARCHAR(64)      NOT NULL DEFAULT '',
+    `action`          VARCHAR(32)      NOT NULL DEFAULT 'filter',
+    `is_mandatory`    TINYINT(1)       NOT NULL DEFAULT 0,
+    `actions_json`    JSON             NULL DEFAULT NULL,
+    `mapping_json`    JSON             NULL DEFAULT NULL,
+    `is_active`       TINYINT(1)       NOT NULL DEFAULT 1,
+    `special_access`  TINYINT UNSIGNED NOT NULL DEFAULT 1 COMMENT '0=Hidden, 1=Available, 2=Archived, 3=Deleted',
+    `created_at`      DATETIME(6)      NOT NULL DEFAULT CURRENT_TIMESTAMP(6),
+    `updated_at`      DATETIME(6)      NOT NULL DEFAULT CURRENT_TIMESTAMP(6) ON UPDATE CURRENT_TIMESTAMP(6),
+    PRIMARY KEY (`id`),
+    KEY `idx_picklist_dep_mod_id`   (`module_id`, `is_active`, `special_access`),
+    KEY `idx_picklist_dep_mod_name` (`module_name`, `is_active`, `special_access`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE IF NOT EXISTS `h_core_picklist_dependencies` LIKE `p_core_picklist_dependencies`;
+CREATE TABLE IF NOT EXISTS `c_core_picklist_dependencies` LIKE `p_core_picklist_dependencies`;
+CREATE TABLE IF NOT EXISTS `s_core_picklist_dependencies` LIKE `p_core_picklist_dependencies`;

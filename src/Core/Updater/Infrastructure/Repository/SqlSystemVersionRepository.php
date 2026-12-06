@@ -19,9 +19,7 @@ use PDO;
 use PDOException;
 
 /**
- * PDO-backed repository reading and persisting system version and update history in `{prefix}core_system_version`.
- *
- * Serves as the sole Single Source of Truth for the installed platform version across all 4 tiers.
+ * PDO-backed repository reading and persisting system version history in `{prefix}core_system_version`.
  */
 final class SqlSystemVersionRepository implements SystemVersionRepositoryInterface, ResettableCacheInterface
 {
@@ -45,10 +43,13 @@ final class SqlSystemVersionRepository implements SystemVersionRepositoryInterfa
     /** @var array<string, ?SystemVersionRecordDto> */
     private static array $latestCache = [];
 
+    private readonly string $prefix;
+
     public function __construct(
         private readonly PDO $pdo,
-        private readonly string $prefix = 'p_',
+        ?string $prefix = null,
     ) {
+        $this->prefix = $prefix ?? AppTier::panel()->prefix();
     }
 
     public static function resetMemoryState(): void
@@ -252,17 +253,13 @@ final class SqlSystemVersionRepository implements SystemVersionRepositoryInterfa
         }
         $sql = sprintf(
             'INSERT INTO %s (%s) VALUES (%s)',
-            SqlIdentifierValidator::quote($table),
-            implode(', ', $insertCols),
-            implode(', ', $placeholders)
+            SqlIdentifierValidator::quote($table), implode(', ', $insertCols), implode(', ', $placeholders)
         );
         try {
             $this->pdo->prepare($sql)->execute($params);
-
             return (int) $this->pdo->lastInsertId();
         } catch (PDOException $e) {
             error_log('[SqlSystemVersionRepository] Insert entry failed: ' . $e->getMessage());
-
             return 0;
         }
     }

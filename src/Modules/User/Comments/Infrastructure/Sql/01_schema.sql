@@ -51,7 +51,6 @@ CREATE TABLE IF NOT EXISTS `c_mod_comments_records` (
   KEY `idx_comments_stage` (`stage_id`),
   KEY `idx_comments_owner` (`owner`),
   KEY `idx_comments_created_by` (`created_by`),
-  KEY `idx_comments_special_access` (`special_access`),
   KEY `idx_comments_opportunity` (`opportunity_id`),
   CONSTRAINT `fk_comments_created_by` FOREIGN KEY (`created_by`) REFERENCES `c_mod_users_records` (`id`),
   CONSTRAINT `fk_comments_owner` FOREIGN KEY (`owner`) REFERENCES `c_mod_users_records` (`id`),

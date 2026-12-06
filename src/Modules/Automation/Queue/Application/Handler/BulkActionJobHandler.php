@@ -9,6 +9,7 @@ namespace App\Modules\Automation\Queue\Application\Handler;
 defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
 use App\Core\Database\Security\SqlIdentifierValidator;
+use App\Core\Engine\Application\Persistence\RecordSecurityRowReader;
 use App\Core\Engine\Application\Security\PermissionGuard;
 use App\Core\Engine\Application\Service\BulkActionSqlExecutor;
 use App\Core\Engine\Domain\Model\PermissionContext;
@@ -255,22 +256,13 @@ final class BulkActionJobHandler implements JobHandlerInterface
         string $tableName, string $quotedTable, string $moduleName,
         array $chunk, PermissionContext $ctx, string $actionType
     ): array {
-        $cols = ['`id`'];
-        foreach (['owner', 'co_owners', 'company_id', 'special_access'] as $col) {
-            if ($this->hasColumn($tableName, $col)) {
-                $cols[] = SqlIdentifierValidator::quote($col);
-            }
-        }
-        $placeholders = implode(',', array_fill(0, count($chunk), '?'));
-        $stmt = $this->pdo->prepare(
-            sprintf('SELECT %s FROM %s WHERE `id` IN (%s)', implode(', ', $cols), $quotedTable, $placeholders)
-        );
-        $stmt->execute(array_values($chunk));
+        unset($quotedTable);
+        $rows = (new RecordSecurityRowReader())->fetchBatch($this->pdo, $tableName, $chunk);
         $op = $actionType === 'bulk_delete' ? 'delete' : 'write';
         $authorized = [];
-        foreach ($stmt->fetchAll(PDO::FETCH_ASSOC) as $row) {
-            if ($this->permissionGuard->canRecord($ctx, $row + ['module_name' => $moduleName], $op)) {
-                $authorized[] = (int) $row['id'];
+        foreach ($rows as $id => $row) {
+            if ($this->permissionGuard?->canRecord($ctx, $row + ['module_name' => $moduleName], $op) === true) {
+                $authorized[] = $id;
             }
         }
 

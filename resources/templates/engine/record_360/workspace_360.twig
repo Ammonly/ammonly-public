@@ -3,10 +3,10 @@
 {#
   @file resources/templates/engine/record_360/workspace_360.twig
   @description Modern 4-Zone Relation-Driven 360° Record Workspace (`record_360_workspace`).
-               Zone 1 (12/12): Hero Ribbon, 4 Relation KPIs & Collapsible All-Fields Drawer.
-               Zone 2 (8/12):  Grouped Domain Relation Portfolio Cards + Quiet Quick-Create Pills.
-               Zone 3 (8/12):  Unified 360° Chronological Timeline with Child Roll-Up & Quick Note.
-               Zone 4 (4/12):  Operational Right Rail (Checklist, Next Steps/Tasks, Stakeholders).
+               Zone 1 (12/12): Hero Ribbon, 4 Relation KPIs & Collapsible All-Fields Drawer (rendered immediately).
+               Zone 2 (8/12):  Lazy HTMX Grouped Domain Relation Portfolio Cards + Quiet Quick-Create Pills.
+               Zone 3 (8/12):  Lazy HTMX Unified 360° Chronological Timeline with Child Roll-Up & Quick Note.
+               Zone 4 (4/12):  Lazy HTMX Operational Right Rail (Checklist, Next Steps/Tasks, Stakeholders).
 #}
 {% set ws = workspace_360|default({}) %}
 {% set current_base = base_path|default('') %}
@@ -18,6 +18,9 @@
     ? '?tier=' ~ (current_level|url_encode) : '' %}
 {% set tier_param = (current_level is defined and current_level != '')
     ? '&tier=' ~ (current_level|url_encode) : '' %}
+{% set r360_zone_base = current_base ~ '/htmx/record-360/'
+    ~ (module.name|url_encode) ~ '/' ~ (record_id|url_encode) %}
+{% set zones_hydrated = ws.zones_hydrated|default(false) %}
 
 <div class="engine-r360-workspace"
      id="record-360-workspace-{{ module.name|e('html_attr') }}-{{ record_id|e('html_attr') }}"
@@ -47,33 +50,89 @@
     {# Asymmetric 8/12 + 4/12 Operational Grid #}
     <div class="row g-3 mt-0 align-items-start">
         <div class="col-12 col-xl-8 d-flex flex-column gap-3">
-            {# Zone 2: Grouped Domain Relation Portfolio Cards #}
-            {% include 'engine/record_360/_portfolio_groups.twig' with {
-                'ws': ws,
-                'module': module,
-                'record_id': record_id,
-                'current_base': current_base
-            } %}
+            {% if zones_hydrated %}
+                {# Pre-hydrated fallback: Zone 2 & Zone 3 #}
+                {% include 'engine/record_360/_portfolio_groups.twig' with {
+                    'ws': ws,
+                    'module': module,
+                    'record_id': record_id,
+                    'current_base': current_base
+                } %}
+                {% include 'engine/record_360/_timeline_360.twig' with {
+                    'ws': ws,
+                    'module': module,
+                    'record_id': record_id,
+                    'current_base': current_base
+                } %}
+            {% else %}
+                {# Zone 2: Lazy HTMX Portfolio Cards #}
+                <div id="r360-zone-portfolio-{{ record_id|e('html_attr') }}"
+                     data-r360-lazy-zone="portfolio"
+                     hx-get="{{ r360_zone_base }}/portfolio{{ tier_query }}"
+                     hx-trigger="load"
+                     hx-swap="outerHTML"
+                     aria-busy="true"
+                     role="status"
+                     class="card shadow-sm border-secondary-subtle placeholder-glow">
+                    <div class="card-body p-3">
+                        <span class="visually-hidden">
+                            {{ 'loading'|trans('app')|default('Loading...') }}
+                        </span>
+                        <p class="mb-2"><span class="placeholder col-5 rounded">&nbsp;</span></p>
+                        <p class="mb-0"><span class="placeholder col-12 rounded py-2">&nbsp;</span></p>
+                    </div>
+                </div>
 
-            {# Zone 3: Unified 360° Timeline with Child Roll-Up #}
-            {% include 'engine/record_360/_timeline_360.twig' with {
-                'ws': ws,
-                'module': module,
-                'record_id': record_id,
-                'current_base': current_base
-            } %}
+                {# Zone 3: Lazy HTMX Unified 360° Timeline #}
+                <div id="r360-zone-timeline-{{ record_id|e('html_attr') }}"
+                     data-r360-lazy-zone="timeline"
+                     hx-get="{{ r360_zone_base }}/timeline{{ tier_query }}"
+                     hx-trigger="load"
+                     hx-swap="outerHTML"
+                     aria-busy="true"
+                     role="status"
+                     class="card shadow-sm border-secondary-subtle placeholder-glow">
+                    <div class="card-body p-3">
+                        <span class="visually-hidden">
+                            {{ 'loading'|trans('app')|default('Loading...') }}
+                        </span>
+                        <p class="mb-2"><span class="placeholder col-6 rounded">&nbsp;</span></p>
+                        <p class="mb-0"><span class="placeholder col-10 rounded py-2">&nbsp;</span></p>
+                    </div>
+                </div>
+            {% endif %}
         </div>
 
         <div class="col-12 col-xl-4 d-flex flex-column gap-3">
-            {# Zone 4: Right Operational Rail (Checklist, Next Steps, Stakeholders) #}
-            {% include 'engine/record_360/_right_rail.twig' with {
-                'ws': ws,
-                'module': module,
-                'record_id': record_id,
-                'has_checklist': has_checklist|default(false),
-                'checklist_state': checklist_state|default(null),
-                'current_base': current_base
-            } %}
+            {% if zones_hydrated %}
+                {# Pre-hydrated fallback: Zone 4 #}
+                {% include 'engine/record_360/_right_rail.twig' with {
+                    'ws': ws,
+                    'module': module,
+                    'record_id': record_id,
+                    'has_checklist': has_checklist|default(false),
+                    'checklist_state': checklist_state|default(null),
+                    'current_base': current_base
+                } %}
+            {% else %}
+                {# Zone 4: Lazy HTMX Right Operational Rail #}
+                <div id="r360-zone-right-rail-{{ record_id|e('html_attr') }}"
+                     data-r360-lazy-zone="right-rail"
+                     hx-get="{{ r360_zone_base }}/right-rail{{ tier_query }}"
+                     hx-trigger="load"
+                     hx-swap="outerHTML"
+                     aria-busy="true"
+                     role="status"
+                     class="card shadow-sm border-secondary-subtle placeholder-glow">
+                    <div class="card-body p-3">
+                        <span class="visually-hidden">
+                            {{ 'loading'|trans('app')|default('Loading...') }}
+                        </span>
+                        <p class="mb-2"><span class="placeholder col-6 rounded">&nbsp;</span></p>
+                        <p class="mb-0"><span class="placeholder col-10 rounded py-2">&nbsp;</span></p>
+                    </div>
+                </div>
+            {% endif %}
         </div>
     </div>
 </div>

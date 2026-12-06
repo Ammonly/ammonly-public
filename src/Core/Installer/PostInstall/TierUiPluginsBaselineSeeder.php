@@ -130,7 +130,7 @@ final readonly class TierUiPluginsBaselineSeeder implements PostInstallHookInter
         }
         $table = SqlIdentifierValidator::quote($prefix . 'core_layout_widgets');
         $inSql = implode(', ', array_map(static fn(string $k): string => "'{$k}'", $obsoleteKeys));
-        $pdo->exec("DELETE FROM {$table} WHERE `plugin_type` = 'ui_shell' AND `widget_key` IN ({$inSql})");
+        $pdo->exec("DELETE FROM {$table} WHERE `widget_key` IN ({$inSql})");
     }
 
     /** @return array{0: bool, 1: bool} */
@@ -153,6 +153,8 @@ final readonly class TierUiPluginsBaselineSeeder implements PostInstallHookInter
         $modulesTable = SqlIdentifierValidator::quote($prefix . 'core_module_records');
         $desc = TierRegistry::descriptor($tierName);
         $targetTierId = AppTier::tryFromProfile($tierName)?->tierId() ?? ($desc->id ?? 1);
+        $checkDesc = $desc !== null && !$desc->hasCapability('control_plane')
+            && TierDescriptorCompatHelper::modules($desc) !== [];
         $map = [];
         foreach ($this->fetchModuleCatalogRows($pdo, $modulesTable) as $row) {
             $name = is_string($row['name'] ?? null) ? $row['name'] : '';
@@ -161,7 +163,8 @@ final readonly class TierUiPluginsBaselineSeeder implements PostInstallHookInter
                 || $row['is_active'] === null || (int) $row['is_active'] !== 0;
             $tierMatch = !array_key_exists('tier_id', $row) || $row['tier_id'] === null
                 || (int) $row['tier_id'] === $targetTierId;
-            if ($name !== '' && $id > 0 && $active && $tierMatch) {
+            $allowed = !$checkDesc || $name === 'users' || TierDescriptorCompatHelper::allowsModule($desc, $name);
+            if ($name !== '' && $id > 0 && $active && $tierMatch && $allowed) {
                 $map[$name] ??= $id;
             }
         }

@@ -15,7 +15,7 @@ return [
     'label'            => 'Shipping Methods',
     'type'             => 'crud',
     'version'          => '1.0.0',
-    'table_name'       => 's_mod_shipping_methods_records',
+    'table_name'       => \App\Core\Tier\Domain\Model\AppTier::from('shop')->moduleTable('shipping_methods'),
     'table_alias'      => 'sshp',
     'route_url'        => '/settings/shipping-methods',
     'api_endpoint'     => '/htmx/engine/shop_shipping_methods/list',

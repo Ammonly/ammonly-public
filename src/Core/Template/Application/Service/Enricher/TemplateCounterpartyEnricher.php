@@ -9,6 +9,7 @@ namespace App\Core\Template\Application\Service\Enricher;
 defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
 use App\Core\Database\Security\SqlIdentifierValidator;
+use App\Core\Engine\Application\Persistence\RecordSecurityRowReader;
 use App\Core\Engine\Application\Security\PermissionGuard;
 use App\Core\Engine\Domain\Model\PermissionContext;
 use App\Core\Engine\Infrastructure\Metadata\SqlModuleCatalogReader;
@@ -215,24 +216,7 @@ final readonly class TemplateCounterpartyEnricher
         }
 
         $rawTable = $this->tablePrefix . $tableSuffix;
-        [$selectSql, $whereSql, $params] = $this->buildCounterpartyQueryParts(
-            $rawTable,
-            $module,
-            $baseColumns,
-            $recordId,
-            $context,
-            $guard,
-            $effectiveCompanyId
-        );
-        if ($selectSql === '') {
-            return null;
-        }
-
-        $quotedTable = SqlIdentifierValidator::quote($rawTable);
-        $stmt = $this->pdo->prepare("SELECT {$selectSql} FROM {$quotedTable} WHERE {$whereSql} LIMIT 1");
-        $stmt->execute($params);
-        $row = $stmt->fetch(PDO::FETCH_ASSOC);
-        $withId = is_array($row) ? (['id' => $recordId] + $row) : null;
+        $withId = $this->loadCounterpartyRow($rawTable, $baseColumns, $recordId);
 
         return ($withId !== null
             && TemplateRowSecurityFilter::isRowAccessible($withId, $module, $context, $guard, $effectiveCompanyId))
@@ -258,115 +242,26 @@ final readonly class TemplateCounterpartyEnricher
 
     /**
      * @param list<string> $baseColumns
-     * @return array{0: string, 1: string, 2: array<string, mixed>}
+     * @return array<string, mixed>|null
      */
-    private function buildCounterpartyQueryParts(
-        string $rawTable,
-        string $module,
-        array $baseColumns,
-        int $recordId,
-        ?PermissionContext $context,
-        ?PermissionGuard $guard,
-        ?int $expectedCompanyId
-    ): array {
-        $tableCols = $this->introspectRealTableColumns($rawTable);
-        $selected = $this->selectCounterpartyColumns($baseColumns, $module, $tableCols);
-        if ($selected === []) {
-            return ['', '', []];
-        }
-
-        $selectSql = implode(', ', array_map(SqlIdentifierValidator::quote(...), $selected));
-        [$whereSql, $params] = $this->buildCounterpartyWhereClause(
-            $rawTable,
-            $module,
-            $recordId,
-            $tableCols,
-            $context,
-            $guard,
-            $expectedCompanyId
-        );
-
-        return [$selectSql, $whereSql, $params];
-    }
-
-    /**
-     * @param list<string>             $baseColumns
-     * @param array<string, bool>|null $tableCols
-     * @return list<string>
-     */
-    private function selectCounterpartyColumns(array $baseColumns, string $module, ?array $tableCols): array
+    private function loadCounterpartyRow(string $rawTable, array $baseColumns, int $recordId): ?array
     {
-        if ($tableCols === []) {
-            return [];
-        }
-        $selected = $tableCols !== null
-            ? array_values(array_filter($baseColumns, static fn(string $c): bool => isset($tableCols[$c])))
-            : $baseColumns;
-        $metaCols = $module === self::MODULE_CONTACTS
-            ? ['owner', 'co_owners', 'company_id', 'special_access']
-            : ['owner', 'co_owners', 'special_access'];
-
-        foreach ($metaCols as $metaCol) {
-            $present = $tableCols === null || isset($tableCols[$metaCol]);
-            if ($present && !in_array($metaCol, $selected, true)) {
-                $selected[] = $metaCol;
-            }
-        }
-
-        return $selected;
-    }
-
-    /**
-     * @param array<string, bool>|null $tableCols
-     * @return array{0: string, 1: array<string, mixed>}
-     */
-    private function buildCounterpartyWhereClause(
-        string $rawTable,
-        string $module,
-        int $recordId,
-        ?array $tableCols,
-        ?PermissionContext $context,
-        ?PermissionGuard $guard,
-        ?int $expectedCompanyId,
-    ): array {
-        $whereSql = '`id` = :id';
-        $params = [':id' => $recordId];
-        if ($tableCols === null || isset($tableCols['special_access'])) {
-            $whereSql .= ' AND `special_access` = 1';
-        }
-
-        $scopeByOwner = TemplateRowSecurityFilter::shouldScopeByOwner($rawTable, $module, $context, $guard);
-        $hasCompanyCol = $tableCols !== null ? isset($tableCols['company_id']) : ($module === self::MODULE_CONTACTS);
-        $actorCompanyScoped = $context !== null && $context->actorCompanyId !== null && $context->actorCompanyId > 0;
-        if ($expectedCompanyId !== null && $expectedCompanyId > 0 && $hasCompanyCol && $context !== null
-            && ($actorCompanyScoped || $scopeByOwner)
-        ) {
-            $whereSql .= ' AND `company_id` = :expected_company_id';
-            $params[':expected_company_id'] = $expectedCompanyId;
-        }
-        if (($tableCols === null || isset($tableCols['owner'])) && $scopeByOwner && $context !== null) {
-            $whereSql .= ' AND `owner` = :cp_owner_uid';
-            $params[':cp_owner_uid'] = $context->actorUserId;
-        }
-
-        return [$whereSql, $params];
-    }
-
-    /** @return array<string, bool>|null */
-    private function introspectRealTableColumns(string $rawTable): ?array
-    {
-        if ($this->pdo === null || !SqlModuleCatalogReader::isRealDriver($this->pdo)) {
+        if ($this->pdo === null || !SqlIdentifierValidator::isValid($rawTable)) {
             return null;
         }
-
-        $meta = SqlTableSchemaHelper::getTableColumns($this->pdo, $rawTable);
-        $cols = [];
-        foreach (array_keys($meta) as $name) {
-            if ($name !== '') {
-                $cols[$name] = true;
-            }
+        if (SqlModuleCatalogReader::isRealDriver($this->pdo)) {
+            return SqlTableSchemaHelper::tableExists($this->pdo, $rawTable)
+                ? (new RecordSecurityRowReader())->fetch($this->pdo, $rawTable, $recordId, $baseColumns)
+                : null;
         }
 
-        return $cols;
+        $cols = array_values(array_unique(['id', ...$baseColumns]));
+        $selectSql = implode(', ', array_map(SqlIdentifierValidator::quote(...), $cols));
+        $quotedTable = SqlIdentifierValidator::quote($rawTable);
+        $stmt = $this->pdo->prepare("SELECT {$selectSql} FROM {$quotedTable} WHERE `id` = :id LIMIT 1");
+        $stmt->execute([':id' => $recordId]);
+        $row = $stmt->fetch(PDO::FETCH_ASSOC);
+
+        return is_array($row) ? (['id' => $recordId] + $row) : null;
     }
 }

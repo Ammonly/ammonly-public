@@ -58,9 +58,6 @@ final readonly class SqlDashboardWidgetCatalogRepository
 
         $tierSlug = AppTier::fromProfile($appProfile)->value;
         $dbWidgets = $this->fetchCoreWidgetRecords($pdo, $tierSlug);
-        if ($dbWidgets === []) {
-            $dbWidgets = $this->fetchLegacyCoreWidgets($pdo);
-        }
         $gridPlacement = $this->fetchRelationGridOverrides($pdo);
 
         $merged = $defaults;
@@ -208,27 +205,6 @@ final readonly class SqlDashboardWidgetCatalogRepository
             return self::indexWidgetRows($stmt->fetchAll(PDO::FETCH_ASSOC));
         } catch (PDOException $e) {
             error_log('[SqlDashboardWidgetCatalogRepository::queryWidgetTable] ' . $e->getMessage());
-
-            return [];
-        }
-    }
-
-    /** @return array<string, array{label: string, description: string, default_params: mixed}> */
-    private function fetchLegacyCoreWidgets(PDO $pdo): array
-    {
-        $tbl = SqlIdentifierValidator::assertIdentifier($this->tablePrefix . 'core_widgets');
-        $cols = SqlTableSchemaHelper::getTableColumns($pdo, $tbl);
-        if (!isset($cols['name'], $cols['label'])) {
-            return [];
-        }
-        $descExpr = isset($cols['description']) ? "COALESCE(`description`, '')" : "''";
-        $activeWhere = isset($cols['is_active']) ? 'WHERE `is_active` = 1' : '';
-        try {
-            $stmt = $pdo->query("SELECT `name`, `label`, {$descExpr} AS `description` FROM `{$tbl}` {$activeWhere}");
-
-            return $stmt !== false ? self::indexWidgetRows($stmt->fetchAll(PDO::FETCH_ASSOC)) : [];
-        } catch (PDOException $e) {
-            error_log('[SqlDashboardWidgetCatalogRepository::fetchLegacyCoreWidgets] ' . $e->getMessage());
 
             return [];
         }

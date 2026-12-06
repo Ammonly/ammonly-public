@@ -47,7 +47,6 @@ CREATE TABLE IF NOT EXISTS `p_logs_audit_read_records` (
     KEY `idx_audit_r_module`         (`module_name`),
     KEY `idx_audit_r_record_created` (`module_name`, `record_id`, `created_at` DESC),
     KEY `idx_audit_r_actor_tier`     (`actor_tier_id`, `actor_id`, `created_at` DESC),
-    KEY `idx_audit_r_special_access` (`special_access`),
     KEY `idx_audit_r_request_id`     (`request_id`),
     KEY `idx_audit_r_created_at`     (`created_at`),
     KEY `idx_p_logs_audit_read_records_shared` (`is_shared`)
@@ -78,7 +77,6 @@ CREATE TABLE IF NOT EXISTS `p_logs_audit_update_records` (
     KEY `idx_audit_u_record_created` (`module_name`, `record_id`, `created_at` DESC),
     KEY `idx_audit_u_field`          (`field_key`),
     KEY `idx_audit_u_actor_tier`     (`actor_tier_id`, `actor_id`, `created_at` DESC),
-    KEY `idx_audit_u_special_access` (`special_access`),
     KEY `idx_audit_u_request_id`     (`request_id`),
     KEY `idx_audit_u_created_at`     (`created_at`),
     KEY `idx_p_logs_audit_update_records_shared` (`is_shared`)
@@ -106,7 +104,6 @@ CREATE TABLE IF NOT EXISTS `p_logs_audit_delete_records` (
     KEY `idx_audit_d_module`         (`module_name`),
     KEY `idx_audit_d_record_created` (`module_name`, `record_id`, `created_at` DESC),
     KEY `idx_audit_d_actor_tier`     (`actor_tier_id`, `actor_id`, `created_at` DESC),
-    KEY `idx_audit_d_special_access` (`special_access`),
     KEY `idx_audit_d_request_id`     (`request_id`),
     KEY `idx_audit_d_created_at`     (`created_at`),
     KEY `idx_p_logs_audit_delete_records_shared` (`is_shared`)

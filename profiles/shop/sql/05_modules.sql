@@ -26,8 +26,8 @@ VALUES
  '/htmx/engine/shop_orders/list', 'bi bi-bag-check', '1.0.0', 1, 1, 1, 'list', 4, 'shop',
  'Store order log and fulfillment management', 's_mod_orders_records',
  'sord', 'id', '[]', 1, 1),
-(124, 'crud', 'shop_cart', 'Cart', '/shop/cart',
- '/htmx/engine/shop_cart/list', 'bi bi-cart3', '1.0.0', 1, 1, 1, 'list', 4, 'shop',
+(124, 'dynamic', 'shop_cart', 'Cart', '/shop/cart',
+ '/htmx/engine/shop_cart/list', 'bi bi-cart3', '1.0.0', 1, 0, 0, 'list', 4, 'shop',
  'Active guest and customer shopping cart sessions', 's_mod_cart_records',
  'scrt', 'id', '[]', 1, 1),
 (125, 'crud', 'users', 'Users', '/users',
@@ -133,5 +133,19 @@ SET `has_cards` = 1,
         '"density":"standard","show_labels":false,"hide_empty":true,"show_quick_actions":true}'
     )
 WHERE `name` = 'shop_contacts';
+
+UPDATE `s_core_module_records`
+SET `type` = 'dynamic'
+WHERE `name` IN ('shop_catalog', 'shop_cart');
+
+UPDATE `s_core_module_records`
+SET `has_list` = 0, `has_grid` = 0
+WHERE `name` = 'shop_cart';
+
+UPDATE `s_core_module_records`
+SET `assets_json` = JSON_COMPACT(
+    JSON_MERGE_PATCH(COALESCE(NULLIF(`assets_json`, ''), '{}'), '{"disable_engine_create":true}')
+)
+WHERE `name` IN ('shop_companies', 'shop_contacts', 'shop_orders', 'shop_inquiries', 'shop_tickets');
 
 

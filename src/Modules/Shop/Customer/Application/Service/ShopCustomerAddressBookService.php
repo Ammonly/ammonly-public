@@ -8,6 +8,7 @@ namespace App\Modules\Shop\Customer\Application\Service;
 
 defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
+use App\Core\Tier\Domain\Model\AppTier;
 use App\Modules\Integrations\Application\Service\EntityRegistryLookupService;
 use App\Modules\Shop\Checkout\Application\Service\ShopInputSanitizer;
 use App\Modules\Shop\Customer\Infrastructure\Repository\SqlShopPortalErpRepository;
@@ -28,8 +29,9 @@ final readonly class ShopCustomerAddressBookService
         ?SqlShopPortalErpRepository $repository = null,
         ?EntityRegistryLookupService $registryLookup = null
     ) {
+        $shopPrefix = AppTier::shop()->prefix();
         $this->repository = $repository ?? new SqlShopPortalErpRepository($pdo);
-        $this->registryLookup = $registryLookup ?? new EntityRegistryLookupService($pdo, tablePrefix: 's_');
+        $this->registryLookup = $registryLookup ?? new EntityRegistryLookupService($pdo, tablePrefix: $shopPrefix);
     }
 
     /** @return list<array<string, mixed>> */

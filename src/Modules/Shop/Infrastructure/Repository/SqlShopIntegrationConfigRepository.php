@@ -15,6 +15,7 @@ use App\Core\Security\Encryption\EncryptionException;
 use App\Core\Security\Encryption\EncryptionServiceInterface;
 use App\Core\Security\Encryption\FieldEncryptionException;
 use App\Core\Security\Encryption\FieldEncryptionService;
+use App\Core\Tier\Domain\Model\AppTier;
 use InvalidArgumentException;
 use PDO;
 use PDOException;
@@ -27,18 +28,20 @@ use PDOException;
  */
 final readonly class SqlShopIntegrationConfigRepository implements RichMediaIntegrationProviderInterface
 {
-    private const string TABLE_NAME = 's_mod_integrations_records';
+    private string $tablePrefix;
 
     public function __construct(
         private ?PDO $pdo = null,
-        private ?EncryptionServiceInterface $encryption = null
+        private ?EncryptionServiceInterface $encryption = null,
+        ?string $tablePrefix = null
     ) {
+        $this->tablePrefix = $tablePrefix ?? AppTier::shop()->prefix();
     }
 
     public function hasIntegrationsTable(): bool
     {
         return $this->pdo !== null
-            && SqlTableSchemaHelper::getTableColumns($this->pdo, self::TABLE_NAME) !== [];
+            && SqlTableSchemaHelper::getTableColumns($this->pdo, $this->tableName()) !== [];
     }
 
     public function isDriverActive(string $driver): bool
@@ -83,7 +86,8 @@ final readonly class SqlShopIntegrationConfigRepository implements RichMediaInte
         if ($this->pdo === null) {
             return null;
         }
-        $cols = SqlTableSchemaHelper::getTableColumns($this->pdo, self::TABLE_NAME);
+        $tableName = $this->tableName();
+        $cols = SqlTableSchemaHelper::getTableColumns($this->pdo, $tableName);
         $cfgExpr = isset($cols['config_parameters']) ? ', `config_parameters`' : '';
         $keyExpr = isset($cols['api_key']) ? ', `api_key`' : '';
         $accessClause = isset($cols['special_access']) ? ' AND `special_access` = 1' : '';
@@ -94,7 +98,7 @@ final readonly class SqlShopIntegrationConfigRepository implements RichMediaInte
         try {
             $stmt = $this->pdo->prepare(
                 'SELECT `id`, `driver`, `status`, `api_url`' . $keyExpr . $cfgExpr
-                . ' FROM `' . self::TABLE_NAME . '` WHERE ' . $whereCol . $accessClause . ' LIMIT 1'
+                . ' FROM `' . $tableName . '` WHERE ' . $whereCol . $accessClause . ' LIMIT 1'
             );
             $stmt->execute([':target' => $paramVal]);
             $row = $stmt->fetch(PDO::FETCH_ASSOC);
@@ -138,5 +142,10 @@ final readonly class SqlShopIntegrationConfigRepository implements RichMediaInte
         } catch (EncryptionException | InvalidArgumentException) {
             return '';
         }
+    }
+
+    private function tableName(): string
+    {
+        return $this->tablePrefix . 'mod_integrations_records';
     }
 }

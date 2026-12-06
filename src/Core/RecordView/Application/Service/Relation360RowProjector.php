@@ -9,8 +9,11 @@ namespace App\Core\RecordView\Application\Service;
 defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
 use App\Core\Database\Security\SqlIdentifierValidator;
+use App\Core\Engine\Application\Persistence\CoOwnerSnapshotColumn;
+use App\Core\Engine\Application\Persistence\RecordSecurityRowReader;
 use App\Core\Engine\Application\Security\PermissionGuard;
 use App\Core\Engine\Domain\Model\PermissionContext;
+use PDO;
 
 /**
  * Projects, formats, and BOLA-filters raw relation rows into uniform 360° summary descriptors.
@@ -145,26 +148,51 @@ final readonly class Relation360RowProjector
     }
 
     /** @param list<string> $cols */
-    public function buildSafeSelectColumns(array $cols, string $aliasPrefix = ''): string
-    {
+    public function buildSafeSelectColumns(
+        array $cols,
+        string $aliasPrefix = '',
+        ?PDO $pdo = null,
+        ?string $tableName = null,
+    ): string {
         $wanted = array_values(array_unique(array_merge(
             ['id', 'first_name', 'last_name', 'email', 'phone', 'mobile', 'job_title', 'position', 'currency'],
-            ['owner', 'owner_type', 'co_owners', 'shared_with', 'company_id', 'special_access'],
+            RecordSecurityRowReader::SECURITY_COLUMNS,
             self::TITLE_CANDIDATES,
             self::STATUS_CANDIDATES,
             self::AMOUNT_CANDIDATES,
             self::HOURS_CANDIDATES,
             self::DATE_CANDIDATES
         )));
-        $selected = array_values(array_intersect($wanted, $cols));
-        if ($selected === []) {
-            $selected = ['id'];
+        $rowRef = $this->resolveRowReference($aliasPrefix, $tableName);
+        $coOwnersExpr = ($pdo !== null && $tableName !== null && $rowRef !== '')
+            ? (new CoOwnerSnapshotColumn())->expressionForTable($pdo, $tableName, $rowRef)
+            : null;
+
+        $expressions = [];
+        foreach ($wanted as $col) {
+            if ($col === CoOwnerSnapshotColumn::COLUMN && $coOwnersExpr !== null) {
+                $expressions[] = $coOwnersExpr;
+            } elseif (in_array($col, $cols, true)) {
+                $expressions[] = $aliasPrefix . SqlIdentifierValidator::quote($col);
+            }
+        }
+        if ($expressions === []) {
+            $expressions = [$aliasPrefix . '`id`'];
         }
 
-        return implode(', ', array_map(
-            static fn(string $c): string => $aliasPrefix . SqlIdentifierValidator::quote($c),
-            $selected
-        ));
+        return implode(', ', $expressions);
+    }
+
+    private function resolveRowReference(string $aliasPrefix, ?string $tableName): string
+    {
+        if ($aliasPrefix !== '') {
+            return SqlIdentifierValidator::quote(rtrim($aliasPrefix, '.'));
+        }
+        if ($tableName !== null && SqlIdentifierValidator::isValid($tableName)) {
+            return SqlIdentifierValidator::quote($tableName);
+        }
+
+        return '';
     }
 
     /**

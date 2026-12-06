@@ -171,6 +171,17 @@ if [ -n "$HOTFIX_TARGET" ]; then
         exit 1
     fi
     ensure_composer_vendor
+    if [ -f "$SCRIPT_DIR/docker-compose.generated.yml" ] && [ -f "$SCRIPT_DIR/.env.docker" ] && command -v docker >/dev/null 2>&1; then
+        HF_RUN_TIER="$HOTFIX_TIER"
+        if [ "$HF_RUN_TIER" = "all" ]; then
+            HF_RUN_TIER="panel"
+        fi
+        docker compose --env-file "$SCRIPT_DIR/.env.docker" -f "$SCRIPT_DIR/docker-compose.generated.yml" \
+            run --rm --user root -v "$SCRIPT_DIR:/var/www/html" -w /var/www/html "app_${HF_RUN_TIER}" \
+            php /var/www/html/bin/yii system:hotfix "$HOTFIX_TARGET" --profile="$HOTFIX_TIER" --force
+        refresh_docker_tier_after_hotfix "$HOTFIX_TIER"
+        exit 0
+    fi
     if has_valid_host_php; then
         php "$SCRIPT_DIR/bin/yii" system:hotfix "$HOTFIX_TARGET" --profile="$HOTFIX_TIER" --force
         refresh_docker_tier_after_hotfix "$HOTFIX_TIER"

@@ -9,13 +9,9 @@ namespace App\Core\Updater\Service;
 defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
 use App\Core\Tier\Domain\Model\AppTier;
-use App\Core\Updater\Contract\KeyRingInterface;
-use App\Core\Updater\Contract\UpdatePolicyInterface;
-use App\Core\Updater\Domain\Repository\SystemPatchRepositoryInterface;
-use App\Core\Updater\Domain\Repository\SystemVersionRepositoryInterface;
-use App\Core\Updater\Dto\KeyRingEntryDto;
-use App\Core\Updater\Dto\StagedHotfixPreviewDto;
-use App\Core\Updater\Dto\UpdateManifestDto;
+use App\Core\Updater\Contract\{KeyRingInterface, UpdatePolicyInterface};
+use App\Core\Updater\Domain\Repository\{SystemPatchRepositoryInterface, SystemVersionRepositoryInterface};
+use App\Core\Updater\Dto\{KeyRingEntryDto, StagedHotfixPreviewDto, UpdateManifestDto};
 use App\Core\Updater\Exception\UpdaterException;
 use App\Core\Updater\Infrastructure\Repository\SqlSystemPatchRepository;
 use App\Core\Updater\Security\KeyRing\KeyRingRotationService;
@@ -89,8 +85,8 @@ final readonly class HotfixManagerService
             throw new UpdaterException('Invalid hotfix archive: ' . $e->getMessage(), 0, $e);
         }
 
-        $currentVersion = $state->resolveCurrentVersion()
-            ?? SystemVersionRepositoryInterface::INITIAL_BASELINE_VERSION;
+        $installedVersion = $this->resolveInstalledBaseVersion($state);
+        $currentVersion = $installedVersion ?? SystemVersionRepositoryInterface::INITIAL_BASELINE_VERSION;
         $errors = !$manifest->isHotfix()
             ? ['Full release packages change the system version and must be installed via the System Releases tab.']
             : [];
@@ -99,7 +95,7 @@ final readonly class HotfixManagerService
             policy: $this->policy,
             requireSignature: $this->requireSignature
         );
-        $errors = [...$errors, ...$validator->validate($manifest, $currentVersion, 0, $tier->value)];
+        $errors = [...$errors, ...$validator->validate($manifest, $installedVersion, 0, $tier->value)];
 
         $updatePaths = $this->extractUpdatePaths($manifest);
         $deletePaths = array_values(array_unique($manifest->filesDelete));
@@ -209,14 +205,14 @@ final readonly class HotfixManagerService
                     'Full release packages change the system version and cannot be applied as a manual hotfix.'
                 );
             }
-            $currentVersion = $state->resolveCurrentVersion()
-                ?? SystemVersionRepositoryInterface::INITIAL_BASELINE_VERSION;
+            $installedVersion = $this->resolveInstalledBaseVersion($state);
+            $currentVersion = $installedVersion ?? SystemVersionRepositoryInterface::INITIAL_BASELINE_VERSION;
             $validator = new ManifestValidator(
                 keyRing: $effectiveRing,
                 policy: $this->policy,
                 requireSignature: $this->requireSignature
             );
-            $errors = $validator->validate($manifest, $currentVersion, 0, $tier->value);
+            $errors = $validator->validate($manifest, $installedVersion, 0, $tier->value);
             if ($errors !== []) {
                 throw new UpdaterException('Hotfix manifest validation failed: ' . implode('; ', $errors));
             }
@@ -374,26 +370,28 @@ final readonly class HotfixManagerService
         return null;
     }
 
+    private function resolveInstalledBaseVersion(UpdateStatePersistenceService $state): ?string
+    {
+        if ($this->pdo !== null) {
+            return $state->resolveCurrentVersion();
+        }
+        $manifest = $state->loadInstalledManifest();
+
+        return $manifest !== null ? $manifest->version : SystemVersionRepositoryInterface::INITIAL_BASELINE_VERSION;
+    }
     private function resolveEffectiveTier(?AppTier $explicitTier): AppTier
     {
-        return $explicitTier
-            ?? $this->targetTier
+        return $explicitTier ?? $this->targetTier
             ?? UpdateStatePersistenceService::detectInstalledTier($this->projectRoot);
     }
-
     private function resolvePatchRepo(AppTier $tier): ?SystemPatchRepositoryInterface
     {
-        if ($this->patchRepository !== null) {
-            return $this->patchRepository;
-        }
-
-        return $this->pdo !== null ? new SqlSystemPatchRepository($this->pdo, $tier->prefix()) : null;
+        return $this->patchRepository
+            ?? ($this->pdo !== null ? new SqlSystemPatchRepository($this->pdo, $tier->prefix()) : null);
     }
-
     private function resolveWritableKeyringPath(): ?string
     {
         $path = $this->projectRoot . '/config/updater/keyring.json';
-
         return is_file($path) && is_writable($path) && is_writable(dirname($path)) ? $path : null;
     }
 }

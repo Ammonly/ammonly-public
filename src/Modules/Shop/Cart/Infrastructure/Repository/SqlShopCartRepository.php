@@ -9,6 +9,7 @@ namespace App\Modules\Shop\Cart\Infrastructure\Repository;
 defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
 use App\Core\Engine\Infrastructure\Schema\SqlTableSchemaHelper;
+use App\Core\Tier\Domain\Model\AppTier;
 use App\Modules\Shop\Cart\Domain\Model\Cart;
 use App\Modules\Shop\Cart\Domain\Model\CartItem;
 use App\Modules\Shop\Cart\Domain\Repository\ShopCartRepositoryInterface;
@@ -22,15 +23,15 @@ use PDO;
  */
 final readonly class SqlShopCartRepository implements ShopCartRepositoryInterface
 {
-    private const string SELECT_CART =
-        'SELECT `id`, `session_token`, `user_id`, `currency`, `items_count`, `total_net`, `total_gross`, `expires_at` '
-        . 'FROM `s_mod_cart_records` ';
     private const string SQL_WHERE_ID = 'WHERE `id` = :id';
     private const string SQL_DATETIME_FMT = 'Y-m-d H:i:s';
+    private string $tablePrefix;
 
     public function __construct(
-        private PDO $pdo
+        private PDO $pdo,
+        ?string $tablePrefix = null
     ) {
+        $this->tablePrefix = $tablePrefix ?? AppTier::shop()->prefix();
     }
 
     /**
@@ -39,7 +40,7 @@ final readonly class SqlShopCartRepository implements ShopCartRepositoryInterfac
     public function findByToken(string $sessionToken): ?Cart
     {
         $stmt = $this->pdo->prepare(
-            self::SELECT_CART . 'WHERE `session_token` = :token AND `expires_at` > :now'
+            $this->selectCartSql() . 'WHERE `session_token` = :token AND `expires_at` > :now'
             . $this->activeCartClause() . ' LIMIT 1'
         );
         $stmt->execute([':token' => $sessionToken, ':now' => date(self::SQL_DATETIME_FMT)]);
@@ -54,7 +55,7 @@ final readonly class SqlShopCartRepository implements ShopCartRepositoryInterfac
     public function findByUserId(int $userId): ?Cart
     {
         $stmt = $this->pdo->prepare(
-            self::SELECT_CART . 'WHERE `user_id` = :uid AND `expires_at` > :now'
+            $this->selectCartSql() . 'WHERE `user_id` = :uid AND `expires_at` > :now'
             . $this->activeCartClause() . ' ORDER BY `id` DESC LIMIT 1'
         );
         $stmt->execute([':uid' => $userId, ':now' => date(self::SQL_DATETIME_FMT)]);
@@ -63,9 +64,21 @@ final readonly class SqlShopCartRepository implements ShopCartRepositoryInterfac
         return $row ? $this->hydrateCart($row) : null;
     }
 
+    private function selectCartSql(): string
+    {
+        return 'SELECT `id`, `session_token`, `user_id`, `currency`, `items_count`, '
+            . '`total_net`, `total_gross`, `expires_at` '
+            . 'FROM `' . $this->cartTable() . '` ';
+    }
+
+    private function cartTable(): string
+    {
+        return $this->tablePrefix . 'mod_cart_records';
+    }
+
     private function activeCartClause(): string
     {
-        $cols = SqlTableSchemaHelper::getTableColumns($this->pdo, 's_mod_cart_records');
+        $cols = SqlTableSchemaHelper::getTableColumns($this->pdo, $this->cartTable());
         $clause = '';
         if (isset($cols['cart_status'])) {
             $clause .= " AND (`cart_status` IS NULL OR `cart_status` = 'active')";
@@ -88,7 +101,7 @@ final readonly class SqlShopCartRepository implements ShopCartRepositoryInterfac
 
         if ($cart->id > 0) {
             $stmt = $this->pdo->prepare(
-                'UPDATE `s_mod_cart_records` SET '
+                'UPDATE `' . $this->cartTable() . '` SET '
                 . '`user_id` = :uid, `currency` = :curr, `items_count` = :cnt, '
                 . '`total_net` = :net, `total_gross` = :gross, `expires_at` = :exp '
                 . self::SQL_WHERE_ID
@@ -106,7 +119,7 @@ final readonly class SqlShopCartRepository implements ShopCartRepositoryInterfac
         }
 
         $stmt = $this->pdo->prepare(
-            'INSERT INTO `s_mod_cart_records` '
+            'INSERT INTO `' . $this->cartTable() . '` '
             . '(`session_token`, `user_id`, `currency`, `items_count`, `total_net`, `total_gross`, `expires_at`) '
             . 'VALUES (:token, :uid, :curr, :cnt, :net, :gross, :exp)'
         );
@@ -130,7 +143,7 @@ final readonly class SqlShopCartRepository implements ShopCartRepositoryInterfac
         $snapshot = !empty($item->attributesSnapshot) ? json_encode($item->attributesSnapshot) : null;
 
         $stmt = $this->pdo->prepare(
-            'INSERT INTO `s_mod_cart_items_records` '
+            "INSERT INTO `{$this->tablePrefix}mod_cart_items_records` "
             . '(`cart_id`, `item_type`, `product_id`, `variant_id`, `service_id`, `item_name`, '
             . '`sku`, `unit_price_net`, `unit_price_gross`, `tax_rate`, `quantity`, `total_gross`, '
             . '`attributes_snapshot`) '
@@ -167,7 +180,7 @@ final readonly class SqlShopCartRepository implements ShopCartRepositoryInterfac
     {
         $snapshot = !empty($item->attributesSnapshot) ? json_encode($item->attributesSnapshot) : null;
         $stmt = $this->pdo->prepare(
-            'UPDATE `s_mod_cart_items_records` '
+            "UPDATE `{$this->tablePrefix}mod_cart_items_records` "
             . 'SET `unit_price_net` = :net, `unit_price_gross` = :gross, `quantity` = :qty, '
             . '`total_gross` = :tot, `attributes_snapshot` = :snap '
             . self::SQL_WHERE_ID
@@ -188,7 +201,7 @@ final readonly class SqlShopCartRepository implements ShopCartRepositoryInterfac
     public function removeItem(int $cartId, int $itemId): void
     {
         $stmt = $this->pdo->prepare(
-            'DELETE FROM `s_mod_cart_items_records` WHERE `id` = :id AND `cart_id` = :cid'
+            "DELETE FROM `{$this->tablePrefix}mod_cart_items_records` WHERE `id` = :id AND `cart_id` = :cid"
         );
         $stmt->execute([':id' => $itemId, ':cid' => $cartId]);
     }
@@ -198,11 +211,13 @@ final readonly class SqlShopCartRepository implements ShopCartRepositoryInterfac
      */
     public function clear(int $cartId): void
     {
-        $stmt = $this->pdo->prepare('DELETE FROM `s_mod_cart_items_records` WHERE `cart_id` = :cid');
+        $stmt = $this->pdo->prepare(
+            "DELETE FROM `{$this->tablePrefix}mod_cart_items_records` WHERE `cart_id` = :cid"
+        );
         $stmt->execute([':cid' => $cartId]);
 
         $upd = $this->pdo->prepare(
-            'UPDATE `s_mod_cart_records` SET `items_count` = 0, `total_net` = 0.00, `total_gross` = 0.00 '
+            'UPDATE `' . $this->cartTable() . '` SET `items_count` = 0, `total_net` = 0.00, `total_gross` = 0.00 '
             . self::SQL_WHERE_ID
         );
         $upd->execute([':id' => $cartId]);
@@ -243,9 +258,9 @@ final readonly class SqlShopCartRepository implements ShopCartRepositoryInterfac
             . 'i.`item_name`, i.`sku`, i.`unit_price_net`, i.`unit_price_gross`, i.`tax_rate`, '
             . 'i.`quantity`, i.`total_gross`, i.`attributes_snapshot`, '
             . 'p.`thumbnail_url` AS `product_thumbnail`, v.`thumbnail_url` AS `variant_thumbnail` '
-            . 'FROM `s_mod_cart_items_records` i '
-            . 'LEFT JOIN `s_mod_products_records` p ON p.`id` = i.`product_id` '
-            . 'LEFT JOIN `s_mod_product_variants_records` v ON v.`id` = i.`variant_id` '
+            . "FROM `{$this->tablePrefix}mod_cart_items_records` i "
+            . "LEFT JOIN `{$this->tablePrefix}mod_products_records` p ON p.`id` = i.`product_id` "
+            . "LEFT JOIN `{$this->tablePrefix}mod_product_variants_records` v ON v.`id` = i.`variant_id` "
             . 'WHERE i.`cart_id` = :cid ORDER BY i.`id` ASC'
         );
         $stmt->execute([':cid' => $cartId]);

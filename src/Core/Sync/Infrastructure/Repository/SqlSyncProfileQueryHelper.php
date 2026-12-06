@@ -13,6 +13,7 @@ use App\Core\Engine\Infrastructure\Metadata\SqlModuleCatalogReader;
 use App\Core\Engine\Infrastructure\Schema\SqlTableSchemaHelper;
 use App\Core\Settings\Infrastructure\Service\RuntimeSettingResolver;
 use App\Core\Sync\Domain\Support\BootstrapSyncCatalogDefaults;
+use App\Core\Tier\Domain\Model\AppTier;
 use PDO;
 use PDOException;
 
@@ -194,7 +195,7 @@ final class SqlSyncProfileQueryHelper
         }
         $ratesById = [];
         $tableDefault = null;
-        foreach (['c_', 'p_'] as $pfx) {
+        foreach ([AppTier::crm()->prefix(), AppTier::panel()->prefix()] as $pfx) {
             $found = self::queryTaxRatesForPrefix($pdo, $pfx);
             if ($found['rates'] !== []) {
                 $ratesById = $found['rates'];
@@ -202,7 +203,7 @@ final class SqlSyncProfileQueryHelper
                 break;
             }
         }
-        $settingTaxId = RuntimeSettingResolver::getInt('default_tax_rate_id', $pdo, 'c_', 0);
+        $settingTaxId = RuntimeSettingResolver::getInt('default_tax_rate_id', $pdo, AppTier::crm()->prefix(), 0);
         $defaultRate = ($settingTaxId > 0 && isset($ratesById[$settingTaxId]))
             ? $ratesById[$settingTaxId]
             : ($tableDefault ?? 0.0);

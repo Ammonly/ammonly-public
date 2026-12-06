@@ -128,4 +128,32 @@ final readonly class RemoteCrudAccessGuard
     ): RemoteInstanceEngineGatewayInterface {
         return $remoteGateway ?? new RemoteInstanceEngineGateway(new RemoteInstanceApiClient());
     }
+
+    public static function isEngineCreateAllowed(
+        UniversalCrudService $crudService,
+        string $module,
+        ?string $level,
+        PermissionContext $ctx,
+        bool $isRemote
+    ): bool {
+        if (!$ctx->isAuthenticated()) {
+            throw PermissionDeniedException::superuserRequired($module);
+        }
+        $meta = $crudService->getMetadataRepository();
+        try {
+            $lookup = SystemLevelResolver::resolveModuleLookupName($module, $level, $meta);
+            $resolved = ctype_digit($lookup) ? $meta->findModuleById((int) $lookup) : $meta->findModule($lookup);
+            $crudService->getGuard()->assertWriteAccess($resolved, $ctx, null, [], 'user', 'create');
+
+            return $resolved->supportsEngineCreate();
+        } catch (ModuleNotFoundException $e) {
+            if (!$isRemote) {
+                throw $e;
+            }
+
+            return (new \App\Core\Engine\Domain\Model\ModuleMetadata(
+                0, 'crud', $module, $module, '', '', '', '1.0.0', true, '', '', '', 'id'
+            ))->supportsEngineCreate();
+        }
+    }
 }

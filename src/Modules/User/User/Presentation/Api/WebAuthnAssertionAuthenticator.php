@@ -13,6 +13,7 @@ use App\Core\Security\Mfa\MfaTicketService;
 use App\Core\Security\Mfa\WebAuthn\WebAuthnCeremonyServiceInterface;
 use App\Core\Security\StepUp\ReAuthenticationService;
 use App\Core\Security\StepUp\ReAuthenticationServiceInterface;
+use App\Core\Session\Domain\Model\SessionAuthMethod;
 use App\Core\Tier\Domain\Model\AppTier;
 use App\Modules\Security\Application\Service\AccountLockoutManager;
 use App\Modules\User\Application\DTO\WebAuthnAuthVerifyDto;
@@ -238,7 +239,7 @@ final readonly class WebAuthnAssertionAuthenticator
             return null;
         }
         $ua = substr(strip_tags((string) ($request->getHeaderLine('User-Agent') ?: 'WebAuthn')), 0, 512);
-        $active = $this->lockoutManager->checkAndExtendActiveLockout($user->getUsername(), $ip, $ua, $userId);
+        $active = $this->lockoutManager->checkActiveLockout($user->getUsername(), $userId);
 
         return $active !== null ? $this->buildLockoutResponse($active) : null;
     }
@@ -255,12 +256,7 @@ final readonly class WebAuthnAssertionAuthenticator
             return null;
         }
         $userId = (int) $user->getId();
-        $activeLockout = $this->lockoutManager->checkAndExtendActiveLockout(
-            loginIdentifier: $user->getUsername(),
-            ipAddress: $ip,
-            userAgent: $cleanUa,
-            knownUserId: $userId
-        );
+        $activeLockout = $this->lockoutManager->checkActiveLockout($user->getUsername(), $userId);
         if ($activeLockout === null) {
             return null;
         }
@@ -343,7 +339,7 @@ final readonly class WebAuthnAssertionAuthenticator
             $this->session->set('auth_tier_id', $tier->tierId());
             $this->session->set('auth_tier_name', $tier->value);
             $this->session->set('auth_tier_prefix', $tier->prefix());
-            $this->session->set('auth_method', 'webauthn');
+            $this->session->set('auth_method', SessionAuthMethod::WebAuthn->value);
             $this->session->set('is_mfa_verified', true);
             if ($authLogId > 0) {
                 $this->session->set('auth_log_id', $authLogId);
@@ -356,6 +352,7 @@ final readonly class WebAuthnAssertionAuthenticator
             }
             $this->session->remove('mfa_ticket');
             $this->session->remove('mfa_methods');
+            $this->session->remove('mfa_pending_auth_method');
             $this->session->remove('mfa_enrollment_required');
             $this->reAuthService?->markFreshAuth($this->session);
         }
@@ -379,7 +376,8 @@ final readonly class WebAuthnAssertionAuthenticator
             httpProtocol: $this->contextResolver->formatHttpProtocol($request->getServerParams()),
             requestId: $request->getHeaderLine('X-Request-ID') ?: null,
             loginIdentifier: $identifier, userType: $this->contextResolver->canonicalUserType($tier),
-            actorTierId: $tier->tierId(), eventType: 'webauthn_login', authMethod: 'webauthn',
+            actorTierId: $tier->tierId(), eventType: 'webauthn_login',
+            authMethod: SessionAuthMethod::WebAuthn->value,
             mfaUsed: $status, acceptLanguage: $request->getHeaderLine('Accept-Language') ?: null
         ));
     }

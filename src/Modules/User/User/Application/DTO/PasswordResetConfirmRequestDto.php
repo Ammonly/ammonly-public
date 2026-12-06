@@ -27,7 +27,7 @@ final class PasswordResetConfirmRequestDto
     public string $token = '';
 
     #[Required(message: 'New password is required.')]
-    #[Length(min: 8, max: 256)]
+    #[Length(min: 12, max: 256, lessThanMinMessage: 'Password must be at least 12 characters.')]
     public string $newPassword = '';
 
     /**

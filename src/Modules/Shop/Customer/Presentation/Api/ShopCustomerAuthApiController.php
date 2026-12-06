@@ -10,36 +10,29 @@ defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
 use App\Core\Security\Http\ClientIpResolver;
 use App\Core\Security\Mfa\MfaTicketIssuerInterface;
+use App\Core\Session\Domain\Model\SessionAuthMethod;
 use App\Core\Tier\Domain\Model\AppTier;
 use App\Modules\Security\Application\Service\AccountLockoutManager;
 use App\Modules\Shop\Application\Service\StorefrontConfigService;
-use App\Modules\Shop\Cart\Application\Service\ShopCartService;
-use App\Modules\Shop\Cart\Application\Service\ShopCartSyncCoordinator;
-use App\Modules\Shop\Customer\Application\DTO\ShopCustomerLoginDto;
-use App\Modules\Shop\Customer\Application\DTO\ShopCustomerRegisterDto;
-use App\Modules\Shop\Customer\Application\Service\ShopCustomerAccountService;
-use App\Modules\Shop\Customer\Application\Service\ShopCustomerRegistrationMailerService;
-use App\Modules\Shop\Customer\Application\Service\ShopCustomerSessionManager;
+use App\Modules\Shop\Cart\Application\Service\{ShopCartService, ShopCartSyncCoordinator};
+use App\Modules\Shop\Customer\Application\DTO\{ShopCustomerLoginDto, ShopCustomerRegisterDto};
+use App\Modules\Shop\Customer\Application\Service\{
+    ShopCustomerAccountService, ShopCustomerRegistrationMailerService, ShopCustomerSessionManager
+};
 use App\Modules\Shop\Customer\Domain\Model\ShopCustomer;
-use App\Modules\Shop\Newsletter\Application\DTO\ShopNewsletterSubscribeDto;
-use App\Modules\Shop\Newsletter\Application\Service\ShopNewsletterService;
-use App\Modules\User\Application\DTO\MfaVerifyRequestDto;
-use App\Modules\User\Application\Service\PasswordResetServiceInterface;
-use App\Modules\User\Application\Service\UserMfaDeviceServiceInterface;
-use App\Shared\Infrastructure\Http\ApiResponseTrait;
-use App\Shared\Infrastructure\Validation\RequestValidationService;
+use App\Modules\Shop\Newsletter\Application\{DTO\ShopNewsletterSubscribeDto, Service\ShopNewsletterService};
+use App\Modules\User\Application\{
+    DTO\MfaVerifyRequestDto, Service\PasswordResetServiceInterface, Service\UserMfaDeviceServiceInterface
+};
+use App\Shared\Infrastructure\{Http\ApiResponseTrait, Validation\RequestValidationService};
 use Closure;
 use Exception;
 use InvalidArgumentException;
-use Psr\Http\Message\ResponseFactoryInterface;
-use Psr\Http\Message\ResponseInterface;
-use Psr\Http\Message\ServerRequestInterface;
+use Psr\Http\Message\{ResponseFactoryInterface, ResponseInterface, ServerRequestInterface};
 use Yiisoft\Session\SessionInterface;
 
 /**
  * Dedicated REST API controller for customer registration, authentication, MFA, lockout defense, and logout.
- *
- * @package App\Modules\Shop\Customer\Presentation\Api
  */
 final readonly class ShopCustomerAuthApiController
 {
@@ -165,14 +158,12 @@ final readonly class ShopCustomerAuthApiController
     }
 
     private function completeApiAuthResponse(
-        ServerRequestInterface $request,
-        ShopCustomer $customer,
-        string $message,
-        int $status = 200,
-        bool $isRegistration = false
+        ServerRequestInterface $request, ShopCustomer $customer, string $message,
+        int $status = 200, bool $isRegistration = false,
+        SessionAuthMethod $authMethod = SessionAuthMethod::PasswordLogin
     ): ResponseInterface {
         if ($this->session !== null) {
-            $this->sessionManager->loginWithAudit($this->session, $customer, $request, isRegistration: $isRegistration);
+            $this->sessionManager->loginWithAudit($this->session, $customer, $request, $isRegistration, $authMethod);
         }
         $guestToken = (string) ($request->getCookieParams()[self::COOKIE_CART] ?? '');
         $mergedCart = $this->cartService?->bindCustomerCartOnLogin($guestToken, $customer->id);
@@ -228,15 +219,16 @@ final readonly class ShopCustomerAuthApiController
         $normalizedEmail = strtolower(trim($dto->email));
         $ipAddress = ClientIpResolver::fromEnvironment()->resolve($request);
         $userAgent = $this->extractUserAgent($request);
+        $knownId = $this->customerService->findCustomerByEmail($normalizedEmail)?->id;
 
-        $preCheckResponse = $this->checkPreAuthLockout($normalizedEmail, $ipAddress, $userAgent);
+        $preCheckResponse = $this->checkPreAuthLockout($normalizedEmail, $ipAddress, $userAgent, $knownId);
         if ($preCheckResponse !== null) {
             return $preCheckResponse;
         }
 
         $customer = $this->customerService->authenticate($dto->email, $dto->password);
         if ($customer === null) {
-            return $this->handleFailedPasswordAttempt($normalizedEmail, $ipAddress, $userAgent);
+            return $this->handleFailedPasswordAttempt($normalizedEmail, $ipAddress, $userAgent, $knownId);
         }
 
         return $this->completeAuthenticatedLogin($request, $customer);
@@ -249,6 +241,7 @@ final readonly class ShopCustomerAuthApiController
         if ($this->mfaService !== null && $this->mfaTicketIssuer !== null
             && $this->mfaService->hasActiveMfa($customer->id)
         ) {
+            $this->session?->remove('mfa_pending_auth_method');
             $ticket = $this->mfaTicketIssuer->generateMfaTicket($customer->id, AppTier::shop()->tierId());
 
             return $this->buildJsonResponse($this->responseFactory, [
@@ -294,29 +287,31 @@ final readonly class ShopCustomerAuthApiController
 
         $ipAddress = ClientIpResolver::fromEnvironment()->resolve($request);
         $userAgent = $this->extractUserAgent($request);
-        $preCheckResponse = $this->checkPreAuthLockout((string) $customerId, $ipAddress, $userAgent);
+        $preCheckResponse = $this->checkPreAuthLockout((string) $customerId, $ipAddress, $userAgent, $customerId);
         if ($preCheckResponse !== null) {
             return $preCheckResponse;
         }
 
-        return ($this->mfaService !== null && $this->mfaService->verifyUserMfa($customerId, $dto->code))
-            ? $this->finalizeMfaLogin($request, $dto->mfaTicket, $customerId)
-            : $this->handleFailedMfaAttempt($request, $customerId);
+        $factor = $this->sessionManager->verifyCustomerMfaFactor($this->mfaService, $customerId, $dto->code);
+
+        return $factor !== null
+            ? $this->finalizeMfaLogin($request, $dto->mfaTicket, $customerId, $factor)
+            : $this->handleFailedMfaAttempt($request, $customerId, $dto->mfaTicket);
     }
 
     private function finalizeMfaLogin(
-        ServerRequestInterface $request,
-        string $mfaTicket,
-        int $customerId
+        ServerRequestInterface $request, string $mfaTicket, int $customerId, SessionAuthMethod $factor
     ): ResponseInterface {
         $customer = $this->customerService->getCustomer($customerId);
-        if ($customer === null || !$customer->canAuthenticateWithPassword()) {
+        if ($customer === null || !$customer->canAccessAuthenticatedAccount()) {
+            $this->session?->remove('mfa_pending_auth_method');
             return $this->jsonError($this->responseFactory, 'Customer account is inactive.', 401);
         }
 
         $this->mfaTicketIssuer?->consumeMfaTicket($mfaTicket);
+        $method = $this->sessionManager->consumePendingMfaAuthMethod($this->session, $factor);
 
-        return $this->completeApiAuthResponse($request, $customer, 'MFA verification succeeded.');
+        return $this->completeApiAuthResponse($request, $customer, 'MFA verification succeeded.', 200, false, $method);
     }
 
     /**
@@ -353,22 +348,29 @@ final readonly class ShopCustomerAuthApiController
     private function checkPreAuthLockout(
         string $normalizedEmail,
         string $ipAddress,
-        ?string $userAgent
+        ?string $userAgent,
+        ?int $knownId = null
     ): ?ResponseInterface {
-        return $this->lockoutResponder()->checkPreAuthLockout($normalizedEmail, $ipAddress, $userAgent);
+        return $this->lockoutResponder()->checkPreAuthLockout($normalizedEmail, $ipAddress, $userAgent, $knownId);
     }
 
     private function handleFailedPasswordAttempt(
         string $normalizedEmail,
         string $ipAddress,
-        ?string $userAgent
+        ?string $userAgent,
+        ?int $knownId = null
     ): ResponseInterface {
-        return $this->lockoutResponder()->handleFailedPasswordAttempt($normalizedEmail, $ipAddress, $userAgent);
+        return $this->lockoutResponder()->handleFailedPasswordAttempt(
+            $normalizedEmail, $ipAddress, $userAgent, $knownId
+        );
     }
 
-    private function handleFailedMfaAttempt(ServerRequestInterface $request, int $customerId): ResponseInterface
-    {
-        return $this->lockoutResponder()->handleFailedMfaAttempt($request, $customerId);
+    private function handleFailedMfaAttempt(
+        ServerRequestInterface $request, int $customerId, string $mfaTicket = ''
+    ): ResponseInterface {
+        return $this->lockoutResponder()->handleFailedMfaAttempt(
+            $request, $customerId, $this->mfaTicketIssuer, $mfaTicket
+        );
     }
 
     private function extractUserAgent(ServerRequestInterface $request): ?string

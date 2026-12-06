@@ -10,6 +10,7 @@ defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
 use App\Core\Security\Http\ClientIpResolver;
 use App\Core\Template\Application\Service\ViewTemplateResolverService;
+use App\Modules\Shop\Application\Security\StorefrontCapabilityGateService;
 use App\Modules\Shop\Application\Service\{StorefrontConfigService, StorefrontCurrencyService};
 use App\Modules\Shop\Cart\Application\Service\ShopCartService;
 use App\Modules\Shop\Cart\Application\Support\ShopCartCookieToken;
@@ -27,7 +28,9 @@ use App\Modules\Shop\Checkout\Presentation\Service\ShopCheckoutViewContextBuilde
 use App\Modules\Shop\Coupons\Application\DTO\ShopCouponCalculationDto;
 use App\Modules\Shop\Coupons\Application\Service\{ShopAutomaticPromotionService, ShopDiscountEngineService};
 use App\Modules\Shop\Customer\Application\DTO\ShopCustomerRegisterDto;
-use App\Modules\Shop\Customer\Application\Service\{ShopCustomerAccountService, ShopCustomerSessionManager};
+use App\Modules\Shop\Customer\Application\Service\{
+    ShopCustomerAccountService, ShopCustomerRegistrationMailerService, ShopCustomerSessionManager
+};
 use App\Modules\Shop\Newsletter\Application\DTO\ShopNewsletterSubscribeDto;
 use App\Modules\Shop\Newsletter\Application\Service\ShopNewsletterService;
 use App\Modules\Shop\Presentation\Dispatcher\ShopPluginBlockRegistrar;
@@ -65,7 +68,9 @@ final readonly class ShopCheckoutWebController
         ?ShopCheckoutPriceCalculator $calculator = null,
         private ?ViewTemplateResolverService $templateResolver = null,
         private ?StorefrontConfigService $configService = null,
-        private ?ShopNewsletterService $newsletterService = null
+        private ?ShopNewsletterService $newsletterService = null,
+        private ?ShopCustomerRegistrationMailerService $registrationMailer = null,
+        private ?StorefrontCapabilityGateService $capabilityGate = null
     ) {
         $pdo = $this->checkoutService->getPdo();
         $this->validationService = $validationService ?? new RequestValidationService();
@@ -204,7 +209,7 @@ final readonly class ShopCheckoutWebController
         ServerRequestInterface $request, string $token, Cart $cart, array $formData, ?int $customerId
     ): ResponseInterface {
         if ($customerId === null && !empty($formData['create_account']) && !empty($formData['account_password'])) {
-            $customerId = $this->attemptAutoRegistration($formData);
+            $customerId = $this->attemptAutoRegistration($request, $formData);
         }
         try {
             $effectiveToken = $cart->sessionToken !== '' ? $cart->sessionToken : $token;
@@ -258,8 +263,16 @@ final readonly class ShopCheckoutWebController
         $providedKey = (string) ($queryParams['key'] ?? '');
         $customerId = $this->sessionManager?->getAuthenticatedCustomerId($request, $this->session);
         $candidate = $this->checkoutService->getOrderByNumber($orderNumber);
-        $isOwner = $candidate !== null && $customerId !== null && $candidate->userId === $customerId;
-        $hasKey = $candidate !== null && $this->checkoutService->validateAccessKey($orderNumber, $token, $providedKey);
+        $customer = $customerId !== null && $this->accountService !== null
+            ? $this->accountService->getProfile($customerId) : null;
+        $isOwner = $candidate !== null && $customer !== null && $customer->emailVerified
+            && $candidate->userId === $customer->id
+            && ($this->capabilityGate === null
+                || $this->capabilityGate->isVerifiedCustomerOrderViewPermitted($request, $customer));
+        $hasKey = $candidate !== null
+            && $this->checkoutService->validateAccessKey($orderNumber, $token, $providedKey)
+            && ($this->capabilityGate === null
+                || $this->capabilityGate->isViewPermitted($request, null, 'shop_orders', $providedKey));
         if (!$isOwner && !$hasKey) {
             return $this->responseFactory->createResponse(302)->withHeader('Location', '/shop');
         }
@@ -267,8 +280,6 @@ final readonly class ShopCheckoutWebController
         $shipEmail = (string) ($order->shippingAddress['email'] ?? '');
         $trackTok = (new ShopOrderGraceWindowService($this->checkoutService->getPdo()))
             ->generateTrackingToken($order->orderNumber, $shipEmail);
-        $customer = $customerId !== null && $this->accountService !== null
-            ? $this->accountService->getProfile($customerId) : null;
         $tplId = isset($queryParams['template_id']) ? (int) $queryParams['template_id'] : null;
         $resolved = $this->templateResolver?->resolveViewTemplate('shop_order_confirmation', $tplId);
         $styleCfg = StorefrontThemeModeResolver::enrichStyleConfig($request, $resolved['style_config'] ?? []);
@@ -286,23 +297,24 @@ final readonly class ShopCheckoutWebController
     }
 
     /** @param array<string, mixed> $formData */
-    private function attemptAutoRegistration(array $formData): ?int
+    private function attemptAutoRegistration(ServerRequestInterface $request, array $formData): ?int
     {
         if ($this->accountService === null || $this->sessionManager === null || $this->session === null) {
             return null;
         }
         try {
             $regDto = ShopCustomerRegisterDto::fromArray([
-                'email'         => (string) ($formData['email'] ?? ''),
-                'firstName'     => (string) ($formData['first_name'] ?? ''),
-                'password'      => (string) ($formData['account_password'] ?? ''),
-                'lastName'      => (string) ($formData['last_name'] ?? ''),
-                'phone'         => !empty($formData['phone']) ? (string) $formData['phone'] : '',
-                'companyName'   => !empty($formData['company_name']) ? (string) $formData['company_name'] : '',
-                'vatId'         => !empty($formData['vat_id']) ? (string) $formData['vat_id'] : '',
+                'email' => (string) ($formData['email'] ?? ''), 'firstName' => (string) ($formData['first_name'] ?? ''),
+                'password' => (string) ($formData['account_password'] ?? ''),
+                'lastName' => (string) ($formData['last_name'] ?? ''),
+                'phone' => !empty($formData['phone']) ? (string) $formData['phone'] : '',
+                'companyName' => !empty($formData['company_name']) ? (string) $formData['company_name'] : '',
+                'vatId' => !empty($formData['vat_id']) ? (string) $formData['vat_id'] : '',
                 'termsAccepted' => !empty($formData['termsAccepted']),
             ]);
             $newCust = $this->accountService->register($regDto);
+            $loc = strtolower(substr(trim((string) ($request->getAttribute('storefront_locale') ?? 'en')), 0, 2));
+            $this->registrationMailer?->sendWelcomeEmail($newCust, $loc ?: 'en', $request->getUri()->getHost());
             $this->sessionManager->login($this->session, $newCust);
 
             return $newCust->id;

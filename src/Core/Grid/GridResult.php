@@ -30,6 +30,8 @@ final readonly class GridResult
      * @param array<int, Column>               $columns          Array of Column instances.
      * @param array<string, int>               $statusCounts     Record counts grouped by lifecycle status.
      * @param list<string>|null                $availableLetters Distinct uppercase first letters when requested.
+     * @param bool                             $facetsIncluded   False when total and status counts were not
+     *                                                           computed because the client reuses its own.
      */
     public function __construct(
         public array $rows,
@@ -38,6 +40,7 @@ final readonly class GridResult
         public array $columns = [],
         public array $statusCounts = [],
         public ?array $availableLetters = null,
+        public bool $facetsIncluded = true,
     ) {
         $this->totalPages = (int) ceil($totalRecords / max(1, $gridRequest->limit));
         $this->startRecord = $totalRecords > 0 ? (($gridRequest->page - 1) * $gridRequest->limit) + 1 : 0;

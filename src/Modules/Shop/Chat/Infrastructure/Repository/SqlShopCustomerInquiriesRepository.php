@@ -9,33 +9,32 @@ namespace App\Modules\Shop\Chat\Infrastructure\Repository;
 defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
 use App\Core\Engine\Infrastructure\Schema\SqlTableSchemaHelper;
+use App\Core\Tier\Domain\Model\AppTier;
 use PDO;
 
 /**
- * Tier 4 (`s_*`) SQL persistence and BOLA-scoped queries for Shop customer inquiries.
+ * Tier-scoped SQL persistence and BOLA-scoped queries for Shop customer inquiries.
  */
 final readonly class SqlShopCustomerInquiriesRepository
 {
-    private const string TABLE_CHATS = 's_mod_product_chats_records';
-    private const string TABLE_MESSAGES = 's_mod_product_chat_messages_records';
-    private const string TABLE_PRODUCTS = 's_mod_products_records';
-    private const string TABLE_VARIANTS = 's_mod_product_variants_records';
     private const string SELECT_PREFIX = 'SELECT ';
-    private const string FROM_CHATS = 'FROM `' . self::TABLE_CHATS . '` ';
+    private string $tablePrefix;
 
     public function __construct(
         private PDO $pdo,
+        ?string $tablePrefix = null,
     ) {
+        $this->tablePrefix = $tablePrefix ?? AppTier::shop()->prefix();
     }
 
     public function countCustomerInquiries(int $customerId): int
     {
-        if ($customerId <= 0 || !$this->tableExists(self::TABLE_CHATS)) {
+        if ($customerId <= 0 || !$this->tableExists($this->chatsTable())) {
             return 0;
         }
 
         $stmt = $this->pdo->prepare(
-            self::SELECT_PREFIX . 'COUNT(*) ' . self::FROM_CHATS
+            self::SELECT_PREFIX . 'COUNT(*) ' . $this->fromChatsSql()
             . 'WHERE `customer_id` = :cid' . $this->specialAccessFilterSql('')
         );
         $stmt->execute([':cid' => $customerId]);
@@ -48,12 +47,12 @@ final readonly class SqlShopCustomerInquiriesRepository
      */
     public function fetchCustomerStatusCounts(int $customerId): array
     {
-        if ($customerId <= 0 || !$this->tableExists(self::TABLE_CHATS)) {
+        if ($customerId <= 0 || !$this->tableExists($this->chatsTable())) {
             return [];
         }
 
         $stmt = $this->pdo->prepare(
-            self::SELECT_PREFIX . '`status`, COUNT(*) AS `cnt` ' . self::FROM_CHATS
+            self::SELECT_PREFIX . '`status`, COUNT(*) AS `cnt` ' . $this->fromChatsSql()
             . 'WHERE `customer_id` = :cid' . $this->specialAccessFilterSql('') . ' '
             . 'GROUP BY `status`'
         );
@@ -67,19 +66,19 @@ final readonly class SqlShopCustomerInquiriesRepository
      */
     public function fetchCustomerInquiries(int $customerId, int $safeLimit, int $safeOffset): array
     {
-        if ($customerId <= 0 || !$this->tableExists(self::TABLE_CHATS)) {
+        if ($customerId <= 0 || !$this->tableExists($this->chatsTable())) {
             return [];
         }
 
-        $hasProducts = $this->tableExists(self::TABLE_PRODUCTS);
-        $hasVariants = $this->tableExists(self::TABLE_VARIANTS);
-        $hasMessages = $this->tableExists(self::TABLE_MESSAGES);
+        $hasProducts = $this->tableExists($this->productsTable());
+        $hasVariants = $this->tableExists($this->variantsTable());
+        $hasMessages = $this->tableExists($this->messagesTable());
 
         $selectCols = $this->buildInquirySelectColumns('c', $hasProducts, $hasVariants, $hasMessages);
         $joins = $this->buildInquiryJoins($hasProducts, $hasVariants);
 
         $sql = self::SELECT_PREFIX . implode(', ', $selectCols) . ' '
-            . self::FROM_CHATS . 'c '
+            . $this->fromChatsSql() . 'c '
             . $joins
             . 'WHERE c.`customer_id` = :cid' . $this->specialAccessFilterSql('c.') . ' '
             . 'ORDER BY COALESCE(c.`last_message_at`, c.`created_at`) DESC, c.`id` DESC '
@@ -96,19 +95,19 @@ final readonly class SqlShopCustomerInquiriesRepository
      */
     public function fetchCustomerInquiryDetail(int $customerId, int $inquiryId): ?array
     {
-        if ($customerId <= 0 || $inquiryId <= 0 || !$this->tableExists(self::TABLE_CHATS)) {
+        if ($customerId <= 0 || $inquiryId <= 0 || !$this->tableExists($this->chatsTable())) {
             return null;
         }
 
-        $hasProducts = $this->tableExists(self::TABLE_PRODUCTS);
-        $hasVariants = $this->tableExists(self::TABLE_VARIANTS);
-        $hasMessages = $this->tableExists(self::TABLE_MESSAGES);
+        $hasProducts = $this->tableExists($this->productsTable());
+        $hasVariants = $this->tableExists($this->variantsTable());
+        $hasMessages = $this->tableExists($this->messagesTable());
 
         $selectCols = $this->buildInquirySelectColumns('c', $hasProducts, $hasVariants, $hasMessages);
         $joins = $this->buildInquiryJoins($hasProducts, $hasVariants);
 
         $sql = self::SELECT_PREFIX . implode(', ', $selectCols) . ' '
-            . self::FROM_CHATS . 'c '
+            . $this->fromChatsSql() . 'c '
             . $joins
             . 'WHERE c.`id` = :id AND c.`customer_id` = :cid'
             . $this->specialAccessFilterSql('c.') . ' LIMIT 1';
@@ -139,7 +138,7 @@ final readonly class SqlShopCustomerInquiriesRepository
         }
 
         $upd = $this->pdo->prepare(
-            'UPDATE `' . self::TABLE_CHATS . '` SET ' . implode(', ', $setParts)
+            'UPDATE `' . $this->chatsTable() . '` SET ' . implode(', ', $setParts)
             . ' WHERE `id` = :id AND `customer_id` = :cid'
         );
         $upd->execute($params);
@@ -153,7 +152,7 @@ final readonly class SqlShopCustomerInquiriesRepository
         $stmt = $this->pdo->prepare(
             self::SELECT_PREFIX . '`id`, `chat_id`, `sender_type`, `sender_name`, `sender_user_id`, '
             . '`message`, `is_public_faq`, `created_at` '
-            . 'FROM `' . self::TABLE_MESSAGES . '` '
+            . 'FROM `' . $this->messagesTable() . '` '
             . 'WHERE `chat_id` = :cid ORDER BY `id` ASC'
         );
         $stmt->execute([':cid' => $inquiryId]);
@@ -219,10 +218,11 @@ final readonly class SqlShopCustomerInquiriesRepository
      */
     private function buildProductSelectColumns(bool $hasProducts): array
     {
-        $slugExpr = $hasProducts && $this->hasColumn(self::TABLE_PRODUCTS, 'slug')
+        $productsTable = $this->productsTable();
+        $slugExpr = $hasProducts && $this->hasColumn($productsTable, 'slug')
             ? 'p.`slug` AS `product_slug`'
             : 'NULL AS `product_slug`';
-        $thumbExpr = $hasProducts && $this->hasColumn(self::TABLE_PRODUCTS, 'thumbnail_url')
+        $thumbExpr = $hasProducts && $this->hasColumn($productsTable, 'thumbnail_url')
             ? 'p.`thumbnail_url` AS `product_thumbnail`'
             : 'NULL AS `product_thumbnail`';
 
@@ -238,17 +238,18 @@ final readonly class SqlShopCustomerInquiriesRepository
      */
     private function buildVariantSelectColumns(bool $hasVariants): array
     {
+        $variantsTable = $this->variantsTable();
         $variantCol = 'NULL';
-        if ($hasVariants && $this->hasColumn(self::TABLE_VARIANTS, 'variant_name')) {
+        if ($hasVariants && $this->hasColumn($variantsTable, 'variant_name')) {
             $variantCol = 'v.`variant_name`';
-        } elseif ($hasVariants && $this->hasColumn(self::TABLE_VARIANTS, 'name')) {
+        } elseif ($hasVariants && $this->hasColumn($variantsTable, 'name')) {
             $variantCol = 'v.`name`';
         }
 
         $skuExpr = 'NULL AS `variant_sku`';
-        if ($hasVariants && $this->hasColumn(self::TABLE_VARIANTS, 'variant_sku')) {
+        if ($hasVariants && $this->hasColumn($variantsTable, 'variant_sku')) {
             $skuExpr = 'v.`variant_sku` AS `variant_sku`';
-        } elseif ($hasVariants && $this->hasColumn(self::TABLE_VARIANTS, 'sku')) {
+        } elseif ($hasVariants && $this->hasColumn($variantsTable, 'sku')) {
             $skuExpr = 'v.`sku` AS `variant_sku`';
         }
 
@@ -264,10 +265,12 @@ final readonly class SqlShopCustomerInquiriesRepository
             return ['0 AS `message_count`', 'NULL AS `last_message_preview`'];
         }
 
+        $messagesTable = $this->messagesTable();
+
         return [
-            '(SELECT COUNT(*) FROM `' . self::TABLE_MESSAGES . '` m '
+            '(SELECT COUNT(*) FROM `' . $messagesTable . '` m '
                 . 'WHERE m.`chat_id` = ' . $alias . '.`id`) AS `message_count`',
-            '(SELECT m2.`message` FROM `' . self::TABLE_MESSAGES . '` m2 '
+            '(SELECT m2.`message` FROM `' . $messagesTable . '` m2 '
                 . 'WHERE m2.`chat_id` = ' . $alias . '.`id` ORDER BY m2.`id` DESC LIMIT 1) AS `last_message_preview`',
         ];
     }
@@ -276,10 +279,10 @@ final readonly class SqlShopCustomerInquiriesRepository
     {
         $joins = '';
         if ($hasProducts) {
-            $joins .= 'LEFT JOIN `' . self::TABLE_PRODUCTS . '` p ON p.`id` = c.`product_id` ';
+            $joins .= 'LEFT JOIN `' . $this->productsTable() . '` p ON p.`id` = c.`product_id` ';
         }
         if ($hasVariants && $this->hasChatColumn('variant_id')) {
-            $joins .= 'LEFT JOIN `' . self::TABLE_VARIANTS . '` v ON v.`id` = c.`variant_id` ';
+            $joins .= 'LEFT JOIN `' . $this->variantsTable() . '` v ON v.`id` = c.`variant_id` ';
         }
 
         return $joins;
@@ -296,11 +299,36 @@ final readonly class SqlShopCustomerInquiriesRepository
 
     private function hasChatColumn(string $column): bool
     {
-        return $this->hasColumn(self::TABLE_CHATS, $column);
+        return $this->hasColumn($this->chatsTable(), $column);
     }
 
     private function hasColumn(string $table, string $column): bool
     {
         return SqlTableSchemaHelper::hasColumn($this->pdo, $table, $column);
+    }
+
+    private function chatsTable(): string
+    {
+        return $this->tablePrefix . 'mod_product_chats_records';
+    }
+
+    private function fromChatsSql(): string
+    {
+        return 'FROM `' . $this->chatsTable() . '` ';
+    }
+
+    private function messagesTable(): string
+    {
+        return $this->tablePrefix . 'mod_product_chat_messages_records';
+    }
+
+    private function productsTable(): string
+    {
+        return $this->tablePrefix . 'mod_products_records';
+    }
+
+    private function variantsTable(): string
+    {
+        return $this->tablePrefix . 'mod_product_variants_records';
     }
 }

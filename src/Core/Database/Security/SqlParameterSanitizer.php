@@ -9,6 +9,7 @@ namespace App\Core\Database\Security;
 defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
 use InvalidArgumentException;
+use PDO;
 
 /**
  * Enterprise SQL Parameter Sanitizer.
@@ -21,14 +22,43 @@ use InvalidArgumentException;
 final readonly class SqlParameterSanitizer
 {
     /**
-     * Escapes LIKE wildcards (%, _, \) to prevent wildcard injection and ReDoS.
+     * Escapes LIKE wildcards (%, _ and the escape character itself) to prevent wildcard injection and ReDoS.
+     *
+     * This is the only LIKE escaper of the application, for every tier and module. Statements written with an
+     * explicit `ESCAPE '!'` clause pass `'!'` as the escape character.
      *
      * @param string $value Untrusted search value.
      * @return string Escaped string safe for LIKE matching.
      */
-    public static function escapeLikeWildcards(string $value): string
+    public static function escapeLikeWildcards(string $value, string $escapeChar = '\\'): string
     {
-        return addcslashes($value, '%_\\');
+        return strtr($value, [
+            $escapeChar => $escapeChar . $escapeChar,
+            '%'         => $escapeChar . '%',
+            '_'         => $escapeChar . '_',
+        ]);
+    }
+
+    /**
+     * Builds a "contains" LIKE pattern whose user-supplied part can only match itself.
+     *
+     * Every LIKE binding built from a runtime value MUST go through this method (or escapeLikeWildcards for
+     * prefix/suffix patterns): a raw `%` or `_` typed into a search box otherwise becomes a wildcard scan.
+     */
+    public static function likeContains(string|int|float $value): string
+    {
+        return '%' . self::escapeLikeWildcards((string) $value) . '%';
+    }
+
+    /**
+     * Returns the ` ESCAPE` clause that makes the backslash escaping above explicit for the connected driver.
+     *
+     * MariaDB/MySQL treat the backslash as the LIKE escape character by default; SQLite has no default escape
+     * character, so a statement that must behave identically on both appends this clause after the placeholder.
+     */
+    public static function likeEscapeClause(PDO $pdo): string
+    {
+        return $pdo->getAttribute(PDO::ATTR_DRIVER_NAME) === 'sqlite' ? " ESCAPE '\\'" : " ESCAPE '\\\\'";
     }
 
     /**

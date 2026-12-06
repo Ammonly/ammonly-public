@@ -43,9 +43,9 @@ INSERT INTO `p_core_picklist_value_records`
  `created_by`, `owner`)
 VALUES
 (650, 130, 'active',   'Active',          10, 'success',   'bi bi-check-circle',        0, 1, 1, 1),
-(651, 130, 'inactive', 'Inactive',       20, 'secondary', 'bi bi-dash-circle',         1, 1, 1, 1),
-(652, 130, 'testing',  'Sandbox / Demo Mode',30, 'warning',   'bi bi-cone-striped',        0, 1, 1, 1),
-(653, 130, 'error',    'Configuration Error',40, 'danger',    'bi bi-exclamation-triangle',0, 1, 1, 1),
+(13001, 130, 'inactive', 'Inactive',       20, 'secondary', 'bi bi-dash-circle',         1, 1, 1, 1),
+(13002, 130, 'testing',  'Sandbox / Demo Mode',30, 'warning',   'bi bi-cone-striped',        0, 1, 1, 1),
+(13003, 130, 'error',    'Configuration Error',40, 'danger',    'bi bi-exclamation-triangle',0, 1, 1, 1),
 
 (660, 131, 'api',      'REST API',         10, 'primary',   'bi bi-cloud-arrow-up',      1, 1, 1, 1),
 (661, 131, 'webhook',  'Webhook',          20, 'info',      'bi bi-arrow-left-right',    0, 1, 1, 1),

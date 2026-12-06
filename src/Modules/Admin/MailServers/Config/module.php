@@ -161,7 +161,7 @@ return [
             'uitype' => 7001,
             'relation' => [
                 'module' => 'integrations',
-                'table' => 'p_mod_integrations_records',
+                'table' => \App\Core\Tier\Domain\Model\AppTier::from('panel')->moduleTable('integrations'),
                 'key' => 'id',
                 'label' => 'name',
             ],

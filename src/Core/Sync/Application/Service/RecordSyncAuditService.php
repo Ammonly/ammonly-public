@@ -11,6 +11,7 @@ defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 use App\Core\Engine\Domain\Model\ModuleMetadata;
 use App\Core\Sync\Domain\Repository\RecordSyncAuditRepositoryInterface;
 use App\Core\Sync\Infrastructure\Repository\SqlRecordSyncAuditRepository;
+use App\Core\Tier\Domain\Model\AppTier;
 use PDO;
 
 /**
@@ -24,13 +25,6 @@ use PDO;
  */
 final readonly class RecordSyncAuditService
 {
-    private const array TIER_PREFIX = [
-        'panel'    => 'p_',
-        'helpdesk' => 'h_',
-        'crm'      => 'c_',
-        'shop'     => 's_',
-    ];
-
     private RecordSyncAuditRepositoryInterface $auditRepo;
     private DirectTierRecordReplicator $directReplicator;
     private ?PDO $rawPdo;
@@ -150,7 +144,7 @@ final readonly class RecordSyncAuditService
      */
     private function fetchTicketSubEntitiesWithMappings(string $tier, int $ticketId, array $childMappings): array
     {
-        $prefix = self::TIER_PREFIX[$tier] ?? 'c_';
+        $prefix = AppTier::tryFromProfile($tier)?->prefix() ?? AppTier::crm()->prefix();
         $mapLookup = [];
         foreach ($childMappings as $cm) {
             $mod = (string) ($cm['source_module'] ?? '');

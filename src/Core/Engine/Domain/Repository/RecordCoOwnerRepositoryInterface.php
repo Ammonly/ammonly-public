@@ -36,6 +36,15 @@ interface RecordCoOwnerRepositoryInterface
     public function syncCoOwners(string $moduleName, int $recordId, array $userIds): void;
 
     /**
+     * Synchronizes co-owner structures (organization units) for a module record (diff insert / delete).
+     *
+     * @param string     $moduleName   Module machine name.
+     * @param int        $recordId     Target record ID.
+     * @param array<int> $structureIds Desired list of co-owner structure IDs.
+     */
+    public function syncStructureCoOwners(string $moduleName, int $recordId, array $structureIds): void;
+
+    /**
      * Adds single co-owner to a record.
      *
      * @param string $moduleName Module machine name.

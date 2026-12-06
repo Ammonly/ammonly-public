@@ -9,6 +9,7 @@ namespace App\Modules\Shop\Checkout\Presentation\Service;
 defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
 use App\Core\Template\Application\Service\ViewTemplateResolverService;
+use App\Core\Tier\Domain\Model\AppTier;
 use App\Modules\Integrations\Application\Service\EntityRegistryLookupService;
 use App\Modules\Shop\Application\Service\{
     StorefrontConfigService, StorefrontCurrencyService,
@@ -283,7 +284,7 @@ final readonly class ShopCheckoutViewContextBuilder
                 $currSnap
             );
         $intRepo = new SqlShopIntegrationConfigRepository($this->pdo);
-        $nipLookup = (new EntityRegistryLookupService($this->pdo, tablePrefix: 's_'))
+        $nipLookup = (new EntityRegistryLookupService($this->pdo, tablePrefix: AppTier::shop()->prefix()))
             ->describeModuleLookup('companies')['enabled'];
 
         return [$resolved['twig_template'] ?? 'shop/checkout.twig', [

@@ -10,6 +10,7 @@ defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
 use App\Core\Engine\Infrastructure\Schema\SqlTableSchemaHelper;
 use App\Core\Security\Tier\Policy\StorefrontViewAccessPolicy;
+use App\Core\Tier\Domain\Model\AppTier;
 use App\Modules\Shop\Cart\Application\Service\ShopItemPricingCascadeService;
 use App\Modules\Shop\Cart\Domain\Model\CartItem;
 use App\Modules\Shop\Checkout\Domain\Exception\ShopCheckoutException;
@@ -70,7 +71,7 @@ final readonly class SqlLiveCartCatalogRefresher
         if ($item->itemType === 'product' && $item->productId !== null) {
             return [
                 'is_product' => true,
-                'table'      => 's_mod_products_records',
+                'table'      => AppTier::shop()->moduleTable('products'),
                 'id'         => $item->productId,
                 'label'      => 'Product',
             ];
@@ -78,7 +79,7 @@ final readonly class SqlLiveCartCatalogRefresher
         if ($item->itemType === 'service' && $item->serviceId !== null) {
             return [
                 'is_product' => false,
-                'table'      => 's_mod_services_records',
+                'table'      => AppTier::shop()->moduleTable('services'),
                 'id'         => $item->serviceId,
                 'label'      => 'Service',
             ];
@@ -183,8 +184,9 @@ final readonly class SqlLiveCartCatalogRefresher
         float $net,
         float $taxRate
     ): array {
+        $shopPrefix = AppTier::shop()->prefix();
         $sql = 'SELECT `price_override_gross`, `price_override_net`, `is_active` '
-            . 'FROM `s_mod_product_variants_records` WHERE `id` = :vid AND `product_id` = :pid LIMIT 1';
+            . "FROM `{$shopPrefix}mod_product_variants_records` WHERE `id` = :vid AND `product_id` = :pid LIMIT 1";
         $vStmt = $pdo->prepare($sql);
         $vStmt->execute([':vid' => $item->variantId, ':pid' => $entityId]);
         $vRow = $vStmt->fetch(PDO::FETCH_ASSOC);
@@ -265,13 +267,14 @@ final readonly class SqlLiveCartCatalogRefresher
     /** @return array<int, array<string, mixed>>|null */
     private function loadCategoryMap(PDO $pdo): ?array
     {
-        $cols = SqlTableSchemaHelper::getTableColumns($pdo, 's_mod_categories_records');
+        $shopPrefix = AppTier::shop()->prefix();
+        $cols = SqlTableSchemaHelper::getTableColumns($pdo, AppTier::shop()->moduleTable('categories'));
         if ($cols !== [] && !isset($cols['view_access'])) {
             return null;
         }
         $select = '`id`, `parent_id`, `view_access`, `special_access`'
             . $this->appendOptionalColumns($cols, ['owner', 'co_owners']);
-        $stmt = $pdo->query("SELECT {$select} FROM `s_mod_categories_records`");
+        $stmt = $pdo->query("SELECT {$select} FROM `{$shopPrefix}mod_categories_records`");
         if ($stmt === false) {
             return null;
         }

@@ -22,13 +22,11 @@ use App\Modules\Shop\Checkout\Application\Service\ShopShippingMatrixAndPaymentSe
 use App\Modules\Shop\Checkout\Domain\Exception\ShopCheckoutException;
 use App\Modules\Shop\Checkout\Domain\Model\Order;
 use App\Modules\Shop\Checkout\Domain\Model\OrderItem;
-use App\Modules\Shop\Customer\Application\Service\ShopCustomerSessionManager;
+use App\Modules\Shop\Customer\Application\Service\{ShopCustomerAccountService, ShopCustomerSessionManager};
 use App\Shared\Infrastructure\Http\ApiResponseTrait;
 use App\Shared\Infrastructure\Validation\RequestValidationService;
 use InvalidArgumentException;
-use Psr\Http\Message\ResponseFactoryInterface;
-use Psr\Http\Message\ResponseInterface;
-use Psr\Http\Message\ServerRequestInterface;
+use Psr\Http\Message\{ResponseFactoryInterface, ResponseInterface, ServerRequestInterface};
 use RuntimeException;
 use Yiisoft\Session\SessionInterface;
 
@@ -41,6 +39,7 @@ final readonly class ShopCartCheckoutApiController
 {
     use ApiResponseTrait;
 
+    private const string MSG_AUTH_REQUIRED = 'Customer authentication is required.';
     private RequestValidationService $validationService;
 
     public function __construct(
@@ -52,7 +51,8 @@ final readonly class ShopCartCheckoutApiController
         ?RequestValidationService $validationService = null,
         private ?StorefrontConfigService $configService = null,
         private ?ShopShippingMatrixAndPaymentService $paymentService = null,
-        private ?StorefrontCapabilityGateService $capabilityGate = null
+        private ?StorefrontCapabilityGateService $capabilityGate = null,
+        private ?ShopCustomerAccountService $customerService = null
     ) {
         $this->validationService = $validationService ?? new RequestValidationService();
     }
@@ -81,20 +81,21 @@ final readonly class ShopCartCheckoutApiController
     /** GET /api/v1/shop/cart/items */
     public function getCartItems(ServerRequestInterface $request): ResponseInterface
     {
+        $customerId = $this->resolveCustomerId($request);
+        if ($customerId === null || $customerId <= 0) {
+            return $this->envelopeError('UNAUTHORIZED', self::MSG_AUTH_REQUIRED, 401);
+        }
         [$token, ] = $this->resolveCartCookieToken($request);
-        $cart = $this->cartService->resolveSafeViewCart($token, $this->resolveCustomerId($request));
+        $cart = $this->cartService->resolveSafeViewCart($token, $customerId);
         return $this->envelopeResponse(['success' => true, 'data' => $this->serializeCart($cart)], 200);
     }
 
-    /**
-     * POST /api/v1/shop/cart/items
-     */
+    /** POST /api/v1/shop/cart/items */
     public function addCartItem(ServerRequestInterface $request): ResponseInterface
     {
-        $customerId = $this->resolveCustomerId($request);
-        if ($this->capabilityGate !== null
-            && !$this->capabilityGate->isActionPermitted($request, $customerId, 'shop.manage_cart', 'carts')) {
-            return $this->envelopeError('FORBIDDEN', 'Profile lacks permission to manage cart items.', 403);
+        [$customerId, $authErr] = $this->assertCustomerCartAction($request, 'shop.manage_cart', 'carts');
+        if ($authErr !== null || $customerId === null) {
+            return $authErr ?? $this->envelopeError('UNAUTHORIZED', self::MSG_AUTH_REQUIRED, 401);
         }
 
         $dto = ShopAddToCartRequestDto::fromArray((array) $request->getParsedBody());
@@ -129,16 +130,13 @@ final readonly class ShopCartCheckoutApiController
         return $this->attachCartCookie($res, $cart->sessionToken, $setCookie, $request);
     }
 
-    /**
-     * POST /api/v1/shop/cart/checkout
-     */
+    /** POST /api/v1/shop/cart/checkout */
     public function checkout(ServerRequestInterface $request): ResponseInterface
     {
         [$token, ] = $this->resolveCartCookieToken($request);
-        $customerId = $this->resolveCustomerId($request);
-        if ($this->capabilityGate !== null
-            && !$this->capabilityGate->isActionPermitted($request, $customerId, 'shop.place_order', 'orders')) {
-            return $this->envelopeError('FORBIDDEN', 'Profile lacks permission to place orders.', 403);
+        [$customerId, $authErr] = $this->assertCustomerCartAction($request, 'shop.place_order', 'orders');
+        if ($authErr !== null || $customerId === null) {
+            return $authErr ?? $this->envelopeError('UNAUTHORIZED', self::MSG_AUTH_REQUIRED, 401);
         }
         $cart = $this->cartService->getOrCreateCart($token, $customerId);
         [$errRes, $formData] = $this->validateCheckoutSubmission($request, $cart);
@@ -195,21 +193,17 @@ final readonly class ShopCartCheckoutApiController
     }
 
     /**
-     * GET /api/v1/shop/orders/{orderNumber}
+     * GET /api/v1/shop/orders/{orderNumber} — Strictly authenticated + verified customer order endpoint.
      */
     public function trackOrder(ServerRequestInterface $request, string $orderNumber): ResponseInterface
     {
         $cleanNo = trim(urldecode($orderNumber));
-        $customerId = $this->resolveCustomerId($request);
-        $proofKey = $this->extractOrderProofKey($request);
-        if (
-            $this->capabilityGate !== null
-            && !$this->capabilityGate->isViewPermitted($request, $customerId, 'shop_orders', $proofKey)
-        ) {
-            return $this->envelopeError('NOT_FOUND', 'Order not found.', 404);
+        [$customerId, $denied] = $this->assertVerifiedCustomerOrderGate($request, null);
+        if ($denied !== null || $customerId === null) {
+            return $denied ?? $this->envelopeError('UNAUTHORIZED', 'Authentication is required.', 401);
         }
         $order = $cleanNo !== '' ? $this->checkoutService->getOrderByNumber($cleanNo) : null;
-        if ($order === null || !$this->canViewOrder($request, $order)) {
+        if ($order === null || $order->userId === null || $order->userId !== $customerId) {
             return $this->envelopeError('NOT_FOUND', 'Order not found.', 404);
         }
 
@@ -220,18 +214,16 @@ final readonly class ShopCartCheckoutApiController
             $manifest instanceof \App\Core\Api\Domain\Model\ActorCompiledManifest ? $manifest : null
         );
 
-        return $this->envelopeResponse([
-            'success' => true,
-            'data'    => $projected,
-        ], 200);
+        return $this->envelopeResponse(['success' => true, 'data' => $projected], 200);
     }
 
-    /** PUT /api/v1/shop/orders/{orderNumber} — Governed dynamically by `guest_shop` / customer profile `can_edit`. */
+    /** PUT /api/v1/shop/orders/{orderNumber} — Governed strictly by verified customer profile `can_edit`. */
     public function updateOrder(ServerRequestInterface $request, string $orderNumber): ResponseInterface
     {
         unset($orderNumber);
-        if (!$this->isOrderMutationPermitted($request, 'edit')) {
-            return $this->envelopeError('FORBIDDEN', 'Profile lacks edit permission on shop_orders.', 403);
+        [, $denied] = $this->assertVerifiedCustomerOrderGate($request, 'edit');
+        if ($denied !== null) {
+            return $denied;
         }
 
         return $this->envelopeError(
@@ -241,12 +233,13 @@ final readonly class ShopCartCheckoutApiController
         );
     }
 
-    /** DELETE /api/v1/shop/orders/{orderNumber} — Governed dynamically by profile `can_delete`. */
+    /** DELETE /api/v1/shop/orders/{orderNumber} — Governed strictly by verified customer profile `can_delete`. */
     public function deleteOrder(ServerRequestInterface $request, string $orderNumber): ResponseInterface
     {
         unset($orderNumber);
-        if (!$this->isOrderMutationPermitted($request, 'delete')) {
-            return $this->envelopeError('FORBIDDEN', 'Profile lacks delete permission on shop_orders.', 403);
+        [, $denied] = $this->assertVerifiedCustomerOrderGate($request, 'delete');
+        if ($denied !== null) {
+            return $denied;
         }
 
         return $this->envelopeError(
@@ -256,33 +249,67 @@ final readonly class ShopCartCheckoutApiController
         );
     }
 
-    private function isOrderMutationPermitted(ServerRequestInterface $request, string $action): bool
-    {
-        return $this->capabilityGate !== null && $this->capabilityGate->isRecordMutationPermitted(
-            $request, $this->resolveCustomerId($request), $action, 'shop_orders', $this->extractOrderProofKey($request)
-        );
+    /** @return array{0: ?int, 1: ?ResponseInterface} */
+    private function assertVerifiedCustomerOrderGate(
+        ServerRequestInterface $request, ?string $mutation
+    ): array {
+        $customerId = $this->resolveCustomerId($request);
+        if ($customerId === null || $customerId <= 0) {
+            return [null, $this->envelopeError('UNAUTHORIZED', 'Authentication is required to access orders.', 401)];
+        }
+        $denial = $this->verifyCustomerAccountState($customerId);
+        if ($denial === null && $this->capabilityGate !== null
+            && !$this->isOrderCapabilityAllowed($request, $customerId, $mutation)
+        ) {
+            $denial = $this->envelopeError('FORBIDDEN', 'Profile lacks permission on shop_orders.', 403);
+        }
+
+        return $denial !== null ? [null, $denial] : [$customerId, null];
     }
 
-    private function canViewOrder(ServerRequestInterface $request, Order $order): bool
-    {
+    /** @return array{0: ?int, 1: ?ResponseInterface} */
+    private function assertCustomerCartAction(
+        ServerRequestInterface $request, string $action, string $module
+    ): array {
         $customerId = $this->resolveCustomerId($request);
-        if ($customerId !== null && $order->userId !== null && $order->userId === $customerId) {
+        if ($customerId === null || $customerId <= 0) {
+            return [null, $this->envelopeError('UNAUTHORIZED', self::MSG_AUTH_REQUIRED, 401)];
+        }
+        if (
+            $this->capabilityGate !== null
+            && !$this->capabilityGate->isActionPermitted($request, $customerId, $action, $module)
+        ) {
+            return [null, $this->envelopeError('FORBIDDEN', 'Profile lacks permission for ' . $action . '.', 403)];
+        }
+
+        return [$customerId, null];
+    }
+
+    private function verifyCustomerAccountState(int $customerId): ?ResponseInterface
+    {
+        if ($this->customerService === null) {
+            return null;
+        }
+        $cust = $this->customerService->getCustomer($customerId);
+        if ($cust === null || !$cust->canAccessAuthenticatedAccount()) {
+            return $this->envelopeError('UNAUTHORIZED', 'Customer account is unavailable.', 401);
+        }
+
+        return !$cust->emailVerified
+            ? $this->envelopeError('EMAIL_UNVERIFIED', 'Verified email is required.', 403) : null;
+    }
+
+    private function isOrderCapabilityAllowed(
+        ServerRequestInterface $request, int $customerId, ?string $mutation
+    ): bool {
+        if ($this->capabilityGate === null) {
             return true;
         }
-        [$token, ] = $this->resolveCartCookieToken($request);
-        $key = $this->extractOrderProofKey($request);
 
-        return $key !== '' && $this->checkoutService->validateAccessKey($order->orderNumber, $token, $key);
-    }
-
-    private function extractOrderProofKey(ServerRequestInterface $request): string
-    {
-        $headerToken = trim($request->getHeaderLine('X-Order-Token'));
-        if ($headerToken !== '') {
-            return $headerToken;
-        }
-
-        return trim((string) ($request->getQueryParams()['key'] ?? ''));
+        return $mutation === null
+            ? ($this->capabilityGate->isViewPermitted($request, $customerId, 'shop_orders')
+                || $this->capabilityGate->isViewPermitted($request, $customerId, 'orders'))
+            : $this->capabilityGate->isRecordMutationPermitted($request, $customerId, $mutation, 'shop_orders');
     }
 
     private function resolveCustomerId(ServerRequestInterface $request): ?int
@@ -314,26 +341,15 @@ final readonly class ShopCartCheckoutApiController
     private function serializeCart(Cart $cart): array
     {
         return [
-            'items_count'                => $cart->totalQuantity(),
-            'total_net'                  => $cart->totalNet,
-            'total_gross'                => $cart->totalGross,
-            'total_tax'                  => round($cart->totalGross - $cart->totalNet, 2),
-            'currency'                   => $cart->currency,
-            'requires_physical_shipping' => $cart->hasPhysicalItems(),
-            'items'                      => array_map(static fn(CartItem $i): array => [
-                'id'               => $i->id,
-                'item_type'        => $i->itemType,
-                'product_id'       => $i->productId,
-                'variant_id'       => $i->variantId,
-                'service_id'       => $i->serviceId,
-                'name'             => $i->itemName,
-                'sku'              => $i->sku,
-                'quantity'         => $i->quantity,
-                'unit_price_net'   => $i->unitPriceNet,
-                'unit_price_gross' => $i->unitPriceGross,
-                'tax_rate'         => $i->taxRate,
-                'total_gross'      => $i->totalGross,
-                'attributes'       => $i->attributesSnapshot,
+            'items_count' => $cart->totalQuantity(), 'total_net' => $cart->totalNet,
+            'total_gross' => $cart->totalGross, 'total_tax' => round($cart->totalGross - $cart->totalNet, 2),
+            'currency' => $cart->currency, 'requires_physical_shipping' => $cart->hasPhysicalItems(),
+            'items' => array_map(static fn(CartItem $i): array => [
+                'id' => $i->id, 'item_type' => $i->itemType, 'product_id' => $i->productId,
+                'variant_id' => $i->variantId, 'service_id' => $i->serviceId, 'name' => $i->itemName,
+                'sku' => $i->sku, 'quantity' => $i->quantity, 'unit_price_net' => $i->unitPriceNet,
+                'unit_price_gross' => $i->unitPriceGross, 'tax_rate' => $i->taxRate,
+                'total_gross' => $i->totalGross, 'attributes' => $i->attributesSnapshot,
             ], $cart->items),
         ];
     }
@@ -342,33 +358,21 @@ final readonly class ShopCartCheckoutApiController
     private function serializeOrder(Order $order, ?string $accessKey = null): array
     {
         $payload = [
-            'order_number'        => $order->orderNumber,
-            'order_type'          => $order->orderType,
-            'status'              => $order->status,
-            'payment_status'      => $order->paymentStatus,
-            'payment_method'      => $order->paymentMethod,
-            'shipping_method'     => $order->shippingMethod,
-            'shipping_cost_gross' => $order->shippingCostGross,
-            'total_net'           => $order->totalNet,
-            'total_tax'           => $order->totalTax,
-            'total_gross'         => $order->totalGross,
-            'currency'            => $order->currency,
-            'exchange_rate'       => $order->exchangeRate,
-            'currency_table_no'   => $order->currencyTableNo,
-            'currency_rate_date'  => $order->currencyRateDate,
-            'created_at'          => $order->createdAt->format('c'),
-            'items'               => array_map(static fn(OrderItem $i): array => [
-                'name'             => $i->name,
-                'sku'              => $i->sku,
-                'quantity'         => $i->quantity,
-                'unit_price_gross' => $i->unitPriceGross,
-                'total_gross'      => $i->totalGross,
+            'order_number' => $order->orderNumber, 'order_type' => $order->orderType, 'status' => $order->status,
+            'payment_status' => $order->paymentStatus, 'payment_method' => $order->paymentMethod,
+            'shipping_method' => $order->shippingMethod, 'shipping_cost_gross' => $order->shippingCostGross,
+            'total_net' => $order->totalNet, 'total_tax' => $order->totalTax, 'total_gross' => $order->totalGross,
+            'currency' => $order->currency, 'exchange_rate' => $order->exchangeRate,
+            'currency_table_no' => $order->currencyTableNo, 'currency_rate_date' => $order->currencyRateDate,
+            'created_at' => $order->createdAt->format('c'),
+            'items' => array_map(static fn(OrderItem $i): array => [
+                'name' => $i->name, 'sku' => $i->sku, 'quantity' => $i->quantity,
+                'unit_price_gross' => $i->unitPriceGross, 'total_gross' => $i->totalGross,
             ], $order->items),
         ];
         if ($accessKey !== null) {
             $payload['access_key'] = $accessKey;
         }
-
         return $payload;
     }
 

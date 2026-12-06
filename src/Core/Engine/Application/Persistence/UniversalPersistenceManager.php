@@ -9,27 +9,21 @@ namespace App\Core\Engine\Application\Persistence;
 defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
 use App\Core\Database\Security\SqlIdentifierValidator;
+use App\Core\Engine\Application\Security\Support\RecordCapabilityEvaluator;
 use App\Core\Engine\Application\Transformer\SharedEmailsTransformer;
-use App\Core\Engine\Domain\Exception\PermissionDeniedException;
-use App\Core\Engine\Domain\Exception\RecordNotFoundException;
-use App\Core\Engine\Domain\Model\FieldMetadata;
-use App\Core\Engine\Domain\Model\ModuleMetadata;
-use App\Core\Engine\Domain\Model\PermissionContext;
-use App\Core\Engine\Domain\Repository\RecordCoOwnerRepositoryInterface;
-use App\Core\Engine\Domain\Repository\RecordSharedEmailRepositoryInterface;
-use App\Core\Engine\Infrastructure\Repository\SqlRecordCoOwnerRepository;
-use App\Core\Engine\Infrastructure\Repository\SqlRecordSharedEmailRepository;
+use App\Core\Engine\Domain\Exception\{PermissionDeniedException, RecordNotFoundException};
+use App\Core\Engine\Domain\Model\{FieldMetadata, ModuleMetadata, PermissionContext};
+use App\Core\Engine\Domain\Repository\{RecordCoOwnerRepositoryInterface, RecordSharedEmailRepositoryInterface};
+use App\Core\Engine\Infrastructure\Repository\{
+    CoOwnerTableResolver, CoOwnerTableWriter, SqlRecordCoOwnerRepository, SqlRecordSharedEmailRepository
+};
 use App\Core\Tier\Application\Service\TierPrefixResolver;
-use App\Shared\Utils\JsonArrayHelper;
+use App\Core\Tier\Domain\Service\TierRegistry;
 use Exception;
 use PDO;
 use PDOException;
 
-/**
- * Handles atomic INSERT, UPDATE, and DELETE persistence operations for engine CRUD modules.
- *
- * @package App\Core\Engine\Application\Persistence
- */
+/** Handles atomic INSERT, UPDATE, and DELETE persistence operations for engine CRUD modules. */
 final class UniversalPersistenceManager
 {
     private readonly RecordSnapshotResolver $snapshotResolver;
@@ -38,6 +32,7 @@ final class UniversalPersistenceManager
     private readonly RecordSharedEmailRepositoryInterface $sharedEmailRepo;
     private readonly ExclusiveDefaultRecordSynchronizer $exclusiveDefaultSync;
     private readonly string $tablePrefix;
+    private readonly bool $hasCustomCoOwnerRepo;
 
     public static function clearColumnCache(): void
     {
@@ -57,7 +52,11 @@ final class UniversalPersistenceManager
         $this->tablePrefix = $tablePrefix ?? (new TierPrefixResolver())->resolvePrefix();
         $this->snapshotResolver = $snapshotResolver ?? new RecordSnapshotResolver();
         $this->diffComparator = $diffComparator ?? new RecordDiffComparator();
-        $this->coOwnerRepo = $coOwnerRepo ?? new SqlRecordCoOwnerRepository($this->pdo);
+        $this->hasCustomCoOwnerRepo = $coOwnerRepo !== null;
+        $coResolver = TierRegistry::isValidPrefix($this->tablePrefix)
+            ? new CoOwnerTableResolver($this->pdo, $this->tablePrefix)
+            : new CoOwnerTableResolver($this->pdo);
+        $this->coOwnerRepo = $coOwnerRepo ?? new SqlRecordCoOwnerRepository($this->pdo, $coResolver);
         $this->sharedEmailRepo = $sharedEmailRepo
             ?? new SqlRecordSharedEmailRepository($this->pdo, $this->tablePrefix);
         $this->exclusiveDefaultSync = $exclusiveDefaultSync ?? new ExclusiveDefaultRecordSynchronizer();
@@ -82,9 +81,7 @@ final class UniversalPersistenceManager
         $placeholders = array_map(static fn(string $col): string => ':' . $col, $columns);
         $sql = sprintf(
             'INSERT INTO %s (%s) VALUES (%s)',
-            $safeTable,
-            implode(', ', $quotedCols),
-            implode(', ', $placeholders)
+            $safeTable, implode(', ', $quotedCols), implode(', ', $placeholders)
         );
 
         return $this->executeInTransaction(function () use ($sql, $data, $module): int {
@@ -120,22 +117,14 @@ final class UniversalPersistenceManager
                 $snapshot = $this->fetchSnapshot($module, $id, $fields);
                 $this->assertNotSystemRecord($snapshot, $module, $id, 'modified');
                 $guarded = $this->exclusiveDefaultSync->guardUpdatePayload(
-                    $this->pdo,
-                    $module,
-                    $id,
-                    $snapshot,
-                    $normalized
+                    $this->pdo, $module, $id, $snapshot, $normalized
                 );
                 $computedDiff = $this->diffComparator->computeDiff($snapshot, $guarded);
 
                 if ($computedDiff === []) {
                     if ($this->exclusiveDefaultSync->requiresNoOpSync($module, $guarded)) {
                         $this->exclusiveDefaultSync->synchronizeAfterPersist(
-                            $this->pdo,
-                            $module,
-                            $id,
-                            $guarded,
-                            $snapshot
+                            $this->pdo, $module, $id, $guarded, $snapshot
                         );
                     }
 
@@ -178,7 +167,10 @@ final class UniversalPersistenceManager
             $stmt = $this->pdo->prepare($sql);
             $stmt->bindValue(':id', $id, PDO::PARAM_INT);
             $stmt->execute();
-            $this->coOwnerRepo->deleteForRecord($module->name, $id);
+            $coOwnerRepo = $this->resolveCoOwnerRepo($module);
+            foreach ($this->resolveSiblingModuleNames($module) as $modName) {
+                $coOwnerRepo->deleteForRecord($modName, $id);
+            }
             $this->sharedEmailRepo->deleteForRecord($module->name, $id);
             $this->exclusiveDefaultSync->synchronizeLifecycleChange($this->pdo, $module, $snapshot, null);
 
@@ -190,14 +182,10 @@ final class UniversalPersistenceManager
      * Changes the lifecycle status of a record (0=Hidden, 1=Available, 2=Archived, 3=Deleted).
      *
      * @param array<int, FieldMetadata> $fields
-     * @return array<string, mixed> Snapshot of record.
+     * @return array<string, mixed>
      */
-    public function updateRecordStatus(
-        ModuleMetadata $module,
-        int $id,
-        int $newStatus,
-        array $fields = []
-    ): array {
+    public function updateRecordStatus(ModuleMetadata $module, int $id, int $newStatus, array $fields = []): array
+    {
         $col = $this->resolveStatusColumn($fields);
         $safeTable = SqlIdentifierValidator::quote($module->tableName);
         $safeCol = SqlIdentifierValidator::quote($col);
@@ -229,12 +217,8 @@ final class UniversalPersistenceManager
      * @param array<int, FieldMetadata> $fields
      * @return array<string, mixed>
      */
-    public function updateSpecialAccess(
-        ModuleMetadata $module,
-        int $id,
-        int $newStatus,
-        array $fields = []
-    ): array {
+    public function updateSpecialAccess(ModuleMetadata $module, int $id, int $newStatus, array $fields = []): array
+    {
         return $this->updateRecordStatus($module, $id, $newStatus, $fields);
     }
 
@@ -254,12 +238,7 @@ final class UniversalPersistenceManager
         array $extraParams = [],
     ): array {
         return $this->snapshotResolver->fetchSnapshot(
-            $this->pdo,
-            $module,
-            $id,
-            $fields,
-            $whereExtra,
-            $extraParams
+            $this->pdo, $module, $id, $fields, $whereExtra, $extraParams
         );
     }
 
@@ -294,15 +273,40 @@ final class UniversalPersistenceManager
         array $data,
         ?array $snapshot = null
     ): void {
-        if (isset($data['co_owners'])) {
-            $coOwnerIds = JsonArrayHelper::toIntList($data['co_owners']);
-            $this->coOwnerRepo->syncCoOwners($module->name, $recordId, $coOwnerIds);
+        if (array_key_exists('co_owners', $data)) {
+            $coOwners = RecordCapabilityEvaluator::extractCoOwnerNamespaces($data['co_owners']);
+            $coOwnerRepo = $this->resolveCoOwnerRepo($module);
+            foreach ($this->resolveSiblingModuleNames($module) as $modName) {
+                $coOwnerRepo->syncCoOwners($modName, $recordId, $coOwners['users']);
+                $coOwnerRepo->syncStructureCoOwners($modName, $recordId, $coOwners['structures']);
+            }
         }
         if (array_key_exists('shared_with', $data)) {
             $entries = SharedEmailsTransformer::parseEntries($data['shared_with']);
             $this->sharedEmailRepo->syncSharedEmails($module->name, $recordId, $entries);
         }
         $this->exclusiveDefaultSync->synchronizeAfterPersist($this->pdo, $module, $recordId, $data, $snapshot);
+    }
+
+    /** @return list<string> */
+    private function resolveSiblingModuleNames(ModuleMetadata $module): array
+    {
+        return (new CoOwnerTableWriter($this->pdo))
+            ->resolveModulesForTable($module->tableName, [$module->name]);
+    }
+
+    private function resolveCoOwnerRepo(ModuleMetadata $module): RecordCoOwnerRepositoryInterface
+    {
+        if ($this->hasCustomCoOwnerRepo) {
+            return $this->coOwnerRepo;
+        }
+        $prefix = TierRegistry::extractTablePrefix($module->tableName)
+            ?? (TierRegistry::isValidPrefix($this->tablePrefix) ? $this->tablePrefix : null);
+
+        return new SqlRecordCoOwnerRepository(
+            $this->pdo,
+            new CoOwnerTableResolver($this->pdo, $prefix, $module->tableName)
+        );
     }
 
     /** @param array<int, FieldMetadata> $fields */

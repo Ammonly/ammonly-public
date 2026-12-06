@@ -41,7 +41,6 @@ CREATE TABLE IF NOT EXISTS `c_mod_suppliers_records` (
   KEY `idx_suppliers_tax_id` (`tax_identifier`),
   KEY `idx_suppliers_status` (`status`),
   KEY `idx_suppliers_public` (`is_public`,`sort_order`),
-  KEY `idx_suppliers_special_access` (`special_access`),
   KEY `idx_suppliers_owner` (`owner`),
   KEY `idx_suppliers_created_at` (`created_at`),
   KEY `idx_c_mod_suppliers_records_shared` (`is_shared`)

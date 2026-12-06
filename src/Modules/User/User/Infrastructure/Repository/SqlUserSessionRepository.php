@@ -66,12 +66,17 @@ final readonly class SqlUserSessionRepository
             static fn(string $c): bool => isset($cols[$c])
         ));
         $extraSelect = $optCols !== [] ? ', `' . implode('`, `', $optCols) . '`' : '';
+        [$holderWhere, $holderParams] = \App\Core\Session\Infrastructure\Handler\SessionImpersonationLink::holderClause(
+            $this->pdo,
+            $this->sessionsTableName,
+            $userId
+        );
         $sql = 'SELECT `id`, `session`, `ip_address`, `user_agent`, `last_activity`, `created_at`'
             . $extraSelect . " FROM {$this->quotedSessionsTable} "
-            . "WHERE `user_id` = :user_id AND `special_access` = 1 {$activeClause}ORDER BY `last_activity` DESC";
+            . "WHERE {$holderWhere} AND `special_access` = 1 {$activeClause}ORDER BY `last_activity` DESC";
 
         $stmt = $this->pdo->prepare($sql);
-        $stmt->execute([':user_id' => $userId]);
+        $stmt->execute($holderParams);
         /** @var list<array<string, mixed>> $rows */
         $rows = $stmt->fetchAll(PDO::FETCH_ASSOC);
 

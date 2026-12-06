@@ -10,6 +10,7 @@ defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
 use App\Core\Sync\Domain\DTO\SyncIdentityMapPayloadDto;
 use App\Core\Sync\Domain\Repository\WorkflowCrossTierRepositoryInterface;
+use App\Core\Tier\Domain\Model\AppTier;
 use Exception;
 use InvalidArgumentException;
 use PDO;
@@ -121,7 +122,7 @@ final class SqlWorkflowCrossTierRepository implements WorkflowCrossTierRepositor
     /** {@inheritdoc} */
     public function fetchEligibleCrmCompanies(bool $checkHelpdeskFlag): array
     {
-        $cols = $this->schema->getColumns('c_mod_companies_records');
+        $cols = $this->schema->getColumns(AppTier::crm()->moduleTable('companies'));
         $hasFlagColumn = in_array('is_helpdesk_enabled', $cols, true);
         if ($cols === [] || ($checkHelpdeskFlag && !$hasFlagColumn)) {
             return [];
@@ -129,7 +130,7 @@ final class SqlWorkflowCrossTierRepository implements WorkflowCrossTierRepositor
 
         return $hasFlagColumn
             ? $this->queryHelpdeskEligibleCompanies($cols)
-            : $this->fetchRows('c_mod_companies_records', ['special_access' => 1]);
+            : $this->fetchRows(AppTier::crm()->moduleTable('companies'), ['special_access' => 1]);
     }
 
     /**
@@ -138,8 +139,9 @@ final class SqlWorkflowCrossTierRepository implements WorkflowCrossTierRepositor
      */
     private function queryHelpdeskEligibleCompanies(array $cols): array
     {
+        $crmPrefix = AppTier::crm()->prefix();
         $colSql = '`' . implode('`, `', $cols) . '`';
-        $sql = "SELECT {$colSql} FROM `c_mod_companies_records` "
+        $sql = "SELECT {$colSql} FROM `{$crmPrefix}mod_companies_records` "
             . 'WHERE `is_helpdesk_enabled` = :enabled AND `special_access` = :access ORDER BY `id` ASC';
 
         try {
@@ -158,8 +160,9 @@ final class SqlWorkflowCrossTierRepository implements WorkflowCrossTierRepositor
     /** {@inheritdoc} */
     public function fetchPublicCrmComments(bool $checkInternalFlag): array
     {
+        $crmPrefix = AppTier::crm()->prefix();
         unset($checkInternalFlag);
-        $cols = $this->schema->getColumns('c_mod_comments_records');
+        $cols = $this->schema->getColumns(AppTier::crm()->moduleTable('comments'));
         if ($cols === []) {
             return [];
         }
@@ -167,7 +170,7 @@ final class SqlWorkflowCrossTierRepository implements WorkflowCrossTierRepositor
         [$clauses, $params] = $this->buildPublicCommentFilterClauses($cols);
         $colSql = '`' . implode('`, `', $cols) . '`';
         $whereSql = $clauses !== [] ? ('WHERE ' . implode(' AND ', $clauses)) : '';
-        $sql = "SELECT {$colSql} FROM `c_mod_comments_records` {$whereSql} ORDER BY `id` ASC";
+        $sql = "SELECT {$colSql} FROM `{$crmPrefix}mod_comments_records` {$whereSql} ORDER BY `id` ASC";
 
         $stmt = $this->schema->prepareCached($sql);
         $stmt->execute($params);
@@ -221,13 +224,14 @@ final class SqlWorkflowCrossTierRepository implements WorkflowCrossTierRepositor
     /** {@inheritdoc} */
     public function preloadIdentityMap(string $sTier, string $sMod, string $tTier, string $tMod): array
     {
-        if (!$this->schema->tableExists('p_core_sync_identity_map')) {
+        $panelPrefix = AppTier::panel()->prefix();
+        if (!$this->schema->tableExists(AppTier::panel()->coreTable('sync_identity_map'))) {
             return [];
         }
 
         $stmt = $this->schema->prepareCached(
             'SELECT `source_record_id`, `target_record_id`, `source_version_hash` '
-            . 'FROM `p_core_sync_identity_map` '
+            . "FROM `{$panelPrefix}core_sync_identity_map` "
             . 'WHERE `source_tier` = :st AND `source_module` = :sm '
             . 'AND `target_tier` = :tt AND `target_module` = :tm'
         );
@@ -336,8 +340,9 @@ final class SqlWorkflowCrossTierRepository implements WorkflowCrossTierRepositor
 
     public function markCompanyHelpdeskSyncedAt(int $crmCompanyId, string $timestamp): void
     {
+        $crmPrefix = AppTier::crm()->prefix();
         $this->schema->prepareCached(
-            'UPDATE `c_mod_companies_records` SET `helpdesk_synced_at` = :ts WHERE `id` = :id'
+            "UPDATE `{$crmPrefix}mod_companies_records` SET `helpdesk_synced_at` = :ts WHERE `id` = :id"
         )->execute([':ts' => $timestamp, ':id' => $crmCompanyId]);
     }
 

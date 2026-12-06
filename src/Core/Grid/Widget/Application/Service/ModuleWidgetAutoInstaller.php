@@ -346,6 +346,7 @@ final readonly class ModuleWidgetAutoInstaller
      */
     private static function detectOrResolvePrefix(PDO $pdo, string $profile): string
     {
+        $panelPrefix = AppTier::panel()->prefix();
         $tierPrefix = AppTier::fromProfile($profile)->prefix();
         try {
             $stmt = $pdo->query("SELECT 1 FROM `{$tierPrefix}core_widget_records` LIMIT 1");
@@ -357,9 +358,9 @@ final readonly class ModuleWidgetAutoInstaller
         }
 
         try {
-            $stmt = $pdo->query('SELECT 1 FROM `p_core_widget_records` LIMIT 1');
+            $stmt = $pdo->query("SELECT 1 FROM `{$panelPrefix}core_widget_records` LIMIT 1");
             if ($stmt !== false) {
-                return 'p_';
+                return AppTier::panel()->prefix();
             }
         } catch (\PDOException $e) {
             error_log($e->getMessage());

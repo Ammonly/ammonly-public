@@ -12,7 +12,7 @@ return [
     'label' => 'Coupons',
     'type' => 'dynamic',
     'version' => '1.0.0',
-    'table_name' => 's_mod_coupons_records',
+    'table_name' => \App\Core\Tier\Domain\Model\AppTier::from('shop')->moduleTable('coupons'),
     'table_alias' => 'cpn',
     'route_url' => '/shop/coupons',
     'icon_class' => 'bi bi-ticket-perforated',

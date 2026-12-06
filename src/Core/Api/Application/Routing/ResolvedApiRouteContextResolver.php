@@ -111,6 +111,7 @@ final readonly class ResolvedApiRouteContextResolver
 
         if ($this->isLegacyShopPath($rawPath)) {
             $isUserPlane = str_starts_with($rawPath, '/api/v1/shop/account/')
+                || str_starts_with($rawPath, '/api/v1/shop/orders/')
                 || preg_match('#^/api/v1/shop/(?:products|services)/\d+/translations(?:/|$)#', $rawPath) === 1;
             return [$isUserPlane ? ApiPlane::User : ApiPlane::Guest, $rawPath, false];
         }
@@ -184,9 +185,16 @@ final readonly class ResolvedApiRouteContextResolver
 
     private function mapGuestRestToHandlerPath(string $rest, AppTier $tier): string
     {
+        if (
+            $tier === AppTier::from('shop')
+            && !str_starts_with($rest, self::SHOP_SEGMENT)
+            && ($rest === 'cart' || str_starts_with($rest, 'cart/') || str_starts_with($rest, 'orders/'))
+        ) {
+            return self::API_V1_PREFIX . 'shop/guest/' . ltrim($rest, '/');
+        }
         $shopPrefixes = [
-            'newsletter/', 'products', 'services', 'categories', 'cart', 'pages',
-            'orders/', 'tax/', 'vat/', 'contact', 'webhooks/',
+            'newsletter/', 'products', 'services', 'categories', 'pages',
+            'tax/', 'vat/', 'contact', 'webhooks/',
         ];
         if (
             $tier === AppTier::from('shop')
@@ -242,7 +250,8 @@ final readonly class ResolvedApiRouteContextResolver
             || str_ends_with($handlerPath, '/ksef/submit')
             || str_ends_with($handlerPath, '/ksef-submit')
             || $handlerPath === '/api/v1/shop/checkout'
-            || $handlerPath === '/api/v1/shop/cart/checkout';
+            || $handlerPath === '/api/v1/shop/cart/checkout'
+            || $handlerPath === '/api/v1/shop/guest/cart/checkout';
     }
 
     private function checkRequiresStepUpSudo(string $method, string $handlerPath): bool

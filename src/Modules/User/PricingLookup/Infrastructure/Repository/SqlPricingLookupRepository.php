@@ -9,6 +9,7 @@ namespace App\Modules\User\PricingLookup\Infrastructure\Repository;
 defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
 use App\Core\Database\Security\SqlIdentifierValidator;
+use App\Core\Engine\Application\Persistence\{CoOwnerSnapshotColumn, RecordSecurityRowReader};
 use App\Core\Engine\Application\Security\PermissionGuard;
 use App\Core\Engine\Domain\Model\PermissionContext;
 use App\Core\Engine\Infrastructure\Schema\SqlTableSchemaHelper;
@@ -65,7 +66,10 @@ final readonly class SqlPricingLookupRepository implements PricingLookupReposito
         return $this->queryPricingTable(
             tableSuffix: 'mod_discounts_records',
             moduleName: 'discounts',
-            baseColumns: ['id', 'name', 'discount_value', 'discount_type', 'is_active'],
+            baseColumns: [
+                'id', 'discount_code', 'discount_name', 'name',
+                'discount_value', 'discount_type', 'is_default', 'is_active',
+            ],
             orderBy: 'id ASC',
             context: $context,
             permissionGuard: $permissionGuard
@@ -108,23 +112,32 @@ final readonly class SqlPricingLookupRepository implements PricingLookupReposito
             if ($selectCols === []) {
                 return [];
             }
-            foreach (['owner', 'co_owners', 'special_access'] as $aclCol) {
-                if (isset($available[$aclCol]) && !in_array($aclCol, $selectCols, true)) {
-                    $selectCols[] = $aclCol;
+            $quotedTable = SqlIdentifierValidator::quote($tableName);
+            $selectExprs = array_map(SqlIdentifierValidator::quote(...), $selectCols);
+            $coExpr = (new CoOwnerSnapshotColumn())->expressionForTable($this->pdo, $tableName, $quotedTable);
+            foreach (RecordSecurityRowReader::SECURITY_COLUMNS as $secCol) {
+                if ($secCol === CoOwnerSnapshotColumn::COLUMN) {
+                    if ($coExpr !== null) {
+                        $selectExprs[] = $coExpr;
+                    }
+                    continue;
+                }
+                if (isset($available[$secCol]) && !in_array($secCol, $selectCols, true)) {
+                    $selectExprs[] = SqlIdentifierValidator::quote($secCol);
                 }
             }
 
             $conditions = [];
             if (isset($available['special_access'])) {
-                $conditions[] = 'special_access = 1';
+                $conditions[] = '`special_access` = 1';
             }
             if (isset($available['is_active'])) {
-                $conditions[] = 'is_active = 1';
+                $conditions[] = '`is_active` = 1';
             }
             $where = $conditions !== [] ? 'WHERE ' . implode(' AND ', $conditions) : '';
 
-            $colList = implode(', ', $selectCols);
-            $sql = "SELECT {$colList} FROM `{$tableName}` {$where} ORDER BY {$orderBy}";
+            $colList = implode(', ', $selectExprs);
+            $sql = "SELECT {$colList} FROM {$quotedTable} {$where} ORDER BY {$orderBy}";
             $stmt = $this->pdo->prepare($sql);
             $stmt->execute();
             /** @var list<array<string, mixed>> $rows */
@@ -156,7 +169,7 @@ final readonly class SqlPricingLookupRepository implements PricingLookupReposito
 
         $allowed = [];
         foreach ($rows as $row) {
-            $checkRecord = $row + ['module' => $moduleName];
+            $checkRecord = $row + ['module' => $moduleName, 'module_name' => $moduleName];
             if (!$guard->canRecord($context, $checkRecord, 'read')) {
                 continue;
             }
@@ -166,6 +179,9 @@ final readonly class SqlPricingLookupRepository implements PricingLookupReposito
                 if (array_key_exists($col, $row)) {
                     $projected[$col] = $row[$col];
                 }
+            }
+            if (!isset($projected['name']) && isset($projected['discount_name'])) {
+                $projected['name'] = $projected['discount_name'];
             }
             $allowed[] = $projected;
         }

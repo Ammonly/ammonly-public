@@ -352,7 +352,9 @@ VALUES
 (130858, 1308, 'release_feed', 'REL_FEED', 'External Release & Version Feed',
  58, 'teal', 'bi bi-box-seam-fill', 0, 1, 1, 1, 1),
 (130859, 1308, 'google_tag', 'GTAG_GTM', 'Google Tag / Tag Manager',
- 59, 'blue', 'bi bi-google', 0, 1, 1, 1, 1)
+ 59, 'blue', 'bi bi-google', 0, 1, 1, 1, 1),
+(130860, 1308, 'ai_copilot_launcher', 'AI_COPLT', 'AI Copilot Assistant Launcher',
+ 60, 'purple', 'bi bi-stars', 0, 1, 1, 1, 1)
 ON DUPLICATE KEY UPDATE
     `value`      = VALUES(`value`),
     `short_code` = VALUES(`short_code`),

@@ -187,3 +187,8 @@
         {% endfor %}
     </div>
 {% endif %}
+{% if ws.hx_oob|default(false) %}
+    <div class="engine-r360-kpi-value fw-bold text-body"
+         id="r360-kpi-val-{{ record_id|e('html_attr') }}-linked"
+         hx-swap-oob="true">{{ ws.oob_linked_count|default(0) }}</div>
+{% endif %}

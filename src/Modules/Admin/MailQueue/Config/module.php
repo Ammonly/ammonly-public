@@ -81,7 +81,7 @@ return [
             'uitype' => 7001,
             'relation' => [
                 'module' => 'mail_templates',
-                'table' => 'p_mod_mail_template_records',
+                'table' => \App\Core\Tier\Domain\Model\AppTier::from('panel')->moduleTable('mail_template'),
                 'key' => 'id',
                 'label' => 'name',
             ],
@@ -93,7 +93,7 @@ return [
             'is_mandatory' => true,
             'relation' => [
                 'module' => 'mail_smtp',
-                'table' => 'p_mod_mail_smtp_records',
+                'table' => \App\Core\Tier\Domain\Model\AppTier::from('panel')->moduleTable('mail_smtp'),
                 'key' => 'id',
                 'label' => 'name',
             ],

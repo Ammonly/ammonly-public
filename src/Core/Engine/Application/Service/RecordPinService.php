@@ -10,6 +10,7 @@ defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
 use App\Core\Tier\Domain\Service\TierRegistry;
 use App\Core\Database\Security\SqlIdentifierValidator;
+use App\Core\Engine\Application\Persistence\RecordSecurityRowReader;
 use App\Core\Engine\Application\Security\CrossTierBoundaryGuard;
 use App\Core\Engine\Application\Security\PermissionGuard;
 use App\Core\Engine\Domain\Exception\PermissionDeniedException;
@@ -27,20 +28,6 @@ use PDO;
  */
 final readonly class RecordPinService
 {
-    /** @var list<string> */
-    private const array SECURITY_COLUMNS = [
-        'id',
-        'owner',
-        'owner_type',
-        'created_by',
-        'co_owners',
-        'shared_with',
-        'company_id',
-        'special_access',
-        'record_status',
-        'is_superuser',
-        'is_pinned',
-    ];
 
     public function __construct(
         private PDO $pdo,
@@ -213,25 +200,7 @@ final readonly class RecordPinService
     /** @return array<string, mixed>|null */
     private function fetchSecurityRow(string $tableName, int $recordId): ?array
     {
-        $physicalCols = SqlTableSchemaHelper::getTableColumns($this->pdo, $tableName);
-        $cols = array_values(array_filter(
-            self::SECURITY_COLUMNS,
-            static fn(string $col): bool => isset($physicalCols[$col])
-        ));
-        if ($cols === []) {
-            $cols = ['id'];
-        }
-
-        $selectSql = implode(
-            ', ',
-            array_map(static fn(string $col): string => SqlIdentifierValidator::quote($col), $cols)
-        );
-        $quotedTable = SqlIdentifierValidator::quote($tableName);
-        $stmt = $this->pdo->prepare("SELECT {$selectSql} FROM {$quotedTable} WHERE `id` = :id LIMIT 1");
-        $stmt->execute([':id' => $recordId]);
-        $row = $stmt->fetch(PDO::FETCH_ASSOC);
-
-        return is_array($row) ? $row : null;
+        return (new RecordSecurityRowReader())->fetch($this->pdo, $tableName, $recordId, ['is_pinned']);
     }
 
     /** @param array<string, mixed> $row */

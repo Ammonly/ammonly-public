@@ -9,7 +9,10 @@ namespace App\Modules\Admin\Notifications\Infrastructure\Repository;
 defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
 use App\Core\Database\Security\SqlIdentifierValidator;
+use App\Core\Engine\Application\Persistence\CoOwnerSnapshotColumn;
+use App\Core\Engine\Application\Persistence\RecordSecurityRowReader;
 use App\Core\Engine\Infrastructure\Schema\SqlTableSchemaHelper;
+use App\Core\Tier\Domain\Model\AppTier;
 use App\Modules\Admin\Notifications\Domain\Repository\NotificationFeedRepositoryInterface;
 use PDO;
 use PDOException;
@@ -19,10 +22,10 @@ use PDOException;
  */
 final class SqlNotificationFeedRepository implements NotificationFeedRepositoryInterface
 {
-    private const array SELECTABLE_COLUMNS = [
+    private const array CONTENT_COLUMNS = [
         'id', 'title', 'type', 'display_mode', 'message', 'pill_text', 'cta_label',
         'target_url', 'language_code', 'view_access', 'publish_up', 'publish_down',
-        'sort_order', 'is_read', 'status', 'special_access', 'owner', 'co_owners', 'created_at',
+        'sort_order', 'is_read', 'status', 'created_at',
     ];
 
     private readonly string $tablePrefix;
@@ -32,10 +35,11 @@ final class SqlNotificationFeedRepository implements NotificationFeedRepositoryI
 
     public function __construct(
         private readonly PDO $pdo,
-        string $tablePrefix = 'p_'
+        ?string $tablePrefix = null
     ) {
-        $cleaned = preg_replace('/\W/', '', $tablePrefix) ?? 'p_';
-        $this->tablePrefix = $cleaned !== '' ? $cleaned : 'p_';
+        $raw = $tablePrefix ?? AppTier::panel()->prefix();
+        $cleaned = preg_replace('/\W/', '', $raw) ?? AppTier::panel()->prefix();
+        $this->tablePrefix = $cleaned !== '' ? $cleaned : AppTier::panel()->prefix();
     }
 
     /**
@@ -57,8 +61,8 @@ final class SqlNotificationFeedRepository implements NotificationFeedRepositoryI
 
         $rows = [];
         try {
-            $selectCols = $this->buildSelectColumnsSql($cols);
             $safeTable = SqlIdentifierValidator::quote($tableName);
+            $selectCols = $this->buildSelectColumnsSql($cols, $tableName, $safeTable);
             $conditions = $this->buildWhereConditions($cols, $normLang);
             $whereSql = $conditions['clauses'] !== [] ? 'WHERE ' . implode(' AND ', $conditions['clauses']) : '';
             $orderSql = isset($cols['sort_order'])
@@ -78,12 +82,22 @@ final class SqlNotificationFeedRepository implements NotificationFeedRepositoryI
     /**
      * @param array<string, mixed> $cols
      */
-    private function buildSelectColumnsSql(array $cols): string
+    private function buildSelectColumnsSql(array $cols, string $tableName, string $safeTable): string
     {
+        $wanted = array_values(array_unique([
+            ...self::CONTENT_COLUMNS,
+            ...RecordSecurityRowReader::SECURITY_COLUMNS,
+        ]));
+        $coOwnersExpr = (new CoOwnerSnapshotColumn())->expressionForTable($this->pdo, $tableName, $safeTable);
         $present = [];
-        foreach (self::SELECTABLE_COLUMNS as $col) {
-            if (isset($cols[$col]) && SqlIdentifierValidator::isValid($col)) {
-                $present[] = SqlIdentifierValidator::quote($col);
+        foreach ($wanted as $col) {
+            if (!SqlIdentifierValidator::isValid($col)) {
+                continue;
+            }
+            if ($col === CoOwnerSnapshotColumn::COLUMN && $coOwnersExpr !== null) {
+                $present[] = $coOwnersExpr;
+            } elseif (isset($cols[$col])) {
+                $present[] = $safeTable . '.' . SqlIdentifierValidator::quote($col);
             }
         }
 

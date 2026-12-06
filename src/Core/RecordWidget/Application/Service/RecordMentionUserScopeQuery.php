@@ -15,6 +15,7 @@ use App\Core\Engine\Application\Security\PermissionGuard;
 use App\Core\Engine\Domain\Model\ModuleMetadata;
 use App\Core\Engine\Domain\Model\PermissionContext;
 use App\Core\Engine\Infrastructure\Schema\SqlTableSchemaHelper;
+use App\Core\Tier\Domain\Model\AppTier;
 use PDO;
 use PDOException;
 
@@ -61,7 +62,7 @@ final readonly class RecordMentionUserScopeQuery
 
         $q = '%' . SqlParameterSanitizer::escapeLikeWildcards(strtolower(trim($query))) . '%';
         $safeLim = max(1, min(20, $limit));
-        $escapeSql = $this->isSqliteDriver() ? " ESCAPE '\\'" : " ESCAPE '\\\\'";
+        $escapeSql = SqlParameterSanitizer::likeEscapeClause($this->pdo);
         $sql = 'SELECT `u`.`id`, `u`.`username`, `u`.`first_name`, `u`.`last_name` '
              . 'FROM ' . SqlIdentifierValidator::quote($usrTable) . ' AS `u` '
              . 'WHERE ' . $scopeSql . ' AND ('
@@ -168,7 +169,7 @@ final readonly class RecordMentionUserScopeQuery
         $cols = SqlTableSchemaHelper::getTableColumns($this->pdo, $usrTable);
         $parts = ['`u`.`special_access` = 1'];
 
-        $isHelpdesk = $prefix === 'h_' || $context->actorTierId === 2;
+        $isHelpdesk = $prefix === AppTier::helpdesk()->prefix() || $context->actorTierId === 2;
         if ($isHelpdesk && ($guard === null || !$guard->canView($context, 'all_companies', 'users'))) {
             if (
                 $context->actorCompanyId === null

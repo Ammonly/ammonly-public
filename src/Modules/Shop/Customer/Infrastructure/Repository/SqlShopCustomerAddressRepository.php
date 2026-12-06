@@ -9,6 +9,7 @@ namespace App\Modules\Shop\Customer\Infrastructure\Repository;
 defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
 use App\Core\Engine\Infrastructure\Schema\SqlTableSchemaHelper;
+use App\Core\Tier\Domain\Model\AppTier;
 use PDO;
 
 /**
@@ -17,17 +18,20 @@ use PDO;
  */
 final readonly class SqlShopCustomerAddressRepository
 {
-    private const string ADDRESSES_TABLE = 's_mod_customer_addresses_records';
+    private string $tablePrefix;
 
     public function __construct(
-        private PDO $pdo
+        private PDO $pdo,
+        ?string $tablePrefix = null
     ) {
+        $this->tablePrefix = $tablePrefix ?? AppTier::shop()->prefix();
     }
 
     /** @return list<array<string, mixed>> */
     public function fetchCustomerAddresses(int $userId): array
     {
-        $cols = SqlTableSchemaHelper::getTableColumns($this->pdo, self::ADDRESSES_TABLE);
+        $addressesTable = $this->addressesTable();
+        $cols = SqlTableSchemaHelper::getTableColumns($this->pdo, $addressesTable);
         if ($userId <= 0 || $cols === []) {
             return [];
         }
@@ -36,7 +40,7 @@ final readonly class SqlShopCustomerAddressRepository
             'SELECT `id`, `label`, `address_type`, `first_name`, `last_name`, `phone`, `company_name`, '
             . '`vat_id`, `street`, `building_number`, `postal_code`, `city`, `country_code`, '
             . "{$lockerExpr}, `is_default` "
-            . 'FROM `' . self::ADDRESSES_TABLE . '` '
+            . "FROM `{$addressesTable}` "
             . 'WHERE `user_id` = :uid AND `special_access` = 1 '
             . 'ORDER BY `is_default` DESC, `id` DESC LIMIT 12'
         );
@@ -49,19 +53,20 @@ final readonly class SqlShopCustomerAddressRepository
     /** @param array<string, mixed> $params */
     public function insertCustomerAddress(int $userId, int $isDefault, array $params): int
     {
-        $cols = SqlTableSchemaHelper::getTableColumns($this->pdo, self::ADDRESSES_TABLE);
+        $addressesTable = $this->addressesTable();
+        $cols = SqlTableSchemaHelper::getTableColumns($this->pdo, $addressesTable);
         if ($userId <= 0 || $cols === []) {
             return 0;
         }
         if ($isDefault === 1) {
             $clr = $this->pdo->prepare(
-                'UPDATE `' . self::ADDRESSES_TABLE . '` SET `is_default` = 0 WHERE `user_id` = :uid'
+                "UPDATE `{$addressesTable}` SET `is_default` = 0 WHERE `user_id` = :uid"
             );
             $clr->execute([':uid' => $userId]);
         }
         $lockerCol = isset($cols['locker_code']) ? 'locker_code' : 'paczkomat_code';
         $ins = $this->pdo->prepare(
-            'INSERT INTO `' . self::ADDRESSES_TABLE . '` '
+            "INSERT INTO `{$addressesTable}` "
             . '(`user_id`, `label`, `address_type`, `first_name`, `last_name`, `phone`, `company_name`, '
             . '`vat_id`, `street`, `building_number`, `postal_code`, `city`, `country_code`, '
             . "`{$lockerCol}`, `is_default`) "
@@ -87,20 +92,33 @@ final readonly class SqlShopCustomerAddressRepository
             : 'NULL AS `locker_code`';
     }
 
-    /** @return ?array<string, mixed> */
+    /**
+     * Only CRM-curated companies (`is_verified = 1`) are served: a company row self-declared at (guest) checkout
+     * carries unverified data and must never be offered to other buyers as VAT ID autofill.
+     *
+     * @return ?array<string, mixed>
+     */
     public function findShopCompanyByVatIds(string $cleanNip, string $digitsOnly): ?array
     {
-        if (SqlTableSchemaHelper::getTableColumns($this->pdo, 's_mod_companies_records') === []) {
+        $companiesTable = $this->tablePrefix . 'mod_companies_records';
+        $cols = SqlTableSchemaHelper::getTableColumns($this->pdo, $companiesTable);
+        if (!isset($cols['is_verified'])) {
             return null;
         }
         $stmt = $this->pdo->prepare(
             'SELECT `company_name`, `vat_id`, `street`, `postal_code`, `city`, `country_code` '
-            . 'FROM `s_mod_companies_records` '
-            . 'WHERE (`vat_id` = :v1 OR `vat_id` = :v2) AND `special_access` = 1 LIMIT 1'
+            . "FROM `{$companiesTable}` "
+            . 'WHERE (`vat_id` = :v1 OR `vat_id` = :v2) AND `special_access` = 1 AND `is_verified` = 1 '
+            . 'ORDER BY `id` ASC LIMIT 1'
         );
         $stmt->execute([':v1' => $cleanNip, ':v2' => $digitsOnly]);
         $row = $stmt->fetch(PDO::FETCH_ASSOC);
 
         return is_array($row) ? $row : null;
+    }
+
+    private function addressesTable(): string
+    {
+        return $this->tablePrefix . 'mod_customer_addresses_records';
     }
 }

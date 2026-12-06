@@ -8,6 +8,7 @@ namespace App\Modules\Shop\Catalog\Application\Service;
 
 defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
+use App\Core\Tier\Domain\Model\AppTier;
 use App\Modules\Shop\Application\Service\StorefrontConfigService;
 use App\Modules\Shop\Application\Service\StorefrontCurrencyService;
 use App\Modules\Shop\Catalog\Infrastructure\Repository\SqlShopSearchDocumentIndexRepository;
@@ -32,9 +33,9 @@ final readonly class ShopSearchDocumentIndexerService
     }
 
     /**
-     * Rebuilds `s_mod_search_documents` for active storefront entities.
+     * Rebuilds `<prefix>mod_search_documents` for active storefront entities.
      */
-    public function rebuildIndex(PDO $pdo, string $tablePrefix = 's_'): int
+    public function rebuildIndex(PDO $pdo, ?string $tablePrefix = null): int
     {
         $prefix = $this->sanitizePrefix($tablePrefix);
         if (!$this->repository->isSearchDocumentTableAvailable($pdo, $prefix)) {
@@ -69,8 +70,11 @@ final readonly class ShopSearchDocumentIndexerService
      * @param list<int> $restockedProductIds
      * @return list<array{id: int, product_id: int, variant_id: ?int, email: string}>
      */
-    public function markAndCollectRestockedAlerts(PDO $pdo, array $restockedProductIds, string $prefix = 's_'): array
-    {
+    public function markAndCollectRestockedAlerts(
+        PDO $pdo,
+        array $restockedProductIds,
+        ?string $prefix = null
+    ): array {
         $cleanIds = array_values(array_unique(array_filter($restockedProductIds, static fn(int $id): bool => $id > 0)));
         if ($cleanIds === []) {
             return [];
@@ -221,10 +225,14 @@ final readonly class ShopSearchDocumentIndexerService
         return trim($folded . ' ' . $skuNorm . ' ' . $trigrams);
     }
 
-    private function sanitizePrefix(string $raw): string
+    private function sanitizePrefix(?string $raw): string
     {
-        $cleaned = preg_replace('/\W/', '', $raw) ?? 's_';
+        $defaultPrefix = AppTier::shop()->prefix();
+        if ($raw === null) {
+            return $defaultPrefix;
+        }
+        $cleaned = preg_replace('/\W/', '', $raw) ?? $defaultPrefix;
 
-        return $cleaned !== '' ? $cleaned : 's_';
+        return $cleaned !== '' ? $cleaned : $defaultPrefix;
     }
 }

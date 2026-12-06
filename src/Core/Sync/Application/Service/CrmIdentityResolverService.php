@@ -13,6 +13,7 @@ use App\Core\Sync\Domain\Repository\SyncIdentityMapRepositoryInterface;
 use App\Core\Sync\Infrastructure\Client\CrmIdentityRemoteClient;
 use App\Core\Sync\Infrastructure\Client\TierRestApiClientInterface;
 use App\Core\Sync\Infrastructure\Repository\CrmIdentityPdoStore;
+use App\Core\Tier\Domain\Model\AppTier;
 use PDO;
 
 /**
@@ -90,7 +91,8 @@ final readonly class CrmIdentityResolverService
         array $cleanData = [],
         ?int $shopCompanyId = null
     ): ?int {
-        $mapped = $this->resolveMappedCrmId('shop_companies', $shopCompanyId, 'c_mod_companies_records', 'companies');
+        $crmCompaniesTable = AppTier::crm()->moduleTable('companies');
+        $mapped = $this->resolveMappedCrmId('shop_companies', $shopCompanyId, $crmCompaniesTable, 'companies');
         if ($mapped !== null) {
             return $mapped;
         }
@@ -129,7 +131,8 @@ final readonly class CrmIdentityResolverService
         array $cleanData = [],
         ?int $shopContactId = null
     ): ?int {
-        $mapped = $this->resolveMappedCrmId('shop_contacts', $shopContactId, 'c_mod_contacts_records', 'contacts');
+        $crmContactsTable = AppTier::crm()->moduleTable('contacts');
+        $mapped = $this->resolveMappedCrmId('shop_contacts', $shopContactId, $crmContactsTable, 'contacts');
         if ($mapped !== null) {
             $this->pdoStore?->linkCompanyAndContact($crmCompanyId, $mapped);
             return $mapped;

@@ -248,9 +248,9 @@
             btn.classList.toggle('active', isMatch);
             btn.setAttribute('aria-pressed', isMatch ? 'true' : 'false');
             if (!hasAvailableList) {
-                btn.disabled = !isMatch;
-                btn.classList.toggle('disabled', !isMatch);
-                btn.setAttribute('aria-disabled', isMatch ? 'false' : 'true');
+                btn.disabled = false;
+                btn.classList.remove('disabled');
+                btn.setAttribute('aria-disabled', 'false');
             }
         });
         alphabetBar.querySelectorAll('.btn-grid-alphabet-reset').forEach(btn => {

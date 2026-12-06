@@ -9,6 +9,7 @@ namespace App\Modules\Shop\Reviews\Infrastructure\Repository;
 defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
 use App\Core\Engine\Infrastructure\Schema\SqlTableSchemaHelper;
+use App\Core\Tier\Domain\Model\AppTier;
 use App\Modules\Shop\Reviews\Application\DTO\ShopSubmitReviewDto;
 use DateTimeImmutable;
 use InvalidArgumentException;
@@ -23,17 +24,20 @@ use PDOException;
  */
 final readonly class SqlShopReviewRepository
 {
-    private const string TABLE_REVIEWS = '`s_mod_reviews_records`';
+    private string $tablePrefix;
 
     public function __construct(
-        private PDO $pdo
+        private PDO $pdo,
+        ?string $tablePrefix = null
     ) {
+        $this->tablePrefix = $tablePrefix ?? AppTier::shop()->prefix();
     }
 
     public function hasCustomerReviewed(int $productId, int $customerId): bool
     {
         $stmt = $this->pdo->prepare(
-            'SELECT `id` FROM ' . self::TABLE_REVIEWS . ' WHERE `product_id` = :pid AND `customer_id` = :cid LIMIT 1'
+            'SELECT `id` FROM ' . $this->quotedReviewsTable()
+            . ' WHERE `product_id` = :pid AND `customer_id` = :cid LIMIT 1'
         );
         $stmt->execute([':pid' => $productId, ':cid' => $customerId]);
 
@@ -42,13 +46,14 @@ final readonly class SqlShopReviewRepository
 
     public function findVerifiedOrderIdForReview(int $productId, int $customerId): ?int
     {
-        $ordCols = SqlTableSchemaHelper::getTableColumns($this->pdo, 's_mod_orders_records');
+        $ordersTable = $this->tablePrefix . 'mod_orders_records';
+        $ordCols = SqlTableSchemaHelper::getTableColumns($this->pdo, $ordersTable);
         $ownerCol = isset($ordCols['customer_id']) && !isset($ordCols['user_id']) ? '`customer_id`' : '`user_id`';
         $accessCond = isset($ordCols['special_access']) ? ' AND o.`special_access` = 1' : '';
 
         $sql = 'SELECT o.`id` AS order_id '
-            . 'FROM `s_mod_orders_records` o '
-            . 'JOIN `s_mod_order_items_records` oi ON oi.`order_id` = o.`id` '
+            . "FROM `{$ordersTable}` o "
+            . "JOIN `{$this->tablePrefix}mod_order_items_records` oi ON oi.`order_id` = o.`id` "
             . "WHERE o.{$ownerCol} = :cid "
             . 'AND oi.`product_id` = :pid '
             . "AND COALESCE(o.`status`, '') NOT IN ('cancelled', 'refunded') "
@@ -68,10 +73,10 @@ final readonly class SqlShopReviewRepository
      */
     public function fetchRatingDistribution(int $productId): array
     {
-        $cols = SqlTableSchemaHelper::getTableColumns($this->pdo, 's_mod_reviews_records');
+        $cols = SqlTableSchemaHelper::getTableColumns($this->pdo, $this->reviewsTable());
         $accessCond = isset($cols['special_access']) ? ' AND `special_access` = 1' : '';
         $stmt = $this->pdo->prepare(
-            'SELECT `rating`, COUNT(*) AS cnt FROM ' . self::TABLE_REVIEWS
+            'SELECT `rating`, COUNT(*) AS cnt FROM ' . $this->quotedReviewsTable()
             . " WHERE `product_id` = :pid AND `status` = 'approved'{$accessCond} GROUP BY `rating`"
         );
         $stmt->execute([':pid' => $productId]);
@@ -95,13 +100,13 @@ final readonly class SqlShopReviewRepository
     {
         $safeLimit = max(1, min(100, $limit));
         $safeOffset = max(0, $offset);
-        $cols = SqlTableSchemaHelper::getTableColumns($this->pdo, 's_mod_reviews_records');
+        $cols = SqlTableSchemaHelper::getTableColumns($this->pdo, $this->reviewsTable());
         $accessCond = isset($cols['special_access']) ? ' AND `special_access` = 1' : '';
 
         $stmt = $this->pdo->prepare(
             'SELECT `id`, `rating`, `author_name`, `title`, `content`, `pros`, `cons`, '
             . '`seller_reply`, `seller_reply_at`, `verified_purchase`, `created_at` '
-            . 'FROM ' . self::TABLE_REVIEWS
+            . 'FROM ' . $this->quotedReviewsTable()
             . " WHERE `product_id` = :pid AND `status` = 'approved'{$accessCond} "
             . 'ORDER BY `id` DESC LIMIT :lim OFFSET :off'
         );
@@ -119,9 +124,10 @@ final readonly class SqlShopReviewRepository
      */
     public function findCustomerProfile(int $customerId): ?array
     {
-        $table = SqlTableSchemaHelper::getTableColumns($this->pdo, 's_mod_users_records') !== []
-            ? '`s_mod_users_records`'
-            : '`s_mod_customer_records`';
+        $usersTable = $this->tablePrefix . 'mod_users_records';
+        $table = SqlTableSchemaHelper::getTableColumns($this->pdo, $usersTable) !== []
+            ? "`{$usersTable}`"
+            : "`{$this->tablePrefix}mod_customer_records`";
         try {
             $stmt = $this->pdo->prepare(
                 "SELECT `first_name`, `last_name`, `email` FROM {$table} WHERE `id` = :cid LIMIT 1"
@@ -152,11 +158,11 @@ final readonly class SqlShopReviewRepository
                 throw new InvalidArgumentException('You have already submitted a review for this product.');
             }
             $stmt = $this->pdo->prepare(
-                'INSERT INTO ' . self::TABLE_REVIEWS . ' '
+                'INSERT INTO ' . $this->quotedReviewsTable() . ' '
                 . '(`product_id`, `customer_id`, `order_id`, `rating`, `author_name`, `title`, '
                 . '`content`, `pros`, `cons`, `status`, `verified_purchase`, `created_at`, `updated_at`) '
                 . 'VALUES (:pid, :cid, :oid, :rating, :author, :title, :content, :pros, :cons, '
-                . '\'approved\', 1, :now, :now)'
+                . '\'approved\', 1, :created, :updated)'
             );
             $stmt->execute([
                 ':pid'     => $dto->productId,
@@ -168,7 +174,8 @@ final readonly class SqlShopReviewRepository
                 ':content' => trim($dto->content),
                 ':pros'    => $cleanPros,
                 ':cons'    => $cleanCons,
-                ':now'     => $now,
+                ':created' => $now,
+                ':updated' => $now,
             ]);
             $id = (int) $this->pdo->lastInsertId();
             if ($startedTx) {
@@ -203,5 +210,15 @@ final readonly class SqlShopReviewRepository
         if ($startedTx && $this->pdo->inTransaction()) {
             $this->pdo->rollBack();
         }
+    }
+
+    private function reviewsTable(): string
+    {
+        return $this->tablePrefix . 'mod_reviews_records';
+    }
+
+    private function quotedReviewsTable(): string
+    {
+        return '`' . $this->reviewsTable() . '`';
     }
 }

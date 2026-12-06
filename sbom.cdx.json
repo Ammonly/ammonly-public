@@ -1,10 +1,10 @@
 {
   "bomFormat": "CycloneDX",
   "specVersion": "1.5",
-  "serialNumber": "urn:uuid:f856adfe-12ed-5cd6-9cdb-81c9959257aa",
+  "serialNumber": "urn:uuid:ee75f39c-74ab-53ff-963b-22a1c0d18c71",
   "version": 1,
   "metadata": {
-    "timestamp": "2026-12-04T13:10:56.002Z",
+    "timestamp": "2026-12-06T14:18:48.621Z",
     "tools": [
       {
         "vendor": "Ammonly",
@@ -14,9 +14,9 @@
     ],
     "component": {
       "type": "application",
-      "bom-ref": "pkg:generic/ammonly@0.0.8",
+      "bom-ref": "pkg:generic/ammonly@0.0.9",
       "name": "ammonly",
-      "version": "0.0.8",
+      "version": "0.0.9",
       "licenses": [
         {
           "license": {
@@ -36,7 +36,7 @@
       },
       {
         "name": "ammonly:git:commit",
-        "value": "f08d3169d765414febe1b3b1c9eb8a0766d858ff"
+        "value": "4791e7780c73f7b9c276b52c45ddc5136ab02040"
       }
     ]
   },
@@ -1496,7 +1496,7 @@
   ],
   "dependencies": [
     {
-      "ref": "pkg:generic/ammonly@0.0.8",
+      "ref": "pkg:generic/ammonly@0.0.9",
       "dependsOn": [
         "pkg:composer/bacon/bacon-qr-code@3.1.1",
         "pkg:composer/brick/math@1.0.0",

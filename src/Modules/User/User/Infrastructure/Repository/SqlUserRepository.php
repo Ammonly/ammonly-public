@@ -158,6 +158,22 @@ final class SqlUserRepository implements UserRepositoryInterface, ResettableCach
         return $row === false ? null : $this->cacheHydratedUser($this->hydrator->mapRowToUser($row));
     }
 
+    /**
+     * The connection, table and column projection of a user row, for readers that select it with more data.
+     *
+     * @return array{0: PDO, 1: string, 2: string}
+     */
+    public function sessionSubjectSource(): array
+    {
+        return [$this->pdo, $this->usersTable, $this->baseUserCols()];
+    }
+
+    /** @param array<string, mixed> $row A row selected with the projection of sessionSubjectSource(). */
+    public function hydrateUserRow(array $row): User
+    {
+        return $this->cacheHydratedUser($this->hydrator->mapRowToUser($row));
+    }
+
     private function cacheHydratedUser(User $user, ?string $extraLoginKey = null): User
     {
         $seed = spl_object_id($this->pdo) . ':' . $this->usersTable . ':';
@@ -209,18 +225,6 @@ final class SqlUserRepository implements UserRepositoryInterface, ResettableCach
             ':updated_at' => (new DateTimeImmutable())->format(self::DATETIME_FORMAT),
             ':id'         => $userId,
         ]);
-    }
-
-    /** {@inheritdoc} */
-    public function countRecentFailedAttempts(string $ipAddress, int $windowSeconds = 900): int
-    {
-        return $this->attemptLogger->countRecentFailedAttempts($ipAddress, $windowSeconds);
-    }
-
-    /** {@inheritdoc} */
-    public function countRecentFailedAttemptsByLogin(string $loginIdentifier, int $windowSeconds = 900): int
-    {
-        return $this->attemptLogger->countRecentFailedAttemptsByLogin($loginIdentifier, $windowSeconds);
     }
 
     /** {@inheritdoc} */

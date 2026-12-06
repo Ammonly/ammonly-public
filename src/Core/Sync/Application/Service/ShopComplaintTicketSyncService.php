@@ -15,6 +15,7 @@ use App\Core\Sync\Infrastructure\Repository\PanelShopTierConnectionPool;
 use App\Core\Sync\Infrastructure\Repository\SqlDeclarativeSyncProfileReader;
 use App\Core\Sync\Infrastructure\Repository\SqlShopComplaintTicketSyncRepository;
 use App\Core\Sync\Infrastructure\Repository\SqlSyncIdentityMapRepository;
+use App\Core\Tier\Domain\Model\AppTier;
 use PDO;
 use PDOException;
 
@@ -242,31 +243,31 @@ final readonly class ShopComplaintTicketSyncService
             'ticket_type'   => RuntimeSettingResolver::getString(
                 'sync.complaint_ticket_type',
                 $this->pdo,
-                'p_',
+                AppTier::panel()->prefix(),
                 (string) ($meta['default_ticket_type'] ?? 'complaint')
             ),
             'ticket_status' => RuntimeSettingResolver::getString(
                 'sync.complaint_ticket_status',
                 $this->pdo,
-                'p_',
+                AppTier::panel()->prefix(),
                 (string) ($meta['default_ticket_status'] ?? 'verification')
             ),
             'category'      => RuntimeSettingResolver::getString(
                 'sync.complaint_ticket_category',
                 $this->pdo,
-                'p_',
+                AppTier::panel()->prefix(),
                 (string) ($meta['default_category'] ?? 'hardware')
             ),
             'priority'      => RuntimeSettingResolver::getString(
                 'sync.complaint_ticket_priority',
                 $this->pdo,
-                'p_',
+                AppTier::panel()->prefix(),
                 (string) ($meta['default_priority'] ?? 'p3_medium')
             ),
             'channel'       => RuntimeSettingResolver::getString(
                 'sync.complaint_ticket_channel',
                 $this->pdo,
-                'p_',
+                AppTier::panel()->prefix(),
                 (string) ($meta['default_channel'] ?? 'portal')
             ),
         ];
@@ -288,7 +289,7 @@ final readonly class ShopComplaintTicketSyncService
         $b2cName = RuntimeSettingResolver::getString(
             'sync.shop_b2c_company_name',
             $this->pdo,
-            'p_',
+            AppTier::panel()->prefix(),
             'B2C Storefront Customers'
         );
 

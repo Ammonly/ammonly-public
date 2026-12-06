@@ -11,31 +11,32 @@ defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 use App\Core\Memory\Domain\Contract\ResettableCacheInterface;
 use App\Core\Memory\Domain\Support\BoundedLruMap;
 use App\Core\Translation\Domain\Security\TranslationSecurityValidator;
+use App\Core\Translation\Infrastructure\Source\TranslationSourceStamp;
 use App\Core\Translation\Infrastructure\Storage\SafeTranslationFileStorage;
 use App\Shared\Infrastructure\Filesystem\SafeDirectory;
 
 /**
  * Builds a flat key-value translation catalog for frontend JavaScript consumption.
- *
- * Indexes both machine keys and English source phrases so `AmmonlyUtils.t()` resolves
- * either machine identifiers or English UI labels into the active locale, and persists
- * browser bundles atomically via sibling temp file + fflush + rename().
- *
- * @package App\Core\Translation\Application\Service
  */
 final class JsTranslationCatalogBuilder implements ResettableCacheInterface
 {
-    private const int MAX_LOCALE_CACHE = 4;
+    public const string SURFACE_ADMIN = 'admin';
+    public const string SURFACE_SHOP = 'shop';
+
+    /** @var list<string> Categories included in the Storefront (`shop`) static JS dictionary. */
+    public const array SHOP_STATIC_CATEGORIES = [
+        'shop', 'auth', 'inquiries', 'ai_copilot', 'msg', 'message',
+    ];
+
+    private const int MAX_LOCALE_CACHE = 8;
     private const int MAX_SCRIPT_KEYS = 512;
     private const int HEADER_PROBE_BYTES = 4096;
 
-    /** @var array<string, array<string, string>> Bounded in-memory per-locale dictionary cache. */
+    /** @var array<string, array<string, string>> */
     private static array $cache = [];
-
-    /** @var array<string, true> Explicitly registered script keys. */
+    /** @var array<string, true> */
     private static array $registeredScriptKeys = [];
-
-    /** @var array<string, int> Verified static bundle mtimes keyed by absolute path. */
+    /** @var array<string, int> */
     private static array $verifiedBundleMtimes = [];
 
     public static function resetMemoryState(): void
@@ -69,15 +70,11 @@ final class JsTranslationCatalogBuilder implements ResettableCacheInterface
     }
 
     /**
-     * Builds a scoped dictionary containing only the requested categories or registered script keys.
-     *
      * @param list<string> $categories
      * @return array<string, string>
      */
     public static function buildForCategories(
-        string $locale,
-        array $categories,
-        ?string $translationsDir = null
+        string $locale, array $categories, ?string $translationsDir = null
     ): array {
         $full = self::build($locale, $translationsDir);
         if ($categories === [] && self::$registeredScriptKeys === []) {
@@ -102,16 +99,14 @@ final class JsTranslationCatalogBuilder implements ResettableCacheInterface
         return $scoped;
     }
 
-    /**
-     * Builds or returns the cached flat dictionary for the given locale.
-     *
-     * @return array<string, string>
-     */
-    public static function build(string $locale, ?string $translationsDir = null): array
-    {
+    /** @return array<string, string> */
+    public static function build(
+        string $locale, ?string $translationsDir = null, string $surface = self::SURFACE_ADMIN
+    ): array {
         $normLocale = self::normalizeLocale($locale);
+        $normSurface = self::normalizeSurface($surface);
         $baseDir = $translationsDir ?? dirname(__DIR__, 5) . '/resources/translations';
-        $cacheKey = $normLocale . '|' . $baseDir;
+        $cacheKey = $normLocale . '|' . $normSurface . '|' . $baseDir;
         if (isset(self::$cache[$cacheKey])) {
             return self::$cache[$cacheKey];
         }
@@ -121,13 +116,19 @@ final class JsTranslationCatalogBuilder implements ResettableCacheInterface
 
         $storage = new SafeTranslationFileStorage();
         $dictionary = [];
-        foreach (self::JS_CATEGORIES as $cat) {
+        $categories = $normSurface === self::SURFACE_SHOP ? self::SHOP_STATIC_CATEGORIES : self::JS_CATEGORIES;
+        foreach ($categories as $cat) {
             self::mergeCategoryIntoDictionary($storage, $baseDir, $normLocale, $cat, $dictionary);
         }
 
         BoundedLruMap::put(self::$cache, $cacheKey, $dictionary, self::MAX_LOCALE_CACHE, self::class);
 
         return $dictionary;
+    }
+
+    private static function normalizeSurface(string $surface): string
+    {
+        return strtolower(trim($surface)) === self::SURFACE_SHOP ? self::SURFACE_SHOP : self::SURFACE_ADMIN;
     }
 
     private static function normalizeLocale(string $locale): string
@@ -186,36 +187,43 @@ final class JsTranslationCatalogBuilder implements ResettableCacheInterface
         return false;
     }
 
-    /**
-     * Ensures a static browser-cacheable JS bundle exists in `public/assets/vendor/ammonly/i18n-{locale}.min.js`.
-     */
     public static function ensureStaticBundle(
-        string $locale,
-        ?string $translationsDir = null,
-        ?string $publicRoot = null
+        string $locale, string|bool|null $translationsDir = null, ?string $publicRoot = null,
+        string $surface = self::SURFACE_ADMIN, bool $allowWrite = true
     ): ?string {
+        if (is_bool($translationsDir)) {
+            $allowWrite = $translationsDir;
+            $translationsDir = null;
+            if ($publicRoot !== null && in_array(strtolower(trim($publicRoot)), ['admin', 'shop'], true)) {
+                $surface = $publicRoot;
+                $publicRoot = null;
+            }
+        }
         $normLocale = self::normalizeLocale($locale);
+        $normSurface = self::normalizeSurface($surface);
         $baseDir = $translationsDir ?? dirname(__DIR__, 5) . '/resources/translations';
         $pubDir = $publicRoot ?? dirname(__DIR__, 5) . '/public';
-        $relPath = '/assets/vendor/ammonly/i18n-' . $normLocale . '.min.js';
+        $prefix = $normSurface === self::SURFACE_SHOP ? 'i18n-shop-' : 'i18n-';
+        $relPath = '/assets/vendor/ammonly/' . $prefix . $normLocale . '.min.js';
         $absFile = $pubDir . $relPath;
 
         if (self::isStaticBundleFresh($absFile, $baseDir, $normLocale)) {
             return $relPath;
         }
-
         $targetDir = dirname($absFile);
-        if (!is_dir($targetDir) || !is_writable($targetDir)) {
+        if (!$allowWrite || !is_dir($targetDir) || !is_writable($targetDir)) {
             return null;
         }
 
-        return self::writeBundleFile($normLocale, $baseDir, $absFile) ? $relPath : null;
+        return self::writeBundleFile($normLocale, $normSurface, $baseDir, $absFile) ? $relPath : null;
     }
 
-    private static function writeBundleFile(string $normLocale, string $baseDir, string $absFile): bool
-    {
-        $hadCachedLocale = isset(self::$cache[$normLocale . '|' . $baseDir]);
-        $dictionary = self::build($normLocale, $baseDir);
+    private static function writeBundleFile(
+        string $normLocale, string $normSurface, string $baseDir, string $absFile
+    ): bool {
+        $cacheKey = $normLocale . '|' . $normSurface . '|' . $baseDir;
+        $hadCachedLocale = isset(self::$cache[$cacheKey]);
+        $dictionary = self::build($normLocale, $baseDir, $normSurface);
         if ($dictionary === []) {
             return false;
         }
@@ -239,13 +247,13 @@ final class JsTranslationCatalogBuilder implements ResettableCacheInterface
         unset($payload);
 
         if (!$hadCachedLocale) {
-            unset(self::$cache[$normLocale . '|' . $baseDir]);
+            unset(self::$cache[$cacheKey]);
             SafeTranslationFileStorage::clearFileCache();
         }
         if ($written) {
             clearstatcache(true, $absFile);
             $mtime = self::safeFileMtime($absFile);
-            BoundedLruMap::put(self::$verifiedBundleMtimes, $absFile, $mtime, 8, self::class);
+            BoundedLruMap::put(self::$verifiedBundleMtimes, $absFile, $mtime, 16, self::class);
         }
 
         return $written;
@@ -301,7 +309,8 @@ final class JsTranslationCatalogBuilder implements ResettableCacheInterface
             return false;
         }
         $bundleMtime = self::safeFileMtime($absFile);
-        $alreadyVerified = (self::$verifiedBundleMtimes[$absFile] ?? -1) === $bundleMtime;
+        $alreadyVerified = (self::$verifiedBundleMtimes[$absFile] ?? -1) === $bundleMtime
+            || TranslationSourceStamp::isVerified($absFile, $bundleMtime);
         $appEnv = strtolower((string) ($_ENV['APP_ENV'] ?? (getenv('APP_ENV') ?: 'prod')));
         $skipSourceScan = $alreadyVerified && ($appEnv === 'prod' || $appEnv === 'production');
         $headerValid = $alreadyVerified || self::hasValidBundleHeader($absFile);
@@ -309,6 +318,7 @@ final class JsTranslationCatalogBuilder implements ResettableCacheInterface
             return false;
         }
         BoundedLruMap::put(self::$verifiedBundleMtimes, $absFile, $bundleMtime, 8, self::class);
+        TranslationSourceStamp::rememberVerified($absFile, $bundleMtime);
         return true;
     }
 
@@ -368,11 +378,9 @@ final class JsTranslationCatalogBuilder implements ResettableCacheInterface
             return 0;
         }
         $mtime = filemtime($path);
-
         return $mtime !== false ? $mtime : 0;
     }
 
-    /** Clears the in-memory static dictionary cache. */
     public static function clearCache(): void
     {
         self::$cache = [];

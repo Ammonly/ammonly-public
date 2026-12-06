@@ -190,6 +190,7 @@ readonly class AuthController
         ServerRequestInterface $request
     ): ResponseInterface {
         if ($this->session !== null) {
+            $this->session->remove('mfa_pending_auth_method');
             $this->session->set('mfa_ticket', (string) ($payload['mfa_ticket'] ?? ''));
             $this->session->set('mfa_methods', (array) ($payload['mfa_methods'] ?? ['totp']));
             UiPreferencesContract::storeInSession($this->session, $prefs);
@@ -233,6 +234,7 @@ readonly class AuthController
     {
         $this->session?->remove('mfa_ticket');
         $this->session?->remove('mfa_methods');
+        $this->session?->remove('mfa_pending_auth_method');
     }
 
     /** Renders forgot password request form. */

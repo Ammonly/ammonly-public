@@ -29,7 +29,7 @@ final class ShopCustomerProfileUpdateDto
     public string $vatId = '';
     public string $currentPassword = '';
 
-    #[Length(min: 8, max: 128, skipOnEmpty: true, lessThanMinMessage: 'New password must be at least 8 characters.')]
+    #[Length(min: 12, max: 128, skipOnEmpty: true, lessThanMinMessage: 'New password must be at least 12 characters.')]
     public string $newPassword = '';
 
     public function __construct(

@@ -11,9 +11,9 @@ defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 return [
     'name' => 'maps',
     'label' => 'Map',
-    'type' => 'crud',
+    'type' => 'dynamic',
     'version' => '1.0.0',
-    'table_name' => 'p_core_geocode_cache',
+    'table_name' => \App\Core\Tier\Domain\Model\AppTier::from('panel')->coreTable('geocode_cache'),
     'table_alias' => 'map',
     'route_url' => '/maps',
     'api_endpoint' => '/api/v1/maps',

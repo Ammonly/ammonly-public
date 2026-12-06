@@ -18,8 +18,6 @@ use PDOStatement;
 /**
  * Idempotently provisions canonical ownership columns (`owner`, `co_owners`, `shared_with`),
  * field metadata (`7004`, `7005`, `7009`), and baseline sharing policy rows across all registered tiers.
- *
- * @package App\Core\Installer\Service
  */
 final readonly class SystemOwnershipFieldProvisioner
 {
@@ -332,12 +330,11 @@ final readonly class SystemOwnershipFieldProvisioner
     private static function ensureSiblingTierOwnershipColumns(
         PDO $pdo, string $prefix, string $tableName, string $driver, array &$schemaMap
     ): void {
-        if ($prefix !== 'p_' || !str_starts_with($tableName, 'p_')) {
+        if ($prefix !== AppTier::panel()->prefix() || TierRegistry::extractTablePrefix($tableName) !== $prefix) {
             return;
         }
-        $baseSuffix = substr($tableName, 2);
         foreach (TierRegistry::workloadPrefixes() as $siblingPfx) {
-            $siblingTable = $siblingPfx . $baseSuffix;
+            $siblingTable = TierRegistry::replaceTablePrefix($tableName, $siblingPfx);
             if (isset($schemaMap[$siblingTable])) {
                 self::ensureOwnershipColumns($pdo, $siblingTable, $driver, $schemaMap);
             }

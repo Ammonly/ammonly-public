@@ -10,6 +10,7 @@ defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
 use App\Core\Database\Security\SqlIdentifierValidator;
 use App\Core\Engine\Infrastructure\Schema\SqlTableSchemaHelper;
+use App\Core\Tier\Domain\Model\AppTier;
 use App\Modules\Shop\Pages\Domain\Model\ShopPage;
 use App\Modules\Shop\Pages\Domain\Repository\ShopPageRepositoryInterface;
 use DateTimeImmutable;
@@ -55,9 +56,10 @@ final readonly class SqlShopPageRepository implements ShopPageRepositoryInterfac
 
     public function __construct(
         private PDO $pdo,
-        string $tablePrefix = 's_'
+        ?string $tablePrefix = null
     ) {
-        $this->rawPagesTable = $tablePrefix . 'mod_pages_records';
+        $prefix = $tablePrefix ?? AppTier::shop()->prefix();
+        $this->rawPagesTable = $prefix . 'mod_pages_records';
         $this->quotedPagesTable = SqlIdentifierValidator::quote($this->rawPagesTable);
     }
 

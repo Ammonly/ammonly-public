@@ -1,0 +1,233 @@
+<?php
+
+declare(strict_types=1);
+
+/** @license For full copyright and license information, please see the LICENSE.md file. */
+
+namespace App\Modules\Shop\Customer\Infrastructure\Repository;
+
+defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
+
+use App\Core\Engine\Infrastructure\Schema\SqlTableSchemaHelper;
+use App\Core\Tier\Domain\Model\AppTier;
+use App\Modules\Shop\Cart\Application\Service\ShopB2bCorporatePolicyService;
+use App\Modules\Shop\Checkout\Infrastructure\Repository\SqlShopShippingAndPaymentMethodRepository;
+use App\Modules\Shop\Customer\Domain\Model\ShopCustomer;
+use PDO;
+
+/**
+ * Executes verified-customer order queries with strict e-mail ownership and BOLA/IDOR enforcement.
+ *
+ * @package App\Modules\Shop\Customer\Infrastructure\Repository
+ */
+final readonly class SqlShopCustomerOrderQueryHelper
+{
+    private const string SELECT_ORDER_COLS =
+        'SELECT `id`, `order_number`, `user_id`, `order_type`, `status`, `company_id`, '
+        . '`contact_id`, `billing_address`, `shipping_address`, `shipping_method`, '
+        . '`shipping_cost_gross`, `payment_method`, `payment_status`, `total_net`, `total_tax`, '
+        . '`total_gross`, `currency`, `crm_order_id`, `customer_note`, `created_at` ';
+
+    private const string SELECT_ITEM_COLS =
+        'SELECT `id`, `order_id`, `item_type`, `product_id`, `variant_id`, `service_id`, '
+        . '`sku`, `name`, `unit_price_net`, `unit_price_gross`, `tax_rate`, `quantity`, '
+        . '`total_gross`, `attributes_snapshot` ';
+
+    public function __construct(
+        private PDO $pdo,
+        private SqlShopCustomerRepository $customerRepository
+    ) {
+    }
+
+    /** @return list<array<string, mixed>> */
+    public function getCustomerOrders(int $customerId, int $limit = 50, int $offset = 0): array
+    {
+        $customer = $this->resolveVerifiedActiveCustomer($customerId);
+        if ($customer === null) {
+            return [];
+        }
+        $ordersTable = AppTier::shop()->moduleTable('orders');
+        $itemsTable = AppTier::shop()->moduleTable('order_items');
+        $sharedEmailsTable = AppTier::shop()->coreTable('record_shared_emails');
+        $sharedEmail = $this->resolveSharedEmailIfSupported($customer);
+        $whereSql = $sharedEmail !== null
+            ? "(o.`user_id` = :user_id OR EXISTS (SELECT 1 FROM `{$sharedEmailsTable}` se "
+                . "WHERE se.`email` = :semail AND se.`module_name` = 'orders' AND se.`record_id` = o.`id`))"
+            : 'o.`user_id` = :user_id';
+        $stmt = $this->pdo->prepare(
+            "SELECT o.`id`, o.`order_number`, o.`created_at`, o.`status`, o.`payment_status`,
+                    o.`total_gross`, o.`currency`, COUNT(i.`id`) AS `items_count`
+             FROM `{$ordersTable}` o
+             LEFT JOIN `{$itemsTable}` i ON i.`order_id` = o.`id`
+             WHERE {$whereSql}
+             GROUP BY o.`id`
+             ORDER BY o.`created_at` DESC
+             LIMIT :lim OFFSET :off"
+        );
+        $stmt->bindValue(':user_id', $customerId, PDO::PARAM_INT);
+        if ($sharedEmail !== null) {
+            $stmt->bindValue(':semail', $sharedEmail, PDO::PARAM_STR);
+        }
+        $stmt->bindValue(':lim', $limit, PDO::PARAM_INT);
+        $stmt->bindValue(':off', $offset, PDO::PARAM_INT);
+        $stmt->execute();
+
+        /** @var list<array<string, mixed>> */
+        return $stmt->fetchAll(PDO::FETCH_ASSOC);
+    }
+
+    public function countCustomerOrders(int $customerId): int
+    {
+        $customer = $this->resolveVerifiedActiveCustomer($customerId);
+        if ($customer === null) {
+            return 0;
+        }
+        $ordersTable = AppTier::shop()->moduleTable('orders');
+        $sharedEmailsTable = AppTier::shop()->coreTable('record_shared_emails');
+        $sharedEmail = $this->resolveSharedEmailIfSupported($customer);
+        $whereSql = $sharedEmail !== null
+            ? "(`user_id` = :user_id OR EXISTS (SELECT 1 FROM `{$sharedEmailsTable}` se "
+                . "WHERE se.`email` = :semail AND se.`module_name` = 'orders' "
+                . "AND se.`record_id` = `{$ordersTable}`.`id`))"
+            : '`user_id` = :user_id';
+        $stmt = $this->pdo->prepare("SELECT COUNT(*) FROM `{$ordersTable}` WHERE {$whereSql}");
+        $stmt->bindValue(':user_id', $customerId, PDO::PARAM_INT);
+        if ($sharedEmail !== null) {
+            $stmt->bindValue(':semail', $sharedEmail, PDO::PARAM_STR);
+        }
+        $stmt->execute();
+
+        return (int) $stmt->fetchColumn();
+    }
+
+    /** @return array<string, mixed>|null */
+    public function getCustomerOrderById(int $customerId, int $orderId): ?array
+    {
+        $customer = $this->resolveVerifiedActiveCustomer($customerId);
+        if ($customer === null) {
+            return null;
+        }
+        $sharedEmailsTable = AppTier::shop()->coreTable('record_shared_emails');
+        $sharedEmail = $this->resolveSharedEmailIfSupported($customer);
+        $whereSql = $sharedEmail !== null
+            ? "`id` = :oid AND (`user_id` = :uid OR EXISTS (SELECT 1 FROM `{$sharedEmailsTable}` se "
+                . "WHERE se.`email` = :semail AND se.`module_name` = 'orders' AND se.`record_id` = :oid2))"
+            : '`id` = :oid AND `user_id` = :uid';
+        $stmt = $this->pdo->prepare($this->selectOrdersSql() . "WHERE {$whereSql} LIMIT 1");
+        $params = [':oid' => $orderId, ':uid' => $customerId];
+        if ($sharedEmail !== null) {
+            $params[':semail'] = $sharedEmail;
+            $params[':oid2'] = $orderId;
+        }
+        $stmt->execute($params);
+        /** @var array<string, mixed>|false $order */
+        $order = $stmt->fetch(PDO::FETCH_ASSOC);
+        if (!$order) {
+            $order = $this->findCompanyVisibleOrder($customerId, $orderId);
+        }
+        if ($order === null) {
+            return null;
+        }
+        $order['carrier_url'] = (new SqlShopShippingAndPaymentMethodRepository($this->pdo))->resolveTrackingUrl(
+            isset($order['carrier_url']) ? (string) $order['carrier_url'] : null,
+            isset($order['shipping_method']) ? (string) $order['shipping_method'] : null,
+            isset($order['tracking_number']) ? (string) $order['tracking_number'] : null
+        );
+        $itemsTable = AppTier::shop()->moduleTable('order_items');
+        $itemsStmt = $this->pdo->prepare(
+            self::SELECT_ITEM_COLS . "FROM `{$itemsTable}` WHERE `order_id` = :oid ORDER BY `id` ASC"
+        );
+        $itemsStmt->execute([':oid' => $orderId]);
+        $order['items'] = $itemsStmt->fetchAll(PDO::FETCH_ASSOC);
+
+        return $order;
+    }
+
+    /** @return array<string, mixed>|null */
+    public function getOrderById(int $orderId): ?array
+    {
+        $ordersTable = AppTier::shop()->moduleTable('orders');
+        $itemsTable = AppTier::shop()->moduleTable('order_items');
+        $stmt = $this->pdo->prepare(self::SELECT_ORDER_COLS . "FROM `{$ordersTable}` WHERE `id` = :oid LIMIT 1");
+        $stmt->execute([':oid' => $orderId]);
+        /** @var array<string, mixed>|false $order */
+        $order = $stmt->fetch(PDO::FETCH_ASSOC);
+        if (!$order) {
+            return null;
+        }
+        $itemsStmt = $this->pdo->prepare(
+            self::SELECT_ITEM_COLS . "FROM `{$itemsTable}` WHERE `order_id` = :oid ORDER BY `id` ASC"
+        );
+        $itemsStmt->execute([':oid' => $orderId]);
+        $order['items'] = $itemsStmt->fetchAll(PDO::FETCH_ASSOC);
+
+        return $order;
+    }
+
+    private function resolveVerifiedActiveCustomer(int $customerId): ?ShopCustomer
+    {
+        if (!SqlShopCustomerEmailVerificationRepository::isCustomerEmailVerified($this->pdo, $customerId)) {
+            return null;
+        }
+        $customer = $this->customerRepository->findById($customerId);
+        $invalid = $customer !== null
+            && (!$customer->isActive || $customer->isUnverifiedGuest() || !$customer->emailVerified);
+        if ($invalid) {
+            return null;
+        }
+
+        return $customer ?? new ShopCustomer($customerId, '', '', '');
+    }
+
+    private function resolveSharedEmailIfSupported(ShopCustomer $customer): ?string
+    {
+        $sharedEmailsTable = AppTier::shop()->coreTable('record_shared_emails');
+        if (SqlTableSchemaHelper::getTableColumns($this->pdo, $sharedEmailsTable) === []) {
+            return null;
+        }
+
+        return $customer->email !== '' && $customer->canAccessAuthenticatedAccount()
+            ? $customer->verifiedEmail()
+            : null;
+    }
+
+    private function selectOrdersSql(): string
+    {
+        $ordersTable = AppTier::shop()->moduleTable('orders');
+        $cols = SqlTableSchemaHelper::getTableColumns($this->pdo, $ordersTable);
+        $extra = '';
+        $optionalCols = [
+            'tracking_number', 'carrier_url', 'delivered_at', 'discount_gross', 'coupon_code',
+            'shipping_tax_rate', 'ewallet_used_gross', 'paid_amount_gross',
+            'vies_consultation_number', 'ksef_reference_number',
+        ];
+        foreach ($optionalCols as $opt) {
+            if (isset($cols[$opt])) {
+                $extra .= ', `' . $opt . '`';
+            }
+        }
+
+        return 'SELECT `id`, `order_number`, `user_id`, `order_type`, `status`, `company_id`, '
+            . '`contact_id`, `billing_address`, `shipping_address`, `shipping_method`, '
+            . '`shipping_cost_gross`, `payment_method`, `payment_status`, `total_net`, `total_tax`, '
+            . '`total_gross`, `currency`, `crm_order_id`, `customer_note`, `created_at`' . $extra . ' '
+            . "FROM `{$ordersTable}` ";
+    }
+
+    /** @return ?array<string, mixed> */
+    private function findCompanyVisibleOrder(int $customerId, int $orderId): ?array
+    {
+        $companyIds = (new ShopB2bCorporatePolicyService($this->pdo))->resolveCompanyVisibilityIds($customerId);
+        if ($companyIds === []) {
+            return null;
+        }
+        $ordCols = SqlTableSchemaHelper::getTableColumns($this->pdo, AppTier::shop()->moduleTable('orders'));
+        $accessSql = isset($ordCols['special_access']) ? ' AND `special_access` = 1' : '';
+        $stmt = $this->pdo->prepare($this->selectOrdersSql() . "WHERE `id` = :oid{$accessSql} LIMIT 1");
+        $stmt->execute([':oid' => $orderId]);
+        $candidate = $stmt->fetch(PDO::FETCH_ASSOC);
+        $ordCompanyId = is_array($candidate) && !empty($candidate['company_id']) ? (int) $candidate['company_id'] : 0;
+
+        return ($ordCompanyId > 0 && in_array($ordCompanyId, $companyIds, true)) ? $candidate : null;
+    }
+}

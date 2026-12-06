@@ -90,7 +90,7 @@ return [
             'placeholder' => 'Select SMTP server...',
             'relation' => [
                 'module' => 'mail_smtp',
-                'table' => 'p_mod_mail_smtp_records',
+                'table' => \App\Core\Tier\Domain\Model\AppTier::from('panel')->moduleTable('mail_smtp'),
                 'key' => 'id',
                 'label' => 'name',
             ],

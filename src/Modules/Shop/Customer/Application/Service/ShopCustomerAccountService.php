@@ -14,6 +14,7 @@ use App\Modules\Shop\Customer\Application\DTO\ShopCustomerProfileUpdateDto;
 use App\Modules\Shop\Customer\Application\DTO\ShopCustomerRegisterDto;
 use App\Modules\Shop\Customer\Domain\Model\ShopCustomer;
 use App\Modules\Shop\Customer\Domain\Repository\ShopCustomerRepositoryInterface;
+use App\Modules\Shop\Domain\Model\StorefrontOperationalPolicy;
 use DateTimeImmutable;
 use InvalidArgumentException;
 
@@ -40,7 +41,7 @@ final readonly class ShopCustomerAccountService
      */
     public function register(ShopCustomerRegisterDto $dto): ShopCustomer
     {
-        $minLen = $this->configService?->passwordMinLength() ?? 8;
+        $minLen = $this->configService?->passwordMinLength() ?? StorefrontOperationalPolicy::MIN_PASSWORD_LENGTH_FLOOR;
         if (strlen($dto->password) < $minLen) {
             throw new InvalidArgumentException(sprintf('Password must be at least %d characters long.', $minLen));
         }
@@ -62,7 +63,8 @@ final readonly class ShopCustomerAccountService
             companyName: $dto->companyName !== '' ? $dto->companyName : null,
             vatId: $dto->vatId !== '' ? $dto->vatId : null,
             accountType: $accountType,
-            termsAcceptedAt: $dto->termsAccepted ? new DateTimeImmutable() : null
+            termsAcceptedAt: $dto->termsAccepted ? new DateTimeImmutable() : null,
+            emailVerified: false
         );
         $created = $this->customerRepository->create($customer);
         $this->outboxService?->enqueueImmediateSync('shop_customer', $created->id, 'create');
@@ -106,7 +108,7 @@ final readonly class ShopCustomerAccountService
         if (!$customer->isUnverifiedGuest()) {
             throw new InvalidArgumentException('Customer account is already active.');
         }
-        $minLen = $this->configService?->passwordMinLength() ?? 8;
+        $minLen = $this->configService?->passwordMinLength() ?? StorefrontOperationalPolicy::MIN_PASSWORD_LENGTH_FLOOR;
         if (strlen($dto->password) < $minLen) {
             throw new InvalidArgumentException(sprintf('Password must be at least %d characters long.', $minLen));
         }
@@ -137,6 +139,19 @@ final readonly class ShopCustomerAccountService
             $customer->status = ShopCustomer::STATUS_ACTIVE;
             $this->customerRepository->update($customer);
             $this->outboxService?->enqueueImmediateSync('shop_customer', $customer->id, 'update');
+        }
+    }
+
+    /**
+     * Records proof of mailbox control after a link e-mailed to the account address was redeemed.
+     *
+     * Sessions opened before the proof are ended: whoever registered the address is not necessarily its owner.
+     */
+    public function confirmEmailOwnership(int $customerId): void
+    {
+        $this->promoteVerifiedGuestStatus($customerId);
+        if ($this->customerRepository->markEmailVerified($customerId)) {
+            $this->customerRepository->revokeOtherSessions($customerId);
         }
     }
 
@@ -199,7 +214,8 @@ final readonly class ShopCustomerAccountService
                 || !password_verify($dto->currentPassword, $customer->passwordHash)) {
                 throw new InvalidArgumentException('Current password is required to set a new password.');
             }
-            $minLen = $this->configService?->passwordMinLength() ?? 8;
+            $minLen = $this->configService?->passwordMinLength()
+                ?? StorefrontOperationalPolicy::MIN_PASSWORD_LENGTH_FLOOR;
             if (strlen($dto->newPassword) < $minLen) {
                 throw new InvalidArgumentException(
                     sprintf('New password must be at least %d characters long.', $minLen)

@@ -9,6 +9,7 @@ namespace App\Core\Assistant\Infrastructure\Repository;
 defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
 use App\Core\Database\Security\SqlIdentifierValidator;
+use App\Core\Database\Security\SqlParameterSanitizer;
 use App\Core\Engine\Infrastructure\Schema\SqlTableSchemaHelper;
 use App\Core\Tier\Domain\Model\AppTier;
 use App\Core\Tier\Domain\Service\TierRegistry;
@@ -182,7 +183,7 @@ final readonly class SqlAiAtlasMetadataReader
         $where = '(' . implode(' OR ', $ors) . ')' . $activeClause;
         $quoted = SqlIdentifierValidator::quote($tableName);
         $stmt = $this->pdo->prepare("SELECT `id` FROM {$quoted} WHERE {$where} ORDER BY `id` ASC LIMIT 2");
-        $stmt->execute([':q' => '%' . $needle . '%']);
+        $stmt->execute([':q' => SqlParameterSanitizer::likeContains($needle)]);
         $ids = $stmt->fetchAll(PDO::FETCH_COLUMN);
 
         return count($ids) === 1 && (int) $ids[0] > 0 ? (int) $ids[0] : null;

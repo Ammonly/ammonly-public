@@ -9,6 +9,7 @@ namespace App\Core\Module\Infrastructure\Repository;
 defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
 use App\Core\Database\Security\SqlIdentifierValidator;
+use App\Core\Tier\Domain\Model\AppTier;
 use PDO;
 
 /**
@@ -24,10 +25,13 @@ final readonly class ViewTemplatePackageUpserter
     private const string SQL_ID_COL = '`id`, ';
     private const string SQL_ID_PARAM = ':id, ';
 
+    private string $tablePrefix;
+
     public function __construct(
         private PDO $pdo,
-        private string $tablePrefix = 'p_',
+        ?string $tablePrefix = null,
     ) {
+        $this->tablePrefix = $tablePrefix ?? AppTier::panel()->prefix();
     }
 
     /**

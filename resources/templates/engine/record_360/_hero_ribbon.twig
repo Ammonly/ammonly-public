@@ -142,6 +142,7 @@
                 {% for kpi in hero.kpis %}
                     {% set k_label_key = kpi_label_map[kpi.label]|default('') %}
                     {% set k_label = k_label_key != '' ? (k_label_key|trans('app')|default(kpi.label)) : kpi.label %}
+                    {% set k_slot = kpi.slot|default('kpi-' ~ loop.index) %}
                     <div class="engine-r360-kpi-tile">
                         <span class="engine-r360-kpi-icon bg-{{ kpi.color|default('primary')|e('html_attr') }}-lt
                                      text-{{ kpi.color|default('primary')|e('html_attr') }}"
@@ -152,7 +153,10 @@
                             <div class="engine-r360-kpi-label text-secondary text-truncate">
                                 {{ k_label|e('html') }}
                             </div>
-                            <div class="engine-r360-kpi-value fw-bold text-body">{{ kpi.value|e('html') }}</div>
+                            <div class="engine-r360-kpi-value fw-bold text-body"
+                                 id="r360-kpi-val-{{ record_id|e('html_attr') }}-{{ k_slot|e('html_attr') }}">{{
+                                kpi.value|e('html')
+                            }}</div>
                         </div>
                     </div>
                 {% endfor %}

@@ -50,7 +50,7 @@ final readonly class SqlUserMfaDeviceRepository implements UserMfaDeviceReposito
         $this->quotedTokens = SqlIdentifierValidator::quote($this->tableTokens);
         $this->quotedUsers = SqlIdentifierValidator::quote($tier->usersTable());
         $this->quotedWebAuthn = SqlIdentifierValidator::quote(
-            $this->tablePrefix . 'mod_user_webauthn_credentials_records'
+            $this->tablePrefix . 'mod_user_webauthn_credentials'
         );
     }
 

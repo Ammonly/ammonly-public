@@ -11,6 +11,7 @@ defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 use App\Core\Engine\Infrastructure\Metadata\SqlPicklistSemanticsRepository;
 use App\Core\Engine\Infrastructure\Schema\SqlTableSchemaHelper;
 use App\Core\Settings\Infrastructure\Service\RuntimeSettingResolver;
+use App\Core\Tier\Domain\Model\AppTier;
 use App\Modules\User\Contracts\Application\Service\SlaBusinessHoursCalculatorService;
 use App\Modules\User\Tickets\Infrastructure\Repository\SqlTicketSlaLifecycleRepository;
 use DateTimeImmutable;
@@ -56,6 +57,8 @@ final readonly class TicketSlaAndPendingLifecycleService
      */
     public function onTicketCreated(string $tableName, int $ticketId, array $data): void
     {
+        $helpdeskPrefix = AppTier::helpdesk()->prefix();
+        $crmPrefix = AppTier::crm()->prefix();
         if (!preg_match(self::IDENTIFIER_PATTERN, $tableName)
             || !SqlTableSchemaHelper::hasColumn($this->pdo, $tableName, 'resolution_due')
             || (!empty($data['resolution_due']) && !empty($data['first_response_due']))
@@ -63,7 +66,7 @@ final readonly class TicketSlaAndPendingLifecycleService
             return;
         }
 
-        $prefix = str_starts_with($tableName, 'h_') ? 'h_' : 'c_';
+        $prefix = str_starts_with($tableName, $helpdeskPrefix) ? $helpdeskPrefix : $crmPrefix;
         $contractId = !empty($data['contract_id']) ? (int) $data['contract_id'] : 0;
         $defaultPriority = RuntimeSettingResolver::getString(
             'helpdesk_default_priority',
@@ -105,6 +108,8 @@ final readonly class TicketSlaAndPendingLifecycleService
      */
     public function onTicketUpdated(string $tableName, int $ticketId, array $oldRow, array $newData): void
     {
+        $helpdeskPrefix = AppTier::helpdesk()->prefix();
+        $crmPrefix = AppTier::crm()->prefix();
         $oldStatus = (string) ($oldRow[self::PICKLIST_TICKET_STATUS] ?? '');
         $newStatus = isset($newData[self::PICKLIST_TICKET_STATUS])
             ? (string) $newData[self::PICKLIST_TICKET_STATUS]
@@ -114,7 +119,7 @@ final readonly class TicketSlaAndPendingLifecycleService
             return;
         }
 
-        $prefix = str_starts_with($tableName, 'h_') ? 'h_' : 'c_';
+        $prefix = str_starts_with($tableName, $helpdeskPrefix) ? $helpdeskPrefix : $crmPrefix;
         $semantics = new SqlPicklistSemanticsRepository($this->pdo, $prefix);
 
         if (SqlTableSchemaHelper::hasColumn($this->pdo, $tableName, 'sla_is_paused')) {
@@ -150,13 +155,15 @@ final readonly class TicketSlaAndPendingLifecycleService
      */
     public function onCustomerReplyOrInboundEmail(string $tableName, int $ticketId): void
     {
+        $helpdeskPrefix = AppTier::helpdesk()->prefix();
+        $crmPrefix = AppTier::crm()->prefix();
         if (!preg_match(self::IDENTIFIER_PATTERN, $tableName)
             || !SqlTableSchemaHelper::hasColumn($this->pdo, $tableName, self::PICKLIST_TICKET_STATUS)
         ) {
             return;
         }
 
-        $prefix = str_starts_with($tableName, 'h_') ? 'h_' : 'c_';
+        $prefix = str_starts_with($tableName, $helpdeskPrefix) ? $helpdeskPrefix : $crmPrefix;
         $semantics = new SqlPicklistSemanticsRepository($this->pdo, $prefix);
         $wakeupStatuses = $semantics->getValuesByMetaFlag(self::PICKLIST_TICKET_STATUS, 'wakes_on_reply', true);
         $status = $this->repository->fetchTicketStatus($tableName, $ticketId);

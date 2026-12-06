@@ -41,7 +41,6 @@ CREATE TABLE IF NOT EXISTS `c_mod_digitals_records` (
   `is_shared` TINYINT(1) UNSIGNED NOT NULL DEFAULT 0,
   PRIMARY KEY (`id`),
   UNIQUE KEY `uk_c_digitals_no` (`digital_no`),
-  KEY `idx_digitals_special_access` (`special_access`),
   KEY `idx_digitals_status` (`digital_status`),
   KEY `idx_digitals_category` (`category`),
   KEY `idx_digitals_category_id` (`category_id`),

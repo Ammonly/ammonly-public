@@ -10,6 +10,7 @@ defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
 use App\Core\Database\Security\SqlIdentifierValidator;
 use App\Core\Tier\Application\Service\TierPrefixResolver;
+use App\Core\Tier\Domain\Model\AppTier;
 use App\Modules\Admin\MailReputation\Domain\Model\MailReputationTarget;
 use App\Modules\Admin\MailReputation\Domain\Model\ReputationOverrideMode;
 use App\Modules\Admin\MailReputation\Domain\Model\ReputationStatus;
@@ -71,14 +72,14 @@ final readonly class SqlMailReputationRepository implements MailReputationReposi
 
     public function findGlobalOverrideTarget(string $targetType, string $targetValue): ?MailReputationTarget
     {
-        if ($this->tablePrefix === 'p_' && $this->tenantScopeId === 0) {
+        if ($this->tablePrefix === AppTier::panel()->prefix() && $this->tenantScopeId === 0) {
             $local = $this->findTarget($targetType, $targetValue);
             return ($local !== null && $local->adminOverride !== ReputationOverrideMode::None) ? $local : null;
         }
 
         $target = null;
         try {
-            $panelTable = SqlIdentifierValidator::quote('p_mod_mail_reputation_records');
+            $panelTable = SqlIdentifierValidator::quote(AppTier::panel()->moduleTable('mail_reputation'));
             $sql = 'SELECT ' . self::TARGET_SELECT_COLS . " FROM {$panelTable} "
                 . 'WHERE `tenant_scope_id` = 0 AND `target_type` = :type AND `target_value` = :val '
                 . "AND `special_access` = 1 AND `admin_override` <> 'none' LIMIT 1";

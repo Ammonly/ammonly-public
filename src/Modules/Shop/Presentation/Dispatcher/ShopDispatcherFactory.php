@@ -9,8 +9,7 @@ namespace App\Modules\Shop\Presentation\Dispatcher;
 defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
 use App\Core\Bootstrap\Configurator\BootstrapRouteDispatcher;
-use App\Core\Cms\Application\Service\CategoryHierarchyRouter;
-use App\Core\Cms\Application\Service\CmsRichMediaParser;
+use App\Core\Cms\Application\Service\{CategoryHierarchyRouter, CmsRichMediaParser};
 use App\Core\Cms\Infrastructure\Repository\SqlRichMediaIntegrationRepository;
 use App\Core\Security\Sso\Application\SsoBootstrapAssembler;
 use App\Core\Security\Tier\Policy\StorefrontViewAccessPolicy;
@@ -19,80 +18,67 @@ use App\Core\Sync\Infrastructure\Repository\SqlShopSyncOutboxRepository;
 use App\Core\Template\Application\Service\ViewTemplateResolverService;
 use App\Core\Template\Infrastructure\Repository\SqlViewTemplateRepository;
 use App\Core\Theme\Domain\Contract\UiPreferencesContract;
-use App\Core\Tier\Application\Service\TierPrefixResolver;
-use App\Core\Tier\Application\Service\TierSearchIndexingPolicy;
+use App\Core\Tier\{Application\Service\TierPrefixResolver, Application\Service\TierSearchIndexingPolicy};
+use App\Core\Tier\Domain\Model\AppTier;
 use App\Core\Translation\Infrastructure\Repository\SqlLanguageRepository;
 use App\Modules\Shop\Application\Security\StorefrontCapabilityGateService;
-use App\Modules\Shop\Application\Service\StorefrontConfigService;
-use App\Modules\Shop\Application\Service\StorefrontCurrencyService;
-use App\Modules\Shop\Application\Service\StorefrontIntegrationAvailabilityService;
-use App\Modules\Shop\Application\Service\StorefrontTokenResolver;
-use App\Modules\Shop\Cart\Application\Service\ShopAbandonedCartRecoveryService;
-use App\Modules\Shop\Cart\Application\Service\ShopCartService;
-use App\Modules\Shop\Cart\Application\Service\ShopCartSyncCoordinator;
-use App\Modules\Shop\Cart\Application\Service\ShopItemPricingCascadeService;
+use App\Modules\Shop\Application\Service\{
+    StorefrontConfigService, StorefrontCurrencyService, StorefrontIntegrationAvailabilityService,
+    StorefrontTokenResolver
+};
+use App\Modules\Shop\Cart\Application\Service\{
+    ShopAbandonedCartRecoveryService, ShopCartService, ShopCartSyncCoordinator, ShopItemPricingCascadeService
+};
 use App\Modules\Shop\Cart\Infrastructure\Repository\SqlShopCartRepository;
 use App\Modules\Shop\Cart\Presentation\Web\ShopCartWebController;
-use App\Modules\Shop\Catalog\Application\Service\SchemaOrgAndHreflangBuilder;
-use App\Modules\Shop\Catalog\Application\Service\ShopCatalogListingEnricher;
-use App\Modules\Shop\Catalog\Application\Service\ShopCatalogService;
-use App\Modules\Shop\Catalog\Application\Service\ShopOmnibusPriceService;
-use App\Modules\Shop\Catalog\Application\Service\SmartSearchFinderService;
+use App\Modules\Shop\Catalog\Application\Service\{
+    SchemaOrgAndHreflangBuilder, ShopCatalogListingEnricher, ShopCatalogService, ShopOmnibusPriceService,
+    SmartSearchFinderService
+};
 use App\Modules\Shop\Catalog\Domain\Repository\ShopCatalogRepositoryInterface;
 use App\Modules\Shop\Catalog\Infrastructure\Repository\{SqlShopCatalogRepository, SqlShopCatalogTranslationRepository};
 use App\Modules\Shop\Catalog\Presentation\Api\{ShopCatalogApiController, ShopCatalogTranslationApiController};
-use App\Modules\Shop\Catalog\Presentation\Web\ShopCatalogWebController;
-use App\Modules\Shop\Catalog\Presentation\Web\ShopSeoWebController;
-use App\Modules\Shop\Chat\Application\Service\ShopCustomerInquiriesService;
-use App\Modules\Shop\Chat\Application\Service\ShopProductChatService;
+use App\Modules\Shop\Catalog\Presentation\Web\{ShopCatalogWebController, ShopSeoWebController};
+use App\Modules\Shop\Chat\Application\Service\{ShopCustomerInquiriesService, ShopProductChatService};
 use App\Modules\Shop\Chat\Presentation\Api\ShopProductChatApiController;
-use App\Modules\Shop\Checkout\Application\Service\ShopCheckoutService;
-use App\Modules\Shop\Checkout\Application\Service\ShopCrmOrderSyncService;
-use App\Modules\Shop\Checkout\Application\Service\ShopShippingMatrixAndPaymentService;
+use App\Modules\Shop\Checkout\Application\Service\{
+    ShopCheckoutService, ShopCrmOrderSyncService, ShopShippingMatrixAndPaymentService
+};
 use App\Modules\Shop\Checkout\Infrastructure\Repository\SqlShopShippingAndPaymentMethodRepository;
-use App\Modules\Shop\Checkout\Presentation\Api\ShopCartCheckoutApiController;
+use App\Modules\Shop\Checkout\Presentation\Api\{ShopCartCheckoutApiController, ShopGuestCheckoutApiController};
 use App\Modules\Shop\Checkout\Presentation\Web\ShopCheckoutWebController;
-use App\Modules\Shop\Coupons\Application\Service\ShopCouponValidationService;
-use App\Modules\Shop\Coupons\Application\Service\ShopDiscountEngineService;
+use App\Modules\Shop\Coupons\Application\Service\{ShopCouponValidationService, ShopDiscountEngineService};
 use App\Modules\Shop\Coupons\Infrastructure\Repository\SqlShopCouponRepository;
-use App\Modules\Shop\Customer\Application\Service\ShopComplaintService;
-use App\Modules\Shop\Customer\Application\Service\ShopCustomerAccountService;
-use App\Modules\Shop\Customer\Application\Service\ShopCustomerRegistrationMailerService;
-use App\Modules\Shop\Customer\Application\Service\ShopCustomerSessionManager;
-use App\Modules\Shop\Customer\Application\Service\ShopOrderPdfService;
-use App\Modules\Shop\Customer\Application\Service\ShopPortalAftersalesThreadService;
-use App\Modules\Shop\Customer\Application\Service\ShopReturnPdfService;
-use App\Modules\Shop\Customer\Application\Service\ShopReturnService;
+use App\Modules\Shop\Customer\Application\Service\{
+    ShopComplaintService, ShopCustomerAccountService, ShopCustomerRegistrationMailerService,
+    ShopCustomerSessionManager, ShopOrderPdfService, ShopPortalAftersalesThreadService,
+    ShopReturnPdfService, ShopReturnService
+};
 use App\Modules\Shop\Customer\Infrastructure\Repository\SqlShopCustomerRepository;
-use App\Modules\Shop\Customer\Presentation\Api\ShopCustomerAccountApiController;
-use App\Modules\Shop\Customer\Presentation\Api\ShopCustomerAuthApiController;
-use App\Modules\Shop\Customer\Presentation\Api\ShopOrderPdfApiController;
-use App\Modules\Shop\Customer\Presentation\Web\ShopCustomerAccountWebController;
-use App\Modules\Shop\Customer\Presentation\Web\ShopCustomerAftersalesWebController;
-use App\Modules\Shop\Customer\Presentation\Web\ShopCustomerAuthWebController;
-use App\Modules\Shop\Customer\Presentation\Web\ShopCustomerInquiriesWebController;
-use App\Modules\Shop\Customer\Presentation\Web\ShopCustomerPasswordResetWebController;
+use App\Modules\Shop\Customer\Presentation\Api\{
+    ShopCustomerAccountApiController, ShopCustomerAuthApiController, ShopOrderPdfApiController
+};
+use App\Modules\Shop\Customer\Presentation\Web\{
+    ShopCustomerAccountWebController, ShopCustomerAftersalesWebController, ShopCustomerAuthWebController,
+    ShopCustomerInquiriesWebController, ShopCustomerPasswordResetWebController
+};
 use App\Modules\Shop\Infrastructure\Adapter\ShopCmsCatalogAdapter;
 use App\Modules\Shop\Infrastructure\Repository\SqlStorefrontLayoutRepository;
-use App\Modules\Shop\Newsletter\Application\Service\ShopNewsletterCustomerPreferenceService;
-use App\Modules\Shop\Newsletter\Application\Service\ShopNewsletterService;
-use App\Modules\Shop\Pages\Application\Service\CmsContentPluginProcessor;
-use App\Modules\Shop\Pages\Application\Service\ShopPageService;
-use App\Modules\Shop\Pages\Application\Service\UrlRedirectService;
+use App\Modules\Shop\Newsletter\Application\Service\{ShopNewsletterCustomerPreferenceService, ShopNewsletterService};
+use App\Modules\Shop\Pages\Application\Service\{CmsContentPluginProcessor, ShopPageService, UrlRedirectService};
 use App\Modules\Shop\Pages\Infrastructure\Repository\SqlShopPageRepository;
 use App\Modules\Shop\Pages\Presentation\Api\ShopPagesApiController;
-use App\Modules\Shop\Pages\Presentation\Web\ShopContactAndLegalWebController;
-use App\Modules\Shop\Pages\Presentation\Web\ShopPageWebController;
-use App\Modules\Shop\Presentation\Service\StorefrontLayoutWidgetService;
-use App\Modules\Shop\Presentation\Service\StorefrontMenuRouterService;
-use App\Modules\Shop\Presentation\Service\StorefrontRequestContextSynchronizer;
-use App\Modules\Shop\Presentation\Service\StorefrontThemeModeResolver;
+use App\Modules\Shop\Pages\Presentation\Web\{ShopContactAndLegalWebController, ShopPageWebController};
+use App\Modules\Shop\Presentation\Service\{
+    StorefrontLayoutWidgetService, StorefrontMenuRouterService, StorefrontRequestContextSynchronizer,
+    StorefrontThemeModeResolver
+};
 use App\Modules\Shop\Reviews\Application\Service\ShopProductReviewService;
 use App\Modules\Shop\Tax\Application\Service\ShopTaxDeterminationService;
 use App\Modules\Shop\Tax\Presentation\Api\ShopTaxApiController;
-use App\Modules\User\Application\Service\PasswordResetServiceInterface;
-use App\Modules\User\Application\Service\UserMfaDeviceService;
-use App\Modules\User\Application\Service\UserMfaDeviceServiceInterface;
+use App\Modules\User\Application\Service\{
+    PasswordResetServiceInterface, UserMfaDeviceService, UserMfaDeviceServiceInterface
+};
 use App\Modules\User\Infrastructure\Repository\SqlUserRepository;
 use LogicException;
 use PDO;
@@ -103,7 +89,8 @@ use Yiisoft\Translator\TranslatorInterface;
  *     pdo: PDO, d: BootstrapRouteDispatcher, catalog: ShopCatalogService, cart: ShopCartService,
  *     sessionMgr: ShopCustomerSessionManager, account: ShopCustomerAccountService,
  *     config: StorefrontConfigService, newsletter?: ?ShopNewsletterService, pages: ShopPageService,
- *     policy: StorefrontViewAccessPolicy, outbox?: ?ShopSyncOutboxService, isShopCtx?: bool
+ *     policy: StorefrontViewAccessPolicy, outbox?: ?ShopSyncOutboxService, isShopCtx?: bool,
+ *     hierarchyRouter?: CategoryHierarchyRouter
  * }
  * @phpstan-type AuthDeps array{
  *     newsletter?: ?ShopNewsletterService, newsletterPrefs?: ?ShopNewsletterCustomerPreferenceService,
@@ -115,6 +102,7 @@ final readonly class ShopDispatcherFactory
 {
     public static function create(BootstrapRouteDispatcher $d): ShopRouteDispatcher
     {
+        $shopPrefix = AppTier::shop()->prefix();
         $pdo = $d->centralEngineApiController->getCrudService()->getPersistenceManager()->getPdo();
         if ($d->twig === null) {
             throw new LogicException('TwigEnvironment is required to instantiate ShopRouteDispatcher.');
@@ -138,7 +126,7 @@ final readonly class ShopDispatcherFactory
         $pdfService = new ShopOrderPdfService($customerRepo, $d->twig, null, [], $configService);
         $isShopCtx = self::isShopContext($pdo, $d);
         $taxService = ShopExtendedServicesAssembler::createTaxService($pdo, $configService, $isShopCtx);
-        $templateResolver = new ViewTemplateResolverService(new SqlViewTemplateRepository($pdo, 's_'));
+        $templateResolver = new ViewTemplateResolverService(new SqlViewTemplateRepository($pdo, $shopPrefix));
         $viewAccessPolicy = new StorefrontViewAccessPolicy();
         $translator = ShopPluginBlockRegistrar::resolveTranslator($d->twig);
         $baseServices = [
@@ -146,7 +134,7 @@ final readonly class ShopDispatcherFactory
             'sessionManager' => $sessionManager, 'config' => $configService,
         ];
         $newsletter = ShopNewsletterAssembler::create($pdo, $d, $baseServices, $translator, $outboxService);
-        $languageRepo = new SqlLanguageRepository($pdo, 's_');
+        $languageRepo = new SqlLanguageRepository($pdo, AppTier::shop()->prefix());
         [$regMailer, $passwordReset] = $isShopCtx
             ? ShopCustomerAuthSecurityAssembler::createMailAndPasswordResetServices($pdo, $configService, $translator)
             : [null, null];
@@ -162,7 +150,7 @@ final readonly class ShopDispatcherFactory
         $hierarchyRouter = new CategoryHierarchyRouter($menuRouter, $cmsCatalogAdapter, '/shop');
         $layoutWidgetService = new StorefrontLayoutWidgetService(
             $layoutRepo, $catalogService, $pageService, $viewAccessPolicy,
-            's_core_layout_widgets', null, $configService, $d->twig, $translator, $hierarchyRouter
+            AppTier::shop()->coreTable('layout_widgets'), null, $configService, $d->twig, $translator, $hierarchyRouter
         );
         $customWidgets = ShopPluginBlockRegistrar::buildAndRegister(
             $d->twig, $configService, $catalogService, $pageService, $translator, $newsletter['powService'], $pdo
@@ -172,7 +160,7 @@ final readonly class ShopDispatcherFactory
             isset($ctx['active_menu_id']) && is_int($ctx['active_menu_id']) ? $ctx['active_menu_id'] : null,
             is_array($ctx['visitor_context'] ?? null) ? $ctx['visitor_context'] : []
         );
-        $richMediaParser = new CmsRichMediaParser(new SqlRichMediaIntegrationRepository($pdo, 's_'));
+        $richMediaParser = new CmsRichMediaParser(new SqlRichMediaIntegrationRepository($pdo, $shopPrefix));
         $contentPluginProcessor = new CmsContentPluginProcessor(
             $pageService, $catalogService, null, $customWidgets, $renderPosition,
             new StorefrontTokenResolver($configService), $viewAccessPolicy, $richMediaParser
@@ -208,7 +196,9 @@ final readonly class ShopDispatcherFactory
             new ShopAbandonedCartRecoveryService($pdo, $cartRepo), $sessionManager, $d->session, $accountService,
             $templateResolver, null, ShopExtendedServicesAssembler::createCartExtendedService($pdo, $cartService)
         );
-        [$checkoutSvc, $checkoutWeb] = self::buildCheckoutWeb($shared, $taxService, $templateResolver, $catalogRepo);
+        [$checkoutSvc, $checkoutWeb] = self::buildCheckoutWeb(
+            $shared, $taxService, $templateResolver, $catalogRepo, $regMailer
+        );
         $pageWeb = new ShopPageWebController(
             $pageService, $catalogService, $cartService, $d->twig, $d->psr17Factory, $sessionManager, $d->session,
             $accountService, $templateResolver, $viewAccessPolicy, $contentPluginProcessor,
@@ -220,10 +210,10 @@ final readonly class ShopDispatcherFactory
             $pageService, $chatService, $d->twig, $d->psr17Factory, $viewAccessPolicy,
             $contentPluginProcessor, $sessionManager, $d->session, $configService
         );
-        $shopMfa = new UserMfaDeviceService($pdo, new SqlUserRepository($pdo, 's_'), null, null, 's_');
+        $shopMfa = new UserMfaDeviceService($pdo, new SqlUserRepository($pdo, $shopPrefix), null, null, $shopPrefix);
         $authDeps = [
             'newsletter' => $newsletter['newsletterService'], 'mfa' => $shopMfa,
-            'sso' => SsoBootstrapAssembler::create($pdo, 's_', null, $shopMfa),
+            'sso' => SsoBootstrapAssembler::create($pdo, AppTier::shop()->prefix(), null, $shopMfa),
             'newsletterPrefs' => $newsletter['customerPreferenceService'], 'regMailer' => $regMailer,
             'passwordReset' => $passwordReset, 'translator' => $translator,
         ];
@@ -233,15 +223,11 @@ final readonly class ShopDispatcherFactory
         $wishlist = ShopWishlistAssembler::create($shared);
         $apiDispatcher = self::buildApiDispatcher(
             $shared, $taxService, $pdfService, $chatService, $checkoutSvc, $authDeps
-        )->withNewsletterApiController($newsletter['apiController'])
-            ->withTicketsApiController($tickets['api'])
+        )->withNewsletterApiController($newsletter['apiController'])->withTicketsApiController($tickets['api'])
             ->withWishlistApiController($wishlist['api']);
         $activeProfile = defined('AMMONLY_APP_PROFILE') ? (string) constant('AMMONLY_APP_PROFILE') : '';
-        $seoWeb = new ShopSeoWebController(
-            $catalogService, $pageService, $d->psr17Factory, $activeProfile,
-            viewAccessPolicy: $viewAccessPolicy, configService: $configService, translator: $translator,
-            integrations: StorefrontIntegrationAvailabilityService::fromPdo($pdo),
-            indexingPolicy: $indexingPolicy, hierarchyRouter: $hierarchyRouter, richMediaParser: $richMediaParser
+        $seoWeb = self::buildSeoWebController(
+            $shared, $activeProfile, $translator, $indexingPolicy, $richMediaParser
         );
         return new ShopRouteDispatcher($catalogWeb, $cartWeb, $checkoutWeb, $pageWeb, $pageService, $d->psr17Factory, [
             'activeProfile' => $activeProfile, 'csrfMiddleware' => $d->csrfMiddleware,
@@ -250,6 +236,8 @@ final readonly class ShopDispatcherFactory
             'customerAftersalesWebController' => $custAftersalesWeb,
             'customerInquiriesWebController' => $custInquiriesWeb, 'customerTicketsWebController' => $tickets['web'],
             'customerPasswordResetWebController' => $custResetWeb, 'apiDispatcher' => $apiDispatcher,
+            'customerEmailVerificationWebController' =>
+                ShopCustomerAuthSecurityAssembler::createEmailVerificationWebController($shared, $authDeps),
             'seoWebController' => $seoWeb, 'menuRouter' => $menuRouter, 'hierarchyRouter' => $hierarchyRouter,
             'cmsCatalogProvider' => $cmsCatalogAdapter, 'catalogService' => $catalogService,
             'redirectService' => $redirectService,
@@ -259,6 +247,20 @@ final readonly class ShopDispatcherFactory
             'wishlistWebController' => $wishlist['web'],
             'extendedRouteDispatcher' => ShopExtendedServicesAssembler::createExtendedDispatcher($shared),
         ]);
+    }
+
+    /** @param SharedDeps $s */
+    private static function buildSeoWebController(
+        array $s, string $activeProfile, ?TranslatorInterface $translator,
+        TierSearchIndexingPolicy $indexingPolicy, CmsRichMediaParser $richMediaParser
+    ): ShopSeoWebController {
+        return new ShopSeoWebController(
+            $s['catalog'], $s['pages'], $s['d']->psr17Factory, $activeProfile,
+            viewAccessPolicy: $s['policy'], configService: $s['config'], translator: $translator,
+            integrations: StorefrontIntegrationAvailabilityService::fromPdo($s['pdo']),
+            indexingPolicy: $indexingPolicy, hierarchyRouter: $s['hierarchyRouter'] ?? null,
+            richMediaParser: $richMediaParser
+        );
     }
 
     /** @param SharedDeps $s */
@@ -282,7 +284,8 @@ final readonly class ShopDispatcherFactory
     /** @param SharedDeps $s @return array{0: ShopCheckoutService, 1: ShopCheckoutWebController} */
     private static function buildCheckoutWeb(
         array $s, ShopTaxDeterminationService $tax, ?ViewTemplateResolverService $tplResolver = null,
-        ?ShopCatalogRepositoryInterface $catalogRepo = null
+        ?ShopCatalogRepositoryInterface $catalogRepo = null,
+        ?ShopCustomerRegistrationMailerService $regMailer = null
     ): array {
         $couponRepo = new SqlShopCouponRepository($s['pdo']);
         $discountEngine = new ShopDiscountEngineService(new ShopCouponValidationService($couponRepo), $couponRepo);
@@ -291,9 +294,11 @@ final readonly class ShopDispatcherFactory
             $discountEngine, $s['config'], $catalogRepo
         );
         $d = $s['d'];
+        $gate = !empty($s['isShopCtx']) ? StorefrontCapabilityGateService::fromPdo($s['pdo']) : null;
         return [$checkoutSvc, new ShopCheckoutWebController(
             $checkoutSvc, $s['cart'], $s['catalog'], $d->twig, $d->psr17Factory, $s['sessionMgr'], $s['account'],
-            $d->session, $tax, null, $discountEngine, null, $tplResolver, $s['config'], $s['newsletter'] ?? null
+            $d->session, $tax, null, $discountEngine, null, $tplResolver, $s['config'], $s['newsletter'] ?? null,
+            $regMailer, $gate
         )];
     }
 
@@ -311,11 +316,12 @@ final readonly class ShopDispatcherFactory
             $auth['passwordReset'], $s['catalog'], $s['cart'], $d->twig, $d->psr17Factory,
             $s['sessionMgr'], $d->session, translator: $auth['translator'] ?? null, customerService: $s['account']
         ) : null;
+        $gate = !empty($s['isShopCtx']) ? StorefrontCapabilityGateService::fromPdo($s['pdo']) : null;
         $accountWeb = new ShopCustomerAccountWebController(
             $s['account'], $pdf, $s['catalog'], $s['cart'], $d->twig, $d->psr17Factory,
             $s['sessionMgr'], $d->session, newsletterPrefService: $auth['newsletterPrefs'] ?? null,
             ksefService: ShopExtendedServicesAssembler::createKsefService($s['pdo'], $s['config']),
-            configService: $s['config']
+            configService: $s['config'], capabilityGate: $gate
         );
         $returnSvc = new ShopReturnService($s['pdo'], $s['config']);
         $outbox = $s['outbox'] ?? null;
@@ -323,7 +329,7 @@ final readonly class ShopDispatcherFactory
             $returnSvc, new ShopComplaintService($s['pdo'], null, $outbox),
             new ShopReturnPdfService($returnSvc, $d->twig), $s['account'], $s['catalog'], $s['cart'],
             $d->twig, $d->psr17Factory, $s['sessionMgr'], $d->session,
-            new ShopPortalAftersalesThreadService($s['pdo'], null, null, null, null, $outbox)
+            new ShopPortalAftersalesThreadService($s['pdo'], null, null, null, null, $outbox), $gate
         );
         $inquiriesWeb = ($auth['inquiries'] ?? null) instanceof ShopCustomerInquiriesService
             ? new ShopCustomerInquiriesWebController(
@@ -349,7 +355,10 @@ final readonly class ShopDispatcherFactory
         $checkoutCtrl = new ShopCartCheckoutApiController(
             $s['cart'], $checkout, $d->psr17Factory, $s['sessionMgr'], $d->session, configService: $s['config'],
             paymentService: new ShopShippingMatrixAndPaymentService($s['pdo'], '', null, $s['outbox'] ?? null),
-            capabilityGate: $gate
+            capabilityGate: $gate, customerService: $s['account']
+        );
+        $guestCheckoutCtrl = new ShopGuestCheckoutApiController(
+            $s['cart'], $checkout, $d->psr17Factory, configService: $s['config'], capabilityGate: $gate
         );
         $ctxFactory = isset(get_object_vars($d)['contextFactory']) ? $d->contextFactory : null;
         $transCtrl = $s['catalog']->translations() !== null ? new ShopCatalogTranslationApiController(
@@ -357,22 +366,24 @@ final readonly class ShopDispatcherFactory
         ) : null;
         return (new ShopApiRouteDispatcher(
             $d->psr17Factory, $taxCtrl, ShopCustomerAuthSecurityAssembler::createAuthApiController($s, $auth),
-            new ShopCustomerAccountApiController($d->psr17Factory, $s['account'], $s['sessionMgr'], $d->session),
-            new ShopOrderPdfApiController($d->psr17Factory, $pdf, $s['sessionMgr'], $d->session),
+            new ShopCustomerAccountApiController(
+                $d->psr17Factory, $s['account'], $s['sessionMgr'], $d->session, capabilityGate: $gate
+            ),
+            new ShopOrderPdfApiController($d->psr17Factory, $pdf, $s['sessionMgr'], $d->session, $s['account'], $gate),
             $chatCtrl, $d->csrfMiddleware, null,
             new ShopCatalogApiController($s['catalog'], $d->psr17Factory, $s['policy'], $s['sessionMgr'], $d->session),
             $checkoutCtrl,
             new ShopPagesApiController(
                 $s['pages'], $d->psr17Factory, $s['policy'], $s['sessionMgr'], $d->session, $s['catalog']
             )
-        ))->withCatalogTranslationApiController($transCtrl);
+        ))->withCatalogTranslationApiController($transCtrl)->withGuestCheckoutApiController($guestCheckoutCtrl);
     }
 
     private static function isShopContext(PDO $pdo, BootstrapRouteDispatcher $d): bool
     {
         $hint = $d->appProfile ?? (defined('AMMONLY_APP_PROFILE') ? (string) constant('AMMONLY_APP_PROFILE') : '');
         return $hint === UiPreferencesContract::ALLOWED_TIERS[3]
-            || (new TierPrefixResolver())->resolvePrefix() === 's_'
+            || (new TierPrefixResolver())->resolvePrefix() === AppTier::shop()->prefix()
             || $pdo->getAttribute(PDO::ATTR_DRIVER_NAME) === 'sqlite';
     }
 }

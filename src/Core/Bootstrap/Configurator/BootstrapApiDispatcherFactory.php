@@ -40,6 +40,8 @@ use App\Modules\User\Application\Service\UserMfaDeviceService;
 use App\Modules\User\Infrastructure\Repository\SqlUserRepository;
 use App\Modules\User\Presentation\Api\SsoPublicApiController;
 use App\Modules\User\Presentation\Api\WebAuthnApiController;
+use App\Modules\User\PricingLookup\Infrastructure\Repository\SqlPricingLookupRepository;
+use App\Modules\User\PricingLookup\Presentation\Api\UserPricingLookupApiController;
 use Nyholm\Psr7\Factory\Psr17Factory;
 use PDO;
 use Yiisoft\Session\SessionInterface;
@@ -167,7 +169,13 @@ final readonly class BootstrapApiDispatcherFactory
             $engineFactory->languageTranslationsApiController, $dataExchangeApiController,
             $moduleBuilderApiController, $engineFactory->gridWidgetManagementApiController,
             $publicRouteResolver, $pipelineBuilder, $engineFactory->filterColumnsApiController,
-            $apis['client_pricing'] ?? null, $tierGatewayMiddleware, $apis['access_definition'] ?? null,
+            $apis['client_pricing'] ?? new UserPricingLookupApiController(
+                new SqlPricingLookupRepository($pdo, $prefix, $permissionGuard),
+                $this->psr17Factory,
+                $prefix,
+                $permissionGuard
+            ),
+            $tierGatewayMiddleware, $apis['access_definition'] ?? null,
             $webAuthnApi, $ssoAdminApi, $serverInstancesApi, $clusterNodeApi,
             $apis['sales_conversion'] ?? null, $apis['invoices'] ?? null,
             $sudoApi, $sudoMiddleware,

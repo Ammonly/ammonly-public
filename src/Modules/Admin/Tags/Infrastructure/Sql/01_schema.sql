@@ -24,7 +24,6 @@ CREATE TABLE IF NOT EXISTS `p_core_tag_records` (
     UNIQUE KEY `uk_tag_module_name` (`module_id`, `name`),
     KEY `idx_tag_module_id`         (`module_id`),
     KEY `idx_tag_status`            (`status`),
-    KEY `idx_tag_special_access`    (`special_access`),
     KEY `idx_tag_created_by`        (`created_by`),
     KEY `idx_tag_owner`             (`owner`),
     CONSTRAINT `fk_tag_module` FOREIGN KEY (`module_id`)

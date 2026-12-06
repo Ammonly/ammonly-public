@@ -9,6 +9,7 @@ namespace App\Modules\Shop\Customer\Infrastructure\Repository;
 defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
 use App\Core\Engine\Infrastructure\Schema\SqlTableSchemaHelper;
+use App\Core\Tier\Domain\Model\AppTier;
 use PDO;
 use PDOException;
 
@@ -18,14 +19,15 @@ use PDOException;
  */
 final readonly class SqlShopAftersalesExtendedRepository
 {
-    private const string RETURNS_TABLE = 's_mod_returns_records';
-    private const string LISTS_TABLE = 's_mod_shopping_lists_records';
-    private const string SHOP_COMMENTS_TABLE = 's_mod_complaint_comments_records';
     private const string SQL_INS_PREFIX = 'INSERT INTO `';
     private const string SQL_FROM_PREFIX = 'FROM `';
+    private string $tablePrefix;
 
-    public function __construct(private PDO $pdo)
-    {
+    public function __construct(
+        private PDO $pdo,
+        ?string $tablePrefix = null
+    ) {
+        $this->tablePrefix = $tablePrefix ?? AppTier::shop()->prefix();
     }
 
     /** @return ?array<string, mixed> */
@@ -37,8 +39,8 @@ final readonly class SqlShopAftersalesExtendedRepository
             . 'c.`status`, c.`resolution_type`, c.`defect_description`, c.`attachments_json`, '
             . 'c.`internal_notes`, c.`assigned_user_id`, c.`resolved_at`, c.`created_at`, c.`updated_at`, '
             . 'o.`order_number` '
-            . 'FROM `s_mod_complaints_records` c '
-            . 'INNER JOIN `s_mod_orders_records` o ON o.`id` = c.`order_id` '
+            . self::SQL_FROM_PREFIX . $this->complaintsTable() . '` c '
+            . 'INNER JOIN `' . $this->ordersTable() . '` o ON o.`id` = c.`order_id` '
             . 'WHERE c.`id` = :id AND c.`customer_id` = :cid LIMIT 1'
         );
         $stmt->execute([':id' => $complaintId, ':cid' => $customerId]);
@@ -50,7 +52,7 @@ final readonly class SqlShopAftersalesExtendedRepository
     public function updateComplaintAttachments(int $complaintId, string $attachmentsJson): void
     {
         $upd = $this->pdo->prepare(
-            'UPDATE `s_mod_complaints_records` SET `attachments_json` = :att WHERE `id` = :id'
+            'UPDATE `' . $this->complaintsTable() . '` SET `attachments_json` = :att WHERE `id` = :id'
         );
         $upd->execute([':att' => $attachmentsJson, ':id' => $complaintId]);
     }
@@ -61,24 +63,17 @@ final readonly class SqlShopAftersalesExtendedRepository
         string $author,
         ?string $attachmentsJson = null
     ): int {
-        if (
-            $complaintId <= 0
-            || SqlTableSchemaHelper::getTableColumns($this->pdo, self::SHOP_COMMENTS_TABLE) === []
-        ) {
+        $commentsTable = $this->complaintCommentsTable();
+        if ($complaintId <= 0 || SqlTableSchemaHelper::getTableColumns($this->pdo, $commentsTable) === []) {
             return 0;
         }
         $ins = $this->pdo->prepare(
-            self::SQL_INS_PREFIX . self::SHOP_COMMENTS_TABLE . '` '
+            self::SQL_INS_PREFIX . $commentsTable . '` '
             . '(`complaint_id`, `content`, `author_display_name`, `author_origin_type`, '
             . '`attachments_json`, `is_synced`, `special_access`) '
             . "VALUES (:cid, :cnt, :auth, 'helpdesk_contact', :att, 0, 1)"
         );
-        $ins->execute([
-            ':cid'  => $complaintId,
-            ':cnt'  => $cleanMsg,
-            ':auth' => $author,
-            ':att'  => $attachmentsJson,
-        ]);
+        $ins->execute([':cid' => $complaintId, ':cnt' => $cleanMsg, ':auth' => $author, ':att' => $attachmentsJson]);
 
         return (int) $this->pdo->lastInsertId();
     }
@@ -86,16 +81,14 @@ final readonly class SqlShopAftersalesExtendedRepository
     /** @return list<array<string, mixed>> */
     public function fetchComplaintComments(int $complaintId): array
     {
-        if (
-            $complaintId <= 0
-            || SqlTableSchemaHelper::getTableColumns($this->pdo, self::SHOP_COMMENTS_TABLE) === []
-        ) {
+        $commentsTable = $this->complaintCommentsTable();
+        if ($complaintId <= 0 || SqlTableSchemaHelper::getTableColumns($this->pdo, $commentsTable) === []) {
             return [];
         }
         $stmt = $this->pdo->prepare(
             'SELECT `id`, `crm_comment_id`, `content`, `author_display_name`, `author_origin_type`, '
             . '`attachments_json`, `is_synced`, `created_at` '
-            . self::SQL_FROM_PREFIX . self::SHOP_COMMENTS_TABLE . '` '
+            . self::SQL_FROM_PREFIX . $commentsTable . '` '
             . 'WHERE `complaint_id` = :cid AND `special_access` = 1 '
             . 'ORDER BY `id` ASC LIMIT 100'
         );
@@ -108,78 +101,26 @@ final readonly class SqlShopAftersalesExtendedRepository
     /** @param list<array<string, mixed>> $items */
     public function insertShoppingListWithItems(int $customerId, string $cleanName, array $items): int
     {
-        $ins = $this->pdo->prepare(
-            self::SQL_INS_PREFIX . self::LISTS_TABLE . '` (`customer_id`, `list_name`) VALUES (:cid, :nm)'
-        );
-        $ins->execute([':cid' => $customerId, ':nm' => $cleanName]);
-        $listId = (int) $this->pdo->lastInsertId();
-
-        $itemStmt = $this->pdo->prepare(
-            'INSERT INTO `s_mod_shopping_list_items_records` '
-            . '(`list_id`, `item_type`, `product_id`, `variant_id`, `service_id`, `item_name`, `sku`, `quantity`) '
-            . 'VALUES (:lid, :tp, :pid, :vid, :sid, :nm, :sku, :qty)'
-        );
-        foreach ($items as $it) {
-            $itemStmt->execute([
-                ':lid' => $listId,
-                ':tp'  => $it['item_type'],
-                ':pid' => $it['product_id'],
-                ':vid' => $it['variant_id'],
-                ':sid' => $it['service_id'],
-                ':nm'  => $it['item_name'],
-                ':sku' => $it['sku'],
-                ':qty' => $it['quantity'],
-            ]);
-        }
-
-        return $listId;
+        return $this->shoppingListsRepo()->insertShoppingListWithItems($customerId, $cleanName, $items);
     }
 
     /** @return list<array<string, mixed>> */
     public function fetchShoppingLists(int $customerId): array
     {
-        if ($customerId <= 0 || SqlTableSchemaHelper::getTableColumns($this->pdo, self::LISTS_TABLE) === []) {
-            return [];
-        }
-        $stmt = $this->pdo->prepare(
-            'SELECT l.`id`, l.`list_name`, l.`created_at`, COUNT(i.`id`) AS `items_count` '
-            . self::SQL_FROM_PREFIX . self::LISTS_TABLE . '` l '
-            . 'LEFT JOIN `s_mod_shopping_list_items_records` i ON i.`list_id` = l.`id` '
-            . 'WHERE l.`customer_id` = :cid AND l.`special_access` = 1 '
-            . 'GROUP BY l.`id`, l.`list_name`, l.`created_at` ORDER BY l.`id` DESC LIMIT 25'
-        );
-        $stmt->execute([':cid' => $customerId]);
-
-        /** @var list<array<string, mixed>> */
-        return $stmt->fetchAll(PDO::FETCH_ASSOC);
+        return $this->shoppingListsRepo()->fetchShoppingLists($customerId);
     }
 
     /** @return ?list<array<string, mixed>> `null` when shopping list is not owned by customer */
     public function fetchOwnedShoppingListItems(int $listId, int $customerId): ?array
     {
-        $chk = $this->pdo->prepare(
-            'SELECT `id` ' . self::SQL_FROM_PREFIX . self::LISTS_TABLE . '` '
-            . 'WHERE `id` = :lid AND `customer_id` = :cid AND `special_access` = 1 LIMIT 1'
-        );
-        $chk->execute([':lid' => $listId, ':cid' => $customerId]);
-        if (!$chk->fetchColumn()) {
-            return null;
-        }
-        $itemsStmt = $this->pdo->prepare(
-            'SELECT `item_type`, `product_id`, `variant_id`, `service_id`, `quantity` '
-            . 'FROM `s_mod_shopping_list_items_records` WHERE `list_id` = :lid'
-        );
-        $itemsStmt->execute([':lid' => $listId]);
-
-        /** @var list<array<string, mixed>> */
-        return $itemsStmt->fetchAll(PDO::FETCH_ASSOC);
+        return $this->shoppingListsRepo()->fetchOwnedShoppingListItems($listId, $customerId);
     }
 
     public function markReturnAsEwalletBonus(int $returnId, int $customerId, float $bonusGross): void
     {
-        $cols = SqlTableSchemaHelper::getTableColumns($this->pdo, self::RETURNS_TABLE);
+        $tbl = $this->returnsTable();
+        $cols = SqlTableSchemaHelper::getTableColumns($this->pdo, $tbl);
         if (isset($cols['refund_payout_method'])) {
-            $tbl = self::RETURNS_TABLE;
             $upd = $this->pdo->prepare(
                 "UPDATE `{$tbl}` SET `refund_payout_method` = 'ewallet_bonus', "
                 . '`total_refund_gross` = :amt WHERE `id` = :id AND `customer_id` = :cid'
@@ -190,9 +131,9 @@ final readonly class SqlShopAftersalesExtendedRepository
 
     public function stageReturnPayoutMethod(int $returnId, int $customerId, string $payoutMethod): void
     {
-        $cols = SqlTableSchemaHelper::getTableColumns($this->pdo, self::RETURNS_TABLE);
+        $tbl = $this->returnsTable();
+        $cols = SqlTableSchemaHelper::getTableColumns($this->pdo, $tbl);
         if (isset($cols['refund_payout_method']) && in_array($payoutMethod, ['iban', 'ewallet_bonus'], true)) {
-            $tbl = self::RETURNS_TABLE;
             $upd = $this->pdo->prepare(
                 "UPDATE `{$tbl}` SET `refund_payout_method` = :pm "
                 . "WHERE `id` = :id AND `customer_id` = :cid AND `status` = 'submitted'"
@@ -203,11 +144,11 @@ final readonly class SqlShopAftersalesExtendedRepository
 
     public function settleApprovedReturnAsEwalletBonus(int $returnId, int $customerId, float $bonusGross): bool
     {
-        $cols = SqlTableSchemaHelper::getTableColumns($this->pdo, self::RETURNS_TABLE);
+        $tbl = $this->returnsTable();
+        $cols = SqlTableSchemaHelper::getTableColumns($this->pdo, $tbl);
         if ($cols === []) {
             return false;
         }
-        $tbl = self::RETURNS_TABLE;
         $pmSql = isset($cols['refund_payout_method']) ? "`refund_payout_method` = 'ewallet_bonus', " : '';
         $refAtSql = isset($cols['refunded_at']) ? ', `refunded_at` = :now' : '';
         $amtCol = isset($cols['total_refund_gross']) ? 'total_refund_gross' : 'refund_amount';
@@ -226,13 +167,17 @@ final readonly class SqlShopAftersalesExtendedRepository
 
     public function isEwalletTableAvailable(): bool
     {
-        return SqlTableSchemaHelper::getTableColumns($this->pdo, 's_mod_ewallet_accounts_records') !== [];
+        return SqlTableSchemaHelper::getTableColumns(
+            $this->pdo,
+            $this->tablePrefix . 'mod_ewallet_accounts_records'
+        ) !== [];
     }
 
     /** @return ?array<string, mixed> */
     public function findOrderByNumber(string $orderNumber): ?array
     {
-        $cols = SqlTableSchemaHelper::getTableColumns($this->pdo, 's_mod_orders_records');
+        $ordersTable = $this->ordersTable();
+        $cols = SqlTableSchemaHelper::getTableColumns($this->pdo, $ordersTable);
         $opt = [];
         foreach (['payment_status', 'delivered_at', 'discount_gross', 'total_gross', 'shipping_cost_gross'] as $c) {
             if (isset($cols[$c])) {
@@ -243,7 +188,7 @@ final readonly class SqlShopAftersalesExtendedRepository
         $accessSql = isset($cols['special_access']) ? ' AND `special_access` = 1' : '';
         $stmt = $this->pdo->prepare(
             'SELECT `id`, `order_number`, `user_id`, `order_type`, `status`, `currency`, `billing_address`, '
-            . "`created_at`, `updated_at`{$optSql} FROM `s_mod_orders_records` "
+            . "`created_at`, `updated_at`{$optSql} FROM `{$ordersTable}` "
             . "WHERE `order_number` = :ono{$accessSql} LIMIT 1"
         );
         $stmt->execute([':ono' => $orderNumber]);
@@ -256,7 +201,7 @@ final readonly class SqlShopAftersalesExtendedRepository
         if ($orderId <= 0 || (string) $this->pdo->getAttribute(PDO::ATTR_DRIVER_NAME) === 'sqlite') {
             return;
         }
-        $stmt = $this->pdo->prepare('SELECT `id` FROM `s_mod_orders_records` WHERE `id` = :oid FOR UPDATE');
+        $stmt = $this->pdo->prepare('SELECT `id` FROM `' . $this->ordersTable() . '` WHERE `id` = :oid FOR UPDATE');
         $stmt->execute([':oid' => $orderId]);
         $stmt->fetchColumn();
     }
@@ -264,15 +209,17 @@ final readonly class SqlShopAftersalesExtendedRepository
     /** @return array<int, int> Map of `order_item_id => active_returned_qty` */
     public function sumActiveReturnedQuantitiesByOrder(int $orderId): array
     {
-        $hasItems = SqlTableSchemaHelper::getTableColumns($this->pdo, 's_mod_return_items_records') !== [];
-        $hasReturns = SqlTableSchemaHelper::getTableColumns($this->pdo, self::RETURNS_TABLE) !== [];
+        $returnItemsTable = $this->returnItemsTable();
+        $returnsTable = $this->returnsTable();
+        $hasItems = SqlTableSchemaHelper::getTableColumns($this->pdo, $returnItemsTable) !== [];
+        $hasReturns = SqlTableSchemaHelper::getTableColumns($this->pdo, $returnsTable) !== [];
         if ($orderId <= 0 || !$hasItems || !$hasReturns) {
             return [];
         }
         $stmt = $this->pdo->prepare(
             'SELECT ri.`order_item_id`, COALESCE(SUM(ri.`quantity`), 0) AS `ret_qty` '
-            . 'FROM `s_mod_return_items_records` ri '
-            . 'INNER JOIN `' . self::RETURNS_TABLE . '` r ON r.`id` = ri.`return_id` '
+            . "FROM `{$returnItemsTable}` ri "
+            . "INNER JOIN `{$returnsTable}` r ON r.`id` = ri.`return_id` "
             . "WHERE r.`order_id` = :oid AND r.`status` NOT IN ('rejected', 'cancelled') "
             . 'GROUP BY ri.`order_item_id`'
         );
@@ -290,7 +237,7 @@ final readonly class SqlShopAftersalesExtendedRepository
     {
         $stmt = $this->pdo->prepare(
             'SELECT `id`, `product_id`, `variant_id`, `sku`, `name`, `unit_price_gross`, `quantity` '
-            . 'FROM `s_mod_order_items_records` WHERE `order_id` = :oid ORDER BY `id` ASC'
+            . "FROM `{$this->tablePrefix}mod_order_items_records` WHERE `order_id` = :oid ORDER BY `id` ASC"
         );
         $stmt->execute([':oid' => $orderId]);
 
@@ -311,7 +258,7 @@ final readonly class SqlShopAftersalesExtendedRepository
         try {
             $returnId = $this->insertReturnHeader($payload);
             $stmt = $this->pdo->prepare(
-                'INSERT INTO `s_mod_return_items_records` '
+                'INSERT INTO `' . $this->returnItemsTable() . '` '
                 . '(`return_id`, `order_item_id`, `product_id`, `variant_id`, `product_name`, `sku`, '
                 . '`unit_price_gross`, `quantity`, `refund_gross`, `total_gross`) '
                 . 'VALUES (:rid, :oiid, :pid, :vid, :pname, :sku, :ugross, :qty, :rgross, :tgross)'
@@ -339,7 +286,8 @@ final readonly class SqlShopAftersalesExtendedRepository
     /** @return ?array{header: array<string, mixed>, items: list<array<string, mixed>>} */
     public function fetchReturnWithItemsByNumber(string $returnNumber): ?array
     {
-        $cols = SqlTableSchemaHelper::getTableColumns($this->pdo, self::RETURNS_TABLE);
+        $returnsTable = $this->returnsTable();
+        $cols = SqlTableSchemaHelper::getTableColumns($this->pdo, $returnsTable);
         if (!isset($cols['access_token_hash'])) {
             return null;
         }
@@ -347,8 +295,8 @@ final readonly class SqlShopAftersalesExtendedRepository
             'SELECT r.`id`, r.`return_number`, r.`order_id`, r.`guest_email`, r.`iban`, r.`return_reason`, '
             . 'r.`total_refund_gross`, r.`confirmed_at`, r.`created_at`, r.`access_token_hash`, '
             . 'o.`order_number`, o.`currency`, o.`billing_address`, o.`created_at` AS `order_date` '
-            . self::SQL_FROM_PREFIX . self::RETURNS_TABLE . '` r '
-            . 'JOIN `s_mod_orders_records` o ON o.`id` = r.`order_id` '
+            . self::SQL_FROM_PREFIX . $returnsTable . '` r '
+            . 'JOIN `' . $this->ordersTable() . '` o ON o.`id` = r.`order_id` '
             . 'WHERE r.`return_number` = :rno LIMIT 1'
         );
         $stmt->execute([':rno' => $returnNumber]);
@@ -358,7 +306,7 @@ final readonly class SqlShopAftersalesExtendedRepository
         }
         $itemStmt = $this->pdo->prepare(
             'SELECT `product_name`, `sku`, `quantity`, `unit_price_gross`, `refund_gross` '
-            . 'FROM `s_mod_return_items_records` WHERE `return_id` = :rid ORDER BY `id` ASC'
+            . self::SQL_FROM_PREFIX . $this->returnItemsTable() . '` WHERE `return_id` = :rid ORDER BY `id` ASC'
         );
         $itemStmt->execute([':rid' => (int) $row['id']]);
 
@@ -368,7 +316,8 @@ final readonly class SqlShopAftersalesExtendedRepository
     /** @param array<string, mixed> $payload */
     private function insertReturnHeader(array $payload): int
     {
-        $cols = SqlTableSchemaHelper::getTableColumns($this->pdo, self::RETURNS_TABLE);
+        $returnsTable = $this->returnsTable();
+        $cols = SqlTableSchemaHelper::getTableColumns($this->pdo, $returnsTable);
         $data = [
             'return_number'      => $payload['return_number'],
             'order_id'           => $payload['order_id'],
@@ -391,9 +340,39 @@ final readonly class SqlShopAftersalesExtendedRepository
             $params[':' . $k] = $v;
         }
         $this->pdo->prepare(
-            self::SQL_INS_PREFIX . self::RETURNS_TABLE . "` ({$sqlCols}) VALUES ({$sqlVals})"
+            self::SQL_INS_PREFIX . $returnsTable . "` ({$sqlCols}) VALUES ({$sqlVals})"
         )->execute($params);
 
         return (int) $this->pdo->lastInsertId();
+    }
+
+    private function shoppingListsRepo(): SqlShopCustomerShoppingListRepository
+    {
+        return new SqlShopCustomerShoppingListRepository($this->pdo, $this->tablePrefix);
+    }
+
+    private function returnsTable(): string
+    {
+        return $this->tablePrefix . 'mod_returns_records';
+    }
+
+    private function returnItemsTable(): string
+    {
+        return $this->tablePrefix . 'mod_return_items_records';
+    }
+
+    private function complaintsTable(): string
+    {
+        return $this->tablePrefix . 'mod_complaints_records';
+    }
+
+    private function complaintCommentsTable(): string
+    {
+        return $this->tablePrefix . 'mod_complaint_comments_records';
+    }
+
+    private function ordersTable(): string
+    {
+        return $this->tablePrefix . 'mod_orders_records';
     }
 }

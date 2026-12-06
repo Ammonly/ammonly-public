@@ -15,7 +15,7 @@ return [
     'type' => 'crud',
     'version' => '1.0.0',
     'is_active' => 0,
-    'table_name' => 's_mod_invoices_records',
+    'table_name' => \App\Core\Tier\Domain\Model\AppTier::from('shop')->moduleTable('invoices'),
     'table_alias' => 'sinv',
     'route_url' => '/shop/account/invoices',
     'api_endpoint' => '/htmx/engine/shop_invoices/list',

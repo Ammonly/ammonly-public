@@ -9,7 +9,10 @@ namespace App\Modules\Currencies\Infrastructure\Repository;
 defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
 use App\Core\Database\Security\SqlIdentifierValidator;
+use App\Core\Engine\Application\Hook\MetadataCatalogCacheInvalidationHook;
+use App\Core\Engine\Infrastructure\Repository\SqlPicklistValueRepository;
 use App\Core\Engine\Infrastructure\Schema\SqlTableSchemaHelper;
+use App\Modules\Currencies\Domain\Model\Currency;
 use Exception;
 use PDO;
 
@@ -18,6 +21,7 @@ use PDO;
  */
 final class SqlCurrencyRateHistoryGateway
 {
+    public const int CURRENCY_PICKLIST_ID = 75;
     private static bool $syncingDefaultSetting = false;
 
     public static function resolveRateTableColumn(?PDO $pdo, string $table): string
@@ -105,6 +109,60 @@ final class SqlCurrencyRateHistoryGateway
             error_log('[SqlCurrencyRateHistoryGateway] default_currency sync skip: ' . $e->getMessage());
         } finally {
             self::$syncingDefaultSetting = false;
+        }
+    }
+
+    /**
+     * Synchronizes a `#87 currencies` entity into `{prefix}core_picklist_value_records` (`picklist_id = 75`)
+     * so `single_select` currency fields (`shop_products`, `shop_services`, `quotes`, `contracts`) never drift.
+     */
+    public static function syncCurrencyPicklistOption(PDO $conn, string $tablePrefix, Currency $currency): void
+    {
+        $valTable = $tablePrefix . 'core_picklist_value_records';
+        $pkTable = $tablePrefix . 'core_picklist_records';
+        if (
+            SqlTableSchemaHelper::getTableColumns($conn, $valTable) === []
+            || SqlTableSchemaHelper::getTableColumns($conn, $pkTable) === []
+        ) {
+            return;
+        }
+        $code = strtoupper(trim($currency->getCode()));
+        $sym = trim($currency->getSymbol());
+        $label = ($sym !== '' && $sym !== $code) ? "{$code} ({$sym})" : $code;
+        $qVal = SqlIdentifierValidator::quote($valTable);
+        $qPk = SqlIdentifierValidator::quote($pkTable);
+        $isSqlite = (string) $conn->getAttribute(PDO::ATTR_DRIVER_NAME) === 'sqlite';
+
+        try {
+            $pkExists = $conn->prepare("SELECT 1 FROM {$qPk} WHERE `id` = :pid LIMIT 1");
+            $pkExists->execute([':pid' => self::CURRENCY_PICKLIST_ID]);
+            if ($pkExists->fetchColumn() === false) {
+                return;
+            }
+            $sql = $isSqlite
+                ? "INSERT INTO {$qVal} (`picklist_id`, `value`, `label`, `sort_order`, `color`, `icon_class`, "
+                    . "`is_default`, `is_active`, `created_by`, `owner`) VALUES "
+                    . "(:pid, :val, :lbl, :sort, 'info', 'bi bi-cash-coin', :def, :act, 1, 1) "
+                    . 'ON CONFLICT(`picklist_id`, `value`) DO UPDATE SET '
+                    . '`label` = excluded.`label`, `is_active` = excluded.`is_active`, '
+                    . '`is_default` = excluded.`is_default`'
+                : "INSERT INTO {$qVal} (`picklist_id`, `value`, `label`, `sort_order`, `color`, `icon_class`, "
+                    . "`is_default`, `is_active`, `created_by`, `owner`) VALUES "
+                    . "(:pid, :val, :lbl, :sort, 'info', 'bi bi-cash-coin', :def, :act, 1, 1) "
+                    . 'ON DUPLICATE KEY UPDATE `label` = VALUES(`label`), `is_active` = VALUES(`is_active`), '
+                    . '`is_default` = VALUES(`is_default`)';
+            $conn->prepare($sql)->execute([
+                ':pid'  => self::CURRENCY_PICKLIST_ID,
+                ':val'  => $code,
+                ':lbl'  => $label,
+                ':sort' => max(10, $currency->getSortOrder()),
+                ':def'  => $currency->isBase() ? 1 : 0,
+                ':act'  => $currency->isActive() ? 1 : 0,
+            ]);
+            SqlPicklistValueRepository::clearCache();
+            MetadataCatalogCacheInvalidationHook::purgeTierByPrefix($tablePrefix);
+        } catch (Exception $e) {
+            error_log('[SqlCurrencyRateHistoryGateway] picklist #75 sync skip: ' . $e->getMessage());
         }
     }
 }

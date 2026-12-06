@@ -11,6 +11,7 @@ defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 use App\Core\Database\Security\SqlIdentifierValidator;
 use App\Core\Engine\Infrastructure\Schema\SqlTableSchemaHelper;
 use App\Core\Installer\Contract\PostInstallHookInterface;
+use App\Core\Tier\Domain\Model\AppTier;
 use App\Modules\Shop\Presentation\Block\CustomHtmlWidgetBlock;
 use App\Modules\Shop\Presentation\Block\FeaturePillarsWidgetBlock;
 use App\Modules\Shop\Presentation\Block\HeroBannerWidgetBlock;
@@ -63,11 +64,11 @@ final readonly class StorefrontBaselinePostInstallHook implements PostInstallHoo
     {
         unset($options);
         $tierName = strtolower(trim((string) ($tierConfig['name'] ?? '')));
-        if ($prefix !== 's_' && $tierName !== 'shop') {
+        if ($prefix !== AppTier::shop()->prefix() && $tierName !== 'shop') {
             return;
         }
 
-        $safePrefix = SqlIdentifierValidator::isValid(rtrim($prefix, '_')) ? $prefix : 's_';
+        $safePrefix = SqlIdentifierValidator::isValid(rtrim($prefix, '_')) ? $prefix : AppTier::shop()->prefix();
 
         try {
             $plCatalog = $this->loadSeedCatalog('pl');

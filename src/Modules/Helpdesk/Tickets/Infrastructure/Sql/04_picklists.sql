@@ -63,7 +63,7 @@ VALUES
 -- ticket_category
 (250, 65, 'hardware', 'Hardware',         10, 'azure',     'bi bi-laptop',      0, 1, 1, 1),
 (251, 65, 'software', 'Software', 20, 'success',   'bi bi-code-square', 1, 1, 1, 1),
-(252, 65, 'digital',  'Digitals',       30, 'purple',    'bi bi-cloud-check', 0, 1, 1, 1),
+(6531, 65, 'digital',  'Digitals',       30, 'purple',    'bi bi-cloud-check', 0, 1, 1, 1),
 (253, 65, 'billing',  'Billing',    40, 'warning',   'bi bi-receipt',     0, 1, 1, 1),
 (9881, 65, 'return', 'Product Return (14 days)', 42, 'teal', 'bi bi-arrow-return-left', 0, 1, 1, 1),
 (9882, 65, 'complaint', 'Warranty Complaint (RMA)', 44, 'danger', 'bi bi-shield-exclamation', 0, 1, 1, 1),
@@ -74,7 +74,7 @@ VALUES
 (261, 66, 'email',          'E-mail',          20, 'info',    'bi bi-envelope',  0, 1, 1, 1),
 (262, 66, 'phone',          'Phone',         30, 'success', 'bi bi-telephone', 0, 1, 1, 1),
 (263, 66, 'chat',           'Live Chat',     40, 'purple',  'bi bi-chat-dots', 0, 1, 1, 1),
-(264, 66, 'api_monitoring', 'Monitoring / API', 50, 'dark',   'bi bi-cpu',       0, 1, 1, 1),
+(6651, 66, 'api_monitoring', 'Monitoring / API', 50, 'dark',   'bi bi-cpu',       0, 1, 1, 1),
 -- resolution_code
 (270, 67, 'resolved_success', 'Resolved Successfully', 10, 'success',   'bi bi-check-circle',      1, 1, 1, 1),
 (271, 67, 'workaround',       'Workaround',  20, 'azure',     'bi bi-wrench-adjustable', 0, 1, 1, 1),

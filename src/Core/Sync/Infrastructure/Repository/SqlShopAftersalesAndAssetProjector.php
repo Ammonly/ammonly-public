@@ -10,6 +10,7 @@ defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
 use App\Core\Engine\Infrastructure\Schema\SqlTableSchemaHelper;
 use App\Core\Sync\Application\Service\ShopComplaintTicketSyncService;
+use App\Core\Tier\Domain\Model\AppTier;
 use App\Modules\Shop\Checkout\Infrastructure\Repository\SqlShopCheckoutLogisticsRepository;
 use PDO;
 
@@ -38,21 +39,22 @@ final readonly class SqlShopAftersalesAndAssetProjector
 
     public function projectRmaTicketsAndCommentsToShop(int $limit = 100): int
     {
+        $shopPrefix = AppTier::shop()->prefix();
         if (
-            !$this->repo->tableExists('s_mod_complaints_records')
-            || !$this->repo->tableExists('c_mod_tickets_records')
+            !$this->repo->tableExists(AppTier::shop()->moduleTable('complaints'))
+            || !$this->repo->tableExists(AppTier::crm()->moduleTable('tickets'))
         ) {
             return 0;
         }
         $pool = $this->repo->getPool();
         $shopPdo = $pool->shop();
         $crmPdo = $pool->crm();
-        $cCols = SqlTableSchemaHelper::getTableColumns($shopPdo, 's_mod_complaints_records');
+        $cCols = SqlTableSchemaHelper::getTableColumns($shopPdo, AppTier::shop()->moduleTable('complaints'));
         if (!isset($cCols['crm_ticket_id'])) {
             return 0;
         }
         $stmt = $shopPdo->prepare(
-            'SELECT `id`, `crm_ticket_id`, `status` FROM `s_mod_complaints_records` '
+            "SELECT `id`, `crm_ticket_id`, `status` FROM `{$shopPrefix}mod_complaints_records` "
             . 'WHERE `crm_ticket_id` IS NOT NULL AND `crm_ticket_id` > 0 ORDER BY `id` DESC LIMIT :lim'
         );
         $stmt->bindValue(':lim', max(1, $limit), PDO::PARAM_INT);
@@ -79,6 +81,7 @@ final readonly class SqlShopAftersalesAndAssetProjector
         array $ticketsById,
         bool $hasNotes
     ): void {
+        $shopPrefix = AppTier::shop()->prefix();
         foreach ($complaints as $comp) {
             $tRow = $ticketsById[(int) $comp['crm_ticket_id']] ?? null;
             if ($tRow === null) {
@@ -92,30 +95,32 @@ final readonly class SqlShopAftersalesAndAssetProjector
             if ($hasNotes) {
                 $params[':nt'] = $tRow['resolution_comment'] ?? null;
             }
-            $shopPdo->prepare("UPDATE `s_mod_complaints_records` SET `status` = :st{$notesSql} WHERE `id` = :id")
+            $shopPdo->prepare("UPDATE `{$shopPrefix}mod_complaints_records` SET `status` = :st{$notesSql} "
+                . "WHERE `id` = :id")
                 ->execute($params);
         }
     }
 
     private function provisionPaidDigitalDeliveries(int $limit): int
     {
+        $shopPrefix = AppTier::shop()->prefix();
         if (
-            !$this->repo->tableExists('s_mod_digital_deliveries_records')
-            || !$this->repo->tableExists('s_mod_orders_records')
-            || !$this->repo->tableExists('s_mod_products_records')
+            !$this->repo->tableExists(AppTier::shop()->moduleTable('digital_deliveries'))
+            || !$this->repo->tableExists(AppTier::shop()->moduleTable('orders'))
+            || !$this->repo->tableExists(AppTier::shop()->moduleTable('products'))
         ) {
             return 0;
         }
         $shopPdo = $this->repo->getPool()->shop();
-        $pCols = SqlTableSchemaHelper::getTableColumns($shopPdo, 's_mod_products_records');
+        $pCols = SqlTableSchemaHelper::getTableColumns($shopPdo, AppTier::shop()->moduleTable('products'));
         if (!isset($pCols['is_digital_or_custom'])) {
             return 0;
         }
         $stmt = $shopPdo->prepare(
             'SELECT o.`id` AS `order_id`, o.`user_id`, oi.`name` '
-            . 'FROM `s_mod_orders_records` o '
-            . 'INNER JOIN `s_mod_order_items_records` oi ON oi.`order_id` = o.`id` '
-            . 'INNER JOIN `s_mod_products_records` p ON p.`id` = oi.`product_id` '
+            . "FROM `{$shopPrefix}mod_orders_records` o "
+            . "INNER JOIN `{$shopPrefix}mod_order_items_records` oi ON oi.`order_id` = o.`id` "
+            . "INNER JOIN `{$shopPrefix}mod_products_records` p ON p.`id` = oi.`product_id` "
             . "WHERE o.`payment_status` = 'paid' AND o.`user_id` IS NOT NULL AND p.`is_digital_or_custom` = 1 "
             . 'ORDER BY o.`id` DESC LIMIT :lim'
         );
@@ -134,7 +139,7 @@ final readonly class SqlShopAftersalesAndAssetProjector
             }
             $lic = SqlShopCheckoutLogisticsRepository::allocateDocumentNumber($shopPdo, 'digitals');
             $shopPdo->prepare(
-                'INSERT INTO `s_mod_digital_deliveries_records` (`order_id`, `customer_id`, `digital_name`, '
+                "INSERT INTO `{$shopPrefix}mod_digital_deliveries_records` (`order_id`, `customer_id`, `digital_name`, "
                 . '`license_key`, `download_url`, `special_access`) VALUES (:oid, :cid, :nm, :lic, :url, 1)'
             )->execute([
                 ':oid' => $oid,
@@ -152,23 +157,24 @@ final readonly class SqlShopAftersalesAndAssetProjector
 
     private function syncSoldItems(int $limit): int
     {
+        $crmPrefix = AppTier::crm()->prefix();
         if (
-            !$this->repo->tableExists('c_mod_sold_items_records')
-            || !$this->repo->tableExists('s_mod_sold_items_records')
+            !$this->repo->tableExists(AppTier::crm()->moduleTable('sold_items'))
+            || !$this->repo->tableExists(AppTier::shop()->moduleTable('sold_items'))
         ) {
             return 0;
         }
         $pool = $this->repo->getPool();
         $crmPdo = $pool->crm();
         $shopPdo = $pool->shop();
-        $sCols = SqlTableSchemaHelper::getTableColumns($crmPdo, 'c_mod_sold_items_records');
+        $sCols = SqlTableSchemaHelper::getTableColumns($crmPdo, AppTier::crm()->moduleTable('sold_items'));
         if (!isset($sCols['is_shared'])) {
             return 0;
         }
 
-        $compMap = $this->preloadShopIdMap('s_mod_companies_records', 'crm_company_id');
-        $ordMap = $this->preloadShopIdMap('s_mod_orders_records', 'crm_order_id');
-        $existingMap = $this->preloadShopIdMap('s_mod_sold_items_records', 'crm_sold_item_id');
+        $compMap = $this->preloadShopIdMap(AppTier::shop()->moduleTable('companies'), 'crm_company_id');
+        $ordMap = $this->preloadShopIdMap(AppTier::shop()->moduleTable('orders'), 'crm_order_id');
+        $existingMap = $this->preloadShopIdMap(AppTier::shop()->moduleTable('sold_items'), 'crm_sold_item_id');
         $where = '(`is_shared` = 1 AND COALESCE(`special_access`, 1) = 1)';
         if ($existingMap !== []) {
             $idsSql = implode(',', array_map('intval', array_slice(array_keys($existingMap), 0, 500)));
@@ -177,7 +183,7 @@ final readonly class SqlShopAftersalesAndAssetProjector
         $stmt = $crmPdo->prepare(
             'SELECT `id`, `sold_item_no`, `sold_item_name`, `item_type`, `status`, `identifier`, `quantity`, '
             . '`company_id`, `order_id`, `sold_date`, `expiry_date`, `is_shared`, `special_access` '
-            . "FROM `c_mod_sold_items_records` WHERE {$where} ORDER BY `id` DESC LIMIT :lim"
+            . "FROM `{$crmPrefix}mod_sold_items_records` WHERE {$where} ORDER BY `id` DESC LIMIT :lim"
         );
         $stmt->bindValue(':lim', max(1, $limit), PDO::PARAM_INT);
         $stmt->execute();
@@ -206,6 +212,7 @@ final readonly class SqlShopAftersalesAndAssetProjector
         array $ordMap,
         bool $exists
     ): bool {
+        $shopPrefix = AppTier::shop()->prefix();
         $sid = (int) $r['id'];
         $ccmp = !empty($r['company_id']) ? (int) $r['company_id'] : null;
         $cord = !empty($r['order_id']) ? (int) $r['order_id'] : null;
@@ -225,11 +232,12 @@ final readonly class SqlShopAftersalesAndAssetProjector
             ':sd' => $r['sold_date'] ?? null, ':ed' => $r['expiry_date'] ?? null, ':sa' => $targetAccess,
         ];
         $sql = $exists
-            ? 'UPDATE `s_mod_sold_items_records` SET `sold_item_no` = :no, `sold_item_name` = :nm, '
+            ? "UPDATE `{$shopPrefix}mod_sold_items_records` SET `sold_item_no` = :no, `sold_item_name` = :nm, "
             . '`item_type` = :tp, `status` = :st, `identifier` = :idn, `quantity` = :qty, `company_id` = :sc, '
             . '`crm_company_id` = :cc, `order_id` = :so, `crm_order_id` = :co, `sold_date` = :sd, '
             . '`expiry_date` = :ed, `special_access` = :sa WHERE `crm_sold_item_id` = :s'
-            : 'INSERT INTO `s_mod_sold_items_records` (`crm_sold_item_id`, `sold_item_no`, `sold_item_name`, '
+            : "INSERT INTO `{$shopPrefix}mod_sold_items_records` (`crm_sold_item_id`, `sold_item_no`, "
+                . "`sold_item_name`, "
             . '`item_type`, `status`, `identifier`, `quantity`, `company_id`, `crm_company_id`, `order_id`, '
             . '`crm_order_id`, `sold_date`, `expiry_date`, `special_access`) '
             . 'VALUES (:s, :no, :nm, :tp, :st, :idn, :qty, :sc, :cc, :so, :co, :sd, :ed, :sa)';
@@ -253,13 +261,15 @@ final readonly class SqlShopAftersalesAndAssetProjector
      */
     private function preloadCrmTicketsById(PDO $crmPdo, array $crmTicketIds): array
     {
+        $crmPrefix = AppTier::crm()->prefix();
         $ids = array_values(array_unique(array_filter(array_map('intval', $crmTicketIds))));
         if ($ids === []) {
             return [];
         }
         $ph = implode(',', array_fill(0, count($ids), '?'));
         $stmt = $crmPdo->prepare(
-            "SELECT `id`, `ticket_status`, `resolution_comment` FROM `c_mod_tickets_records` WHERE `id` IN ({$ph})"
+            "SELECT `id`, `ticket_status`, `resolution_comment` FROM `{$crmPrefix}mod_tickets_records` "
+                . "WHERE `id` IN ({$ph})"
         );
         $stmt->execute($ids);
         $map = [];
@@ -276,13 +286,15 @@ final readonly class SqlShopAftersalesAndAssetProjector
      */
     private function preloadExistingDigitalKeys(PDO $shopPdo, array $orderIds): array
     {
+        $shopPrefix = AppTier::shop()->prefix();
         $ids = array_values(array_unique(array_filter(array_map('intval', $orderIds))));
         if ($ids === []) {
             return [];
         }
         $ph = implode(',', array_fill(0, count($ids), '?'));
         $stmt = $shopPdo->prepare(
-            "SELECT `order_id`, `digital_name` FROM `s_mod_digital_deliveries_records` WHERE `order_id` IN ({$ph})"
+            "SELECT `order_id`, `digital_name` FROM `{$shopPrefix}mod_digital_deliveries_records` "
+                . "WHERE `order_id` IN ({$ph})"
         );
         $stmt->execute($ids);
         $keys = [];

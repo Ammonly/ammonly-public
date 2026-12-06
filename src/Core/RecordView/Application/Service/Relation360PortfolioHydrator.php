@@ -16,28 +16,10 @@ use PDO;
 
 /**
  * Coordinates the structured 4-Zone 360° Record Workspace (`hero`, `portfolio_groups`,
- * `quick_create_pills`, `right_rail`, and `timeline`) purely from relation metadata.
+ * `quick_create_pills`, `right_rail`, and `timeline`) via lightweight shell and per-zone hydrators.
  */
 final readonly class Relation360PortfolioHydrator
 {
-    private const array SALES_MODULES = [
-        'opportunities',
-        'quotes',
-        'orders',
-        'products',
-        'services',
-        'sold_items',
-        'inquiries',
-        'carts',
-    ];
-
-    private const array FINANCE_DOC_MODULES = [
-        'contracts',
-        'invoices',
-        'cost_invoices',
-        'documents',
-    ];
-
     private const array CALENDAR_PREFILL_MAP = [
         'companies' => 'company_id',
         'contacts'  => 'contact_id',
@@ -49,15 +31,175 @@ final readonly class Relation360PortfolioHydrator
     private Relation360RecordQueryHelper $queryHelper;
     private Relation360HeroAndRailBuilder $heroAndRail;
     private RecordTimelineRollupResolver $timelineResolver;
+    private Relation360GroupClassifier $groupClassifier;
 
     public function __construct(
         ?Relation360RecordQueryHelper $queryHelper = null,
         ?RecordTimelineRollupResolver $timelineResolver = null,
         ?Relation360HeroAndRailBuilder $heroAndRail = null,
+        ?Relation360GroupClassifier $groupClassifier = null,
     ) {
         $this->queryHelper = $queryHelper ?? new Relation360RecordQueryHelper();
         $this->timelineResolver = $timelineResolver ?? new RecordTimelineRollupResolver();
         $this->heroAndRail = $heroAndRail ?? new Relation360HeroAndRailBuilder();
+        $this->groupClassifier = $groupClassifier ?? new Relation360GroupClassifier();
+    }
+
+    /**
+     * Hydrates ONLY the lightweight Zone 1 Hero shell (parent entity links via RecordSecurityRowReader,
+     * owner summary, and initial KPI placeholders) with zero 1:M/M:M relation, timeline, or checklist queries.
+     *
+     * @param array<string, mixed> $record
+     * @return array<string, mixed>
+     */
+    public function hydrateHeroShell(
+        ?PDO $pdo,
+        string $prefix,
+        string $moduleName,
+        int $recordId,
+        array $record,
+        PermissionContext $context,
+        PermissionGuard $guard,
+    ): array {
+        if ($pdo === null || $moduleName === '' || $recordId <= 0 || !$context->isAuthenticated()) {
+            return $this->emptyWorkspace($moduleName, $recordId);
+        }
+
+        $viewConfig = is_array($record['_record_view_config'] ?? null) ? $record['_record_view_config'] : [];
+        $parentLinks = $this->queryHelper->resolveParentEntityLinks($pdo, $prefix, $record, $context, $guard);
+        $owner = $this->queryHelper->resolveOwnerSummary($pdo, $prefix, (int) ($record['owner'] ?? 0));
+        $health = [
+            'state' => 'active',
+            'label' => 'Active',
+            'color' => 'secondary',
+            'icon'  => 'bi bi-circle',
+        ];
+        $kpis = $this->heroAndRail->buildHeroShellKpis($record, $viewConfig);
+
+        return [
+            'module_name'        => $moduleName,
+            'record_id'          => $recordId,
+            'zones_hydrated'     => false,
+            'hero'               => $this->heroAndRail->buildHeroSummary(
+                $record, $viewConfig, $owner, $parentLinks, $health, $kpis
+            ),
+            'portfolio_groups'   => [],
+            'quick_create_pills' => [],
+            'right_rail'         => $this->buildRightRailMeta($moduleName, $recordId, $context, $guard, [], []),
+            'timeline'           => ['entries' => [], 'counts' => ['all' => 0]],
+            'can_post_comment'   => $guard->canView($context, 'module', 'comments')
+                && $guard->canAction($context, 'create', 'comments'),
+        ];
+    }
+
+    /**
+     * @param array<string, mixed> $record
+     * @return array<string, mixed>
+     */
+    public function hydratePortfolioZone(
+        ?PDO $pdo,
+        string $prefix,
+        string $moduleName,
+        int $recordId,
+        array $record,
+        PermissionContext $context,
+        PermissionGuard $guard,
+    ): array {
+        if ($pdo === null || $moduleName === '' || $recordId <= 0 || !$context->isAuthenticated()) {
+            return ['portfolio_groups' => [], 'quick_create_pills' => [], 'oob_linked_count' => 0, 'hx_oob' => false];
+        }
+        $relations = $this->queryHelper->fetchAuthorizedRelations(
+            $pdo, $prefix, $moduleName, $recordId, $context, $guard
+        );
+        [$groups, $quickCreatePills] = $this->groupClassifier->classifyPortfolioGroups(
+            $moduleName, $recordId, $relations
+        );
+        $totalLinked = array_sum(array_map(static fn(array $r): int => (int) ($r['total_count'] ?? 0), $relations));
+
+        return [
+            'module_name'        => $moduleName,
+            'record_id'          => $recordId,
+            'portfolio_groups'   => $groups,
+            'quick_create_pills' => $quickCreatePills,
+            'oob_linked_count'   => $totalLinked,
+            'hx_oob'             => true,
+        ];
+    }
+
+    /**
+     * @param array<string, mixed> $record
+     * @return array<string, mixed>
+     */
+    public function hydrateTimelineZone(
+        ?PDO $pdo,
+        string $prefix,
+        string $moduleName,
+        int $recordId,
+        array $record,
+        PermissionContext $context,
+        PermissionGuard $guard,
+    ): array {
+        if ($pdo === null || $moduleName === '' || $recordId <= 0 || !$context->isAuthenticated()) {
+            return ['timeline' => ['entries' => [], 'counts' => ['all' => 0]], 'can_post_comment' => false];
+        }
+        $viewConfig = is_array($record['_record_view_config'] ?? null) ? $record['_record_view_config'] : [];
+        $rollupMods = is_array($viewConfig['rollup_relations'] ?? null)
+            ? array_values(array_filter($viewConfig['rollup_relations'], 'is_string'))
+            : [];
+        $relations = $this->queryHelper->fetchAuthorizedRelations(
+            $pdo, $prefix, $moduleName, $recordId, $context, $guard, $rollupMods !== [] ? $rollupMods : null
+        );
+        $timeline = $this->timelineResolver->resolveUnifiedTimeline(
+            new RecordTimelineAggregatorService($pdo, $prefix, $guard),
+            $prefix, $moduleName, $recordId, $context, $relations, $rollupMods
+        );
+
+        return [
+            'module_name'      => $moduleName,
+            'record_id'        => $recordId,
+            'timeline'         => $timeline,
+            'can_post_comment' => $guard->canView($context, 'module', 'comments')
+                && $guard->canAction($context, 'create', 'comments'),
+            'hx_oob'           => true,
+        ];
+    }
+
+    /**
+     * @param array<string, mixed> $record
+     * @return array<string, mixed>
+     */
+    public function hydrateRightRailZone(
+        ?PDO $pdo,
+        string $prefix,
+        string $moduleName,
+        int $recordId,
+        array $record,
+        PermissionContext $context,
+        PermissionGuard $guard,
+    ): array {
+        if ($pdo === null || $moduleName === '' || $recordId <= 0 || !$context->isAuthenticated()) {
+            return ['right_rail' => ['upcoming_tasks' => [], 'people_and_orgs' => []], 'hx_oob' => false];
+        }
+        $railTargets = array_values(array_unique([
+            ...Relation360HeroAndRailBuilder::TASK_RAIL_MODULES,
+            ...Relation360HeroAndRailBuilder::STAKEHOLDER_MODULES,
+        ]));
+        $parentLinks = $this->queryHelper->resolveParentEntityLinks($pdo, $prefix, $record, $context, $guard);
+        $relations = $this->queryHelper->fetchAuthorizedRelations(
+            $pdo, $prefix, $moduleName, $recordId, $context, $guard, $railTargets
+        );
+        $upcomingTasks = $this->heroAndRail->extractUpcomingAndOverdueTasks($relations);
+        $peopleAndOrgs = $this->heroAndRail->extractStakeholders($parentLinks, $relations);
+
+        return [
+            'module_name'            => $moduleName,
+            'record_id'              => $recordId,
+            'right_rail'             => $this->buildRightRailMeta(
+                $moduleName, $recordId, $context, $guard, $upcomingTasks, $peopleAndOrgs
+            ),
+            'oob_open_actions_count' => count($upcomingTasks),
+            'hx_oob'                 => true,
+        ];
     }
 
     /**
@@ -79,12 +221,7 @@ final readonly class Relation360PortfolioHydrator
 
         $viewConfig = is_array($record['_record_view_config'] ?? null) ? $record['_record_view_config'] : [];
         $relations = $this->queryHelper->fetchAuthorizedRelations(
-            $pdo,
-            $prefix,
-            $moduleName,
-            $recordId,
-            $context,
-            $guard
+            $pdo, $prefix, $moduleName, $recordId, $context, $guard
         );
         $parentLinks = $this->queryHelper->resolveParentEntityLinks($pdo, $prefix, $record, $context, $guard);
         $owner = $this->queryHelper->resolveOwnerSummary($pdo, $prefix, (int) ($record['owner'] ?? 0));
@@ -94,51 +231,31 @@ final readonly class Relation360PortfolioHydrator
             : [];
         $timeline = $this->timelineResolver->resolveUnifiedTimeline(
             new RecordTimelineAggregatorService($pdo, $prefix, $guard),
-            $prefix,
-            $moduleName,
-            $recordId,
-            $context,
-            $relations,
-            $rollupMods
+            $prefix, $moduleName, $recordId, $context, $relations, $rollupMods
         );
 
         $upcomingTasks = $this->heroAndRail->extractUpcomingAndOverdueTasks($relations);
         $peopleAndOrgs = $this->heroAndRail->extractStakeholders($parentLinks, $relations);
-        [$groups, $quickCreatePills] = $this->classifyPortfolioGroups($moduleName, $recordId, $relations);
+        [$groups, $quickCreatePills] = $this->groupClassifier->classifyPortfolioGroups(
+            $moduleName, $recordId, $relations
+        );
         $health = $this->heroAndRail->computeActivityHealth($upcomingTasks, $timeline['entries']);
         $kpis = $this->heroAndRail->buildHeroKpis(
-            $record,
-            $viewConfig,
-            $relations,
-            $upcomingTasks,
-            $timeline['counts']['all']
+            $record, $viewConfig, $relations, $upcomingTasks, $timeline['counts']['all']
         );
 
         return [
             'module_name'        => $moduleName,
             'record_id'          => $recordId,
+            'zones_hydrated'     => true,
             'hero'               => $this->heroAndRail->buildHeroSummary(
-                $record,
-                $viewConfig,
-                $owner,
-                $parentLinks,
-                $health,
-                $kpis
+                $record, $viewConfig, $owner, $parentLinks, $health, $kpis
             ),
             'portfolio_groups'   => $groups,
             'quick_create_pills' => $quickCreatePills,
-            'right_rail'         => [
-                'upcoming_tasks'         => array_slice($upcomingTasks, 0, 6),
-                'can_schedule'           => $guard->canView($context, 'module', 'calendar')
-                    && $guard->canAction($context, 'create', 'calendar'),
-                'schedule_prefill_field' => self::CALENDAR_PREFILL_MAP[$moduleName] ?? 'related_party_ref',
-                'schedule_prefill_value' => isset(self::CALENDAR_PREFILL_MAP[$moduleName])
-                    ? (string) $recordId
-                    : ($moduleName . ':' . $recordId),
-                'calendar_deep_url'      => '/calendar?view=calendar&regarding='
-                    . rawurlencode($moduleName . ':' . $recordId),
-                'people_and_orgs'        => array_slice($peopleAndOrgs, 0, 8),
-            ],
+            'right_rail'         => $this->buildRightRailMeta(
+                $moduleName, $recordId, $context, $guard, $upcomingTasks, $peopleAndOrgs
+            ),
             'timeline'           => $timeline,
             'can_post_comment'   => $guard->canView($context, 'module', 'comments')
                 && $guard->canAction($context, 'create', 'comments'),
@@ -146,109 +263,30 @@ final readonly class Relation360PortfolioHydrator
     }
 
     /**
-     * @param list<array<string, mixed>> $relations
-     * @return array{0: list<array<string, mixed>>, 1: list<array<string, mixed>>}
-     */
-    private function classifyPortfolioGroups(string $parentMod, int $parentId, array $relations): array
-    {
-        $buckets = [
-            'sales'        => ['title' => 'Sales & Offer', 'icon' => 'bi bi-bag-check', 'tabs' => []],
-            'operations'   => ['title' => 'Delivery & Support', 'icon' => 'bi bi-layers', 'tabs' => []],
-            'finance_docs' => ['title' => 'Finance & Documents', 'icon' => 'bi bi-receipt', 'tabs' => []],
-        ];
-        $quickCreate = [];
-
-        foreach ($relations as $rel) {
-            $tMod = (string) ($rel['target_module'] ?? '');
-            if ($this->isExcludedFromPortfolio($tMod)) {
-                continue;
-            }
-            $enriched = $this->enrichRelationUrls($parentMod, $parentId, $rel);
-            if ((int) ($enriched['total_count'] ?? 0) === 0) {
-                $pill = $this->buildQuickCreatePill($parentId, $enriched);
-                if ($pill !== null) {
-                    $quickCreate[] = $pill;
-                }
-                continue;
-            }
-            $buckets[$this->resolveBucketKey($tMod)]['tabs'][] = $enriched;
-        }
-
-        return [$this->finalizePortfolioBuckets($buckets), $quickCreate];
-    }
-
-    private function isExcludedFromPortfolio(string $targetMod): bool
-    {
-        return $targetMod === 'calendar'
-            || in_array($targetMod, Relation360HeroAndRailBuilder::STAKEHOLDER_MODULES, true);
-    }
-
-    private function resolveBucketKey(string $targetMod): string
-    {
-        if (in_array($targetMod, self::SALES_MODULES, true)) {
-            return 'sales';
-        }
-
-        return in_array($targetMod, self::FINANCE_DOC_MODULES, true) ? 'finance_docs' : 'operations';
-    }
-
-    /**
-     * @param array<string, mixed> $rel
+     * @param list<array<string, mixed>> $upcomingTasks
+     * @param list<array<string, mixed>> $peopleAndOrgs
      * @return array<string, mixed>
      */
-    private function enrichRelationUrls(string $parentMod, int $parentId, array $rel): array
-    {
-        $tMod = (string) ($rel['target_module'] ?? '');
-        $fk = (string) ($rel['target_field_key'] ?? '');
-        $route = rtrim((string) ($rel['route_url'] ?? ('/' . $tMod)), '/');
-        $fkSuffix = $fk !== '' ? ('&' . rawurlencode($fk) . '=' . $parentId) : '';
-        $rel['create_url'] = $route . '/create?modal=1' . $fkSuffix;
-        $rel['list_url'] = $route . ($fk !== '' ? ('?' . rawurlencode($fk) . '=' . $parentId) : '');
-        $rel['parent_module'] = $parentMod;
-
-        return $rel;
-    }
-
-    /**
-     * @param array<string, mixed> $rel
-     * @return array<string, mixed>|null
-     */
-    private function buildQuickCreatePill(int $parentId, array $rel): ?array
-    {
-        if (empty($rel['can_create'])) {
-            return null;
-        }
-
+    private function buildRightRailMeta(
+        string $moduleName,
+        int $recordId,
+        PermissionContext $context,
+        PermissionGuard $guard,
+        array $upcomingTasks,
+        array $peopleAndOrgs,
+    ): array {
         return [
-            'label'         => (string) $rel['label'],
-            'icon_class'    => (string) $rel['icon_class'],
-            'target_module' => (string) $rel['target_module'],
-            'create_url'    => (string) $rel['create_url'],
-            'prefill_field' => (string) ($rel['target_field_key'] ?? ''),
-            'prefill_value' => $parentId,
+            'upcoming_tasks'         => array_slice($upcomingTasks, 0, 6),
+            'can_schedule'           => $guard->canView($context, 'module', 'calendar')
+                && $guard->canAction($context, 'create', 'calendar'),
+            'schedule_prefill_field' => self::CALENDAR_PREFILL_MAP[$moduleName] ?? 'related_party_ref',
+            'schedule_prefill_value' => isset(self::CALENDAR_PREFILL_MAP[$moduleName])
+                ? (string) $recordId
+                : ($moduleName . ':' . $recordId),
+            'calendar_deep_url'      => '/calendar?view=calendar&regarding='
+                . rawurlencode($moduleName . ':' . $recordId),
+            'people_and_orgs'        => array_slice($peopleAndOrgs, 0, 8),
         ];
-    }
-
-    /**
-     * @param array<string, array{title: string, icon: string, tabs: list<array<string, mixed>>}> $buckets
-     * @return list<array<string, mixed>>
-     */
-    private function finalizePortfolioBuckets(array $buckets): array
-    {
-        $groups = [];
-        foreach ($buckets as $key => $bucket) {
-            if ($bucket['tabs'] !== []) {
-                $groups[] = [
-                    'key'         => $key,
-                    'title'       => $bucket['title'],
-                    'icon'        => $bucket['icon'],
-                    'total_items' => array_sum(array_column($bucket['tabs'], 'total_count')),
-                    'tabs'        => $bucket['tabs'],
-                ];
-            }
-        }
-
-        return $groups;
     }
 
     /** @return array<string, mixed> */
@@ -257,6 +295,7 @@ final readonly class Relation360PortfolioHydrator
         return [
             'module_name'        => $moduleName,
             'record_id'          => $recordId,
+            'zones_hydrated'     => false,
             'hero'               => [
                 'status'       => '',
                 'progress'     => null,

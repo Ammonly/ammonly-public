@@ -41,7 +41,6 @@ CREATE TABLE IF NOT EXISTS `p_core_widget_records` (
     KEY        `idx_widget_target_tier`  (`target_tier`),
     KEY        `idx_widget_is_active`    (`is_active`),
     KEY        `idx_widget_status`       (`status`),
-    KEY `idx_widget_special_access` (`special_access`),
     KEY        `idx_widget_created_by`   (`created_by`),
     KEY        `idx_widget_owner`        (`owner`),
     KEY `idx_p_core_widget_records_shared` (`is_shared`)

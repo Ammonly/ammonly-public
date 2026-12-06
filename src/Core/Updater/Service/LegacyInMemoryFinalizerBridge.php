@@ -90,7 +90,7 @@ PHP;
         if ($exitCode !== 0 || $markerPos === false) {
             $combinedDiag = trim($stdout . ($stderr !== '' ? "\n" . $stderr : ''));
             throw new UpdaterException(
-                'Isolated post-update finalizer failed: ' . trim(substr($combinedDiag, -800))
+                'Isolated post-update finalizer failed: ' . trim(substr($combinedDiag, 0, 1500))
             );
         }
         $afterMarker = substr($stdout, $markerPos + 22);

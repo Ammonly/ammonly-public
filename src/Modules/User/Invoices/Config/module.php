@@ -14,7 +14,7 @@ return [
     'label' => 'Invoices',
     'type' => 'crud',
     'version' => '1.0.0',
-    'table_name' => 'c_mod_invoices_records',
+    'table_name' => \App\Core\Tier\Domain\Model\AppTier::from('crm')->moduleTable('invoices'),
     'table_alias' => 'inv',
     'route_url' => '/invoices',
     'api_endpoint' => '/htmx/engine/invoices/list',

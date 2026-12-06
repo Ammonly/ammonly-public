@@ -46,7 +46,6 @@ CREATE TABLE IF NOT EXISTS `p_mod_mail_servers_records` (
   KEY `idx_p_mail_servers_status` (`status`),
   KEY `idx_p_mail_servers_created_by` (`created_by`),
   KEY `idx_p_mail_servers_owner` (`owner`),
-  KEY `idx_p_mail_servers_special_access` (`special_access`),
   KEY `idx_p_mod_mail_servers_records_shared` (`is_shared`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
@@ -92,7 +91,6 @@ CREATE TABLE IF NOT EXISTS `h_mod_mail_servers_records` (
   KEY `idx_h_mail_servers_status` (`status`),
   KEY `idx_h_mail_servers_created_by` (`created_by`),
   KEY `idx_h_mail_servers_owner` (`owner`),
-  KEY `idx_h_mail_servers_special_access` (`special_access`),
   KEY `idx_h_mod_mail_servers_records_shared` (`is_shared`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
@@ -138,7 +136,6 @@ CREATE TABLE IF NOT EXISTS `c_mod_mail_servers_records` (
   KEY `idx_c_mail_servers_status` (`status`),
   KEY `idx_c_mail_servers_created_by` (`created_by`),
   KEY `idx_c_mail_servers_owner` (`owner`),
-  KEY `idx_c_mail_servers_special_access` (`special_access`),
   KEY `idx_c_mod_mail_servers_records_shared` (`is_shared`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 

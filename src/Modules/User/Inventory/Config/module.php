@@ -13,7 +13,7 @@ return [
     'label' => 'Inventory Settings',
     'type' => 'crud',
     'version' => '1.0.0',
-    'table_name' => 'p_core_inventory_field_records',
+    'table_name' => \App\Core\Tier\Domain\Model\AppTier::from('panel')->coreTable('inventory_field_records'),
     'table_alias' => 'inv',
     'route_url' => '/settings/modules/inventory/inventory-fields',
     'api_endpoint' => '/api/v1/inventory/items',
@@ -26,6 +26,7 @@ return [
     'default_view' => 'list',
     'has_list' => 1,
     'has_grid' => 0,
+    'assets' => ['disable_engine_create' => true],
     'menu' => null,
     'dependencies' => [
         'products',

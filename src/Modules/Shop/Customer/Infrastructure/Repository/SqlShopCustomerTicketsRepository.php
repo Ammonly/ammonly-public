@@ -9,13 +9,14 @@ namespace App\Modules\Shop\Customer\Infrastructure\Repository;
 defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
 use App\Core\Engine\Infrastructure\Schema\SqlTableSchemaHelper;
+use App\Core\Tier\Domain\Model\AppTier;
 use App\Modules\Shop\Cart\Infrastructure\Repository\SqlShopB2bMembershipRepository;
 use App\Modules\Shop\Checkout\Infrastructure\Repository\ShopDocumentNumberAllocator;
 use App\Modules\Shop\Customer\Domain\Repository\ShopCustomerTicketsRepositoryInterface;
 use PDO;
 
 /**
- * Tier 4 (`s_*`) SQL repository for unified customer tickets, returns, RMA claims, and comments.
+ * Tier-scoped SQL repository for unified customer tickets, returns, RMA claims, and comments.
  *
  * @package App\Modules\Shop\Customer\Infrastructure\Repository
  */
@@ -30,17 +31,23 @@ final readonly class SqlShopCustomerTicketsRepository implements ShopCustomerTic
         . 't.`resolution_comment`, t.`is_synced`, t.`created_at`, t.`updated_at`';
 
     private SqlShopB2bMembershipRepository $b2bMembership;
+    private SqlShopTicketOwnedRelationRepository $relationLookup;
+    private string $tablePrefix;
 
     public function __construct(
         private PDO $pdo,
-        ?SqlShopB2bMembershipRepository $b2bMembership = null
+        ?SqlShopB2bMembershipRepository $b2bMembership = null,
+        ?string $tablePrefix = null
     ) {
-        $this->b2bMembership = $b2bMembership ?? new SqlShopB2bMembershipRepository($pdo);
+        $this->tablePrefix = $tablePrefix ?? AppTier::shop()->prefix();
+        $this->b2bMembership = $b2bMembership ?? new SqlShopB2bMembershipRepository($pdo, $this->tablePrefix);
+        $this->relationLookup = new SqlShopTicketOwnedRelationRepository($pdo, $this->tablePrefix);
     }
 
     public function listCustomerTickets(array $scope, int $limit = 50, int $offset = 0): array
     {
-        if (!$this->hasTable('s_mod_tickets_records')) {
+        $ticketsTable = $this->ticketsTable();
+        if (!$this->hasTable($ticketsTable)) {
             return [];
         }
         [$whereSql, $params] = $this->buildOwnershipClause($scope);
@@ -58,7 +65,7 @@ final readonly class SqlShopCustomerTicketsRepository implements ShopCustomerTic
         }
 
         $sql = 'SELECT ' . self::TICKET_COLUMNS
-            . ' FROM `s_mod_tickets_records` t WHERE ' . $whereSql
+            . " FROM `{$ticketsTable}` t WHERE " . $whereSql
             . ' ORDER BY t.`updated_at` DESC, t.`id` DESC LIMIT :lim OFFSET :off';
         $stmt = $this->pdo->prepare($sql);
         foreach ($params as $key => $val) {
@@ -73,7 +80,8 @@ final readonly class SqlShopCustomerTicketsRepository implements ShopCustomerTic
 
     public function summarizeCustomerTickets(array $scope): array
     {
-        if (!$this->hasTable('s_mod_tickets_records')) {
+        $ticketsTable = $this->ticketsTable();
+        if (!$this->hasTable($ticketsTable)) {
             return ['total' => 0, 'open' => 0, 'returns' => 0, 'complaints' => 0];
         }
         [$whereSql, $params] = $this->buildOwnershipClause($scope);
@@ -81,7 +89,7 @@ final readonly class SqlShopCustomerTicketsRepository implements ShopCustomerTic
             . "SUM(CASE WHEN t.`ticket_status` NOT IN ('closed', 'rejected') THEN 1 ELSE 0 END) AS `open`, "
             . "SUM(CASE WHEN t.`category` = 'return' THEN 1 ELSE 0 END) AS `returns`, "
             . "SUM(CASE WHEN t.`category` = 'complaint' THEN 1 ELSE 0 END) AS `complaints` "
-            . 'FROM `s_mod_tickets_records` t WHERE ' . $whereSql;
+            . "FROM `{$ticketsTable}` t WHERE " . $whereSql;
         $stmt = $this->pdo->prepare($sql);
         $stmt->execute($params);
         $row = $stmt->fetch(PDO::FETCH_ASSOC) ?: [];
@@ -96,14 +104,15 @@ final readonly class SqlShopCustomerTicketsRepository implements ShopCustomerTic
 
     public function findCustomerTicketById(array $scope, int $ticketId): ?array
     {
-        if ($ticketId <= 0 || !$this->hasTable('s_mod_tickets_records')) {
+        $ticketsTable = $this->ticketsTable();
+        if ($ticketId <= 0 || !$this->hasTable($ticketsTable)) {
             return null;
         }
         [$whereSql, $params] = $this->buildOwnershipClause($scope);
         $params[':tid'] = $ticketId;
         $stmt = $this->pdo->prepare(
             'SELECT ' . self::TICKET_COLUMNS
-            . ' FROM `s_mod_tickets_records` t WHERE t.`id` = :tid AND ' . $whereSql . ' LIMIT 1'
+            . " FROM `{$ticketsTable}` t WHERE t.`id` = :tid AND " . $whereSql . ' LIMIT 1'
         );
         $stmt->execute($params);
         $row = $stmt->fetch(PDO::FETCH_ASSOC);
@@ -113,13 +122,14 @@ final readonly class SqlShopCustomerTicketsRepository implements ShopCustomerTic
 
     public function findTicketComments(int $ticketId): array
     {
-        if ($ticketId <= 0 || !$this->hasTable('s_mod_ticket_comments_records')) {
+        $commentsTable = $this->ticketCommentsTable();
+        if ($ticketId <= 0 || !$this->hasTable($commentsTable)) {
             return [];
         }
         $stmt = $this->pdo->prepare(
             'SELECT `id`, `ticket_id`, `crm_comment_id`, `content`, `author_display_name`, '
             . '`author_origin_type`, `attachments_json`, `is_synced`, `created_at` '
-            . 'FROM `s_mod_ticket_comments_records` '
+            . "FROM `{$commentsTable}` "
             . 'WHERE `ticket_id` = :tid AND COALESCE(`special_access`, 1) = 1 '
             . 'ORDER BY `created_at` ASC, `id` ASC LIMIT 200'
         );
@@ -147,7 +157,7 @@ final readonly class SqlShopCustomerTicketsRepository implements ShopCustomerTic
         };
         $now = gmdate('Y-m-d H:i:s');
         $stmt = $this->pdo->prepare(
-            'INSERT INTO `s_mod_tickets_records` ('
+            'INSERT INTO `' . $this->ticketsTable() . '` ('
             . '`ticket_no`, `customer_id`, `company_id`, `crm_company_id`, `requester_name`, `requester_email`, '
             . '`requester_phone`, `subject`, `description`, `category`, `ticket_type`, `ticket_status`, '
             . '`priority`, `channel`, `order_id`, `crm_order_id`, `order_number`, `contract_id`, `crm_contract_id`, '
@@ -182,7 +192,7 @@ final readonly class SqlShopCustomerTicketsRepository implements ShopCustomerTic
     {
         $now = gmdate('Y-m-d H:i:s');
         $stmt = $this->pdo->prepare(
-            'INSERT INTO `s_mod_ticket_comments_records` ('
+            'INSERT INTO `' . $this->ticketCommentsTable() . '` ('
             . '`ticket_id`, `content`, `author_display_name`, `author_origin_type`, '
             . '`attachments_json`, `is_synced`, `special_access`, `created_at`, `updated_at`'
             . ') VALUES (:tid, :cnt, :auth, :orig, :att, 0, 1, :now, :now2)'
@@ -195,7 +205,7 @@ final readonly class SqlShopCustomerTicketsRepository implements ShopCustomerTic
         ]);
         $commentId = (int) $this->pdo->lastInsertId();
         $this->pdo->prepare(
-            'UPDATE `s_mod_tickets_records` '
+            'UPDATE `' . $this->ticketsTable() . '` '
             . "SET `ticket_status` = CASE WHEN `ticket_status` IN ('awaiting_response', 'pending', "
             . "'pending_reminder', 'pending_auto_close_success', 'pending_auto_close_unsuccessful', 'closed') "
             . "THEN 'in_progress' ELSE `ticket_status` END, `updated_at` = :now WHERE `id` = :tid"
@@ -211,54 +221,12 @@ final readonly class SqlShopCustomerTicketsRepository implements ShopCustomerTic
 
     public function findOwnedOrderSummary(int $customerId, ?int $shopCompanyId, int $orderId): ?array
     {
-        if ($orderId <= 0 || !$this->hasTable('s_mod_orders_records')) {
-            return null;
-        }
-        $where = $shopCompanyId !== null ? '(`user_id` = :uid OR `company_id` = :scid)' : '`user_id` = :uid';
-        $params = [':oid' => $orderId, ':uid' => $customerId]
-            + ($shopCompanyId !== null ? [':scid' => $shopCompanyId] : []);
-        $stmt = $this->pdo->prepare(
-            'SELECT `id`, `crm_order_id`, `order_number` FROM `s_mod_orders_records` '
-            . "WHERE `id` = :oid AND {$where} AND COALESCE(`special_access`, 1) = 1 LIMIT 1"
-        );
-        $stmt->execute($params);
-        $row = $stmt->fetch(PDO::FETCH_ASSOC);
-        if (!is_array($row)) {
-            return null;
-        }
-
-        return [
-            'id'           => (int) $row['id'],
-            'crm_order_id' => !empty($row['crm_order_id']) ? (int) $row['crm_order_id'] : null,
-            'order_number' => (string) $row['order_number'],
-        ];
+        return $this->relationLookup->findOwnedOrderSummary($customerId, $shopCompanyId, $orderId);
     }
 
     public function findOwnedContractSummary(?int $shopCompanyId, ?int $crmCompanyId, int $contractId): ?array
     {
-        if (
-            $contractId <= 0
-            || ($shopCompanyId === null && $crmCompanyId === null)
-            || !$this->hasTable('s_mod_contracts_records')
-        ) {
-            return null;
-        }
-        $stmt = $this->pdo->prepare(
-            'SELECT `id`, `crm_contract_id`, `contract_no` FROM `s_mod_contracts_records` '
-            . 'WHERE `id` = :id AND COALESCE(`special_access`, 1) = 1 '
-            . 'AND (`company_id` = :scid OR `crm_company_id` = :ccid) LIMIT 1'
-        );
-        $stmt->execute([':id' => $contractId, ':scid' => $shopCompanyId ?? -1, ':ccid' => $crmCompanyId ?? -1]);
-        $row = $stmt->fetch(PDO::FETCH_ASSOC);
-        if (!is_array($row)) {
-            return null;
-        }
-
-        return [
-            'id'              => (int) $row['id'],
-            'crm_contract_id' => !empty($row['crm_contract_id']) ? (int) $row['crm_contract_id'] : null,
-            'contract_no'     => (string) ($row['contract_no'] ?? ('#' . $contractId)),
-        ];
+        return $this->relationLookup->findOwnedContractSummary($shopCompanyId, $crmCompanyId, $contractId);
     }
 
     public function findOwnedSoldItemSummary(
@@ -267,31 +235,7 @@ final readonly class SqlShopCustomerTicketsRepository implements ShopCustomerTic
         ?int $crmCompanyId,
         int $soldItemId
     ): ?array {
-        if ($soldItemId <= 0 || !$this->hasTable('s_mod_sold_items_records')) {
-            return null;
-        }
-        $stmt = $this->pdo->prepare(
-            'SELECT s.`id`, s.`crm_sold_item_id`, s.`sold_item_name` FROM `s_mod_sold_items_records` s '
-            . 'LEFT JOIN `s_mod_orders_records` o ON o.`id` = s.`order_id` '
-            . 'WHERE s.`id` = :id AND COALESCE(s.`special_access`, 1) = 1 '
-            . 'AND (o.`user_id` = :uid OR s.`company_id` = :scid OR s.`crm_company_id` = :ccid) LIMIT 1'
-        );
-        $stmt->execute([
-            ':id'   => $soldItemId,
-            ':uid'  => $customerId,
-            ':scid' => $shopCompanyId ?? -1,
-            ':ccid' => $crmCompanyId ?? -1,
-        ]);
-        $row = $stmt->fetch(PDO::FETCH_ASSOC);
-        if (!is_array($row)) {
-            return null;
-        }
-
-        return [
-            'id'               => (int) $row['id'],
-            'crm_sold_item_id' => !empty($row['crm_sold_item_id']) ? (int) $row['crm_sold_item_id'] : null,
-            'sold_item_name'   => (string) $row['sold_item_name'],
-        ];
+        return $this->relationLookup->findOwnedSoldItemSummary($customerId, $shopCompanyId, $crmCompanyId, $soldItemId);
     }
 
     public function loadCreationFormRelationOptions(
@@ -299,67 +243,7 @@ final readonly class SqlShopCustomerTicketsRepository implements ShopCustomerTic
         ?int $shopCompanyId,
         ?int $crmCompanyId
     ): array {
-        return [
-            'orders'     => $this->fetchOwnedOrdersList($customerId, $shopCompanyId),
-            'contracts'  => $this->fetchOwnedContractsList($shopCompanyId, $crmCompanyId),
-            'sold_items' => $this->fetchOwnedSoldItemsList($customerId, $shopCompanyId, $crmCompanyId),
-        ];
-    }
-
-    /** @return list<array<string, mixed>> */
-    private function fetchOwnedOrdersList(int $customerId, ?int $shopCompanyId): array
-    {
-        if (!$this->hasTable('s_mod_orders_records')) {
-            return [];
-        }
-        $where = $shopCompanyId !== null ? '(`user_id` = :uid OR `company_id` = :scid)' : '`user_id` = :uid';
-        $params = [':uid' => $customerId];
-        if ($shopCompanyId !== null) {
-            $params[':scid'] = $shopCompanyId;
-        }
-        $stmt = $this->pdo->prepare(
-            'SELECT `id`, `order_number`, `status`, `total_gross`, `currency`, `created_at` '
-            . "FROM `s_mod_orders_records` WHERE {$where} AND COALESCE(`special_access`, 1) = 1 "
-            . 'ORDER BY `id` DESC LIMIT 40'
-        );
-        $stmt->execute($params);
-
-        return $stmt->fetchAll(PDO::FETCH_ASSOC);
-    }
-
-    /** @return list<array<string, mixed>> */
-    private function fetchOwnedContractsList(?int $shopCompanyId, ?int $crmCompanyId): array
-    {
-        if (($shopCompanyId === null && $crmCompanyId === null) || !$this->hasTable('s_mod_contracts_records')) {
-            return [];
-        }
-        $stmt = $this->pdo->prepare(
-            'SELECT `id`, `contract_no`, `contract_name`, `sla_level` FROM `s_mod_contracts_records` '
-            . 'WHERE COALESCE(`special_access`, 1) = 1 AND (`company_id` = :scid OR `crm_company_id` = :ccid) '
-            . 'ORDER BY `id` DESC LIMIT 30'
-        );
-        $stmt->execute([':scid' => $shopCompanyId ?? -1, ':ccid' => $crmCompanyId ?? -1]);
-
-        return $stmt->fetchAll(PDO::FETCH_ASSOC);
-    }
-
-    /** @return list<array<string, mixed>> */
-    private function fetchOwnedSoldItemsList(int $customerId, ?int $shopCompanyId, ?int $crmCompanyId): array
-    {
-        if (!$this->hasTable('s_mod_sold_items_records')) {
-            return [];
-        }
-        $stmt = $this->pdo->prepare(
-            'SELECT s.`id`, s.`sold_item_no`, s.`sold_item_name`, s.`identifier` '
-            . 'FROM `s_mod_sold_items_records` s '
-            . 'LEFT JOIN `s_mod_orders_records` o ON o.`id` = s.`order_id` '
-            . 'WHERE COALESCE(s.`special_access`, 1) = 1 '
-            . 'AND (o.`user_id` = :uid OR s.`company_id` = :scid OR s.`crm_company_id` = :ccid) '
-            . 'ORDER BY s.`id` DESC LIMIT 40'
-        );
-        $stmt->execute([':uid' => $customerId, ':scid' => $shopCompanyId ?? -1, ':ccid' => $crmCompanyId ?? -1]);
-
-        return $stmt->fetchAll(PDO::FETCH_ASSOC);
+        return $this->relationLookup->loadCreationFormRelationOptions($customerId, $shopCompanyId, $crmCompanyId);
     }
 
     /**
@@ -392,5 +276,15 @@ final readonly class SqlShopCustomerTicketsRepository implements ShopCustomerTic
     private function hasTable(string $tableName): bool
     {
         return SqlTableSchemaHelper::getTableColumns($this->pdo, $tableName) !== [];
+    }
+
+    private function ticketsTable(): string
+    {
+        return $this->tablePrefix . 'mod_tickets_records';
+    }
+
+    private function ticketCommentsTable(): string
+    {
+        return $this->tablePrefix . 'mod_ticket_comments_records';
     }
 }

@@ -106,7 +106,6 @@ CREATE TABLE IF NOT EXISTS `c_mod_invoices_records` (
   KEY `idx_c_inv_corrected` (`corrected_invoice_id`),
   KEY `idx_c_inv_ksef_status` (`ksef_sync_status`, `issue_date`),
   KEY `idx_c_inv_shared_accepted` (`is_shared`, `invoice_status`, `special_access`),
-  KEY `idx_c_inv_scope` (`special_access`, `owner`, `id`),
   KEY `fk_c_inv_created_by` (`created_by`),
   KEY `fk_c_inv_owner` (`owner`),
   CONSTRAINT `fk_c_inv_created_by` FOREIGN KEY (`created_by`) REFERENCES `c_mod_users_records` (`id`),
@@ -257,8 +256,7 @@ CREATE TABLE IF NOT EXISTS `c_mod_cost_invoices_records` (
   UNIQUE KEY `uk_cost_inv_ksef` (`ksef_number`),
   KEY `idx_cost_inv_seller_nip` (`seller_nip`, `issue_date` DESC),
   KEY `idx_cost_inv_supplier` (`supplier_id`, `issue_date` DESC),
-  KEY `idx_cost_inv_status` (`invoice_status`, `payment_status`),
-  KEY `idx_cost_inv_scope` (`special_access`, `owner`, `id`)
+  KEY `idx_cost_inv_status` (`invoice_status`, `payment_status`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 -- 7. Helpdesk Portal Shared Invoices Projection (#2070: h_mod_invoices_records)
@@ -328,6 +326,5 @@ CREATE TABLE IF NOT EXISTS `s_mod_invoices_records` (
   UNIQUE KEY `uk_s_inv_number` (`invoice_number`),
   KEY `idx_s_inv_order` (`order_id`),
   KEY `idx_s_inv_company` (`company_id`, `issue_date` DESC),
-  KEY `idx_s_inv_contact` (`contact_id`, `issue_date` DESC),
-  KEY `idx_s_inv_scope` (`special_access`, `owner`, `id`)
+  KEY `idx_s_inv_contact` (`contact_id`, `issue_date` DESC)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;

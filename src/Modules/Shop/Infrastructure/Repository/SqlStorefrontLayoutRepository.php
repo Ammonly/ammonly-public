@@ -11,6 +11,7 @@ defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 use App\Core\Database\Security\SqlIdentifierValidator;
 use App\Core\Engine\Infrastructure\Schema\SqlTableSchemaHelper;
 use App\Core\Layout\Domain\Service\HeadScriptPluginNormalizer;
+use App\Core\Tier\Domain\Model\AppTier;
 use PDO;
 use PDOException;
 
@@ -37,17 +38,20 @@ final class SqlStorefrontLayoutRepository
 
     private readonly string $tablePrefix;
     private readonly SqlStorefrontStructureIdentityQuery $structureIdentityQuery;
+    private readonly SqlStorefrontSettingsAndLocaleQuery $settingsAndLocaleQuery;
 
     /** @var array<string, list<array<string, mixed>>> */
     private array $widgetsByTableAndLang = [];
 
     public function __construct(
         private readonly PDO $pdo,
-        string $tablePrefix = 's_'
+        ?string $tablePrefix = null
     ) {
-        $cleaned = preg_replace('/\W/', '', $tablePrefix) ?? 's_';
-        $this->tablePrefix = $cleaned !== '' ? $cleaned : 's_';
+        $defaultPrefix = AppTier::shop()->prefix();
+        $cleaned = preg_replace('/\W/', '', $tablePrefix ?? $defaultPrefix) ?? $defaultPrefix;
+        $this->tablePrefix = $cleaned !== '' ? $cleaned : $defaultPrefix;
         $this->structureIdentityQuery = new SqlStorefrontStructureIdentityQuery($this->pdo, $this->tablePrefix);
+        $this->settingsAndLocaleQuery = new SqlStorefrontSettingsAndLocaleQuery($this->pdo, $this->tablePrefix);
     }
 
     public function getPdo(): PDO
@@ -65,16 +69,17 @@ final class SqlStorefrontLayoutRepository
      */
     public function fetchActiveWidgetsByLanguage(
         string $languageCode,
-        string $widgetsTable = 's_core_layout_widgets'
+        ?string $widgetsTable = null
     ): array {
+        $resolvedWidgetsTable = $this->resolveWidgetsTable($widgetsTable);
         $normLang = strtolower(trim($languageCode));
-        $cacheKey = $widgetsTable . ':' . $normLang;
+        $cacheKey = $resolvedWidgetsTable . ':' . $normLang;
         if (isset($this->widgetsByTableAndLang[$cacheKey])) {
             return $this->widgetsByTableAndLang[$cacheKey];
         }
 
-        $safeTable = SqlIdentifierValidator::quote($widgetsTable);
-        $colSql = $this->resolveSafeColumnsSql($widgetsTable, self::DEFAULT_WIDGET_COLS);
+        $safeTable = SqlIdentifierValidator::quote($resolvedWidgetsTable);
+        $colSql = $this->resolveSafeColumnsSql($resolvedWidgetsTable, self::DEFAULT_WIDGET_COLS);
 
         $sql = "SELECT {$colSql} FROM {$safeTable} "
             . "WHERE `special_access` = 1 AND `language_code` IN (:lang, '*') "
@@ -103,7 +108,7 @@ final class SqlStorefrontLayoutRepository
     public function fetchActiveWidgetsByPositionAndLanguage(
         string $positionCode,
         string $languageCode,
-        string $widgetsTable = 's_core_layout_widgets'
+        ?string $widgetsTable = null
     ): array {
         $cleanPos = trim($positionCode);
         if ($cleanPos === '') {
@@ -119,12 +124,13 @@ final class SqlStorefrontLayoutRepository
     /**
      * @return array<string, mixed>|null
      */
-    public function findHomeMenuItemRow(string $languageCode, string $menuTable = 's_core_menu_records'): ?array
+    public function findHomeMenuItemRow(string $languageCode, ?string $menuTable = null): ?array
     {
+        $resolvedMenuTable = $this->resolveMenuTable($menuTable);
         $normLang = strtolower(trim($languageCode));
-        $safeTable = SqlIdentifierValidator::quote($menuTable);
-        $colSql = $this->resolveSafeColumnsSql($menuTable, self::MENU_SELECT_COLS);
-        $accessSql = $this->resolveMenuAccessSql($menuTable);
+        $safeTable = SqlIdentifierValidator::quote($resolvedMenuTable);
+        $colSql = $this->resolveSafeColumnsSql($resolvedMenuTable, self::MENU_SELECT_COLS);
+        $accessSql = $this->resolveMenuAccessSql($resolvedMenuTable);
         $sql = "SELECT {$colSql} FROM {$safeTable} "
             . "WHERE `is_active` = 1{$accessSql} AND `is_home` = 1 AND `language_code` IN (:lang, '*') "
             . 'ORDER BY CASE WHEN `language_code` = :lang_exact THEN 0 ELSE 1 END ASC, `sort_order` ASC LIMIT 1';
@@ -149,12 +155,13 @@ final class SqlStorefrontLayoutRepository
         string $shopUrl,
         string $cleanPath,
         string $languageCode,
-        string $menuTable = 's_core_menu_records'
+        ?string $menuTable = null
     ): ?array {
+        $resolvedMenuTable = $this->resolveMenuTable($menuTable);
         $normLang = strtolower(trim($languageCode));
-        $safeTable = SqlIdentifierValidator::quote($menuTable);
-        $colSql = $this->resolveSafeColumnsSql($menuTable, self::MENU_SELECT_COLS);
-        $accessSql = $this->resolveMenuAccessSql($menuTable);
+        $safeTable = SqlIdentifierValidator::quote($resolvedMenuTable);
+        $colSql = $this->resolveSafeColumnsSql($resolvedMenuTable, self::MENU_SELECT_COLS);
+        $accessSql = $this->resolveMenuAccessSql($resolvedMenuTable);
         $sql = "SELECT {$colSql} FROM {$safeTable} "
             . "WHERE `is_active` = 1{$accessSql} AND (`route_url` IN (:url, :shop_url) OR `path` = :path) "
             . "AND `language_code` IN (:lang, '*') "
@@ -184,12 +191,13 @@ final class SqlStorefrontLayoutRepository
     public function fetchNavigationRows(
         string $menuLocation,
         string $languageCode,
-        string $menuTable = 's_core_menu_records'
+        ?string $menuTable = null
     ): array {
+        $resolvedMenuTable = $this->resolveMenuTable($menuTable);
         $normLang = strtolower(trim($languageCode));
-        $safeTable = SqlIdentifierValidator::quote($menuTable);
-        $colSql = $this->resolveSafeColumnsSql($menuTable, self::MENU_SELECT_COLS);
-        $accessSql = $this->resolveMenuAccessSql($menuTable);
+        $safeTable = SqlIdentifierValidator::quote($resolvedMenuTable);
+        $colSql = $this->resolveSafeColumnsSql($resolvedMenuTable, self::MENU_SELECT_COLS);
+        $accessSql = $this->resolveMenuAccessSql($resolvedMenuTable);
         $sql = "SELECT {$colSql} FROM {$safeTable} "
             . "WHERE `is_active` = 1{$accessSql} AND `menu_location` = :loc AND `language_code` IN (:lang, '*') "
             . self::SQL_ORDER_SORT_ID;
@@ -208,11 +216,12 @@ final class SqlStorefrontLayoutRepository
     /**
      * @return array<string, mixed>|null
      */
-    public function findActiveMenuItemRowById(int $id, string $menuTable = 's_core_menu_records'): ?array
+    public function findActiveMenuItemRowById(int $id, ?string $menuTable = null): ?array
     {
-        $safeTable = SqlIdentifierValidator::quote($menuTable);
-        $colSql = $this->resolveSafeColumnsSql($menuTable, self::MENU_SELECT_COLS);
-        $accessSql = $this->resolveMenuAccessSql($menuTable);
+        $resolvedMenuTable = $this->resolveMenuTable($menuTable);
+        $safeTable = SqlIdentifierValidator::quote($resolvedMenuTable);
+        $colSql = $this->resolveSafeColumnsSql($resolvedMenuTable, self::MENU_SELECT_COLS);
+        $accessSql = $this->resolveMenuAccessSql($resolvedMenuTable);
         $stmt = $this->pdo->prepare(
             "SELECT {$colSql} FROM {$safeTable} WHERE `id` = :id AND `is_active` = 1{$accessSql} LIMIT 1"
         );
@@ -230,139 +239,39 @@ final class SqlStorefrontLayoutRepository
         return isset($menuCols['special_access']) ? ' AND `special_access` = 1' : '';
     }
 
-    /**
-     * Resolves an integration/system setting value from environment or tier-prefixed `core_settings_records`.
-     * Returns empty string safely when unconfigured or unavailable (Zero Hardcoded External Domains Imperative).
-     */
     public function resolveConfiguredSettingValue(string $settingKey, string $envKey = ''): string
     {
-        $envVal = $envKey !== '' ? getenv($envKey) : false;
-        if (is_string($envVal) && trim($envVal) !== '') {
-            return trim($envVal);
-        }
-
-        $cleanKey = trim($settingKey);
-        if ($cleanKey === '') {
-            return '';
-        }
-
-        return $this->querySettingValue($cleanKey);
-    }
-
-    private function querySettingValue(string $cleanKey): string
-    {
-        $safeSettingsTable = SqlIdentifierValidator::quote($this->tablePrefix . 'core_settings_records');
-
-        try {
-            $stmt = $this->pdo->prepare(
-                "SELECT `setting_value` FROM {$safeSettingsTable} "
-                . 'WHERE `setting_key` = :key AND `special_access` = 1 LIMIT 1'
-            );
-            $stmt->execute([':key' => $cleanKey]);
-            $val = $stmt->fetchColumn();
-            return is_string($val) ? trim($val) : '';
-        } catch (PDOException) {
-            return '';
-        }
+        return $this->settingsAndLocaleQuery->resolveConfiguredSettingValue($settingKey, $envKey);
     }
 
     /**
-     * Fetches active storefront settings from `s_core_settings_records` as a flat key-value map.
-     *
      * @return array<string, string>
      */
     public function fetchStorefrontSettingsMap(?string $settingsTable = null): array
     {
-        $resolvedTable = $settingsTable !== null && trim($settingsTable) !== ''
-            ? $settingsTable
-            : $this->tablePrefix . 'core_settings_records';
-        $safeTable = SqlIdentifierValidator::quote($resolvedTable);
-
-        try {
-            $stmt = $this->pdo->prepare(
-                "SELECT `setting_key`, `setting_value` FROM {$safeTable} WHERE `special_access` = 1"
-            );
-            $stmt->execute();
-            /** @var list<array{setting_key?: mixed, setting_value?: mixed}> $rows */
-            $rows = $stmt->fetchAll(PDO::FETCH_ASSOC);
-            $map = [];
-            foreach ($rows as $row) {
-                $key = is_string($row['setting_key'] ?? null) ? trim($row['setting_key']) : '';
-                if ($key !== '') {
-                    $map[$key] = is_scalar($row['setting_value'] ?? null)
-                        ? trim((string) $row['setting_value'])
-                        : '';
-                }
-            }
-
-            return $map;
-        } catch (PDOException $e) {
-            error_log('[SqlStorefrontLayoutRepository] fetchStorefrontSettingsMap error: ' . $e->getMessage());
-            return [];
-        }
+        return $this->settingsAndLocaleQuery->fetchStorefrontSettingsMap($settingsTable);
     }
 
     /**
-     * Resolves active 2-letter storefront language codes from `#17` (`s_core_language_records`),
-     * returning `[]` when the table is not yet hydrated so callers fall back to `config/shop/defaults.php`.
-     *
      * @return list<string>
      */
     public function fetchActiveLanguageCodes(?string $languageTable = null): array
     {
-        $resolvedTable = $languageTable !== null && trim($languageTable) !== ''
-            ? $languageTable
-            : $this->tablePrefix . 'core_language_records';
-        $cols = SqlTableSchemaHelper::getTableColumns($this->pdo, $resolvedTable);
-        if (!isset($cols['code'])) {
-            return [];
-        }
-        $safeTable = SqlIdentifierValidator::quote($resolvedTable);
-        $conditions = [];
-        if (isset($cols['is_active'])) {
-            $conditions[] = '`is_active` = 1';
-        }
-        if (isset($cols['special_access'])) {
-            $conditions[] = '`special_access` = 1';
-        }
-        $whereSql = $conditions !== [] ? 'WHERE ' . implode(' AND ', $conditions) : '';
-        $orderParts = [];
-        if (isset($cols['is_default'])) {
-            $orderParts[] = '`is_default` DESC';
-        }
-        if (isset($cols['sort_order'])) {
-            $orderParts[] = '`sort_order` ASC';
-        }
-        $orderParts[] = '`id` ASC';
-        $orderSql = 'ORDER BY ' . implode(', ', $orderParts);
-
-        try {
-            $stmt = $this->pdo->query("SELECT `code` FROM {$safeTable} {$whereSql} {$orderSql}");
-            $rawCodes = $stmt !== false ? $stmt->fetchAll(PDO::FETCH_COLUMN) : [];
-
-            return $this->normalizeShortLocaleCodes($rawCodes);
-        } catch (PDOException $e) {
-            error_log('[SqlStorefrontLayoutRepository] fetchActiveLanguageCodes error: ' . $e->getMessage());
-
-            return [];
-        }
+        return $this->settingsAndLocaleQuery->fetchActiveLanguageCodes($languageTable);
     }
 
-    /**
-     * @param array<int, mixed> $rawCodes
-     * @return list<string>
-     */
-    private function normalizeShortLocaleCodes(array $rawCodes): array
+    private function resolveWidgetsTable(?string $widgetsTable): string
     {
-        $codes = [];
-        foreach ($rawCodes as $raw) {
-            $short = is_scalar($raw) ? strtolower(substr(trim((string) $raw), 0, 2)) : '';
-            if (preg_match('/^[a-z]{2}$/', $short) === 1 && !in_array($short, $codes, true)) {
-                $codes[] = $short;
-            }
-        }
+        return ($widgetsTable !== null && trim($widgetsTable) !== '')
+            ? trim($widgetsTable)
+            : $this->tablePrefix . 'core_layout_widgets';
+    }
 
-        return $codes;
+    private function resolveMenuTable(?string $menuTable): string
+    {
+        return ($menuTable !== null && trim($menuTable) !== '')
+            ? trim($menuTable)
+            : $this->tablePrefix . 'core_menu_records';
     }
 
     /**

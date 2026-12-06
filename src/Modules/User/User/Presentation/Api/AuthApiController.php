@@ -11,6 +11,7 @@ defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 use App\Core\Security\Mfa\ProfileMfaPolicyCheckerInterface;
 use App\Core\Security\Mfa\WebAuthn\WebAuthnCeremonyServiceInterface;
 use App\Core\Security\Mfa\WebAuthn\WebAuthnCredentialRepositoryInterface;
+use App\Core\Session\Domain\Model\SessionAuthMethod;
 use App\Core\Tier\Domain\Model\AppTier;
 use App\Modules\Security\Application\Service\AccountLockoutManager;
 use App\Modules\User\Application\DTO\LoginRequestDto;
@@ -69,7 +70,8 @@ final readonly class AuthApiController
         );
         $this->mfaDelegate = new AuthMfaDelegate(
             $this->responseFactory, $this->mfaTicketManager, $this->mfaService, $this->userRepository,
-            $this->userContextResolver, $this->validationService, $this->lockoutManager, $this->webAuthnCeremonyService
+            $this->userContextResolver, $this->validationService, $this->lockoutManager,
+            $this->webAuthnCeremonyService, null, $this->session
         );
     }
 
@@ -111,9 +113,7 @@ final readonly class AuthApiController
                 ?? $this->userRepository->findByUsernameOrEmail($dto->email))
             : null;
 
-        $activeLockout = $this->lockoutManager?->checkAndExtendActiveLockout(
-            $dto->email, $ip, $request->getHeaderLine('User-Agent') ?: null, $user?->getId()
-        );
+        $activeLockout = $this->lockoutManager?->checkActiveLockout($dto->email, $user?->getId());
         if ($activeLockout !== null) {
             $this->logFailedAuth($request, $dto->email, $user, AuthFailureReason::BLOCKED_ACCOUNT);
             return $this->buildJsonResponse($this->responseFactory, [
@@ -167,8 +167,8 @@ final readonly class AuthApiController
         $userAgent = (string) ($request->getHeaderLine('User-Agent') ?: 'API-Client');
         $sid = $this->session?->getId() ?? '';
         $sessMethod = $this->session?->get('auth_method');
-        $authMethod = ($eventType === 'logout' && is_string($sessMethod) && trim($sessMethod) !== '')
-            ? trim($sessMethod) : 'password';
+        $authMethod = ($eventType === 'logout' ? SessionAuthMethod::normalize($sessMethod, true)
+            : SessionAuthMethod::PasswordLogin)->value;
 
         return $this->userRepository->logAuthAttempt(new AuthAttemptLog(
             userId: $userId, status: $status, failureReason: $failureReason,
@@ -207,6 +207,7 @@ final readonly class AuthApiController
         $methods = $this->resolveEnrolledMfaMethods($userId);
 
         if ($methods !== []) {
+            $this->session?->remove('mfa_pending_auth_method');
             return $this->buildJsonResponse($this->responseFactory, [
                 'status' => true, 'success' => true, 'mfa_required' => true,
                 'mfa_ticket' => $this->mfaTicketManager->generateMfaTicket($userId, $tier->tierId()),

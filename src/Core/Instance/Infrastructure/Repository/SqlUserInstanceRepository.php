@@ -35,7 +35,7 @@ final readonly class SqlUserInstanceRepository implements UserInstanceRepository
     ) {
         if ($prefix !== null && !str_contains($prefix, 'core_tiers')) {
             $safePrefix = SqlIdentifierValidator::assertIdentifier($prefix, 'table_prefix');
-            $resolvedTable = $safePrefix . 'mod_user_instances_records';
+            $resolvedTable = $safePrefix . 'core_tiers';
         } else {
             $resolvedTable = $prefix ?? ((new TierPrefixResolver())->resolvePrefix() . 'core_tiers');
         }

@@ -9,6 +9,7 @@ namespace App\Core\ModuleBuilder\Application\Service;
 defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
 use App\Core\Database\Security\SqlIdentifierValidator;
+use App\Core\Engine\Infrastructure\Schema\RecordScopeIndex;
 use App\Core\ModuleBuilder\Domain\Exception\ModuleBuilderException;
 use App\Core\ModuleBuilder\Domain\Model\ModuleDefinitionDto;
 use App\Core\ModuleBuilder\Domain\Model\ModuleFieldDto;
@@ -76,8 +77,8 @@ final readonly class PhysicalTableDdlBuilder
 
         if (!$isSqlite) {
             $columnDefs[] = 'PRIMARY KEY (`id`)';
-            $columnDefs[] = 'KEY `idx_special_access` (`special_access`)';
             $columnDefs[] = 'KEY `idx_owner` (`owner`)';
+            $columnDefs[] = RecordScopeIndex::keyDefinition($tableName);
         }
 
         return sprintf(

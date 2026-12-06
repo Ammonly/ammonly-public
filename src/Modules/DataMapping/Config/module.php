@@ -15,7 +15,7 @@ return [
     'type' => 'crud',
     'id' => 1019,
     'version' => '1.0.0',
-    'table_name' => 'p_core_data_mapping_records',
+    'table_name' => \App\Core\Tier\Domain\Model\AppTier::from('panel')->coreTable('data_mapping_records'),
     'table_alias' => 'dmap',
     'route_url' => '/settings/data-mapping',
     'api_endpoint' => '/htmx/data-mapping/editor',
@@ -30,6 +30,7 @@ return [
     'default_view' => 'list',
     'has_list' => 1,
     'has_grid' => 0,
+    'assets' => ['disable_engine_create' => true],
     'menu' => [
         'parent' => 'system',
         'parent_label' => 'System',

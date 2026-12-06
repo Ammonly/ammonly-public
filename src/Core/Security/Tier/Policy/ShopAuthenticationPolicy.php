@@ -72,6 +72,7 @@ final readonly class ShopAuthenticationPolicy implements TierAuthenticationPolic
     private const array PUBLIC_API_PREFIXES = [
         '/api/v1/auth/login',
         '/api/v1/shop/auth',
+        '/api/v1/shop/guest',
         '/api/v1/shop/cart',
         '/api/v1/shop/catalog',
         '/api/v1/shop/checkout',
@@ -121,13 +122,10 @@ final readonly class ShopAuthenticationPolicy implements TierAuthenticationPolic
      */
     public function isPublicRoute(string $path, ?ServerRequestInterface $request = null): bool
     {
+        unset($request);
         $cleanPath = RoutePathNormalizer::normalizeForPolicy($path);
         if ($cleanPath === null) {
             return false;
-        }
-
-        if ($this->isGuestOrderLookup($cleanPath, $request)) {
-            return true;
         }
 
         $isPrivateOrBackoffice = $this->matchesPrefixList($cleanPath, self::PRIVATE_CUSTOMER_PREFIXES)
@@ -138,14 +136,6 @@ final readonly class ShopAuthenticationPolicy implements TierAuthenticationPolic
             || PublicSsoAndWebAuthnRouteMatcher::matchesTier($cleanPath, 'shop')
             || $this->matchesPrefixList($cleanPath, self::PUBLIC_API_PREFIXES)
         );
-    }
-
-    private function isGuestOrderLookup(string $cleanPath, ?ServerRequestInterface $request): bool
-    {
-        return $request !== null
-            && strtoupper($request->getMethod()) === 'GET'
-            && preg_match('#^/api/v1/shop/orders/[a-z0-9_-]+$#', $cleanPath) === 1
-            && trim((string) ($request->getQueryParams()['key'] ?? '')) !== '';
     }
 
     /**

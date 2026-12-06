@@ -24,6 +24,8 @@ CREATE TABLE IF NOT EXISTS `s_mod_companies_records` (
   `credit_used_gross` decimal(15,2) NOT NULL DEFAULT 0.00,
   `buyer_spend_limit_gross` decimal(15,2) DEFAULT NULL,
   `payment_term_days` smallint(5) unsigned NOT NULL DEFAULT 0,
+  `is_verified` tinyint(1) unsigned NOT NULL DEFAULT 0
+    COMMENT 'Curated CRM company (1) vs. self-declared at checkout (0); only verified rows feed VAT ID autofill',
   `is_shared` TINYINT(1) UNSIGNED NOT NULL DEFAULT 1,
   `special_access` TINYINT UNSIGNED NOT NULL DEFAULT 1,
   `created_at` datetime(6) NOT NULL DEFAULT current_timestamp(6),

@@ -10,18 +10,17 @@ defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
 use App\Core\Engine\Infrastructure\Metadata\SqlModuleCatalogReader;
 use App\Core\Engine\Infrastructure\Schema\SqlTableSchemaHelper;
+use App\Core\Tier\Domain\Model\AppTier;
 use App\Modules\Shop\Checkout\Domain\Repository\ShopShippingAndPaymentMethodRepositoryInterface;
 use PDO;
 use PDOException;
 
 /**
- * Declarative SQL repository for `s_mod_shipping_methods_records` and `s_mod_payment_methods_records`,
+ * Declarative SQL repository for `<prefix>mod_shipping_methods_records` and `<prefix>mod_payment_methods_records`,
  * degrading cleanly to `config/shop/defaults.php` when PDO is unavailable or tables are not yet hydrated.
  */
 final class SqlShopShippingAndPaymentMethodRepository implements ShopShippingAndPaymentMethodRepositoryInterface
 {
-    private const string TABLE_SHIPPING = 's_mod_shipping_methods_records';
-    private const string TABLE_PAYMENT = 's_mod_payment_methods_records';
     private const string HTTPS_PREFIX = 'https://';
 
     /** @var array<string, mixed>|null */
@@ -30,9 +29,13 @@ final class SqlShopShippingAndPaymentMethodRepository implements ShopShippingAnd
     /** @var array<string, list<array<string, mixed>>|null> */
     private array $tableRowsCache = [];
 
+    private readonly string $tablePrefix;
+
     public function __construct(
-        private readonly ?PDO $pdo = null
+        private readonly ?PDO $pdo = null,
+        ?string $tablePrefix = null
     ) {
+        $this->tablePrefix = $tablePrefix ?? AppTier::shop()->prefix();
     }
 
     /** @return array<string, mixed> */
@@ -59,7 +62,7 @@ final class SqlShopShippingAndPaymentMethodRepository implements ShopShippingAnd
             'requires_locker', 'lead_time_label', 'lead_time_days', 'estimated_days',
             'tracking_url_template', 'sort_order', 'is_active',
         ];
-        $rows = $this->queryTableRows(self::TABLE_SHIPPING, $cols);
+        $rows = $this->queryTableRows($this->tablePrefix . 'mod_shipping_methods_records', $cols);
         if ($rows === null) {
             $rawDefaults = self::loadDefaults()['shipping_methods'] ?? [];
             $rows = is_array($rawDefaults) ? array_values($rawDefaults) : [];
@@ -198,7 +201,7 @@ final class SqlShopShippingAndPaymentMethodRepository implements ShopShippingAnd
             'allowed_order_types', 'surcharge_fee_gross', 'fee_gross', 'min_order_gross', 'max_order_gross',
             'requires_b2b', 'is_instant', 'bank_iban', 'instructions', 'sort_order', 'is_active',
         ];
-        $rows = $this->queryTableRows(self::TABLE_PAYMENT, $cols);
+        $rows = $this->queryTableRows($this->tablePrefix . 'mod_payment_methods_records', $cols);
         if ($rows === null) {
             $rawDefaults = self::loadDefaults()['payment_methods'] ?? [];
             $rows = is_array($rawDefaults) ? array_values($rawDefaults) : [];

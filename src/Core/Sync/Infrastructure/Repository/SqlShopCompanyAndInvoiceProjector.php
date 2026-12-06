@@ -10,14 +10,11 @@ defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
 use App\Core\Engine\Infrastructure\Schema\SqlTableSchemaHelper;
 use App\Core\Sync\Application\Service\SyncExecutionContext;
+use App\Core\Tier\Domain\Model\AppTier;
 use PDO;
 
 /**
- * Inbound `CRM -> Shop` read-model projector for `#45 Companies`, `#47 Contacts` (B2B verification),
- * and `#70 Sales Invoices` (delegated to `SqlShopInvoiceMirrorProjector`), enforcing `is_shared = 1`,
- * active contact B2B elevation guards, and batch mirror preloading.
- *
- * @package App\Core\Sync\Infrastructure\Repository
+ * Inbound `CRM -> Shop` read-model projector for `#45 Companies`, `#47 Contacts`, and `#70 Sales Invoices`.
  */
 final readonly class SqlShopCompanyAndInvoiceProjector
 {
@@ -46,9 +43,10 @@ final readonly class SqlShopCompanyAndInvoiceProjector
 
     private function syncCrmCompaniesToShop(int $limit): int
     {
+        $crmPrefix = AppTier::crm()->prefix();
         if (
-            !$this->repo->tableExists('c_mod_companies_records')
-            || !$this->repo->tableExists('s_mod_companies_records')
+            !$this->repo->tableExists(AppTier::crm()->moduleTable('companies'))
+            || !$this->repo->tableExists(AppTier::shop()->moduleTable('companies'))
         ) {
             return 0;
         }
@@ -57,7 +55,7 @@ final readonly class SqlShopCompanyAndInvoiceProjector
         $shopPdo = $pool->shop();
         [$existingByCrmId, $existingByVat] = $this->preloadExistingShopCompanies($shopPdo);
         $linkedIds = array_keys($existingByCrmId);
-        $crmCols = SqlTableSchemaHelper::getTableColumns($crmPdo, 'c_mod_companies_records');
+        $crmCols = SqlTableSchemaHelper::getTableColumns($crmPdo, AppTier::crm()->moduleTable('companies'));
         $optCredit = isset($crmCols['credit_limit_gross']) ? ', `credit_limit_gross`' : '';
         $optTerms = isset($crmCols['payment_term_days']) ? ', `payment_term_days`' : '';
         $inClause = $linkedIds !== []
@@ -66,8 +64,8 @@ final readonly class SqlShopCompanyAndInvoiceProjector
         $stmt = $crmPdo->prepare(
             'SELECT `id`, `name`, `tax_identifier`, `status`, `email`, `phone`, `address_street`, '
             . '`address_building_number`, `address_apartment_number`, `address_postal_code`, '
-            . "`address_city`, `address_country`, `special_access`{$optCredit}{$optTerms} "
-            . "FROM `c_mod_companies_records` WHERE (`is_shared` = 1{$inClause}) " . self::ORDER_RECENT_SQL
+            . "`address_city`, `address_country`, `special_access`, `is_shared`{$optCredit}{$optTerms} "
+            . "FROM `{$crmPrefix}mod_companies_records` WHERE (`is_shared` = 1{$inClause}) " . self::ORDER_RECENT_SQL
         );
         $stmt->bindValue(':lim', max(1, $limit), PDO::PARAM_INT);
         $stmt->execute();
@@ -88,9 +86,15 @@ final readonly class SqlShopCompanyAndInvoiceProjector
         return $count;
     }
 
-    /** @param array<string, mixed> $r */
+    /**
+     * A company the CRM staff shared with the storefront is curated data (`is_verified = 1`); a row that is merely
+     * linked to a self-declared checkout company keeps its unverified state.
+     *
+     * @param array<string, mixed> $r
+     */
     private function upsertShopCompanyMirror(PDO $shopPdo, array $r, int $existingId): int
     {
+        $shopPrefix = AppTier::shop()->prefix();
         $crmId = (int) $r['id'];
         $vat = trim((string) ($r['tax_identifier'] ?? ''));
         $cc = strtoupper(trim((string) ($r['address_country'] ?? '')));
@@ -103,28 +107,30 @@ final readonly class SqlShopCompanyAndInvoiceProjector
             ':em' => $r['email'] ?? null, ':ph' => $r['phone'] ?? null,
             ':cred' => isset($r['credit_limit_gross']) ? (float) $r['credit_limit_gross'] : null,
             ':trm' => isset($r['payment_term_days']) ? (int) $r['payment_term_days'] : null, ':sa' => $sa,
+            ':ver' => (int) ($r['is_shared'] ?? 0) === 1 ? 1 : 0,
         ];
         if ($existingId > 0) {
             $shopPdo->prepare(
-                'UPDATE `s_mod_companies_records` SET `crm_company_id` = :cid, `company_name` = :nm, '
+                "UPDATE `{$shopPrefix}mod_companies_records` SET `crm_company_id` = :cid, `company_name` = :nm, "
                 . "`vat_id` = CASE WHEN :vat <> '' THEN :vat2 ELSE `vat_id` END, `country_code` = :cc, "
                 . '`street` = COALESCE(:str, `street`), `building_number` = COALESCE(:bld, `building_number`), '
                 . '`apartment_number` = COALESCE(:apt, `apartment_number`), '
                 . '`postal_code` = COALESCE(:pst, `postal_code`), `city` = COALESCE(:cty, `city`), '
                 . '`email` = COALESCE(:em, `email`), `phone` = COALESCE(:ph, `phone`), '
                 . '`credit_limit_gross` = COALESCE(:cred, `credit_limit_gross`), '
-                . '`payment_term_days` = COALESCE(:trm, `payment_term_days`), `special_access` = :sa '
-                . 'WHERE `id` = :id'
+                . '`payment_term_days` = COALESCE(:trm, `payment_term_days`), `special_access` = :sa, '
+                . '`is_verified` = CASE WHEN :ver = 1 THEN 1 ELSE `is_verified` END WHERE `id` = :id'
             )->execute($params + [':vat2' => $vat, ':id' => $existingId]);
             return $existingId;
         }
         $params[':cred'] ??= 0.0;
         $params[':trm'] ??= 0;
         $shopPdo->prepare(
-            'INSERT INTO `s_mod_companies_records` (`crm_company_id`, `company_name`, `vat_id`, `country_code`, '
+            "INSERT INTO `{$shopPrefix}mod_companies_records` (`crm_company_id`, `company_name`, `vat_id`, "
+                . "`country_code`, "
             . '`street`, `building_number`, `apartment_number`, `postal_code`, `city`, `email`, `phone`, '
-            . '`credit_limit_gross`, `payment_term_days`, `special_access`) '
-            . 'VALUES (:cid, :nm, :vat, :cc, :str, :bld, :apt, :pst, :cty, :em, :ph, :cred, :trm, :sa)'
+            . '`credit_limit_gross`, `payment_term_days`, `special_access`, `is_verified`) '
+            . 'VALUES (:cid, :nm, :vat, :cc, :str, :bld, :apt, :pst, :cty, :em, :ph, :cred, :trm, :sa, :ver)'
         )->execute($params);
 
         return (int) $shopPdo->lastInsertId();
@@ -132,23 +138,24 @@ final readonly class SqlShopCompanyAndInvoiceProjector
 
     private function syncCrmContactsToShop(int $limit): int
     {
+        $shopCompaniesTable = AppTier::shop()->moduleTable('companies');
         if (
-            !$this->repo->tableExists('c_mod_contacts_records')
-            || !$this->repo->tableExists('s_mod_contacts_records')
+            !$this->repo->tableExists(AppTier::crm()->moduleTable('contacts'))
+            || !$this->repo->tableExists(AppTier::shop()->moduleTable('contacts'))
         ) {
             return 0;
         }
         $pool = $this->repo->getPool();
         $crmPdo = $pool->crm();
         $shopPdo = $pool->shop();
-        $cCols = SqlTableSchemaHelper::getTableColumns($crmPdo, 'c_mod_contacts_records');
+        $cCols = SqlTableSchemaHelper::getTableColumns($crmPdo, AppTier::crm()->moduleTable('contacts'));
         if (!isset($cCols['is_shared'])) {
             return 0;
         }
 
         [$existingByCrmId, $existingByEmail] = $this->preloadExistingShopContacts($shopPdo);
         $rows = $this->fetchCandidateCrmContacts($crmPdo, $limit, array_keys($existingByCrmId));
-        $compMap = $rows !== [] ? $this->preloadShopIdMap($shopPdo, 's_mod_companies_records', 'crm_company_id') : [];
+        $compMap = $rows !== [] ? $this->preloadShopIdMap($shopPdo, $shopCompaniesTable, 'crm_company_id') : [];
         $crmCompanyByContact = $this->preloadPrimaryCrmCompanyByContact($crmPdo, array_column($rows, 'id'));
         $emails = array_values(array_unique(array_map(
             static fn(array $r): string => strtolower(trim((string) $r['email'])),
@@ -186,6 +193,7 @@ final readonly class SqlShopCompanyAndInvoiceProjector
      */
     private function fetchCandidateCrmContacts(PDO $crmPdo, int $limit, array $existingCrmContactIds): array
     {
+        $crmPrefix = AppTier::crm()->prefix();
         $shareClause = '(`is_shared` = 1 AND COALESCE(`special_access`, 1) = 1)';
         if ($existingCrmContactIds !== []) {
             $idsSql = implode(',', array_map('intval', array_slice($existingCrmContactIds, 0, 500)));
@@ -195,7 +203,7 @@ final readonly class SqlShopCompanyAndInvoiceProjector
             'SELECT `id`, `first_name`, `last_name`, `email`, `phone`, `address_street`, '
             . '`address_building_number`, `address_apartment_number`, `address_postal_code`, '
             . '`address_city`, `address_country`, `is_shared`, `special_access` '
-            . "FROM `c_mod_contacts_records` WHERE `email` IS NOT NULL AND TRIM(`email`) <> '' "
+            . "FROM `{$crmPrefix}mod_contacts_records` WHERE `email` IS NOT NULL AND TRIM(`email`) <> '' "
             . "AND {$shareClause} " . self::ORDER_RECENT_SQL
         );
         $stmt->bindValue(':lim', max(1, $limit), PDO::PARAM_INT);
@@ -212,6 +220,8 @@ final readonly class SqlShopCompanyAndInvoiceProjector
         ?int $shopCompId,
         bool $hasShopUser
     ): ?int {
+        $shopPrefix = AppTier::shop()->prefix();
+        $shopUsersTable = AppTier::shop()->moduleTable('users');
         $crmId = (int) $r['id'];
         $email = strtolower(trim((string) $r['email']));
         $crmAccess = (int) ($r['special_access'] ?? 1);
@@ -234,7 +244,7 @@ final readonly class SqlShopCompanyAndInvoiceProjector
         ];
         if ($existingId > 0) {
             $shopPdo->prepare(
-                'UPDATE `s_mod_contacts_records` SET `crm_contact_id` = :cid, '
+                "UPDATE `{$shopPrefix}mod_contacts_records` SET `crm_contact_id` = :cid, "
                 . '`company_id` = COALESCE(:scmp, `company_id`), '
                 . "`is_b2b_verified` = CASE WHEN :b2b <> '0' THEN 1 ELSE `is_b2b_verified` END, "
                 . '`first_name` = :fn, `last_name` = :ln, `email` = :em, `phone` = COALESCE(:ph, `phone`), '
@@ -246,7 +256,7 @@ final readonly class SqlShopCompanyAndInvoiceProjector
             $savedId = $existingId;
         } else {
             $shopPdo->prepare(
-                'INSERT INTO `s_mod_contacts_records` (`crm_contact_id`, `company_id`, `is_b2b_verified`, '
+                "INSERT INTO `{$shopPrefix}mod_contacts_records` (`crm_contact_id`, `company_id`, `is_b2b_verified`, "
                 . '`first_name`, `last_name`, `email`, `phone`, `street`, `building_number`, `apartment_number`, '
                 . '`postal_code`, `city`, `country_code`, `special_access`) '
                 . 'VALUES (:cid, :scmp, :b2b, :fn, :ln, :em, :ph, :str, :bld, :apt, :pst, :cty, :cc, :sa)'
@@ -254,10 +264,12 @@ final readonly class SqlShopCompanyAndInvoiceProjector
             $savedId = (int) $shopPdo->lastInsertId();
         }
 
-        if ($shopCompId !== null && $crmAccess === 1 && $isShared && $this->repo->tableExists('s_mod_users_records')) {
+        if ($shopCompId !== null && $crmAccess === 1 && $isShared && $this->repo->tableExists($shopUsersTable)) {
+            $verGuard = \App\Modules\Shop\Customer\Infrastructure\Repository\SqlShopCustomerEmailVerificationRepository
+                ::buildVerifiedUserSqlPredicate($shopPdo, "`{$shopUsersTable}`");
             $shopPdo->prepare(
-                "UPDATE `s_mod_users_records` SET `company_id` = COALESCE(`company_id`, :scmp), "
-                . "`account_type` = 'b2b' WHERE LOWER(`email`) = :em AND `special_access` = 1"
+                "UPDATE `{$shopUsersTable}` SET `company_id` = COALESCE(`company_id`, :scmp), "
+                . "`account_type` = 'b2b' WHERE LOWER(`email`) = :em AND `special_access` = 1" . $verGuard
             )->execute([':scmp' => $shopCompId, ':em' => $email]);
         }
 
@@ -276,9 +288,10 @@ final readonly class SqlShopCompanyAndInvoiceProjector
     /** @return array{0: array<int, int>, 1: array<string, int>} */
     private function preloadExistingShopCompanies(PDO $shopPdo): array
     {
+        $shopPrefix = AppTier::shop()->prefix();
         $byCrmId = [];
         $byVat = [];
-        $stmt = $shopPdo->query('SELECT `id`, `crm_company_id`, `vat_id` FROM `s_mod_companies_records`');
+        $stmt = $shopPdo->query("SELECT `id`, `crm_company_id`, `vat_id` FROM `{$shopPrefix}mod_companies_records`");
         foreach ($stmt !== false ? $stmt->fetchAll(PDO::FETCH_ASSOC) : [] as $r) {
             $sid = (int) $r['id'];
             if (!empty($r['crm_company_id'])) {
@@ -296,9 +309,10 @@ final readonly class SqlShopCompanyAndInvoiceProjector
     /** @return array{0: array<int, int>, 1: array<string, int>} */
     private function preloadExistingShopContacts(PDO $shopPdo): array
     {
+        $shopPrefix = AppTier::shop()->prefix();
         $byCrmId = [];
         $byEmail = [];
-        $stmt = $shopPdo->query('SELECT `id`, `crm_contact_id`, `email` FROM `s_mod_contacts_records`');
+        $stmt = $shopPdo->query("SELECT `id`, `crm_contact_id`, `email` FROM `{$shopPrefix}mod_contacts_records`");
         foreach ($stmt !== false ? $stmt->fetchAll(PDO::FETCH_ASSOC) : [] as $r) {
             $sid = (int) $r['id'];
             if (!empty($r['crm_contact_id'])) {
@@ -319,11 +333,13 @@ final readonly class SqlShopCompanyAndInvoiceProjector
      */
     private function preloadMatchingShopUserEmails(PDO $shopPdo, array $emails): array
     {
-        if ($emails === [] || !$this->repo->tableExists('s_mod_users_records')) {
+        $shopPrefix = AppTier::shop()->prefix();
+        if ($emails === [] || !$this->repo->tableExists(AppTier::shop()->moduleTable('users'))) {
             return [];
         }
         $ph = implode(',', array_fill(0, count($emails), '?'));
-        $stmt = $shopPdo->prepare("SELECT `email` FROM `s_mod_users_records` WHERE LOWER(`email`) IN ({$ph})");
+        $stmt = $shopPdo->prepare("SELECT `email` FROM `{$shopPrefix}mod_users_records` "
+            . "WHERE LOWER(`email`) IN ({$ph})");
         $stmt->execute($emails);
         $set = [];
         foreach ($stmt->fetchAll(PDO::FETCH_COLUMN) as $raw) {
@@ -357,14 +373,16 @@ final readonly class SqlShopCompanyAndInvoiceProjector
      */
     private function preloadPrimaryCrmCompanyByContact(PDO $crmPdo, array $contactIds): array
     {
-        if ($contactIds === [] || !$this->repo->tableExists('c_rel_companies_contacts_records')) {
+        $crmPrefix = AppTier::crm()->prefix();
+        $crmRelationCompaniesContactsRecordsTable = AppTier::crm()->relationTable('companies_contacts_records');
+        if ($contactIds === [] || !$this->repo->tableExists($crmRelationCompaniesContactsRecordsTable)) {
             return [];
         }
         $inSql = implode(',', array_map('intval', $contactIds));
         $stmt = $crmPdo->query(
             'SELECT rel.`contact_id`, MIN(rel.`company_id`) AS `company_id` '
-            . 'FROM `c_rel_companies_contacts_records` rel '
-            . 'INNER JOIN `c_mod_companies_records` cmp ON cmp.`id` = rel.`company_id` '
+            . "FROM `{$crmPrefix}rel_companies_contacts_records` rel "
+            . "INNER JOIN `{$crmPrefix}mod_companies_records` cmp ON cmp.`id` = rel.`company_id` "
             . "WHERE rel.`contact_id` IN ({$inSql}) AND cmp.`special_access` = 1 GROUP BY rel.`contact_id`"
         );
         $map = [];

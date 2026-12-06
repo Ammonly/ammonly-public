@@ -8,6 +8,7 @@ namespace App\Core\RecordWidget\Application\Service;
 
 defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
+use App\Core\Tier\Domain\Model\AppTier;
 use App\Core\Tier\Domain\Service\TierRegistry;
 use App\Core\Database\Security\SqlIdentifierValidator;
 use App\Core\Engine\Application\Query\Clause\Filter\SecurityFilterClauseBuilder;
@@ -169,7 +170,7 @@ final readonly class RecordMentionNoteService
         $actorCompany = ($context->actorCompanyId !== null && $context->actorCompanyId > 0)
             ? $context->actorCompanyId
             : null;
-        $isHelpdesk = $prefix === 'h_' || $context->actorTierId === 2;
+        $isHelpdesk = $prefix === AppTier::helpdesk()->prefix() || $context->actorTierId === 2;
         if (!$isHelpdesk || $actorCompany !== null) {
             return $actorCompany;
         }
@@ -339,6 +340,6 @@ final readonly class RecordMentionNoteService
         }
         $resolved = trim((new TierPrefixResolver())->resolvePrefix());
 
-        return TierRegistry::isValidPrefix((string) ($resolved)) ? $resolved : 'p_';
+        return TierRegistry::isValidPrefix((string) ($resolved)) ? $resolved : AppTier::panel()->prefix();
     }
 }

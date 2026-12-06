@@ -11,6 +11,7 @@ defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 use Yiisoft\Hydrator\Attribute\Parameter\Data;
 use Yiisoft\Hydrator\Attribute\Parameter\Trim;
 use Yiisoft\Validator\Rule\In;
+use Yiisoft\Validator\Rule\Length;
 
 /**
  * Validated request DTO for resetting Gridstack widget layout preferences.
@@ -26,6 +27,12 @@ final readonly class ResetGridLayoutRequestDto
         #[Trim]
         #[In(['desktop', 'tablet', 'mobile', ''], skipOnEmpty: true)]
         public ?string $deviceClass = null,
+        #[Trim]
+        #[Length(max: 32, skipOnEmpty: true)]
+        public ?string $tier = null,
+        #[Trim]
+        #[Length(max: 32, skipOnEmpty: true)]
+        public ?string $level = null,
     ) {
     }
 
@@ -34,8 +41,10 @@ final readonly class ResetGridLayoutRequestDto
      */
     public function toDeviceContextArray(): array
     {
-        return $this->deviceClass !== null && $this->deviceClass !== ''
-            ? ['device_class' => $this->deviceClass]
-            : [];
+        return array_filter([
+            'device_class' => $this->deviceClass !== '' ? $this->deviceClass : null,
+            'tier'         => $this->tier !== '' ? $this->tier : null,
+            'level'        => $this->level !== '' ? $this->level : null,
+        ], static fn(mixed $v): bool => $v !== null);
     }
 }

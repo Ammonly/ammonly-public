@@ -35,7 +35,6 @@ CREATE TABLE IF NOT EXISTS `p_mod_mail_smtp_records` (
   KEY `idx_smtp_status` (`status`),
   KEY `idx_smtp_created_by` (`created_by`),
   KEY `idx_smtp_owner` (`owner`),
-  KEY `idx_mail_smtp_special_access` (`special_access`),
   CONSTRAINT `fk_admin_smtp_server`
     FOREIGN KEY (`mail_server_id`) REFERENCES `p_mod_mail_servers_records` (`id`) ON DELETE SET NULL,
   KEY `idx_p_mod_mail_smtp_records_shared` (`is_shared`)

@@ -67,7 +67,6 @@ CREATE TABLE IF NOT EXISTS `h_mod_tickets_records` (
   KEY `idx_h_tickets_parent` (`parent_id`),
   KEY `idx_h_tickets_pinned` (`is_pinned`,`id`),
   KEY `idx_h_tickets_resolution_due` (`resolution_due`),
-  KEY `idx_h_tickets_special_access` (`special_access`),
   CONSTRAINT `fk_h_tickets_company`
     FOREIGN KEY (`company_id`) REFERENCES `h_mod_companies_records` (`id`) ON DELETE CASCADE,
   CONSTRAINT `fk_h_tickets_contract`

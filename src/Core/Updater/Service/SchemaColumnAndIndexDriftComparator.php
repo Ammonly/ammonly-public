@@ -232,12 +232,17 @@ final readonly class SchemaColumnAndIndexDriftComparator
     {
         $maxOrder = -1;
         foreach ($liveIndexes as $otherName => $otherIdx) {
-            if ($otherName !== $excludeName) {
+            if ($otherName !== $excludeName && !$this->isDynamicallyManagedPostDdlIndex($otherName)) {
                 $maxOrder = max($maxOrder, $otherIdx['order']);
             }
         }
 
         return $maxOrder;
+    }
+
+    private function isDynamicallyManagedPostDdlIndex(string $indexName): bool
+    {
+        return preg_match('/^idx_(?:scope|ftall|srch|ft)_/', $indexName) === 1;
     }
 
     private function buildPositionClause(?string $prevCol): string
@@ -381,13 +386,7 @@ final readonly class SchemaColumnAndIndexDriftComparator
     private function unescapeSqlLiteral(string $escaped): string
     {
         return strtr($escaped, [
-            "''" => "'",
-            "\\'" => "'",
-            '\\"' => '"',
-            '\\\\' => '\\',
-            '\\n' => "\n",
-            '\\r' => "\r",
-            '\\t' => "\t",
+            "''" => "'", "\\'" => "'", '\\"' => '"', '\\\\' => '\\', '\\n' => "\n", '\\r' => "\r", '\\t' => "\t",
         ]);
     }
 }

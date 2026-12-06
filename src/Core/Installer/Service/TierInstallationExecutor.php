@@ -73,8 +73,8 @@ final class TierInstallationExecutor implements TierInstallationExecutorInterfac
         ModuleWidgetAutoInstaller::install($pdo, $this->rootDir, $profile, $prefix);
         if (empty($options['_defer_physical_sync'])) {
             TierPhysicalTableSynchronizer::synchronize($pdo);
+            (new SearchIndexOptimizer($pdo))->synchronizeAllGlobalSearchIndexes($prefix);
         }
-        (new SearchIndexOptimizer($pdo))->synchronizeAllGlobalSearchIndexes($prefix);
         ModuleAssetPublisher::publishAll($this->rootDir, $profile);
         (new InstanceConfigWriter())->ensureSecurityAppKey($this->rootDir, AppSecretKeyResolver::resolveMasterKey());
         echo $this->provisioner->formatSummary(
@@ -116,6 +116,7 @@ final class TierInstallationExecutor implements TierInstallationExecutorInterfac
     {
         $tier = AppTier::tryFromProfile($profile);
         if ($tier !== null) {
+            (new SearchIndexOptimizer($pdo))->synchronizeAllGlobalSearchIndexes($tier->prefix());
             try {
                 $compiler = new \App\Core\Api\Application\Compiler\TierApiCompilerService($pdo, $this->rootDir);
                 $compiler->compileTier($tier);
@@ -367,8 +368,12 @@ final class TierInstallationExecutor implements TierInstallationExecutorInterfac
 
     private function isAmmonlyTableOrView(string $name): bool
     {
+        $panelPrefix = AppTier::panel()->prefix();
+        $helpdeskPrefix = AppTier::helpdesk()->prefix();
+        $crmPrefix = AppTier::crm()->prefix();
+        $shopPrefix = AppTier::shop()->prefix();
         $prefixes = array_values(array_unique([
-            'p_', 'h_', 'c_', 's_', 'a_', 'u_', 'ammonly_',
+            $panelPrefix, $helpdeskPrefix, $crmPrefix, $shopPrefix, 'a_', 'u_', 'ammonly_',
             ...TierRegistry::prefixes($this->rootDir),
         ]));
         $group = implode('|', array_map(static fn(string $p): string => preg_quote($p, '/'), $prefixes));

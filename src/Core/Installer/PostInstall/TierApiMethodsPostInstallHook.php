@@ -42,7 +42,7 @@ final class TierApiMethodsPostInstallHook implements PostInstallHookInterface
         if ($catalogPrefix === null) {
             return;
         }
-        if ($catalogPrefix === 'p_' && !$tier->isPanel()) {
+        if ($catalogPrefix === AppTier::panel()->prefix() && !$tier->isPanel()) {
             $this->ensurePanelTierCatalogRow($pdo, $tier, $options);
         }
 
@@ -75,11 +75,12 @@ final class TierApiMethodsPostInstallHook implements PostInstallHookInterface
     /** @param array<string, mixed> $options */
     private function ensurePanelTierCatalogRow(PDO $pdo, AppTier $tier, array $options): void
     {
+        $panelPrefix = AppTier::panel()->prefix();
         if (!is_string($pdo->getAttribute(PDO::ATTR_DRIVER_NAME))) {
             return;
         }
         try {
-            $chk = $pdo->prepare('SELECT 1 FROM `p_core_tiers` WHERE `id` = :id LIMIT 1');
+            $chk = $pdo->prepare("SELECT 1 FROM `{$panelPrefix}core_tiers` WHERE `id` = :id LIMIT 1");
             if ($chk === false) {
                 return;
             }
@@ -115,7 +116,8 @@ final class TierApiMethodsPostInstallHook implements PostInstallHookInterface
 
     private function syncTierApiTables(PDO $pdo, string $prefix, int $tierId): void
     {
-        if ($prefix === 'p_' || $prefix === '') {
+        $panelPrefix = AppTier::panel()->prefix();
+        if ($prefix === AppTier::panel()->prefix() || $prefix === '') {
             return;
         }
         try {
@@ -129,13 +131,14 @@ final class TierApiMethodsPostInstallHook implements PostInstallHookInterface
                 . '`http_method` = VALUES(`http_method`), `route_pattern` = VALUES(`route_pattern`), '
                 . '`required_scope` = VALUES(`required_scope`), `access_level` = VALUES(`access_level`), '
                 . '`is_module_scoped` = VALUES(`is_module_scoped`), `is_panel_only` = VALUES(`is_panel_only`)';
-            $pdo->exec("{$mVerb} {$methodsTable} ({$mCols}) SELECT {$mCols} FROM `p_core_api_methods`{$mTail}");
+            $pdo->exec("{$mVerb} {$methodsTable} ({$mCols}) SELECT {$mCols} "
+                . "FROM `{$panelPrefix}core_api_methods`{$mTail}");
             $tmVerb = $isSqlite ? self::SQL_INSERT_REPLACE : 'REPLACE INTO';
             $stmt = $pdo->prepare(
                 "{$tmVerb} {$tierMethodsTable} (`tier_id`, `api_method_id`, `is_enabled`, `allowed_auth_types`) "
                 . 'SELECT tm.`tier_id`, m.`id`, tm.`is_enabled`, tm.`allowed_auth_types` '
-                . 'FROM `p_core_tier_api_methods` tm '
-                . 'INNER JOIN `p_core_api_methods` pm ON pm.`id` = tm.`api_method_id` '
+                . "FROM `{$panelPrefix}core_tier_api_methods` tm "
+                . "INNER JOIN `{$panelPrefix}core_api_methods` pm ON pm.`id` = tm.`api_method_id` "
                 . "INNER JOIN {$methodsTable} m ON m.`method_code` = pm.`method_code` WHERE tm.`tier_id` = :tid"
             );
             $stmt->execute([':tid' => $tierId]);
@@ -147,10 +150,11 @@ final class TierApiMethodsPostInstallHook implements PostInstallHookInterface
 
     private function resolveCatalogPrefix(PDO $pdo, string $activePrefix): ?string
     {
-        if ($this->tableExists($pdo, 'p_core_api_methods')) {
-            return 'p_';
+        $panelPrefix = AppTier::panel()->prefix();
+        if ($this->tableExists($pdo, AppTier::panel()->coreTable('api_methods'))) {
+            return AppTier::panel()->prefix();
         }
-        if ($activePrefix !== 'p_' && $this->tableExists($pdo, $activePrefix . 'core_api_methods')) {
+        if ($activePrefix !== $panelPrefix && $this->tableExists($pdo, $activePrefix . 'core_api_methods')) {
             return $activePrefix;
         }
 

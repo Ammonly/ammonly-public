@@ -10,6 +10,8 @@ defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
 use App\Core\Database\Security\SqlIdentifierValidator;
 use App\Core\Engine\Infrastructure\Schema\SqlTableSchemaHelper;
+use App\Core\Tier\Domain\Model\AppTier;
+use App\Core\Tier\Domain\Service\TierRegistry;
 use PDO;
 use PDOException;
 
@@ -21,7 +23,6 @@ use PDOException;
  */
 final class SqlFieldPicklistNameResolver
 {
-    private const array CANDIDATE_PREFIXES = ['p_', 'c_', 'h_', 's_'];
 
     public static function resolvePicklistName(
         ?PDO $pdo,
@@ -119,7 +120,14 @@ final class SqlFieldPicklistNameResolver
         $trimmed = trim((string) ($prefixOverride ?? ''));
         $candidate = $trimmed !== '' ? rtrim($trimmed, '_') . '_' : '';
         $initial = preg_match('/^[a-z]+_$/', $candidate) === 1 ? [$candidate] : [];
+        $defaults = [
+            AppTier::panel()->prefix(),
+            AppTier::crm()->prefix(),
+            AppTier::helpdesk()->prefix(),
+            AppTier::shop()->prefix(),
+            ...TierRegistry::prefixes(),
+        ];
 
-        return array_values(array_unique([...$initial, ...self::CANDIDATE_PREFIXES]));
+        return array_values(array_unique([...$initial, ...$defaults]));
     }
 }

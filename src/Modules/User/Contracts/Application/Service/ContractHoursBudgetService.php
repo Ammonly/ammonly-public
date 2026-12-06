@@ -8,6 +8,8 @@ namespace App\Modules\User\Contracts\Application\Service;
 
 defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
+use App\Core\Tier\Domain\Model\AppTier;
+use App\Core\Tier\Domain\Service\TierRegistry;
 use App\Modules\User\Contracts\Domain\Repository\ContractHoursBudgetRepositoryInterface;
 use App\Modules\User\Contracts\Infrastructure\Repository\SqlContractHoursBudgetRepository;
 use PDO;
@@ -48,9 +50,9 @@ final readonly class ContractHoursBudgetService
      *   billing_status: string
      * }
      */
-    public function recalculateWorkTimeAndBudget(int $workTimeId, string $tierPrefix = 'c_'): array
+    public function recalculateWorkTimeAndBudget(int $workTimeId, ?string $tierPrefix = null): array
     {
-        $prefix = $tierPrefix === 'h_' ? 'h_' : 'c_';
+        $prefix = $this->resolveEffectivePrefix($tierPrefix);
 
         return $this->repository->runInTransaction(
             fn(): array => $this->executeWorkTimeRecalculation($workTimeId, $prefix)
@@ -71,13 +73,13 @@ final readonly class ContractHoursBudgetService
      */
     public function recalculateContractBudget(
         int $contractId,
-        string $tierPrefix = 'c_',
+        ?string $tierPrefix = null,
         int $currentEntryId = 0,
         float $currentEntryHours = 0.0,
         bool $currentEntryBillable = true,
         ?string $referenceDate = null,
     ): array {
-        $prefix = $tierPrefix === 'h_' ? 'h_' : 'c_';
+        $prefix = $this->resolveEffectivePrefix($tierPrefix);
         $contract = $this->repository->findContract($prefix, $contractId, true);
         $includedHours = (float) ($contract['included_hours'] ?? 0.0);
         [$cycleStart, $cycleEnd] = $this->cycleResolver->resolve($contract, $referenceDate);
@@ -190,6 +192,13 @@ final readonly class ContractHoursBudgetService
             'total_amount'    => $totalAmount,
             'billing_status'  => $billingStatus,
         ];
+    }
+
+    private function resolveEffectivePrefix(?string $tierPrefix): string
+    {
+        return ($tierPrefix !== null && TierRegistry::isValidPrefix($tierPrefix))
+            ? $tierPrefix
+            : AppTier::crm()->prefix();
     }
 
     /** @param array<string, mixed> $entry */

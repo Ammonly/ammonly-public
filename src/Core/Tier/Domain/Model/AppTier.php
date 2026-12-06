@@ -53,36 +53,22 @@ final class AppTier
 
     public static function tryFrom(int|string $value): ?self
     {
-        if (!is_string($value) || $value === '') {
-            return null;
-        }
-        $all = TierRegistry::all();
-
-        return isset($all[$value]) ? self::intern($value) : null;
+        return (is_string($value) && $value !== '' && isset(TierRegistry::all()[$value]))
+            ? self::intern($value)
+            : null;
     }
 
     public static function from(int|string $value): self
     {
-        $resolved = self::tryFrom($value);
-        if ($resolved === null) {
-            throw new ValueError(
-                sprintf('"%s" is not a valid backing value for tier %s', (string) $value, self::class)
-            );
-        }
-
-        return $resolved;
+        return self::tryFrom($value) ?? throw new ValueError(
+            sprintf('"%s" is not a valid backing value for tier %s', (string) $value, self::class)
+        );
     }
 
     /** @return list<self> */
     public static function cases(): array
     {
-        $instances = [];
-        foreach (TierRegistry::all() as $slug => $descriptor) {
-            unset($descriptor);
-            $instances[] = self::intern($slug);
-        }
-
-        return $instances;
+        return array_map(static fn(string $slug): self => self::intern($slug), array_keys(TierRegistry::all()));
     }
 
     /** @return list<self> */
@@ -109,11 +95,10 @@ final class AppTier
 
     public function baseUri(?string $host = null): string
     {
-        if ($host !== null) {
-            $targetHost = TrustedTierHostPolicy::isHostTrusted($host) ? trim($host) : '';
-        } else {
-            $targetHost = TrustedTierHostPolicy::resolveTrustedServerHost($_SERVER);
-        }
+        $trustedExplicitHost = ($host !== null && TrustedTierHostPolicy::isHostTrusted($host)) ? trim($host) : '';
+        $targetHost = $host !== null
+            ? $trustedExplicitHost
+            : TrustedTierHostPolicy::resolveTrustedServerHost($_SERVER);
 
         return ($targetHost !== '' && self::tryFromHost($targetHost) === $this) ? '' : '/' . $this->folderName();
     }
@@ -157,9 +142,19 @@ final class AppTier
         return $this->prefix() . 'core_menu_records';
     }
 
+    public static function controlPlaneTiersTable(): string
+    {
+        return self::PREFIX_PANEL . 'core_tiers';
+    }
+
     public function moduleTable(string $baseName): string
     {
         return $this->prefix() . 'mod_' . $baseName . '_records';
+    }
+
+    public function moduleSubTable(string $baseName): string
+    {
+        return $this->prefix() . 'mod_' . $baseName;
     }
 
     public function coreTable(string $baseName): string
@@ -177,6 +172,11 @@ final class AppTier
         return $this->prefix() . 'logs_' . $baseName . '_records';
     }
 
+    public function securityTable(string $baseName): string
+    {
+        return $this->prefix() . 'security_' . $baseName;
+    }
+
     public function sysTable(string $baseName): string
     {
         return $this->prefix() . 'sys_' . $baseName;
@@ -190,7 +190,6 @@ final class AppTier
     public static function tryFromPrefix(string $prefix): ?self
     {
         $desc = TierRegistry::findByPrefix($prefix);
-
         return $desc !== null ? self::intern($desc->name) : null;
     }
 
@@ -201,9 +200,7 @@ final class AppTier
 
     public static function fromPath(string $path): self
     {
-        $pathOnly = explode('#', explode('?', $path, 2)[0], 2)[0];
-        $normalized = '/' . ltrim($pathOnly, '/');
-
+        $normalized = '/' . ltrim(explode('#', explode('?', $path, 2)[0], 2)[0], '/');
         return self::resolveTierFromPrefixMatch($normalized) ?? self::panel();
     }
 
@@ -235,7 +232,6 @@ final class AppTier
     public static function tryFromProfile(string $profile): ?self
     {
         $desc = TierRegistry::descriptor($profile);
-
         return $desc !== null ? self::intern($desc->name) : null;
     }
 
@@ -247,16 +243,12 @@ final class AppTier
     public static function tryFromHost(string $host): ?self
     {
         $cleanHost = strtolower(trim(explode(':', $host)[0]));
-        if ($cleanHost === '') {
-            return null;
-        }
-        foreach (TierRegistry::all() as $desc) {
+        foreach ($cleanHost !== '' ? TierRegistry::all() : [] as $desc) {
             $seg = $desc->folderName;
             if (str_starts_with($cleanHost, $seg . '.') || str_contains($cleanHost, '.' . $seg . '.')) {
                 return self::intern($desc->name);
             }
         }
-
         return null;
     }
 

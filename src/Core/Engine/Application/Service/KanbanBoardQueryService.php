@@ -8,23 +8,19 @@ namespace App\Core\Engine\Application\Service;
 
 defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
-use App\Core\Tier\Domain\Service\TierRegistry;
 use App\Core\Database\Security\SqlIdentifierValidator;
 use App\Core\Engine\Application\Dto\EngineViewScopeDto;
 use App\Core\Engine\Application\Query\Clause\Filter\SecurityFilterClauseBuilder;
-use App\Core\Engine\Application\Security\CrossTierBoundaryGuard;
-use App\Core\Engine\Application\Security\PermissionGuard;
-use App\Core\Engine\Application\Service\Kanban\KanbanCardEnricher;
-use App\Core\Engine\Application\Service\Kanban\KanbanCardPayloadBuilder;
-use App\Core\Engine\Application\Service\Kanban\KanbanModuleConfigResolver;
-use App\Core\Engine\Application\Service\Kanban\KanbanScopeSqlBuilder;
-use App\Core\Engine\Application\Service\Kanban\KanbanSummaryFieldResolver;
+use App\Core\Engine\Application\Security\{CrossTierBoundaryGuard, PermissionGuard};
+use App\Core\Engine\Application\Service\Kanban\{
+    KanbanCardEnricher, KanbanCardPayloadBuilder, KanbanModuleConfigResolver,
+    KanbanScopeSqlBuilder, KanbanSummaryFieldResolver
+};
 use App\Core\Engine\Domain\Exception\PermissionDeniedException;
 use App\Core\Engine\Domain\Model\PermissionContext;
 use App\Core\Engine\Infrastructure\Schema\SqlTableSchemaHelper;
 use App\Core\Settings\Infrastructure\Service\RuntimeSettingResolver;
-use App\Core\Tier\Application\Service\TierPrefixResolver;
-use App\Core\Tier\Domain\Model\AppTier;
+use App\Core\Tier\{Application\Service\TierPrefixResolver, Domain\Model\AppTier, Domain\Service\TierRegistry};
 use Exception;
 use PDO;
 use PDOException;
@@ -54,7 +50,7 @@ final readonly class KanbanBoardQueryService
         $resolved = $tablePrefix !== null && TierRegistry::isValidPrefix((string) (trim($tablePrefix)))
             ? trim($tablePrefix)
             : trim((new TierPrefixResolver())->resolvePrefix());
-        $this->tablePrefix = TierRegistry::isValidPrefix((string) ($resolved)) ? $resolved : 'p_';
+        $this->tablePrefix = TierRegistry::isValidPrefix((string) $resolved) ? $resolved : AppTier::panel()->prefix();
         $this->configResolver = $configResolver ?? new KanbanModuleConfigResolver($this->pdo, $this->tablePrefix);
         $this->summaryFieldResolver = $summaryFieldResolver
             ?? new KanbanSummaryFieldResolver($this->pdo, $this->tablePrefix);
@@ -141,7 +137,7 @@ final readonly class KanbanBoardQueryService
     /** @return list<array<string, mixed>> */
     public function fetchPicklistColumns(int $picklistId): array
     {
-        foreach (array_unique([$this->tablePrefix, 'p_']) as $pfx) {
+        foreach (array_unique([$this->tablePrefix, AppTier::panel()->prefix()]) as $pfx) {
             $table = $pfx . 'core_picklist_value_records';
             if (!SqlIdentifierValidator::isValid($table)) {
                 continue;
@@ -194,8 +190,9 @@ final readonly class KanbanBoardQueryService
             ', ',
             array_map(static fn(string $c): string => '`r`.' . SqlIdentifierValidator::quote($c), $colNames)
         );
+        $usersTable = AppTier::fromPrefix(TierRegistry::extractTablePrefix($table) ?? $this->tablePrefix)->usersTable();
         $rows = $this->fetchScopedModuleRecordRows(
-            $table, $colSelect, AppTier::fromPrefix(substr($table, 0, 2))->usersTable(), $tableCols,
+            $table, $colSelect, $usersTable, $tableCols,
             ['modName' => $modName, 'moduleId' => $moduleId, 'context' => $context, 'guard' => $activeGuard], $scope
         );
         $prioPid = $this->cardEnricher->detectPriorityPicklistId($moduleId);
@@ -234,20 +231,12 @@ final readonly class KanbanBoardQueryService
 
     /** @return array<string, mixed>|null */
     public function findRecord(
-        string $table,
-        int $id,
-        ?PermissionContext $context = null,
-        ?PermissionGuard $guard = null,
-        string $module = '',
+        string $table, int $id, ?PermissionContext $context = null, ?PermissionGuard $guard = null, string $module = '',
     ): ?array {
         $activeGuard = $guard ?? $this->guard;
         if (
-            $context === null
-            || !$context->isAuthenticated()
-            || $activeGuard === null
-            || !SqlIdentifierValidator::isValid($table)
-            || $id <= 0
-            || !$this->isTableInActorTier($table, $context)
+            $context === null || !$context->isAuthenticated() || $activeGuard === null
+            || !SqlIdentifierValidator::isValid($table) || $id <= 0 || !$this->isTableInActorTier($table, $context)
         ) {
             return null;
         }
@@ -361,7 +350,6 @@ final readonly class KanbanBoardQueryService
     {
         try {
             CrossTierBoundaryGuard::assertModuleTierBoundary($module, $context);
-
             return true;
         } catch (PermissionDeniedException) {
             return false;
@@ -370,12 +358,10 @@ final readonly class KanbanBoardQueryService
 
     private function isTableInActorTier(string $table, PermissionContext $context): bool
     {
-        if ($context->actorTierId === AppTier::from('panel')->tierId()) {
-            return true;
-        }
         $tier = AppTier::tryFromTierId($context->actorTierId);
 
-        return $tier !== null && str_starts_with($table, $tier->prefix());
+        return $context->actorTierId === AppTier::from('panel')->tierId()
+            || ($tier !== null && str_starts_with($table, $tier->prefix()));
     }
 
     /** @param list<string> $cols @param list<string> $where @param array<string, mixed> $params */
@@ -383,14 +369,17 @@ final readonly class KanbanBoardQueryService
         string $table, array $cols, string $module, PermissionContext $context, PermissionGuard $guard,
         array &$where, array &$params,
     ): bool {
-        $isHd = str_starts_with($table, 'h_') || $context->actorTierId === AppTier::from('helpdesk')->tierId();
-        if (!$isHd || !in_array('company_id', $cols, true) || $guard->canView($context, 'all_companies', $module)) {
+        $hdTier = AppTier::helpdesk();
+        $isHd = str_starts_with($table, $hdTier->prefix()) || $context->actorTierId === $hdTier->tierId();
+        $tCol = $isHd ? \App\Core\Engine\Application\Security\Support\HelpdeskTenantKeyPolicy::tenantColumn(
+            $module, in_array('company_id', $cols, true)
+        ) : null;
+        if ($tCol === null || $guard->canView($context, 'all_companies', $module)) {
             return true;
         }
         if ($context->actorCompanyId !== null && $context->actorCompanyId > 0) {
-            $where[] = '`company_id` = :cid';
+            $where[] = SqlIdentifierValidator::quote($tCol) . ' = :cid';
             $params[':cid'] = $context->actorCompanyId;
-
             return true;
         }
 

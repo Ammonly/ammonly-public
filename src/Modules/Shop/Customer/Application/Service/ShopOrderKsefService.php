@@ -9,6 +9,7 @@ namespace App\Modules\Shop\Customer\Application\Service;
 defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
 use App\Core\Engine\Infrastructure\Schema\SqlTableSchemaHelper;
+use App\Core\Tier\Domain\Model\AppTier;
 use App\Modules\Shop\Application\Service\StorefrontConfigService;
 use App\Modules\Shop\Checkout\Infrastructure\Repository\SqlShopCheckoutLogisticsRepository;
 use App\Modules\Shop\Customer\Domain\Repository\ShopCustomerRepositoryInterface;
@@ -156,15 +157,16 @@ final readonly class ShopOrderKsefService
 
     private function findSyncedInvoiceKsefNumber(int $orderId): string
     {
+        $shopPrefix = AppTier::shop()->prefix();
         if (
             $this->pdo === null
             || $orderId <= 0
-            || SqlTableSchemaHelper::getTableColumns($this->pdo, 's_mod_invoices_records') === []
+            || SqlTableSchemaHelper::getTableColumns($this->pdo, AppTier::shop()->moduleTable('invoices')) === []
         ) {
             return '';
         }
         $stmt = $this->pdo->prepare(
-            'SELECT `ksef_number` FROM `s_mod_invoices_records` '
+            "SELECT `ksef_number` FROM `{$shopPrefix}mod_invoices_records` "
             . "WHERE `order_id` = :oid AND `ksef_number` IS NOT NULL AND `ksef_number` <> '' "
             . 'AND COALESCE(`special_access`, 1) = 1 ORDER BY `id` DESC LIMIT 1'
         );
@@ -199,7 +201,7 @@ final readonly class ShopOrderKsefService
             return $this->configService->toSellerPdfArray();
         }
         $hasSettings = $this->pdo !== null
-            && SqlTableSchemaHelper::getTableColumns($this->pdo, 's_core_settings_records') !== [];
+            && SqlTableSchemaHelper::getTableColumns($this->pdo, AppTier::shop()->coreTable('settings_records')) !== [];
         $cfg = $hasSettings
             ? new StorefrontConfigService(new SqlStorefrontLayoutRepository($this->pdo))
             : new StorefrontConfigService();

@@ -21,6 +21,7 @@ use App\Core\Engine\Infrastructure\Metadata\SqlModuleCatalogReader;
 use App\Core\Engine\Infrastructure\Repository\SqlConversionMappingRepository;
 use App\Core\Engine\Infrastructure\Schema\SqlTableSchemaHelper;
 use App\Core\Tier\Application\Service\TierPrefixResolver;
+use App\Core\Tier\Domain\Model\AppTier;
 use Exception;
 use PDO;
 use Psr\Log\LoggerInterface;
@@ -58,9 +59,10 @@ final readonly class RecordConversionPipelineService implements RecordConversion
         ?SalesConversionExecutor $executor = null,
         private ?LoggerInterface $logger = null,
     ) {
+        $panelPrefix = AppTier::panel()->prefix();
         $activePrefix = (new TierPrefixResolver(pdo: $this->pdo))->resolvePrefix();
         $this->tablePrefix = $tablePrefix
-            ?? ($activePrefix !== 'p_' ? $activePrefix : (new TierPrefixResolver())->resolvePrefix('crm'));
+            ?? ($activePrefix !== $panelPrefix ? $activePrefix : (new TierPrefixResolver())->resolvePrefix('crm'));
         $this->executor = $executor ?? new SalesConversionExecutor(
             crudService: $this->crudService,
             inventoryService: $this->inventoryService,

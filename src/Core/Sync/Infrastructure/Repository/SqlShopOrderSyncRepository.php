@@ -8,8 +8,10 @@ namespace App\Core\Sync\Infrastructure\Repository;
 
 defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
+use App\Core\Engine\Application\Persistence\CoOwnerSnapshotColumn;
 use App\Core\Sync\Domain\Policy\SharedRecordPolicy;
 use App\Core\Sync\Domain\Repository\ShopOrderSyncRepositoryInterface;
+use App\Core\Tier\Domain\Model\AppTier;
 use PDO;
 use PDOException;
 
@@ -27,14 +29,16 @@ final readonly class SqlShopOrderSyncRepository implements ShopOrderSyncReposito
 
     public function hasOrderTables(): bool
     {
-        return $this->helper->tableExists('c_mod_orders_records') && $this->helper->tableExists('s_mod_orders_records');
+        $crmOrdersTable = AppTier::crm()->moduleTable('orders');
+        $shopOrdersTable = AppTier::shop()->moduleTable('orders');
+        return $this->helper->tableExists($crmOrdersTable) && $this->helper->tableExists($shopOrdersTable);
     }
 
     public function canAccessTier(string $tier): bool
     {
         return match ($tier) {
-            'crm'   => $this->helper->tableExists('c_mod_orders_records'),
-            'shop'  => $this->helper->tableExists('s_mod_orders_records'),
+            'crm'   => $this->helper->tableExists(AppTier::crm()->moduleTable('orders')),
+            'shop'  => $this->helper->tableExists(AppTier::shop()->moduleTable('orders')),
             default => false,
         };
     }
@@ -52,32 +56,42 @@ final readonly class SqlShopOrderSyncRepository implements ShopOrderSyncReposito
 
     public function findShopOrderWithLinks(int $shopOrderId): ?array
     {
-        if (!$this->helper->tableExists('s_mod_orders_records')) {
+        $shopPrefix = AppTier::shop()->prefix();
+        if (!$this->helper->tableExists(AppTier::shop()->moduleTable('orders'))) {
             return null;
         }
-        $hasCmp = $this->helper->tableExists('s_mod_companies_records');
-        $hasCnt = $this->helper->tableExists('s_mod_contacts_records');
-        $ordCols = $this->helper->getColumns('s_mod_orders_records');
+        $hasCmp = $this->helper->tableExists(AppTier::shop()->moduleTable('companies'));
+        $hasCnt = $this->helper->tableExists(AppTier::shop()->moduleTable('contacts'));
+        $ordersTable = AppTier::shop()->moduleTable('orders');
+        $shopPdo = $this->helper->pdoForTable($ordersTable);
+        $ordCols = $this->helper->getColumns($ordersTable);
         $optCols = array_intersect(
             [
-                'is_shared', 'user_id', 'owner', 'co_owners', 'shared_with', 'billing_address',
+                'is_shared', 'user_id', 'owner', 'shared_with', 'billing_address',
                 'exchange_rate', 'currency_table_no', 'currency_rate_date', 'discount_gross', 'coupon_code',
             ],
             $ordCols
         );
-        $optSelect = $optCols !== [] ? 'o.`' . implode('`, o.`', $optCols) . '`, ' : '';
+        $optParts = array_map(static fn(string $c): string => "o.`{$c}`", $optCols);
+        $coExpr = (new CoOwnerSnapshotColumn())->expressionForTable($shopPdo, $ordersTable, '`o`');
+        if ($coExpr !== null) {
+            $optParts[] = $coExpr;
+        } elseif (in_array(CoOwnerSnapshotColumn::COLUMN, $ordCols, true)) {
+            $optParts[] = 'o.`' . CoOwnerSnapshotColumn::COLUMN . '`';
+        }
+        $optSelect = $optParts !== [] ? implode(', ', $optParts) . ', ' : '';
         $cmpCol = $hasCmp ? 'cmp.`crm_company_id`' : 'NULL AS `crm_company_id`';
         $cntCol = $hasCnt ? 'cnt.`crm_contact_id`' : 'NULL AS `crm_contact_id`';
-        $joins = ($hasCmp ? ' LEFT JOIN `s_mod_companies_records` cmp ON cmp.`id` = o.`company_id`' : '')
-            . ($hasCnt ? ' LEFT JOIN `s_mod_contacts_records` cnt ON cnt.`id` = o.`contact_id`' : '');
+        $joins = ($hasCmp ? " LEFT JOIN `{$shopPrefix}mod_companies_records` cmp ON cmp.`id` = o.`company_id`" : '')
+            . ($hasCnt ? " LEFT JOIN `{$shopPrefix}mod_contacts_records` cnt ON cnt.`id` = o.`contact_id`" : '');
 
         $sql = 'SELECT o.`id`, o.`order_number`, o.`order_type`, o.`status`, o.`company_id`, o.`contact_id`, '
             . $optSelect
             . 'o.`shipping_address`, o.`shipping_method`, o.`shipping_cost_gross`, o.`payment_method`, '
             . 'o.`payment_status`, o.`total_net`, o.`total_tax`, o.`total_gross`, o.`currency`, '
             . 'o.`crm_order_id`, o.`customer_note`, ' . $cmpCol . ', ' . $cntCol
-            . ' FROM `s_mod_orders_records` o' . $joins . ' WHERE o.`id` = :id LIMIT 1';
-        $stmt = $this->helper->pdoForTable('s_mod_orders_records')->prepare($sql);
+            . " FROM `{$shopPrefix}mod_orders_records` o" . $joins . ' WHERE o.`id` = :id LIMIT 1';
+        $stmt = $shopPdo->prepare($sql);
         $stmt->execute([':id' => $shopOrderId]);
         $row = $stmt->fetch(PDO::FETCH_ASSOC);
         if (!is_array($row) || !SharedRecordPolicy::isRecordShared($row)) {
@@ -90,13 +104,14 @@ final readonly class SqlShopOrderSyncRepository implements ShopOrderSyncReposito
 
     public function findShopOrderItemsWithCrmLinks(int $shopOrderId): array
     {
-        if (!$this->helper->tableExists('s_mod_order_items_records')) {
+        $shopPrefix = AppTier::shop()->prefix();
+        if (!$this->helper->tableExists(AppTier::shop()->moduleTable('order_items'))) {
             return [];
         }
 
-        $hasProd = $this->helper->tableExists('s_mod_products_records');
-        $hasSrv = $this->helper->tableExists('s_mod_services_records');
-        $oiCols = $this->helper->getColumns('s_mod_order_items_records');
+        $hasProd = $this->helper->tableExists(AppTier::shop()->moduleTable('products'));
+        $hasSrv = $this->helper->tableExists(AppTier::shop()->moduleTable('services'));
+        $oiCols = $this->helper->getColumns(AppTier::shop()->moduleTable('order_items'));
         $attrCol = in_array('attributes_snapshot', $oiCols, true)
             ? 'oi.`attributes_snapshot`, '
             : 'NULL AS `attributes_snapshot`, ';
@@ -106,15 +121,15 @@ final readonly class SqlShopOrderSyncRepository implements ShopOrderSyncReposito
         $srvCols = $hasSrv
             ? 's.`crm_service_id`, s.`unit` AS `service_unit`'
             : 'NULL AS `crm_service_id`, NULL AS `service_unit`';
-        $joins = ($hasProd ? ' LEFT JOIN `s_mod_products_records` p ON p.`id` = oi.`product_id`' : '')
-            . ($hasSrv ? ' LEFT JOIN `s_mod_services_records` s ON s.`id` = oi.`service_id`' : '');
+        $joins = ($hasProd ? " LEFT JOIN `{$shopPrefix}mod_products_records` p ON p.`id` = oi.`product_id`" : '')
+            . ($hasSrv ? " LEFT JOIN `{$shopPrefix}mod_services_records` s ON s.`id` = oi.`service_id`" : '');
 
         $sql = 'SELECT oi.`id`, oi.`item_type`, oi.`product_id`, oi.`service_id`, oi.`sku`, oi.`name`, '
             . 'oi.`unit_price_net`, oi.`unit_price_gross`, oi.`tax_rate`, oi.`quantity`, oi.`total_gross`, '
             . $attrCol . $prodCols . ', ' . $srvCols
-            . ' FROM `s_mod_order_items_records` oi' . $joins
+            . " FROM `{$shopPrefix}mod_order_items_records` oi" . $joins
             . ' WHERE oi.`order_id` = :oid ORDER BY oi.`id` ASC';
-        $stmt = $this->helper->pdoForTable('s_mod_order_items_records')->prepare($sql);
+        $stmt = $this->helper->pdoForTable(AppTier::shop()->moduleTable('order_items'))->prepare($sql);
         $stmt->execute([':oid' => $shopOrderId]);
 
         return $stmt->fetchAll(PDO::FETCH_ASSOC);
@@ -122,16 +137,17 @@ final readonly class SqlShopOrderSyncRepository implements ShopOrderSyncReposito
 
     public function findCrmOrderById(int $crmOrderId): ?array
     {
+        $crmPrefix = AppTier::crm()->prefix();
         $cols = array_values(array_intersect(
             ['id', 'order_number', 'order_status', 'status', 'special_access'],
-            $this->helper->getColumns('c_mod_orders_records')
+            $this->helper->getColumns(AppTier::crm()->moduleTable('orders'))
         ));
         if ($cols === []) {
             return null;
         }
         $colList = '`' . implode('`, `', $cols) . '`';
-        $stmt = $this->helper->pdoForTable('c_mod_orders_records')->prepare(
-            "SELECT {$colList} FROM `c_mod_orders_records` WHERE `id` = :id LIMIT 1"
+        $stmt = $this->helper->pdoForTable(AppTier::crm()->moduleTable('orders'))->prepare(
+            "SELECT {$colList} FROM `{$crmPrefix}mod_orders_records` WHERE `id` = :id LIMIT 1"
         );
         $stmt->execute([':id' => $crmOrderId]);
         $row = $stmt->fetch(PDO::FETCH_ASSOC);
@@ -141,11 +157,12 @@ final readonly class SqlShopOrderSyncRepository implements ShopOrderSyncReposito
 
     public function findCrmOrderIdByNumber(string $orderNumber): ?int
     {
-        if ($orderNumber === '' || !$this->helper->tableExists('c_mod_orders_records')) {
+        $crmPrefix = AppTier::crm()->prefix();
+        if ($orderNumber === '' || !$this->helper->tableExists(AppTier::crm()->moduleTable('orders'))) {
             return null;
         }
-        $stmt = $this->helper->pdoForTable('c_mod_orders_records')->prepare(
-            'SELECT `id` FROM `c_mod_orders_records` WHERE `order_number` = :num LIMIT 1'
+        $stmt = $this->helper->pdoForTable(AppTier::crm()->moduleTable('orders'))->prepare(
+            "SELECT `id` FROM `{$crmPrefix}mod_orders_records` WHERE `order_number` = :num LIMIT 1"
         );
         $stmt->execute([':num' => $orderNumber]);
         $id = $stmt->fetchColumn();
@@ -155,14 +172,16 @@ final readonly class SqlShopOrderSyncRepository implements ShopOrderSyncReposito
 
     public function findShopOrderForCrmOrder(int $crmOrderId, string $orderNumber, ?int $mappedShopId = null): ?array
     {
-        if (!$this->helper->tableExists('s_mod_orders_records')) {
+        $shopPrefix = AppTier::shop()->prefix();
+        if (!$this->helper->tableExists(AppTier::shop()->moduleTable('orders'))) {
             return null;
         }
-        $sql = 'SELECT `id`, `order_number`, `status`, `payment_status`, `crm_order_id` FROM `s_mod_orders_records` '
+        $sql = "SELECT `id`, `order_number`, `status`, `payment_status`, `crm_order_id` "
+            . "FROM `{$shopPrefix}mod_orders_records` "
             . 'WHERE (:mapped_id IS NOT NULL AND `id` = :mapped_id2) OR `crm_order_id` = :crm_id '
             . "OR (:ord_num <> '' AND `order_number` = :ord_num2) "
             . 'ORDER BY CASE WHEN `crm_order_id` = :crm_id2 THEN 0 ELSE 1 END, `id` DESC LIMIT 1';
-        $stmt = $this->helper->pdoForTable('s_mod_orders_records')->prepare($sql);
+        $stmt = $this->helper->pdoForTable(AppTier::shop()->moduleTable('orders'))->prepare($sql);
         $stmt->execute([
             ':mapped_id' => $mappedShopId, ':mapped_id2' => $mappedShopId,
             ':crm_id' => $crmOrderId, ':crm_id2' => $crmOrderId,
@@ -180,14 +199,15 @@ final readonly class SqlShopOrderSyncRepository implements ShopOrderSyncReposito
 
     public function upsertCrmOrderHeader(array $headerData, ?int $existingCrmOrderId = null): int
     {
+        $crmPrefix = AppTier::crm()->prefix();
         $headerData['is_shared'] ??= 1;
-        $available = array_flip($this->helper->getColumns('c_mod_orders_records'));
+        $available = array_flip($this->helper->getColumns(AppTier::crm()->moduleTable('orders')));
         $filtered = array_intersect_key($headerData, $available);
         if ($filtered === []) {
             return 0;
         }
 
-        $crmPdo = $this->helper->pdoForTable('c_mod_orders_records');
+        $crmPdo = $this->helper->pdoForTable(AppTier::crm()->moduleTable('orders'));
         if ($existingCrmOrderId !== null && $existingCrmOrderId > 0) {
             return $this->updateExistingCrmOrderHeader($crmPdo, $filtered, $available, $existingCrmOrderId);
         }
@@ -199,28 +219,30 @@ final readonly class SqlShopOrderSyncRepository implements ShopOrderSyncReposito
         foreach ($filtered as $col => $val) {
             $params[":{$col}"] = $val;
         }
-        $crmPdo->prepare("INSERT INTO `c_mod_orders_records` ({$colSql}) VALUES ({$valSql})")->execute($params);
+        $crmPdo->prepare("INSERT INTO `{$crmPrefix}mod_orders_records` ({$colSql}) "
+            . "VALUES ({$valSql})")->execute($params);
 
         return (int) $crmPdo->lastInsertId();
     }
 
     public function replaceCrmOrderInventoryItems(int $crmOrderId, array $inventoryRows): int
     {
-        if ($crmOrderId <= 0 || !$this->helper->tableExists('c_mod_orders_inventory')) {
+        $crmPrefix = AppTier::crm()->prefix();
+        if ($crmOrderId <= 0 || !$this->helper->tableExists(AppTier::crm()->prefix() . 'mod_orders_inventory')) {
             return 0;
         }
 
-        $crmPdo = $this->helper->pdoForTable('c_mod_orders_inventory');
+        $crmPdo = $this->helper->pdoForTable(AppTier::crm()->prefix() . 'mod_orders_inventory');
         $startedTx = !$crmPdo->inTransaction();
         if ($startedTx) {
             $crmPdo->beginTransaction();
         }
         try {
-            $crmPdo->prepare('DELETE FROM `c_mod_orders_inventory` WHERE `record_id` = :rid')
+            $crmPdo->prepare("DELETE FROM `{$crmPrefix}mod_orders_inventory` WHERE `record_id` = :rid")
                 ->execute([':rid' => $crmOrderId]);
 
             $ins = $crmPdo->prepare(
-                'INSERT INTO `c_mod_orders_inventory` ('
+                "INSERT INTO `{$crmPrefix}mod_orders_inventory` ("
                 . '`record_id`, `item_id`, `item_type`, `item_name`, `currency`, `exchange_rate`, `unit`, '
                 . '`quantity`, `unit_price`, `net_amount`, `discount_percent`, `discount_amount`, '
                 . '`price_after_discount`, `tax_percent`, `tax_amount`, `gross_amount`, `comment`, `sort_order`, '
@@ -263,25 +285,27 @@ final readonly class SqlShopOrderSyncRepository implements ShopOrderSyncReposito
 
     public function linkShopOrderToCrm(int $shopOrderId, int $crmOrderId): void
     {
-        if (!$this->helper->tableExists('s_mod_orders_records')) {
+        $shopPrefix = AppTier::shop()->prefix();
+        if (!$this->helper->tableExists(AppTier::shop()->moduleTable('orders'))) {
             return;
         }
-        $this->helper->pdoForTable('s_mod_orders_records')
-            ->prepare('UPDATE `s_mod_orders_records` SET `crm_order_id` = :cid WHERE `id` = :sid')
+        $this->helper->pdoForTable(AppTier::shop()->moduleTable('orders'))
+            ->prepare("UPDATE `{$shopPrefix}mod_orders_records` SET `crm_order_id` = :cid WHERE `id` = :sid")
             ->execute([':cid' => $crmOrderId, ':sid' => $shopOrderId]);
     }
 
     public function updateShopOrderStatus(int $shopOrderId, string $newStatus, int $crmOrderId): bool
     {
-        if (!$this->helper->tableExists('s_mod_orders_records')) {
+        $shopPrefix = AppTier::shop()->prefix();
+        if (!$this->helper->tableExists(AppTier::shop()->moduleTable('orders'))) {
             return false;
         }
-        $shopCols = $this->helper->getColumns('s_mod_orders_records');
+        $shopCols = $this->helper->getColumns(AppTier::shop()->moduleTable('orders'));
         $extraSql = ($newStatus === 'delivered' && in_array('delivered_at', $shopCols, true))
             ? ', `delivered_at` = COALESCE(`delivered_at`, CURRENT_TIMESTAMP)'
             : '';
         $params = [':st' => $newStatus, ':cid' => $crmOrderId, ':sid' => $shopOrderId];
-        if ($crmOrderId > 0 && $this->helper->tableExists('c_mod_orders_records')) {
+        if ($crmOrderId > 0 && $this->helper->tableExists(AppTier::crm()->moduleTable('orders'))) {
             $crmMeta = $this->helper->fetchCrmOrderLogisticsAndPaymentMeta($crmOrderId);
             if (!empty($crmMeta['tracking_number']) && in_array('tracking_number', $shopCols, true)) {
                 $extraSql .= ', `tracking_number` = :trk';
@@ -298,8 +322,9 @@ final readonly class SqlShopOrderSyncRepository implements ShopOrderSyncReposito
                     . "THEN 'paid' ELSE `payment_status` END";
             }
         }
-        $stmt = $this->helper->pdoForTable('s_mod_orders_records')->prepare(
-            'UPDATE `s_mod_orders_records` SET `status` = :st, `crm_order_id` = COALESCE(`crm_order_id`, :cid)'
+        $stmt = $this->helper->pdoForTable(AppTier::shop()->moduleTable('orders'))->prepare(
+            "UPDATE `{$shopPrefix}mod_orders_records` SET `status` = :st, `crm_order_id` = COALESCE(`crm_order_id`, "
+                . ":cid)"
             . $extraSql . ' WHERE `id` = :sid'
         );
         $stmt->execute($params);
@@ -333,6 +358,7 @@ final readonly class SqlShopOrderSyncRepository implements ShopOrderSyncReposito
         array $available,
         int $existingCrmOrderId
     ): int {
+        $crmPrefix = AppTier::crm()->prefix();
         $nextSt = (string) ($filtered['order_status'] ?? '');
         unset($filtered['created_by'], $filtered['owner'], $filtered['order_number'], $filtered['order_status']);
         $sets = [];
@@ -348,7 +374,8 @@ final readonly class SqlShopOrderSyncRepository implements ShopOrderSyncReposito
                 . "THEN 'in_progress' ELSE `order_status` END";
         }
         if ($sets !== []) {
-            $crmPdo->prepare('UPDATE `c_mod_orders_records` SET ' . implode(', ', $sets) . ' WHERE `id` = :id')
+            $crmPdo->prepare("UPDATE `{$crmPrefix}mod_orders_records` SET " . implode(', ', $sets)
+                . ' WHERE `id` = :id')
                 ->execute($params);
         }
 

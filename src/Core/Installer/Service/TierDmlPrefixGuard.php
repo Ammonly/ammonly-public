@@ -20,7 +20,7 @@ use DomainException;
  */
 final class TierDmlPrefixGuard
 {
-    private const array KNOWN_TIER_PREFIXES = ['p_', 'h_', 'c_', 's_', 'a_', 't_', 'u_'];
+    private const array LEGACY_TIER_PREFIXES = ['a_', 't_', 'u_'];
 
     private const string IDENT_REF = '(?:`?([a-zA-Z0-9_]+)`?\s*\.\s*)?`?([a-zA-Z0-9_]+)`?';
 
@@ -169,7 +169,7 @@ final class TierDmlPrefixGuard
         string $normalizedAllowed,
         string $sourceLabel,
     ): void {
-        $prefixes = array_values(array_unique([...self::KNOWN_TIER_PREFIXES, ...TierRegistry::prefixes()]));
+        $prefixes = array_values(array_unique([...TierRegistry::prefixes(), ...self::LEGACY_TIER_PREFIXES]));
         foreach ($prefixes as $candPrefix) {
             if (str_starts_with($targetTable, $candPrefix) && $candPrefix !== $normalizedAllowed) {
                 throw new DomainException(sprintf(

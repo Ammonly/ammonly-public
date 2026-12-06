@@ -14,7 +14,7 @@ return [
     'label' => 'Purchase Invoices',
     'type' => 'crud',
     'version' => '1.0.0',
-    'table_name' => 'c_mod_cost_invoices_records',
+    'table_name' => \App\Core\Tier\Domain\Model\AppTier::from('crm')->moduleTable('cost_invoices'),
     'table_alias' => 'cinv',
     'route_url' => '/cost-invoices',
     'api_endpoint' => '/htmx/engine/cost_invoices/list',

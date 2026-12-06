@@ -15,6 +15,7 @@ use App\Core\Engine\Infrastructure\Schema\SqlTableSchemaHelper;
 use App\Core\Memory\Domain\Contract\ResettableCacheInterface;
 use App\Core\Memory\Domain\Support\BoundedLruMap;
 use App\Core\Tier\Application\Service\TierPrefixResolver;
+use App\Core\Tier\Domain\Model\AppTier;
 use PDO;
 use PDOException;
 
@@ -28,7 +29,6 @@ final class RuntimeSettingResolver implements ResettableCacheInterface
     private const string COL_SETTING_KEY = 'setting_key';
     private const string COL_SETTING_VALUE = 'setting_value';
     private const string COL_SPECIAL_ACCESS = 'special_access';
-    private const string PANEL_SETTINGS_TABLE = 'p_core_settings_records';
     private const string SETTINGS_TABLE_SUFFIX = 'core_settings_records';
 
     /** @var array<string, string|null> */
@@ -196,8 +196,8 @@ final class RuntimeSettingResolver implements ResettableCacheInterface
         }
 
         $raw = self::querySettingValue($effectivePdo, $effectivePrefix . self::SETTINGS_TABLE_SUFFIX, $key);
-        if ($raw === null && $effectivePrefix !== 'p_') {
-            $raw = self::querySettingValue($effectivePdo, self::PANEL_SETTINGS_TABLE, $key);
+        if ($raw === null && $effectivePrefix !== AppTier::panel()->prefix()) {
+            $raw = self::querySettingValue($effectivePdo, AppTier::panel()->coreTable('settings_records'), $key);
         }
         BoundedLruMap::put(self::$rawCache, $cacheKey, $raw, self::MAX_CACHE_ENTRIES, self::class);
 
@@ -237,7 +237,7 @@ final class RuntimeSettingResolver implements ResettableCacheInterface
 
         $candidate = rtrim($trimmed, '_') . '_';
 
-        return preg_match('/^[a-z]+_$/', $candidate) === 1 ? $candidate : 'p_';
+        return preg_match('/^[a-z]+_$/', $candidate) === 1 ? $candidate : AppTier::panel()->prefix();
     }
 
     private static function querySettingValue(PDO $pdo, string $table, string $key): ?string

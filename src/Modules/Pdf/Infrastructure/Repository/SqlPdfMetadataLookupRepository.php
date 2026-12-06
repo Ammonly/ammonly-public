@@ -13,6 +13,7 @@ use App\Core\Engine\Infrastructure\Metadata\SqlModuleCatalogReader;
 use App\Core\Engine\Infrastructure\Schema\SqlTableSchemaHelper;
 use App\Core\Memory\Domain\Contract\ResettableCacheInterface;
 use App\Core\Tier\Application\Service\TierPrefixResolver;
+use App\Core\Tier\Domain\Model\AppTier;
 use PDO;
 use PDOException;
 
@@ -33,7 +34,7 @@ final class SqlPdfMetadataLookupRepository implements ResettableCacheInterface
     ) {
         $trimmed = trim((string) ($tablePrefix ?? ''));
         $candidate = $trimmed !== '' ? rtrim($trimmed, '_') . '_' : (new TierPrefixResolver())->resolvePrefix();
-        $this->tablePrefix = preg_match('/^[a-z]+_$/', $candidate) === 1 ? $candidate : 'p_';
+        $this->tablePrefix = preg_match('/^[a-z]+_$/', $candidate) === 1 ? $candidate : AppTier::panel()->prefix();
     }
 
     public static function resetMemoryState(): void
@@ -92,7 +93,7 @@ final class SqlPdfMetadataLookupRepository implements ResettableCacheInterface
             return [];
         }
 
-        $prefixes = array_values(array_unique([$this->tablePrefix, 'p_']));
+        $prefixes = array_values(array_unique([$this->tablePrefix, AppTier::panel()->prefix()]));
         foreach ($prefixes as $prefix) {
             $fields = $this->queryTitleFieldsForPrefix($this->pdo, $prefix, $cleanModule);
             if ($fields !== []) {

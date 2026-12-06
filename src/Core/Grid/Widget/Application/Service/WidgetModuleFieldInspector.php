@@ -9,6 +9,7 @@ namespace App\Core\Grid\Widget\Application\Service;
 defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
 use App\Core\Database\Security\SqlIdentifierValidator;
+use App\Core\Engine\Application\Persistence\CoOwnerSnapshotColumn;
 use App\Core\Engine\Application\Security\CrossTierBoundaryGuard;
 use App\Core\Engine\Application\Security\PermissionGuard;
 use App\Core\Engine\Domain\Exception\PermissionDeniedException;
@@ -233,8 +234,8 @@ final readonly class WidgetModuleFieldInspector
     ): array {
         $moduleIds = array_values(array_unique(array_map(static fn(ModuleMetadata $m): int => $m->id, $modules)));
         $grouped = array_fill_keys($moduleIds, []);
-        $selectCols = $this->buildSafeFilterSelectCols($cols);
         $safeTable = SqlIdentifierValidator::quote($filterTable);
+        $selectCols = $this->buildSafeFilterSelectCols($pdo, $filterTable, $safeTable, $cols);
         $placeholders = implode(', ', array_fill(0, count($moduleIds), '?'));
         $whereParts = ["`module_id` IN ({$placeholders})"];
         if (isset($cols['special_access'])) {
@@ -289,15 +290,26 @@ final readonly class WidgetModuleFieldInspector
     /**
      * @param array<string, mixed> $cols
      */
-    private function buildSafeFilterSelectCols(array $cols): string
-    {
+    private function buildSafeFilterSelectCols(
+        PDO $pdo,
+        string $filterTable,
+        string $safeTable,
+        array $cols,
+    ): string {
         $wanted = [
             'id', 'module_id', 'name', 'label', 'is_default', 'is_system',
-            'scope', 'owner', 'created_by', 'co_owners', 'special_access',
+            'scope', 'owner', 'created_by', 'special_access',
         ];
         $present = array_values(array_filter($wanted, static fn(string $c): bool => isset($cols[$c])));
+        $exprs = array_map(static fn(string $c): string => SqlIdentifierValidator::quote($c), $present);
+        $coExpr = (new CoOwnerSnapshotColumn())->expressionForTable($pdo, $filterTable, $safeTable);
+        if ($coExpr !== null) {
+            $exprs[] = $coExpr;
+        } elseif (isset($cols[CoOwnerSnapshotColumn::COLUMN])) {
+            $exprs[] = SqlIdentifierValidator::quote(CoOwnerSnapshotColumn::COLUMN);
+        }
 
-        return implode(', ', array_map(static fn(string $c): string => SqlIdentifierValidator::quote($c), $present));
+        return implode(', ', $exprs);
     }
 
     /**

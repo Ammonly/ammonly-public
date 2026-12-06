@@ -12,7 +12,7 @@ return [
     'label' => 'Newsletter',
     'type' => 'crud',
     'version' => '1.0.0',
-    'table_name' => 'c_mod_newsletter_records',
+    'table_name' => \App\Core\Tier\Domain\Model\AppTier::from('crm')->moduleTable('newsletter'),
     'table_alias' => 'nwl',
     'route_url' => '/newsletter',
     'api_endpoint' => '/htmx/engine/newsletter/list',

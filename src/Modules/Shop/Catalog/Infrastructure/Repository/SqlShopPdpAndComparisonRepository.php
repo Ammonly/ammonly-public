@@ -9,6 +9,7 @@ namespace App\Modules\Shop\Catalog\Infrastructure\Repository;
 defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
 use App\Core\Engine\Infrastructure\Schema\SqlTableSchemaHelper;
+use App\Core\Tier\Domain\Model\AppTier;
 use PDO;
 
 /**
@@ -17,23 +18,25 @@ use PDO;
  */
 final readonly class SqlShopPdpAndComparisonRepository
 {
-    private const string PRODUCTS_TABLE = 's_mod_products_records';
-    private const string STOCK_ALERTS_TABLE = 's_mod_stock_alerts_records';
+    private string $tablePrefix;
 
     public function __construct(
-        private PDO $pdo
+        private PDO $pdo,
+        ?string $tablePrefix = null
     ) {
+        $this->tablePrefix = $tablePrefix ?? AppTier::shop()->prefix();
     }
 
     /** @return list<array<string, mixed>> */
     public function fetchVolumePriceTiers(int $productId): array
     {
-        if (SqlTableSchemaHelper::getTableColumns($this->pdo, 's_mod_product_price_tiers_records') === []) {
+        $priceTiersTable = $this->tablePrefix . 'mod_product_price_tiers_records';
+        if (SqlTableSchemaHelper::getTableColumns($this->pdo, $priceTiersTable) === []) {
             return [];
         }
         $stmt = $this->pdo->prepare(
             'SELECT `min_quantity`, `unit_price_net`, `unit_price_gross`, `discount_percent` '
-            . 'FROM `s_mod_product_price_tiers_records` '
+            . "FROM `{$priceTiersTable}` "
             . 'WHERE `product_id` = :pid AND `special_access` = 1 ORDER BY `min_quantity` ASC'
         );
         $stmt->execute([':pid' => $productId]);
@@ -44,13 +47,12 @@ final readonly class SqlShopPdpAndComparisonRepository
 
     public function fetchProductCpqSchemaJson(int $productId): string
     {
-        $cols = SqlTableSchemaHelper::getTableColumns($this->pdo, self::PRODUCTS_TABLE);
+        $productsTable = $this->productsTable();
+        $cols = SqlTableSchemaHelper::getTableColumns($this->pdo, $productsTable);
         if (!isset($cols['cpq_schema_json'])) {
             return '';
         }
-        $stmt = $this->pdo->prepare(
-            'SELECT `cpq_schema_json` FROM `' . self::PRODUCTS_TABLE . '` WHERE `id` = :id LIMIT 1'
-        );
+        $stmt = $this->pdo->prepare("SELECT `cpq_schema_json` FROM `{$productsTable}` WHERE `id` = :id LIMIT 1");
         $stmt->execute([':id' => $productId]);
         $raw = $stmt->fetchColumn();
 
@@ -60,7 +62,8 @@ final readonly class SqlShopPdpAndComparisonRepository
     /** @return list<array<string, mixed>> */
     public function fetchLinkedKnowledgeBaseArticles(?int $crmProductId, ?int $shopProductId = null): array
     {
-        $kbCols = SqlTableSchemaHelper::getTableColumns($this->pdo, 's_mod_kb_articles_records');
+        $kbTable = $this->tablePrefix . 'mod_kb_articles_records';
+        $kbCols = SqlTableSchemaHelper::getTableColumns($this->pdo, $kbTable);
         if (!isset($kbCols['title'])) {
             return [];
         }
@@ -80,7 +83,7 @@ final readonly class SqlShopPdpAndComparisonRepository
         $summaryCol = isset($kbCols['summary']) ? '`summary`' : "'' AS `summary`";
         $whereSql = implode(' OR ', $clauses);
         $stmt = $this->pdo->prepare(
-            "SELECT `id`, `article_no`, `title`, {$summaryCol} FROM `s_mod_kb_articles_records` "
+            "SELECT `id`, `article_no`, `title`, {$summaryCol} FROM `{$kbTable}` "
             . "WHERE ({$whereSql}) AND `special_access` = 1 ORDER BY `id` DESC LIMIT 6"
         );
         $stmt->execute($params);
@@ -95,11 +98,12 @@ final readonly class SqlShopPdpAndComparisonRepository
         ?int $variantId,
         string $lang
     ): bool {
-        $cols = SqlTableSchemaHelper::getTableColumns($this->pdo, self::STOCK_ALERTS_TABLE);
+        $alertsTable = $this->tablePrefix . 'mod_stock_alerts_records';
+        $cols = SqlTableSchemaHelper::getTableColumns($this->pdo, $alertsTable);
         if ($cols === []) {
             return false;
         }
-        $tbl = '`' . self::STOCK_ALERTS_TABLE . '`';
+        $tbl = '`' . $alertsTable . '`';
         $resetNotifiedAt = isset($cols['notified_at']) ? ', `notified_at` = NULL' : '';
         $resetAccess = isset($cols['special_access']) ? ', `special_access` = 1' : '';
         $isSqlite = ((string) $this->pdo->getAttribute(PDO::ATTR_DRIVER_NAME)) === 'sqlite';
@@ -146,7 +150,8 @@ final readonly class SqlShopPdpAndComparisonRepository
     /** @return array<string, mixed> */
     public function fetchProductGpsrExtendedRow(int $productId): array
     {
-        $cols = SqlTableSchemaHelper::getTableColumns($this->pdo, self::PRODUCTS_TABLE);
+        $productsTable = $this->productsTable();
+        $cols = SqlTableSchemaHelper::getTableColumns($this->pdo, $productsTable);
         $wanted = [
             'regular_price_gross', 'unit_price_factor', 'unit_price_base',
             'is_digital_or_custom', 'gpsr_safety_warnings', 'ce_certificate_url',
@@ -156,9 +161,7 @@ final readonly class SqlShopPdpAndComparisonRepository
             return [];
         }
         $select = '`' . implode('`, `', $present) . '`';
-        $stmt = $this->pdo->prepare(
-            "SELECT {$select} FROM `" . self::PRODUCTS_TABLE . '` WHERE `id` = :id LIMIT 1'
-        );
+        $stmt = $this->pdo->prepare("SELECT {$select} FROM `{$productsTable}` WHERE `id` = :id LIMIT 1");
         $stmt->execute([':id' => $productId]);
         $row = $stmt->fetch(PDO::FETCH_ASSOC);
 
@@ -168,7 +171,8 @@ final readonly class SqlShopPdpAndComparisonRepository
     /** @return array<string, mixed> */
     public function fetchSupplierGpsrRow(int $supplierId): array
     {
-        $cols = SqlTableSchemaHelper::getTableColumns($this->pdo, 's_mod_suppliers_records');
+        $suppliersTable = $this->tablePrefix . 'mod_suppliers_records';
+        $cols = SqlTableSchemaHelper::getTableColumns($this->pdo, $suppliersTable);
         $wanted = [
             'name', 'website', 'email', 'postal_address', 'country_code',
             'eu_responsible_name', 'eu_responsible_address', 'eu_responsible_email', 'safety_info',
@@ -178,7 +182,7 @@ final readonly class SqlShopPdpAndComparisonRepository
             return [];
         }
         $select = '`' . implode('`, `', $present) . '`';
-        $stmt = $this->pdo->prepare("SELECT {$select} FROM `s_mod_suppliers_records` WHERE `id` = :id LIMIT 1");
+        $stmt = $this->pdo->prepare("SELECT {$select} FROM `{$suppliersTable}` WHERE `id` = :id LIMIT 1");
         $stmt->execute([':id' => $supplierId]);
         $row = $stmt->fetch(PDO::FETCH_ASSOC);
 
@@ -191,10 +195,8 @@ final readonly class SqlShopPdpAndComparisonRepository
      */
     public function fetchProductAttributesByProductIds(array $productIds): array
     {
-        if (
-            $productIds === []
-            || SqlTableSchemaHelper::getTableColumns($this->pdo, 's_mod_product_attributes_records') === []
-        ) {
+        $attributesTable = $this->tablePrefix . 'mod_product_attributes_records';
+        if ($productIds === [] || SqlTableSchemaHelper::getTableColumns($this->pdo, $attributesTable) === []) {
             return [];
         }
         $placeholders = [];
@@ -207,7 +209,8 @@ final readonly class SqlShopPdpAndComparisonRepository
         $inSql = implode(', ', $placeholders);
         $stmt = $this->pdo->prepare(
             'SELECT `product_id`, `attribute_name`, `options_json` '
-            . "FROM `s_mod_product_attributes_records` WHERE `product_id` IN ({$inSql}) ORDER BY `sort_order` ASC"
+            . "FROM `{$attributesTable}` WHERE `product_id` IN ({$inSql}) "
+            . 'ORDER BY `sort_order` ASC'
         );
         $stmt->execute($params);
 
@@ -223,7 +226,7 @@ final readonly class SqlShopPdpAndComparisonRepository
     ): ?float {
         $stmt = $this->pdo->prepare(
             'SELECT MIN(`price_gross`) AS `min_price` '
-            . 'FROM `s_mod_price_history_records` '
+            . 'FROM `' . $this->priceHistoryTable() . '` '
             . 'WHERE `product_id` = :pid '
             . 'AND ((:vid IS NULL AND `variant_id` IS NULL) OR `variant_id` = :vid2) '
             . 'AND `currency` = :cur '
@@ -257,7 +260,7 @@ final readonly class SqlShopPdpAndComparisonRepository
         $inSql = implode(', ', $placeholders);
         $stmt = $this->pdo->prepare(
             'SELECT `product_id`, MIN(`price_gross`) AS `min_price` '
-            . 'FROM `s_mod_price_history_records` '
+            . 'FROM `' . $this->priceHistoryTable() . '` '
             . "WHERE `product_id` IN ({$inSql}) AND `variant_id` IS NULL AND `currency` = :cur "
             . 'AND (`valid_to` IS NULL OR `valid_to` >= :cutoff) '
             . 'GROUP BY `product_id`'
@@ -282,8 +285,9 @@ final readonly class SqlShopPdpAndComparisonRepository
         ?int $userId,
         string $now
     ): void {
+        $historyTable = $this->priceHistoryTable();
         $this->pdo->prepare(
-            'UPDATE `s_mod_price_history_records` '
+            "UPDATE `{$historyTable}` "
             . 'SET `valid_to` = :now '
             . 'WHERE `product_id` = :pid '
             . 'AND ((:vid IS NULL AND `variant_id` IS NULL) OR `variant_id` = :vid2) '
@@ -296,7 +300,7 @@ final readonly class SqlShopPdpAndComparisonRepository
         ]);
 
         $this->pdo->prepare(
-            'INSERT INTO `s_mod_price_history_records` '
+            "INSERT INTO `{$historyTable}` "
             . '(`product_id`, `variant_id`, `price_net`, `price_gross`, `currency`, `valid_from`, `created_by`) '
             . 'VALUES (:pid, :vid, :net, :gross, :cur, :now, :uid)'
         )->execute([
@@ -308,5 +312,15 @@ final readonly class SqlShopPdpAndComparisonRepository
             ':now'   => $now,
             ':uid'   => $userId,
         ]);
+    }
+
+    private function productsTable(): string
+    {
+        return $this->tablePrefix . 'mod_products_records';
+    }
+
+    private function priceHistoryTable(): string
+    {
+        return $this->tablePrefix . 'mod_price_history_records';
     }
 }

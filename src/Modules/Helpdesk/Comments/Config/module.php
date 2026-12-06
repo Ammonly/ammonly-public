@@ -12,7 +12,7 @@ return [
     'label' => 'Comments',
     'type' => 'crud',
     'version' => '1.0.0',
-    'table_name' => 'h_mod_comments_records',
+    'table_name' => \App\Core\Tier\Domain\Model\AppTier::from('helpdesk')->moduleTable('comments'),
     'table_alias' => 'cmm',
     'route_url' => '/comments',
     'api_endpoint' => '/htmx/engine/comments/list',

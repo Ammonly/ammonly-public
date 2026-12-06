@@ -9,8 +9,11 @@ namespace App\Modules\User\Infrastructure\Repository;
 defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
 use App\Core\Database\Security\SqlIdentifierValidator;
+use App\Core\Engine\Infrastructure\Schema\SqlTableSchemaHelper;
+use App\Core\Session\Infrastructure\Handler\SessionLifecycleArchiver;
 use App\Core\Tier\Application\Service\TierPrefixResolver;
 use App\Core\Tier\Domain\Model\AppTier;
+use App\Modules\User\Domain\Model\User;
 use DateTimeImmutable;
 use DateTimeInterface;
 use Exception;
@@ -184,9 +187,9 @@ final readonly class SqlPasswordResetRepository
                 throw new UnexpectedValueException('Password reset token has already been consumed or is invalid.');
             }
 
-            $hasStatusCol = SqlUserColumnCapabilityInspector::hasColumn($this->pdo, $this->tableUsers, 'status');
+            $hasStatusCol = SqlTableSchemaHelper::hasColumn($this->pdo, $this->tableUsers, 'status');
             $statusClause = $hasStatusCol
-                ? ", `status` = CASE WHEN `status` = 'unverified_guest' THEN 'active' ELSE `status` END"
+                ? ", `status` = CASE WHEN `status` IN ('virtual', 'unverified_guest') THEN 'active' ELSE `status` END"
                 : '';
             $updUser = $this->pdo->prepare(
                 "UPDATE {$this->quotedTableUsers} SET `password_hash` = :hash{$statusClause} "
@@ -197,13 +200,14 @@ final readonly class SqlPasswordResetRepository
                 throw new UnexpectedValueException('Target user account is unavailable for password reset.');
             }
 
+            $verTable = $this->tier->prefix() . 'mod_user_email_verifications';
+            if (SqlTableSchemaHelper::tableExists($this->pdo, $verTable)) {
+                $quotedVer = SqlIdentifierValidator::quote($verTable);
+                $this->pdo->prepare("DELETE FROM {$quotedVer} WHERE `user_id` = :uid")->execute([':uid' => $userId]);
+            }
             $sessionTable = $this->tier->sessionsTable();
-            if ($this->tableExists($sessionTable)) {
-                $quotedSessions = SqlIdentifierValidator::quote($sessionTable);
-                $delSessions = $this->pdo->prepare(
-                    "DELETE FROM {$quotedSessions} WHERE `user_id` = :uid"
-                );
-                $delSessions->execute([':uid' => $userId]);
+            if (SqlTableSchemaHelper::tableExists($this->pdo, $sessionTable)) {
+                SessionLifecycleArchiver::archiveUserSessions($this->pdo, $sessionTable, $userId, 'password_changed');
             }
 
             SqlUserRepository::clearCache();
@@ -242,21 +246,35 @@ final readonly class SqlPasswordResetRepository
     }
 
     /**
+     * Loads a `virtual` / `unverified_guest` user eligible for token-verified account activation.
+     */
+    public function findVirtualUserForActivation(int $userId): ?User
+    {
+        if (!SqlTableSchemaHelper::hasColumn($this->pdo, $this->tableUsers, 'status')) {
+            return null;
+        }
+        $authCol = SqlUserColumnCapabilityInspector::projectAuthModeColumn($this->pdo, $this->tableUsers);
+        $aiCol = SqlUserColumnCapabilityInspector::projectAiAgentColumn($this->pdo, $this->tableUsers);
+        $localeCol = SqlTableSchemaHelper::hasColumn($this->pdo, $this->tableUsers, 'locale')
+            ? '`locale`'
+            : "'en' AS `locale`";
+        $stmt = $this->pdo->prepare(
+            "SELECT `id`, `username`, `email`, `password_hash`, {$localeCol}, `status`, `special_access`, "
+            . "{$authCol}, {$aiCol} FROM {$this->quotedTableUsers} "
+            . "WHERE `id` = :id AND `status` IN ('virtual', 'unverified_guest') AND `special_access` = 1 LIMIT 1"
+        );
+        $stmt->execute([':id' => $userId]);
+        /** @var array<string, mixed>|false $row */
+        $row = $stmt->fetch(PDO::FETCH_ASSOC);
+
+        return is_array($row) ? (new UserEntityHydrator())->mapRowToUser($row) : null;
+    }
+
+    /**
      * Checks whether the given table exists in the active database.
      */
     public function tableExists(string $tableName): bool
     {
-        $quotedTable = SqlIdentifierValidator::quote($tableName);
-        try {
-            $stmt = $this->pdo->query("SELECT 1 FROM {$quotedTable} LIMIT 1");
-
-            return $stmt !== false;
-        } catch (PDOException $e) {
-            if (!str_contains($e->getMessage(), 'no such table') && !str_contains($e->getMessage(), "doesn't exist")) {
-                error_log(sprintf('[SqlPasswordResetRepository] tableExists: %s - %s', $tableName, $e->getMessage()));
-            }
-
-            return false;
-        }
+        return SqlTableSchemaHelper::tableExists($this->pdo, $tableName);
     }
 }

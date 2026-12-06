@@ -57,7 +57,7 @@ VALUES
 (23, 'process_analytics_chart', 'Process Analytics & Forecast', 'chart',
  'App\\Core\\Grid\\Widget\\ProcessAnalyticsWidgetRenderer', 6, 5, 4, 12, 4, 12, 1, 1, 1, 1,
  'all', NULL, 'Weighted pipeline forecast, quota attainment, funnel velocity, and transition reason analytics',
- '{"module":"opportunities","mode":"weighted_forecast"}', 1, 1),
+ '{"module":"system_modules","mode":"weighted_forecast"}', 1, 1),
 (30, 'stats_active_sessions_kpi', 'Active Sessions Now', 'kpi',
  'App\\Core\\Grid\\Widget\\KpiSummaryWidgetRenderer', 3, 3, 3, 6, 2, 5, 1, 1, 1, 1,
  'all', '["logs_sessions","users","system_users"]',

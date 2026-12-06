@@ -11,7 +11,7 @@ return [
     'label' => 'Quotes',
     'type' => 'crud',
     'version' => '1.0.0',
-    'table_name' => 'c_mod_quotes_records',
+    'table_name' => \App\Core\Tier\Domain\Model\AppTier::from('crm')->moduleTable('quotes'),
     'table_alias' => 'quo',
     'route_url' => '/quotes',
     'api_endpoint' => '/htmx/engine/quotes/list',

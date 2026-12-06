@@ -41,7 +41,8 @@ final class ShopCustomer
         public ?DateTimeImmutable $termsAcceptedAt = null,
         public string $authMode = 'local_and_sso',
         public string $status = self::STATUS_ACTIVE,
-        public bool $isAiAgent = false
+        public bool $isAiAgent = false,
+        public bool $emailVerified = true
     ) {
         $this->createdAt ??= new DateTimeImmutable();
     }
@@ -56,12 +57,26 @@ final class ShopCustomer
         return $this->isVirtual();
     }
 
+    public function canAccessAuthenticatedAccount(): bool
+    {
+        return !$this->isAiAgent && $this->isActive && $this->status === self::STATUS_ACTIVE;
+    }
+
     public function canAuthenticateWithPassword(): bool
     {
-        return !$this->isAiAgent
-            && $this->isActive
-            && $this->status === self::STATUS_ACTIVE
-            && $this->authMode !== 'sso_only';
+        return $this->canAccessAuthenticatedAccount() && $this->authMode !== 'sso_only';
+    }
+
+    /**
+     * E-mail address usable as proof of ownership (orders shared with the address, mirrored tickets).
+     *
+     * @return ?string NULL until the customer has proven control of the mailbox.
+     */
+    public function verifiedEmail(): ?string
+    {
+        $email = strtolower(trim($this->email));
+
+        return $this->emailVerified && $email !== '' ? $email : null;
     }
 
     public function fullName(): string

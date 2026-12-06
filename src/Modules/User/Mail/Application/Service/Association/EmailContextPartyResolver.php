@@ -9,6 +9,7 @@ namespace App\Modules\Mail\Application\Service\Association;
 defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
 use App\Core\Database\Security\SqlIdentifierValidator;
+use App\Core\Database\Security\SqlParameterSanitizer;
 use App\Core\Tier\Application\Service\TierPrefixResolver;
 use PDO;
 use Exception;
@@ -233,7 +234,7 @@ final readonly class EmailContextPartyResolver
         try {
             $stmt = $this->pdo->prepare($sql);
             foreach ($domains as $dom) {
-                $escaped = str_replace(['\\', '%', '_'], ['\\\\', '\\%', '\\_'], strtolower(trim($dom)));
+                $escaped = SqlParameterSanitizer::escapeLikeWildcards(strtolower(trim($dom)));
                 if ($escaped === '') {
                     continue;
                 }

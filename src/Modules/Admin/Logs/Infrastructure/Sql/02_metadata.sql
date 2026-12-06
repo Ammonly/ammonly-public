@@ -15,7 +15,7 @@ VALUES
  NULL,NULL,NULL,NULL,1,1),
 (6,'job_id',           'lc.job_id',           'Job',           7001,1,1,0,0,1,1,20,NULL,
  'automation_cron','p_mod_cron_records','id','label',NULL,NULL,NULL,NULL,NULL,1,1),
-(6,'status',           'lc.status',           'Status',        8001,1,1,0,0,1,1,30,10,NULL,NULL,NULL,NULL,NULL,
+(6,'status',           'lc.status',           'Status',        8001,1,1,0,0,1,1,30,189,NULL,NULL,NULL,NULL,NULL,
  NULL,NULL,NULL,NULL,1,1),
 (6,'duration_ms',      'lc.duration_ms',      'Duration (ms)', 2001,1,0,0,0,1,1,40,NULL,NULL,NULL,NULL,NULL,NULL,
  NULL,NULL,NULL,NULL,1,1),
@@ -75,3 +75,10 @@ ON DUPLICATE KEY UPDATE
  `relation_table` = VALUES(`relation_table`),
  `relation_key` = VALUES(`relation_key`),
  `relation_label` = VALUES(`relation_label`);
+
+-- CRON run outcome columns are booleans (`1` success / `0` failure): bind them to the Success / Failed dictionary
+-- (#189) instead of the textual `cron_job_status` list (#10) whose options never match the stored value.
+UPDATE `p_core_field_records`
+SET `picklist_id` = 189
+WHERE `picklist_id` = 10
+  AND ((`module_id` = 6 AND `field_key` = 'status') OR (`module_id` = 7 AND `field_key` = 'last_status'));

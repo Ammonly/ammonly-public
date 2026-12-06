@@ -53,7 +53,6 @@ CREATE TABLE IF NOT EXISTS `c_mod_work_time_records` (
   `shared_with` JSON DEFAULT NULL,
   `is_shared` TINYINT(1) UNSIGNED NOT NULL DEFAULT 0,
   PRIMARY KEY (`id`),
-  KEY `idx_work_time_special_access` (`special_access`),
   KEY `idx_work_time_dates` (`start_date`,`end_date`),
   KEY `idx_work_time_owner_dates` (`owner`,`start_date`),
   KEY `idx_work_time_status` (`status`),

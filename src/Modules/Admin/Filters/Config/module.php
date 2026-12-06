@@ -33,7 +33,7 @@ return [
             'label' => 'Module',
             'uitype' => 7003,
             'relation_module' => 'system_modules',
-            'relation_table' => 'p_core_module_records',
+            'relation_table' => \App\Core\Tier\Domain\Model\AppTier::from('panel')->coreTable('module_records'),
             'relation_key' => 'id',
             'relation_label' => 'label',
             'is_mandatory' => true,

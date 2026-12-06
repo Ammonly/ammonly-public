@@ -10,6 +10,7 @@ defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
 use App\Core\Engine\Infrastructure\Metadata\SqlModuleCatalogReader;
 use App\Core\Engine\Infrastructure\Schema\SqlTableSchemaHelper;
+use App\Core\Tier\Domain\Model\AppTier;
 use App\Shared\Utils\JsonArrayHelper;
 use PDO;
 use PDOException;
@@ -49,8 +50,9 @@ final class SqlShopWorkflowConfigReader
     /** @return array<string, mixed>|null */
     private static function fetchWorkflowRow(?PDO $pdo, int $workflowId): ?array
     {
+        $shopPrefix = AppTier::shop()->prefix();
         $cols = ($workflowId > 0 && $pdo !== null && SqlModuleCatalogReader::isRealDriver($pdo))
-            ? SqlTableSchemaHelper::getTableColumns($pdo, 's_mod_workflows_records')
+            ? SqlTableSchemaHelper::getTableColumns($pdo, AppTier::shop()->moduleTable('workflows'))
             : [];
         if ($pdo === null || !isset($cols['id'], $cols['status'])) {
             return null;
@@ -65,7 +67,7 @@ final class SqlShopWorkflowConfigReader
                 }
             }
             $stmt = $pdo->prepare(
-                'SELECT ' . implode(', ', $sel) . ' FROM `s_mod_workflows_records` WHERE `id` = :id LIMIT 1'
+                'SELECT ' . implode(', ', $sel) . " FROM `{$shopPrefix}mod_workflows_records` WHERE `id` = :id LIMIT 1"
             );
             $stmt->execute([':id' => $workflowId]);
             $row = $stmt->fetch(PDO::FETCH_ASSOC);

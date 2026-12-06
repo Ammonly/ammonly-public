@@ -8,7 +8,9 @@ namespace App\Modules\Shop\Catalog\Infrastructure\Repository;
 
 defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
+use App\Core\Database\Security\SqlParameterSanitizer;
 use App\Core\Engine\Infrastructure\Schema\SqlTableSchemaHelper;
+use App\Core\Tier\Domain\Model\AppTier;
 use App\Shared\Utils\JsonArrayHelper;
 use PDO;
 
@@ -34,14 +36,16 @@ final readonly class SqlShopCatalogFacetRepository
         array $supplierIds = [],
         array $activeScope = []
     ): array {
-        if (SqlTableSchemaHelper::getTableColumns($this->pdo, 's_mod_product_attributes_records') === []) {
+        $shopPrefix = AppTier::shop()->prefix();
+        $shopProductAttributesTable = AppTier::shop()->moduleTable('product_attributes');
+        if (SqlTableSchemaHelper::getTableColumns($this->pdo, $shopProductAttributesTable) === []) {
             return [];
         }
 
         [$whereSql, $params] = $this->buildFacetScopeClause($categoryId, $supplierId, $supplierIds, $activeScope);
         $sql = 'SELECT a.`attribute_code`, a.`attribute_name`, a.`options_json` '
-            . 'FROM `s_mod_product_attributes_records` a '
-            . 'INNER JOIN `s_mod_products_records` p ON p.`id` = a.`product_id` '
+            . "FROM `{$shopPrefix}mod_product_attributes_records` a "
+            . "INNER JOIN `{$shopPrefix}mod_products_records` p ON p.`id` = a.`product_id` "
             . 'WHERE ' . $whereSql . ' ORDER BY a.`sort_order` ASC, a.`id` ASC';
         $stmt = $this->pdo->prepare($sql);
         $stmt->execute($params);
@@ -75,11 +79,12 @@ final readonly class SqlShopCatalogFacetRepository
      */
     public function findProductIdsMatchingAttributes(array $selectedAttributes): ?array
     {
+        $shopProductAttributesTable = AppTier::shop()->moduleTable('product_attributes');
         $cleanFilters = $this->sanitizeSelectedAttributes($selectedAttributes);
         if ($cleanFilters === []) {
             return null;
         }
-        if (SqlTableSchemaHelper::getTableColumns($this->pdo, 's_mod_product_attributes_records') === []) {
+        if (SqlTableSchemaHelper::getTableColumns($this->pdo, $shopProductAttributesTable) === []) {
             return [];
         }
 
@@ -146,12 +151,14 @@ final readonly class SqlShopCatalogFacetRepository
      */
     private function appendActiveFacetFilters(array $activeScope, array &$where, array &$params): void
     {
+        $shopPrefix = AppTier::shop()->prefix();
         $query = trim((string) ($activeScope['query'] ?? ''));
         if ($query !== '') {
-            $escaped = strtr($query, ['!' => '!!', '%' => '!%', '_' => '!_']);
+            $escaped = SqlParameterSanitizer::escapeLikeWildcards($query);
+            $esc = SqlParameterSanitizer::likeEscapeClause($this->pdo);
             $term = '%' . $escaped . '%';
-            $where[] = "(p.`product_name` LIKE :fq_name ESCAPE '!' OR p.`sku` LIKE :fq_sku ESCAPE '!' "
-                . "OR p.`short_description` LIKE :fq_desc ESCAPE '!')";
+            $where[] = "(p.`product_name` LIKE :fq_name{$esc} OR p.`sku` LIKE :fq_sku{$esc} "
+                . "OR p.`short_description` LIKE :fq_desc{$esc})";
             $params += [':fq_name' => $term, ':fq_sku' => $term, ':fq_desc' => $term];
         }
         if (isset($activeScope['min_price']) && is_numeric($activeScope['min_price'])) {
@@ -164,7 +171,7 @@ final readonly class SqlShopCatalogFacetRepository
         }
         if (!empty($activeScope['in_stock'])) {
             $where[] = '(p.`stock_quantity` > 0 OR (p.`has_variants` = 1 AND EXISTS ('
-                . 'SELECT 1 FROM `s_mod_product_variants_records` pv '
+                . "SELECT 1 FROM `{$shopPrefix}mod_product_variants_records` pv "
                 . 'WHERE pv.`product_id` = p.`id` AND pv.`is_active` = 1 AND pv.`stock_quantity` > 0)))';
         }
     }
@@ -172,7 +179,8 @@ final readonly class SqlShopCatalogFacetRepository
     /** @return list<int> */
     private function resolveCategorySubtreeIds(int $categoryId): array
     {
-        $cols = SqlTableSchemaHelper::getTableColumns($this->pdo, 's_mod_categories_records');
+        $shopPrefix = AppTier::shop()->prefix();
+        $cols = SqlTableSchemaHelper::getTableColumns($this->pdo, AppTier::shop()->moduleTable('categories'));
         if (!isset($cols['parent_id'])) {
             return [$categoryId];
         }
@@ -180,7 +188,7 @@ final readonly class SqlShopCatalogFacetRepository
             ? '`id`, `parent_id`, `lft`, `rgt`'
             : '`id`, `parent_id`, 0 AS `lft`, 0 AS `rgt`';
         $whereActive = isset($cols['special_access']) ? ' WHERE `special_access` = 1' : '';
-        $stmt = $this->pdo->query("SELECT {$select} FROM `s_mod_categories_records`{$whereActive}");
+        $stmt = $this->pdo->query("SELECT {$select} FROM `{$shopPrefix}mod_categories_records`{$whereActive}");
         $rows = $stmt !== false ? $stmt->fetchAll(PDO::FETCH_ASSOC) : [];
 
         return $this->collectDescendantCategoryIds($rows, $categoryId);
@@ -302,9 +310,11 @@ final readonly class SqlShopCatalogFacetRepository
      */
     private function findProductIdsForAttributeValues(string $code, array $expectedValues): array
     {
+        $shopPrefix = AppTier::shop()->prefix();
         $ids = [];
         $stmt = $this->pdo->prepare(
-            'SELECT `product_id`, `options_json` FROM `s_mod_product_attributes_records` WHERE `attribute_code` = :code'
+            "SELECT `product_id`, `options_json` FROM `{$shopPrefix}mod_product_attributes_records` "
+                . "WHERE `attribute_code` = :code"
         );
         $stmt->execute([':code' => $code]);
         foreach ($stmt->fetchAll(PDO::FETCH_ASSOC) as $row) {
@@ -327,11 +337,14 @@ final readonly class SqlShopCatalogFacetRepository
      */
     private function findVariantProductIds(string $code, array $expectedValues): array
     {
-        if (SqlTableSchemaHelper::getTableColumns($this->pdo, 's_mod_product_variants_records') === []) {
+        $shopPrefix = AppTier::shop()->prefix();
+        $shopProductVariantsTable = AppTier::shop()->moduleTable('product_variants');
+        if (SqlTableSchemaHelper::getTableColumns($this->pdo, $shopProductVariantsTable) === []) {
             return [];
         }
         $vStmt = $this->pdo->query(
-            'SELECT `product_id`, `attributes_json` FROM `s_mod_product_variants_records` WHERE `is_active` = 1'
+            "SELECT `product_id`, `attributes_json` FROM `{$shopPrefix}mod_product_variants_records` "
+                . "WHERE `is_active` = 1"
         );
         if ($vStmt === false) {
             return [];

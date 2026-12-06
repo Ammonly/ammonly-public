@@ -130,7 +130,7 @@ final readonly class SqlCoreSyncOutboxRepository
                 . "FROM `{$this->tableName}` "
                 . "WHERE `special_access` = 1 AND `status` = 'pending' "
                 . 'AND `event_uuid` IS NOT NULL AND `available_at` <= :now '
-                . "ORDER BY `id` ASC LIMIT {$safeLimit}{$lockSuffix}"
+                . "ORDER BY `available_at` ASC, `id` ASC LIMIT {$safeLimit}{$lockSuffix}"
             );
             $stmt->execute([':now' => $now]);
             $rows = $stmt->fetchAll(PDO::FETCH_ASSOC);

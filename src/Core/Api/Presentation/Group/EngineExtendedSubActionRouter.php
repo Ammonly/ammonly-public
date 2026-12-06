@@ -16,6 +16,7 @@ use App\Core\Engine\Domain\Model\PermissionContext;
 use App\Core\Engine\Presentation\Api\CentralEngineActionApiController;
 use App\Core\Engine\Presentation\Api\CentralEngineApiController;
 use App\Core\Tier\Application\Service\TierPrefixResolver;
+use App\Core\Tier\Domain\Model\AppTier;
 use App\Modules\Integrations\Application\Service\EntityRegistryLookupService;
 use App\Modules\Shop\Pages\Application\Service\ContentVersionManagerService;
 use App\Modules\Shop\Pages\Infrastructure\Repository\SqlContentVersionRepository;
@@ -145,10 +146,10 @@ final readonly class EngineExtendedSubActionRouter
         $rawTier = (string) ($req->getQueryParams()['tier'] ?? $req->getQueryParams()['level'] ?? '');
         $tierParam = $ctx->actorTierId === 1 ? strtolower(trim($rawTier)) : '';
         $effectivePrefix = match ($tierParam) {
-            'shop', 's'     => 's_',
-            'crm', 'c'      => 'c_',
-            'helpdesk', 'h' => 'h_',
-            'panel', 'p'    => 'p_',
+            'shop', 's'     => AppTier::shop()->prefix(),
+            'crm', 'c'      => AppTier::crm()->prefix(),
+            'helpdesk', 'h' => AppTier::helpdesk()->prefix(),
+            'panel', 'p'    => AppTier::panel()->prefix(),
             default         => $prefix,
         };
         $crud = $this->engineApi->getCrudService();

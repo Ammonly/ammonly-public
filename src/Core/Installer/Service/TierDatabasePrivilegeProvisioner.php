@@ -10,6 +10,7 @@ defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
 use App\Core\Database\Security\SqlIdentifierValidator;
 use App\Core\Installer\InstallerException;
+use App\Core\Tier\Domain\Model\AppTier;
 use App\Core\Tier\Domain\Service\TierRegistry;
 use Exception;
 use PDO;
@@ -26,14 +27,23 @@ readonly class TierDatabasePrivilegeProvisioner
         'SELECT, INSERT, UPDATE, DELETE, CREATE, ALTER, INDEX, DROP, CREATE VIEW, SHOW VIEW, REFERENCES';
     private const string ERR_UNKNOWN = 'Unknown error';
 
-    /** Highly sensitive Control Plane tables strictly inaccessible by non-control-plane tier database users. */
-    public const array FORBIDDEN_TIER_TABLES = [
-        'p_core_settings_records', 'p_core_api_tokens_records', 'p_core_encryption_keys',
-        'p_logs_user_auth_records', 'p_logs_sessions_records', 'p_mod_user_sessions',
-        'p_mod_mail_smtp_records', 'p_mod_mail_servers_records', 'p_mod_users_records',
-        'p_mod_user_mfa_tokens', 'p_mod_user_mfa_recovery_codes', 'p_mod_user_impersonation_grants',
-        'p_mod_user_password_resets_records',
-    ];
+    /**
+     * Highly sensitive Control Plane tables strictly inaccessible by non-control-plane tier database users.
+     *
+     * @return list<string>
+     */
+    public static function forbiddenTierTables(): array
+    {
+        $p = AppTier::panel();
+
+        return [
+            $p->coreTable('settings_records'), $p->coreTable('api_tokens_records'), $p->coreTable('encryption_keys'),
+            $p->logsTable('user_auth'), $p->logsTable('sessions'), $p->sessionsTable(),
+            $p->moduleTable('mail_smtp'), $p->moduleTable('mail_servers'), $p->usersTable(),
+            $p->moduleSubTable('user_mfa_tokens'), $p->moduleSubTable('user_mfa_recovery_codes'),
+            $p->moduleSubTable('user_impersonation_grants'), $p->moduleTable('user_password_resets'),
+        ];
+    }
 
     private TierDatabaseCredentialConfigResolver $credentialResolver;
 
@@ -48,16 +58,11 @@ readonly class TierDatabasePrivilegeProvisioner
      * @return array<string, array{user: string, tables_count: int, status: string, configured_password: string}>
      */
     public function provision(
-        PDO $adminPdo,
-        string $databaseName,
-        array $tierConfigs = [],
-        ?array $enabledTiers = null
+        PDO $adminPdo, string $databaseName, array $tierConfigs = [], ?array $enabledTiers = null,
     ): array {
-        $driver = (string) $adminPdo->getAttribute(PDO::ATTR_DRIVER_NAME);
-        if ($driver !== 'mysql') {
+        if ((string) $adminPdo->getAttribute(PDO::ATTR_DRIVER_NAME) !== 'mysql') {
             return [];
         }
-
         SqlIdentifierValidator::assertIdentifier($databaseName, 'database');
         $existingDb = $this->credentialResolver->loadExistingDatabaseConfig();
         $configs = $this->credentialResolver->resolveTierConfigs($tierConfigs, $existingDb);
@@ -76,21 +81,13 @@ readonly class TierDatabasePrivilegeProvisioner
             }
             $password = $tierDef['password'];
             $allowedPrefixes = $tierDef['prefixes'];
-
             $this->createOrUpdateUser($adminPdo, $username, $password);
             $grantedCount = $this->grantTierTableAccess(
-                $adminPdo,
-                $databaseName,
-                $username,
-                $allTables,
-                $allowedPrefixes
+                $adminPdo, $databaseName, $username, $allTables, $allowedPrefixes
             );
-
-            $prefixLabel = implode(', ', $allowedPrefixes);
             $summary[$tierKey] = [
-                'user'                => $username,
-                'tables_count'        => $grantedCount,
-                'status'              => sprintf('DML on %d tables (%s)', $grantedCount, $prefixLabel),
+                'user' => $username, 'tables_count' => $grantedCount,
+                'status' => sprintf('DML on %d tables (%s)', $grantedCount, implode(', ', $allowedPrefixes)),
                 'configured_password' => $password,
             ];
         }
@@ -120,29 +117,22 @@ readonly class TierDatabasePrivilegeProvisioner
     /**
      * Grants least-privilege DML on newly created tier tables to existing tier accounts without altering passwords.
      */
-    public function grantMissingTablePrivilegesToExistingTierUsers(
-        PDO $adminPdo,
-        ?string $databaseName = null
-    ): int {
+    public function grantMissingTablePrivilegesToExistingTierUsers(PDO $adminPdo, ?string $databaseName = null): int
+    {
         $dbName = $this->resolveMysqlDatabaseName($adminPdo, $databaseName);
         if ($dbName === null) {
             return 0;
         }
-
         $allTables = $this->fetchTables($adminPdo, $dbName);
         $configs = $this->credentialResolver->resolveTierConfigs(
-            [],
-            $this->credentialResolver->loadExistingDatabaseConfig()
+            [], $this->credentialResolver->loadExistingDatabaseConfig()
         );
         $grantedTotal = 0;
-
         foreach ($configs as $tierDef) {
             $username = $tierDef['user'];
             if (SqlIdentifierValidator::isValid($username)) {
                 $grantedTotal += $this->grantAdditiveUserTables(
-                    $adminPdo,
-                    $dbName,
-                    $username,
+                    $adminPdo, $dbName, $username,
                     $this->filterAllowedTierTables($username, $allTables, $tierDef['prefixes'])
                 );
             }
@@ -290,7 +280,7 @@ readonly class TierDatabasePrivilegeProvisioner
         $this->revokeAllPrivilegesSafely($pdo, $username);
 
         $isPanelUser = $username === 'usr_panel'
-            || (in_array('p_', $allowedPrefixes, true) && count($allowedPrefixes) === 1);
+            || (in_array(AppTier::panel()->prefix(), $allowedPrefixes, true) && count($allowedPrefixes) === 1);
         $matchedTables = $this->filterAllowedTierTables($username, $allTables, $allowedPrefixes);
         $privs = self::CONTROL_PLANE_PRIVILEGES;
         $count = 0;
@@ -320,18 +310,20 @@ readonly class TierDatabasePrivilegeProvisioner
      */
     private function filterAllowedTierTables(string $username, array $allTables, array $allowedPrefixes): array
     {
+        $panelPrefix = AppTier::panel()->prefix();
         $isPanelUser = $username === 'usr_panel'
-            || (in_array('p_', $allowedPrefixes, true) && count($allowedPrefixes) === 1);
-        $validTierPrefixes = $isPanelUser ? ['p_'] : TierRegistry::workloadPrefixes($this->rootDir);
+            || (in_array(AppTier::panel()->prefix(), $allowedPrefixes, true) && count($allowedPrefixes) === 1);
+        $validTierPrefixes = $isPanelUser ? [$panelPrefix] : TierRegistry::workloadPrefixes($this->rootDir);
         $safePrefixes = array_values(array_filter(
             $allowedPrefixes,
             static fn(string $p): bool => in_array($p, $validTierPrefixes, true)
         ));
+        $forbiddenTables = self::forbiddenTierTables();
         $matched = [];
 
         foreach ($allTables as $table) {
             $isForbidden = !$isPanelUser
-                && (str_starts_with($table, 'p_') || in_array($table, self::FORBIDDEN_TIER_TABLES, true));
+                && (str_starts_with($table, $panelPrefix) || in_array($table, $forbiddenTables, true));
             if (
                 SqlIdentifierValidator::isValid($table)
                 && !$isForbidden

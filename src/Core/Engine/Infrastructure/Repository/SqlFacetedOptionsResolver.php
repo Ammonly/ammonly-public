@@ -212,6 +212,7 @@ final readonly class SqlFacetedOptionsResolver
      */
     private function mergeSyncActors(array &$result, int $limit): void
     {
+        $panelPrefix = AppTier::panel()->prefix();
         $remaining = $limit - count($result);
         if ($remaining <= 0) {
             return;
@@ -219,7 +220,8 @@ final readonly class SqlFacetedOptionsResolver
 
         try {
             $syncSql = 'SELECT `entity_id` AS `id`, `full_name` AS `label`, 1 AS `is_active`, '
-                . "0 AS `is_superuser` FROM `p_core_sync_actors` ORDER BY `full_name` ASC LIMIT {$remaining}";
+                . "0 AS `is_superuser` FROM `{$panelPrefix}core_sync_actors` ORDER BY `full_name` ASC "
+                . "LIMIT {$remaining}";
             $syncStmt = $this->pdo->query($syncSql);
             if ($syncStmt === false) {
                 return;

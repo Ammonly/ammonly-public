@@ -10,7 +10,7 @@ defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
 use App\Core\Api\Application\Security\ApiFieldProjectionGuard;
 use App\Core\Api\Domain\Model\ActorCompiledManifest;
-use App\Core\Engine\Application\Security\CrossTierBoundaryGuard;
+use App\Core\Engine\Application\Security\{CrossTierBoundaryGuard, TimelineEventFieldFilter};
 use App\Core\Engine\Application\Service\Contract\EngineCrudApiInterface;
 use App\Core\Engine\Application\Service\{RelationMmManager, SystemLevelResolver, UniversalCrudService};
 use App\Core\Engine\Domain\Exception\PermissionDeniedException;
@@ -69,6 +69,7 @@ final readonly class CentralEngineCrudApiController implements EngineCrudApiInte
                 'limit' => $result->gridRequest->limit, 'total_pages' => $result->totalPages,
                 'sort_by' => $result->gridRequest->sortColumn, 'sort_order' => $result->gridRequest->sortDirection,
                 'status_counts' => $result->statusCounts, 'available_letters' => $result->availableLetters,
+                'facets' => $result->facetsIncluded,
             ]);
         } catch (\Exception $e) {
             return $this->handleApiException($this->psr17, $e);
@@ -175,19 +176,30 @@ final readonly class CentralEngineCrudApiController implements EngineCrudApiInte
             $rawLevel = isset($input['_level']) && is_string($input['_level'])
                 ? $input['_level'] : $this->extractRequestLevel($request);
             $level = $this->guardModuleAndLevel($module, $rawLevel, $context);
-            if (($activeInstance = $this->resolveRemoteInstance($level)) !== null) {
+            $activeInstance = $this->resolveRemoteInstance($level);
+            if (!RemoteCrudAccessGuard::isEngineCreateAllowed(
+                $this->crudService, $module, $level, $context, $activeInstance !== null
+            )) {
+                return $this->jsonError(
+                    $this->psr17, sprintf('Direct Engine record creation is disabled for module "%s".', $module), 405
+                )->withHeader('Allow', 'GET, PUT, PATCH, DELETE');
+            }
+            if ($activeInstance !== null) {
                 $this->authorizeRemote($module, $context, 'create');
                 unset($input['_level']);
                 $remoteRes = $this->resolveGateway()->createRecord($activeInstance, $module, $input);
                 $data = $remoteRes['data'] ?? $remoteRes;
-                return $this->jsonSuccess($this->psr17, is_array($data) ? $data : ['id' => $data], 201);
+                $payload = is_array($data) ? $data : ['id' => $data];
+            } else {
+                $linkTarget = $this->resolveAndAuthorizeSourceLink($request, $input, $context);
+                $newId = $this->crudService->create($module, $input, $context);
+                if ($linkTarget !== null && $this->relationMmManager !== null) {
+                    $this->relationMmManager->linkRecords($linkTarget[0], $linkTarget[1], $module, $newId);
+                }
+                $payload = ['id' => $newId];
             }
-            $linkTarget = $this->resolveAndAuthorizeSourceLink($request, $input, $context);
-            $newId = $this->crudService->create($module, $input, $context);
-            if ($linkTarget !== null && $this->relationMmManager !== null) {
-                $this->relationMmManager->linkRecords($linkTarget[0], $linkTarget[1], $module, $newId);
-            }
-            return $this->jsonSuccess($this->psr17, ['id' => $newId], 201);
+
+            return $this->jsonSuccess($this->psr17, $payload, 201);
         } catch (\Exception $e) {
             return $this->handleApiException($this->psr17, $e);
         }
@@ -294,13 +306,11 @@ final readonly class CentralEngineCrudApiController implements EngineCrudApiInte
             $totalCount = $pagedResult['total_count'];
             $meta = $this->crudService->getMetadataRepository();
             $lookupModule = SystemLevelResolver::resolveModuleLookupName($module, $level, $meta);
-            $fieldLabels = Support\TimelineFieldLabelResolver::resolve($meta, $lookupModule, $request);
-            foreach ($pagedEvents as &$evt) {
-                if (!empty($fieldLabels) && ($evt['action'] ?? '') === 'create' && is_array($evt['payload'] ?? null)) {
-                    $evt['payload'] = array_intersect_key($evt['payload'], $fieldLabels);
-                }
-            }
-            unset($evt);
+            $fieldLabels = (new TimelineEventFieldFilter($this->crudService->getGuard()))->filterFieldLabels(
+                $module,
+                Support\TimelineFieldLabelResolver::resolve($meta, $lookupModule, $request),
+                $context
+            );
             return $this->jsonSuccess($this->psr17, [
                 'module' => $module, 'record_id' => $id, 'count' => count($pagedEvents),
                 'total_count' => $totalCount, 'page' => $page, 'limit' => $limit,

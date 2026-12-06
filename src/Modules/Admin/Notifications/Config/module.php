@@ -11,7 +11,7 @@ return [
     'name' => 'notifications',
     'label' => 'Notifications',
     'type' => 'crud',
-    'table_name' => 'p_mod_notifications_records',
+    'table_name' => \App\Core\Tier\Domain\Model\AppTier::from('panel')->moduleTable('notifications'),
     'table_alias' => 'ntf',
     'primary_key' => 'id',
     'version' => '2.0.0',

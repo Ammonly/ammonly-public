@@ -13,7 +13,7 @@ return [
     'label' => 'Projects',
     'type' => 'crud',
     'version' => '1.0.0',
-    'table_name' => 'c_mod_projects_records',
+    'table_name' => \App\Core\Tier\Domain\Model\AppTier::from('crm')->moduleTable('projects'),
     'table_alias' => 'prj',
     'route_url' => '/projects',
     'api_endpoint' => '/htmx/engine/projects/list',

@@ -8,18 +8,24 @@ namespace App\Modules\Shop\Catalog\Infrastructure\Hydrator;
 
 defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
-use App\Core\Engine\Infrastructure\Schema\SqlTableSchemaHelper;
 use App\Modules\Shop\Catalog\Domain\Model\Category;
 use App\Modules\Shop\Catalog\Domain\Model\Product;
 use App\Modules\Shop\Catalog\Domain\Model\ProductVariant;
 use App\Modules\Shop\Catalog\Domain\Model\ShopService;
 use App\Modules\Shop\Catalog\Domain\Model\ShopSupplier;
+use App\Modules\Shop\Catalog\Infrastructure\Repository\SqlShopCatalogVariantAndMediaLoader;
 use DateTimeImmutable;
 use PDO;
 
 /** Hydrates PDO database result rows into domain entity aggregates for the storefront catalog. */
 final class ShopCatalogHydrator
 {
+    private SqlShopCatalogVariantAndMediaLoader $batchLoader;
+
+    public function __construct(?string $tablePrefix = null, ?SqlShopCatalogVariantAndMediaLoader $batchLoader = null)
+    {
+        $this->batchLoader = $batchLoader ?? new SqlShopCatalogVariantAndMediaLoader($tablePrefix);
+    }
     /** @param array<string, mixed> $row */
     public function hydrateProduct(array $row, bool $loadVariants, PDO $pdo): Product
     {
@@ -45,8 +51,8 @@ final class ShopCatalogHydrator
             static fn(array $r): int => !empty($r['has_variants']) ? (int) ($r['id'] ?? 0) : 0,
             $rows
         )));
-        $variantsMap = $variantIds !== [] ? $this->loadVariantsBatch($variantIds, $pdo) : [];
-        $mediaMap = $allIds !== [] ? $this->loadMediaBatch($allIds, $pdo) : [];
+        $variantsMap = $variantIds !== [] ? $this->batchLoader->loadVariantsBatch($variantIds, $pdo) : [];
+        $mediaMap = $allIds !== [] ? $this->batchLoader->loadMediaBatch($allIds, $pdo) : [];
 
         return array_map(
             fn(array $row): Product => $this->buildProductEntity(
@@ -117,39 +123,10 @@ final class ShopCatalogHydrator
     /** @return list<array<string, mixed>> */
     private function loadProductMediaOrFallback(int $productId, mixed $rawImagesJson, PDO $pdo): array
     {
-        $batch = $this->loadMediaBatch([$productId], $pdo);
+        $batch = $this->batchLoader->loadMediaBatch([$productId], $pdo);
 
         /** @var list<array<string, mixed>> */
         return $batch[$productId] ?? $this->parseJsonArray($rawImagesJson);
-    }
-
-    /**
-     * @param list<int> $productIds
-     * @return array<int, list<array<string, mixed>>>
-     */
-    private function loadMediaBatch(array $productIds, PDO $pdo): array
-    {
-        if (SqlTableSchemaHelper::getTableColumns($pdo, 's_mod_product_media_records') === []) {
-            return [];
-        }
-        $placeholders = implode(', ', array_fill(0, count($productIds), '?'));
-        $stmt = $pdo->prepare(
-            'SELECT `product_id`, `original_url`, `thumbnail_url`, `webp_url`, `alt_text`, `is_primary` '
-            . "FROM `s_mod_product_media_records` WHERE `product_id` IN ({$placeholders}) "
-            . 'ORDER BY `is_primary` DESC, `sort_order` ASC, `id` ASC'
-        );
-        $stmt->execute($productIds);
-        $grouped = [];
-        foreach ($stmt->fetchAll(PDO::FETCH_ASSOC) as $r) {
-            $url = (string) ($r['webp_url'] ?: $r['original_url']);
-            $grouped[(int) $r['product_id']][] = [
-                'url'       => $url,
-                'thumb_url' => (string) ($r['thumbnail_url'] ?: $url),
-                'alt'       => (string) ($r['alt_text'] ?? ''),
-            ];
-        }
-
-        return $grouped;
     }
 
     /** @return array<mixed> */
@@ -160,8 +137,15 @@ final class ShopCatalogHydrator
         return is_array($decoded) ? $decoded : [];
     }
 
-    private function nullableInt(mixed $val): ?int { return $val !== null ? (int) $val : null; }
-    private function nullableString(mixed $val): ?string { return $val !== null ? (string) $val : null; }
+    private function nullableInt(mixed $val): ?int
+    {
+        return $val !== null ? (int) $val : null;
+    }
+
+    private function nullableString(mixed $val): ?string
+    {
+        return $val !== null ? (string) $val : null;
+    }
 
     private function sanitizeDescription(mixed $val): ?string
     {
@@ -173,55 +157,7 @@ final class ShopCatalogHydrator
     /** @return list<ProductVariant> */
     public function loadVariants(int $productId, PDO $pdo): array
     {
-        return $this->loadVariantsBatch([$productId], $pdo)[$productId] ?? [];
-    }
-
-    /**
-     * @param list<int> $productIds
-     * @return array<int, list<ProductVariant>>
-     */
-    private function loadVariantsBatch(array $productIds, PDO $pdo): array
-    {
-        if (SqlTableSchemaHelper::getTableColumns($pdo, 's_mod_product_variants_records') === []) {
-            return [];
-        }
-        $placeholders = implode(', ', array_fill(0, count($productIds), '?'));
-        $stmt = $pdo->prepare(
-            'SELECT `id`, `product_id`, `variant_sku`, `variant_name`, `attributes_json`, '
-            . '`price_override_gross`, `price_override_net`, `stock_quantity`, `weight_kg`, '
-            . '`barcode`, `thumbnail_url`, `is_active` '
-            . "FROM `s_mod_product_variants_records` WHERE `product_id` IN ({$placeholders}) "
-            . 'AND `is_active` = 1 ORDER BY `id` ASC'
-        );
-        $stmt->execute($productIds);
-        $grouped = [];
-        foreach ($stmt->fetchAll(PDO::FETCH_ASSOC) as $row) {
-            $variant = $this->mapVariantRow($row);
-            $grouped[$variant->productId][] = $variant;
-        }
-
-        return $grouped;
-    }
-
-    /** @param array<string, mixed> $row */
-    private function mapVariantRow(array $row): ProductVariant
-    {
-        $rawAttrs = !empty($row['attributes_json']) ? json_decode((string) $row['attributes_json'], true) : [];
-
-        return new ProductVariant(
-            id: (int) $row['id'],
-            productId: (int) $row['product_id'],
-            variantSku: (string) $row['variant_sku'],
-            variantName: (string) $row['variant_name'],
-            attributes: is_array($rawAttrs) ? $rawAttrs : [],
-            priceOverrideGross: isset($row['price_override_gross']) ? (float) $row['price_override_gross'] : null,
-            priceOverrideNet: isset($row['price_override_net']) ? (float) $row['price_override_net'] : null,
-            stockQuantity: (int) ($row['stock_quantity'] ?? 0),
-            weightKg: isset($row['weight_kg']) ? (float) $row['weight_kg'] : null,
-            barcode: isset($row['barcode']) ? (string) $row['barcode'] : null,
-            thumbnailUrl: isset($row['thumbnail_url']) ? (string) $row['thumbnail_url'] : null,
-            isActive: (bool) ($row['is_active'] ?? 1)
-        );
+        return $this->batchLoader->loadVariantsBatch([$productId], $pdo)[$productId] ?? [];
     }
 
     /**

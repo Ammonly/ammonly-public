@@ -11,6 +11,7 @@ defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 use App\Core\Tier\Domain\Service\TierRegistry;
 use App\Core\Database\FallbackPdoResolver;
 use App\Core\Database\Security\SqlIdentifierValidator;
+use App\Core\Engine\Application\Persistence\CoOwnerSnapshotColumn;
 use App\Core\Engine\Domain\Model\PermissionContext;
 use App\Core\Engine\Infrastructure\Schema\SqlTableSchemaHelper;
 use App\Core\Tier\Application\Service\TierPrefixResolver;
@@ -41,7 +42,6 @@ final readonly class NotificationsDynamicDataProvider extends AbstractInMemoryDa
         'publish_up',
         'publish_down',
         'owner',
-        'co_owners',
         'shared_with',
         'is_shared',
     ];
@@ -89,7 +89,7 @@ final readonly class NotificationsDynamicDataProvider extends AbstractInMemoryDa
         $result = [];
         try {
             $cols = SqlTableSchemaHelper::getTableColumns($pdo, $table);
-            $selectCols = $this->buildSelectColumns($cols);
+            $selectCols = $this->buildSelectColumns($pdo, $table, $cols);
             if ($selectCols !== '') {
                 $where = $this->buildWhereSql($cols);
                 $sql = 'SELECT ' . $selectCols . ' FROM ' . SqlIdentifierValidator::quote($table)
@@ -191,17 +191,24 @@ final readonly class NotificationsDynamicDataProvider extends AbstractInMemoryDa
     /**
      * @param array<string, mixed> $availableColumns
      */
-    private function buildSelectColumns(array $availableColumns): string
+    private function buildSelectColumns(PDO $pdo, string $table, array $availableColumns): string
     {
         if (!isset($availableColumns['id'])) {
             return '';
         }
 
+        $safeTable = SqlIdentifierValidator::quote($table);
         $quoted = [];
         foreach (self::SELECTABLE_COLUMNS as $col) {
             if (isset($availableColumns[$col])) {
                 $quoted[] = SqlIdentifierValidator::quote($col);
             }
+        }
+        $coExpr = (new CoOwnerSnapshotColumn())->expressionForTable($pdo, $table, $safeTable);
+        if ($coExpr !== null) {
+            $quoted[] = $coExpr;
+        } elseif (isset($availableColumns[CoOwnerSnapshotColumn::COLUMN])) {
+            $quoted[] = SqlIdentifierValidator::quote(CoOwnerSnapshotColumn::COLUMN);
         }
 
         return implode(', ', $quoted);

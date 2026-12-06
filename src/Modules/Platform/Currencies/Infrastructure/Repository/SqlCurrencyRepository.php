@@ -206,6 +206,7 @@ final class SqlCurrencyRepository implements CurrencyRepositoryInterface, Resett
                 . 'VALUES (:code, :name, :symbol, :rate, :tbl, :dt, :base, :act, :sort)';
             $this->getPdo()->prepare($sql)->execute($params);
             $currency->setId((int) $this->getPdo()->lastInsertId());
+            SqlCurrencyRateHistoryGateway::syncCurrencyPicklistOption($this->getPdo(), $this->tablePrefix, $currency);
             return;
         }
 
@@ -214,6 +215,7 @@ final class SqlCurrencyRepository implements CurrencyRepositoryInterface, Resett
             . "`exchange_rate` = :rate, `{$rateCol}` = :tbl, `effective_date` = :dt, "
             . '`is_base` = :base, `is_active` = :act, `sort_order` = :sort WHERE `id` = :id';
         $this->getPdo()->prepare($sql)->execute($params);
+        SqlCurrencyRateHistoryGateway::syncCurrencyPicklistOption($this->getPdo(), $this->tablePrefix, $currency);
     }
 
     public function updateRate(string $code, float $exchangeRate, ?string $tableNo, ?string $effectiveDate): void
@@ -301,8 +303,12 @@ final class SqlCurrencyRepository implements CurrencyRepositoryInterface, Resett
         $table = $this->getTableName();
         $this->getPdo()->prepare("UPDATE `{$table}` SET `is_active` = :act WHERE `code` = :code")
             ->execute(['act' => $isActive ? 1 : 0, 'code' => $normalized]);
+        $updated = $this->findByCode($normalized);
+        if ($updated !== null) {
+            SqlCurrencyRateHistoryGateway::syncCurrencyPicklistOption($this->getPdo(), $this->tablePrefix, $updated);
+        }
 
-        return $this->findByCode($normalized);
+        return $updated;
     }
 
     public function delete(int $id): bool

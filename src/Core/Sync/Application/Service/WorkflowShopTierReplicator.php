@@ -14,6 +14,7 @@ use App\Core\Sync\Domain\Repository\WorkflowCrossTierRepositoryInterface;
 use App\Core\Sync\Domain\Service\WorkflowShopCatalogPayloadBuilder;
 use App\Core\Sync\Infrastructure\Repository\SqlDeclarativeSyncProfileReader;
 use App\Core\Sync\Infrastructure\Repository\SqlSyncProfileQueryHelper;
+use App\Core\Tier\Domain\Model\AppTier;
 use PDO;
 
 /**
@@ -122,18 +123,18 @@ final class WorkflowShopTierReplicator
     /** @return array<int, int> */
     public function syncSuppliers(int $workflowId = 3): array
     {
-        if (!$this->hasTables('c_mod_suppliers_records', 's_mod_suppliers_records')) {
+        if (!$this->hasTables(AppTier::crm()->moduleTable('suppliers'), AppTier::shop()->moduleTable('suppliers'))) {
             return [];
         }
 
-        $shopCols = $this->bridge->getColumns('s_mod_suppliers_records');
+        $shopCols = $this->bridge->getColumns(AppTier::shop()->moduleTable('suppliers'));
         $idMap = $this->bridge->preloadIdentityMap('crm', 'suppliers', 'shop', 'suppliers');
-        $crmLookup = $this->bridge->preloadUniqueLookup('s_mod_suppliers_records', 'crm_supplier_id');
-        $slugLookup = $this->bridge->preloadUniqueLookup('s_mod_suppliers_records', 'slug');
-        $rows = $this->bridge->fetchRows('c_mod_suppliers_records');
+        $crmLookup = $this->bridge->preloadUniqueLookup(AppTier::shop()->moduleTable('suppliers'), 'crm_supplier_id');
+        $slugLookup = $this->bridge->preloadUniqueLookup(AppTier::shop()->moduleTable('suppliers'), 'slug');
+        $rows = $this->bridge->fetchRows(AppTier::crm()->moduleTable('suppliers'));
 
         $spec = [
-            'mod' => 'suppliers', 'table' => 's_mod_suppliers_records',
+            'mod' => 'suppliers', 'table' => AppTier::shop()->moduleTable('suppliers'),
             'cols' => $shopCols, 'rule' => 'crm.suppliers.* > shop.suppliers.*', 'wf' => $workflowId,
         ];
         $map = [];
@@ -160,20 +161,20 @@ final class WorkflowShopTierReplicator
     /** @return array<int, int> */
     public function syncCategories(int $workflowId = 3): array
     {
-        if (!$this->hasTables('c_mod_categories_records', 's_mod_categories_records')) {
+        if (!$this->hasTables(AppTier::crm()->moduleTable('categories'), AppTier::shop()->moduleTable('categories'))) {
             return [];
         }
 
-        $shopCols = $this->bridge->getColumns('s_mod_categories_records');
+        $shopCols = $this->bridge->getColumns(AppTier::shop()->moduleTable('categories'));
         $idMap = $this->bridge->preloadIdentityMap('crm', 'categories', 'shop', 'categories');
-        $slugLookup = $this->bridge->preloadUniqueLookup('s_mod_categories_records', 'slug');
+        $slugLookup = $this->bridge->preloadUniqueLookup(AppTier::shop()->moduleTable('categories'), 'slug');
         $defaultTemplateId = $this->bridge->resolveDefaultCategoryTemplateId();
         $rows = $this->payloadBuilder->sortCategoriesParentsFirst(
-            $this->bridge->fetchRows('c_mod_categories_records')
+            $this->bridge->fetchRows(AppTier::crm()->moduleTable('categories'))
         );
 
         $spec = [
-            'mod' => 'categories', 'table' => 's_mod_categories_records',
+            'mod' => 'categories', 'table' => AppTier::shop()->moduleTable('categories'),
             'cols' => $shopCols, 'rule' => 'crm.categories.* > shop.categories.*', 'wf' => $workflowId,
         ];
         $map = [];
@@ -287,6 +288,7 @@ final class WorkflowShopTierReplicator
         bool $isProduct, string $mod, string $shopTable, array $supplierMap,
         array $categoryMap, array $skuImageMap, array $skuCatSlugMap
     ): array {
+        $shopCategoriesTable = AppTier::shop()->moduleTable('categories');
         $crmFk = $isProduct ? 'crm_product_id' : 'crm_service_id';
         $taxContext = SqlSyncProfileQueryHelper::resolveCatalogTaxContext($this->rawPdo);
         $filterMeta = SqlDeclarativeSyncProfileReader::getFilterCriteria(
@@ -311,7 +313,7 @@ final class WorkflowShopTierReplicator
                 'category'     => $categoryMap,
                 'skuImage'     => $skuImageMap,
                 'skuCatSlug'   => $skuCatSlugMap,
-                'catBySlug'    => $this->bridge->preloadUniqueLookup('s_mod_categories_records', 'slug'),
+                'catBySlug'    => $this->bridge->preloadUniqueLookup($shopCategoriesTable, 'slug'),
                 'taxRatesById' => $taxContext['rates_by_id'],
             ],
         ];
@@ -347,7 +349,7 @@ final class WorkflowShopTierReplicator
         $writePayload = $this->payloadBuilder->filterUpdatePayload($payload, $existingId, $hasCat);
         if ($isProduct && $existingId === null && !isset($writePayload['stock_quantity'])) {
             $writePayload['stock_quantity'] = RuntimeSettingResolver::getInt(
-                'sync.default_product_stock_quantity', $this->rawPdo, 'p_', 50
+                'sync.default_product_stock_quantity', $this->rawPdo, AppTier::panel()->prefix(), 50
             );
         }
         $targetId = $this->bridge->upsertRecord($shopTable, $ctx['shopCols'], $writePayload, $existingId);

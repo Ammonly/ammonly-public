@@ -64,10 +64,22 @@ final readonly class GridWidgetPreviewRequestDto
         public ?string $dateRange = null,
         #[Data('label_mode')]
         #[Trim]
-        #[In(['label', 'value', 'both', 'percent', ''], skipOnEmpty: true)]
+        #[In(['label', 'value', 'both', 'percent', 'avatar', 'initials', ''], skipOnEmpty: true)]
         public ?string $labelMode = null,
         public ?array $columns = null,
         public ?array $filters = null,
+        #[Data('geo_source')]
+        #[Trim]
+        #[Length(max: 64, skipOnEmpty: true)]
+        public ?string $geoSource = null,
+        #[Data('widget_params')]
+        public ?array $widgetParams = null,
+        #[Trim]
+        #[Length(max: 32, skipOnEmpty: true)]
+        public ?string $tier = null,
+        #[Trim]
+        #[Length(max: 32, skipOnEmpty: true)]
+        public ?string $level = null,
     ) {
     }
 
@@ -89,6 +101,10 @@ final readonly class GridWidgetPreviewRequestDto
             'label_mode'         => $this->labelMode,
             'columns'            => $this->columns,
             'filters'            => $this->filters,
+            'geo_source'         => $this->geoSource,
+            'widget_params'      => $this->widgetParams,
+            'tier'               => $this->tier,
+            'level'              => $this->level,
         ];
 
         return array_filter($map, static fn(mixed $v): bool => $v !== null);

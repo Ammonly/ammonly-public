@@ -160,18 +160,20 @@ final readonly class SqlSyncOwnershipLookupRepository
      */
     public function fetchCrmTicketLinkedContacts(int $crmTicketId): array
     {
+        $crmPrefix = AppTier::crm()->prefix();
+        $crmRelationTicketsContactsRecordsTable = AppTier::crm()->relationTable('tickets_contacts_records');
         $hasTables = $this->pdo !== null
             && $crmTicketId > 0
-            && SqlTableSchemaHelper::getTableColumns($this->pdo, 'c_rel_tickets_contacts_records') !== []
-            && SqlTableSchemaHelper::getTableColumns($this->pdo, 'c_mod_contacts_records') !== [];
+            && SqlTableSchemaHelper::getTableColumns($this->pdo, $crmRelationTicketsContactsRecordsTable) !== []
+            && SqlTableSchemaHelper::getTableColumns($this->pdo, AppTier::crm()->moduleTable('contacts')) !== [];
         if (!$hasTables || $this->pdo === null) {
             return [];
         }
         try {
             $stmt = $this->pdo->prepare(
                 'SELECT c.`first_name`, c.`last_name`, c.`email` '
-                . 'FROM `c_rel_tickets_contacts_records` r '
-                . 'INNER JOIN `c_mod_contacts_records` c ON c.`id` = r.`contact_id` '
+                . "FROM `{$crmPrefix}rel_tickets_contacts_records` r "
+                . "INNER JOIN `{$crmPrefix}mod_contacts_records` c ON c.`id` = r.`contact_id` "
                 . 'WHERE r.`ticket_id` = :tid ORDER BY r.`id` ASC'
             );
             $stmt->execute([':tid' => $crmTicketId]);
@@ -238,12 +240,14 @@ final readonly class SqlSyncOwnershipLookupRepository
 
     private function resolveDefaultCrmOwnerSetting(): int
     {
-        $crmRaw = RuntimeSettingResolver::getString('sync.default_crm_owner_id', $this->pdo, 'c_', '');
+        $crmPrefix = AppTier::crm()->prefix();
+        $panelPrefix = AppTier::panel()->prefix();
+        $crmRaw = RuntimeSettingResolver::getString('sync.default_crm_owner_id', $this->pdo, $crmPrefix, '');
         if (is_numeric($crmRaw) && (int) $crmRaw > 0) {
             return (int) $crmRaw;
         }
 
-        $panelRaw = RuntimeSettingResolver::getString('sync.default_crm_owner_id', $this->pdo, 'p_', '');
+        $panelRaw = RuntimeSettingResolver::getString('sync.default_crm_owner_id', $this->pdo, $panelPrefix, '');
 
         return (is_numeric($panelRaw) && (int) $panelRaw > 0) ? (int) $panelRaw : 0;
     }

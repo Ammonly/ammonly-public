@@ -206,29 +206,6 @@ final class AccountLockout
     }
 
     /**
-     * Extends an active lockout duration and records additional failed attempt metadata.
-     */
-    public function extendLockout(
-        int $additionalSeconds,
-        string $ipAddress,
-        ?string $userAgent = null,
-        ?DateTimeImmutable $now = null
-    ): void {
-        $this->failedAttemptsCount++;
-        if ($ipAddress !== '' && !in_array($ipAddress, $this->sourceIps, true)) {
-            $this->sourceIps[] = $ipAddress;
-        }
-        if ($userAgent !== null && $userAgent !== '') {
-            $this->lastUserAgent = $userAgent;
-        }
-        if ($this->lockedUntil !== null && $additionalSeconds > 0) {
-            $current = $now ?? new DateTimeImmutable();
-            $base = $this->lockedUntil > $current ? $this->lockedUntil : $current;
-            $this->lockedUntil = $base->modify("+{$additionalSeconds} seconds");
-        }
-    }
-
-    /**
      * Transitions an expired lockout to EXPIRED status.
      */
     public function expire(): void

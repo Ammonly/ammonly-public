@@ -18,6 +18,7 @@ use App\Core\Engine\Infrastructure\Repository\SqlPrefixRepository;
 use App\Core\Security\Sanitizer\HtmlSanitizerService;
 use App\Core\Settings\Infrastructure\Service\RuntimeSettingResolver;
 use App\Core\Sync\Infrastructure\Repository\SqlDeclarativeSyncProfileReader;
+use App\Core\Tier\Domain\Model\AppTier;
 use App\Modules\User\KnowledgeBase\Infrastructure\Repository\SqlKnowledgeBaseTicketPublisherRepository;
 use InvalidArgumentException;
 use PDO;
@@ -52,7 +53,14 @@ final readonly class KnowledgeBaseTicketPublisherService
      */
     public function publishFromTicket(int $ticketId, array $overrides, PermissionContext $context): array
     {
-        $spec = SqlConversionMappingRepository::findTransition('tickets', 'knowledge_base', $this->pdo, 'c_') ?? [];
+        $crmTier = AppTier::crm();
+        $crmPrefix = $crmTier->prefix();
+        $spec = SqlConversionMappingRepository::findTransition(
+            'tickets',
+            'knowledge_base',
+            $this->pdo,
+            $crmPrefix
+        ) ?? [];
         $actionCode = (string) ($spec['actionCode'] ?? 'kb_publish_from_ticket');
         $this->assertPublishCapabilities($context, $actionCode);
 
@@ -67,15 +75,15 @@ final readonly class KnowledgeBaseTicketPublisherService
             throw new PermissionDeniedException('You do not have permission to read the source ticket.');
         }
 
-        $kbModuleId = SqlNumberingPrefixRepository::resolveModuleId('knowledge_base', $this->pdo, 'c_') ?? 0;
+        $kbModuleId = SqlNumberingPrefixRepository::resolveModuleId('knowledge_base', $this->pdo, $crmPrefix) ?? 0;
         $generatedNo = $kbModuleId > 0 ? $this->prefixGenerator->generateNextValue($kbModuleId, 'article_no') : null;
         $articleNo = ($generatedNo !== null && $generatedNo !== '')
             ? $generatedNo
             : SqlNumberingPrefixRepository::allocateNextNumberForModule(
                 'knowledge_base',
                 $this->pdo,
-                'c_',
-                'c_mod_knowledge_base_records'
+                $crmPrefix,
+                $crmTier->moduleTable('knowledge_base')
             );
 
         $crmPayload = $this->buildCrmArticlePayload($ticketId, $ticket, $overrides, $spec, $articleNo, $context);
@@ -149,13 +157,18 @@ final readonly class KnowledgeBaseTicketPublisherService
         $status = (string) ($overrides['article_status'] ?? $mapped['article_status'] ?? 'published');
         $category = (string) ($overrides['category'] ?? $mapped['category'] ?? 'troubleshooting');
         $defaultLang = (string) ($mapped['language_code'] ?? 'en');
+        $crmPrefix = AppTier::crm()->prefix();
         $lang = (string) ($overrides['language_code']
-            ?? RuntimeSettingResolver::getString('default_language', $this->pdo, 'c_', $defaultLang));
+            ?? RuntimeSettingResolver::getString('default_language', $this->pdo, $crmPrefix, $defaultLang));
         $defaultSync = $visibility !== 'internal_crm' ? 1 : 0;
         $syncEnabled = isset($overrides['is_sync_enabled'])
             ? (int) (bool) $overrides['is_sync_enabled']
             : $defaultSync;
-        $resolvedOwner = SqlNumberingPrefixRepository::resolveFallbackOwnerId($this->pdo, 'c_', $context->actorUserId);
+        $resolvedOwner = SqlNumberingPrefixRepository::resolveFallbackOwnerId(
+            $this->pdo,
+            $crmPrefix,
+            $context->actorUserId
+        );
         $actorId = max(1, $resolvedOwner);
 
         $internalNotes = isset($overrides['internal_notes']) ? trim((string) $overrides['internal_notes']) : null;
@@ -213,7 +226,11 @@ final readonly class KnowledgeBaseTicketPublisherService
             'knowledge_base',
             $this->pdo
         );
-        $hdOwnerId = SqlNumberingPrefixRepository::resolveFallbackOwnerId($this->pdo, 'h_', $crmOwnerId);
+        $hdOwnerId = SqlNumberingPrefixRepository::resolveFallbackOwnerId(
+            $this->pdo,
+            AppTier::helpdesk()->prefix(),
+            $crmOwnerId
+        );
 
         return $this->repository->replicateHelpdeskArticle(
             $articleId,

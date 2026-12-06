@@ -24,7 +24,6 @@ use PDOException;
 final class SqlModuleTierInspector implements ResettableCacheInterface
 {
     private const int MAX_CACHE_ENTRIES = 256;
-    private const string PANEL_MODULE_TABLE = 'p_core_module_records';
 
     /** @var array<string, list<int>> */
     private static array $allowedTiersCache = [];
@@ -97,7 +96,7 @@ final class SqlModuleTierInspector implements ResettableCacheInterface
             return $cached;
         }
 
-        $cols = SqlTableSchemaHelper::getTableColumns($effectivePdo, self::PANEL_MODULE_TABLE);
+        $cols = SqlTableSchemaHelper::getTableColumns($effectivePdo, AppTier::panel()->coreTable('module_records'));
         $names = isset($cols['name'], $cols['is_control_plane_only'])
             ? self::queryControlPlaneNames($effectivePdo)
             : [];
@@ -122,7 +121,7 @@ final class SqlModuleTierInspector implements ResettableCacheInterface
             return $cached;
         }
 
-        $cols = SqlTableSchemaHelper::getTableColumns($effectivePdo, self::PANEL_MODULE_TABLE);
+        $cols = SqlTableSchemaHelper::getTableColumns($effectivePdo, AppTier::panel()->coreTable('module_records'));
         $names = isset($cols['name'], $cols['is_configuration'])
             ? self::queryFlaggedModuleNames($effectivePdo, 'is_configuration')
             : [];
@@ -136,22 +135,27 @@ final class SqlModuleTierInspector implements ResettableCacheInterface
     public static function resolveAllowedTiers(
         string $cleanModuleName,
         ?PDO $pdo = null,
-        string $safePrefix = 'p_'
+        ?string $safePrefix = null
     ): array {
+        $resolvedPrefix = $safePrefix ?? AppTier::panel()->prefix();
         $effectivePdo = $cleanModuleName !== '' ? SqlModuleCatalogReader::resolveEffectivePdo($pdo) : null;
         if ($cleanModuleName === '' || $effectivePdo === null) {
             return $cleanModuleName === '' ? [] : BootstrapModuleCatalogConfig::resolveAllowedTiers($cleanModuleName);
         }
 
-        $cacheKey = spl_object_id($effectivePdo) . ':' . $safePrefix . ':' . $cleanModuleName;
+        $cacheKey = spl_object_id($effectivePdo) . ':' . $resolvedPrefix . ':' . $cleanModuleName;
         $cached = BoundedLruMap::get(self::$allowedTiersCache, $cacheKey);
         if (is_array($cached)) {
             return $cached;
         }
 
         $tiers = SqlModuleCatalogReader::isRealDriver($effectivePdo)
-            ? self::queryRealDriverAllowedTiers($effectivePdo, $safePrefix, $cleanModuleName)
-            : self::queryMockDriverAllowedTiers($effectivePdo, $safePrefix . 'core_module_records', $cleanModuleName);
+            ? self::queryRealDriverAllowedTiers($effectivePdo, $resolvedPrefix, $cleanModuleName)
+            : self::queryMockDriverAllowedTiers(
+                $effectivePdo,
+                $resolvedPrefix . 'core_module_records',
+                $cleanModuleName
+            );
 
         BoundedLruMap::put(self::$allowedTiersCache, $cacheKey, $tiers, self::MAX_CACHE_ENTRIES, self::class);
 
@@ -287,7 +291,7 @@ final class SqlModuleTierInspector implements ResettableCacheInterface
     private static function queryFlaggedModuleNames(PDO $pdo, string $flagColumn): array
     {
         $names = [];
-        foreach (self::loadActiveModuleTableRows($pdo, self::PANEL_MODULE_TABLE) as $row) {
+        foreach (self::loadActiveModuleTableRows($pdo, AppTier::panel()->coreTable('module_records')) as $row) {
             if (!empty($row[$flagColumn])) {
                 $name = trim((string) ($row['name'] ?? ''));
                 if ($name !== '') {
@@ -316,6 +320,36 @@ final class SqlModuleTierInspector implements ResettableCacheInterface
             self::resetMemoryState();
         } catch (PDOException $e) {
             error_log('[SqlModuleTierInspector::persistConfigurationFlagIfSupported] ' . $e->getMessage());
+        }
+    }
+
+    /** @param array<string, mixed> $assets */
+    public static function persistAssetsJsonIfSupported(
+        PDO $pdo,
+        string $quotedTable,
+        string $name,
+        int $tierId,
+        array $assets
+    ): void {
+        if ($assets === [] || !SqlModuleCatalogReader::isRealDriver($pdo)) {
+            return;
+        }
+        try {
+            $curStmt = $pdo->prepare(
+                "SELECT `assets_json` FROM {$quotedTable} WHERE `name` = :name AND `tier_id` = :tier_id LIMIT 1"
+            );
+            $curStmt->execute([':name' => $name, ':tier_id' => $tierId]);
+            $raw = $curStmt->fetchColumn();
+            $existing = is_string($raw) && trim($raw) !== '' ? json_decode($raw, true) : null;
+            $merged = is_array($existing) ? array_replace($existing, $assets) : $assets;
+            $encoded = (string) json_encode($merged, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE);
+            $upd = $pdo->prepare(
+                "UPDATE {$quotedTable} SET `assets_json` = :aj WHERE `name` = :name AND `tier_id` = :tier_id"
+            );
+            $upd->execute([':aj' => $encoded, ':name' => $name, ':tier_id' => $tierId]);
+            self::resetMemoryState();
+        } catch (PDOException $e) {
+            error_log('[SqlModuleTierInspector::persistAssetsJsonIfSupported] ' . $e->getMessage());
         }
     }
 }

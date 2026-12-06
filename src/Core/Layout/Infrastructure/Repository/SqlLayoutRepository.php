@@ -9,6 +9,7 @@ namespace App\Core\Layout\Infrastructure\Repository;
 defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
 use App\Core\Database\Security\SqlIdentifierValidator;
+use App\Core\Engine\Application\Persistence\CoOwnerSnapshotColumn;
 use App\Core\Engine\Infrastructure\Schema\SqlTableSchemaHelper;
 use App\Core\Layout\Domain\Contract\LayoutRepositoryInterface;
 use App\Core\Layout\Domain\Service\HeadScriptPluginNormalizer;
@@ -56,7 +57,6 @@ final class SqlLayoutRepository implements LayoutRepositoryInterface
         'is_active',
         'special_access',
         'owner',
-        'co_owners',
     ];
 
     private const array BASELINE_WIDGET_COLUMNS = [
@@ -300,7 +300,17 @@ final class SqlLayoutRepository implements LayoutRepositoryInterface
         $discovered = array_keys(SqlTableSchemaHelper::getTableColumns($this->pdo, $widgetsTable));
         $matched = array_values(array_intersect(self::ALLOWED_WIDGET_COLUMNS, $discovered));
         $columns = $matched !== [] ? $matched : self::BASELINE_WIDGET_COLUMNS;
+        $exprs = array_map([SqlIdentifierValidator::class, 'quote'], $columns);
+        if ($discovered !== []) {
+            $safeTable = SqlIdentifierValidator::quote($widgetsTable);
+            $coExpr = (new CoOwnerSnapshotColumn())->expressionForTable($this->pdo, $widgetsTable, $safeTable);
+            if ($coExpr !== null) {
+                $exprs[] = $coExpr;
+            } elseif (in_array(CoOwnerSnapshotColumn::COLUMN, $discovered, true)) {
+                $exprs[] = SqlIdentifierValidator::quote(CoOwnerSnapshotColumn::COLUMN);
+            }
+        }
 
-        return '`' . implode('`, `', $columns) . '`';
+        return implode(', ', $exprs);
     }
 }

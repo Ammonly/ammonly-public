@@ -12,7 +12,9 @@ use App\Core\Access\Infrastructure\Repository\SqlAccessRepository;
 use App\Core\Engine\Application\Security\PermissionGuard;
 use App\Core\Engine\Domain\Model\PermissionContext;
 use App\Core\Security\Http\ClientIpResolver;
+use App\Core\Tier\Domain\Model\AppTier;
 use App\Modules\Profiles\Infrastructure\Repository\SqlProfilePermissionRepository;
+use App\Modules\Shop\Customer\Domain\Model\ShopCustomer;
 use App\Modules\Shop\Domain\Repository\StorefrontGuestBindingRepositoryInterface;
 use App\Modules\Shop\Infrastructure\Repository\SqlStorefrontGuestBindingRepository;
 use PDO;
@@ -55,13 +57,13 @@ final readonly class StorefrontCapabilityGateService
         }
 
         $accessRepo = $bindingRepo->hasShopAccessModulesTable()
-            ? new SqlAccessRepository($pdo, tablePrefix: 's_')
+            ? new SqlAccessRepository($pdo, tablePrefix: AppTier::shop()->prefix())
             : null;
 
         return new self(
             new PermissionGuard(
                 accessRepo: $accessRepo,
-                profileRepo: new SqlProfilePermissionRepository($pdo, tablePrefix: 's_')
+                profileRepo: new SqlProfilePermissionRepository($pdo, tablePrefix: AppTier::shop()->prefix())
             ),
             $bindingRepo
         );
@@ -76,6 +78,46 @@ final readonly class StorefrontCapabilityGateService
         $context = $this->resolveStorefrontActorContext($request, $customerId);
 
         return $this->permissionGuard->canAction($context, $action, $module);
+    }
+
+    /**
+     * Global verified-customer order read gate: strictly requires an active, authenticated,
+     * email-verified customer whose assigned Profile + Access permit viewing `shop_orders` / `orders`.
+     */
+    public function isVerifiedCustomerOrderViewPermitted(
+        ServerRequestInterface $request,
+        ?ShopCustomer $customer
+    ): bool {
+        if (!$this->isEligibleVerifiedCustomer($customer)) {
+            return false;
+        }
+
+        return $this->isViewPermitted($request, $customer->id, 'shop_orders')
+            || $this->isViewPermitted($request, $customer->id, 'orders');
+    }
+
+    /**
+     * Global verified-customer order action gate: requires an email-verified customer + profile action capability.
+     */
+    public function isVerifiedCustomerOrderActionPermitted(
+        ServerRequestInterface $request,
+        ?ShopCustomer $customer,
+        string $action,
+        string $module = 'shop_orders'
+    ): bool {
+        if (!$this->isEligibleVerifiedCustomer($customer)) {
+            return false;
+        }
+
+        return $this->isActionPermitted($request, $customer->id, $action, $module);
+    }
+
+    private function isEligibleVerifiedCustomer(?ShopCustomer $customer): bool
+    {
+        return $customer !== null
+            && $customer->id > 0
+            && $customer->canAccessAuthenticatedAccount()
+            && $customer->emailVerified;
     }
 
     /**
@@ -155,7 +197,7 @@ final readonly class StorefrontCapabilityGateService
     public function resolveGuestApiAccountBinding(): array
     {
         $fallback = [
-            'bound_user_id'  => 1,
+            'bound_user_id'  => 0,
             'profile_id'     => self::PROFILE_STOREFRONT_GUEST,
             'access_id'      => 2,
             'ownership_mode' => 'ephemeral_token',
@@ -187,21 +229,12 @@ final readonly class StorefrontCapabilityGateService
             ];
         }
 
-        $boundUid = (int) ($row['bound_user_id'] ?? $row['user_id'] ?? 1);
         $profId = isset($row['profile_id']) && (int) $row['profile_id'] > 0 ? (int) $row['profile_id'] : null;
         $accId = isset($row['access_id']) && (int) $row['access_id'] > 0 ? (int) $row['access_id'] : null;
-        if (($profId === null || $accId === null) && $this->bindingRepository !== null) {
-            [$userProf, $userAcc] = $this->bindingRepository->findShopUserProfileAndAccess(
-                $boundUid,
-                self::PROFILE_STOREFRONT_GUEST
-            );
-            $profId ??= $userProf;
-            $accId ??= $userAcc;
-        }
         $mode = trim((string) ($row['ownership_mode'] ?? 'ephemeral_token'));
 
         return [
-            'bound_user_id'  => max(1, $boundUid),
+            'bound_user_id'  => 0,
             'profile_id'     => $profId ?? self::PROFILE_STOREFRONT_GUEST,
             'access_id'      => $accId ?? 2,
             'ownership_mode' => $mode !== '' ? $mode : 'ephemeral_token',

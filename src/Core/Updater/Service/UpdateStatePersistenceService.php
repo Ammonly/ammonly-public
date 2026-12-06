@@ -9,8 +9,10 @@ namespace App\Core\Updater\Service;
 defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
 use App\Core\Asset\YiiAssetManager;
+use App\Core\Engine\Infrastructure\Schema\SqlTableSchemaHelper;
 use App\Core\Tier\Application\Service\TierPrefixResolver;
 use App\Core\Tier\Domain\Model\AppTier;
+use App\Core\Translation\Infrastructure\Source\TranslationSourceStamp;
 use App\Core\Updater\Domain\Repository\SystemVersionRepositoryInterface;
 use App\Core\Updater\Dto\UpdateManifestDto;
 use App\Core\Updater\Exception\UpdaterException;
@@ -331,6 +333,8 @@ final class UpdateStatePersistenceService
     {
         SqlSystemVersionRepository::resetMemoryState();
         SqlSystemPatchRepository::resetMemoryState();
+        SqlTableSchemaHelper::resetCache();
+        TranslationSourceStamp::invalidate();
         YiiAssetManager::resetMemoryState();
         if (function_exists('opcache_reset')) {
             @opcache_reset();

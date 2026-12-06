@@ -10,6 +10,7 @@ defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
 use App\Core\Engine\Infrastructure\Schema\SqlTableSchemaHelper;
 use App\Core\Sync\Application\Service\SyncExecutionContext;
+use App\Core\Tier\Domain\Model\AppTier;
 use App\Shared\Utils\JsonArrayHelper;
 use PDO;
 use PDOException;
@@ -23,9 +24,6 @@ use PDOStatement;
  */
 final class SqlShopErpMirrorSyncRepository
 {
-    private const string SHOP_QUOTES = 's_mod_quotes_records';
-    private const string CRM_QUOTES = 'c_mod_quotes_records';
-    private const string SHOP_COMMENTS = 's_mod_complaint_comments_records';
     private const string SQL_FROM_OPEN = 'FROM `';
     private const string SQL_UPDATE_OPEN = 'UPDATE `';
 
@@ -41,6 +39,21 @@ final class SqlShopErpMirrorSyncRepository
     ) {
         $this->pool = $pool ?? PanelShopTierConnectionPool::fromEnvironment($pdo);
         $this->calendarRepo = new SqlShopCalendarReservationRepository($this);
+    }
+
+    private static function shopQuotesTable(): string
+    {
+        return AppTier::shop()->moduleTable('quotes');
+    }
+
+    private static function crmQuotesTable(): string
+    {
+        return AppTier::crm()->moduleTable('quotes');
+    }
+
+    private static function shopCommentsTable(): string
+    {
+        return AppTier::shop()->moduleTable('complaint_comments');
     }
 
     public function getPool(): PanelShopTierConnectionPool
@@ -67,14 +80,14 @@ final class SqlShopErpMirrorSyncRepository
     /** @return ?array<string, mixed> */
     public function findShopQuoteById(int $shopQuoteId): ?array
     {
-        if ($shopQuoteId <= 0 || !$this->tableExists(self::SHOP_QUOTES)) {
+        if ($shopQuoteId <= 0 || !$this->tableExists(self::shopQuotesTable())) {
             return null;
         }
         $stmt = $this->pool->shop()->prepare(
             'SELECT `id`, `crm_quote_id`, `quote_number`, `subject`, `quote_stage`, `company_id`, '
             . '`crm_company_id`, `user_id`, `cart_id`, `valid_until`, `currency`, `subtotal`, '
             . '`tax_total`, `grand_total`, `items_json`, `rfq_notes`, `special_access` '
-            . self::SQL_FROM_OPEN . self::SHOP_QUOTES . '` WHERE `id` = :id LIMIT 1'
+            . self::SQL_FROM_OPEN . self::shopQuotesTable() . '` WHERE `id` = :id LIMIT 1'
         );
         $stmt->execute([':id' => $shopQuoteId]);
         $row = $stmt->fetch(PDO::FETCH_ASSOC);
@@ -90,7 +103,7 @@ final class SqlShopErpMirrorSyncRepository
     /** @param array<string, mixed> $quoteRow */
     public function upsertCrmQuoteFromShop(array $quoteRow, ?int $crmCompanyId, int $ownerId = 1): int
     {
-        if (!$this->tableExists(self::CRM_QUOTES)) {
+        if (!$this->tableExists(self::crmQuotesTable())) {
             return 0;
         }
         $identitySync = new SqlShopCustomerIdentitySyncRepository($this);
@@ -126,7 +139,7 @@ final class SqlShopErpMirrorSyncRepository
 
         if ($existingId > 0) {
             $crmPdo->prepare(
-                self::SQL_UPDATE_OPEN . self::CRM_QUOTES . '` SET `quote_stage` = :stg, `description` = :dsc '
+                self::SQL_UPDATE_OPEN . self::crmQuotesTable() . '` SET `quote_stage` = :stg, `description` = :dsc '
                 . 'WHERE `id` = :id'
             )->execute([':stg' => (string) $quoteRow['quote_stage'], ':dsc' => $desc, ':id' => $existingId]);
 
@@ -134,7 +147,7 @@ final class SqlShopErpMirrorSyncRepository
         }
 
         $currencyCode = (string) ($quoteRow['currency'] ?? 'EUR');
-        $hasCurId = isset(SqlTableSchemaHelper::getTableColumns($crmPdo, self::CRM_QUOTES)['currency_id']);
+        $hasCurId = isset(SqlTableSchemaHelper::getTableColumns($crmPdo, self::crmQuotesTable())['currency_id']);
         $curCol = $hasCurId ? '`currency_id`, ' : '';
         $curVal = $hasCurId ? ':cur_id, ' : '';
         $params = [
@@ -150,7 +163,7 @@ final class SqlShopErpMirrorSyncRepository
                 ->resolveCrmCurrencyId($currencyCode);
         }
         $crmPdo->prepare(
-            'INSERT INTO `' . self::CRM_QUOTES . '` '
+            'INSERT INTO `' . self::crmQuotesTable() . '` '
             . "(`subject`, `quote_number`, `quote_stage`, `category`, `company_id`, `account_id`, {$curCol}"
             . '`valid_until`, `currency`, `subtotal`, `tax_total`, `grand_total`, `description`, '
             . '`created_by`, `owner`, `special_access`) '
@@ -169,7 +182,9 @@ final class SqlShopErpMirrorSyncRepository
         if (!empty($quoteRow['crm_quote_id'])) {
             return (int) $quoteRow['crm_quote_id'];
         }
-        $chk = $crmPdo->prepare('SELECT `id` FROM `' . self::CRM_QUOTES . '` WHERE `quote_number` = :qno LIMIT 1');
+        $chk = $crmPdo->prepare(
+            'SELECT `id` FROM `' . self::crmQuotesTable() . '` WHERE `quote_number` = :qno LIMIT 1'
+        );
         $chk->execute([':qno' => $quoteNo]);
         $found = $chk->fetchColumn();
 
@@ -183,7 +198,9 @@ final class SqlShopErpMirrorSyncRepository
     private function replaceCrmQuoteInventory(
         int $crmQuoteId, array $items, string $currency, int $ownerId, array $catalogMaps
     ): void {
-        if ($crmQuoteId <= 0 || !$this->tableExists('c_mod_quotes_inventory') || $items === []) {
+        $crmPrefix = AppTier::crm()->prefix();
+        if ($crmQuoteId <= 0 || !$this->tableExists(AppTier::crm()->prefix()
+            . 'mod_quotes_inventory') || $items === []) {
             return;
         }
         $crmPdo = $this->pool->crm();
@@ -192,10 +209,10 @@ final class SqlShopErpMirrorSyncRepository
             $crmPdo->beginTransaction();
         }
         try {
-            $crmPdo->prepare('DELETE FROM `c_mod_quotes_inventory` WHERE `record_id` = :rid')
+            $crmPdo->prepare("DELETE FROM `{$crmPrefix}mod_quotes_inventory` WHERE `record_id` = :rid")
                 ->execute([':rid' => $crmQuoteId]);
             $ins = $crmPdo->prepare(
-                'INSERT INTO `c_mod_quotes_inventory` ('
+                "INSERT INTO `{$crmPrefix}mod_quotes_inventory` ("
                 . '`record_id`, `item_id`, `item_type`, `item_name`, `currency`, `exchange_rate`, `unit`, '
                 . '`quantity`, `unit_price`, `net_amount`, `discount_percent`, `discount_amount`, '
                 . '`price_after_discount`, `tax_percent`, `tax_amount`, `gross_amount`, `sort_order`, '
@@ -253,26 +270,27 @@ final class SqlShopErpMirrorSyncRepository
 
     public function linkShopQuoteToCrm(int $shopQuoteId, int $crmQuoteId): void
     {
-        if (!$this->tableExists(self::SHOP_QUOTES)) {
+        if (!$this->tableExists(self::shopQuotesTable())) {
             return;
         }
         $this->pool->shop()
-            ->prepare(self::SQL_UPDATE_OPEN . self::SHOP_QUOTES . '` SET `crm_quote_id` = :cid WHERE `id` = :id')
+            ->prepare(self::SQL_UPDATE_OPEN . self::shopQuotesTable() . '` SET `crm_quote_id` = :cid WHERE `id` = :id')
             ->execute([':cid' => $crmQuoteId, ':id' => $shopQuoteId]);
     }
 
     /** @return ?array<string, mixed> */
     public function findShopComplaintCommentWithParent(int $shopCommentId): ?array
     {
-        if ($shopCommentId <= 0 || !$this->tableExists(self::SHOP_COMMENTS)) {
+        $shopPrefix = AppTier::shop()->prefix();
+        if ($shopCommentId <= 0 || !$this->tableExists(self::shopCommentsTable())) {
             return null;
         }
         $stmt = $this->pool->shop()->prepare(
             'SELECT cc.`id`, cc.`complaint_id`, cc.`crm_comment_id`, cc.`helpdesk_comment_id`, cc.`content`, '
             . 'cc.`author_display_name`, cc.`author_origin_type`, cc.`is_synced`, '
             . 'c.`crm_ticket_id`, c.`helpdesk_ticket_id` '
-            . self::SQL_FROM_OPEN . self::SHOP_COMMENTS . '` cc '
-            . 'INNER JOIN `s_mod_complaints_records` c ON c.`id` = cc.`complaint_id` '
+            . self::SQL_FROM_OPEN . self::shopCommentsTable() . '` cc '
+            . "INNER JOIN `{$shopPrefix}mod_complaints_records` c ON c.`id` = cc.`complaint_id` "
             . 'WHERE cc.`id` = :id LIMIT 1'
         );
         $stmt->execute([':id' => $shopCommentId]);
@@ -288,11 +306,13 @@ final class SqlShopErpMirrorSyncRepository
         string $content,
         string $author
     ): int {
+        $crmPrefix = AppTier::crm()->prefix();
+        $helpdeskPrefix = AppTier::helpdesk()->prefix();
         $crmCommentId = 0;
-        if ($crmTicketId > 0 && $this->tableExists('c_mod_comments_records')) {
+        if ($crmTicketId > 0 && $this->tableExists(AppTier::crm()->moduleTable('comments'))) {
             $crmPdo = $this->pool->crm();
             $ins = $crmPdo->prepare(
-                'INSERT INTO `c_mod_comments_records` '
+                "INSERT INTO `{$crmPrefix}mod_comments_records` "
                 . '(`content`, `target_module`, `target_record_id`, `ticket_id`, `author_display_name`, '
                 . '`author_origin_type`, `is_sync_enabled`, `created_by`, `owner`, `special_access`) '
                 . "VALUES (:cnt, 'tickets', :tid1, :tid2, :auth, 'helpdesk_contact', 1, 1, 1, 1)"
@@ -302,10 +322,10 @@ final class SqlShopErpMirrorSyncRepository
         }
 
         $hdCommentId = null;
-        if ($hdTicketId > 0 && $this->tableExists('h_mod_comments_records')) {
+        if ($hdTicketId > 0 && $this->tableExists(AppTier::helpdesk()->moduleTable('comments'))) {
             $hdPdo = $this->pool->helpdesk();
             $hdIns = $hdPdo->prepare(
-                'INSERT INTO `h_mod_comments_records` '
+                "INSERT INTO `{$helpdeskPrefix}mod_comments_records` "
                 . '(`content`, `target_module`, `target_record_id`, `ticket_id`, `author_display_name`, '
                 . '`author_origin_type`, `created_by`, `owner`, `special_access`) '
                 . "VALUES (:cnt, 'tickets', :tid1, :tid2, :auth, 'helpdesk_contact', 1, 1, 1)"
@@ -314,9 +334,9 @@ final class SqlShopErpMirrorSyncRepository
             $hdCommentId = (int) $hdPdo->lastInsertId();
         }
 
-        if ($crmCommentId > 0 && $this->tableExists(self::SHOP_COMMENTS)) {
+        if ($crmCommentId > 0 && $this->tableExists(self::shopCommentsTable())) {
             $this->pool->shop()->prepare(
-                self::SQL_UPDATE_OPEN . self::SHOP_COMMENTS . '` SET `crm_comment_id` = :cid, '
+                self::SQL_UPDATE_OPEN . self::shopCommentsTable() . '` SET `crm_comment_id` = :cid, '
                 . '`helpdesk_comment_id` = :hid, `is_synced` = 1 WHERE `id` = :id'
             )->execute([':cid' => $crmCommentId, ':hid' => $hdCommentId, ':id' => $shopCommentId]);
         }

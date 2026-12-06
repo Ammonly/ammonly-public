@@ -11,6 +11,7 @@ defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 use App\Core\Sync\Domain\DTO\SyncIdentityMapPayloadDto;
 use App\Core\Sync\Domain\Repository\WorkflowCrossTierRepositoryInterface;
 use App\Core\Sync\Infrastructure\Repository\SqlDeclarativeSyncProfileReader;
+use App\Core\Tier\Domain\Model\AppTier;
 use PDO;
 use PDOException;
 
@@ -76,17 +77,18 @@ final class WorkflowHelpdeskTierReplicator
     /** @return array<int, int> */
     private function syncCompanies(int $workflowId): array
     {
+        $helpdeskCompaniesTable = AppTier::helpdesk()->moduleTable('companies');
         if (
-            !$this->hasPair('c_mod_companies_records', 'h_mod_companies_records')
+            !$this->hasPair(AppTier::crm()->moduleTable('companies'), AppTier::helpdesk()->moduleTable('companies'))
             || !SqlDeclarativeSyncProfileReader::isModulePairActive('crm', 'helpdesk', 'companies', null, $this->rawPdo)
         ) {
             return [];
         }
-        $crmCols = $this->bridge->getColumns('c_mod_companies_records');
-        $hdCols = $this->bridge->getColumns('h_mod_companies_records');
+        $crmCols = $this->bridge->getColumns(AppTier::crm()->moduleTable('companies'));
+        $hdCols = $this->bridge->getColumns(AppTier::helpdesk()->moduleTable('companies'));
         $idMap = $this->bridge->preloadIdentityMap('crm', 'companies', 'helpdesk', 'companies');
-        $taxLookup = $this->bridge->preloadUniqueLookup('h_mod_companies_records', 'tax_identifier');
-        $nameLookup = $this->bridge->preloadUniqueLookup('h_mod_companies_records', 'name');
+        $taxLookup = $this->bridge->preloadUniqueLookup($helpdeskCompaniesTable, 'tax_identifier');
+        $nameLookup = $this->bridge->preloadUniqueLookup(AppTier::helpdesk()->moduleTable('companies'), 'name');
         $rows = $this->bridge->fetchEligibleCrmCompanies(in_array('is_helpdesk_enabled', $crmCols, true));
         $mappings = $this->fieldMapper->resolveFieldMappings('companies');
         $filterCriteria = $this->fieldMapper->resolveFilterCriteria('companies');
@@ -112,7 +114,7 @@ final class WorkflowHelpdeskTierReplicator
                 [(string) ($row['name'] ?? ''), $nameLookup],
             ];
             $existingId = $this->resolveExistingId($idMap[$crmId]['target_id'] ?? null, $lookups);
-            $targetId = $this->bridge->upsertRecord('h_mod_companies_records', $hdCols, $payload, $existingId);
+            $targetId = $this->bridge->upsertRecord($helpdeskCompaniesTable, $hdCols, $payload, $existingId);
             if ($targetId > 0) {
                 $map[$crmId] = $targetId;
                 if (in_array('helpdesk_synced_at', $crmCols, true)) {

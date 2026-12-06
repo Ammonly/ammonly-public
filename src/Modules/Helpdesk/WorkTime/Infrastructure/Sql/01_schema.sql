@@ -37,7 +37,6 @@ CREATE TABLE IF NOT EXISTS `h_mod_work_time_records` (
   KEY `idx_hd_wt_company` (`company_id`),
   KEY `idx_hd_wt_dates` (`start_date`, `end_date`),
   KEY `idx_hd_wt_owner` (`owner`),
-  KEY `idx_hd_wt_special_access` (`special_access`),
   CONSTRAINT `fk_hd_wt_ticket` FOREIGN KEY (`ticket_id`)
     REFERENCES `h_mod_tickets_records` (`id`) ON DELETE CASCADE,
   KEY `idx_h_mod_work_time_records_shared` (`is_shared`)

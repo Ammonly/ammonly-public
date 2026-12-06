@@ -9,6 +9,7 @@ namespace App\Modules\Shop\Catalog\Infrastructure\Repository;
 defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
 use App\Core\Engine\Infrastructure\Schema\SqlTableSchemaHelper;
+use App\Core\Tier\Domain\Model\AppTier;
 use PDO;
 
 /**
@@ -31,15 +32,17 @@ final readonly class SqlShopCatalogListingMetricsRepository
      */
     public function fetchBatchRatings(array $productIds): array
     {
+        $shopPrefix = AppTier::shop()->prefix();
+        $shopReviewsTable = AppTier::shop()->moduleTable('reviews');
         $ids = $this->normalizeIds($productIds);
-        if ($ids === [] || SqlTableSchemaHelper::getTableColumns($this->pdo, 's_mod_reviews_records') === []) {
+        if ($ids === [] || SqlTableSchemaHelper::getTableColumns($this->pdo, $shopReviewsTable) === []) {
             return [];
         }
 
         $placeholders = implode(', ', array_fill(0, count($ids), '?'));
         $stmt = $this->pdo->prepare(
             'SELECT `product_id`, AVG(`rating`) AS `avg_rating`, COUNT(*) AS `review_count` '
-            . "FROM `s_mod_reviews_records` WHERE `product_id` IN ({$placeholders}) "
+            . "FROM `{$shopPrefix}mod_reviews_records` WHERE `product_id` IN ({$placeholders}) "
             . 'AND `status` = \'approved\' GROUP BY `product_id`'
         );
         $stmt->execute($ids);
@@ -67,12 +70,13 @@ final readonly class SqlShopCatalogListingMetricsRepository
      */
     public function fetchBatchProductPricingMeta(array $productIds): array
     {
+        $shopPrefix = AppTier::shop()->prefix();
         $ids = $this->normalizeIds($productIds);
         if ($ids === []) {
             return [];
         }
 
-        $cols = SqlTableSchemaHelper::getTableColumns($this->pdo, 's_mod_products_records');
+        $cols = SqlTableSchemaHelper::getTableColumns($this->pdo, AppTier::shop()->moduleTable('products'));
         $hasRegular = isset($cols['regular_price_gross']);
         $hasCreated = isset($cols['created_at']);
         if (!$hasRegular && !$hasCreated) {
@@ -90,7 +94,7 @@ final readonly class SqlShopCatalogListingMetricsRepository
         $placeholders = implode(', ', array_fill(0, count($ids), '?'));
         $stmt = $this->pdo->prepare(
             'SELECT ' . implode(', ', $select)
-            . " FROM `s_mod_products_records` WHERE `id` IN ({$placeholders})"
+            . " FROM `{$shopPrefix}mod_products_records` WHERE `id` IN ({$placeholders})"
         );
         $stmt->execute($ids);
 
@@ -134,10 +138,12 @@ final readonly class SqlShopCatalogListingMetricsRepository
      */
     public function fetchBatchVolumeMinPrices(array $productIds): array
     {
+        $shopPrefix = AppTier::shop()->prefix();
+        $shopProductPriceTiersTable = AppTier::shop()->moduleTable('product_price_tiers');
         $ids = $this->normalizeIds($productIds);
         if (
             $ids === []
-            || SqlTableSchemaHelper::getTableColumns($this->pdo, 's_mod_product_price_tiers_records') === []
+            || SqlTableSchemaHelper::getTableColumns($this->pdo, $shopProductPriceTiersTable) === []
         ) {
             return [];
         }
@@ -145,7 +151,7 @@ final readonly class SqlShopCatalogListingMetricsRepository
         $placeholders = implode(', ', array_fill(0, count($ids), '?'));
         $stmt = $this->pdo->prepare(
             'SELECT `product_id`, MIN(`unit_price_gross`) AS `min_gross`, MIN(`unit_price_net`) AS `min_net` '
-            . 'FROM `s_mod_product_price_tiers_records` '
+            . "FROM `{$shopPrefix}mod_product_price_tiers_records` "
             . "WHERE `special_access` = 1 AND `product_id` IN ({$placeholders}) GROUP BY `product_id`"
         );
         $stmt->execute($ids);
@@ -173,17 +179,19 @@ final readonly class SqlShopCatalogListingMetricsRepository
      */
     public function fetchPriceRangeBounds(?int $categoryId = null, array $supplierIds = []): array
     {
-        if (SqlTableSchemaHelper::getTableColumns($this->pdo, 's_mod_products_records') === []) {
+        $shopPrefix = AppTier::shop()->prefix();
+        if (SqlTableSchemaHelper::getTableColumns($this->pdo, AppTier::shop()->moduleTable('products')) === []) {
             return ['min' => 0.0, 'max' => 0.0];
         }
 
         $where = ['`is_for_sale` = 1', '`special_access` = 1'];
         $params = [];
         if ($categoryId !== null && $categoryId > 0) {
-            if (SqlTableSchemaHelper::getTableColumns($this->pdo, 's_mod_categories_records') !== []) {
+            if (SqlTableSchemaHelper::getTableColumns($this->pdo, AppTier::shop()->moduleTable('categories')) !== []) {
                 $where[] = '(`category_id` = :cid OR `category_id` IN ('
-                    . 'SELECT sub.`id` FROM `s_mod_categories_records` sub '
-                    . 'INNER JOIN `s_mod_categories_records` par ON par.`id` = :cid_par AND par.`special_access` = 1 '
+                    . "SELECT sub.`id` FROM `{$shopPrefix}mod_categories_records` sub "
+                    . "INNER JOIN `{$shopPrefix}mod_categories_records` par ON par.`id` = :cid_par "
+                    . "AND par.`special_access` = 1 "
                     . 'WHERE sub.`special_access` = 1 '
                     . 'AND ((par.`lft` > 0 AND sub.`lft` BETWEEN par.`lft` AND par.`rgt`) '
                     . 'OR sub.`parent_id` = :cid_sub)))';
@@ -206,7 +214,7 @@ final readonly class SqlShopCatalogListingMetricsRepository
 
         $stmt = $this->pdo->prepare(
             'SELECT MIN(`sales_price_gross`) AS `min_p`, MAX(`sales_price_gross`) AS `max_p` '
-            . 'FROM `s_mod_products_records` WHERE ' . implode(' AND ', $where)
+            . "FROM `{$shopPrefix}mod_products_records` WHERE " . implode(' AND ', $where)
         );
         $stmt->execute($params);
         $row = $stmt->fetch(PDO::FETCH_ASSOC);

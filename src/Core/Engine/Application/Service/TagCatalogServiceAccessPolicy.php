@@ -10,10 +10,10 @@ defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
 use App\Core\Tier\Domain\Service\TierRegistry;
 use App\Core\Database\Security\SqlIdentifierValidator;
+use App\Core\Engine\Application\Persistence\RecordSecurityRowReader;
 use App\Core\Engine\Application\Security\PermissionGuard;
 use App\Core\Engine\Domain\Exception\PermissionDeniedException;
 use App\Core\Engine\Domain\Model\PermissionContext;
-use App\Core\Engine\Infrastructure\Schema\SqlTableSchemaHelper;
 use App\Core\Tier\Domain\Model\AppTier;
 use InvalidArgumentException;
 use PDO;
@@ -29,25 +29,11 @@ use PDOException;
  */
 final readonly class TagCatalogServiceAccessPolicy
 {
-    public const array ALLOWED_PREFIXES = ['p_', 'h_', 'c_', 's_'];
-
     /** @return list<string> */
     public static function allowedPrefixes(): array
     {
         return TierRegistry::prefixes();
     }
-
-    private const array RECORD_SECURITY_COLUMNS = [
-        'id',
-        'owner',
-        'owner_type',
-        'co_owners',
-        'shared_with',
-        'created_by',
-        'company_id',
-        'special_access',
-        'is_superuser',
-    ];
 
     private string $tablePrefix;
 
@@ -215,26 +201,8 @@ final readonly class TagCatalogServiceAccessPolicy
     /** @return array<string, mixed>|null */
     private function fetchTargetRecordSecurityRow(string $tableName, int $recordId): ?array
     {
-        $tableCols = SqlTableSchemaHelper::getTableColumns($this->pdo, $tableName);
-        $selectedCols = [];
-        foreach (self::RECORD_SECURITY_COLUMNS as $col) {
-            if (isset($tableCols[$col])) {
-                $selectedCols[] = SqlIdentifierValidator::quote($col);
-            }
-        }
-        if ($selectedCols === []) {
-            $selectedCols = ['`id`'];
-        }
-
-        $quotedTable = SqlIdentifierValidator::quote($tableName);
         try {
-            $stmt = $this->pdo->prepare(
-                'SELECT ' . implode(', ', $selectedCols) . " FROM {$quotedTable} WHERE `id` = :rid LIMIT 1"
-            );
-            $stmt->execute([':rid' => $recordId]);
-            $row = $stmt->fetch(PDO::FETCH_ASSOC);
-
-            return is_array($row) ? $row : null;
+            return (new RecordSecurityRowReader())->fetch($this->pdo, $tableName, $recordId);
         } catch (PDOException $e) {
             error_log('[TagCatalogServiceAccessPolicy] fetchTargetRecordSecurityRow failed: ' . $e->getMessage());
 

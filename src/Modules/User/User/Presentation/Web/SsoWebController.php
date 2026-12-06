@@ -10,6 +10,7 @@ defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
 use App\Core\Security\Sso\Application\SsoAuthenticationOrchestrator;
 use App\Core\Security\StepUp\ReAuthenticationServiceInterface;
+use App\Core\Session\Domain\Model\SessionAuthMethod;
 use App\Core\Theme\Domain\Contract\UiPreferencesContract;
 use App\Core\Tier\Domain\Model\AppTier;
 use App\Modules\Security\Application\Service\AccountLockoutManager;
@@ -197,7 +198,7 @@ final readonly class SsoWebController
             );
 
             return $this->helper->clearBindingCookie(
-                $this->completeBrowserLogin($result, $tier, $request, $ip, $ua),
+                $this->completeBrowserLogin($result, $tier, $request),
                 $tier,
                 $request
             );
@@ -228,7 +229,7 @@ final readonly class SsoWebController
             );
 
             return $this->helper->clearBindingCookie(
-                $this->completeBrowserLogin($result, $tier, $request, $ip, $ua),
+                $this->completeBrowserLogin($result, $tier, $request),
                 $tier,
                 $request
             );
@@ -243,9 +244,7 @@ final readonly class SsoWebController
     private function completeBrowserLogin(
         array $result,
         AppTier $tier,
-        ServerRequestInterface $request,
-        string $ip = '127.0.0.1',
-        ?string $ua = null
+        ServerRequestInterface $request
     ): ResponseInterface {
         $basePath = $this->helper->resolveBasePath($tier, $request);
         $rawReturn = $result['return_path'] ?? null;
@@ -253,7 +252,7 @@ final readonly class SsoWebController
         $userData = is_array($result['data'] ?? null) ? $result['data'] : [];
         $resolvedUserId = (int) ($userData['user_id'] ?? $result['user_id'] ?? 0);
 
-        if ($this->isBrowserLoginLocked($userData, $resolvedUserId, $ip, $ua)) {
+        if ($this->isBrowserLoginLocked($userData, $resolvedUserId)) {
             return $this->helper->redirectToLoginWithError($tier, $request, 'account_locked');
         }
         if (!empty($result['mfa_required'])) {
@@ -264,14 +263,14 @@ final readonly class SsoWebController
     }
 
     /** @param array<string, mixed> $userData */
-    private function isBrowserLoginLocked(array $userData, int $resolvedUserId, string $ip, ?string $ua): bool
+    private function isBrowserLoginLocked(array $userData, int $resolvedUserId): bool
     {
         if ($this->lockoutManager === null || $resolvedUserId <= 0) {
             return false;
         }
         $identifier = (string) ($userData['email'] ?? $userData['username'] ?? ('user:' . $resolvedUserId));
 
-        return $this->lockoutManager->checkAndExtendActiveLockout($identifier, $ip, $ua, $resolvedUserId) !== null;
+        return $this->lockoutManager->checkActiveLockout($identifier, $resolvedUserId) !== null;
     }
 
     /** @param array<string, mixed> $result */
@@ -283,6 +282,9 @@ final readonly class SsoWebController
     ): ResponseInterface {
         $ticket = (string) ($result['mfa_ticket'] ?? '');
         $methods = is_array($result['mfa_methods'] ?? null) ? $result['mfa_methods'] : ['totp'];
+        $pendingMethod = (SessionAuthMethod::tryFrom((string) ($result['auth_method'] ?? ''))
+            ?? SessionAuthMethod::SsoOidc)->value;
+        $this->session?->set('mfa_pending_auth_method', $pendingMethod);
         if ($tier->isShop()) {
             $this->session?->set('shop_mfa_ticket', $ticket);
             $this->session?->set('shop_mfa_methods', $methods);

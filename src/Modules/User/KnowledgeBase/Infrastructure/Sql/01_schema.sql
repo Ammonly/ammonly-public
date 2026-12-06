@@ -47,7 +47,6 @@ CREATE TABLE IF NOT EXISTS `c_mod_knowledge_base_records` (
   KEY `idx_kb_status_vis` (`article_status`, `visibility_scope`),
   KEY `idx_kb_source_ticket` (`source_ticket_id`),
   KEY `idx_kb_owner` (`owner`),
-  KEY `idx_kb_special_access` (`special_access`),
   CONSTRAINT `fk_kb_parent`
     FOREIGN KEY (`parent_id`) REFERENCES `c_mod_knowledge_base_records` (`id`) ON DELETE SET NULL,
   KEY `idx_c_mod_knowledge_base_records_shared` (`is_shared`)

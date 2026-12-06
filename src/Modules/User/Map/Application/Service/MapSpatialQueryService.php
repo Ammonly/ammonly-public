@@ -11,7 +11,7 @@ defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 use App\Core\Engine\Application\Query\Clause\Filter\SecurityFilterClauseBuilder;
 use App\Core\Engine\Application\Security\PermissionGuard;
 use App\Core\Engine\Domain\Model\PermissionContext;
-use App\Core\Engine\Infrastructure\Schema\SqlTableSchemaHelper;
+use App\Core\Tier\Domain\Model\AppTier;
 use App\Modules\Map\Domain\Repository\IpGeolocationServiceInterface;
 use PDO;
 
@@ -22,7 +22,6 @@ use PDO;
  */
 final readonly class MapSpatialQueryService
 {
-    private const string AUTH_LOG_TABLE = 'p_logs_user_auth_records';
     private const string MODULE_CONTACTS = 'contacts';
     private const string COL_SPECIAL_ACCESS = 'special_access';
     private const string SQL_ADDRESS_FIELDS = '`r`.`address_postal_code`, `r`.`address_city`, `r`.`address_country`, ';
@@ -43,22 +42,14 @@ final readonly class MapSpatialQueryService
 
     /** @return array<string, mixed>|null */
     public function findNearbyRecords(
-        float $lat,
-        float $lon,
-        float $radiusKm,
-        string $module,
-        int $limit = 50,
-        ?PermissionContext $context = null,
-        ?PermissionGuard $guard = null
+        float $lat, float $lon, float $radiusKm, string $module, int $limit = 50,
+        ?PermissionContext $context = null, ?PermissionGuard $guard = null,
     ): ?array {
         $canonical = MapAccessGuardHelper::normalizeModuleName($module);
         $table = $this->pdo !== null ? MapAccessGuardHelper::resolveSpatialTable($canonical, $context) : null;
         $activeGuard = MapAccessGuardHelper::resolveGuard($guard ?? $this->permissionGuard, $this->pdo);
-        if (
-            $table === null
-            || $activeGuard === null
-            || !MapAccessGuardHelper::canViewModule($activeGuard, $context, $module)
-        ) {
+        $canView = $activeGuard !== null && MapAccessGuardHelper::canViewModule($activeGuard, $context, $module);
+        if ($table === null || $activeGuard === null || !$canView) {
             return null;
         }
 
@@ -67,17 +58,10 @@ final readonly class MapSpatialQueryService
         $params = [
             ':lat1' => $lat, ':lat2' => $lat, ':lon' => $lon,
             ':min_lat' => $lat - $latDelta, ':max_lat' => $lat + $latDelta,
-            ':min_lon' => $lon - $lonDelta, ':max_lon' => $lon + $lonDelta,
-            ':radius' => $radiusKm,
+            ':min_lon' => $lon - $lonDelta, ':max_lon' => $lon + $lonDelta, ':radius' => $radiusKm,
         ];
         $scopeSql = MapAccessGuardHelper::buildRecordScopeSql(
-            $this->pdo,
-            $this->securityFilterBuilder,
-            $table,
-            $canonical,
-            $context,
-            $activeGuard,
-            $params
+            $this->pdo, $this->securityFilterBuilder, $table, $canonical, $context, $activeGuard, $params
         );
         $specialSql = MapAccessGuardHelper::hasColumn($this->pdo, $table, self::COL_SPECIAL_ACCESS)
             ? ' AND `r`.`special_access` = 1'
@@ -244,15 +228,21 @@ final readonly class MapSpatialQueryService
             . '`login_identifier`, `ip_address`, `user_agent`, `created_at`';
         $params = [];
         $inSql = $this->buildIdInPlaceholders($ids, $params);
+        $authLogTable = AppTier::panel()->logsTable('user_auth');
         $sql = $inSql !== ''
-            ? "SELECT {$cols} FROM `" . self::AUTH_LOG_TABLE . "` WHERE `id` IN ({$inSql})"
-            : "SELECT {$cols} FROM `" . self::AUTH_LOG_TABLE . '` ORDER BY `id` DESC LIMIT 100';
+            ? "SELECT {$cols} FROM `{$authLogTable}` WHERE `id` IN ({$inSql})"
+            : "SELECT {$cols} FROM `{$authLogTable}` ORDER BY `id` DESC LIMIT 100";
         $stmt = $this->pdo->prepare($sql);
         $stmt->execute($params);
+        $rows = $stmt->fetchAll(PDO::FETCH_ASSOC);
+        $ips = array_values(array_unique(array_filter(array_map(
+            static fn(array $r): string => trim((string) ($r['ip_address'] ?? '')),
+            $rows
+        ))));
+        $ipMemo = ($this->ipGeoService !== null && $ips !== []) ? $this->ipGeoService->resolveBulk($ips) : [];
 
         $points = [];
-        $ipMemo = [];
-        foreach ($stmt->fetchAll(PDO::FETCH_ASSOC) as $row) {
+        foreach ($rows as $row) {
             $point = $this->mapAuthLogRowToPoint($row, $ipMemo);
             if ($point !== null) {
                 $points[] = $point;

@@ -252,21 +252,6 @@ final readonly class TierAiUserProvisioner
 
     private function grantAiChatOnProfile(AppTier $currentTier, int $profileId): void
     {
-        if ((string) $this->pdo->getAttribute(PDO::ATTR_DRIVER_NAME) === 'sqlite') {
-            $actTbl = SqlIdentifierValidator::quote($currentTier->prefix() . 'core_action_records');
-            $relTbl = SqlIdentifierValidator::quote($currentTier->prefix() . 'rel_profile_actions');
-            $stmt = $this->pdo->prepare("SELECT `id` FROM {$actTbl} WHERE `name` = 'ai_chat' LIMIT 1");
-            $stmt->execute();
-            $actionId = (int) $stmt->fetchColumn();
-            if ($actionId > 0) {
-                $this->pdo->prepare(
-                    "INSERT OR REPLACE INTO {$relTbl} (`profile_id`, `action_id`, `is_allowed`) VALUES (:p, :a, 1)"
-                )->execute([':p' => $profileId, ':a' => $actionId]);
-            }
-
-            return;
-        }
-
         (new SqlProfileActionPermissionRepository($this->pdo, $currentTier->prefix()))
             ->setActionPermission($profileId, 'ai_chat', null, true);
     }

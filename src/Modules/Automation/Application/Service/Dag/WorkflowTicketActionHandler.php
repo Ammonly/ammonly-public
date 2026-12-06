@@ -10,6 +10,7 @@ defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
 use App\Core\Engine\Infrastructure\Metadata\SqlNumberingPrefixRepository;
 use App\Core\Security\Sanitizer\HtmlSanitizerService;
+use App\Core\Tier\Domain\Model\AppTier;
 use App\Modules\Automation\Domain\Model\WorkflowExecutionContext;
 use App\Modules\Automation\Domain\Repository\WorkflowTicketActionRepositoryInterface;
 use App\Modules\Automation\Infrastructure\Repository\SqlWorkflowTicketActionRepository;
@@ -139,7 +140,7 @@ final readonly class WorkflowTicketActionHandler
             return SqlNumberingPrefixRepository::formatSequenceFromRow($seqData);
         }
 
-        $prefix = $this->tablePrefix ?? 'c_';
+        $prefix = $this->tablePrefix ?? AppTier::crm()->prefix();
 
         return SqlNumberingPrefixRepository::allocateNextNumberForModule(
             self::MODULE_TICKETS,

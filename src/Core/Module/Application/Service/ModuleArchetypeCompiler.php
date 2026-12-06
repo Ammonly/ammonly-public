@@ -9,10 +9,12 @@ namespace App\Core\Module\Application\Service;
 defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
 use App\Core\Database\Security\SqlIdentifierValidator;
+use App\Core\Engine\Infrastructure\Schema\RecordScopeIndex;
 use App\Core\Module\Domain\Contract\ArchetypeModuleManifestInterface;
 use App\Core\Sync\Domain\Policy\SharedRecordPolicy;
 use App\Core\Tier\Application\Service\TierPrefixResolver;
 use App\Core\Tier\Domain\Model\AppTier;
+use App\Core\Tier\Domain\Service\TierRegistry;
 
 /**
  * Service responsible for synthesizing SQL schema, sections, fields, and filters for archetype modules.
@@ -36,7 +38,7 @@ final class ModuleArchetypeCompiler
     /** Compiles complete DDL CREATE TABLE statement for an archetype module. */
     public function compileSchemaDdl(ArchetypeModuleManifestInterface $manifest): string
     {
-        $rewrittenTable = (string) preg_replace('/^[phcsau]_/', $this->tablePrefix, (string) $manifest->getTableName());
+        $rewrittenTable = TierRegistry::replaceTablePrefix((string) $manifest->getTableName(), $this->tablePrefix);
         $quotedTable = SqlIdentifierValidator::quote($rewrittenTable);
         $cleanModName = preg_replace('/\W/', '', $manifest->getName()) ?: 'mod';
 
@@ -72,10 +74,10 @@ final class ModuleArchetypeCompiler
             "  KEY `idx_{$cleanModName}_name` (`name`)",
             "  KEY `idx_{$cleanModName}_status` (`status`)",
             "  KEY `idx_{$cleanModName}_pinned` (`is_pinned`, `id`)",
-            "  KEY `idx_{$cleanModName}_shared` (`is_shared`)",
-            "  KEY `idx_{$cleanModName}_special_access` (`special_access`)",
             "  KEY `idx_{$cleanModName}_owner` (`owner`)",
             "  KEY `idx_{$cleanModName}_created_at` (`created_at`)",
+            "  KEY `idx_{$cleanModName}_shared` (`is_shared`)",
+            '  ' . RecordScopeIndex::keyDefinition($rewrittenTable),
         ];
 
         return "CREATE TABLE IF NOT EXISTS {$quotedTable} (\n" .

@@ -25,7 +25,7 @@ final class ModuleDatasetResolver
 
     public function __construct(
         private readonly ModuleManifestLoader $manifestLoader = new ModuleManifestLoader(),
-        private readonly ModuleArchetypeCompiler $archetypeCompiler = new ModuleArchetypeCompiler()
+        private readonly ?ModuleArchetypeCompiler $archetypeCompiler = null
     ) {
     }
 
@@ -73,18 +73,14 @@ final class ModuleDatasetResolver
                 continue;
             }
 
-            [$hasPhysicalSchema, $hasPhysicalSections, $hasPhysicalFields, $hasPhysicalFilters] =
-                $this->collectSqlFiles($modDir . '/Infrastructure/Sql', $profile, $schemas, $metas);
+            $presenceFlags = $this->collectSqlFiles($modDir . '/Infrastructure/Sql', $profile, $schemas, $metas);
 
             if ($manifest instanceof ArchetypeModuleManifestInterface) {
+                $compiler = $this->archetypeCompiler ?? new ModuleArchetypeCompiler(
+                    TierRegistry::descriptor($profile, $rootDir)->prefix ?? AppTier::tryFromProfile($profile)?->prefix()
+                );
                 $this->synthesizeArchetype(
-                    $manifest,
-                    $hasPhysicalSchema,
-                    $hasPhysicalSections,
-                    $hasPhysicalFields,
-                    $hasPhysicalFilters,
-                    $synthesizedSchemas,
-                    $synthesizedMetas
+                    $compiler, $manifest, $presenceFlags, $synthesizedSchemas, $synthesizedMetas
                 );
             }
         }
@@ -107,7 +103,7 @@ final class ModuleDatasetResolver
         }
         $manifest = file_exists($mFile) ? $this->loadManifestSafe($mFile, $rawManifest) : null;
 
-        return [$this->isModuleAllowed($manifest, $modDir, $rootDir, $profile), $manifest];
+        return [$this->isModuleAllowed($manifest, $modDir, $rootDir, $profile, $rawManifest), $manifest];
     }
 
     /**
@@ -210,34 +206,34 @@ final class ModuleDatasetResolver
     }
 
     /**
-     * @param list<string> $synthesizedSchemas
-     * @param list<string> $synthesizedMetas
+     * @param array{bool, bool, bool, bool} $presenceFlags
+     * @param list<string>                  $synthesizedSchemas
+     * @param list<string>                  $synthesizedMetas
      */
     private function synthesizeArchetype(
+        ModuleArchetypeCompiler $compiler,
         ArchetypeModuleManifestInterface $manifest,
-        bool $hasPhysicalSchema,
-        bool $hasPhysicalSections,
-        bool $hasPhysicalFields,
-        bool $hasPhysicalFilters,
+        array $presenceFlags,
         array &$synthesizedSchemas,
         array &$synthesizedMetas
     ): void {
+        [$hasPhysicalSchema, $hasPhysicalSections, $hasPhysicalFields, $hasPhysicalFilters] = $presenceFlags;
         $modId = $manifest->getId() ?? 999;
 
         if (!$hasPhysicalSchema && !$manifest->isSchemaLess()) {
-            $synthesizedSchemas[] = $this->archetypeCompiler->compileSchemaDdl($manifest);
+            $synthesizedSchemas[] = $compiler->compileSchemaDdl($manifest);
         }
 
         if (!$hasPhysicalSections) {
-            $synthesizedMetas[] = $this->archetypeCompiler->compileSectionsSql($manifest, $modId);
+            $synthesizedMetas[] = $compiler->compileSectionsSql($manifest, $modId);
         }
 
         if (!$hasPhysicalFields && !empty($manifest->getDeclaredFields())) {
-            $synthesizedMetas[] = $this->archetypeCompiler->compileFieldsSql($manifest, $modId);
+            $synthesizedMetas[] = $compiler->compileFieldsSql($manifest, $modId);
         }
 
         if (!$hasPhysicalFilters) {
-            $synthesizedMetas[] = $this->archetypeCompiler->compileFiltersSql($manifest, $modId);
+            $synthesizedMetas[] = $compiler->compileFiltersSql($manifest, $modId);
         }
     }
 
@@ -251,8 +247,13 @@ final class ModuleDatasetResolver
         }
     }
 
-    private function isModuleAllowed(mixed $manifest, string $modDir, string $rootDir, string $profile): bool
-    {
+    private function isModuleAllowed(
+        mixed $manifest,
+        string $modDir,
+        string $rootDir,
+        string $profile,
+        mixed $rawManifest = null,
+    ): bool {
         if ($manifest instanceof CrudModuleManifestInterface) {
             return \App\Core\Module\Application\Service\ModuleAutoRegistrar::isCompatibleWithProfile(
                 $manifest,
@@ -261,18 +262,22 @@ final class ModuleDatasetResolver
                 $profile
             );
         }
+        $metaArr = is_array($rawManifest) ? $rawManifest : null;
+        if (is_array($manifest)) {
+            $metaArr = $manifest;
+        }
         $targetTier = AppTier::tryFromProfile($profile);
-        $isConfig = is_array($manifest) && !empty($manifest['is_configuration']);
+        $isConfig = is_array($metaArr) && !empty($metaArr['is_configuration']);
         if ($isConfig && $targetTier !== null && !$targetTier->isPanel()) {
             return false;
         }
-        $allowed = is_array($manifest)
-            ? (array) ($manifest['profiles'] ?? $manifest['allowed_profiles'] ?? [])
+        $allowed = is_array($metaArr)
+            ? (array) ($metaArr['profiles'] ?? $metaArr['allowed_profiles'] ?? [])
             : [];
 
         return $allowed !== []
             ? $this->matchesExplicitAllowedProfiles($allowed, $profile)
-            : $this->isDirectoryAllowedForProfile($modDir, $rootDir, $profile, $manifest);
+            : $this->isDirectoryAllowedForProfile($modDir, $rootDir, $profile, $metaArr ?? $manifest);
     }
 
     /** @param array<int|string, mixed> $allowed */

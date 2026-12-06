@@ -11,7 +11,7 @@ return [
     'label' => 'Contacts',
     'type' => 'crud',
     'version' => '1.0.0',
-    'table_name' => 'c_mod_contacts_records',
+    'table_name' => \App\Core\Tier\Domain\Model\AppTier::from('crm')->moduleTable('contacts'),
     'table_alias' => 'cnt',
     'route_url' => '/contacts',
     'api_endpoint' => '/htmx/engine/contacts/list',

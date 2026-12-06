@@ -8,6 +8,7 @@ namespace App\Modules\Shop\Customer\Presentation\Web;
 
 defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
+use App\Modules\Shop\Application\Security\StorefrontCapabilityGateService;
 use App\Modules\Shop\Cart\Application\Service\ShopCartService;
 use App\Modules\Shop\Catalog\Application\Service\ShopCatalogService;
 use App\Modules\Shop\Customer\Application\DTO\ShopPortalExtendedActionDto;
@@ -52,7 +53,8 @@ final readonly class ShopCustomerPortalErpWebController
         private ?SessionInterface $session = null,
         private ?ShopCustomerAccountService $customerService = null,
         private RequestValidationService $validationService = new RequestValidationService(),
-        private ?\App\Modules\Shop\Customer\Application\Service\ShopOrderKsefService $ksefService = null
+        private ?\App\Modules\Shop\Customer\Application\Service\ShopOrderKsefService $ksefService = null,
+        private ?StorefrontCapabilityGateService $capabilityGate = null
     ) {
     }
 
@@ -154,9 +156,9 @@ final readonly class ShopCustomerPortalErpWebController
 
     public function reorderOrder(ServerRequestInterface $request, int $orderId): ResponseInterface
     {
-        [$token, $userId] = $this->resolveSessionAndUser($request);
-        if ($userId === null) {
-            return $this->redirect(self::ROUTE_LOGIN);
+        [$token, $userId, $denied] = $this->resolveVerifiedOrderSession($request);
+        if ($denied !== null || $userId === null) {
+            return $denied ?? $this->redirect(self::ROUTE_LOGIN);
         }
         try {
             $cart = $this->erpBridge->reorderIntoCart($orderId, $userId, $token, $this->cartService);
@@ -170,9 +172,9 @@ final readonly class ShopCustomerPortalErpWebController
 
     public function cancelOrder(ServerRequestInterface $request, int $orderId): ResponseInterface
     {
-        [, $userId] = $this->resolveSessionAndUser($request);
-        if ($userId === null) {
-            return $this->redirect(self::ROUTE_LOGIN);
+        [, $userId, $denied] = $this->resolveVerifiedOrderSession($request, 'shop.cancel_unpaid_order');
+        if ($denied !== null || $userId === null) {
+            return $denied ?? $this->redirect(self::ROUTE_LOGIN);
         }
         $this->erpBridge->cancelUnpaidCustomerOrder($orderId, $userId);
 
@@ -181,9 +183,9 @@ final readonly class ShopCustomerPortalErpWebController
 
     public function downloadKsefXml(ServerRequestInterface $request, int $orderId): ResponseInterface
     {
-        [, $userId] = $this->resolveSessionAndUser($request);
-        if ($userId === null) {
-            return $this->redirect(self::ROUTE_LOGIN);
+        [, $userId, $denied] = $this->resolveVerifiedOrderSession($request);
+        if ($denied !== null || $userId === null) {
+            return $denied ?? $this->redirect(self::ROUTE_LOGIN);
         }
         try {
             $doc = $this->ksefService?->generateCustomerOrderFa3Xml($orderId, $userId);
@@ -288,6 +290,37 @@ final readonly class ShopCustomerPortalErpWebController
         $uid = $this->sessionManager?->getAuthenticatedCustomerId($request, $this->session);
 
         return [$tok, $uid];
+    }
+
+    /** @return array{0: string, 1: ?int, 2: ?ResponseInterface} */
+    private function resolveVerifiedOrderSession(ServerRequestInterface $request, ?string $action = null): array
+    {
+        [$tok, $uid] = $this->resolveSessionAndUser($request);
+        if ($uid === null) {
+            return [$tok, null, $this->redirect(self::ROUTE_LOGIN)];
+        }
+        $denied = $this->customerService !== null ? $this->checkPortalOrderDenial($request, $uid, $action) : null;
+
+        return $denied !== null ? [$tok, null, $denied] : [$tok, $uid, null];
+    }
+
+    private function checkPortalOrderDenial(
+        ServerRequestInterface $request, int $uid, ?string $action
+    ): ?ResponseInterface {
+        $cust = $this->customerService?->getCustomer($uid);
+        if ($cust === null || !$cust->canAccessAuthenticatedAccount()) {
+            return $this->redirect(self::ROUTE_LOGIN);
+        }
+        if (!$cust->emailVerified) {
+            return $this->redirect('/shop/account/profile?notice=verify_email_required');
+        }
+        $ok = $this->capabilityGate === null || ($action === null
+            ? $this->capabilityGate->isVerifiedCustomerOrderViewPermitted($request, $cust)
+            : $this->capabilityGate->isVerifiedCustomerOrderActionPermitted($request, $cust, $action));
+
+        return $ok ? null : StorefrontWebContextHelper::createHtmlResponse(
+            $this->responseFactory, 'Forbidden: profile lacks permission.', 403
+        );
     }
 
     private function redirect(string $url): ResponseInterface

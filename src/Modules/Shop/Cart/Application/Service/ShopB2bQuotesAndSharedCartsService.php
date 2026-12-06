@@ -10,6 +10,7 @@ defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
 use App\Core\Sync\Application\Service\ShopSyncOutboxService;
 use App\Modules\Shop\Application\Service\StorefrontConfigService;
+use App\Modules\Shop\Application\Service\StorefrontCurrencyService;
 use App\Modules\Shop\Cart\Domain\Model\Cart;
 use App\Modules\Shop\Cart\Domain\Model\CartItem;
 use App\Modules\Shop\Cart\Domain\Repository\ShopCartRepositoryInterface;
@@ -26,11 +27,15 @@ use PDO;
  * Corporate B2B Commercial Bridge:
  * - Two-way `Cart <-> CRM #66 Quotes` (`s_mod_quotes_records` mirror + outbox) RFQ & 1-click acceptance
  * - Cryptographic Shareable / Assisted Carts (`{selector}.{verifier}` with optional locked sales-rep prices)
+ *
+ * Cart lines are always priced in the storefront base currency (checkout projects them to the buyer's currency),
+ * so CRM quote prices issued in another currency are converted to base before they are locked into the cart.
  */
 final readonly class ShopB2bQuotesAndSharedCartsService
 {
     private SqlShopB2bCommercialRepository $b2bRepo;
     private StorefrontConfigService $configService;
+    private StorefrontCurrencyService $currencyService;
 
     public function __construct(
         private PDO $pdo,
@@ -38,10 +43,13 @@ final readonly class ShopB2bQuotesAndSharedCartsService
         private ShopCartRepositoryInterface $cartRepo,
         ?SqlShopB2bCommercialRepository $b2bRepo = null,
         private ?ShopSyncOutboxService $outboxService = null,
-        ?StorefrontConfigService $configService = null
+        ?StorefrontConfigService $configService = null,
+        ?StorefrontCurrencyService $currencyService = null
     ) {
         $this->b2bRepo = $b2bRepo ?? new SqlShopB2bCommercialRepository($pdo);
         $this->configService = $configService ?? new StorefrontConfigService(new SqlStorefrontLayoutRepository($pdo));
+        $this->currencyService = $currencyService
+            ?? new StorefrontCurrencyService($pdo, $this->configService, $this->b2bRepo);
     }
 
     /** @return array{quote_id: int, quote_number: string} */
@@ -72,7 +80,7 @@ final readonly class ShopB2bQuotesAndSharedCartsService
             ':uid'     => $userId,
             ':cart_id' => $cart->id > 0 ? $cart->id : null,
             ':vu'      => $validUntil,
-            ':cur'     => $cart->currency,
+            ':cur'     => $this->currencyService->resolveBaseCurrencyCode(),
             ':sub'     => $cart->totalNet,
             ':tax'     => $taxTotal,
             ':grand'   => $cart->totalGross,
@@ -119,11 +127,48 @@ final readonly class ShopB2bQuotesAndSharedCartsService
             throw new InvalidArgumentException('Quote is not in an acceptable stage or has expired.');
         }
 
+        $quoteCurrency = strtoupper(trim((string) ($row['currency'] ?? '')));
+        $baseCurrency = $this->currencyService->resolveBaseCurrencyCode();
+        $items = $this->convertQuoteItemsToBaseCurrency(
+            JsonArrayHelper::decode((string) ($row['items_json'] ?? '[]')),
+            $quoteCurrency
+        );
         $this->b2bRepo->markQuoteAccepted($quoteId);
         $this->outboxService?->enqueueImmediateSync('shop_quote', $quoteId, 'update');
-        $items = JsonArrayHelper::decode((string) ($row['items_json'] ?? '[]'));
 
-        return $this->hydrateLockedItemsIntoCart($items, (string) $row['currency'], $sessionToken, $userId);
+        return $this->hydrateLockedItemsIntoCart($items, $baseCurrency, $sessionToken, $userId);
+    }
+
+    /**
+     * @param array<int|string, mixed> $items Quote lines priced in `$quoteCurrency`.
+     * @return array<int|string, mixed> Lines priced in the base currency with locked contract metadata.
+     */
+    private function convertQuoteItemsToBaseCurrency(array $items, string $quoteCurrency): array
+    {
+        if ($quoteCurrency === '' || !$this->currencyService->isCurrencyActive($quoteCurrency)) {
+            throw new InvalidArgumentException('Quote currency is not available on the storefront.');
+        }
+        $snapshot = $this->currencyService->resolveCurrencySnapshot($quoteCurrency);
+        foreach ($items as $key => $item) {
+            if (!is_array($item)) {
+                continue;
+            }
+            $origNet = round((float) ($item['unit_price_net'] ?? 0.0), 2);
+            $origGross = round((float) ($item['unit_price_gross'] ?? 0.0), 2);
+            $item['locked_currency'] = $quoteCurrency;
+            $item['locked_unit_price_net'] = number_format($origNet, 2, '.', '');
+            $item['locked_unit_price_gross'] = number_format($origGross, 2, '.', '');
+            if (!$snapshot['is_base']) {
+                $item['unit_price_net'] = $this->currencyService->convertToBase($origNet, $quoteCurrency);
+                $item['unit_price_gross'] = $this->currencyService->convertToBase($origGross, $quoteCurrency);
+            } else {
+                $item['unit_price_net'] = $origNet;
+                $item['unit_price_gross'] = $origGross;
+            }
+            $items[$key] = $item;
+        }
+
+        return $items;
     }
 
     public function createShareableCartToken(
@@ -225,55 +270,60 @@ final readonly class ShopB2bQuotesAndSharedCartsService
     private function serializeCartItems(Cart $cart): array
     {
         return array_map(static fn(CartItem $i): array => [
-            'item_type'        => $i->itemType,
-            'product_id'       => $i->productId,
-            'variant_id'       => $i->variantId,
-            'service_id'       => $i->serviceId,
-            'name'             => $i->itemName,
-            'sku'              => $i->sku,
-            'quantity'         => $i->quantity,
-            'unit_price_net'   => $i->unitPriceNet,
-            'unit_price_gross' => $i->unitPriceGross,
-            'tax_rate'         => $i->taxRate,
+            'item_type'               => $i->itemType,
+            'product_id'              => $i->productId,
+            'variant_id'              => $i->variantId,
+            'service_id'              => $i->serviceId,
+            'name'                    => $i->itemName,
+            'sku'                     => $i->sku,
+            'quantity'                => $i->quantity,
+            'unit_price_net'          => $i->unitPriceNet,
+            'unit_price_gross'        => $i->unitPriceGross,
+            'tax_rate'                => $i->taxRate,
+            'locked_currency'         => $i->attributesSnapshot['locked_currency'] ?? null,
+            'locked_unit_price_net'   => $i->attributesSnapshot['locked_unit_price_net'] ?? null,
+            'locked_unit_price_gross' => $i->attributesSnapshot['locked_unit_price_gross'] ?? null,
         ], $cart->items);
     }
 
     /** @param array<int|string, mixed> $items */
     private function hydrateLockedItemsIntoCart(
-        array $items,
-        string $currency,
-        string $sessionToken,
-        ?int $userId
+        array $items, string $currency, string $sessionToken, ?int $userId
     ): Cart {
         $cart = $this->cartService->clearCart($sessionToken, $userId);
         $cart->currency = $currency;
+        $this->cartRepo->save($cart);
         foreach ($items as $it) {
-            if (!is_array($it)) {
-                continue;
+            if (is_array($it)) {
+                $this->cartRepo->addItem($cart, $this->buildLockedCartItem($cart->id, $it));
             }
-            $qty = max(1, (int) ($it['quantity'] ?? 1));
-            $gross = round((float) ($it['unit_price_gross'] ?? 0.0), 2);
-            $net = round((float) ($it['unit_price_net'] ?? 0.0), 2);
-            $line = new CartItem(
-                0,
-                $cart->id,
-                (string) ($it['item_type'] ?? 'product'),
-                isset($it['product_id']) ? (int) $it['product_id'] : null,
-                isset($it['variant_id']) ? (int) $it['variant_id'] : null,
-                isset($it['service_id']) ? (int) $it['service_id'] : null,
-                (string) ($it['name'] ?? 'Item'),
-                isset($it['sku']) ? (string) $it['sku'] : null,
-                $net,
-                $gross,
-                (float) ($it['tax_rate'] ?? 0.0),
-                $qty,
-                round($gross * $qty, 2),
-                ['price_locked' => '1', 'locked_max_qty' => (string) $qty]
-            );
-            $this->cartRepo->addItem($cart, $line);
         }
 
-        return $cart;
+        return $this->cartService->getOrCreateCart($sessionToken, $userId);
+    }
+
+    /** @param array<string, mixed> $it */
+    private function buildLockedCartItem(int $cartId, array $it): CartItem
+    {
+        $qty = max(1, (int) ($it['quantity'] ?? 1));
+        $gross = round((float) ($it['unit_price_gross'] ?? 0.0), 2);
+        $net = round((float) ($it['unit_price_net'] ?? 0.0), 2);
+        $attrs = ['price_locked' => '1', 'locked_max_qty' => (string) $qty];
+        foreach (['locked_currency', 'locked_unit_price_net', 'locked_unit_price_gross'] as $lk) {
+            $val = $it[$lk] ?? null;
+            if (is_string($val) && $val !== '') {
+                $attrs[$lk] = $val;
+            }
+        }
+
+        return new CartItem(
+            0, $cartId, (string) ($it['item_type'] ?? 'product'),
+            isset($it['product_id']) ? (int) $it['product_id'] : null,
+            isset($it['variant_id']) ? (int) $it['variant_id'] : null,
+            isset($it['service_id']) ? (int) $it['service_id'] : null,
+            (string) ($it['name'] ?? 'Item'), isset($it['sku']) ? (string) $it['sku'] : null,
+            $net, $gross, (float) ($it['tax_rate'] ?? 0.0), $qty, round($gross * $qty, 2), $attrs
+        );
     }
 
     /** @return array{0: ?int, 1: ?int} */

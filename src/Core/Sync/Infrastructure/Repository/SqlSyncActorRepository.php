@@ -11,6 +11,7 @@ defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 use App\Core\Engine\Infrastructure\Schema\SqlTableSchemaHelper;
 use App\Core\Sync\Domain\DTO\SyncActorPayloadDto;
 use App\Core\Sync\Domain\Repository\SyncActorRepositoryInterface;
+use App\Core\Tier\Domain\Model\AppTier;
 use Exception;
 use InvalidArgumentException;
 use PDO;
@@ -183,7 +184,10 @@ final readonly class SqlSyncActorRepository implements SyncActorRepositoryInterf
     /** {@inheritdoc} */
     public function fetchSeedRowsIfTableExists(string $table, array $columns): array
     {
-        if (!in_array($table, ['c_mod_users_records', 'h_mod_users_records', 's_mod_users_records'], true)) {
+        $crmUsersTable = AppTier::crm()->moduleTable('users');
+        $helpdeskUsersTable = AppTier::helpdesk()->moduleTable('users');
+        $shopUsersTable = AppTier::shop()->moduleTable('users');
+        if (!in_array($table, [$crmUsersTable, $helpdeskUsersTable, $shopUsersTable], true)) {
             throw new InvalidArgumentException(sprintf('Unsupported actor seed table: %s', $table));
         }
 

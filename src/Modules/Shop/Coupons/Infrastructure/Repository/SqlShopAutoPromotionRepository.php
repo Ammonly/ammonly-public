@@ -9,6 +9,7 @@ namespace App\Modules\Shop\Coupons\Infrastructure\Repository;
 defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
 use App\Core\Engine\Infrastructure\Schema\SqlTableSchemaHelper;
+use App\Core\Tier\Domain\Model\AppTier;
 use App\Modules\Shop\Checkout\Domain\Exception\ShopCheckoutException;
 use PDO;
 
@@ -17,21 +18,24 @@ use PDO;
  */
 final readonly class SqlShopAutoPromotionRepository
 {
-    private const string COUPONS_TABLE = 's_mod_coupons_records';
+    private string $tablePrefix;
 
     public function __construct(
-        private PDO $pdo
+        private PDO $pdo,
+        ?string $tablePrefix = null
     ) {
+        $this->tablePrefix = $tablePrefix ?? AppTier::shop()->prefix();
     }
 
     public function incrementAutoApplyRedemption(string $upperCode, float $discountGross): void
     {
-        $cols = SqlTableSchemaHelper::getTableColumns($this->pdo, self::COUPONS_TABLE);
+        $couponsTable = $this->couponsTable();
+        $cols = SqlTableSchemaHelper::getTableColumns($this->pdo, $couponsTable);
         if ($upperCode === '' || $discountGross <= 0.0 || !isset($cols['is_auto_apply'], $cols['budget_used_gross'])) {
             return;
         }
         $chk = $this->pdo->prepare(
-            'SELECT `id` FROM `' . self::COUPONS_TABLE . '` WHERE UPPER(`code`) = :code AND `is_auto_apply` = 1 LIMIT 1'
+            "SELECT `id` FROM `{$couponsTable}` WHERE UPPER(`code`) = :code AND `is_auto_apply` = 1 LIMIT 1"
         );
         $chk->execute([':code' => $upperCode]);
         if ($chk->fetchColumn() === false) {
@@ -39,7 +43,7 @@ final readonly class SqlShopAutoPromotionRepository
         }
         $amt = round($discountGross, 2);
         $upd = $this->pdo->prepare(
-            'UPDATE `' . self::COUPONS_TABLE . '` '
+            "UPDATE `{$couponsTable}` "
             . 'SET `budget_used_gross` = COALESCE(`budget_used_gross`, 0) + :amt, '
             . '`used_count` = COALESCE(`used_count`, 0) + 1 '
             . 'WHERE UPPER(`code`) = :code AND `is_auto_apply` = 1 AND `is_active` = 1 '
@@ -55,12 +59,13 @@ final readonly class SqlShopAutoPromotionRepository
     /** @return ?array<string, mixed> */
     public function fetchActiveDefaultDiscountRow(): ?array
     {
-        $cols = SqlTableSchemaHelper::getTableColumns($this->pdo, 's_mod_discounts_records');
+        $discountsTable = $this->tablePrefix . 'mod_discounts_records';
+        $cols = SqlTableSchemaHelper::getTableColumns($this->pdo, $discountsTable);
         if (!isset($cols['discount_type'], $cols['discount_value'])) {
             return null;
         }
         $stmt = $this->pdo->query(
-            'SELECT `discount_code`, `discount_name`, `discount_type`, `discount_value` FROM `s_mod_discounts_records` '
+            "SELECT `discount_code`, `discount_name`, `discount_type`, `discount_value` FROM `{$discountsTable}` "
             . 'WHERE `is_default` = 1 AND `is_active` = 1 AND `special_access` = 1 '
             . 'ORDER BY `discount_value` DESC LIMIT 1'
         );
@@ -72,14 +77,15 @@ final readonly class SqlShopAutoPromotionRepository
     /** @return list<array<string, mixed>> */
     public function fetchActiveAutoApplyCouponRows(string $nowStr): array
     {
-        $cols = SqlTableSchemaHelper::getTableColumns($this->pdo, self::COUPONS_TABLE);
+        $couponsTable = $this->couponsTable();
+        $cols = SqlTableSchemaHelper::getTableColumns($this->pdo, $couponsTable);
         if (!isset($cols['is_auto_apply'])) {
             return [];
         }
         $stmt = $this->pdo->prepare(
             'SELECT `id`, `code`, `name`, `discount_type`, `discount_value`, `min_order_gross`, `max_discount_cap`, '
             . '`usage_limit_total`, `used_count`, `valid_from`, `valid_to`, `exclude_discounted`, `conditions_json`, '
-            . '`is_public`, `is_active`, `budget_limit_gross`, `budget_used_gross` FROM `' . self::COUPONS_TABLE . '` '
+            . "`is_public`, `is_active`, `budget_limit_gross`, `budget_used_gross` FROM `{$couponsTable}` "
             . 'WHERE `is_auto_apply` = 1 AND `is_active` = 1 AND (`valid_from` IS NULL OR `valid_from` <= :n1) '
             . 'AND (`valid_to` IS NULL OR `valid_to` >= :n2) ORDER BY `min_order_gross` DESC'
         );
@@ -87,5 +93,10 @@ final readonly class SqlShopAutoPromotionRepository
 
         /** @var list<array<string, mixed>> */
         return $stmt->fetchAll(PDO::FETCH_ASSOC);
+    }
+
+    private function couponsTable(): string
+    {
+        return $this->tablePrefix . 'mod_coupons_records';
     }
 }

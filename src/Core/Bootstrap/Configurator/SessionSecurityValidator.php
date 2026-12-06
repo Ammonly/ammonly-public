@@ -8,7 +8,6 @@ namespace App\Core\Bootstrap\Configurator;
 
 defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
-use App\Core\Database\Security\SqlIdentifierValidator;
 use App\Core\Memory\Domain\Contract\RequestMemoryResettableInterface;
 use App\Core\Security\Csrf\YiiSessionCsrfTokenManager;
 use App\Core\Settings\Infrastructure\Service\RuntimeSettingResolver;
@@ -16,8 +15,11 @@ use App\Core\Tier\Application\Service\TierPrefixResolver;
 use App\Core\Tier\Domain\Model\AppTier;
 use App\Modules\User\Domain\Model\User;
 use App\Modules\User\Domain\Repository\UserRepositoryInterface;
+use App\Modules\User\Infrastructure\Repository\SqlSessionSubjectReader;
+use App\Modules\User\Infrastructure\Repository\SqlUserRepository;
 use App\Modules\User\Presentation\Web\Identity;
 use PDO;
+use PDOException;
 use Psr\Http\Message\ServerRequestInterface;
 use Yiisoft\Session\SessionInterface;
 use Yiisoft\User\CurrentUser;
@@ -37,9 +39,6 @@ final class SessionSecurityValidator implements RequestMemoryResettableInterface
         'password_fingerprint', 'sudo_verified_at', 'mfa_verified_at', 'mfa_enrollment_required',
         'admin_active_tier', YiiSessionCsrfTokenManager::SESSION_CSRF_KEY, '_csrf_token', 'csrf_token',
     ];
-
-    /** @var list<string> Authoritative CBAC and organization isolation attributes refreshed from persistence. */
-    private const array ORG_SCOPE_COLUMNS = ['access_id', 'company_id', 'structure_id', 'parent_id'];
 
     private ?string $lastValidatedSignature = null;
 
@@ -121,6 +120,7 @@ final class SessionSecurityValidator implements RequestMemoryResettableInterface
 
         $this->session->set('last_activity', $now);
         $this->checkImpersonationLifetime($now, $targetTier);
+        $actorRepo = fn(AppTier $tier): UserRepositoryInterface => $this->resolveTierUserRepository($tier, false);
 
         $userId = (int) $this->session->get('user_id');
         $isUserUser = $this->session->has('impersonated_user_user');
@@ -128,12 +128,13 @@ final class SessionSecurityValidator implements RequestMemoryResettableInterface
             ? $this->userUserRepository
             : $this->resolveTierUserRepository($targetTier, $isUserUser);
 
-        $user = $userRepo->findById($userId);
+        [$user, $orgAttrs] = $this->loadSessionSubject($userRepo, $userId, $targetTier, $isUserUser);
         $currentPasswordHash = $user?->getPasswordHash() ?? '';
         if (
             $user === null
             || !$user->isActive()
             || ($currentPasswordHash !== '' && !$this->verifyPasswordFingerprint($currentPasswordHash))
+            || !(new ImpersonatorSessionGuard())->isSessionTrusted($this->session, $targetTier, $actorRepo)
         ) {
             $this->clearUserSession();
             return;
@@ -148,7 +149,8 @@ final class SessionSecurityValidator implements RequestMemoryResettableInterface
             $targetTier->tierId(),
             $targetTier,
             $isUserUser,
-            $userRepo
+            $userRepo,
+            $orgAttrs
         );
         $this->session->set('user', $userSessionData);
         $this->session->set('user_id', (int) $userSessionData['id']);
@@ -160,6 +162,7 @@ final class SessionSecurityValidator implements RequestMemoryResettableInterface
     /**
      * Builds refreshed session user payload using authoritative DB/repository claims.
      *
+     * @param array<string, mixed>|null $orgAttrs Attributes already read with the user, or null to load them.
      * @return array<string, mixed>
      */
     private function buildValidatedUserSessionPayload(
@@ -167,9 +170,10 @@ final class SessionSecurityValidator implements RequestMemoryResettableInterface
         int $effectiveTierId,
         AppTier $targetTier,
         bool $isUserUser,
-        UserRepositoryInterface $userRepo
+        UserRepositoryInterface $userRepo,
+        ?array $orgAttrs
     ): array {
-        $orgAttrs = $this->loadAuthoritativeOrgAttributes($user, $targetTier, $userRepo);
+        $orgAttrs ??= $this->loadAuthoritativeOrgAttributes($user, $targetTier, $userRepo);
         $profileId = $user->getProfileId()
             ?? (isset($orgAttrs['profile_id']) && is_numeric($orgAttrs['profile_id'])
                 ? (int) $orgAttrs['profile_id']
@@ -187,7 +191,7 @@ final class SessionSecurityValidator implements RequestMemoryResettableInterface
             'auth_tier_name' => $targetTier->value,
             'profile_id'     => $profileId,
         ];
-        foreach (self::ORG_SCOPE_COLUMNS as $scopeKey) {
+        foreach (SqlSessionSubjectReader::ORG_SCOPE_COLUMNS as $scopeKey) {
             if (array_key_exists($scopeKey, $orgAttrs)) {
                 $userSessionData[$scopeKey] = $orgAttrs[$scopeKey];
             }
@@ -218,7 +222,7 @@ final class SessionSecurityValidator implements RequestMemoryResettableInterface
         }
 
         if ($this->pdo !== null) {
-            return $this->queryOrgAttributesFromPdo($this->pdo, $userId, $targetTier);
+            return (new SqlSessionSubjectReader())->findOrgAttributes($this->pdo, $userId, $targetTier);
         }
 
         $profile = $userRepo->getUserProfile($userId);
@@ -226,71 +230,32 @@ final class SessionSecurityValidator implements RequestMemoryResettableInterface
         return is_array($profile) ? $profile : [];
     }
 
-    /** @return array<string, mixed> */
-    private function queryOrgAttributesFromPdo(PDO $pdo, int $userId, AppTier $targetTier): array
-    {
-        $attrs = [];
-        try {
-            $usersTable = SqlIdentifierValidator::quote($targetTier->usersTable());
-            $availableCols = $this->fetchTableColumns($pdo, $targetTier->usersTable());
-            $wanted = array_values(array_intersect(
-                [...self::ORG_SCOPE_COLUMNS, 'profile_id'],
-                $availableCols
-            ));
-            if ($wanted !== []) {
-                $colList = implode(', ', array_map(SqlIdentifierValidator::quote(...), $wanted));
-                $stmt = $pdo->prepare("SELECT {$colList} FROM {$usersTable} WHERE `id` = :id LIMIT 1");
-                $stmt->execute([':id' => $userId]);
-                $row = $stmt->fetch(PDO::FETCH_ASSOC);
-                $stmt->closeCursor();
-                if (is_array($row)) {
-                    $attrs = $row;
-                }
+    /**
+     * Reads the user and its organization attributes in one statement when the repository is the SQL one.
+     *
+     * @return array{0: ?User, 1: array<string, mixed>|null} Null attributes mean "not read yet".
+     */
+    private function loadSessionSubject(
+        UserRepositoryInterface $userRepo,
+        int $userId,
+        AppTier $targetTier,
+        bool $isUserUser
+    ): array {
+        $reader = new SqlSessionSubjectReader();
+        if (
+            $this->pdo !== null
+            && !$isUserUser
+            && $userRepo instanceof SqlUserRepository
+            && $reader->supports($userRepo, $this->pdo, $targetTier)
+        ) {
+            try {
+                return $reader->find($userRepo, $userId, $targetTier) ?? [null, []];
+            } catch (PDOException $e) {
+                error_log('[SessionSecurityValidator] Combined subject read failed: ' . $e->getMessage());
             }
-            $attrs['structure_ids'] = $this->queryStructureIdsFromPdo($pdo, $userId, $targetTier);
-        } catch (\PDOException $e) {
-            error_log('[SessionSecurityValidator] Org attribute refresh skipped: ' . $e->getMessage());
         }
 
-        return $attrs;
-    }
-
-    /** @return list<string> */
-    private function fetchTableColumns(PDO $pdo, string $tableName): array
-    {
-        $quotedTable = SqlIdentifierValidator::quote($tableName);
-        $driver = (string) $pdo->getAttribute(PDO::ATTR_DRIVER_NAME);
-        $query = $driver === 'sqlite' ? "PRAGMA table_info({$quotedTable})" : "SHOW COLUMNS FROM {$quotedTable}";
-        $stmt = $pdo->query($query);
-        if ($stmt === false) {
-            return [];
-        }
-        $rows = $stmt->fetchAll(PDO::FETCH_ASSOC);
-        $stmt->closeCursor();
-        $key = $driver === 'sqlite' ? 'name' : 'Field';
-
-        return array_values(array_filter(
-            array_map(static fn(array $r): string => is_string($r[$key] ?? null) ? $r[$key] : '', $rows),
-            static fn(string $c): bool => $c !== ''
-        ));
-    }
-
-    /** @return list<int> */
-    private function queryStructureIdsFromPdo(PDO $pdo, int $userId, AppTier $targetTier): array
-    {
-        try {
-            $relTable = SqlIdentifierValidator::quote($targetTier->prefix() . 'rel_users_structure');
-            $stmt = $pdo->prepare("SELECT `structure_id` FROM {$relTable} WHERE `user_id` = :u");
-            $stmt->execute([':u' => $userId]);
-            $ids = $stmt->fetchAll(PDO::FETCH_COLUMN);
-            $stmt->closeCursor();
-
-            return array_values(array_map('intval', $ids));
-        } catch (\PDOException $e) {
-            error_log('[SessionSecurityValidator] Structure query fallback: ' . $e->getMessage());
-
-            return [];
-        }
+        return [$userRepo->findById($userId), null];
     }
 
     private function verifyPasswordFingerprint(string $currentPasswordHash): bool
@@ -369,9 +334,9 @@ final class SessionSecurityValidator implements RequestMemoryResettableInterface
             $this->pdo !== null
             && !$isUserUser
             && !$targetTier->isPanel()
-            && $this->userRepository instanceof \App\Modules\User\Infrastructure\Repository\SqlUserRepository
+            && $this->userRepository instanceof SqlUserRepository
         ) {
-            return new \App\Modules\User\Infrastructure\Repository\SqlUserRepository(
+            return new SqlUserRepository(
                 $this->pdo,
                 $targetTier->prefix(),
                 usersTable: $targetTier->usersTable()

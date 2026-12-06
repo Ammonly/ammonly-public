@@ -27,6 +27,7 @@ use App\Core\Tier\Domain\Model\AppTier;
 use App\Core\Tier\Presentation\Twig\TwigTierModuleExtension;
 use App\Core\Translation\Application\Context\LocaleContext;
 use App\Core\Translation\Infrastructure\Source\ModularPhpMessageSource;
+use App\Core\Translation\Infrastructure\Source\TranslationSourceStamp;
 use App\Core\Translation\Presentation\Api\TranslationApiController;
 use App\Core\Translation\Presentation\Twig\TwigTranslationExtension;
 use App\Modules\Menu\Infrastructure\Repository\SqlMenuRepository;
@@ -131,7 +132,13 @@ final readonly class TranslationAndMenuConfigurator
         $tierPathResolver = new \App\Core\Tier\Application\Service\TierStoragePathResolver();
         $overridesDir = $tierPathResolver->getTranslationOverridesPath($basePath, $activeTier);
         $modulesDir = $basePath . '/src/Modules';
-        $messageSource = new ModularPhpMessageSource($globalTransDir, $overridesDir, $modulesDir);
+        $messageSource = new ModularPhpMessageSource(
+            $globalTransDir,
+            $overridesDir,
+            $modulesDir,
+            compiledCacheDir: (new TranslationSourceStamp($globalTransDir, $overridesDir, $modulesDir))
+                ->compiledCatalogDir($tierPathResolver->getTranslationsCachePath($basePath, $activeTier))
+        );
         $msgFmt = new IntlMessageFormatter();
         $categories = array_map(
             static fn(string $cat): CategorySource => new CategorySource($cat, $messageSource, $msgFmt),

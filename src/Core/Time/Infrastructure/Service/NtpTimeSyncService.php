@@ -12,6 +12,7 @@ use App\Core\Database\Security\SqlIdentifierValidator;
 use App\Core\Memory\Domain\Contract\ResettableCacheInterface;
 use App\Core\Security\Http\SsrfGuard;
 use App\Core\Tier\Application\Service\TierPrefixResolver;
+use App\Core\Tier\Domain\Model\AppTier;
 use App\Core\Time\Domain\Contract\NtpTimeSyncServiceInterface;
 use App\Shared\Infrastructure\Config\InstanceConfigPaths;
 use Closure;
@@ -253,8 +254,8 @@ class NtpTimeSyncService implements NtpTimeSyncServiceInterface, ResettableCache
         $prefix = SqlIdentifierValidator::assertIdentifier($rawPrefix, 'table_prefix');
         $host = $this->queryNtpHostFromSettingsTable($prefix . 'core_settings_records');
 
-        if ($host === '' && $prefix !== 'p_') {
-            return $this->queryNtpHostFromSettingsTable('p_core_settings_records');
+        if ($host === '' && $prefix !== AppTier::panel()->prefix()) {
+            return $this->queryNtpHostFromSettingsTable(AppTier::panel()->coreTable('settings_records'));
         }
 
         return $host;

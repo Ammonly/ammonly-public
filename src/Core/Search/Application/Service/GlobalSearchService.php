@@ -65,6 +65,9 @@ final readonly class GlobalSearchService implements GlobalSearchServiceInterface
      */
     public function search(SearchQuery $query, PermissionContext $context): SearchResultSet
     {
+        if ($query->isTooShortToExecute()) {
+            return new SearchResultSet($query->term, $query->mode->value, [], 0, 0.0);
+        }
         $startTime = hrtime(true);
         $settings = $this->getSearchSettings($context->actorUserId);
         $activeModules = $this->metadataRepo->findAllActiveModules();
@@ -82,15 +85,23 @@ final readonly class GlobalSearchService implements GlobalSearchServiceInterface
 
         $groups = [];
         $totalResults = 0;
+        $maxTotalResults = max(SearchQuery::MAX_TOTAL_RESULTS, $effectiveLimit * 10);
         $menuRoutes = $this->moduleResolver->resolveAllowedMenuRoutes();
 
         foreach ($targetModules as $module) {
+            if ($totalResults >= $maxTotalResults) {
+                break;
+            }
             $fields = $this->fieldResolver->resolveSearchableFields($module, $context);
             if (empty($fields)) {
                 continue;
             }
 
-            $group = $this->searchRepo->searchModule($module, $fields, $effectiveQuery, $context);
+            $remaining = $maxTotalResults - $totalResults;
+            $moduleQuery = $remaining < $effectiveQuery->limitPerModule
+                ? $effectiveQuery->withLimit($remaining)
+                : $effectiveQuery;
+            $group = $this->searchRepo->searchModule($module, $fields, $moduleQuery, $context);
             if ($group->totalCount > 0) {
                 $localizedLabel = $this->moduleResolver->resolveModuleLabel($module, $menuRoutes);
                 if ($localizedLabel !== $group->moduleLabel) {

@@ -33,6 +33,8 @@ readonly class AuditRetentionService
     private const int MAX_RETENTION_DAYS = 36_500;
     private const string GENESIS_HASH = '0000000000000000000000000000000000000000000000000000000000000000';
     private const string PREFIX_CONTEXT = 'table_prefix';
+    /** Delivered sync events are kept this long for diagnostics, then removed so the transport stays small. */
+    public const int SYNC_TRANSPORT_RETENTION_DAYS = 30;
 
     /** @var list<string> Audit tables pruned under the standard audit retention window. */
     private const array AUDIT_TABLES = [
@@ -95,9 +97,11 @@ readonly class AuditRetentionService
         int $auditRetentionDays = 180,
         int $securityRetentionDays = 365,
         int $authRetentionDays = 90,
-        ?string $prefixOverride = null
+        ?string $prefixOverride = null,
+        int $syncTransportRetentionDays = self::SYNC_TRANSPORT_RETENTION_DAYS
     ): array {
         $auditCutoff = $this->computeCutoff($auditRetentionDays, 'audit_retention_days');
+        $transportCutoff = $this->computeCutoff($syncTransportRetentionDays, 'sync_transport_retention_days');
         $securityCutoff = $this->computeCutoff($securityRetentionDays, 'security_retention_days');
         $authCutoff = $this->computeCutoff($authRetentionDays, 'auth_retention_days');
         $effectivePrefix = $prefixOverride !== null
@@ -107,6 +111,9 @@ readonly class AuditRetentionService
         $pruned = [];
         foreach (self::AUDIT_TABLES as $table) {
             $pruned[$table] = $this->pruneTable($table, $auditCutoff, $effectivePrefix);
+        }
+        foreach (AuditMaintenanceRepositoryInterface::SYNC_TRANSPORT_TABLES as $table) {
+            $pruned[$table] = $this->pruneTable($table, $transportCutoff, $effectivePrefix);
         }
 
         $pruned['logs_security_records'] = $this->pruneTable(

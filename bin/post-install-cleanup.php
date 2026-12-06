@@ -147,13 +147,16 @@ $removeTree(
         'src/Core/Installer/PostInstall/ProfilePermissionsPostInstallHook.php',
         'src/Core/Installer/Service/DockerTierManifestResolver.php',
         'src/Core/Installer/Service/ExtensionOverlayProvisioner.php',
+        'src/Core/Installer/Service/HostedModulePicklistSqlResolver.php',
         'src/Core/Installer/Service/InstallerFileSystemHelper.php',
         'src/Core/Installer/Service/InstallerLogger.php',
         'src/Core/Installer/Service/InstallerReleaseVersionResolver.php',
         'src/Core/Installer/Service/MetadataCatalogRepairer.php',
         'src/Core/Installer/Service/MetadataCatalogSyncService.php',
+        'src/Core/Installer/Service/MetadataPicklistIdCollisionRepairer.php',
         'src/Core/Installer/Service/ModuleAssetPublisher.php',
         'src/Core/Installer/Service/ModuleDatasetResolver.php',
+        'src/Core/Installer/Service/RecordScopeIndexProvisioner.php',
         'src/Core/Installer/Service/WorkspaceExtensionBridge.php',
         'src/Core/Installer/Service/SqlDatasetImporter.php',
         'src/Core/Installer/Service/SqlPrefixTransformerService.php',
@@ -164,6 +167,7 @@ $removeTree(
         'src/Core/Installer/Service/TierPhysicalTableSynchronizer.php',
         'src/Core/Installer/Service/TopologyApiDomainsResolver.php',
         'src/Core/Installer/Service/TopologyManifestWriter.php',
+        'src/Core/Installer/Service/WorkloadDictionarySqlApplier.php',
     ]
 );
 

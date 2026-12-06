@@ -8,8 +8,11 @@ namespace App\Core\Grid\Widget;
 
 defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
+use App\Core\Tier\Domain\Model\AppTier;
 use App\Core\Tier\Domain\Service\TierRegistry;
 use App\Core\Database\Security\SqlIdentifierValidator;
+use App\Core\Engine\Application\Persistence\CoOwnerSnapshotColumn;
+use App\Core\Engine\Application\Persistence\RecordSecurityRowReader;
 use App\Core\Engine\Application\Security\PermissionGuard;
 use App\Core\Engine\Application\Service\Kanban\KanbanBatchSignalsLoader;
 use App\Core\Engine\Domain\Model\PermissionContext;
@@ -148,8 +151,9 @@ final readonly class ProcessRhythmWidgetRenderer implements WidgetRendererInterf
         $titleCol = $this->resolveTitleColumn($cols);
         $tsCol = $this->resolveTimestampColumn($cols, $cfg->stageEnteredAtField);
         $selectCols = array_values(array_filter(
-            ['id', 'owner', 'co_owners', 'company_id', 'special_access', $stageCol, $titleCol, $tsCol],
-            static fn(?string $c): bool => $c !== null && isset($cols[$c])
+            [...RecordSecurityRowReader::SECURITY_COLUMNS, $stageCol, $titleCol, $tsCol],
+            static fn(?string $c): bool => $c !== null
+                && ($c === CoOwnerSnapshotColumn::COLUMN || isset($cols[$c]))
         ));
         $rawRows = $rowQueryService->queryScopedModuleRows(
             $modName,
@@ -348,7 +352,7 @@ final readonly class ProcessRhythmWidgetRenderer implements WidgetRendererInterf
         }
         $resolved = trim((new TierPrefixResolver())->resolvePrefix());
 
-        return TierRegistry::isValidPrefix((string) ($resolved)) ? $resolved : 'p_';
+        return TierRegistry::isValidPrefix((string) ($resolved)) ? $resolved : AppTier::panel()->prefix();
     }
 
     private function esc(string $val): string

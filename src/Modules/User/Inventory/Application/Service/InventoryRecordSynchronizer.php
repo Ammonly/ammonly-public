@@ -17,6 +17,7 @@ use App\Core\Instance\Application\Service\InstanceContextManagerInterface;
 use App\Core\Instance\Application\Service\RemoteInstanceEngineGatewayInterface;
 use App\Core\Instance\Domain\Model\UserInstance;
 use App\Core\Sync\Application\Service\ShopOrderCrmSyncService;
+use App\Core\Tier\Domain\Model\AppTier;
 use PDO;
 
 /**
@@ -108,7 +109,7 @@ final class InventoryRecordSynchronizer
 
         $this->executeParentUpdate($this->pdo, $tableName, $recordId, $parentData);
 
-        if ($moduleName === 'orders' || $tableName === 'c_mod_orders_records') {
+        if ($moduleName === 'orders' || $tableName === AppTier::crm()->moduleTable('orders')) {
             ($this->shopOrderSync ?? ShopOrderCrmSyncService::createFromPdo($this->pdo))
                 ->syncCrmOrderStatusToShop($recordId, null);
         }
@@ -340,7 +341,7 @@ final class InventoryRecordSynchronizer
         ]);
 
         $moduleName = (string) ($module->name ?? '');
-        if ($moduleName === 'orders' || $tableName === 'c_mod_orders_records') {
+        if ($moduleName === 'orders' || $tableName === AppTier::crm()->moduleTable('orders')) {
             ($this->shopOrderSync ?? ShopOrderCrmSyncService::createFromPdo($pdo))
                 ->syncCrmOrderStatusToShop($recordId, null);
         }

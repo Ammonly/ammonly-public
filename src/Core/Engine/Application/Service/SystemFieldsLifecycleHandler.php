@@ -14,6 +14,7 @@ use App\Core\Engine\Domain\Repository\MetadataRepositoryInterface;
 use App\Core\Engine\Domain\Service\FieldDefinitionUiTypeValidatorInterface;
 use App\Core\Engine\Domain\Service\PhysicalFieldColumnSynchronizerInterface;
 use App\Core\Search\Application\Service\SearchIndexOptimizer;
+use App\Core\Tier\Domain\Service\TierRegistry;
 use Exception;
 
 /**
@@ -137,6 +138,11 @@ final readonly class SystemFieldsLifecycleHandler
                 $this->indexOptimizer->createIndex($targetModule->tableName, $fieldKey);
             } else {
                 $this->indexOptimizer->dropIndex($targetModule->tableName, $fieldKey);
+            }
+            $prefix = TierRegistry::extractTablePrefix($targetModule->tableName);
+            if ($prefix !== null) {
+                $pending = [$fieldKey => $isSearchable];
+                $this->indexOptimizer->synchronizeFulltextIndex($targetModule->tableName, $prefix, $pending);
             }
         } catch (Exception $e) {
             error_log('[SystemFieldsLifecycleHandler] syncSearchIndex error: ' . $e->getMessage());

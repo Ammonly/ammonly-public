@@ -12,7 +12,7 @@ return [
     'label' => 'Taxes & VAT',
     'type' => 'dynamic',
     'version' => '1.0.0',
-    'table_name' => 'p_mod_tax_rates_records',
+    'table_name' => \App\Core\Tier\Domain\Model\AppTier::from('panel')->moduleTable('tax_rates'),
     'table_alias' => 'tx',
     'route_url' => '/settings/taxes',
     'api_endpoint' => '/htmx/tax/tab-rates',

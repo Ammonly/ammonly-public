@@ -25,6 +25,7 @@ use UnexpectedValueException;
 final class RecordSnapshotResolver implements ResettableCacheInterface
 {
     private const int MAX_COLUMN_CACHE = 256;
+    private const string ROW_REFERENCE = '{{record_row}}';
 
     /** @var list<string> Sensitive credential columns excluded from snapshots unless declared in metadata. */
     private const array SENSITIVE_CREDENTIAL_COLUMNS = [
@@ -65,13 +66,15 @@ final class RecordSnapshotResolver implements ResettableCacheInterface
         $safeTable = SqlIdentifierValidator::quote($tableName);
         $safePk = SqlIdentifierValidator::quote($module->primaryKey);
         $declaredKeys = array_map(static fn(FieldMetadata $f): string => $f->fieldKey, $fields);
-        $cacheKey = spl_object_id($pdo) . ':' . $tableName . ':' . hash('sha256', implode(',', $declaredKeys));
+        $cacheKey = spl_object_id($pdo) . ':' . $tableName . ':' . $module->name . ':'
+            . hash('sha256', implode(',', $declaredKeys));
         $colList = BoundedLruMap::get(self::$tableColumnsCache, $cacheKey);
         if (!is_string($colList)) {
             $colList = $this->resolveSnapshotColumns($pdo, $module, $fields);
             BoundedLruMap::put(self::$tableColumnsCache, $cacheKey, $colList, self::MAX_COLUMN_CACHE, self::class);
         }
         $hasExtra = $whereExtra !== null && trim($whereExtra) !== '';
+        $colList = $this->bindRowReference($colList, $hasExtra, $safeTable);
         $sql = $hasExtra
             ? sprintf(
                 'SELECT %s FROM %s AS t WHERE t.%s = :id AND (%s) LIMIT 1',
@@ -125,6 +128,12 @@ final class RecordSnapshotResolver implements ResettableCacheInterface
         return is_array($row) ? $this->stripUndeclaredSensitiveColumns($row, $declaredKeys) : [];
     }
 
+    /** Points the correlated co-owner projection at the record row: the `t` alias or the bare table. */
+    private function bindRowReference(string $colList, bool $aliased, string $safeTable): string
+    {
+        return str_replace(self::ROW_REFERENCE, $aliased ? '`t`' : $safeTable, $colList);
+    }
+
     /**
      * @param array<string, mixed> $row
      * @param list<string>         $declaredKeys
@@ -164,8 +173,14 @@ final class RecordSnapshotResolver implements ResettableCacheInterface
                     || !in_array(strtolower($col), self::SENSITIVE_CREDENTIAL_COLUMNS, true)
             ));
             if ($safeColumns !== []) {
+                $coOwners = in_array(CoOwnerSnapshotColumn::COLUMN, $safeColumns, true)
+                    ? (new CoOwnerSnapshotColumn())->expression($pdo, $module, self::ROW_REFERENCE)
+                    : null;
+
                 return implode(', ', array_map(
-                    static fn(string $c): string => SqlIdentifierValidator::quote($c),
+                    static fn(string $c): string => $c === CoOwnerSnapshotColumn::COLUMN && $coOwners !== null
+                        ? $coOwners
+                        : SqlIdentifierValidator::quote($c),
                     $safeColumns
                 ));
             }

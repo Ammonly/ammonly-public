@@ -314,8 +314,13 @@ ON DUPLICATE KEY UPDATE
  `handler_class` = VALUES(`handler_class`),
  `default_w` = VALUES(`default_w`),
  `default_h` = VALUES(`default_h`),
+ `min_w` = VALUES(`min_w`),
+ `max_w` = VALUES(`max_w`),
+ `min_h` = VALUES(`min_h`),
+ `max_h` = VALUES(`max_h`),
  `target_tier` = VALUES(`target_tier`),
  `description` = VALUES(`description`),
+ `default_params` = VALUES(`default_params`),
  `is_active` = VALUES(`is_active`);
 
 INSERT INTO `p_core_relation_grid_records`

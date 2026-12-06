@@ -8,10 +8,13 @@ namespace App\Core\Engine\Application\Service;
 
 defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
+use App\Core\Engine\Application\Persistence\RecordSecurityRowReader;
+use App\Core\Engine\Application\Query\Clause\Filter\RecordsTableCoOwnerPredicate;
+use App\Core\Database\Security\SqlIdentifierValidator;
 use App\Core\Engine\Application\Security\PermissionGuard;
+use App\Core\Engine\Application\Security\Support\RecordCapabilityEvaluator;
 use App\Core\Engine\Domain\Model\PermissionContext;
 use App\Core\Engine\Infrastructure\Schema\SqlTableSchemaHelper;
-use App\Shared\Utils\JsonArrayHelper;
 use PDO;
 
 /**
@@ -20,14 +23,6 @@ use PDO;
 final readonly class RecordEmailAccessPolicy
 {
     private const string SQL_DENY = ' AND 1 = 0';
-    private const array EMAIL_AUTH_COLS = [
-        'id',
-        'owner',
-        'mailbox_id',
-        'co_owners',
-        'company_id',
-        'special_access',
-    ];
 
     public function __construct(
         private ?PDO $pdo,
@@ -58,7 +53,7 @@ final readonly class RecordEmailAccessPolicy
 
         $params[':_mbox_uid'] = $context->actorUserId;
         $predicates = ['`owner` = :_mbox_uid'];
-        $coExpr = $this->buildCoOwnerPredicate('`co_owners`', ':_mbox_co_uid', $mailboxTable, $context, $params);
+        $coExpr = $this->buildCoOwnerPredicate($mailboxTable, "`{$mailboxTable}`.`id`", '_mbox_co', $context, $params);
         if ($coExpr !== null) {
             $predicates[] = $coExpr;
         }
@@ -91,7 +86,7 @@ final readonly class RecordEmailAccessPolicy
 
         $params[':_em_uid'] = $context->actorUserId;
         $predicates = ['`owner` = :_em_uid'];
-        $coExpr = $this->buildCoOwnerPredicate('`co_owners`', ':_em_co_uid', $emailsTable, $context, $params);
+        $coExpr = $this->buildCoOwnerPredicate($emailsTable, "`{$emailsTable}`.`id`", '_em_co', $context, $params);
         if ($coExpr !== null) {
             $predicates[] = $coExpr;
         }
@@ -154,7 +149,7 @@ final readonly class RecordEmailAccessPolicy
                 $operation
             );
         }
-        $row = SqlTableSchemaHelper::fetchRecordById($this->pdo, $targetTable, $recordId);
+        $row = (new RecordSecurityRowReader())->fetch($this->pdo, $targetTable, $recordId);
 
         return $row !== null
             && (int) ($row['special_access'] ?? 1) === 1
@@ -187,25 +182,16 @@ final readonly class RecordEmailAccessPolicy
 
     /** @param array<string, mixed> $params */
     private function buildCoOwnerPredicate(
-        string $columnSql,
-        string $paramName,
         string $table,
+        string $recordIdSql,
+        string $paramKey,
         PermissionContext $context,
         array &$params
     ): ?string {
-        if ($this->pdo === null || !SqlTableSchemaHelper::hasColumn($this->pdo, $table, 'co_owners')) {
-            return null;
-        }
-
-        $driver = strtolower((string) $this->pdo->getAttribute(PDO::ATTR_DRIVER_NAME));
-        if ($driver === 'sqlite') {
-            $params[$paramName] = (int) $context->actorUserId;
-            return "EXISTS (SELECT 1 FROM json_each({$columnSql}) WHERE CAST(value AS INTEGER) = {$paramName})";
-        }
-
-        $params[$paramName] = (string) ((int) $context->actorUserId);
-
-        return "JSON_CONTAINS({$columnSql}, {$paramName})";
+        return $this->pdo === null || !SqlIdentifierValidator::isValid($table)
+            ? null
+            : (new RecordsTableCoOwnerPredicate($this->pdo))
+                ->build($table, $recordIdSql, $paramKey, $context->actorUserId, $params);
     }
 
     /** @param array<string, mixed> $params */
@@ -225,7 +211,7 @@ final readonly class RecordEmailAccessPolicy
 
         $params[':_em_mb_uid'] = $context->actorUserId;
         $mbPreds = ['mb.`owner` = :_em_mb_uid'];
-        $coExpr = $this->buildCoOwnerPredicate('mb.`co_owners`', ':_em_mb_co_uid', $mboxTable, $context, $params);
+        $coExpr = $this->buildCoOwnerPredicate($mboxTable, 'mb.`id`', '_em_mb_co', $context, $params);
         if ($coExpr !== null) {
             $mbPreds[] = $coExpr;
         }
@@ -240,28 +226,12 @@ final readonly class RecordEmailAccessPolicy
     /** @return array<string, mixed>|null */
     private function fetchEmailAuthRow(int $emailId): ?array
     {
-        if ($this->pdo === null) {
-            return null;
-        }
-
-        $table = $this->tablePrefix . 'mod_emails_records';
-        $tableCols = SqlTableSchemaHelper::getTableColumns($this->pdo, $table);
-        $selectedCols = $tableCols === []
-            ? self::EMAIL_AUTH_COLS
-            : array_values(array_filter(
-                self::EMAIL_AUTH_COLS,
-                static fn(string $col): bool => isset($tableCols[strtolower($col)])
-            ));
-        if ($selectedCols === []) {
-            $selectedCols = ['id'];
-        }
-
-        $colList = implode(', ', array_map(static fn(string $col): string => "`{$col}`", $selectedCols));
-        $stmt = $this->pdo->prepare("SELECT {$colList} FROM `{$table}` WHERE `id` = :email_id LIMIT 1");
-        $stmt->execute([':email_id' => $emailId]);
-        $row = $stmt->fetch(PDO::FETCH_ASSOC);
-
-        return is_array($row) ? $row : null;
+        return $this->pdo === null ? null : (new RecordSecurityRowReader())->fetch(
+            $this->pdo,
+            $this->tablePrefix . 'mod_emails_records',
+            $emailId,
+            ['mailbox_id']
+        );
     }
 
     /** @param array<string, mixed> $emailRow */
@@ -295,11 +265,12 @@ final readonly class RecordEmailAccessPolicy
         }
 
         $uid = (int) $context->actorUserId;
-        $coOwners = JsonArrayHelper::toIntList($emailRow['co_owners'] ?? null);
+        $coOwners = RecordCapabilityEvaluator::extractCoOwnerNamespaces($emailRow['co_owners'] ?? null);
         $mailboxId = (int) ($emailRow['mailbox_id'] ?? 0);
 
         return (int) ($emailRow['owner'] ?? 0) === $uid
-            || in_array($uid, $coOwners, true)
+            || in_array($uid, $coOwners['users'], true)
+            || array_intersect($context->actorStructureIds, $coOwners['structures']) !== []
             || ($mailboxId > 0 && $this->isMailboxAccessibleToActor($mailboxId, $context));
     }
 

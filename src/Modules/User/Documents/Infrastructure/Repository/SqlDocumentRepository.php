@@ -107,7 +107,7 @@ final readonly class SqlDocumentRepository implements DocumentRepositoryInterfac
     {
         $primary = $this->settingsTablePrefix . 'core_settings_records';
         $quotedPrimary = SqlIdentifierValidator::quote($primary);
-        $fallback = 'p_core_settings_records';
+        $fallback = AppTier::panel()->coreTable('settings_records');
         try {
             if ($this->pdo->query("SELECT 1 FROM {$quotedPrimary} LIMIT 1") !== false) {
                 return $primary;

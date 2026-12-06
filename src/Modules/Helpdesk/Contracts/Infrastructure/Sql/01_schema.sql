@@ -61,7 +61,6 @@ CREATE TABLE IF NOT EXISTS `h_mod_contracts_records` (
   KEY `idx_h_contracts_dates` (`start_date`,`end_date`),
   KEY `idx_h_contracts_owner` (`owner`),
   KEY `idx_h_contracts_pinned` (`is_pinned`,`id`),
-  KEY `idx_h_contracts_special_access` (`special_access`),
   CONSTRAINT `fk_h_contracts_company`
     FOREIGN KEY (`company_id`) REFERENCES `h_mod_companies_records` (`id`) ON DELETE CASCADE,
   KEY `idx_h_mod_contracts_records_shared` (`is_shared`)

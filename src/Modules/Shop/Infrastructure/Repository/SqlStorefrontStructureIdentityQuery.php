@@ -10,6 +10,7 @@ defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
 use App\Core\Database\Security\SqlIdentifierValidator;
 use App\Core\Engine\Infrastructure\Schema\SqlTableSchemaHelper;
+use App\Core\Tier\Domain\Model\AppTier;
 use PDO;
 use PDOException;
 
@@ -30,10 +31,13 @@ final readonly class SqlStorefrontStructureIdentityQuery
         'sort_order', 'is_storefront_default',
     ];
 
+    private string $tablePrefix;
+
     public function __construct(
         private PDO $pdo,
-        private string $tablePrefix = 's_',
+        ?string $tablePrefix = null,
     ) {
+        $this->tablePrefix = $tablePrefix ?? AppTier::shop()->prefix();
     }
 
     /**

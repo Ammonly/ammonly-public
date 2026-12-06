@@ -11,6 +11,7 @@ defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 use App\Core\Database\Security\SqlIdentifierValidator;
 use App\Core\Settings\Infrastructure\Service\RuntimeSettingResolver;
 use App\Core\Sync\Application\Service\ShopSyncOutboxService;
+use App\Core\Tier\Domain\Model\AppTier;
 use App\Modules\Shop\Cart\Domain\Model\Cart;
 use App\Modules\Shop\Cart\Domain\Model\CartItem;
 use App\Modules\Shop\Cart\Domain\Repository\ShopCartRepositoryInterface;
@@ -55,7 +56,7 @@ final readonly class ShopCartSyncCoordinator
         $effectiveUserId = ($userId !== null && $userId > 0) ? $userId : $cart->userId;
         $this->persistCartIdentityAndStatus($cart->id, $effectiveUserId, $cartStatus);
         $resolvedDebounce = $debounceSeconds
-            ?? RuntimeSettingResolver::getInt('sync.cart_debounce_seconds', $this->pdo, 's_');
+            ?? RuntimeSettingResolver::getInt('sync.cart_debounce_seconds', $this->pdo, AppTier::shop()->prefix());
 
         if (
             $cart->itemsCount > 0
@@ -224,11 +225,12 @@ final readonly class ShopCartSyncCoordinator
     /** @return array<string, mixed> */
     private function resolveCustomerIdentity(int $userId): array
     {
-        if ($this->pdo === null || !$this->tableExists('s_mod_users_records')) {
+        $shopPrefix = AppTier::shop()->prefix();
+        if ($this->pdo === null || !$this->tableExists(AppTier::shop()->moduleTable('users'))) {
             return [];
         }
         $stmt = $this->pdo->prepare(
-            'SELECT `email`, `first_name`, `last_name` FROM `s_mod_users_records` WHERE `id` = :id LIMIT 1'
+            "SELECT `email`, `first_name`, `last_name` FROM `{$shopPrefix}mod_users_records` WHERE `id` = :id LIMIT 1"
         );
         $stmt->execute([':id' => $userId]);
         $user = $stmt->fetch(PDO::FETCH_ASSOC);
@@ -242,7 +244,7 @@ final readonly class ShopCartSyncCoordinator
             'customer_first_name' => $this->nullableTrimmed($user['first_name'] ?? null, 100),
             'customer_last_name'  => $this->nullableTrimmed($user['last_name'] ?? null, 100),
         ];
-        if ($email !== '' && $this->tableExists('s_mod_contacts_records')) {
+        if ($email !== '' && $this->tableExists(AppTier::shop()->moduleTable('contacts'))) {
             $this->hydrateVerifiedContactMeta($email, $meta);
         }
 
@@ -252,16 +254,18 @@ final readonly class ShopCartSyncCoordinator
     /** @param array<string, mixed> $meta */
     private function hydrateVerifiedContactMeta(string $email, array &$meta): void
     {
+        $shopPrefix = AppTier::shop()->prefix();
         if ($this->pdo === null) {
             return;
         }
         $ctCols = \App\Core\Engine\Infrastructure\Schema\SqlTableSchemaHelper::getTableColumns(
             $this->pdo,
-            's_mod_contacts_records'
+            AppTier::shop()->moduleTable('contacts')
         );
         $verCol = isset($ctCols['is_b2b_verified']) ? ', `is_b2b_verified`' : ', 1 AS `is_b2b_verified`';
         $cStmt = $this->pdo->prepare(
-            "SELECT `id`, `company_id`{$verCol} FROM `s_mod_contacts_records` WHERE LOWER(`email`) = :email LIMIT 1"
+            "SELECT `id`, `company_id`{$verCol} FROM `{$shopPrefix}mod_contacts_records` "
+                . "WHERE LOWER(`email`) = :email LIMIT 1"
         );
         $cStmt->execute([':email' => $email]);
         $contact = $cStmt->fetch(PDO::FETCH_ASSOC);
@@ -279,6 +283,8 @@ final readonly class ShopCartSyncCoordinator
      */
     private function writeCartMetadata(int $cartId, array $fields): void
     {
+        $shopPrefix = AppTier::shop()->prefix();
+        $shopCartTable = AppTier::shop()->moduleTable('cart');
         if ($this->pdo === null || $cartId <= 0 || $fields === []) {
             return;
         }
@@ -287,7 +293,7 @@ final readonly class ShopCartSyncCoordinator
         $params = [':id' => $cartId];
         foreach ($fields as $col => $value) {
             $safeCol = SqlIdentifierValidator::assertIdentifier($col);
-            if (!SqlUserColumnCapabilityInspector::hasColumn($this->pdo, 's_mod_cart_records', $safeCol)) {
+            if (!SqlUserColumnCapabilityInspector::hasColumn($this->pdo, $shopCartTable, $safeCol)) {
                 continue;
             }
             $param = ':' . $safeCol;
@@ -299,14 +305,14 @@ final readonly class ShopCartSyncCoordinator
             return;
         }
 
-        $sql = 'UPDATE `s_mod_cart_records` SET ' . implode(', ', $assignments) . ' WHERE `id` = :id';
+        $sql = "UPDATE `{$shopPrefix}mod_cart_records` SET " . implode(', ', $assignments) . ' WHERE `id` = :id';
         $stmt = $this->pdo->prepare($sql);
         $stmt->execute($params);
     }
 
     private function enqueueOutboxSync(Cart $cart, string $status, bool $immediate, int $debounceSeconds): void
     {
-        if ($this->outboxService === null || !$this->tableExists('s_core_sync_outbox')) {
+        if ($this->outboxService === null || !$this->tableExists(AppTier::shop()->coreTable('sync_outbox'))) {
             return;
         }
 
@@ -364,11 +370,12 @@ final readonly class ShopCartSyncCoordinator
 
     private function hasSyncedCrmLinkOrEmail(int $cartId): bool
     {
-        if ($this->pdo === null || !$this->tableExists('s_mod_cart_records')) {
+        $shopPrefix = AppTier::shop()->prefix();
+        if ($this->pdo === null || !$this->tableExists(AppTier::shop()->moduleTable('cart'))) {
             return false;
         }
         $stmt = $this->pdo->prepare(
-            'SELECT 1 FROM `s_mod_cart_records` WHERE `id` = :id '
+            "SELECT 1 FROM `{$shopPrefix}mod_cart_records` WHERE `id` = :id "
             . "AND (`crm_cart_id` > 0 OR (`customer_email` IS NOT NULL AND `customer_email` <> '')) LIMIT 1"
         );
         $stmt->execute([':id' => $cartId]);

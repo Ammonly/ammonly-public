@@ -73,8 +73,6 @@ CREATE TABLE IF NOT EXISTS `c_mod_calendar_records` (
   KEY `idx_calendar_owner` (`owner`),
   KEY `idx_calendar_created_by` (`created_by`),
   KEY `idx_calendar_created_at` (`created_at`),
-  KEY `idx_calendar_special_access` (`special_access`),
-  KEY `idx_calendar_status_owner_id` (`special_access`,`owner`,`id`),
   KEY `idx_calendar_status_owner_start` (`special_access`,`owner`,`status`,`start_date`),
   KEY `idx_calendar_status_owner_end` (`special_access`,`owner`,`status`,`end_date`),
   KEY `idx_calendar_status_supervisor` (`special_access`,`status`,`end_date`,`start_date`),

@@ -33,7 +33,6 @@ CREATE TABLE IF NOT EXISTS `p_core_language_records` (
     KEY `idx_language_is_active` (`is_active`),
     KEY `idx_language_status` (`status`),
     KEY `idx_language_sort_order` (`sort_order`),
-    KEY `idx_language_special_access` (`special_access`),
     KEY `idx_language_created_by` (`created_by`),
     KEY `idx_language_owner` (`owner`),
     KEY `idx_p_core_language_records_shared` (`is_shared`)

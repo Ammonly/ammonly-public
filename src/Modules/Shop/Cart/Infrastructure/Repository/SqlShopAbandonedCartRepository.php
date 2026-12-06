@@ -9,6 +9,7 @@ namespace App\Modules\Shop\Cart\Infrastructure\Repository;
 defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
 use App\Core\Engine\Infrastructure\Schema\SqlTableSchemaHelper;
+use App\Core\Tier\Domain\Model\AppTier;
 use PDO;
 
 /**
@@ -27,7 +28,8 @@ final readonly class SqlShopAbandonedCartRepository
     /** @return list<array<string, mixed>> */
     public function findEligibleAbandonedCarts(string $minCutoff, string $maxCutoff, int $limit = 50): array
     {
-        $cartCols = SqlTableSchemaHelper::getTableColumns($this->pdo, 's_mod_cart_records');
+        $shopPrefix = AppTier::shop()->prefix();
+        $cartCols = SqlTableSchemaHelper::getTableColumns($this->pdo, AppTier::shop()->moduleTable('cart'));
         if (!isset($cartCols['id'], $cartCols['session_token'], $cartCols['updated_at'])) {
             return [];
         }
@@ -60,13 +62,13 @@ final readonly class SqlShopAbandonedCartRepository
         if (isset($cartCols['cart_status'])) {
             $where[] = "(c.`cart_status` IS NULL OR c.`cart_status` IN ('active', 'abandoned'))";
         }
-        $ordCols = SqlTableSchemaHelper::getTableColumns($this->pdo, 's_mod_orders_records');
+        $ordCols = SqlTableSchemaHelper::getTableColumns($this->pdo, AppTier::shop()->moduleTable('orders'));
         $this->appendNoSubsequentOrderGuard($cartCols, $ordCols, $joins, $where);
 
         $sql = 'SELECT c.`id`, c.`session_token`, c.`user_id`, c.`total_gross`, c.`updated_at`, '
             . "{$currExpr} AS `currency`, {$emailExpr} AS `customer_email`, "
             . "{$nameExpr} AS `customer_name`, {$localeExpr} AS `locale` "
-            . 'FROM `s_mod_cart_records` c ' . implode(' ', $joins)
+            . "FROM `{$shopPrefix}mod_cart_records` c " . implode(' ', $joins)
             . ' WHERE ' . implode(' AND ', $where)
             . ' ORDER BY c.`updated_at` ASC LIMIT :lim';
 
@@ -83,11 +85,12 @@ final readonly class SqlShopAbandonedCartRepository
     /** @return ?array{id: int, session_token: string} */
     public function findCartTokenRowByRecoveryToken(string $cleanToken): ?array
     {
-        if (SqlTableSchemaHelper::getTableColumns($this->pdo, 's_mod_cart_records') === []) {
+        $shopPrefix = AppTier::shop()->prefix();
+        if (SqlTableSchemaHelper::getTableColumns($this->pdo, AppTier::shop()->moduleTable('cart')) === []) {
             return null;
         }
         $stmt = $this->pdo->prepare(
-            'SELECT `id`, `session_token` FROM `s_mod_cart_records` WHERE `recovery_token` = :tok LIMIT 1'
+            "SELECT `id`, `session_token` FROM `{$shopPrefix}mod_cart_records` WHERE `recovery_token` = :tok LIMIT 1"
         );
         $stmt->execute([':tok' => $cleanToken]);
         $row = $stmt->fetch(PDO::FETCH_ASSOC);
@@ -99,8 +102,9 @@ final readonly class SqlShopAbandonedCartRepository
 
     public function markCartRecovered(int $cartId, string $nowStr): void
     {
+        $shopPrefix = AppTier::shop()->prefix();
         $stmt = $this->pdo->prepare(
-            'UPDATE `s_mod_cart_records` SET `is_recovered` = 1, `updated_at` = :now WHERE `id` = :id'
+            "UPDATE `{$shopPrefix}mod_cart_records` SET `is_recovered` = 1, `updated_at` = :now WHERE `id` = :id"
         );
         $stmt->execute([':now' => $nowStr, ':id' => $cartId]);
     }
@@ -111,10 +115,11 @@ final readonly class SqlShopAbandonedCartRepository
         string $nowStr,
         ?string $couponCode = null
     ): void {
-        $cols = SqlTableSchemaHelper::getTableColumns($this->pdo, 's_mod_cart_records');
+        $shopPrefix = AppTier::shop()->prefix();
+        $cols = SqlTableSchemaHelper::getTableColumns($this->pdo, AppTier::shop()->moduleTable('cart'));
         if ($couponCode !== null && $couponCode !== '' && isset($cols['coupon_code'])) {
             $stmt = $this->pdo->prepare(
-                'UPDATE `s_mod_cart_records` '
+                "UPDATE `{$shopPrefix}mod_cart_records` "
                 . 'SET `recovery_token` = :tok, `recovery_sent_at` = :now, `coupon_code` = :cpn WHERE `id` = :id'
             );
             $stmt->execute([':tok' => $token, ':now' => $nowStr, ':cpn' => $couponCode, ':id' => $cartId]);
@@ -122,7 +127,8 @@ final readonly class SqlShopAbandonedCartRepository
         }
 
         $stmt = $this->pdo->prepare(
-            'UPDATE `s_mod_cart_records` SET `recovery_token` = :tok, `recovery_sent_at` = :now WHERE `id` = :id'
+            "UPDATE `{$shopPrefix}mod_cart_records` SET `recovery_token` = :tok, `recovery_sent_at` = :now "
+                . "WHERE `id` = :id"
         );
         $stmt->execute([':tok' => $token, ':now' => $nowStr, ':id' => $cartId]);
     }
@@ -163,11 +169,12 @@ final readonly class SqlShopAbandonedCartRepository
         array &$nameParts,
         array &$localeParts
     ): void {
-        $userCols = SqlTableSchemaHelper::getTableColumns($this->pdo, 's_mod_users_records');
+        $shopPrefix = AppTier::shop()->prefix();
+        $userCols = SqlTableSchemaHelper::getTableColumns($this->pdo, AppTier::shop()->moduleTable('users'));
         if (!isset($userCols['id'], $userCols['email'], $cartCols['user_id'])) {
             return;
         }
-        $joins[] = 'LEFT JOIN `s_mod_users_records` u ON u.`id` = c.`user_id`';
+        $joins[] = "LEFT JOIN `{$shopPrefix}mod_users_records` u ON u.`id` = c.`user_id`";
         $emailParts[] = 'u.`email`';
         foreach (['first_name', 'username'] as $col) {
             if (isset($userCols[$col])) {
@@ -191,11 +198,12 @@ final readonly class SqlShopAbandonedCartRepository
         array &$emailParts,
         array &$nameParts
     ): void {
-        $contactCols = SqlTableSchemaHelper::getTableColumns($this->pdo, 's_mod_contacts_records');
+        $shopPrefix = AppTier::shop()->prefix();
+        $contactCols = SqlTableSchemaHelper::getTableColumns($this->pdo, AppTier::shop()->moduleTable('contacts'));
         if (!isset($contactCols['id'], $contactCols['email'], $cartCols['contact_id'])) {
             return;
         }
-        $joins[] = 'LEFT JOIN `s_mod_contacts_records` ct ON ct.`id` = c.`contact_id`';
+        $joins[] = "LEFT JOIN `{$shopPrefix}mod_contacts_records` ct ON ct.`id` = c.`contact_id`";
         $emailParts[] = 'ct.`email`';
         if (isset($contactCols['first_name'])) {
             $nameParts[] = 'ct.`first_name`';
@@ -216,12 +224,14 @@ final readonly class SqlShopAbandonedCartRepository
         array &$nameParts,
         array &$localeParts
     ): void {
-        $newsCols = SqlTableSchemaHelper::getTableColumns($this->pdo, 's_mod_newsletter_subscriptions');
+        $shopPrefix = AppTier::shop()->prefix();
+        $newsCols = SqlTableSchemaHelper::getTableColumns($this->pdo, AppTier::shop()->prefix()
+            . 'mod_newsletter_subscriptions');
         if (!isset($newsCols['email'], $newsCols['status'], $cartCols['customer_email'])) {
             return;
         }
         $nsSa = isset($newsCols['special_access']) ? ' AND ns.`special_access` = 1' : '';
-        $joins[] = 'LEFT JOIN `s_mod_newsletter_subscriptions` ns '
+        $joins[] = "LEFT JOIN `{$shopPrefix}mod_newsletter_subscriptions` ns "
             . 'ON LOWER(ns.`email`) = LOWER(c.`customer_email`) '
             . "AND ns.`status` IN ('subscribed', 'confirmed', 'active'){$nsSa}";
         $emailParts[] = 'ns.`email`';
@@ -258,6 +268,7 @@ final readonly class SqlShopAbandonedCartRepository
         array &$joins,
         array &$where
     ): void {
+        $shopPrefix = AppTier::shop()->prefix();
         if (!isset($ordCols['id'])) {
             return;
         }
@@ -269,7 +280,7 @@ final readonly class SqlShopAbandonedCartRepository
             }
         }
         if ($matchConds !== []) {
-            $joins[] = 'LEFT JOIN `s_mod_orders_records` ord ON (' . implode(' OR ', $matchConds) . ')';
+            $joins[] = "LEFT JOIN `{$shopPrefix}mod_orders_records` ord ON (" . implode(' OR ', $matchConds) . ')';
             $where[] = 'ord.`id` IS NULL';
         }
     }

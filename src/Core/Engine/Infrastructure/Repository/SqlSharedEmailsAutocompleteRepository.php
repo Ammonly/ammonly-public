@@ -8,13 +8,15 @@ namespace App\Core\Engine\Infrastructure\Repository;
 
 defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
-use App\Core\Tier\Domain\Service\TierRegistry;
 use App\Core\Database\Security\SqlIdentifierValidator;
+use App\Core\Database\Security\SqlParameterSanitizer;
+use App\Core\Engine\Application\Security\PermissionGuard;
 use App\Core\Engine\Domain\Model\PermissionContext;
 use App\Core\Engine\Domain\Repository\SharedEmailsAutocompleteRepositoryInterface;
+use App\Core\Engine\Infrastructure\Schema\SqlTableSchemaHelper;
 use App\Core\Tier\Application\Service\TierPrefixResolver;
-use App\Core\Engine\Application\Security\PermissionGuard;
 use App\Core\Tier\Domain\Model\AppTier;
+use App\Core\Tier\Domain\Service\TierRegistry;
 use PDO;
 use PDOException;
 use PDOStatement;
@@ -58,21 +60,22 @@ final readonly class SqlSharedEmailsAutocompleteRepository implements SharedEmai
         }
 
         $prefix = $this->resolveEffectivePrefix($context);
-        if (!TierRegistry::isValidPrefix((string) ($prefix)) || $prefix === AppTier::PREFIX_SHOP) {
+        $tier = TierRegistry::isValidPrefix((string) $prefix) ? AppTier::tryFromPrefix((string) $prefix) : null;
+        if ($tier === null || $tier->hasCapability('storefront')) {
             return [];
         }
 
         $safeLimit = min(25, max(1, $limit));
-        $pattern = '%' . str_replace(['%', '_'], ['\\%', '\\_'], $needle) . '%';
+        $pattern = SqlParameterSanitizer::likeContains($needle);
         $collected = [];
 
         if ($includeContacts) {
             $contactsTable = $prefix . 'mod_contacts_records';
-            $this->collectFromTable($contactsTable, 'contact', $pattern, $safeLimit, $context, $prefix, $collected);
+            $this->collectFromTable($contactsTable, 'contact', $pattern, $safeLimit, $context, $tier, $collected);
         }
         if ($includeUsers && count($collected) < $safeLimit) {
             $usersTable = $prefix . 'mod_users_records';
-            $this->collectFromTable($usersTable, 'user', $pattern, $safeLimit, $context, $prefix, $collected);
+            $this->collectFromTable($usersTable, 'user', $pattern, $safeLimit, $context, $tier, $collected);
         }
 
         return array_slice(array_values($collected), 0, $safeLimit);
@@ -99,14 +102,17 @@ final readonly class SqlSharedEmailsAutocompleteRepository implements SharedEmai
         string $likePattern,
         int $limit,
         ?PermissionContext $context,
-        string $prefix,
+        AppTier $tier,
         array &$collected
     ): void {
-        if (!SqlIdentifierValidator::isValid($tableName) || !$this->tableExists($tableName)) {
+        if (
+            !SqlIdentifierValidator::isValid($tableName)
+            || !SqlTableSchemaHelper::tableExists($this->pdo, $tableName)
+        ) {
             return;
         }
 
-        [$scopeClause, $scopeParams, $allowed] = $this->buildIsolationClause($tableName, $source, $context, $prefix);
+        [$scopeClause, $scopeParams, $allowed] = $this->buildIsolationClause($tableName, $source, $context, $tier);
         if (!$allowed) {
             return;
         }
@@ -153,13 +159,13 @@ final readonly class SqlSharedEmailsAutocompleteRepository implements SharedEmai
         string $tableName,
         string $source,
         ?PermissionContext $context,
-        string $prefix
+        AppTier $tier
     ): array {
         if ($context === null || !$context->isAuthenticated() || $this->permissionGuard === null) {
             return [self::COND_FAIL_CLOSED, [], false];
         }
         $hasGlobalScope = $this->permissionGuard->canTool($context, 'global_directory_scope');
-        if ($prefix === AppTier::PREFIX_HELPDESK) {
+        if ($tier->hasCapability('company_isolation')) {
             return $this->buildHelpdeskIsolationClause($tableName, $context, $hasGlobalScope);
         }
 
@@ -171,7 +177,11 @@ final readonly class SqlSharedEmailsAutocompleteRepository implements SharedEmai
 
         return match (true) {
             !$isOwnerScopedContact => ['', [], true],
-            $this->columnExists($tableName, 'owner') => [$ownerSql, [':crmActorId' => $context->actorUserId], true],
+            SqlTableSchemaHelper::hasColumn($this->pdo, $tableName, 'owner') => [
+                $ownerSql,
+                [':crmActorId' => $context->actorUserId],
+                true,
+            ],
             default => [self::COND_FAIL_CLOSED, [], false],
         };
     }
@@ -186,70 +196,11 @@ final readonly class SqlSharedEmailsAutocompleteRepository implements SharedEmai
     ): array {
         if ($context->actorCompanyId !== null && $context->actorCompanyId > 0) {
             $companySql = ' AND `company_id` = :hdCompanyId';
-            return $this->columnExists($tableName, 'company_id')
+            return SqlTableSchemaHelper::hasColumn($this->pdo, $tableName, 'company_id')
                 ? [$companySql, [':hdCompanyId' => $context->actorCompanyId], true]
                 : [self::COND_FAIL_CLOSED, [], false];
         }
 
         return $hasGlobalScope ? ['', [], true] : [self::COND_FAIL_CLOSED, [], false];
-    }
-
-    private function tableExists(string $tableName): bool
-    {
-        $driver = (string) $this->pdo->getAttribute(PDO::ATTR_DRIVER_NAME);
-        $sql = $driver === 'sqlite'
-            ? "SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = :tbl LIMIT 1"
-            : 'SELECT 1 FROM information_schema.TABLES WHERE TABLE_SCHEMA = DATABASE() '
-                . 'AND TABLE_NAME = :tbl LIMIT 1';
-
-        try {
-            $stmt = $this->pdo->prepare($sql);
-            if (!$stmt instanceof PDOStatement) {
-                return false;
-            }
-            $stmt->execute([':tbl' => $tableName]);
-
-            return $stmt->fetchColumn() !== false;
-        } catch (PDOException $e) {
-            error_log($e->getMessage());
-            return false;
-        }
-    }
-
-    private function columnExists(string $tableName, string $columnName): bool
-    {
-        $driver = (string) $this->pdo->getAttribute(PDO::ATTR_DRIVER_NAME);
-        try {
-            if ($driver === 'sqlite') {
-                return $this->sqliteColumnExists($tableName, $columnName);
-            }
-
-            $stmt = $this->pdo->prepare(
-                'SELECT 1 FROM information_schema.COLUMNS WHERE TABLE_SCHEMA = DATABASE() '
-                . 'AND TABLE_NAME = :tbl AND COLUMN_NAME = :col LIMIT 1'
-            );
-
-            return $stmt instanceof PDOStatement
-                && $stmt->execute([':tbl' => $tableName, ':col' => $columnName])
-                && $stmt->fetchColumn() !== false;
-        } catch (PDOException $e) {
-            error_log($e->getMessage());
-            return false;
-        }
-    }
-
-    private function sqliteColumnExists(string $tableName, string $columnName): bool
-    {
-        $stmt = $this->pdo->query(sprintf('PRAGMA table_info(%s)', SqlIdentifierValidator::quote($tableName)));
-        if (!$stmt instanceof PDOStatement) {
-            return false;
-        }
-        while ($col = $stmt->fetch(PDO::FETCH_ASSOC)) {
-            if (($col['name'] ?? '') === $columnName) {
-                return true;
-            }
-        }
-
-        return false;
     }
 }

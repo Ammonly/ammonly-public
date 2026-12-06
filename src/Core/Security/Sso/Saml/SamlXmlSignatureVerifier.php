@@ -37,6 +37,9 @@ final class SamlXmlSignatureVerifier
 
     /**
      * Parses raw XML safely with network/DTD entities forbidden and global `@ID` uniqueness verified.
+     *
+     * The document is loaded byte-faithfully (no `LIBXML_NOBLANKS` / `LIBXML_NSCLEAN`): XML-DSig digests cover the
+     * IdP's original whitespace, so dropping blank text nodes rejects valid pretty-printed assertions.
      */
     public function loadSafeXmlDocument(string $rawXml): DOMDocument
     {
@@ -52,7 +55,7 @@ final class SamlXmlSignatureVerifier
         $prevInternal = libxml_use_internal_errors(true);
         libxml_clear_errors();
         $dom = new DOMDocument();
-        $loaded = $dom->loadXML($trimmed, LIBXML_NONET | LIBXML_NOBLANKS | LIBXML_NSCLEAN);
+        $loaded = $dom->loadXML($trimmed, LIBXML_NONET);
         libxml_clear_errors();
         libxml_use_internal_errors($prevInternal);
 

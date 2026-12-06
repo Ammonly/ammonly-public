@@ -15,7 +15,7 @@ return [
     'label'            => 'Payment Methods',
     'type'             => 'crud',
     'version'          => '1.0.0',
-    'table_name'       => 's_mod_payment_methods_records',
+    'table_name'       => \App\Core\Tier\Domain\Model\AppTier::from('shop')->moduleTable('payment_methods'),
     'table_alias'      => 'spay',
     'route_url'        => '/settings/payment-methods',
     'api_endpoint'     => '/htmx/engine/shop_payment_methods/list',

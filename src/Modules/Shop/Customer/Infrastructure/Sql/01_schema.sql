@@ -54,6 +54,21 @@ CREATE TABLE IF NOT EXISTS `s_mod_users_records` (
   KEY `idx_s_users_ai_agent` (`is_ai_agent`, `special_access`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
+-- Table Structure: s_mod_user_email_verifications
+-- A row marks a self-registered account whose e-mail ownership has not been confirmed yet.
+CREATE TABLE IF NOT EXISTS `s_mod_user_email_verifications` (
+  `user_id` int(10) unsigned NOT NULL,
+  `email` varchar(191) NOT NULL,
+  `token_hash` char(64) DEFAULT NULL,
+  `expires_at` datetime(6) DEFAULT NULL,
+  `sent_at` datetime(6) DEFAULT NULL,
+  `created_at` datetime(6) NOT NULL DEFAULT current_timestamp(6),
+  PRIMARY KEY (`user_id`),
+  UNIQUE KEY `uniq_s_user_email_verif_token` (`token_hash`),
+  CONSTRAINT `fk_s_user_email_verif_user` FOREIGN KEY (`user_id`)
+    REFERENCES `s_mod_users_records` (`id`) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
 -- Table Structure: s_mod_user_mfa_tokens
 CREATE TABLE IF NOT EXISTS `s_mod_user_mfa_tokens` (
   `id` int(10) unsigned NOT NULL AUTO_INCREMENT,
@@ -113,6 +128,7 @@ CREATE TABLE IF NOT EXISTS `s_mod_user_sessions` (
   `session_hash` char(64) DEFAULT NULL,
   `user_id` int(10) unsigned DEFAULT NULL,
   `user_type` varchar(32) NOT NULL DEFAULT 'customer',
+  `impersonator_user_id` int(10) unsigned DEFAULT NULL COMMENT 'Real session holder while impersonating',
   `auth_log_id` bigint(20) unsigned DEFAULT NULL,
   `auth_method` varchar(24) NOT NULL DEFAULT 'password',
   `is_mfa_verified` tinyint(1) unsigned NOT NULL DEFAULT 0,
@@ -139,6 +155,7 @@ CREATE TABLE IF NOT EXISTS `s_mod_user_sessions` (
   UNIQUE KEY `uk_s_user_sessions_session` (`session`),
   KEY `idx_s_user_sessions_hash` (`session_hash`),
   KEY `idx_s_user_sessions_user_id` (`user_id`),
+  KEY `idx_s_user_sessions_impersonator` (`impersonator_user_id`),
   KEY `idx_s_user_sessions_type_user` (`user_type`,`user_id`),
   KEY `idx_s_user_sessions_auth_log_id` (`auth_log_id`),
   KEY `idx_s_user_sessions_special_access` (`special_access`),

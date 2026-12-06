@@ -54,6 +54,7 @@ final readonly class RelatedWorkTimeService
         ?PermissionContext $context = null,
         ?string $tierPrefix = null,
     ): array {
+        $helpdeskPrefix = AppTier::helpdesk()->prefix();
         $prefix = $this->resolveAuthorizedTierPrefix($moduleName, $context, $tierPrefix);
         if ($prefix === null) {
             return $this->emptyWorkTimeResult();
@@ -79,7 +80,7 @@ final readonly class RelatedWorkTimeService
 
         if (
             $context !== null
-            && ($prefix === 'h_' || $context->actorTierId === AppTier::from('helpdesk')->tierId())
+            && ($prefix === $helpdeskPrefix || $context->actorTierId === AppTier::from('helpdesk')->tierId())
             && !$context->isSuperuser
         ) {
             if ($context->actorCompanyId === null || $context->actorCompanyId <= 0) {

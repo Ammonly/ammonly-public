@@ -19,10 +19,12 @@ use App\Core\Installer\Service\DockerTierManifestResolver;
 final readonly class DockerNginxConfigRenderer
 {
     private DockerTierManifestResolver $tierResolver;
+    private NginxRateLimitPolicy $rateLimits;
 
     public function __construct(?DockerTierManifestResolver $tierResolver = null)
     {
         $this->tierResolver = $tierResolver ?? new DockerTierManifestResolver();
+        $this->rateLimits = new NginxRateLimitPolicy();
     }
 
     /** @param array<string, mixed> $tlsMeta */
@@ -53,6 +55,7 @@ final readonly class DockerNginxConfigRenderer
             . "error_log /var/log/nginx/error.log warn;\nevents { worker_connections 2048; }\nhttp {\n"
             . "    include /etc/nginx/mime.types;\n    default_type application/octet-stream;\n"
             . "    server_tokens off;\n    client_max_body_size 128M;\n"
+            . $this->rateLimits->renderZones()
             . $this->renderCompressionDirectives()
             . implode("\n", $upstreams) . "\n"
             . "    map \$request_uri \$effective_backend {\n" . implode("\n", $uriMaps) . "\n"
@@ -134,6 +137,8 @@ final readonly class DockerNginxConfigRenderer
             . $this->renderThemeTokensLocation()
             . $this->renderStaticAssetsLocation()
             . $this->renderMaintenanceShieldLocation()
+            . $this->renderUploadsLocation()
+            . $this->renderRateLimitedLocations($blueprint)
             . "        location = / { try_files /portal.html /index.php?\$query_string; }\n"
             . "        location / { try_files \$uri /index.php?\$query_string; }\n"
             . $this->renderFastCgiLocations('$effective_backend', '')
@@ -158,12 +163,42 @@ final readonly class DockerNginxConfigRenderer
                 . $this->renderThemeTokensLocation()
                 . $this->renderStaticAssetsLocation()
                 . $this->renderMaintenanceShieldLocation()
+                . $this->renderUploadsLocation()
+                . $this->renderRateLimitedLocations($blueprint)
                 . "        location / { try_files \$uri /index.php?\$query_string; }\n"
                 . $this->renderFastCgiLocations("php_{$tier}", $profileParam)
                 . "    }\n";
         }
 
         return implode('', $blocks);
+    }
+
+    private function renderRateLimitedLocations(InstallBlueprintDto $blueprint): string
+    {
+        $segments = [];
+        foreach ($blueprint->enabledTiers as $rawTier) {
+            $desc = $this->tierResolver->resolveOrFallback($rawTier);
+            array_push($segments, $desc->routeSegment, $desc->name);
+        }
+
+        return $this->rateLimits->renderFrontControllerLocations($segments, '/index.php?$query_string');
+    }
+
+    /**
+     * User uploads are served as inert files: sandboxed, never framed, never sniffed.
+     */
+    private function renderUploadsLocation(): string
+    {
+        $csp = "sandbox; default-src 'none'; style-src 'unsafe-inline'; img-src 'self' data:;";
+
+        return "        location ^~ /uploads/ {\n"
+            . "            add_header Content-Security-Policy \"{$csp}\" always;\n"
+            . "            add_header Strict-Transport-Security \"max-age=31536000; includeSubDomains\" always;\n"
+            . "            add_header X-Content-Type-Options \"nosniff\" always;\n"
+            . "            add_header X-Frame-Options \"DENY\" always;\n"
+            . "            add_header Referrer-Policy \"no-referrer\" always;\n"
+            . "            try_files \$uri /index.php?\$query_string;\n"
+            . "        }\n";
     }
 
     private function renderThemeTokensLocation(): string
@@ -200,7 +235,8 @@ final readonly class DockerNginxConfigRenderer
 
         return "        location = /index.php {\n{$base}"
             . "            fastcgi_param SCRIPT_FILENAME /var/www/html/public/index.php;\n        }\n"
-            . "        location = /w/gate.php {\n{$base}"
+            . "        location = /w/gate.php {\n            "
+            . $this->rateLimits->directive(NginxRateLimitPolicy::ZONE_GATE) . "\n{$base}"
             . "            fastcgi_param SCRIPT_FILENAME /var/www/html/public/w/gate.php;\n        }\n"
             . "        location ~ \\.php\$ { return 404; }\n";
     }
@@ -229,6 +265,8 @@ final readonly class DockerNginxConfigRenderer
         return $indent . "add_header Strict-Transport-Security \"max-age=31536000; includeSubDomains\" always;\n"
             . $indent . "add_header X-Content-Type-Options \"nosniff\" always;\n"
             . $indent . "add_header X-Frame-Options \"SAMEORIGIN\" always;\n"
-            . $indent . "add_header Referrer-Policy \"strict-origin-when-cross-origin\" always;\n";
+            . $indent . "add_header Referrer-Policy \"strict-origin-when-cross-origin\" always;\n"
+            . $indent . 'add_header Permissions-Policy "camera=(), microphone=(), geolocation=(), payment=()" always;'
+            . "\n";
     }
 }

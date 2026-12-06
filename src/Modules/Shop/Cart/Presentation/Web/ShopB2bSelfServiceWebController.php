@@ -121,6 +121,10 @@ final readonly class ShopB2bSelfServiceWebController
         $dto = $this->hydrateDto($request);
         try {
             $cart = $this->quotesService->acceptQuoteIntoCart($dto->quoteId, $userId, $token);
+            $lockedCur = strtoupper(trim((string) ($cart->items[0]->attributesSnapshot['locked_currency'] ?? '')));
+            if ($lockedCur !== '') {
+                $this->session?->set('storefront_currency', $lockedCur);
+            }
             $response = $this->redirectWithCartCookie($request, '/shop/checkout', $cart->sessionToken);
         } catch (InvalidArgumentException) {
             $response = $this->redirect(self::ROUTE_QUOTES);

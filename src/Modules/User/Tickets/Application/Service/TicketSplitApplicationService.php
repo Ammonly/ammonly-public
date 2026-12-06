@@ -55,6 +55,8 @@ final readonly class TicketSplitApplicationService
         ?PermissionContext $context = null,
         string $moduleName = 'tickets',
     ): array {
+        $helpdeskPrefix = AppTier::helpdesk()->prefix();
+        $crmPrefix = AppTier::crm()->prefix();
         if ($context === null || !$context->isAuthenticated() || $this->permissionGuard === null) {
             throw new PermissionDeniedException('Authentication and permission guard are required.');
         }
@@ -76,7 +78,7 @@ final readonly class TicketSplitApplicationService
             throw new PermissionDeniedException('You do not have permission to read the source ticket.');
         }
 
-        $tierPrefix = str_starts_with($tableName, 'h_') ? 'h_' : 'c_';
+        $tierPrefix = str_starts_with($tableName, $helpdeskPrefix) ? $helpdeskPrefix : $crmPrefix;
         [$extractedSubject, $extractedBody] = $this->extractSourceContent(
             $tierPrefix,
             $sourceTicketId,
@@ -97,7 +99,7 @@ final readonly class TicketSplitApplicationService
             'priority'        => (string) ($parent['priority'] ?? 'p3_medium'),
             'category'        => (string) ($parent['category'] ?? 'software'),
             'ticket_type'     => (string) ($parent['ticket_type'] ?? 'incident'),
-            'is_sync_enabled' => (int) ($parent['is_sync_enabled'] ?? ($tierPrefix === 'h_' ? 1 : 0)),
+            'is_sync_enabled' => (int) ($parent['is_sync_enabled'] ?? ($tierPrefix === $helpdeskPrefix ? 1 : 0)),
         ];
     }
 
@@ -114,6 +116,8 @@ final readonly class TicketSplitApplicationService
         array $payload,
         PermissionContext $context,
     ): array {
+        $helpdeskPrefix = AppTier::helpdesk()->prefix();
+        $crmPrefix = AppTier::crm()->prefix();
         $moveSource = !isset($payload['move_source']) || (bool) $payload['move_source'];
         $parentTicket = $this->loadAuthorizedSourceTicket(
             $moduleName,
@@ -122,7 +126,7 @@ final readonly class TicketSplitApplicationService
             $context,
             $moveSource
         );
-        $tierPrefix = str_starts_with($tableName, 'h_') ? 'h_' : 'c_';
+        $tierPrefix = str_starts_with($tableName, $helpdeskPrefix) ? $helpdeskPrefix : $crmPrefix;
         $emailId = isset($payload['email_id']) ? (int) $payload['email_id'] : 0;
         $commentId = isset($payload['comment_id']) ? (int) $payload['comment_id'] : 0;
 
@@ -269,7 +273,7 @@ final readonly class TicketSplitApplicationService
             return (int) $payload['is_sync_enabled'] === 1 ? 1 : 0;
         }
 
-        $defaultSync = $tierPrefix === 'h_' ? 1 : 0;
+        $defaultSync = $tierPrefix === AppTier::helpdesk()->prefix() ? 1 : 0;
 
         return (int) ($parentTicket['is_sync_enabled'] ?? $defaultSync);
     }

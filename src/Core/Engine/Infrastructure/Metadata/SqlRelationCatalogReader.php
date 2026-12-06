@@ -12,6 +12,7 @@ use App\Core\Database\Security\SqlIdentifierValidator;
 use App\Core\Engine\Infrastructure\Schema\SqlTableSchemaHelper;
 use App\Core\Memory\Domain\Contract\ResettableCacheInterface;
 use App\Core\Memory\Domain\Support\BoundedLruMap;
+use App\Core\Tier\Domain\Model\AppTier;
 use PDO;
 use PDOException;
 
@@ -243,8 +244,8 @@ final class SqlRelationCatalogReader implements ResettableCacheInterface
     private static function normalizePrefix(string $prefix): string
     {
         $trimmed = trim($prefix);
-        $candidate = $trimmed !== '' ? rtrim($trimmed, '_') . '_' : 'p_';
+        $candidate = $trimmed !== '' ? rtrim($trimmed, '_') . '_' : AppTier::panel()->prefix();
 
-        return preg_match('/^[a-z]+_$/', $candidate) === 1 ? $candidate : 'p_';
+        return preg_match('/^[a-z]+_$/', $candidate) === 1 ? $candidate : AppTier::panel()->prefix();
     }
 }

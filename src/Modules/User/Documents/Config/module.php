@@ -9,12 +9,13 @@ defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 $icon = 'bi bi-file-earmark-text';
 
 return [
+    'id' => 79,
     'name' => 'documents',
     'label' => 'Documents',
     'type' => 'crud',
     'archetype' => 'crud',
     'version' => '1.0.0',
-    'table_name' => 'c_mod_documents_records',
+    'table_name' => \App\Core\Tier\Domain\Model\AppTier::from('crm')->moduleTable('documents'),
     'table_alias' => 'doc',
     'route_url' => '/documents',
     'api_endpoint' => '/htmx/engine/documents/list',

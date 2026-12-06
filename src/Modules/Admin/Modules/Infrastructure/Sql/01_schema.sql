@@ -85,7 +85,6 @@ CREATE TABLE IF NOT EXISTS `p_core_module_records` (
     KEY `idx_module_tier`                  (`tier`),
     KEY `idx_module_type`                  (`type`),
     KEY `idx_module_is_active`             (`is_active`),
-    KEY `idx_module_special_access`        (`special_access`),
     KEY `idx_module_created_by`            (`created_by`),
     KEY `idx_module_owner`                 (`owner`),
     KEY `idx_p_core_module_records_shared` (`is_shared`)

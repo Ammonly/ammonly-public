@@ -43,7 +43,8 @@ WHERE `name` IN (
 );
 
 UPDATE `p_core_module_records`
-SET `has_nested_set` = 1
+SET `has_nested_set` = 1,
+    `has_tree` = 1
 WHERE `name` IN ('system_menu', 'categories', 'shop_categories');
 
 UPDATE `p_core_module_records`
@@ -136,13 +137,13 @@ WHERE `name` = 'quotes';
 
 UPDATE `p_core_module_records`
 SET `calendar_config_json` = '{"title_col":"order_number","start_col":"order_date","end_col":"due_date"}'
-WHERE `name` = 'orders';
+WHERE `name` IN ('orders', 'shop_orders');
 
 UPDATE `p_core_module_records`
 SET `geocoding_config_json` = CONCAT(
     '{"enabled":true,"supports_map_link":true,"supports_bulk_map":true,"supports_bulk_trip":true}'
 )
-WHERE `name` IN ('companies', 'partners', 'contacts');
+WHERE `name` IN ('companies', 'partners', 'contacts', 'shop_companies', 'shop_contacts');
 
 UPDATE `p_core_module_records`
 SET `geocoding_config_json` = '{"enabled":false,"supports_bulk_map":true}'
@@ -412,3 +413,20 @@ UPDATE `p_core_module_records`
 SET `workspace_partial` = 'engine/partials/sharing_manager_board.twig',
     `assets_json` = '{"tree_scripts":["/assets/modules/security/sharing-manager.js"]}'
 WHERE `name` = 'system_sharing';
+
+UPDATE `p_core_module_records`
+SET `type` = 'dynamic'
+WHERE `name` IN ('maps', 'pricing_lookup', 'shop_catalog', 'shop_cart');
+
+UPDATE `p_core_module_records`
+SET `has_list` = 0, `has_grid` = 0
+WHERE `name` = 'shop_cart';
+
+UPDATE `p_core_module_records`
+SET `assets_json` = JSON_COMPACT(
+    JSON_MERGE_PATCH(COALESCE(NULLIF(`assets_json`, ''), '{}'), '{"disable_engine_create":true}')
+)
+WHERE `name` IN (
+    'automation_queue', 'data_mapping', 'server_instances',
+    'shop_companies', 'shop_contacts', 'shop_orders', 'shop_inquiries', 'shop_tickets'
+);

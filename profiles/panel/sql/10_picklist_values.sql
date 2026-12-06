@@ -60,7 +60,9 @@ VALUES
 (39, 10, 'running',   'Running',         20, 'info',      'bi bi-arrow-repeat',      0, 1, 1, 1),
 (4101, 10, 'completed', 'Completed',     25, 'success',   'bi bi-check-circle',      0, 1, 1, 1),
 (40, 10, 'success',   'Completed Successfully',30, 'success',   'bi bi-check2-all',        0, 1, 1, 1),
+(4102, 10, '1',       'Completed Successfully',32, 'success',   'bi bi-check-circle',      0, 1, 1, 1),
 (41, 10, 'failed',    'Execution Error',     40, 'danger',    'bi bi-exclamation-triangle',0,1, 1, 1),
+(4103, 10, '0',       'Execution Error',     42, 'danger',    'bi bi-x-circle',          0, 1, 1, 1),
 -- Picklist 11: queue_job_status
 (42, 11, 'waiting',   'Queued',          10, 'secondary', 'bi bi-hourglass-split',   1, 1, 1, 1),
 (43, 11, 'reserved',  'Fetched',            20, 'info',      'bi bi-arrow-right-circle', 0, 1, 1, 1),
@@ -124,7 +126,7 @@ VALUES
 -- Picklist 65: ticket_category
 (250, 65, 'hardware', 'Hardware', 10, 'azure',     'bi bi-laptop',      0, 1, 1, 1),
 (251, 65, 'software', 'Software', 20, 'success',   'bi bi-code-square', 1, 1, 1, 1),
-(252, 65, 'digital',  'Digitals', 30, 'purple',    'bi bi-cloud-check', 0, 1, 1, 1),
+(6531, 65, 'digital',  'Digitals', 30, 'purple',    'bi bi-cloud-check', 0, 1, 1, 1),
 (253, 65, 'billing',  'Billing',  40, 'warning',   'bi bi-receipt',     0, 1, 1, 1),
 (254, 65, 'other',    'Other',    50, 'secondary', 'bi bi-three-dots',  0, 1, 1, 1),
 -- Picklist 90: user_meeting_duration
@@ -313,6 +315,7 @@ VALUES
 (9835, 203, 'webauthn',      'Passkey / FIDO2',  40, 'teal',      'bi bi-fingerprint',      0, 1, 1, 1),
 (9836, 203, 'impersonation', 'Impersonation',    50, 'warning',   'bi bi-arrow-left-right', 0, 1, 1, 1),
 (9837, 203, 'recovery_code', 'Recovery Code',    60, 'danger',    'bi bi-life-preserver',   0, 1, 1, 1),
+(20301, 203, 'guest',        'Guest (not signed in)', 70, 'secondary', 'bi bi-person',      0, 1, 1, 1),
 -- Picklist 204: session_end_reason
 (9838, 204, 'active',           'Active',             10, 'success',   'bi bi-record-circle-fill',   1, 1, 1, 1),
 (9839, 204, 'logout',           'Logged Out',         20, 'secondary', 'bi bi-box-arrow-right',      0, 1, 1, 1),

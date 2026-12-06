@@ -79,7 +79,7 @@ final readonly class SqlReportParameterOptionsResolver
     private function loadPicklistOptions(string $safePrefix, string $picklistName): array
     {
         $recTable = SqlIdentifierValidator::quote($safePrefix . 'core_picklist_records');
-        $valTable = SqlIdentifierValidator::quote($safePrefix . 'core_picklist_values');
+        $valTable = SqlIdentifierValidator::quote($safePrefix . 'core_picklist_value_records');
         try {
             $sql = "SELECT v.`value`, v.`label` FROM {$valTable} AS v "
                 . "INNER JOIN {$recTable} AS r ON r.`id` = v.`picklist_id` "

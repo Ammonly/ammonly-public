@@ -8,6 +8,7 @@ namespace App\Core\Engine\Application\Service;
 
 defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
+use App\Core\Database\Security\SqlParameterSanitizer;
 use App\Core\Engine\Domain\Model\PermissionContext;
 use App\Core\Tier\Application\Service\TierPrefixResolver;
 use PDO;
@@ -102,7 +103,7 @@ final readonly class RecordEmailRescanService
                 ':cid'     => $recordId,
                 ':coid'    => $companyId,
                 ':em'      => $em,
-                ':em_like' => '%' . $em . '%',
+                ':em_like' => SqlParameterSanitizer::likeContains($em),
             ], $scopeParams));
             $matchedCount += $updStmt->rowCount();
         }
@@ -145,7 +146,7 @@ final readonly class RecordEmailRescanService
             $updStmt->execute(array_merge([
                 ':coid'    => $recordId,
                 ':em'      => $em,
-                ':em_like' => '%' . $em . '%',
+                ':em_like' => SqlParameterSanitizer::likeContains($em),
             ], $scopeParams));
             $matchedCount += $updStmt->rowCount();
         }
@@ -218,8 +219,8 @@ final readonly class RecordEmailRescanService
         $updStmt->execute(array_merge([
             ':tid'       => $recordId,
             ':coid'      => $companyId,
-            ':tno_like1' => '%' . $ticketNo . '%',
-            ':tno_like2' => '%' . $ticketNo . '%',
+            ':tno_like1' => SqlParameterSanitizer::likeContains($ticketNo),
+            ':tno_like2' => SqlParameterSanitizer::likeContains($ticketNo),
         ], $scopeParams));
 
         return $updStmt->rowCount();

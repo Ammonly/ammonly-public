@@ -10,6 +10,7 @@ defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
 use App\Core\Engine\Infrastructure\Schema\SqlTableSchemaHelper;
 use App\Core\Sync\Application\Service\SyncExecutionContext;
+use App\Core\Tier\Domain\Model\AppTier;
 use PDO;
 
 /**
@@ -89,20 +90,23 @@ final readonly class SqlShopCustomerTicketProjector
     /** @return list<array<string, mixed>> */
     private function fetchCandidateCrmTickets(PDO $crmPdo, int $limit, ?int $singleId): array
     {
-        $cols = SqlTableSchemaHelper::getTableColumns($crmPdo, 'c_mod_tickets_records');
+        $crmPrefix = AppTier::crm()->prefix();
+        $cols = SqlTableSchemaHelper::getTableColumns($crmPdo, AppTier::crm()->moduleTable('tickets'));
         $select = '`id`, `ticket_no`, `subject`, `description`, `ticket_type`, `ticket_status`, `priority`, '
             . '`category`, `channel`, `company_id`, `sla_status`, `first_response_due`, `resolution_due`, '
             . '`resolved_at`, `resolution_code`, `resolution_comment`, `special_access`'
             . (isset($cols['is_shared']) ? ', `is_shared`' : ', 0 AS `is_shared`')
             . (isset($cols['is_sync_enabled']) ? ', `is_sync_enabled`' : ', 0 AS `is_sync_enabled`');
         if ($singleId !== null && $singleId > 0) {
-            $stmt = $crmPdo->prepare("SELECT {$select} FROM `c_mod_tickets_records` WHERE `id` = :id LIMIT 1");
+            $stmt = $crmPdo->prepare("SELECT {$select} FROM `{$crmPrefix}mod_tickets_records` WHERE `id` = :id "
+                . "LIMIT 1");
             $stmt->execute([':id' => $singleId]);
             $row = $stmt->fetch(PDO::FETCH_ASSOC);
             return is_array($row) ? [$row] : [];
         }
         $orderCol = isset($cols['updated_at']) ? '`updated_at` DESC, `id` DESC' : '`id` DESC';
-        $stmt = $crmPdo->prepare("SELECT {$select} FROM `c_mod_tickets_records` ORDER BY {$orderCol} LIMIT :lim");
+        $stmt = $crmPdo->prepare("SELECT {$select} FROM `{$crmPrefix}mod_tickets_records` ORDER BY {$orderCol} "
+            . "LIMIT :lim");
         $stmt->bindValue(':lim', max(1, min(300, $limit)), PDO::PARAM_INT);
         $stmt->execute();
 
@@ -167,11 +171,12 @@ final readonly class SqlShopCustomerTicketProjector
         array $insertParams,
         string $category,
     ): int {
+        $shopPrefix = AppTier::shop()->prefix();
         if ($existing !== null) {
             $sid = (int) $existing['id'];
             $catVal = !empty($existing['category']) ? (string) $existing['category'] : $category;
             $shopPdo->prepare(
-                'UPDATE `s_mod_tickets_records` SET `ticket_no` = :tno, `subject` = :sbj, '
+                "UPDATE `{$shopPrefix}mod_tickets_records` SET `ticket_no` = :tno, `subject` = :sbj, "
                 . '`description` = COALESCE(:dsc, `description`), `ticket_type` = :ttp, `ticket_status` = :tst, '
                 . '`priority` = :pri, `category` = :cat, `sla_status` = :sla, `first_response_due` = :frd, '
                 . '`resolution_due` = :rsd, `resolved_at` = :rsa, `resolution_code` = :rsc, '
@@ -182,7 +187,8 @@ final readonly class SqlShopCustomerTicketProjector
             return $sid;
         }
         $shopPdo->prepare(
-            'INSERT INTO `s_mod_tickets_records` (`ticket_no`, `crm_ticket_id`, `customer_id`, `company_id`, '
+            "INSERT INTO `{$shopPrefix}mod_tickets_records` (`ticket_no`, `crm_ticket_id`, `customer_id`, "
+                . "`company_id`, "
             . '`crm_company_id`, `requester_name`, `requester_email`, `requester_phone`, `subject`, '
             . '`description`, `category`, `ticket_type`, `ticket_status`, `priority`, `channel`, `sla_status`, '
             . '`first_response_due`, `resolution_due`, `resolved_at`, `resolution_code`, `resolution_comment`, '
@@ -196,7 +202,8 @@ final readonly class SqlShopCustomerTicketProjector
 
     private function syncLinkedShopReturnStatus(PDO $shopPdo, int $crmTicketId, string $crmStatus): bool
     {
-        $rCols = SqlTableSchemaHelper::getTableColumns($shopPdo, 's_mod_returns_records');
+        $shopPrefix = AppTier::shop()->prefix();
+        $rCols = SqlTableSchemaHelper::getTableColumns($shopPdo, AppTier::shop()->moduleTable('returns'));
         $mapped = isset($rCols['crm_ticket_id']) ? match (strtolower(trim($crmStatus))) {
             'closed'   => 'refunded',
             'rejected' => 'rejected',
@@ -207,7 +214,8 @@ final readonly class SqlShopCustomerTicketProjector
             return false;
         }
         $stmt = $shopPdo->prepare(
-            "UPDATE `s_mod_returns_records` SET `status` = :st WHERE `crm_ticket_id` = :cid AND `status` != 'refunded'"
+            "UPDATE `{$shopPrefix}mod_returns_records` SET `status` = :st WHERE `crm_ticket_id` = :cid "
+                . "AND `status` != 'refunded'"
         );
         $stmt->execute([':st' => $mapped, ':cid' => $crmTicketId]);
 
@@ -231,12 +239,13 @@ final readonly class SqlShopCustomerTicketProjector
      */
     private function preloadShopCompaniesByCrmId(PDO $shopPdo, array $crmCompanyIds): array
     {
-        if ($crmCompanyIds === [] || !$this->repo->hasTable('s_mod_companies_records')) {
+        $shopPrefix = AppTier::shop()->prefix();
+        if ($crmCompanyIds === [] || !$this->repo->hasTable(AppTier::shop()->moduleTable('companies'))) {
             return [];
         }
         $ph = implode(',', array_fill(0, count($crmCompanyIds), '?'));
         $stmt = $shopPdo->prepare(
-            "SELECT `id`, `crm_company_id` FROM `s_mod_companies_records` WHERE `crm_company_id` IN ({$ph})"
+            "SELECT `id`, `crm_company_id` FROM `{$shopPrefix}mod_companies_records` WHERE `crm_company_id` IN ({$ph})"
         );
         $stmt->execute($crmCompanyIds);
         $map = [];
@@ -253,17 +262,19 @@ final readonly class SqlShopCustomerTicketProjector
      */
     private function preloadShopCustomersByEmail(PDO $shopPdo, array $emails): array
     {
+        $shopPrefix = AppTier::shop()->prefix();
         $cleanEmails = array_values(array_unique(array_filter(array_map(
             static fn(string $e): string => strtolower(trim($e)),
             $emails
         ))));
-        if ($cleanEmails === [] || !$this->repo->hasTable('s_mod_users_records')) {
+        if ($cleanEmails === [] || !$this->repo->hasTable(AppTier::shop()->moduleTable('users'))) {
             return [];
         }
         $ph = implode(',', array_fill(0, count($cleanEmails), '?'));
         $stmt = $shopPdo->prepare(
             'SELECT `id`, `email`, `first_name`, `last_name`, `username`, `phone` '
-            . "FROM `s_mod_users_records` WHERE COALESCE(`special_access`, 1) = 1 AND LOWER(`email`) IN ({$ph})"
+            . "FROM `{$shopPrefix}mod_users_records` WHERE COALESCE(`special_access`, 1) = 1 "
+            . "AND LOWER(`email`) IN ({$ph})"
         );
         $stmt->execute($cleanEmails);
         $map = [];
@@ -288,18 +299,19 @@ final readonly class SqlShopCustomerTicketProjector
      */
     private function preloadTicketRequesterEmails(PDO $crmPdo, array $crmTicketIds): array
     {
+        $crmPrefix = AppTier::crm()->prefix();
         if (
             $crmTicketIds === []
-            || !$this->repo->hasTable('c_rel_tickets_contacts_records')
-            || !$this->repo->hasTable('c_mod_contacts_records')
+            || !$this->repo->hasTable(AppTier::crm()->relationTable('tickets_contacts_records'))
+            || !$this->repo->hasTable(AppTier::crm()->moduleTable('contacts'))
         ) {
             return [];
         }
         $ids = array_values(array_map('intval', $crmTicketIds));
         $ph = implode(',', array_fill(0, count($ids), '?'));
         $stmt = $crmPdo->prepare(
-            'SELECT rel.`ticket_id`, cnt.`email` FROM `c_rel_tickets_contacts_records` rel '
-            . 'INNER JOIN `c_mod_contacts_records` cnt ON cnt.`id` = rel.`contact_id` '
+            "SELECT rel.`ticket_id`, cnt.`email` FROM `{$crmPrefix}rel_tickets_contacts_records` rel "
+            . "INNER JOIN `{$crmPrefix}mod_contacts_records` cnt ON cnt.`id` = rel.`contact_id` "
             . "WHERE rel.`ticket_id` IN ({$ph}) AND cnt.`email` IS NOT NULL AND cnt.`email` != ''"
         );
         $stmt->execute($ids);
@@ -317,13 +329,15 @@ final readonly class SqlShopCustomerTicketProjector
      */
     private function preloadExistingShopTickets(PDO $shopPdo, array $crmTicketIds): array
     {
+        $shopPrefix = AppTier::shop()->prefix();
         if ($crmTicketIds === []) {
             return [];
         }
         $ids = array_values(array_map('intval', $crmTicketIds));
         $ph = implode(',', array_fill(0, count($ids), '?'));
         $stmt = $shopPdo->prepare(
-            "SELECT `id`, `crm_ticket_id`, `category` FROM `s_mod_tickets_records` WHERE `crm_ticket_id` IN ({$ph})"
+            "SELECT `id`, `crm_ticket_id`, `category` FROM `{$shopPrefix}mod_tickets_records` "
+                . "WHERE `crm_ticket_id` IN ({$ph})"
         );
         $stmt->execute($ids);
         $map = [];

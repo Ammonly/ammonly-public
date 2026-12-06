@@ -145,9 +145,10 @@ final readonly class WidgetUserRelationJoinHelper
         array $rawValues,
         PermissionContext $context,
     ): array {
+        $panelCoreProfileRecordsTable = AppTier::panel()->coreTable('profile_records');
         $lookup = match ($targetAttr) {
             'structure_id'   => self::fetchLookupMap($pdo, $tierPrefix . 'mod_structure_records', 'name', $rawValues),
-            'profile_id'     => self::fetchLookupMap($pdo, 'p_core_profile_records', 'label', $rawValues),
+            'profile_id'     => self::fetchLookupMap($pdo, $panelCoreProfileRecordsTable, 'label', $rawValues),
             'company_id'     => self::fetchCompanyMap($pdo, $tierPrefix, $rawValues, $context),
             'is_mfa_enabled' => ['1' => 'MFA Enabled', '0' => 'Password Only'],
             'account_type'   => ['b2b' => 'B2B', 'b2c' => 'B2C'],

@@ -9,6 +9,7 @@ namespace App\Core\Sync\Infrastructure\Repository;
 defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
 use App\Core\Sync\Application\Service\CrmIdentityResolverService;
+use App\Core\Tier\Domain\Model\AppTier;
 use PDO;
 use PDOException;
 
@@ -19,17 +20,23 @@ use PDOException;
  */
 final class CrmIdentityPdoStore
 {
-    private const array KNOWN_TABLES = [
-        'c_mod_companies_records',
-        'c_mod_contacts_records',
-        'c_rel_companies_contacts_records',
-        'p_core_settings_records',
-    ];
-
     /** @var array<string, bool> */
     private array $tableExistsCache = [];
 
     private ?int $resolvedOwnerId = null;
+
+    /** @return list<string> */
+    private static function knownTables(): array
+    {
+        $crm = AppTier::crm();
+
+        return [
+            $crm->moduleTable('companies'),
+            $crm->moduleTable('contacts'),
+            $crm->relationTable('companies_contacts_records'),
+            AppTier::panel()->coreTable('settings_records'),
+        ];
+    }
 
     public function __construct(
         private readonly PDO $pdo,
@@ -39,15 +46,16 @@ final class CrmIdentityPdoStore
 
     public function resolveDefaultOwnerId(): int
     {
+        $panelPrefix = AppTier::panel()->prefix();
         if ($this->resolvedOwnerId !== null) {
             return $this->resolvedOwnerId;
         }
 
         $owner = max(1, $this->fallbackOwnerId);
-        if ($this->tableExists('p_core_settings_records')) {
+        if ($this->tableExists(AppTier::panel()->coreTable('settings_records'))) {
             try {
                 $stmt = $this->pdo->prepare(
-                    'SELECT `setting_value` FROM `p_core_settings_records`'
+                    "SELECT `setting_value` FROM `{$panelPrefix}core_settings_records`"
                     . " WHERE `setting_key` = 'sync.default_crm_owner_id' LIMIT 1"
                 );
                 $stmt->execute();
@@ -65,12 +73,12 @@ final class CrmIdentityPdoStore
 
     public function canResolveCompanies(): bool
     {
-        return $this->tableExists('c_mod_companies_records');
+        return $this->tableExists(AppTier::crm()->moduleTable('companies'));
     }
 
     public function canResolveContacts(): bool
     {
-        return $this->tableExists('c_mod_contacts_records');
+        return $this->tableExists(AppTier::crm()->moduleTable('contacts'));
     }
 
     public function recordExists(string $table, int $id): bool
@@ -135,6 +143,7 @@ final class CrmIdentityPdoStore
     /** @param array<string, mixed> $cleanData */
     private function backfillExistingContactDetails(int $contactId, ?string $phone, array $cleanData): void
     {
+        $crmPrefix = AppTier::crm()->prefix();
         $ph = trim((string) ($phone ?? ''));
         $str = trim((string) ($cleanData['street'] ?? ''));
         $cty = trim((string) ($cleanData['city'] ?? ''));
@@ -142,7 +151,7 @@ final class CrmIdentityPdoStore
             return;
         }
         $this->pdo->prepare(
-            'UPDATE `c_mod_contacts_records` SET '
+            "UPDATE `{$crmPrefix}mod_contacts_records` SET "
             . "`phone` = CASE WHEN (`phone` IS NULL OR TRIM(`phone`) = '') AND :ph <> '' THEN :ph2 ELSE `phone` END, "
             . "`address_street` = CASE WHEN (`address_street` IS NULL OR TRIM(`address_street`) = '') AND :st <> '' "
             . 'THEN :st2 ELSE `address_street` END, '
@@ -156,27 +165,31 @@ final class CrmIdentityPdoStore
 
     public function linkCompanyAndContact(?int $crmCompanyId, int $crmContactId): void
     {
+        $crmPrefix = AppTier::crm()->prefix();
         if (
             $crmCompanyId === null
             || $crmCompanyId <= 0
             || $crmContactId <= 0
-            || !$this->tableExists('c_rel_companies_contacts_records')
+            || !$this->tableExists(AppTier::crm()->relationTable('companies_contacts_records'))
         ) {
             return;
         }
 
         $sql = $this->isSqlite()
-            ? 'INSERT OR IGNORE INTO `c_rel_companies_contacts_records` (`company_id`, `contact_id`) VALUES (:c, :k)'
-            : 'INSERT IGNORE INTO `c_rel_companies_contacts_records` (`company_id`, `contact_id`) VALUES (:c, :k)';
+            ? "INSERT OR IGNORE INTO `{$crmPrefix}rel_companies_contacts_records` (`company_id`, `contact_id`) "
+                . "VALUES (:c, :k)"
+            : "INSERT IGNORE INTO `{$crmPrefix}rel_companies_contacts_records` (`company_id`, `contact_id`) "
+                . "VALUES (:c, :k)";
         $this->pdo->prepare($sql)->execute([':c' => $crmCompanyId, ':k' => $crmContactId]);
     }
 
     private function findCompany(string $name, string $normVat): ?int
     {
+        $crmPrefix = AppTier::crm()->prefix();
         if ($normVat !== '') {
             $stripped = (string) preg_replace('/^[A-Z]{2}/i', '', $normVat);
             $idxStmt = $this->pdo->prepare(
-                'SELECT `id` FROM `c_mod_companies_records` '
+                "SELECT `id` FROM `{$crmPrefix}mod_companies_records` "
                 . 'WHERE `tax_identifier` IN (:v1, :v2) LIMIT 1'
             );
             $idxStmt->execute([':v1' => $normVat, ':v2' => $stripped]);
@@ -185,7 +198,7 @@ final class CrmIdentityPdoStore
                 return (int) $fastId;
             }
             $stmt = $this->pdo->prepare(
-                'SELECT `id` FROM `c_mod_companies_records`'
+                "SELECT `id` FROM `{$crmPrefix}mod_companies_records`"
                 . " WHERE REPLACE(REPLACE(UPPER(TRIM(`tax_identifier`)), '-', ''), ' ', '') = :vat LIMIT 1"
             );
             $stmt->execute([':vat' => $normVat]);
@@ -194,7 +207,7 @@ final class CrmIdentityPdoStore
         }
 
         $stmt = $this->pdo->prepare(
-            'SELECT `id` FROM `c_mod_companies_records` WHERE LOWER(TRIM(`name`)) = :name'
+            "SELECT `id` FROM `{$crmPrefix}mod_companies_records` WHERE LOWER(TRIM(`name`)) = :name"
             . " AND (`tax_identifier` IS NULL OR TRIM(`tax_identifier`) = '') LIMIT 1"
         );
         $stmt->execute([':name' => CrmIdentityResolverService::normalizeCompanyName($name)]);
@@ -206,12 +219,13 @@ final class CrmIdentityPdoStore
     /** @param array<string, mixed> $cleanData */
     private function insertCompany(string $name, string $rawVat, array $cleanData): int
     {
+        $crmPrefix = AppTier::crm()->prefix();
         $ownerId = $this->resolveDefaultOwnerId();
-        $hasShared = $this->hasColumn('c_mod_companies_records', 'is_shared');
+        $hasShared = $this->hasColumn(AppTier::crm()->moduleTable('companies'), 'is_shared');
         $sharedCol = $hasShared ? ', `is_shared`' : '';
         $sharedVal = $hasShared ? ', 1' : '';
         $stmt = $this->pdo->prepare(
-            'INSERT INTO `c_mod_companies_records` (`name`, `tax_identifier`, `status`, `address_country`, '
+            "INSERT INTO `{$crmPrefix}mod_companies_records` (`name`, `tax_identifier`, `status`, `address_country`, "
             . '`address_street`, `address_building_number`, `address_apartment_number`, `address_postal_code`, '
             . "`address_city`, `email`, `phone`, `created_by`, `owner`{$sharedCol}) VALUES ("
             . ":name, :tax, :status, :cc, :str, :bld, :apt, :post, :city, :email, :phone, :cb, :own{$sharedVal})"
@@ -237,8 +251,9 @@ final class CrmIdentityPdoStore
 
     private function findContact(string $normEmail): ?int
     {
+        $crmPrefix = AppTier::crm()->prefix();
         $stmt = $this->pdo->prepare(
-            'SELECT `id` FROM `c_mod_contacts_records` WHERE LOWER(TRIM(`email`)) = :email LIMIT 1'
+            "SELECT `id` FROM `{$crmPrefix}mod_contacts_records` WHERE LOWER(TRIM(`email`)) = :email LIMIT 1"
         );
         $stmt->execute([':email' => $normEmail]);
         $id = $stmt->fetchColumn();
@@ -254,12 +269,13 @@ final class CrmIdentityPdoStore
         ?string $phone,
         array $cleanData
     ): int {
+        $crmPrefix = AppTier::crm()->prefix();
         $ownerId = $this->resolveDefaultOwnerId();
-        $hasShared = $this->hasColumn('c_mod_contacts_records', 'is_shared');
+        $hasShared = $this->hasColumn(AppTier::crm()->moduleTable('contacts'), 'is_shared');
         $sharedCol = $hasShared ? ', `is_shared`' : '';
         $sharedVal = $hasShared ? ', 1' : '';
         $stmt = $this->pdo->prepare(
-            'INSERT INTO `c_mod_contacts_records` (`first_name`, `last_name`, `formatted_name`, `c_o`, '
+            "INSERT INTO `{$crmPrefix}mod_contacts_records` (`first_name`, `last_name`, `formatted_name`, `c_o`, "
             . '`parent_id`, `email`, `phone`, `address_street`, `address_building_number`, '
             . "`address_postal_code`, `address_city`, `address_country`, `created_by`, `owner`{$sharedCol}) "
             . "VALUES (:fn, :ln, :fnm, :co, NULL, :email, :phone, :str, :bld, :post, :city, :cc, :cb, :own{$sharedVal})"
@@ -285,7 +301,7 @@ final class CrmIdentityPdoStore
 
     private function tableExists(string $table): bool
     {
-        if (!in_array($table, self::KNOWN_TABLES, true)) {
+        if (!in_array($table, self::knownTables(), true)) {
             return false;
         }
         if (array_key_exists($table, $this->tableExistsCache)) {

@@ -12,6 +12,7 @@ use App\Core\Security\Sso\Domain\Model\FederatedIdentityClaims;
 use App\Core\Security\Sso\Domain\Model\SsoLinkPolicy;
 use App\Core\Security\Sso\Domain\Model\SsoProviderConfig;
 use App\Core\Security\Sso\Domain\Repository\FederatedIdentityRepositoryInterface;
+use App\Core\Security\Sso\Infrastructure\SqlFederatedIdentityRepository;
 use App\Modules\User\Domain\Model\User;
 use App\Modules\User\Domain\Repository\UserRepositoryInterface;
 use UnexpectedValueException;
@@ -51,7 +52,9 @@ final readonly class FederatedIdentityProvisioner
         }
 
         if ($claims->email !== null && trim($claims->email) !== '') {
-            $localUser = $this->userRepository->findByEmail(trim($claims->email));
+            $cleanEmail = trim($claims->email);
+            $localUser = $this->userRepository->findByEmail($cleanEmail)
+                ?? $this->resolveVirtualUserByEmail($cleanEmail);
             if ($localUser !== null) {
                 return $this->linkExistingLocalUser($provider, $claims, $localUser, $mapped);
             }
@@ -131,7 +134,10 @@ final readonly class FederatedIdentityProvisioner
         User $localUser,
         array $mapped
     ): User {
-        if (!$localUser->isActive() || $localUser->isAiAgent()) {
+        $isVirtual = !$localUser->isAiAgent()
+            && $localUser->getSpecialAccess() === 1
+            && in_array($localUser->getStatus(), ['virtual', 'unverified_guest'], true);
+        if ((!$localUser->isActive() && !$isVirtual) || $localUser->isAiAgent()) {
             throw new UnexpectedValueException('Matching local user account is inactive.');
         }
         if ($localUser->isLocalOnly()) {
@@ -154,6 +160,10 @@ final readonly class FederatedIdentityProvisioner
                 ),
         };
 
+        if ($isVirtual && $localUser->getId() !== null) {
+            $localUser = $this->promoteVirtualLocalUser($localUser);
+        }
+
         $this->federatedRepository->upsertLink(
             $localUser->getId(),
             $provider->id,
@@ -174,6 +184,47 @@ final readonly class FederatedIdentityProvisioner
         }
 
         return $localUser;
+    }
+
+    private function resolveVirtualUserByEmail(string $email): ?User
+    {
+        if (!$this->federatedRepository instanceof SqlFederatedIdentityRepository) {
+            return null;
+        }
+
+        return $this->federatedRepository->findVirtualUserByEmail($email);
+    }
+
+    private function promoteVirtualLocalUser(User $virtualUser): User
+    {
+        $userId = (int) $virtualUser->getId();
+        if ($this->federatedRepository instanceof SqlFederatedIdentityRepository) {
+            $this->federatedRepository->promoteVirtualUserToActive($userId);
+        }
+        $reloaded = $this->userRepository->findById($userId);
+        if ($reloaded !== null && $reloaded->isActive()) {
+            return $reloaded;
+        }
+
+        return new User(
+            id: $userId,
+            username: $virtualUser->getUsername(),
+            email: $virtualUser->getEmail(),
+            passwordHash: $virtualUser->getPasswordHash(),
+            isActive: true,
+            isSuperuser: $virtualUser->isSuperuser(),
+            locale: $virtualUser->getLocale(),
+            createdAt: $virtualUser->getCreatedAt(),
+            updatedAt: $virtualUser->getUpdatedAt(),
+            createdBy: $virtualUser->getCreatedBy(),
+            owner: $virtualUser->getOwner(),
+            isMfaEnabled: $virtualUser->isMfaEnabled(),
+            status: 'active',
+            specialAccess: $virtualUser->getSpecialAccess(),
+            profileId: $virtualUser->getProfileId(),
+            authMode: $virtualUser->getAuthMode(),
+            isAiAgent: false
+        );
     }
 
     /**

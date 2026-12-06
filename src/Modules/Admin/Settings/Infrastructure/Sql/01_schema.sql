@@ -34,7 +34,6 @@ CREATE TABLE IF NOT EXISTS `p_core_settings_records` (
     KEY            `idx_settings_category`      (`category`),
     KEY            `idx_settings_value_type`    (`value_type`),
     KEY            `idx_settings_is_system`     (`is_system`),
-    KEY `idx_settings_special_access` (`special_access`),
     KEY            `idx_settings_created_by`    (`created_by`),
     KEY            `idx_settings_owner`         (`owner`),
     KEY `idx_p_core_settings_records_shared` (`is_shared`)

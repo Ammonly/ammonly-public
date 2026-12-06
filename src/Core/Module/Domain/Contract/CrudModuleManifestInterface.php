@@ -205,4 +205,11 @@ interface CrudModuleManifestInterface extends ExtensionManifestInterface
      * Whether this module is a Panel-only configuration module forbidden on user workload tiers.
      */
     public function isConfiguration(): bool;
+
+    /**
+     * Declarative module assets and capability flags persisted to `assets_json`.
+     *
+     * @return array<string, mixed>
+     */
+    public function getAssets(): array;
 }

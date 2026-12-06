@@ -289,13 +289,8 @@ final class FieldDependencyEvaluator
         if (!$valid) {
             return false;
         }
-        foreach ([$tablePrefix . 'mod_pdf_templates_records', $tablePrefix . 'mod_pdf_template_records'] as $tbl) {
-            if (self::tableHasActiveModulePdf($pdo, $tbl, $moduleName)) {
-                return true;
-            }
-        }
 
-        return false;
+        return self::tableHasActiveModulePdf($pdo, $tablePrefix . 'mod_pdf_template_records', $moduleName);
     }
 
     private static function tableHasActiveModulePdf(PDO $pdo, string $tbl, string $moduleName): bool

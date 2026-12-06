@@ -12,7 +12,7 @@ return [
     'label'            => 'Shop Checkout',
     'type'             => 'dynamic',
     'version'          => '1.0.0',
-    'table_name'       => 's_mod_orders_records',
+    'table_name'       => \App\Core\Tier\Domain\Model\AppTier::from('shop')->moduleTable('orders'),
     'table_alias'      => 'ord',
     'route_url'        => '/checkout',
     'icon_class'       => 'bi bi-credit-card',

@@ -23,15 +23,14 @@ use PDOException;
  */
 final readonly class KanbanCardEnricher
 {
-
     private string $tablePrefix;
 
     public function __construct(private PDO $pdo, ?string $tablePrefix = null)
     {
-        $resolved = $tablePrefix !== null && TierRegistry::isValidPrefix((string) (trim($tablePrefix)))
+        $resolved = $tablePrefix !== null && TierRegistry::isValidPrefix(trim($tablePrefix))
             ? trim($tablePrefix)
             : trim((new TierPrefixResolver())->resolvePrefix());
-        $this->tablePrefix = TierRegistry::isValidPrefix((string) ($resolved)) ? $resolved : 'p_';
+        $this->tablePrefix = TierRegistry::isValidPrefix($resolved) ? $resolved : AppTier::panel()->prefix();
     }
 
     public function detectPriorityPicklistId(int $moduleId): int
@@ -172,7 +171,9 @@ final readonly class KanbanCardEnricher
         string $table, array $field, ?PermissionContext $context, ?PermissionGuard $guard,
         array &$where, array &$params,
     ): bool {
-        $isHd = str_starts_with($table, 'h_') || $context?->actorTierId === AppTier::from('helpdesk')->tierId();
+        $helpdesk = AppTier::helpdesk();
+        $isHd = TierRegistry::extractTablePrefix($table) === $helpdesk->prefix()
+            || $context?->actorTierId === $helpdesk->tierId();
         if (!$isHd || !SqlTableSchemaHelper::hasColumn($this->pdo, $table, 'company_id')) {
             return true;
         }
@@ -267,16 +268,12 @@ final readonly class KanbanCardEnricher
 
     /** @param array<string, mixed> $row */
     public function extractCardNumber(
-        array $row,
-        string $codeField = '',
-        ?PermissionContext $context = null,
-        ?PermissionGuard $guard = null,
-        string $module = ''
+        array $row, string $codeField = '', ?PermissionContext $context = null,
+        ?PermissionGuard $guard = null, string $module = '',
     ): string {
         $candidates = array_values(array_unique(array_filter([
-            trim($codeField),
-            'ticket_no', 'project_no', 'order_number', 'quote_number', 'inquiry_number',
-            'cart_number', 'invoice_number', 'contract_no', 'rma_number', 'code',
+            trim($codeField), 'ticket_no', 'project_no', 'order_number', 'quote_number',
+            'inquiry_number', 'cart_number', 'invoice_number', 'contract_no', 'rma_number', 'code',
         ])));
         foreach ($candidates as $col) {
             $raw = isset($row[$col]) && is_scalar($row[$col]) ? trim((string) $row[$col]) : '';
@@ -284,46 +281,34 @@ final readonly class KanbanCardEnricher
                 return $raw;
             }
         }
-
         return '#' . (int) ($row['id'] ?? 0);
     }
 
     /** @param array<string, mixed> $row */
     public function extractDueDate(
-        array $row,
-        ?PermissionContext $context = null,
-        ?PermissionGuard $guard = null,
-        string $module = ''
+        array $row, ?PermissionContext $context = null, ?PermissionGuard $guard = null, string $module = '',
     ): ?string {
         foreach (['resolution_due', 'target_end_date', 'end_date', 'due_date'] as $col) {
             if (
-                isset($row[$col])
-                && is_string($row[$col])
-                && $row[$col] !== ''
+                isset($row[$col]) && is_string($row[$col]) && $row[$col] !== ''
                 && $this->canReadField($context, $guard, $module, $col)
             ) {
                 return $row[$col];
             }
         }
-
         return null;
     }
 
     /**
-     * @param array<string, mixed>                                                                $row
-     * @param list<array<string, mixed>>                                                          $summaryFields
-     * @param array<int, array<string, array{label: string, color: string, icon_class: string}>>  $picklistMap
-     * @param array<string, array<string, string>>                                                $relationMap
+     * @param array<string, mixed>                                                               $row
+     * @param list<array<string, mixed>>                                                         $summaryFields
+     * @param array<int, array<string, array{label: string, color: string, icon_class: string}>> $picklistMap
+     * @param array<string, array<string, string>>                                               $relationMap
      * @return list<array<string, string>>
      */
     public function buildSummaryBadges(
-        array $row,
-        array $summaryFields,
-        array $picklistMap,
-        array $relationMap,
-        ?PermissionContext $context = null,
-        ?PermissionGuard $guard = null,
-        string $module = ''
+        array $row, array $summaryFields, array $picklistMap, array $relationMap,
+        ?PermissionContext $context = null, ?PermissionGuard $guard = null, string $module = '',
     ): array {
         $badges = [];
         foreach ($summaryFields as $field) {

@@ -11,6 +11,7 @@ defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 use App\Core\Engine\Infrastructure\Metadata\NumberingPrefixCatalogHelper;
 use App\Core\Engine\Infrastructure\Metadata\SqlModuleCatalogReader;
 use App\Core\Engine\Infrastructure\Schema\SqlTableSchemaHelper;
+use App\Core\Tier\Domain\Model\AppTier;
 use PDO;
 
 /**
@@ -99,7 +100,7 @@ final class ShopDocumentNumberAllocator
             return null;
         }
 
-        return self::queryTablePrefixRow($pdo, 's_core_prefix_records', $moduleId, $increment);
+        return self::queryTablePrefixRow($pdo, AppTier::shop()->coreTable('prefix_records'), $moduleId, $increment);
     }
 
     /**

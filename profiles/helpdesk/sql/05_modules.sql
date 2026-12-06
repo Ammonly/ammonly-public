@@ -55,11 +55,11 @@ VALUES
  '/htmx/engine/invoices/list', 'bi bi-receipt-cutoff', '1.0.0', 1, 1, 1, 'list', 2, 'helpdesk',
  'Shared customer billing statements and invoice visualizations in Helpdesk portal',
  'h_mod_invoices_records', 'hinv', 'id', '[]', 1, 1),
-(2058, 'crud', 'mail_reputation', 'Mail Reputation', '/mail/reputation',
+(58, 'crud', 'mail_reputation', 'Mail Reputation', '/mail/reputation',
  '/htmx/engine/mail_reputation/list', 'bi bi-shield-check', '1.0.0', 1, 1, 1, 'list', 2, 'helpdesk',
  'Tenant-isolated sender domain and IP reputation registry',
  'h_mod_mail_reputation_records', 'mrep', 'id', '[]', 1, 1),
-(2059, 'log', 'mail_reputation_events', 'Mail Reputation Events', '/logs/mail-reputation',
+(59, 'log', 'mail_reputation_events', 'Mail Reputation Events', '/logs/mail-reputation',
  '/htmx/engine/mail_reputation_events/list', 'bi bi-journal-medical', '1.0.0', 1, 1, 0, 'list', 2, 'helpdesk',
  'Tenant-isolated sender reputation telemetry and audit events',
  'h_logs_mail_reputation_records', 'mrepe', 'id', '[]', 1, 1)

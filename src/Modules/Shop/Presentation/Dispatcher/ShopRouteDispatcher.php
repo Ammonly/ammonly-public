@@ -78,7 +78,8 @@ final readonly class ShopRouteDispatcher implements ModuleRouteDispatcherInterfa
             $options['customerAuthWebController'] ?? null, $options['customerAccountWebController'] ?? null,
             $options['customerAftersalesWebController'] ?? null, $this->csrfMiddleware,
             $options['customerPrivacyWebController'] ?? null, $options['customerPasswordResetWebController'] ?? null,
-            $options['customerInquiriesWebController'] ?? null, $options['customerTicketsWebController'] ?? null
+            $options['customerInquiriesWebController'] ?? null, $options['customerTicketsWebController'] ?? null,
+            $options['customerEmailVerificationWebController'] ?? null
         );
         $catalogAdapter = $options['cmsCatalogProvider']
             ?? new ShopCmsCatalogAdapter($options['catalogService'] ?? null, $pageService);

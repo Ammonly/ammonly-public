@@ -12,6 +12,7 @@ use App\Core\Database\Security\SqlIdentifierValidator;
 use App\Core\Tier\Application\Service\TierPrefixResolver;
 use App\Core\Tier\Domain\Model\AppTier;
 use App\Modules\Admin\Administrator\Domain\Repository\AdministratorSecurityHistoryRepositoryInterface;
+use App\Modules\Map\Domain\Model\IpLocationDto;
 use App\Modules\Map\Domain\Repository\IpGeolocationServiceInterface;
 use PDO;
 use Exception;
@@ -29,6 +30,8 @@ final readonly class SqlAdministratorSecurityHistoryRepository implements
 {
     private const float DEFAULT_LATITUDE = 52.2297;
     private const float DEFAULT_LONGITUDE = 21.0122;
+    /** The login map shows the most recently used addresses only; older ones add no signal. */
+    private const int MAX_LOGIN_LOCATIONS = 200;
 
     public function __construct(
         private PDO $pdo,
@@ -79,11 +82,13 @@ final readonly class SqlAdministratorSecurityHistoryRepository implements
         /** @var list<array<string, mixed>> $rows */
         $rows = $stmt->fetchAll(PDO::FETCH_ASSOC);
 
-        $geoMemo = [];
+        $geoByIp = $this->resolveGeoBatch(array_map(
+            static fn (array $row): string => (string) ($row['ip_address'] ?? ''),
+            $rows
+        ));
         $items = [];
         foreach ($rows as $row) {
-            $ip = (string) ($row['ip_address'] ?? '');
-            $geo = $geoMemo[$ip] ??= $this->resolveGeo($ip);
+            $geo = $this->resolveGeo($geoByIp[(string) ($row['ip_address'] ?? '')] ?? null);
             $row['city_name'] = $geo['city'];
             $row['country_name'] = $geo['country'];
             $row['country_code'] = $geo['country_code'];
@@ -176,7 +181,7 @@ final readonly class SqlAdministratorSecurityHistoryRepository implements
             'WHERE ((`user_id` = :admin_id AND `user_type` = :user_type) ' .
             'OR (`login_identifier` = :username AND `user_id` = :admin_id_sec)) ' .
             'GROUP BY `ip_address` ' .
-            'ORDER BY `last_login_at` DESC';
+            'ORDER BY `last_login_at` DESC LIMIT ' . self::MAX_LOGIN_LOCATIONS;
 
         $stmt = $this->pdo->prepare($sql);
         $stmt->execute([
@@ -188,10 +193,14 @@ final readonly class SqlAdministratorSecurityHistoryRepository implements
         /** @var list<array<string, mixed>> $groups */
         $groups = $stmt->fetchAll(PDO::FETCH_ASSOC);
 
+        $geoByIp = $this->resolveGeoBatch(array_map(
+            static fn (array $group): string => (string) ($group['ip_address'] ?? ''),
+            $groups
+        ));
         $locations = [];
         foreach ($groups as $group) {
             $ip = (string) ($group['ip_address'] ?? '');
-            $geo = $this->resolveGeo($ip);
+            $geo = $this->resolveGeo($geoByIp[$ip] ?? null);
             $successCount = (int) ($group['success_count'] ?? 0);
             $failedCount = (int) ($group['failed_count'] ?? 0);
 
@@ -221,28 +230,38 @@ final readonly class SqlAdministratorSecurityHistoryRepository implements
     }
 
     /**
-     * Resolves geographic coordinates and location names for an IP address.
+     * Resolves every listed address with one batched geolocation lookup.
      *
-     * @param string $ip IPv4 or IPv6 address.
+     * @param list<string> $ips
+     * @return array<string, IpLocationDto>
+     */
+    private function resolveGeoBatch(array $ips): array
+    {
+        if ($this->ipGeoService === null || $ips === []) {
+            return [];
+        }
+        try {
+            return $this->ipGeoService->resolveBulk($ips);
+        } catch (Exception $e) {
+            error_log($e->getMessage());
+
+            return [];
+        }
+    }
+
+    /**
      * @return array{lat: float, lon: float, city: string, country: string, country_code: string}
      */
-    private function resolveGeo(string $ip): array
+    private function resolveGeo(?IpLocationDto $loc): array
     {
-        if ($this->ipGeoService !== null) {
-            try {
-                $loc = $this->ipGeoService->resolveIp($ip);
-                if ($loc !== null) {
-                    return [
-                        'lat'          => $loc->latitude,
-                        'lon'          => $loc->longitude,
-                        'city'         => $loc->cityName ?? 'Unknown city',
-                        'country'      => $loc->countryName ?? ($loc->countryCode ?? 'Unknown country'),
-                        'country_code' => $loc->countryCode ?? '',
-                    ];
-                }
-            } catch (Exception $e) {
-                error_log($e->getMessage());
-            }
+        if ($loc !== null && $loc->latitude !== null && $loc->longitude !== null) {
+            return [
+                'lat'          => $loc->latitude,
+                'lon'          => $loc->longitude,
+                'city'         => $loc->cityName ?? 'Unknown city',
+                'country'      => $loc->countryName ?? ($loc->countryCode ?? 'Unknown country'),
+                'country_code' => $loc->countryCode ?? '',
+            ];
         }
 
         return [

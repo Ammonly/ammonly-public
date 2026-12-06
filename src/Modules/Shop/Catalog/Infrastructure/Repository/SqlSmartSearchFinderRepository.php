@@ -9,7 +9,9 @@ namespace App\Modules\Shop\Catalog\Infrastructure\Repository;
 defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
 use App\Core\Database\Security\SqlIdentifierValidator;
+use App\Core\Database\Security\SqlParameterSanitizer;
 use App\Core\Engine\Infrastructure\Schema\SqlTableSchemaHelper;
+use App\Core\Tier\Domain\Model\AppTier;
 use App\Modules\Shop\Catalog\Application\Service\ShopSearchNormalizer;
 use DateTimeImmutable;
 use PDO;
@@ -29,10 +31,12 @@ final readonly class SqlSmartSearchFinderRepository
 
     public function __construct(
         private PDO $pdo,
-        string $tablePrefix = 's_'
+        ?string $tablePrefix = null
     ) {
-        $cleaned = preg_replace('/\W/', '', $tablePrefix) ?? 's_';
-        $this->safePrefix = $cleaned !== '' ? $cleaned : 's_';
+        $defaultPrefix = AppTier::shop()->prefix();
+        $rawPrefix = $tablePrefix ?? $defaultPrefix;
+        $cleaned = preg_replace('/\W/', '', $rawPrefix) ?? $defaultPrefix;
+        $this->safePrefix = $cleaned !== '' ? $cleaned : $defaultPrefix;
         $this->telemetryHelper = new SqlSmartSearchTelemetryHelper($pdo, $this->safePrefix);
     }
 
@@ -206,13 +210,14 @@ final readonly class SqlSmartSearchFinderRepository
         if ($tokens === []) {
             $tokens = [trim($query)];
         }
+        $escapeClause = SqlParameterSanitizer::likeEscapeClause($this->pdo);
         $andGroups = [];
         foreach ($tokens as $tIdx => $token) {
-            $likeVal = '%' . ShopSearchNormalizer::escapeLike($token) . '%';
+            $likeVal = '%' . SqlParameterSanitizer::escapeLikeWildcards($token) . '%';
             $orParts = [];
             foreach ($columns as $cIdx => $colExpr) {
                 $pName = ":{$prefix}_t{$tIdx}_c{$cIdx}";
-                $orParts[] = "{$colExpr} LIKE {$pName} ESCAPE '!'";
+                $orParts[] = "{$colExpr} LIKE {$pName}{$escapeClause}";
                 $params[$pName] = $likeVal;
             }
             $andGroups[] = '(' . implode(' OR ', $orParts) . ')';
@@ -238,14 +243,15 @@ final readonly class SqlSmartSearchFinderRepository
             $tokens !== [] ? $tokens : [trim($query)],
             $languageCode
         );
+        $escapeClause = SqlParameterSanitizer::likeEscapeClause($this->pdo);
         $andGroups = [];
         foreach ($tokenGroups as $gIdx => $variants) {
             $orParts = [];
             foreach ($variants as $vIdx => $term) {
-                $likeVal = '%' . ShopSearchNormalizer::escapeLike($term) . '%';
+                $likeVal = '%' . SqlParameterSanitizer::escapeLikeWildcards($term) . '%';
                 foreach ($searchCols as $cIdx => $colExpr) {
                     $pName = ":p_g{$gIdx}_v{$vIdx}_c{$cIdx}";
-                    $orParts[] = "{$colExpr} LIKE {$pName} ESCAPE '!'";
+                    $orParts[] = "{$colExpr} LIKE {$pName}{$escapeClause}";
                     $params[$pName] = $likeVal;
                 }
             }
@@ -258,7 +264,7 @@ final readonly class SqlSmartSearchFinderRepository
         $extras = [];
         if (strlen($normSku) >= 3 && ($prodCols === [] || isset($prodCols['sku']))) {
             $extras[] = "REPLACE(REPLACE(UPPER(p.`sku`), '-', ''), ' ', '') LIKE :p_sku_norm";
-            $params[':p_sku_norm'] = '%' . $normSku . '%';
+            $params[':p_sku_norm'] = SqlParameterSanitizer::likeContains($normSku);
         }
         $this->appendVariantAndTranslationExtras($query, $extras, $params);
 
@@ -271,22 +277,23 @@ final readonly class SqlSmartSearchFinderRepository
      */
     private function appendVariantAndTranslationExtras(string $query, array &$extras, array &$params): void
     {
-        $likeVal = '%' . ShopSearchNormalizer::escapeLike(trim($query)) . '%';
+        $escapeClause = SqlParameterSanitizer::likeEscapeClause($this->pdo);
+        $likeVal = '%' . SqlParameterSanitizer::escapeLikeWildcards(trim($query)) . '%';
         $varTable = $this->safePrefix . 'mod_product_variants_records';
         if (SqlTableSchemaHelper::getTableColumns($this->pdo, $varTable) !== []) {
             $qVar = SqlIdentifierValidator::quote($varTable);
             $params += [':v_like1' => $likeVal, ':v_like2' => $likeVal, ':v_like3' => $likeVal];
             $extras[] = "EXISTS (SELECT 1 FROM {$qVar} v WHERE v.`product_id` = p.`id` AND v.`is_active` = 1 "
-                . "AND (v.`variant_sku` LIKE :v_like1 ESCAPE '!' OR v.`barcode` LIKE :v_like2 ESCAPE '!' "
-                . "OR v.`variant_name` LIKE :v_like3 ESCAPE '!'))";
+                . "AND (v.`variant_sku` LIKE :v_like1{$escapeClause} OR v.`barcode` LIKE :v_like2{$escapeClause} "
+                . "OR v.`variant_name` LIKE :v_like3{$escapeClause}))";
         }
         $trTable = $this->safePrefix . 'mod_product_translations_records';
         if (SqlTableSchemaHelper::getTableColumns($this->pdo, $trTable) !== []) {
             $qTr = SqlIdentifierValidator::quote($trTable);
             $params += [':pt_like1' => $likeVal, ':pt_like2' => $likeVal];
             $extras[] = "EXISTS (SELECT 1 FROM {$qTr} pt WHERE pt.`product_id` = p.`id` "
-                . "AND (pt.`product_name` LIKE :pt_like1 ESCAPE '!' "
-                . "OR pt.`short_description` LIKE :pt_like2 ESCAPE '!'))";
+                . "AND (pt.`product_name` LIKE :pt_like1{$escapeClause} "
+                . "OR pt.`short_description` LIKE :pt_like2{$escapeClause}))";
         }
     }
 

@@ -173,7 +173,8 @@ final class ModuleManifestLoader implements ResettableCacheInterface
             tierModules: $this->resolveTierModules($data['tier_modules'] ?? null),
             widgets: array_values(self::optArray($data['widgets'] ?? null)),
             requirements: self::optArray($data['requirements'] ?? null),
-            isConfiguration: self::optBool($data['is_configuration'] ?? null, false)
+            isConfiguration: self::optBool($data['is_configuration'] ?? null, false),
+            assets: self::optAssocArray($data['assets'] ?? ($data['assets_json'] ?? null))
         );
     }
 
@@ -211,6 +212,23 @@ final class ModuleManifestLoader implements ResettableCacheInterface
     private static function optNullableArray(mixed $val): ?array
     {
         return is_array($val) && $val !== [] ? $val : null;
+    }
+
+    /** @return array<string, mixed> */
+    private static function optAssocArray(mixed $val): array
+    {
+        $parsed = is_string($val) && trim($val) !== '' ? json_decode($val, true) : $val;
+        if (!is_array($parsed)) {
+            return [];
+        }
+        $out = [];
+        foreach ($parsed as $k => $v) {
+            if (is_string($k) && $k !== '') {
+                $out[$k] = $v;
+            }
+        }
+
+        return $out;
     }
 
     private static function optBool(mixed $val, bool $default = false): bool
@@ -264,7 +282,8 @@ final class ModuleManifestLoader implements ResettableCacheInterface
             hasKanban: self::optBool($data['has_kanban'] ?? null, false),
             widgets: array_values(self::optArray($data['widgets'] ?? null)),
             requirements: self::optArray($data['requirements'] ?? null),
-            isConfiguration: self::optBool($data['is_configuration'] ?? null, false)
+            isConfiguration: self::optBool($data['is_configuration'] ?? null, false),
+            assets: self::optAssocArray($data['assets'] ?? ($data['assets_json'] ?? null))
         );
     }
 

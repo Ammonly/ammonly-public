@@ -26,6 +26,7 @@ use App\Core\Engine\Domain\Repository\MetadataRepositoryInterface;
 use App\Core\Engine\Presentation\Api\SalesConversionApiController;
 use App\Core\Security\Middleware\CsrfMiddleware;
 use App\Core\Tier\Application\Service\TierPrefixResolver;
+use App\Core\Tier\Domain\Model\AppTier;
 use App\Modules\User\Carts\Presentation\Web\CartsConversionWebController;
 use App\Modules\User\Inquiries\Application\Service\InquiriesConversationService;
 use App\Modules\User\Inquiries\Application\Service\InquirySyncNotifierInterface;
@@ -67,8 +68,9 @@ final readonly class SalesWorkflowBootstrapProvider
         PermissionContextFactory $contextFactory,
         array $options = []
     ): array {
+        $panelPrefix = AppTier::panel()->prefix();
         $activePrefix = (new TierPrefixResolver(pdo: $pdo))->resolvePrefix();
-        $crmPrefix = $activePrefix !== 'p_' ? $activePrefix : (new TierPrefixResolver())->resolvePrefix('crm');
+        $crmPrefix = $activePrefix !== $panelPrefix ? $activePrefix : (new TierPrefixResolver())->resolvePrefix('crm');
         $mappingService = ($options['mapping_service'] ?? null) instanceof DataMappingApplicationService
             ? $options['mapping_service']
             : null;

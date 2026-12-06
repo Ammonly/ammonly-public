@@ -107,9 +107,7 @@
         if (barField !== '' && !params.has('filter[_letter_field]')) {
             params.append('filter[_letter_field]', barField);
         }
-        const currentSig = computeLettersSignature(state, activeLevel, activeFilterId);
-        state._pendingLettersSignature = currentSig;
-        if (state.cachedLettersSignature !== currentSig) params.append('filter[_with_letters]', '1');
+        state._pendingLettersSignature = computeLettersSignature(state, activeLevel, activeFilterId);
     }
 
     function renderGridLoadingRow(tableBody) {
@@ -134,11 +132,14 @@
 
     function applyFetchedGridPayload(data, state, ctx) {
         const { moduleName, tableBody, paginationId, infoId, handlePaginationClick } = ctx;
-        state.total = data.total;
-        state.totalPages = data.total_pages;
         state.lastRecords = data.records;
-        globalThis.AmmonlyGridSelection?.setTotalFilterCount(moduleName, data.total);
-        Tabs()?.updateGridStatusCounts(moduleName, data.status_counts);
+        if (data.facets !== false) {
+            state.total = data.total;
+            state.totalPages = data.total_pages;
+            state.facetsLoaded = true;
+            globalThis.AmmonlyGridSelection?.setTotalFilterCount(moduleName, data.total);
+            Tabs()?.updateGridStatusCounts(moduleName, data.status_counts);
+        }
         if (Array.isArray(data.available_letters)) {
             state.availableLetters = data.available_letters;
             state.cachedLettersSignature = state._pendingLettersSignature || null;
@@ -276,6 +277,10 @@
                 if (value.trim() !== '') params.append(`filter[${key}]`, value.trim());
             }
             appendAlphabetQueryParams(params, state, moduleName, activeLevel, activeFilterId);
+            if (state.reuseFacets === true && state.facetsLoaded === true && !params.has('filter[_with_letters]')) {
+                params.append('facets', '0');
+            }
+            state.reuseFacets = false;
             return params.toString();
         }
 
@@ -314,6 +319,7 @@
                 return;
             }
             state.page = targetPage;
+            state.reuseFacets = true;
             fetchDate();
         }
 
@@ -326,6 +332,7 @@
             state.sortBy = fieldKey;
             state.page = 1;
             Table()?.syncSortHeaders?.(moduleName, state);
+            state.reuseFacets = true;
             fetchDate();
         }
 
@@ -356,6 +363,7 @@
         if (sortOrder) activeState.sortOrder = sortOrder;
         activeState.page = 1;
         Table()?.syncSortHeaders?.(activeState.module, activeState);
+        activeState.reuseFacets = true;
         activeFetchDate?.();
     }
 

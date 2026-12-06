@@ -10,6 +10,7 @@ defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
 use App\Core\RecordView\Domain\Model\RecordViewDefinition;
 use App\Core\RecordView\Domain\Repository\RecordViewRepositoryInterface;
+use App\Core\Tier\Domain\Model\AppTier;
 use Yiisoft\Session\SessionInterface;
 
 /**
@@ -118,7 +119,7 @@ final readonly class RecordViewPreferenceService
 
     private function buildSessionKey(int $userId, string $moduleName, ?string $tablePrefix): string
     {
-        $prefix = trim((string) ($tablePrefix ?? 'p_'));
+        $prefix = trim((string) ($tablePrefix ?? AppTier::panel()->prefix()));
 
         return sprintf('record_view_pref.%s.%d.%s', $prefix, max(0, $userId), strtolower(trim($moduleName)));
     }

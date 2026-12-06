@@ -15,6 +15,7 @@ use App\Core\Memory\Domain\Contract\ResettableCacheInterface;
 use App\Core\Memory\Domain\Support\BoundedLruMap;
 use App\Core\ModuleBuilder\Domain\Service\UiTypeMetadataCatalog;
 use App\Core\Tier\Application\Service\TierPrefixResolver;
+use App\Core\Tier\Domain\Model\AppTier;
 use PDO;
 use PDOException;
 
@@ -56,6 +57,7 @@ final class SqlUiTypeCatalogLoader implements ResettableCacheInterface
     /** @return list<array<string, mixed>> */
     public static function fetchRows(PDO $pdo, ?string $prefix = null): array
     {
+        $panelCoreUitypeRecordsTable = AppTier::panel()->coreTable('uitype_records');
         $safePrefix = self::normalizePrefix($prefix);
         $cacheKey = spl_object_id($pdo) . ':' . $safePrefix;
         $cached = BoundedLruMap::get(self::$rowsCache, $cacheKey);
@@ -63,7 +65,7 @@ final class SqlUiTypeCatalogLoader implements ResettableCacheInterface
             return $cached;
         }
 
-        $tables = array_values(array_unique([$safePrefix . 'core_uitype_records', 'p_core_uitype_records']));
+        $tables = array_values(array_unique([$safePrefix . 'core_uitype_records', $panelCoreUitypeRecordsTable]));
         $rows = [];
         foreach ($tables as $table) {
             $rows = self::queryTable($pdo, $table);
@@ -115,6 +117,6 @@ final class SqlUiTypeCatalogLoader implements ResettableCacheInterface
         }
         $candidate = rtrim($trimmed, '_') . '_';
 
-        return preg_match('/^[a-z]+_$/', $candidate) === 1 ? $candidate : 'p_';
+        return preg_match('/^[a-z]+_$/', $candidate) === 1 ? $candidate : AppTier::panel()->prefix();
     }
 }

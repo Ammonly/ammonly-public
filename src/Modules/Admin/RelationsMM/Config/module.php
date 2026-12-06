@@ -52,7 +52,7 @@ return [
             'validation_rules' => ['uitype_subtype' => 'multi_module'],
             'relation' => [
                 'module' => 'system_modules',
-                'table' => 'p_core_module_records',
+                'table' => \App\Core\Tier\Domain\Model\AppTier::from('panel')->coreTable('module_records'),
                 'key' => 'id',
                 'label' => 'label',
             ],
@@ -65,7 +65,7 @@ return [
             'validation_rules' => ['uitype_subtype' => 'multi_module'],
             'relation' => [
                 'module' => 'system_modules',
-                'table' => 'p_core_module_records',
+                'table' => \App\Core\Tier\Domain\Model\AppTier::from('panel')->coreTable('module_records'),
                 'key' => 'id',
                 'label' => 'label',
             ],
@@ -76,7 +76,7 @@ return [
             'uitype' => 1001,
             'is_mandatory' => true,
             'is_sortable' => false,
-            'placeholder' => 'e.g. c_rel_records_tags',
+            'placeholder' => 'e.g. ' . \App\Core\Tier\Domain\Model\AppTier::crm()->relationTable('records_tags'),
             'sort_order' => 60,
         ],
         'relation_type' => [

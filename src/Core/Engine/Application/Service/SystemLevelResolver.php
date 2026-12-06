@@ -216,10 +216,7 @@ final readonly class SystemLevelResolver implements SystemLevelResolverInterface
     public function adaptFieldsForLevel(array $fields, string $level): array
     {
         $targetPrefix = $this->resolvePrefix($level);
-        $targetDesc = TierRegistry::findByPrefix($targetPrefix);
-        $targetUserTable = $targetDesc !== null && $targetDesc->hasCapability('control_plane')
-            ? $targetPrefix . 'core_users'
-            : AppTier::fromPrefix($targetPrefix)->usersTable();
+        $targetUserTable = AppTier::fromPrefix($targetPrefix)->usersTable();
         $adapted = [];
 
         foreach ($fields as $field) {
@@ -343,12 +340,11 @@ final readonly class SystemLevelResolver implements SystemLevelResolverInterface
 
     private function prefixBaseTable(string $baseName, string $targetPrefix): string
     {
-        $srcPrefix = TierRegistry::extractTablePrefix($baseName);
-        if ($srcPrefix !== null) {
-            return $targetPrefix . substr($baseName, strlen($srcPrefix));
+        if (TierRegistry::extractTablePrefix($baseName) !== null) {
+            return TierRegistry::replaceTablePrefix($baseName, $targetPrefix);
         }
 
-        return preg_match('/^[a-z]_/', $baseName) === 1 ? $targetPrefix . substr($baseName, 2) : $baseName;
+        return preg_match('/^[a-z]_(.+)$/', $baseName, $m) === 1 ? $targetPrefix . $m[1] : $baseName;
     }
 
     private function resolveAdaptedRelationTable(
@@ -356,12 +352,13 @@ final readonly class SystemLevelResolver implements SystemLevelResolverInterface
         string $targetPrefix,
         string $targetUserTable,
     ): ?string {
-        if (str_ends_with($relationTable, 'users_records') || str_ends_with($relationTable, 'core_users')) {
+        if (str_ends_with($relationTable, 'mod_users_records') || str_ends_with($relationTable, 'users_records')) {
             return $targetUserTable;
         }
-        $srcPrefix = TierRegistry::extractTablePrefix($relationTable)
-            ?? (preg_match('/^[a-z]_/', $relationTable) === 1 ? substr($relationTable, 0, 2) : null);
-        $suffix = $srcPrefix !== null ? substr($relationTable, strlen($srcPrefix)) : $relationTable;
+        $srcPrefix = TierRegistry::extractTablePrefix($relationTable);
+        $suffix = $srcPrefix !== null
+            ? substr($relationTable, strlen($srcPrefix))
+            : (string) preg_replace('/^[a-z]_/', '', $relationTable, 1);
 
         return in_array($suffix, self::SCOPED_RELATION_SUFFIXES, true) ? $targetPrefix . $suffix : null;
     }

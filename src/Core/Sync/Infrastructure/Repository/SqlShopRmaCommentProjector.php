@@ -9,6 +9,7 @@ namespace App\Core\Sync\Infrastructure\Repository;
 defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
 use App\Core\Engine\Infrastructure\Schema\SqlTableSchemaHelper;
+use App\Core\Tier\Domain\Model\AppTier;
 use PDO;
 
 /**
@@ -30,12 +31,12 @@ final readonly class SqlShopRmaCommentProjector
     {
         if (
             $complaintByTicketId === []
-            || !$this->repo->tableExists('c_mod_comments_records')
-            || !$this->repo->tableExists('s_mod_complaint_comments_records')
+            || !$this->repo->tableExists(AppTier::crm()->moduleTable('comments'))
+            || !$this->repo->tableExists(AppTier::shop()->moduleTable('complaint_comments'))
         ) {
             return 0;
         }
-        $crmCols = SqlTableSchemaHelper::getTableColumns($crmPdo, 'c_mod_comments_records');
+        $crmCols = SqlTableSchemaHelper::getTableColumns($crmPdo, AppTier::crm()->moduleTable('comments'));
         $existingByCrmId = $this->preloadExistingComplaintComments($shopPdo, array_values($complaintByTicketId));
         if (!isset($crmCols['is_sync_enabled']) && $existingByCrmId === []) {
             return 0;
@@ -64,11 +65,12 @@ final readonly class SqlShopRmaCommentProjector
     /** @param array<string, mixed> $cm */
     private function applySingleCommentRow(PDO $shopPdo, array $cm, int $complaintId, int $existingShopId): ?int
     {
+        $shopPrefix = AppTier::shop()->prefix();
         $isPublic = $this->isPublicComment($cm);
         if ($existingShopId > 0) {
             if (!$isPublic) {
                 $shopPdo->prepare(
-                    'UPDATE `s_mod_complaint_comments_records` SET `special_access` = 3 WHERE `id` = :id'
+                    "UPDATE `{$shopPrefix}mod_complaint_comments_records` SET `special_access` = 3 WHERE `id` = :id"
                 )->execute([':id' => $existingShopId]);
             }
             return !$isPublic ? $existingShopId : null;
@@ -77,7 +79,7 @@ final readonly class SqlShopRmaCommentProjector
             return null;
         }
         $shopPdo->prepare(
-            'INSERT INTO `s_mod_complaint_comments_records` (`complaint_id`, `crm_comment_id`, `content`, '
+            "INSERT INTO `{$shopPrefix}mod_complaint_comments_records` (`complaint_id`, `crm_comment_id`, `content`, "
             . '`author_display_name`, `author_origin_type`, `is_synced`, `special_access`, `created_at`) '
             . 'VALUES (:cmp, :cid, :cnt, :auth, :orig, 1, 1, :cat)'
         )->execute([
@@ -104,6 +106,7 @@ final readonly class SqlShopRmaCommentProjector
         array $crmTicketIds,
         array $existingCrmCommentIds
     ): array {
+        $crmPrefix = AppTier::crm()->prefix();
         $tPh = implode(',', array_fill(0, count($crmTicketIds), '?'));
         $syncCol = isset($crmCols['is_sync_enabled']) ? '`is_sync_enabled`' : '0 AS `is_sync_enabled`';
         $intCol = isset($crmCols['is_internal']) ? ', `is_internal`' : ', 0 AS `is_internal`';
@@ -136,7 +139,7 @@ final readonly class SqlShopRmaCommentProjector
         $stmt = $crmPdo->prepare(
             'SELECT `id`, `target_record_id`, `content`, `author_display_name`, `author_origin_type`, '
             . "`special_access`, `created_at`, {$syncCol}{$intCol}{$prvCol}{$visCol} "
-            . "FROM `c_mod_comments_records` WHERE `target_module` = 'tickets' "
+            . "FROM `{$crmPrefix}mod_comments_records` WHERE `target_module` = 'tickets' "
             . "AND `target_record_id` IN ({$tPh}) AND {$scopeClause} ORDER BY `id` ASC"
         );
         $stmt->execute($bind);
@@ -162,13 +165,14 @@ final readonly class SqlShopRmaCommentProjector
      */
     private function preloadExistingComplaintComments(PDO $shopPdo, array $complaintIds): array
     {
+        $shopPrefix = AppTier::shop()->prefix();
         $ids = array_values(array_unique(array_filter(array_map('intval', $complaintIds))));
         if ($ids === []) {
             return [];
         }
         $ph = implode(',', array_fill(0, count($ids), '?'));
         $stmt = $shopPdo->prepare(
-            'SELECT `id`, `crm_comment_id` FROM `s_mod_complaint_comments_records` '
+            "SELECT `id`, `crm_comment_id` FROM `{$shopPrefix}mod_complaint_comments_records` "
             . "WHERE `complaint_id` IN ({$ph}) AND `crm_comment_id` IS NOT NULL"
         );
         $stmt->execute($ids);

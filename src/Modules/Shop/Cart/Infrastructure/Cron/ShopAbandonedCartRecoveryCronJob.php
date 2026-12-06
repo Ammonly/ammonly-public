@@ -72,7 +72,7 @@ final readonly class ShopAbandonedCartRecoveryCronJob implements CronTaskInterfa
             : (string) ($_ENV['APP_URL'] ?? '');
         $baseUrl = $this->storeBaseUrl !== '' ? $this->storeBaseUrl : $fallbackUrl;
         $configService = new StorefrontConfigService(new SqlStorefrontLayoutRepository($pdo));
-        $mailSender = new SystemMailSenderService($pdo, tablePrefix: 's_');
+        $mailSender = new SystemMailSenderService($pdo, tablePrefix: AppTier::shop()->prefix());
         $transactionalMailer = new ShopTransactionalMailerService($pdo, $mailSender, null, $configService);
         $service = new ShopAbandonedCartRecoveryService(
             $pdo,

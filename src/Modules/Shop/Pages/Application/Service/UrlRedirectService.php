@@ -41,7 +41,7 @@ final readonly class UrlRedirectService
 
     public function __construct(
         PDO|SqlUrlRedirectRepository $pdoOrRepository,
-        string $tablePrefix = 's_',
+        ?string $tablePrefix = null,
         private bool $collectNotFoundHits = true,
         private int $maxUnassigned404Records = 1000
     ) {

@@ -10,7 +10,9 @@ INSERT INTO `p_core_section_records`
 VALUES
 (125001, 125, 'customer_identity', 'Customer Account Details', 'bi bi-person-vcard', 10, 1, 1, 1, 1, 1),
 (125002, 125, 'customer_b2b', 'B2B Company Details', 'bi bi-building', 20, 0, 1, 1, 1, 1),
-(125003, 125, 'system_info', 'System Information', 'bi bi-cpu', 90, 0, 1, 1, 1, 1)
+(125003, 125, 'system_info', 'System Information', 'bi bi-cpu', 90, 0, 1, 1, 1, 1),
+(126001, 126, 'company_details', 'Company Details', 'bi bi-building', 10, 1, 1, 1, 1, 1),
+(127001, 127, 'contact_details', 'Contact Details', 'bi bi-person-vcard', 10, 1, 1, 1, 1, 1)
 ON DUPLICATE KEY UPDATE
     `label` = VALUES(`label`),
     `icon_class` = VALUES(`icon_class`),

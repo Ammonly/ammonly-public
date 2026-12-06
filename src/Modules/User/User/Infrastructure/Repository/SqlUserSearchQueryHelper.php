@@ -9,6 +9,7 @@ namespace App\Modules\User\Infrastructure\Repository;
 defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
 use App\Core\Database\Security\SqlIdentifierValidator;
+use App\Core\Database\Security\SqlParameterSanitizer;
 use App\Core\Tier\Domain\Model\AppTier;
 use PDO;
 use PDOException;
@@ -45,12 +46,13 @@ final readonly class SqlUserSearchQueryHelper
             $this->usersTable
         );
         $aiCol = SqlUserColumnCapabilityInspector::projectAiAgentColumn($this->pdo, $this->usersTable);
+        $likeEsc = SqlParameterSanitizer::likeEscapeClause($this->pdo);
         $sql = "SELECT `id`, `username`, `email`, {$superCol}, {$aiCol} FROM {$this->quotedUsersTable} "
-            . "WHERE (`username` LIKE :uq ESCAPE '!' OR `email` LIKE :eq ESCAPE '!') "
+            . "WHERE (`username` LIKE :uq{$likeEsc} OR `email` LIKE :eq{$likeEsc}) "
             . "AND `status` = 'active' AND `special_access` = 1 "
             . 'ORDER BY `username` ASC LIMIT :limit';
 
-        $escaped = str_replace(['!', '%', '_'], ['!!', '!%', '!_'], trim($query));
+        $escaped = SqlParameterSanitizer::escapeLikeWildcards(trim($query));
         $likePattern = '%' . $escaped . '%';
 
         $stmt = $this->pdo->prepare($sql);

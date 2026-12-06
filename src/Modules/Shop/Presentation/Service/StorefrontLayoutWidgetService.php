@@ -61,6 +61,7 @@ final readonly class StorefrontLayoutWidgetService
 {
     private StorefrontViewAccessPolicy $accessPolicy;
     private SqlStorefrontLayoutRepository $repository;
+    private string $widgetsTable;
     private ?\App\Core\Cms\Domain\Contract\RichMediaIntegrationProviderInterface $integrationProvider;
 
     public function __construct(
@@ -68,7 +69,7 @@ final readonly class StorefrontLayoutWidgetService
         private ?ShopCatalogService $catalogService = null,
         private ?ShopPageService $pageService = null,
         ?StorefrontViewAccessPolicy $accessPolicy = null,
-        private string $widgetsTable = 's_core_layout_widgets',
+        ?string $widgetsTable = null,
         ?SqlStorefrontLayoutRepository $repository = null,
         private ?StorefrontConfigService $configService = null,
         private ?TwigEnvironment $twig = null,
@@ -82,6 +83,9 @@ final readonly class StorefrontLayoutWidgetService
                 ? $pdoOrRepository
                 : new SqlStorefrontLayoutRepository($pdoOrRepository)
         );
+        $this->widgetsTable = ($widgetsTable !== null && trim($widgetsTable) !== '')
+            ? trim($widgetsTable)
+            : $this->repository->getTablePrefix() . 'core_layout_widgets';
         $this->integrationProvider = $integrationProvider ?? (
             $pdoOrRepository instanceof PDO
                 ? new \App\Modules\Shop\Infrastructure\Repository\SqlShopIntegrationConfigRepository($pdoOrRepository)
@@ -287,46 +291,28 @@ final readonly class StorefrontLayoutWidgetService
             ),
             'AnnouncementBarWidgetBlock' => new AnnouncementBarWidgetBlock($this->twig, $this->translator),
             'HeroBannerWidgetBlock' => new HeroBannerWidgetBlock(
-                $this->catalogService,
-                $this->accessPolicy,
-                null,
-                $this->twig,
-                $this->translator
+                $this->catalogService, $this->accessPolicy, null, $this->twig, $this->translator
             ),
             'FeaturePillarsWidgetBlock' => new FeaturePillarsWidgetBlock($this->twig),
             'PromoBannerWidgetBlock' => new PromoBannerWidgetBlock($this->twig),
             'UspBarWidgetBlock' => new UspBarWidgetBlock($this->twig),
             'BrandMarqueeWidgetBlock' => new BrandMarqueeWidgetBlock(
-                $this->catalogService,
-                $this->twig,
-                $this->translator
+                $this->catalogService, $this->twig, $this->translator
             ),
             'TestimonialsWidgetBlock' => new TestimonialsWidgetBlock($this->twig, $this->translator),
             'RecentlyViewedWidgetBlock' => new RecentlyViewedWidgetBlock(
-                $this->catalogService,
-                $this->accessPolicy,
-                $this->twig,
-                $this->translator
+                $this->catalogService, $this->accessPolicy, $this->twig, $this->translator
             ),
             'FlashSaleCountdownWidgetBlock' => new FlashSaleCountdownWidgetBlock(
-                $this->catalogService,
-                $this->accessPolicy,
-                $this->twig,
-                $this->translator
+                $this->catalogService, $this->accessPolicy, $this->twig, $this->translator
             ),
             'FaqAccordionWidgetBlock' => new FaqAccordionWidgetBlock($this->twig, $this->translator),
             'MediaTextSplitWidgetBlock' => new MediaTextSplitWidgetBlock($this->twig),
             'LookbookHotspotsWidgetBlock' => new LookbookHotspotsWidgetBlock(
-                $this->catalogService,
-                $this->accessPolicy,
-                $this->twig,
-                $this->translator
+                $this->catalogService, $this->accessPolicy, $this->twig, $this->translator
             ),
             'HomeMerchandisingTabsWidgetBlock' => new HomeMerchandisingTabsWidgetBlock(
-                $this->catalogService,
-                $this->accessPolicy,
-                $this->twig,
-                $this->translator
+                $this->catalogService, $this->accessPolicy, $this->twig, $this->translator
             ),
             'CategoriesTreeWidgetBlock' => new CategoriesTreeWidgetBlock(
                 $this->catalogService, $this->accessPolicy, $this->twig, $this->pageService, $this->hierarchyRouter

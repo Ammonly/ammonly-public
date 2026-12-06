@@ -8,6 +8,7 @@ namespace App\Core\Sync\Infrastructure\Repository;
 
 defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
+use App\Core\Tier\Domain\Model\AppTier;
 use InvalidArgumentException;
 use PDO;
 use PDOException;
@@ -21,10 +22,6 @@ use PDOException;
  */
 final readonly class SqlShopCartSyncRepository
 {
-    private const string TABLE_SHOP_CARTS = 's_mod_cart_records';
-    private const string TABLE_SHOP_ITEMS = 's_mod_cart_items_records';
-    private const string TABLE_CRM_CARTS = 'c_mod_carts_records';
-    private const string TABLE_CRM_ITEMS = 'c_mod_carts_inventory';
     private const string SELECT_ID_PREFIX = 'SELECT `id` FROM `';
 
     public function __construct(
@@ -34,14 +31,34 @@ final readonly class SqlShopCartSyncRepository
         unset($pdo);
     }
 
+    private static function shopCartsTable(): string
+    {
+        return AppTier::shop()->moduleTable('cart');
+    }
+
+    private static function shopItemsTable(): string
+    {
+        return AppTier::shop()->moduleTable('cart_items');
+    }
+
+    private static function crmCartsTable(): string
+    {
+        return AppTier::crm()->moduleTable('carts');
+    }
+
+    private static function crmItemsTable(): string
+    {
+        return AppTier::crm()->moduleSubTable('carts_inventory');
+    }
+
     public function canAccessShop(): bool
     {
-        return $this->schema->tableExists(self::TABLE_SHOP_CARTS);
+        return $this->schema->tableExists(self::shopCartsTable());
     }
 
     public function canAccessCrm(): bool
     {
-        return $this->schema->tableExists(self::TABLE_CRM_CARTS);
+        return $this->schema->tableExists(self::crmCartsTable());
     }
 
     /** @return array<string, mixed>|null */
@@ -56,12 +73,12 @@ final readonly class SqlShopCartSyncRepository
             'crm_cart_id', 'currency', 'items_count', 'total_net', 'total_gross',
             'last_activity_at', 'expires_at', 'special_access', 'created_at', 'updated_at',
         ];
-        $cols = $this->intersectColumnSql(self::TABLE_SHOP_CARTS, $wanted);
+        $cols = $this->intersectColumnSql(self::shopCartsTable(), $wanted);
         if ($cols === '') {
             return null;
         }
-        $stmt = $this->schema->pdoForTable(self::TABLE_SHOP_CARTS)->prepare(
-            "SELECT {$cols} FROM `" . self::TABLE_SHOP_CARTS . '` WHERE `id` = :id LIMIT 1'
+        $stmt = $this->schema->pdoForTable(self::shopCartsTable())->prepare(
+            "SELECT {$cols} FROM `" . self::shopCartsTable() . '` WHERE `id` = :id LIMIT 1'
         );
         $stmt->execute([':id' => $shopCartId]);
         $row = $stmt->fetch(PDO::FETCH_ASSOC);
@@ -72,7 +89,7 @@ final readonly class SqlShopCartSyncRepository
     /** @return list<array<string, mixed>> */
     public function fetchShopCartItems(int $shopCartId): array
     {
-        if ($shopCartId <= 0 || !$this->schema->tableExists(self::TABLE_SHOP_ITEMS)) {
+        if ($shopCartId <= 0 || !$this->schema->tableExists(self::shopItemsTable())) {
             return [];
         }
         $wanted = [
@@ -80,9 +97,9 @@ final readonly class SqlShopCartSyncRepository
             'item_name', 'sku', 'unit_price_net', 'unit_price_gross', 'tax_rate',
             'quantity', 'total_gross', 'attributes_snapshot', 'created_at', 'updated_at',
         ];
-        $cols = $this->intersectColumnSql(self::TABLE_SHOP_ITEMS, $wanted);
-        $stmt = $this->schema->pdoForTable(self::TABLE_SHOP_ITEMS)->prepare(
-            "SELECT {$cols} FROM `" . self::TABLE_SHOP_ITEMS . '` WHERE `cart_id` = :cid ORDER BY `id` ASC'
+        $cols = $this->intersectColumnSql(self::shopItemsTable(), $wanted);
+        $stmt = $this->schema->pdoForTable(self::shopItemsTable())->prepare(
+            "SELECT {$cols} FROM `" . self::shopItemsTable() . '` WHERE `cart_id` = :cid ORDER BY `id` ASC'
         );
         $stmt->execute([':cid' => $shopCartId]);
 
@@ -103,9 +120,9 @@ final readonly class SqlShopCartSyncRepository
             'currency', 'items_count', 'subtotal', 'tax_total', 'grand_total',
             'special_access', 'owner', 'created_by', 'created_at', 'updated_at',
         ];
-        $cols = $this->intersectColumnSql(self::TABLE_CRM_CARTS, $wanted);
-        $stmt = $this->schema->pdoForTable(self::TABLE_CRM_CARTS)->prepare(
-            "SELECT {$cols} FROM `" . self::TABLE_CRM_CARTS . '` WHERE `id` = :id LIMIT 1'
+        $cols = $this->intersectColumnSql(self::crmCartsTable(), $wanted);
+        $stmt = $this->schema->pdoForTable(self::crmCartsTable())->prepare(
+            "SELECT {$cols} FROM `" . self::crmCartsTable() . '` WHERE `id` = :id LIMIT 1'
         );
         $stmt->execute([':id' => $crmCartId]);
         $row = $stmt->fetch(PDO::FETCH_ASSOC);
@@ -118,12 +135,12 @@ final readonly class SqlShopCartSyncRepository
         if (
             $shopCartId <= 0
             || !$this->canAccessCrm()
-            || !$this->schema->hasColumn(self::TABLE_CRM_CARTS, 'shop_cart_id')
+            || !$this->schema->hasColumn(self::crmCartsTable(), 'shop_cart_id')
         ) {
             return null;
         }
-        $stmt = $this->schema->pdoForTable(self::TABLE_CRM_CARTS)->prepare(
-            self::SELECT_ID_PREFIX . self::TABLE_CRM_CARTS . '` WHERE `shop_cart_id` = :sid LIMIT 1'
+        $stmt = $this->schema->pdoForTable(self::crmCartsTable())->prepare(
+            self::SELECT_ID_PREFIX . self::crmCartsTable() . '` WHERE `shop_cart_id` = :sid LIMIT 1'
         );
         $stmt->execute([':sid' => $shopCartId]);
         $val = $stmt->fetchColumn();
@@ -136,12 +153,12 @@ final readonly class SqlShopCartSyncRepository
         if (
             $crmCartId <= 0
             || !$this->canAccessShop()
-            || !$this->schema->hasColumn(self::TABLE_SHOP_CARTS, 'crm_cart_id')
+            || !$this->schema->hasColumn(self::shopCartsTable(), 'crm_cart_id')
         ) {
             return null;
         }
-        $stmt = $this->schema->pdoForTable(self::TABLE_SHOP_CARTS)->prepare(
-            self::SELECT_ID_PREFIX . self::TABLE_SHOP_CARTS . '` WHERE `crm_cart_id` = :cid LIMIT 1'
+        $stmt = $this->schema->pdoForTable(self::shopCartsTable())->prepare(
+            self::SELECT_ID_PREFIX . self::shopCartsTable() . '` WHERE `crm_cart_id` = :cid LIMIT 1'
         );
         $stmt->execute([':cid' => $crmCartId]);
         $val = $stmt->fetchColumn();
@@ -152,28 +169,28 @@ final readonly class SqlShopCartSyncRepository
     /** @param array<string, mixed> $data */
     public function upsertCrmCartHeader(array $data, ?int $existingCrmCartId = null): int
     {
-        return $this->schema->upsertRow(self::TABLE_CRM_CARTS, $data, $existingCrmCartId);
+        return $this->schema->upsertRow(self::crmCartsTable(), $data, $existingCrmCartId);
     }
 
     /** @param array<string, mixed> $data */
     public function updateShopCartHeader(int $shopCartId, array $data): int
     {
-        return $this->schema->upsertRow(self::TABLE_SHOP_CARTS, $data, $shopCartId);
+        return $this->schema->upsertRow(self::shopCartsTable(), $data, $shopCartId);
     }
 
     /** @param list<array<string, mixed>> $inventoryRows */
     public function replaceCrmCartInventory(int $crmCartId, array $inventoryRows, string $currency, int $ownerId): void
     {
-        if ($crmCartId <= 0 || !$this->schema->tableExists(self::TABLE_CRM_ITEMS)) {
+        if ($crmCartId <= 0 || !$this->schema->tableExists(self::crmItemsTable())) {
             return;
         }
-        $crmPdo = $this->schema->pdoForTable(self::TABLE_CRM_ITEMS);
+        $crmPdo = $this->schema->pdoForTable(self::crmItemsTable());
         $startedTx = !$crmPdo->inTransaction();
         if ($startedTx) {
             $crmPdo->beginTransaction();
         }
         try {
-            $del = $crmPdo->prepare('DELETE FROM `' . self::TABLE_CRM_ITEMS . '` WHERE `record_id` = :rid');
+            $del = $crmPdo->prepare('DELETE FROM `' . self::crmItemsTable() . '` WHERE `record_id` = :rid');
             $del->execute([':rid' => $crmCartId]);
 
             foreach ($inventoryRows as $idx => $row) {
@@ -182,7 +199,7 @@ final readonly class SqlShopCartSyncRepository
                 $row['sort_order'] = $idx + 1;
                 $row['created_by'] = $ownerId;
                 $row['owner'] = $ownerId;
-                $this->schema->upsertRow(self::TABLE_CRM_ITEMS, $row);
+                $this->schema->upsertRow(self::crmItemsTable(), $row);
             }
             if ($startedTx) {
                 $crmPdo->commit();
@@ -202,17 +219,17 @@ final readonly class SqlShopCartSyncRepository
      */
     public function promoteAbandonedCarts(int $inactivityMinutes = 45, int $limit = 100): array
     {
-        if (!$this->canAccessShop() || !$this->schema->hasColumn(self::TABLE_SHOP_CARTS, 'last_activity_at')) {
+        if (!$this->canAccessShop() || !$this->schema->hasColumn(self::shopCartsTable(), 'last_activity_at')) {
             return [];
         }
-        $shopPdo = $this->schema->pdoForTable(self::TABLE_SHOP_CARTS);
+        $shopPdo = $this->schema->pdoForTable(self::shopCartsTable());
         $safeLimit = max(1, min(500, $limit));
         $cutoff = gmdate('Y-m-d H:i:s', time() - (max(1, $inactivityMinutes) * 60));
-        $saClause = $this->schema->hasColumn(self::TABLE_SHOP_CARTS, 'special_access')
+        $saClause = $this->schema->hasColumn(self::shopCartsTable(), 'special_access')
             ? ' AND COALESCE(`special_access`, 1) = 1'
             : '';
         $stmt = $shopPdo->prepare(
-            self::SELECT_ID_PREFIX . self::TABLE_SHOP_CARTS . '`'
+            self::SELECT_ID_PREFIX . self::shopCartsTable() . '`'
             . " WHERE `cart_status` = 'active'{$saClause}"
             . ' AND `last_activity_at` IS NOT NULL AND `last_activity_at` <= :cutoff'
             . ' AND (`items_count` > 0 OR `user_id` IS NOT NULL OR `customer_email` IS NOT NULL)'
@@ -226,7 +243,7 @@ final readonly class SqlShopCartSyncRepository
 
         $phs = implode(', ', array_fill(0, count($ids), '?'));
         $upd = $shopPdo->prepare(
-            "UPDATE `" . self::TABLE_SHOP_CARTS . "` SET `cart_status` = 'abandoned' WHERE `id` IN ({$phs})"
+            "UPDATE `" . self::shopCartsTable() . "` SET `cart_status` = 'abandoned' WHERE `id` IN ({$phs})"
         );
         $upd->execute($ids);
 
@@ -236,12 +253,12 @@ final readonly class SqlShopCartSyncRepository
     /** @return list<int> */
     public function findUnsyncedIdentifiableCartIds(int $limit = 100): array
     {
-        if (!$this->canAccessShop() || !$this->schema->hasColumn(self::TABLE_SHOP_CARTS, 'crm_cart_id')) {
+        if (!$this->canAccessShop() || !$this->schema->hasColumn(self::shopCartsTable(), 'crm_cart_id')) {
             return [];
         }
         $safeLimit = max(1, min(500, $limit));
-        $stmt = $this->schema->pdoForTable(self::TABLE_SHOP_CARTS)->query(
-            self::SELECT_ID_PREFIX . self::TABLE_SHOP_CARTS . '`'
+        $stmt = $this->schema->pdoForTable(self::shopCartsTable())->query(
+            self::SELECT_ID_PREFIX . self::shopCartsTable() . '`'
             . ' WHERE (`crm_cart_id` IS NULL OR `crm_cart_id` = 0)'
             . ' AND COALESCE(`special_access`, 1) = 1'
             . ' AND (`items_count` > 0 OR `user_id` IS NOT NULL OR `customer_email` IS NOT NULL)'

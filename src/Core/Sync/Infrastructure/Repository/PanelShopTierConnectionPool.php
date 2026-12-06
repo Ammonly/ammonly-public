@@ -31,6 +31,7 @@ final readonly class PanelShopTierConnectionPool
     private PDO $shopPdo;
     /** @var array<string, PDO> Keyed by canonical table prefix (e.g. 'c_' => PDO). */
     private array $pdosByPrefix;
+    private bool $isSingleConnection;
 
     /**
      * @param array<string, PDO> $extraPdosByPrefix
@@ -46,11 +47,15 @@ final readonly class PanelShopTierConnectionPool
         $this->shopPdo = $shopPdo ?? $panelPdo;
         $this->helpdeskPdo = $helpdeskPdo ?? $panelPdo;
         $this->pdosByPrefix = array_merge([
-            'p_' => $this->panelPdo,
-            'c_' => $this->crmPdo,
-            's_' => $this->shopPdo,
-            'h_' => $this->helpdeskPdo,
+            AppTier::panel()->prefix() => $this->panelPdo,
+            AppTier::crm()->prefix() => $this->crmPdo,
+            AppTier::shop()->prefix() => $this->shopPdo,
+            AppTier::helpdesk()->prefix() => $this->helpdeskPdo,
         ], $extraPdosByPrefix);
+        $this->isSingleConnection = $this->crmPdo === $panelPdo
+            && $this->shopPdo === $panelPdo
+            && $this->helpdeskPdo === $panelPdo
+            && $extraPdosByPrefix === [];
     }
 
     /**
@@ -113,6 +118,9 @@ final readonly class PanelShopTierConnectionPool
 
     public function pdoForTable(string $table): PDO
     {
+        if ($this->isSingleConnection) {
+            return $this->panelPdo;
+        }
         $prefix = TierRegistry::extractTablePrefix($table);
         if ($prefix !== null && isset($this->pdosByPrefix[$prefix])) {
             return $this->pdosByPrefix[$prefix];
@@ -123,6 +131,9 @@ final readonly class PanelShopTierConnectionPool
 
     public function pdoForSql(string $sql): PDO
     {
+        if ($this->isSingleConnection) {
+            return $this->panelPdo;
+        }
         $escapedPrefixes = array_map(
             static fn(string $p): string => preg_quote($p, '/'),
             TierRegistry::prefixes()

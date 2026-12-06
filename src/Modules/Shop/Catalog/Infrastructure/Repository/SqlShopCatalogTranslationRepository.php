@@ -9,6 +9,7 @@ namespace App\Modules\Shop\Catalog\Infrastructure\Repository;
 defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
 use App\Core\Engine\Infrastructure\Schema\SqlTableSchemaHelper;
+use App\Core\Tier\Domain\Model\AppTier;
 use App\Modules\Shop\Catalog\Domain\Model\CatalogEntityTranslation;
 use App\Modules\Shop\Catalog\Domain\Repository\ShopCatalogTranslationRepositoryInterface;
 use Exception;
@@ -273,15 +274,17 @@ final readonly class SqlShopCatalogTranslationRepository implements ShopCatalogT
     /** @return array{type: string, table: string, parent_table: string, fk: string, name_col: string} */
     private function resolveTableMeta(string $entityType): array
     {
+        $shopProductsTable = AppTier::shop()->moduleTable('products');
+        $shopServicesTable = AppTier::shop()->moduleTable('services');
         $norm = strtolower(trim($entityType));
         return match ($norm) {
             'product', 'products' => [
-                'type' => 'product', 'table' => 's_mod_product_translations_records',
-                'parent_table' => 's_mod_products_records', 'fk' => 'product_id', 'name_col' => 'product_name',
+                'type' => 'product', 'table' => AppTier::shop()->moduleTable('product_translations'),
+                'parent_table' => $shopProductsTable, 'fk' => 'product_id', 'name_col' => 'product_name',
             ],
             'service', 'services' => [
-                'type' => 'service', 'table' => 's_mod_service_translations_records',
-                'parent_table' => 's_mod_services_records', 'fk' => 'service_id', 'name_col' => 'service_name',
+                'type' => 'service', 'table' => AppTier::shop()->moduleTable('service_translations'),
+                'parent_table' => $shopServicesTable, 'fk' => 'service_id', 'name_col' => 'service_name',
             ],
             default => throw new InvalidArgumentException("Unsupported catalog entity type: {$entityType}"),
         };

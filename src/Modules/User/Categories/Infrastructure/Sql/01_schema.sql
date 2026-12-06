@@ -52,7 +52,6 @@ CREATE TABLE IF NOT EXISTS `c_mod_categories_records` (
   KEY `idx_c_categories_path` (`path`(191)),
   KEY `idx_c_categories_lang_assoc` (`language_code`, `association_key`),
   KEY `idx_c_categories_sort` (`sort_order`),
-  KEY `idx_c_categories_special_access` (`special_access`),
   CONSTRAINT `fk_c_categories_parent` FOREIGN KEY (`parent_id`)
     REFERENCES `c_mod_categories_records` (`id`) ON DELETE SET NULL,
   KEY `idx_c_mod_categories_records_shared` (`is_shared`)

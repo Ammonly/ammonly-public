@@ -140,7 +140,32 @@ final readonly class RecordDiffComparator
             return $this->toBoolean($oldValue) === $this->toBoolean($newValue);
         }
 
-        return is_array($oldValue) && is_array($newValue) && $oldValue === $newValue;
+        $oldList = $this->toScalarList($oldValue);
+
+        return $oldList !== null && $oldList === $this->toScalarList($newValue);
+    }
+
+    /**
+     * Reads a multi-value field as an ordered list of strings, whether it arrives as an array or as the JSON
+     * array text stored in the database, so `[5,7]`, `["5","7"]` and `[5, 7]` are the same value.
+     *
+     * @return list<string>|null Null when the value is not a list of scalars.
+     */
+    private function toScalarList(mixed $value): ?array
+    {
+        if (is_string($value) && str_starts_with(ltrim($value), '[')) {
+            $value = json_decode($value, true);
+        }
+        if (!is_array($value) || !array_is_list($value)) {
+            return null;
+        }
+        foreach ($value as $item) {
+            if (!is_scalar($item)) {
+                return null;
+            }
+        }
+
+        return array_map(strval(...), $value);
     }
 
     private function toBoolean(mixed $val): bool

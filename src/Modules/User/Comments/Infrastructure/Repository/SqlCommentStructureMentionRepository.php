@@ -9,6 +9,7 @@ namespace App\Modules\Comments\Infrastructure\Repository;
 defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
 use App\Core\Database\Security\SqlIdentifierValidator;
+use App\Core\Database\Security\SqlParameterSanitizer;
 use App\Core\Engine\Infrastructure\Schema\SqlTableSchemaHelper;
 use App\Core\Tier\Application\Service\TierPrefixResolver;
 use App\Core\Tier\Domain\Model\AppTier;
@@ -96,7 +97,7 @@ final readonly class SqlCommentStructureMentionRepository implements CommentStru
         $structParams = [];
         if ($query !== '') {
             $escapeClause = $this->resolveLikeEscapeClause();
-            $escaped = str_replace(['\\', '%', '_'], ['\\\\', '\\%', '\\_'], $query);
+            $escaped = SqlParameterSanitizer::escapeLikeWildcards($query);
             $term = '%' . $escaped . '%';
             $structSql .= 'AND (name LIKE :sq_name ' . $escapeClause
                 . ' OR code LIKE :sq_code ' . $escapeClause . ') ';
@@ -120,8 +121,6 @@ final readonly class SqlCommentStructureMentionRepository implements CommentStru
 
     private function resolveLikeEscapeClause(): string
     {
-        $driver = (string) $this->pdo->getAttribute(PDO::ATTR_DRIVER_NAME);
-
-        return $driver === 'sqlite' ? "ESCAPE '\\'" : "ESCAPE '\\\\'";
+        return SqlParameterSanitizer::likeEscapeClause($this->pdo);
     }
 }

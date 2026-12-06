@@ -8,6 +8,7 @@ namespace App\Core\Engine\Application\Service;
 
 defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
+use App\Core\Tier\Domain\Model\AppTier;
 use App\Core\Tier\Domain\Service\TierRegistry;
 use App\Core\Database\Security\SqlIdentifierValidator;
 use App\Core\Engine\Domain\Exception\RecordConversionException;
@@ -188,7 +189,7 @@ final readonly class CartConversionCatalogPricer
         $taxTableName = $this->tablePrefix . 'mod_tax_rates_records';
         $taxCols = SqlTableSchemaHelper::getTableColumns($pdo, $taxTableName);
         $hasTaxJoin = isset($taxCols['id'], $taxCols['rate_percent'], $taxCols['code']);
-        $requireForSale = isset($tableCols['is_for_sale']) || $this->tablePrefix === 's_';
+        $requireForSale = isset($tableCols['is_for_sale']) || $this->tablePrefix === AppTier::shop()->prefix();
 
         $selectSql = $this->buildCatalogSelectHead($quotedTable, $taxTableName, $hasTaxJoin, $taxCols);
         $filterSql = ' AND e.`special_access` = 1' . ($requireForSale ? ' AND e.`is_for_sale` = 1' : '');
@@ -265,6 +266,6 @@ final readonly class CartConversionCatalogPricer
         }
         $resolved = trim((new TierPrefixResolver())->resolvePrefix('crm'));
 
-        return TierRegistry::isValidPrefix((string) ($resolved)) ? $resolved : 'c_';
+        return TierRegistry::isValidPrefix((string) ($resolved)) ? $resolved : AppTier::crm()->prefix();
     }
 }

@@ -8,9 +8,11 @@ namespace App\Core\RecordWidget\Application\Service;
 
 defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
+use App\Core\Engine\Application\Persistence\RecordSecurityRowReader;
 use App\Core\Engine\Application\Security\PermissionGuard;
 use App\Core\Engine\Domain\Model\PermissionContext;
 use App\Core\Engine\Infrastructure\Schema\SqlTableSchemaHelper;
+use App\Core\Tier\Domain\Model\AppTier;
 use PDO;
 
 /**
@@ -21,14 +23,7 @@ use PDO;
  */
 final readonly class RecordTimelineSecurityFilter
 {
-    public const array OPTIONAL_SECURITY_COLUMNS = [
-        'owner',
-        'co_owners',
-        'shared_with',
-        'company_id',
-        'created_by',
-        'special_access',
-    ];
+    public const array OPTIONAL_SECURITY_COLUMNS = RecordSecurityRowReader::SECURITY_COLUMNS;
 
     public function canViewModule(?PermissionContext $context, ?PermissionGuard $guard, string $moduleName): bool
     {
@@ -50,10 +45,13 @@ final readonly class RecordTimelineSecurityFilter
         PermissionContext $context,
         PermissionGuard $guard,
     ): bool {
-        if ($parentTable === null || $pdo === null) {
+        $hasTable = $parentTable !== null
+            && $pdo !== null
+            && SqlTableSchemaHelper::getTableColumns($pdo, $parentTable) !== [];
+        if (!$hasTable) {
             return true;
         }
-        $row = SqlTableSchemaHelper::fetchRecordById($pdo, $parentTable, $recordId);
+        $row = (new RecordSecurityRowReader())->fetch($pdo, $parentTable, $recordId);
         if ($row === null || (int) ($row['special_access'] ?? 1) !== 1) {
             return false;
         }
@@ -75,7 +73,7 @@ final readonly class RecordTimelineSecurityFilter
         PermissionGuard $guard,
         array &$params,
     ): ?string {
-        $isHelpdesk = $prefix === 'h_' || $context->actorTierId === 2;
+        $isHelpdesk = $prefix === AppTier::helpdesk()->prefix() || $context->actorTierId === 2;
         if (!$isHelpdesk || $guard->canView($context, 'all_companies', $moduleName)) {
             return '';
         }

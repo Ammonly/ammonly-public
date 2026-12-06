@@ -94,3 +94,16 @@ CREATE TABLE IF NOT EXISTS `s_mod_order_items_records` (
   CONSTRAINT `fk_shop_ord_item_order` FOREIGN KEY (`order_id`)
     REFERENCES `s_mod_orders_records` (`id`) ON DELETE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- Table: s_mod_order_payment_transactions_records (gateway transactions already settled against an order)
+CREATE TABLE IF NOT EXISTS `s_mod_order_payment_transactions_records` (
+  `id` int(10) unsigned NOT NULL AUTO_INCREMENT,
+  `order_id` int(10) unsigned NOT NULL,
+  `transaction_id` varchar(128) NOT NULL,
+  `amount_gross` decimal(15,2) NOT NULL DEFAULT 0.00,
+  `created_at` datetime(6) NOT NULL DEFAULT current_timestamp(6),
+  PRIMARY KEY (`id`),
+  UNIQUE KEY `uniq_shop_ord_pay_tx` (`order_id`, `transaction_id`),
+  CONSTRAINT `fk_shop_ord_pay_tx_order` FOREIGN KEY (`order_id`)
+    REFERENCES `s_mod_orders_records` (`id`) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;

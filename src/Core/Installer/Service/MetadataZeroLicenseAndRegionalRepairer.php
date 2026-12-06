@@ -9,6 +9,7 @@ namespace App\Core\Installer\Service;
 defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
 use App\Core\Database\Security\SqlIdentifierValidator;
+use App\Core\Tier\Domain\Model\AppTier;
 use PDO;
 use PDOException;
 
@@ -147,31 +148,33 @@ final readonly class MetadataZeroLicenseAndRegionalRepairer
     /** @param array<string, bool> $existingTables */
     private function repairWorkloadModuleFlagsAndIds(string $prefix, string $driver, array $existingTables): int
     {
+        $crmPrefix = AppTier::crm()->prefix();
+        $shopPrefix = AppTier::shop()->prefix();
         $tbl = $prefix . 'core_module_records';
-        if ($prefix === 'p_' || !isset($existingTables[$tbl])) {
+        if ($prefix === AppTier::panel()->prefix() || !isset($existingTables[$tbl])) {
             return 0;
         }
         $cols = $this->fetchColumns($tbl, $driver);
         $repairs = 0;
         if (isset($cols['is_configuration'], $cols['is_panel_managed'], $cols['system_key'])) {
-            if ($prefix === 'c_') {
+            if ($prefix === AppTier::crm()->prefix()) {
                 $desc = 'Catalog of content, product, and service categories in the system';
                 $repairs += $this->execAffected(
-                    "UPDATE `c_core_module_records` SET `is_configuration` = 0, `is_panel_managed` = 1, "
+                    "UPDATE `{$crmPrefix}core_module_records` SET `is_configuration` = 0, `is_panel_managed` = 1, "
                     . "`system_key` = 'panel.categories', `allowed_hosts` = '[1]', `description` = '{$desc}' "
                     . "WHERE `id` = 94 AND `name` = 'categories' AND (`is_configuration` != 0 "
                     . "OR `is_panel_managed` != 1 OR `system_key` != 'panel.categories' "
                     . "OR COALESCE(`allowed_hosts`, '') != '[1]' OR COALESCE(`description`, '') != '{$desc}')"
                 );
-            } elseif ($prefix === 's_') {
+            } elseif ($prefix === AppTier::shop()->prefix()) {
                 $repairs += $this->execAffected(
-                    "UPDATE `s_core_module_records` SET `is_configuration` = 0, `is_panel_managed` = 0, "
+                    "UPDATE `{$shopPrefix}core_module_records` SET `is_configuration` = 0, `is_panel_managed` = 0, "
                     . "`system_key` = '' WHERE `name` IN ('shop_shipping_methods', 'shop_payment_methods') "
                     . "AND (`is_configuration` != 0 OR `is_panel_managed` != 0 OR `system_key` != '')"
                 );
             }
         }
-        if ($prefix === 'c_') {
+        if ($prefix === AppTier::crm()->prefix()) {
             $repairs += $this->migrateCrmHelperModuleIds($driver, $existingTables);
         }
 
@@ -181,11 +184,12 @@ final readonly class MetadataZeroLicenseAndRegionalRepairer
     /** @param array<string, bool> $existingTables */
     private function migrateCrmHelperModuleIds(string $driver, array $existingTables): int
     {
+        $crmPrefix = AppTier::crm()->prefix();
         $repairs = 0;
         $ignoreKw = $driver === 'sqlite' ? 'OR IGNORE' : 'IGNORE';
         foreach (self::CRM_LEGACY_HELPER_MODULE_IDS as $modName => [$oldId, $newId]) {
             $moved = $this->execAffected(
-                "UPDATE {$ignoreKw} `c_core_module_records` SET `id` = {$newId} "
+                "UPDATE {$ignoreKw} `{$crmPrefix}core_module_records` SET `id` = {$newId} "
                 . "WHERE `id` = {$oldId} AND `name` = '{$modName}'"
             );
             if ($moved === 0) {
@@ -195,7 +199,7 @@ final readonly class MetadataZeroLicenseAndRegionalRepairer
             $childSuffixes = ['core_field_records', 'core_section_records',
                 'core_filter_records', 'core_prefix_records'];
             foreach ($childSuffixes as $s) {
-                $child = 'c_' . $s;
+                $child = AppTier::crm()->prefix() . $s;
                 if (isset($existingTables[$child])) {
                     $repairs += $this->execAffected(
                         "UPDATE {$ignoreKw} `{$child}` SET `module_id` = {$newId} WHERE `module_id` = {$oldId}"
@@ -321,7 +325,7 @@ final readonly class MetadataZeroLicenseAndRegionalRepairer
                 . "`icon_class` = 'bi bi-check-circle' WHERE `picklist_id` = 130 AND `value` = 'active' "
                 . "AND (`sort_order` != 10 OR `label` != 'Active' OR `color` != 'success')"
             );
-            if ($prefix === 'p_') {
+            if ($prefix === AppTier::panel()->prefix()) {
                 $repairs += $this->execAffected(
                     "UPDATE {$qVal} SET `picklist_id` = 130, `value` = 'active', `label` = 'Active', "
                     . "`sort_order` = 10, `color` = 'success', `icon_class` = 'bi bi-check-circle' "
@@ -335,7 +339,7 @@ final readonly class MetadataZeroLicenseAndRegionalRepairer
                     . "(606, 120, 'sick_leave', 'Sick Leave', 70, 'danger', 'bi bi-bandaid', 0, 1, 1, 1)"
                 );
             }
-            if ($prefix === 'c_') {
+            if ($prefix === AppTier::crm()->prefix()) {
                 $repairs += $this->execAffected(
                     "UPDATE {$qVal} SET `label` = 'License', `icon_class` = 'bi bi-key' "
                     . "WHERE `picklist_id` = 65 AND `value` = 'license' AND `label` = 'Digitals'"

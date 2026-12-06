@@ -13,7 +13,7 @@ return [
     'label' => 'DAV Synchronization',
     'type' => 'crud',
     'version' => '1.0.0',
-    'table_name' => 'c_mod_dav_devices',
+    'table_name' => \App\Core\Tier\Domain\Model\AppTier::from('crm')->prefix() . 'mod_dav_devices',
     'table_alias' => 'dav',
     'route_url' => '/dav/setup',
     'api_endpoint' => '/api/v1/dav/devices',
@@ -26,6 +26,7 @@ return [
     'default_view' => 'list',
     'has_list' => 1,
     'has_grid' => 0,
+    'assets' => ['disable_engine_create' => true],
     'menu' => null,
     'dependencies' => [
         'users',

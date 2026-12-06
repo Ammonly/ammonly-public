@@ -10,6 +10,7 @@ defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
 use App\Core\Tier\Domain\Service\TierRegistry;
 use App\Core\Database\Security\SqlIdentifierValidator;
+use App\Core\Engine\Application\Hook\MetadataCatalogCacheInvalidationHook;
 use App\Core\Engine\Domain\Repository\PicklistValueRepositoryInterface;
 use App\Core\Memory\Domain\Contract\ResettableCacheInterface;
 use App\Core\Memory\Domain\Support\BoundedLruMap;
@@ -102,34 +103,35 @@ final class SqlPicklistValueRepository implements PicklistValueRepositoryInterfa
      */
     public function createValue(int $picklistId, array $data, int $userId): int
     {
-        self::clearCache();
+        $this->invalidateTierCaches();
         $table = $this->picklistValueTable();
         $insertSql = "INSERT INTO {$table} "
             . '(picklist_id, value, short_code, label, sort_order, color, icon_class, stage_category, '
             . 'default_probability, sla_max_hours, requires_reason_picklist_id, stage_hint, '
             . 'is_default, is_editable, is_active, created_by, owner, created_at, updated_at) '
             . 'VALUES (:pid, :val, :scode, :lbl, :sort, :clr, :ico, :scat, :prob, :sla, :req_pid, :hint, '
-            . ':def, :edit, :act, :uid, :uid, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)';
+            . ':def, :edit, :act, :created_by, :owner, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)';
 
         try {
             $stmt = $this->pdo->prepare($insertSql);
             $stmt->execute([
-                ':pid'     => $picklistId,
-                ':val'     => (string) ($data['value'] ?? ''),
-                ':scode'   => $data['short_code'] ?? null,
-                ':lbl'     => (string) ($data['label'] ?? ''),
-                ':sort'    => (int) ($data['sort_order'] ?? 10),
-                ':clr'     => $data['color'] ?? null,
-                ':ico'     => $data['icon_class'] ?? null,
-                ':scat'    => self::normalizeStageCategory($data['stage_category'] ?? null),
-                ':prob'    => self::normalizeNullableInt($data['default_probability'] ?? null),
-                ':sla'     => self::normalizeNullableInt($data['sla_max_hours'] ?? null),
-                ':req_pid' => self::normalizeNullableInt($data['requires_reason_picklist_id'] ?? null),
-                ':hint'    => self::normalizeNullableString($data['stage_hint'] ?? null),
-                ':def'     => (int) ($data['is_default'] ?? 0),
-                ':edit'    => (int) ($data['is_editable'] ?? 1),
-                ':act'     => (int) ($data['is_active'] ?? 1),
-                ':uid'     => $userId,
+                ':pid'        => $picklistId,
+                ':val'        => (string) ($data['value'] ?? ''),
+                ':scode'      => $data['short_code'] ?? null,
+                ':lbl'        => (string) ($data['label'] ?? ''),
+                ':sort'       => (int) ($data['sort_order'] ?? 10),
+                ':clr'        => $data['color'] ?? null,
+                ':ico'        => $data['icon_class'] ?? null,
+                ':scat'       => self::normalizeStageCategory($data['stage_category'] ?? null),
+                ':prob'       => self::normalizeNullableInt($data['default_probability'] ?? null),
+                ':sla'        => self::normalizeNullableInt($data['sla_max_hours'] ?? null),
+                ':req_pid'    => self::normalizeNullableInt($data['requires_reason_picklist_id'] ?? null),
+                ':hint'       => self::normalizeNullableString($data['stage_hint'] ?? null),
+                ':def'        => (int) ($data['is_default'] ?? 0),
+                ':edit'       => (int) ($data['is_editable'] ?? 1),
+                ':act'        => (int) ($data['is_active'] ?? 1),
+                ':created_by' => $userId,
+                ':owner'      => $userId,
             ]);
 
             return (int) $this->pdo->lastInsertId();
@@ -145,7 +147,7 @@ final class SqlPicklistValueRepository implements PicklistValueRepositoryInterfa
      */
     public function updateValue(int $valueId, int $picklistId, array $data): bool
     {
-        self::clearCache();
+        $this->invalidateTierCaches();
         $table = $this->picklistValueTable();
         $updateSql = "UPDATE {$table} "
             . 'SET value = :val, short_code = :scode, label = :lbl, color = :clr, icon_class = :ico, '
@@ -186,7 +188,7 @@ final class SqlPicklistValueRepository implements PicklistValueRepositoryInterfa
      */
     public function updateStageMetadata(int $valueId, int $picklistId, array $data): bool
     {
-        self::clearCache();
+        $this->invalidateTierCaches();
         $table = $this->picklistValueTable();
         $sql = "UPDATE {$table} "
             . 'SET stage_category = :scat, default_probability = :prob, sla_max_hours = :sla, '
@@ -270,7 +272,7 @@ final class SqlPicklistValueRepository implements PicklistValueRepositoryInterfa
      */
     public function markPendingDelete(int $valueId, int $picklistId): bool
     {
-        self::clearCache();
+        $this->invalidateTierCaches();
         $table = $this->picklistValueTable();
         $sql = "UPDATE {$table} SET is_pending_delete = 1, is_active = 0 " . self::WHERE_ID_PICKLIST;
 
@@ -290,7 +292,7 @@ final class SqlPicklistValueRepository implements PicklistValueRepositoryInterfa
      */
     public function reorderValues(int $picklistId, array $orderIds): bool
     {
-        self::clearCache();
+        $this->invalidateTierCaches();
         $table = $this->picklistValueTable();
         $sql = "UPDATE {$table} SET sort_order = :sort WHERE id = :id AND picklist_id = :pid";
         $ownTx = !$this->pdo->inTransaction();
@@ -322,6 +324,12 @@ final class SqlPicklistValueRepository implements PicklistValueRepositoryInterfa
 
             return false;
         }
+    }
+
+    private function invalidateTierCaches(): void
+    {
+        self::clearCache();
+        MetadataCatalogCacheInvalidationHook::purgeTierByPrefix($this->tablePrefix);
     }
 
     private static function normalizeStageCategory(mixed $val): string

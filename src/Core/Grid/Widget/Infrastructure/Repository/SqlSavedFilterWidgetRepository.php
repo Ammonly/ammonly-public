@@ -9,6 +9,7 @@ namespace App\Core\Grid\Widget\Infrastructure\Repository;
 defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
 use App\Core\Database\Security\SqlIdentifierValidator;
+use App\Core\Engine\Application\Persistence\CoOwnerSnapshotColumn;
 use App\Core\Engine\Infrastructure\Schema\SqlTableSchemaHelper;
 use PDO;
 use PDOException;
@@ -26,7 +27,7 @@ final readonly class SqlSavedFilterWidgetRepository
         'id', 'module_id', 'name', 'label', 'icon_class', 'visible_fields',
         'default_sort', 'default_order', 'per_page', 'is_default', 'is_system',
         'status', 'scope', 'conditions', 'special_access', 'created_by',
-        'owner', 'co_owners', 'shared_with',
+        'owner', 'shared_with',
     ];
 
     public function __construct(private PDO $pdo)
@@ -154,7 +155,17 @@ final readonly class SqlSavedFilterWidgetRepository
             ? array_values(array_filter(self::FILTER_COLUMNS, static fn(string $c): bool => isset($existing[$c])))
             : ['id', 'module_id', 'name', 'label', 'visible_fields', 'scope', 'conditions', 'special_access', 'owner'];
         $effective = $cols !== [] ? $cols : ['id', 'module_id', 'name', 'label', 'visible_fields'];
+        $exprs = array_map([SqlIdentifierValidator::class, 'quote'], $effective);
+        if ($existing !== []) {
+            $safeTable = SqlIdentifierValidator::quote($tableName);
+            $coExpr = (new CoOwnerSnapshotColumn())->expressionForTable($this->pdo, $tableName, $safeTable);
+            if ($coExpr !== null) {
+                $exprs[] = $coExpr;
+            } elseif (isset($existing[CoOwnerSnapshotColumn::COLUMN])) {
+                $exprs[] = SqlIdentifierValidator::quote(CoOwnerSnapshotColumn::COLUMN);
+            }
+        }
 
-        return implode(', ', array_map([SqlIdentifierValidator::class, 'quote'], $effective));
+        return implode(', ', $exprs);
     }
 }

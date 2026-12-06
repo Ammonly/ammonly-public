@@ -10,6 +10,7 @@ defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
 use App\Core\Engine\Application\Service\PrefixGeneratorService;
 use App\Core\Engine\Infrastructure\Metadata\SqlNumberingPrefixRepository;
+use App\Core\Tier\Domain\Model\AppTier;
 use App\Modules\User\Tickets\Infrastructure\Repository\SqlTicketSplitRepository;
 use PDO;
 
@@ -48,11 +49,13 @@ final readonly class TicketSplitPersistenceHelper
 
     public function generateTicketNumber(int $moduleId, string $tableName): string
     {
+        $helpdeskPrefix = AppTier::helpdesk()->prefix();
+        $crmPrefix = AppTier::crm()->prefix();
         $generated = $moduleId > 0 ? $this->prefixGenerator->generateNextValue($moduleId, 'ticket_no') : null;
         if ($generated !== null && $generated !== '') {
             return $generated;
         }
-        $tierPrefix = str_starts_with($tableName, 'h_') ? 'h_' : 'c_';
+        $tierPrefix = str_starts_with($tableName, $helpdeskPrefix) ? $helpdeskPrefix : $crmPrefix;
 
         return SqlNumberingPrefixRepository::allocateNextNumberForModule(
             'tickets',

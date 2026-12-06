@@ -8,6 +8,7 @@ namespace App\Core\Engine\Infrastructure\Repository;
 
 defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
+use App\Core\Tier\Domain\Model\AppTier;
 use App\Core\Tier\Domain\Service\TierRegistry;
 use App\Core\Database\Security\SqlIdentifierValidator;
 use App\Core\Engine\Infrastructure\Metadata\SqlModuleCatalogReader;
@@ -126,7 +127,7 @@ final class SqlConversionMappingRepository implements ResettableCacheInterface
     {
         $tables = array_unique([
             $effectivePrefix . self::SUFFIX_CURRENCIES_TABLE,
-            'p_' . self::SUFFIX_CURRENCIES_TABLE,
+            AppTier::panel()->prefix() . self::SUFFIX_CURRENCIES_TABLE,
         ]);
         foreach ($tables as $tbl) {
             $cols = SqlTableSchemaHelper::getTableColumns($pdo, $tbl);
@@ -174,11 +175,13 @@ final class SqlConversionMappingRepository implements ResettableCacheInterface
     private static function queryTransitionRow(
         PDO $pdo, string $effectivePrefix, string $src, string $dst, ?array $defaults
     ): ?array {
+        $panelPrefix = AppTier::panel()->prefix();
         $srcId = SqlNumberingPrefixRepository::resolveModuleId($src, $pdo, $effectivePrefix, false)
             ?? (isset($defaults['source_module_id']) ? (int) $defaults['source_module_id'] : 0);
         $dstId = SqlNumberingPrefixRepository::resolveModuleId($dst, $pdo, $effectivePrefix, false)
             ?? (isset($defaults['target_module_id']) ? (int) $defaults['target_module_id'] : 0);
-        $tables = array_unique([$effectivePrefix . self::SUFFIX_MAPPING_TABLE, 'p_' . self::SUFFIX_MAPPING_TABLE]);
+        $tables = array_unique([$effectivePrefix . self::SUFFIX_MAPPING_TABLE, $panelPrefix
+            . self::SUFFIX_MAPPING_TABLE]);
         foreach ($tables as $tbl) {
             $cols = array_keys(SqlTableSchemaHelper::getTableColumns($pdo, $tbl));
             if ($cols === []) {
@@ -237,8 +240,10 @@ final class SqlConversionMappingRepository implements ResettableCacheInterface
     /** @return array<string, array<string, mixed>> */
     private static function querySourceTransitionsFromDb(PDO $pdo, string $effectivePrefix, string $src): array
     {
+        $panelPrefix = AppTier::panel()->prefix();
         $found = [];
-        $tables = array_unique([$effectivePrefix . self::SUFFIX_MAPPING_TABLE, 'p_' . self::SUFFIX_MAPPING_TABLE]);
+        $tables = array_unique([$effectivePrefix . self::SUFFIX_MAPPING_TABLE, $panelPrefix
+            . self::SUFFIX_MAPPING_TABLE]);
         foreach ($tables as $tbl) {
             $cols = array_keys(SqlTableSchemaHelper::getTableColumns($pdo, $tbl));
             if (!in_array('source_module_name', $cols, true) || !in_array('target_module_name', $cols, true)) {
@@ -364,6 +369,6 @@ final class SqlConversionMappingRepository implements ResettableCacheInterface
         $trimmed = trim((string) ($prefix ?? ''));
         $candidate = $trimmed !== '' ? rtrim($trimmed, '_') . '_' : (new TierPrefixResolver())->resolvePrefix('crm');
 
-        return TierRegistry::isValidPrefix((string) ($candidate)) ? $candidate : 'c_';
+        return TierRegistry::isValidPrefix((string) ($candidate)) ? $candidate : AppTier::crm()->prefix();
     }
 }

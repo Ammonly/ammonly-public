@@ -46,7 +46,7 @@ final class SqlSystemMailTemplateRepository implements ResettableCacheInterface
     ) {
         $trimmed = trim((string) ($tablePrefix ?? ''));
         $candidate = $trimmed !== '' ? rtrim($trimmed, '_') . '_' : (new TierPrefixResolver())->resolvePrefix();
-        $this->tablePrefix = preg_match('/^[a-z]+_$/', $candidate) === 1 ? $candidate : 'p_';
+        $this->tablePrefix = preg_match('/^[a-z]+_$/', $candidate) === 1 ? $candidate : AppTier::panel()->prefix();
     }
 
     public static function resetMemoryState(): void
@@ -140,7 +140,7 @@ final class SqlSystemMailTemplateRepository implements ResettableCacheInterface
             return null;
         }
         $prefixes = $includePanelFallback
-            ? array_values(array_unique([$this->tablePrefix, 'p_']))
+            ? array_values(array_unique([$this->tablePrefix, AppTier::panel()->prefix()]))
             : [$this->tablePrefix];
 
         foreach ($prefixes as $pfx) {
@@ -162,7 +162,7 @@ final class SqlSystemMailTemplateRepository implements ResettableCacheInterface
             return false;
         }
         $prefixes = $includePanelFallback
-            ? array_values(array_unique([$this->tablePrefix, 'p_']))
+            ? array_values(array_unique([$this->tablePrefix, AppTier::panel()->prefix()]))
             : [$this->tablePrefix];
 
         foreach ($prefixes as $pfx) {

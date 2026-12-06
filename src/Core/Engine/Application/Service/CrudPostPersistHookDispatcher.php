@@ -8,6 +8,7 @@ namespace App\Core\Engine\Application\Service;
 
 defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
+use App\Core\Tier\Domain\Model\AppTier;
 use App\Core\Tier\Domain\Service\TierRegistry;
 use App\Core\Engine\Domain\Event\RecordLifecycleHookContext;
 use App\Core\Engine\Domain\Model\ModuleMetadata;
@@ -55,6 +56,7 @@ final readonly class CrudPostPersistHookDispatcher
         ?array $snapshot = null,
         ?int $actorUserId = null,
     ): void {
+        $crmPrefix = AppTier::crm()->prefix();
         if ($this->lifecycleHookRegistry !== null && $recordId > 0) {
             $phase = $snapshot === null ? 'after_create' : 'after_update';
             $actorCtx = new PermissionContext(
@@ -74,7 +76,7 @@ final readonly class CrudPostPersistHookDispatcher
             return;
         }
 
-        $prefix = TierRegistry::extractTablePrefix(strtolower((string) ($module->tableName))) ?? 'c_';
+        $prefix = TierRegistry::extractTablePrefix(strtolower((string) ($module->tableName))) ?? $crmPrefix;
         $repo = new SqlWorkflowDomainActionRepository($this->pdo, $prefix);
         if (
             $this->eventDispatcher instanceof SystemEventDispatcher

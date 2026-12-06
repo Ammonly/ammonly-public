@@ -9,6 +9,7 @@ namespace App\Core\Updater\Service;
 defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
 use App\Core\Database\Security\SqlIdentifierValidator;
+use App\Core\Tier\Domain\Model\AppTier;
 use Exception;
 use PDO;
 
@@ -74,7 +75,7 @@ final readonly class LegacyColumnRenameReconciler
                 $reconciled += $this->dropOutOfOrderModuleRecordsIndexes($tableName, $driver);
             }
         }
-        if ($driver !== 'sqlite' && isset($liveTables['s_mod_categories_records'])) {
+        if ($driver !== 'sqlite' && isset($liveTables[AppTier::shop()->moduleTable('categories')])) {
             $reconciled += $this->dropLegacyShopCategoriesIndexes($driver);
         }
         $reconciled += (new LegacyColumnMetadataReconciler($this->pdo, $this->introspector))
@@ -142,8 +143,9 @@ final readonly class LegacyColumnRenameReconciler
         string $driver,
         array $expectedTables = [],
     ): int {
+        $shopPrefix = AppTier::shop()->prefix();
         $changes = 0;
-        if (isset($liveTables['s_mod_categories_records'])) {
+        if (isset($liveTables[AppTier::shop()->moduleTable('categories')])) {
             $changes += $this->ensureShopCategoriesParentForeignKey();
         }
         foreach (array_keys($liveTables) as $tbl) {
@@ -156,9 +158,9 @@ final readonly class LegacyColumnRenameReconciler
             }
         }
         if (
-            isset($liveTables['s_mod_orders_inventory'])
-            && $this->isTableEmpty('s_mod_orders_inventory')
-            && $this->execSafe('DROP TABLE `s_mod_orders_inventory`')
+            isset($liveTables[AppTier::shop()->prefix() . 'mod_orders_inventory'])
+            && $this->isTableEmpty(AppTier::shop()->prefix() . 'mod_orders_inventory')
+            && $this->execSafe("DROP TABLE `{$shopPrefix}mod_orders_inventory`")
         ) {
             $changes++;
         }
@@ -220,7 +222,8 @@ final readonly class LegacyColumnRenameReconciler
 
     private function dropLegacyShopCategoriesIndexes(string $driver): int
     {
-        $liveIndexes = $this->introspector->fetchLiveIndexes('s_mod_categories_records', $driver);
+        $shopPrefix = AppTier::shop()->prefix();
+        $liveIndexes = $this->introspector->fetchLiveIndexes(AppTier::shop()->moduleTable('categories'), $driver);
         $legacyNames = [
             'uk_c_categories_lang_slug', 'idx_c_categories_slug', 'idx_c_categories_parent',
             'idx_c_categories_nested', 'idx_c_categories_path', 'idx_c_categories_lang_assoc',
@@ -237,7 +240,8 @@ final readonly class LegacyColumnRenameReconciler
         $dropped = 0;
         foreach ($legacyNames as $idxName) {
             if (isset($liveIndexes[$idxName]) && $this->execSafe(
-                'ALTER TABLE `s_mod_categories_records` DROP INDEX ' . SqlIdentifierValidator::quote($idxName)
+                "ALTER TABLE `{$shopPrefix}mod_categories_records` DROP INDEX "
+                    . SqlIdentifierValidator::quote($idxName)
             )) {
                 $dropped++;
             }
@@ -248,10 +252,11 @@ final readonly class LegacyColumnRenameReconciler
 
     private function hasShopCategoriesPathSubPart191(): bool
     {
+        $shopPrefix = AppTier::shop()->prefix();
         try {
             $stmt = $this->pdo->query(
                 'SELECT `SUB_PART` FROM `information_schema`.`STATISTICS` '
-                . 'WHERE `TABLE_SCHEMA` = DATABASE() AND `TABLE_NAME` = \'s_mod_categories_records\' '
+                . "WHERE `TABLE_SCHEMA` = DATABASE() AND `TABLE_NAME` = '{$shopPrefix}mod_categories_records' "
                 . 'AND `INDEX_NAME` = \'idx_shop_categories_path\' LIMIT 1'
             );
 
@@ -265,10 +270,11 @@ final readonly class LegacyColumnRenameReconciler
 
     private function ensureShopCategoriesParentForeignKey(): int
     {
+        $shopPrefix = AppTier::shop()->prefix();
         try {
             $stmt = $this->pdo->query(
                 'SELECT COUNT(*) FROM `information_schema`.`TABLE_CONSTRAINTS` '
-                . 'WHERE `TABLE_SCHEMA` = DATABASE() AND `TABLE_NAME` = \'s_mod_categories_records\' '
+                . "WHERE `TABLE_SCHEMA` = DATABASE() AND `TABLE_NAME` = '{$shopPrefix}mod_categories_records' "
                 . 'AND `CONSTRAINT_NAME` = \'fk_shop_cat_parent\' AND `CONSTRAINT_TYPE` = \'FOREIGN KEY\''
             );
             if ($stmt !== false && (int) $stmt->fetchColumn() > 0) {
@@ -281,8 +287,8 @@ final readonly class LegacyColumnRenameReconciler
         }
 
         return $this->execSafe(
-            'ALTER TABLE `s_mod_categories_records` ADD CONSTRAINT `fk_shop_cat_parent` '
-            . 'FOREIGN KEY (`parent_id`) REFERENCES `s_mod_categories_records` (`id`) ON DELETE SET NULL'
+            "ALTER TABLE `{$shopPrefix}mod_categories_records` ADD CONSTRAINT `fk_shop_cat_parent` "
+            . "FOREIGN KEY (`parent_id`) REFERENCES `{$shopPrefix}mod_categories_records` (`id`) ON DELETE SET NULL"
         ) ? 1 : 0;
     }
 

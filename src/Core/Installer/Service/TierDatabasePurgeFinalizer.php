@@ -56,7 +56,7 @@ final readonly class TierDatabasePurgeFinalizer
             $allowedPrefixes[$desc !== null ? $desc->prefix : $tier->prefix()] = true;
         }
 
-        if (isset($allowedPrefixes['p_'])) {
+        if (isset($allowedPrefixes[AppTier::panel()->prefix()])) {
             $registryRepo = new SqlClusterTierRegistryRepository($pdo, $this->rootDir);
             $registryRepo->syncInstalledTiersTopology($enabledEnums, $tierUrls, $environment);
         }

@@ -9,6 +9,7 @@ namespace App\Modules\Shop\Checkout\Infrastructure\Repository;
 defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
 use App\Core\Engine\Infrastructure\Schema\SqlTableSchemaHelper;
+use App\Core\Tier\Domain\Model\AppTier;
 use PDO;
 
 /**
@@ -17,13 +18,13 @@ use PDO;
  */
 final readonly class SqlShopCheckoutLogisticsRepository
 {
-    private const string ORDERS_TABLE = 's_mod_orders_records';
-    private const string PRODUCTS_TABLE = 's_mod_products_records';
-    private const string SQL_UPD_ORDERS = 'UPDATE `s_mod_orders_records` SET ';
+    private string $tablePrefix;
 
     public function __construct(
-        private PDO $pdo
+        private PDO $pdo,
+        ?string $tablePrefix = null
     ) {
+        $this->tablePrefix = $tablePrefix ?? AppTier::shop()->prefix();
     }
 
     public static function resolveDocumentPrefix(?PDO $pdo, string $entityKey): string
@@ -50,7 +51,8 @@ final readonly class SqlShopCheckoutLogisticsRepository
         if ($cleanOrderNumber === '') {
             return null;
         }
-        $cols = SqlTableSchemaHelper::getTableColumns($this->pdo, self::ORDERS_TABLE);
+        $ordersTable = $this->ordersTable();
+        $cols = SqlTableSchemaHelper::getTableColumns($this->pdo, $ordersTable);
         $optCols = '';
         foreach (['paid_amount_gross', 'tracking_number', 'carrier_url', 'delivered_at'] as $opt) {
             if (isset($cols[$opt])) {
@@ -64,8 +66,8 @@ final readonly class SqlShopCheckoutLogisticsRepository
             . 'o.`coupon_code`, o.`discount_gross`, o.`total_net`, o.`total_tax`, o.`total_gross`, '
             . 'o.`currency`, o.`crm_order_id`, o.`customer_note`, o.`created_at`, o.`updated_at`' . $optCols . ', '
             . 'c.`email` AS `contact_email` '
-            . 'FROM `' . self::ORDERS_TABLE . '` o '
-            . 'LEFT JOIN `s_mod_contacts_records` c ON c.`id` = o.`contact_id` '
+            . "FROM `{$ordersTable}` o "
+            . "LEFT JOIN `{$this->tablePrefix}mod_contacts_records` c ON c.`id` = o.`contact_id` "
             . 'WHERE o.`order_number` = :no AND o.`special_access` = 1 LIMIT 1'
         );
         $stmt->execute([':no' => $cleanOrderNumber]);
@@ -79,7 +81,7 @@ final readonly class SqlShopCheckoutLogisticsRepository
     {
         $stmt = $this->pdo->prepare(
             'SELECT `id`, `sku`, `name`, `quantity`, `unit_price_gross`, `total_gross` '
-            . 'FROM `s_mod_order_items_records` WHERE `order_id` = :oid ORDER BY `id` ASC'
+            . 'FROM `' . $this->orderItemsTable() . '` WHERE `order_id` = :oid ORDER BY `id` ASC'
         );
         $stmt->execute([':oid' => $orderId]);
 
@@ -90,7 +92,7 @@ final readonly class SqlShopCheckoutLogisticsRepository
     public function updateOrderAddresses(int $orderId, string $shippingJson, string $billingJson): void
     {
         $upd = $this->pdo->prepare(
-            self::SQL_UPD_ORDERS . '`shipping_address` = :sh, `billing_address` = :bl WHERE `id` = :id'
+            $this->updateOrdersSql() . '`shipping_address` = :sh, `billing_address` = :bl WHERE `id` = :id'
         );
         $upd->execute([':sh' => $shippingJson, ':bl' => $billingJson, ':id' => $orderId]);
     }
@@ -98,7 +100,8 @@ final readonly class SqlShopCheckoutLogisticsRepository
     /** @return ?array<string, mixed> */
     public function findAvailableAccessoryProduct(int $productId): ?array
     {
-        $cols = SqlTableSchemaHelper::getTableColumns($this->pdo, self::PRODUCTS_TABLE);
+        $productsTable = $this->productsTable();
+        $cols = SqlTableSchemaHelper::getTableColumns($this->pdo, $productsTable);
         $opt = '';
         $optCols = [
             'category_id', 'stock_quantity', 'view_access', 'parcel_size',
@@ -111,7 +114,7 @@ final readonly class SqlShopCheckoutLogisticsRepository
         }
         $stmt = $this->pdo->prepare(
             'SELECT `id`, `product_name`, `sku`, `sales_price_net`, `sales_price_gross`, `tax_rate`' . $opt . ' '
-            . 'FROM `' . self::PRODUCTS_TABLE . '` '
+            . "FROM `{$productsTable}` "
             . 'WHERE `id` = :pid AND `is_for_sale` = 1 AND `special_access` = 1 LIMIT 1'
         );
         $stmt->execute([':pid' => $productId]);
@@ -123,14 +126,17 @@ final readonly class SqlShopCheckoutLogisticsRepository
     /** @return ?array<string, mixed> */
     public function lockOrderForGraceUpdate(int $orderId): ?array
     {
-        $cols = SqlTableSchemaHelper::getTableColumns($this->pdo, self::ORDERS_TABLE);
-        $sel = '`id`, `status`, `payment_status`, `total_gross`, `order_type`, `user_id`, '
-            . '`company_id`, `payment_method`, `shipping_method`, `created_at`'
-            . (isset($cols['paid_amount_gross']) ? ', `paid_amount_gross`' : '');
+        $ordersTable = $this->ordersTable();
+        $cols = SqlTableSchemaHelper::getTableColumns($this->pdo, $ordersTable);
+        $sel = '`id`, `status`, `payment_status`, `total_net`, `total_tax`, `total_gross`, `order_type`, '
+            . '`user_id`, `company_id`, `payment_method`, `shipping_method`, `billing_address`, `created_at`';
+        foreach (['paid_amount_gross', 'currency', 'exchange_rate', 'vies_consultation_number'] as $optional) {
+            $sel .= isset($cols[$optional]) ? ', `' . $optional . '`' : '';
+        }
         $access = isset($cols['special_access']) ? ' AND `special_access` = 1' : '';
         $forUpd = (string) $this->pdo->getAttribute(PDO::ATTR_DRIVER_NAME) === 'sqlite' ? '' : ' FOR UPDATE';
         $stmt = $this->pdo->prepare(
-            "SELECT {$sel} FROM `" . self::ORDERS_TABLE . '` '
+            "SELECT {$sel} FROM `{$ordersTable}` "
             . "WHERE `id` = :id AND `status` IN ('new', 'confirmed', 'paid'){$access} LIMIT 1{$forUpd}"
         );
         $stmt->execute([':id' => $orderId]);
@@ -141,15 +147,17 @@ final readonly class SqlShopCheckoutLogisticsRepository
 
     public function sumOrderItemsWeightKg(int $orderId): float
     {
-        $pCols = SqlTableSchemaHelper::getTableColumns($this->pdo, self::PRODUCTS_TABLE);
-        $iCols = SqlTableSchemaHelper::getTableColumns($this->pdo, 's_mod_order_items_records');
+        $productsTable = $this->productsTable();
+        $itemsTable = $this->orderItemsTable();
+        $pCols = SqlTableSchemaHelper::getTableColumns($this->pdo, $productsTable);
+        $iCols = SqlTableSchemaHelper::getTableColumns($this->pdo, $itemsTable);
         if ($orderId <= 0 || !isset($pCols['weight_kg'], $iCols['product_id'])) {
             return 0.0;
         }
         $stmt = $this->pdo->prepare(
             'SELECT COALESCE(SUM(COALESCE(p.`weight_kg`, 0) * i.`quantity`), 0) '
-            . 'FROM `s_mod_order_items_records` i '
-            . 'LEFT JOIN `' . self::PRODUCTS_TABLE . '` p ON p.`id` = i.`product_id` '
+            . "FROM `{$itemsTable}` i "
+            . "LEFT JOIN `{$productsTable}` p ON p.`id` = i.`product_id` "
             . 'WHERE i.`order_id` = :oid'
         );
         $stmt->execute([':oid' => $orderId]);
@@ -158,8 +166,9 @@ final readonly class SqlShopCheckoutLogisticsRepository
     }
 
     /**
-     * @param array<string, mixed>                     $itemParams
-     * @param array{net: float, tax: float, gross: float} $deltas
+     * @param array<string, mixed> $itemParams
+     * @param array{net: float, tax: float, gross: float, credit_gross?: float} $deltas Order-currency deltas;
+     *        `credit_gross` is the base-currency amount charged to B2B trade credit (defaults to `gross`).
      */
     public function appendOrderItemAndAdjustTotals(
         int $orderId,
@@ -174,16 +183,17 @@ final readonly class SqlShopCheckoutLogisticsRepository
             $this->pdo->beginTransaction();
         }
         try {
-            $this->decrementAccessoryStockAndTradeCredit($itemParams, $deltas['gross'], $b2bCreditCompanyId);
+            $creditGross = $deltas['credit_gross'] ?? $deltas['gross'];
+            $this->decrementAccessoryStockAndTradeCredit($itemParams, $creditGross, $b2bCreditCompanyId);
             $ins = $this->pdo->prepare(
-                'INSERT INTO `s_mod_order_items_records` '
+                'INSERT INTO `' . $this->orderItemsTable() . '` '
                 . '(`order_id`, `item_type`, `product_id`, `sku`, `name`, `unit_price_net`, '
                 . '`unit_price_gross`, `tax_rate`, `quantity`, `total_gross`) '
                 . "VALUES (:oid, 'product', :pid, :sku, :nm, :net, :gr, :tax, :qty, :tot)"
             );
             $ins->execute($itemParams);
 
-            $cols = SqlTableSchemaHelper::getTableColumns($this->pdo, self::ORDERS_TABLE);
+            $cols = SqlTableSchemaHelper::getTableColumns($this->pdo, $this->ordersTable());
             $params = [
                 ':dn' => $deltas['net'], ':dt' => $deltas['tax'],
                 ':dg' => $deltas['gross'], ':id' => $orderId,
@@ -197,7 +207,7 @@ final readonly class SqlShopCheckoutLogisticsRepository
                 }
             }
             $upd = $this->pdo->prepare(
-                self::SQL_UPD_ORDERS
+                $this->updateOrdersSql()
                 . '`total_net` = `total_net` + :dn, `total_tax` = `total_tax` + :dt, '
                 . '`total_gross` = `total_gross` + :dg'
                 . $surchargeSql . " WHERE `id` = :id AND `status` IN ('new', 'confirmed', 'paid')"
@@ -223,11 +233,12 @@ final readonly class SqlShopCheckoutLogisticsRepository
         float $deltaGross,
         ?int $b2bCreditCompanyId
     ): void {
-        $prodCols = SqlTableSchemaHelper::getTableColumns($this->pdo, self::PRODUCTS_TABLE);
+        $productsTable = $this->productsTable();
+        $prodCols = SqlTableSchemaHelper::getTableColumns($this->pdo, $productsTable);
         if (isset($prodCols['stock_quantity'])) {
             $qty = max(1, (int) ($itemParams[':qty'] ?? 1));
             $decStmt = $this->pdo->prepare(
-                'UPDATE `' . self::PRODUCTS_TABLE . '` '
+                "UPDATE `{$productsTable}` "
                 . 'SET `stock_quantity` = CASE WHEN `stock_quantity` IS NULL '
                 . 'THEN NULL ELSE `stock_quantity` - :qty END '
                 . 'WHERE `id` = :pid AND `is_for_sale` = 1 AND `special_access` = 1 '
@@ -240,7 +251,8 @@ final readonly class SqlShopCheckoutLogisticsRepository
         }
         if ($b2bCreditCompanyId !== null && $b2bCreditCompanyId > 0 && $deltaGross > 0.0) {
             $b2bRepo = new \App\Modules\Shop\Cart\Infrastructure\Repository\SqlShopB2bCommercialRepository(
-                $this->pdo
+                $this->pdo,
+                $this->tablePrefix
             );
             if (!$b2bRepo->consumeCompanyTradeCredit($b2bCreditCompanyId, $deltaGross)) {
                 throw new \InvalidArgumentException('Insufficient B2B trade credit limit for selected add-on.');
@@ -250,7 +262,7 @@ final readonly class SqlShopCheckoutLogisticsRepository
 
     public function hasProductParcelSizeColumn(): bool
     {
-        $cols = SqlTableSchemaHelper::getTableColumns($this->pdo, self::PRODUCTS_TABLE);
+        $cols = SqlTableSchemaHelper::getTableColumns($this->pdo, $this->productsTable());
 
         return isset($cols['parcel_size']);
     }
@@ -267,7 +279,7 @@ final readonly class SqlShopCheckoutLogisticsRepository
         }
         $inSql = implode(', ', array_fill(0, count($ids), '?'));
         $stmt = $this->pdo->prepare(
-            'SELECT `id`, `weight_kg`, `parcel_size` FROM `' . self::PRODUCTS_TABLE . "` WHERE `id` IN ({$inSql})"
+            'SELECT `id`, `weight_kg`, `parcel_size` FROM `' . $this->productsTable() . "` WHERE `id` IN ({$inSql})"
         );
         $stmt->execute($ids);
         $map = [];
@@ -290,53 +302,17 @@ final readonly class SqlShopCheckoutLogisticsRepository
     /** @return ?array<string, mixed> */
     public function findOrderPaymentState(string $orderNumber, bool $forUpdate = false): ?array
     {
-        $cols = SqlTableSchemaHelper::getTableColumns($this->pdo, self::ORDERS_TABLE);
-        $extra = (isset($cols['status']) ? ', `status`' : '')
-            . (isset($cols['paid_amount_gross']) ? ', `paid_amount_gross`' : '')
-            . (isset($cols['billing_address']) ? ', `billing_address`' : '')
-            . (isset($cols['ewallet_used_gross']) ? ', `ewallet_used_gross`' : '');
-        $access = isset($cols['special_access']) ? ' AND `special_access` = 1' : '';
-        $lock = ($forUpdate && (string) $this->pdo->getAttribute(PDO::ATTR_DRIVER_NAME) !== 'sqlite')
-            ? ' FOR UPDATE' : '';
-        $stmt = $this->pdo->prepare(
-            "SELECT `id`, `payment_status`, `total_gross`{$extra} FROM `" . self::ORDERS_TABLE . '` '
-            . "WHERE `order_number` = :no{$access} LIMIT 1{$lock}"
-        );
-        $stmt->execute([':no' => $orderNumber]);
-        $row = $stmt->fetch(PDO::FETCH_ASSOC);
-
-        return is_array($row) ? $row : null;
+        return $this->paymentLedger()->findOrderPaymentState($orderNumber, $forUpdate);
     }
 
     public function markOrderPaid(int $orderId, string $transactionId, ?float $paidGross = null): bool
     {
-        $cols = SqlTableSchemaHelper::getTableColumns($this->pdo, self::ORDERS_TABLE);
-        $sets = ["`payment_status` = 'paid'", "`status` = 'paid'"];
-        $params = [':id' => $orderId];
-        if (isset($cols['payment_transaction_id'])) {
-            $sets[] = '`payment_transaction_id` = :tx';
-            $params[':tx'] = substr(trim($transactionId), 0, 128);
-        }
-        if (isset($cols['paid_amount_gross'])) {
-            $sets[] = '`paid_amount_gross` = COALESCE(:paid_amt, `total_gross`)';
-            $params[':paid_amt'] = $paidGross;
-        }
-        $upd = $this->pdo->prepare(
-            self::SQL_UPD_ORDERS . implode(', ', $sets)
-            . " WHERE `id` = :id AND COALESCE(`payment_status`, '') <> 'paid' "
-            . "AND COALESCE(`status`, '') NOT IN ('cancelled', 'returned')"
-        );
-        $upd->execute($params);
-
-        return $upd->rowCount() === 1;
+        return $this->paymentLedger()->markOrderPaid($orderId, $transactionId, $paidGross);
     }
 
     public function markOrderPaymentFailed(int $orderId): void
     {
-        $upd = $this->pdo->prepare(
-            self::SQL_UPD_ORDERS . "`payment_status` = 'failed' WHERE `id` = :id"
-        );
-        $upd->execute([':id' => $orderId]);
+        $this->paymentLedger()->markOrderPaymentFailed($orderId);
     }
 
     public function updateOrderEwalletSettlement(
@@ -345,30 +321,41 @@ final readonly class SqlShopCheckoutLogisticsRepository
         string $paymentStatus,
         string $orderStatus
     ): void {
-        $this->pdo->prepare(
-            self::SQL_UPD_ORDERS
-            . '`ewallet_used_gross` = :ew, `paid_amount_gross` = :paid, '
-            . '`payment_status` = :pst, `status` = :ost WHERE `id` = :id'
-        )->execute([
-            ':ew' => $ewalletUsed, ':paid' => $ewalletUsed,
-            ':pst' => $paymentStatus, ':ost' => $orderStatus, ':id' => $orderId,
-        ]);
+        $this->paymentLedger()->updateOrderEwalletSettlement($orderId, $ewalletUsed, $paymentStatus, $orderStatus);
     }
 
     public function assignKsefReferenceNumberIfEmpty(int $orderId, string $refNo): void
     {
-        $cols = SqlTableSchemaHelper::getTableColumns($this->pdo, self::ORDERS_TABLE);
-        if (!isset($cols['ksef_reference_number'])) {
-            return;
-        }
-        $this->pdo->prepare(
-            self::SQL_UPD_ORDERS . '`ksef_reference_number` = :ref '
-            . 'WHERE `id` = :id AND (`ksef_reference_number` IS NULL OR `ksef_reference_number` = \'\')'
-        )->execute([':ref' => $refNo, ':id' => $orderId]);
+        $this->paymentLedger()->assignKsefReferenceNumberIfEmpty($orderId, $refNo);
     }
 
     public function provisionDigitalDeliveriesForPaidOrder(int $orderId): int
     {
-        return (new SqlShopDigitalDeliveryProvisioner($this->pdo))->provisionForPaidOrder($orderId);
+        return (new SqlShopDigitalDeliveryProvisioner($this->pdo, $this->tablePrefix))->provisionForPaidOrder($orderId);
+    }
+
+    private function paymentLedger(): SqlShopOrderPaymentLedgerRepository
+    {
+        return new SqlShopOrderPaymentLedgerRepository($this->pdo, $this->tablePrefix);
+    }
+
+    private function ordersTable(): string
+    {
+        return $this->tablePrefix . 'mod_orders_records';
+    }
+
+    private function updateOrdersSql(): string
+    {
+        return 'UPDATE `' . $this->ordersTable() . '` SET ';
+    }
+
+    private function orderItemsTable(): string
+    {
+        return $this->tablePrefix . 'mod_order_items_records';
+    }
+
+    private function productsTable(): string
+    {
+        return $this->tablePrefix . 'mod_products_records';
     }
 }

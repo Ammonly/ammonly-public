@@ -49,7 +49,6 @@ CREATE TABLE IF NOT EXISTS `h_mod_companies_records` (
   KEY `idx_h_companies_email` (`email`),
   KEY `idx_h_companies_phone` (`phone`),
   KEY `idx_h_companies_pinned` (`is_pinned`,`id`),
-  KEY `idx_h_companies_special_access` (`special_access`),
   KEY `idx_h_companies_owner` (`owner`),
   KEY `idx_h_companies_created_at` (`created_at`),
   KEY `idx_h_mod_companies_records_shared` (`is_shared`)

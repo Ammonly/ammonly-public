@@ -25,7 +25,6 @@ use PDOException;
 final class SqlModuleCatalogReader implements ResettableCacheInterface
 {
     private const int MAX_CACHE_ENTRIES = 256;
-    private const string PANEL_MODULE_TABLE = 'p_core_module_records';
 
     /** @var array<string, string> */
     private static array $moduleTierCache = [];
@@ -291,7 +290,8 @@ final class SqlModuleCatalogReader implements ResettableCacheInterface
     private static function queryPrimaryTierFromDb(PDO $pdo, string $clean): ?AppTier
     {
         $matched = [];
-        foreach (SqlModuleTierInspector::loadActiveModuleTableRows($pdo, self::PANEL_MODULE_TABLE) as $row) {
+        $panelTable = AppTier::panel()->coreTable('module_records');
+        foreach (SqlModuleTierInspector::loadActiveModuleTableRows($pdo, $panelTable) as $row) {
             if (strtolower(trim((string) ($row['name'] ?? ''))) === $clean) {
                 if (!empty($row['is_panel_managed']) && empty($row['is_control_plane_only'])) {
                     return null;
@@ -321,8 +321,9 @@ final class SqlModuleCatalogReader implements ResettableCacheInterface
     private static function queryIsPanelManaged(PDO $pdo, string $safePrefix, string $clean): ?bool
     {
         $alt = str_starts_with($clean, 'system_') ? substr($clean, 7) : 'system_' . $clean;
+        $panelTable = AppTier::panel()->coreTable('module_records');
         $tables = strtolower((string) $pdo->getAttribute(PDO::ATTR_DRIVER_NAME)) === 'sqlite'
-            ? array_unique([$safePrefix . 'core_module_records', self::PANEL_MODULE_TABLE])
+            ? array_unique([$safePrefix . 'core_module_records', $panelTable])
             : [$safePrefix . 'core_module_records'];
 
         foreach ($tables as $table) {
@@ -339,7 +340,7 @@ final class SqlModuleCatalogReader implements ResettableCacheInterface
                     $maxFlag = max($maxFlag, (int) ($row['is_panel_managed'] ?? 0));
                 }
             }
-            if ($matched && ($maxFlag === 1 || $table === self::PANEL_MODULE_TABLE)) {
+            if ($matched && ($maxFlag === 1 || $table === $panelTable)) {
                 return $maxFlag === 1;
             }
         }
@@ -371,8 +372,8 @@ final class SqlModuleCatalogReader implements ResettableCacheInterface
     private static function normalizePrefix(?string $prefix): string
     {
         $trimmed = strtolower(trim((string) ($prefix ?? '')));
-        $candidate = $trimmed !== '' ? rtrim($trimmed, '_') . '_' : 'p_';
+        $candidate = $trimmed !== '' ? rtrim($trimmed, '_') . '_' : AppTier::panel()->prefix();
 
-        return TierRegistry::isValidPrefix($candidate) ? $candidate : 'p_';
+        return TierRegistry::isValidPrefix($candidate) ? $candidate : AppTier::panel()->prefix();
     }
 }

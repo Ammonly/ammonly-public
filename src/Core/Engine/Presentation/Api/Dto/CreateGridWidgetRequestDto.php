@@ -21,6 +21,8 @@ use Yiisoft\Validator\Rule\Regex;
  */
 final readonly class CreateGridWidgetRequestDto
 {
+    private const string MODULE_IDENTIFIER_REGEX = '/^[a-zA-Z0-9_.-]+$/D';
+
     /**
      * @param array<string, mixed>|null $widgetParams
      */
@@ -28,7 +30,7 @@ final readonly class CreateGridWidgetRequestDto
         #[Data('target_module')]
         #[Trim]
         #[Length(max: 64, skipOnEmpty: true)]
-        #[Regex('/^[a-zA-Z0-9_.-]+$/D', skipOnEmpty: true)]
+        #[Regex(self::MODULE_IDENTIFIER_REGEX, skipOnEmpty: true)]
         public ?string $targetModule = null,
         #[Data('widget_type')]
         #[Trim]
@@ -57,7 +59,7 @@ final readonly class CreateGridWidgetRequestDto
         #[Data('source_module')]
         #[Trim]
         #[Length(max: 64, skipOnEmpty: true)]
-        #[Regex('/^[a-zA-Z0-9_.-]+$/D', skipOnEmpty: true)]
+        #[Regex(self::MODULE_IDENTIFIER_REGEX, skipOnEmpty: true)]
         public ?string $sourceModule = null,
         #[Data('widget_params')]
         public ?array $widgetParams = null,
@@ -65,6 +67,19 @@ final readonly class CreateGridWidgetRequestDto
         #[Trim]
         #[Length(max: 64, skipOnEmpty: true)]
         public ?string $iconClass = null,
+        #[Data('tab_id')]
+        #[Integer(min: 1, skipOnEmpty: true)]
+        public ?int $tabId = null,
+        #[Trim]
+        #[Length(max: 64, skipOnEmpty: true)]
+        #[Regex(self::MODULE_IDENTIFIER_REGEX, skipOnEmpty: true)]
+        public ?string $module = null,
+        #[Trim]
+        #[Length(max: 32, skipOnEmpty: true)]
+        public ?string $tier = null,
+        #[Trim]
+        #[Length(max: 32, skipOnEmpty: true)]
+        public ?string $level = null,
     ) {
     }
 
@@ -86,6 +101,10 @@ final readonly class CreateGridWidgetRequestDto
             'source_module'     => $this->sourceModule,
             'widget_params'     => $this->widgetParams,
             'icon_class'        => $this->iconClass,
+            'tab_id'            => $this->tabId,
+            'module'            => $this->module,
+            'tier'              => $this->tier,
+            'level'             => $this->level,
         ];
 
         return array_filter($map, static fn(mixed $v): bool => $v !== null);

@@ -11,6 +11,7 @@ defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 use App\Core\Sync\Application\Service\SyncConditionEvaluator;
 use App\Core\Sync\Domain\Contract\WorkflowSyncScriptInterface;
 use App\Core\Sync\Domain\Service\BuiltInSyncScriptManifestCatalog;
+use App\Core\Tier\Domain\Model\AppTier;
 
 /**
  * Registry and Execution Engine for Built-in and Custom Workflow Synchronization Scripts.
@@ -274,6 +275,7 @@ final class WorkflowSyncScriptRegistry
         array $targetPayload,
         array &$steps
     ): array {
+        $panelPrefix = AppTier::panel()->prefix();
         if ($mechKey === 'contact_to_user_bridge') {
             $contactId = $sourcePayload['contact_id'] ?? $sourcePayload['requester_contact_id'] ?? null;
             $targetPayload['_co_owners_provisioned'] = $contactId !== null ? [(int) $contactId] : [];
@@ -287,14 +289,14 @@ final class WorkflowSyncScriptRegistry
             $steps[] = [
                 'step'   => 'actor_authorship_bridge',
                 'status' => 'applied',
-                'detail' => 'Translated author identity via p_core_sync_actors registry.',
+                'detail' => "Translated author identity via {$panelPrefix}core_sync_actors registry.",
             ];
         } elseif ($mechKey === 'parent_cascade_hydration') {
             $targetPayload['_parent_cascade_checked'] = true;
             $steps[] = [
                 'step'   => 'parent_cascade_hydration',
                 'status' => 'applied',
-                'detail' => 'Verified parent FK identity mapping in p_core_sync_identity_map.',
+                'detail' => "Verified parent FK identity mapping in {$panelPrefix}core_sync_identity_map.",
             ];
         } elseif ($mechKey === 'linked_emails_bridge') {
             $targetPayload['_linked_emails_replicated'] = true;

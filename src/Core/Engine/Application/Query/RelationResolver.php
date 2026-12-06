@@ -10,8 +10,8 @@ defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
 use App\Core\Database\Security\SqlIdentifierValidator;
 use App\Core\Engine\Domain\Model\FieldMetadata;
+use App\Core\Engine\Infrastructure\Schema\SqlTableSchemaHelper;
 use App\Core\Memory\Domain\Contract\ResettableCacheInterface;
-use App\Core\Memory\Domain\Support\BoundedLruMap;
 use App\Core\Tier\Application\Service\TierPrefixResolver;
 use App\Core\Tier\Domain\Model\AppTier;
 use PDO;
@@ -21,8 +21,6 @@ use PDO;
  */
 final class RelationResolver implements ResettableCacheInterface
 {
-    /** @var array<string, bool> Bounded PDO-scoped cache of existing table names. */
-    private static array $existingTablesCache = [];
     private readonly string $tablePrefix;
 
     public function __construct(
@@ -34,7 +32,7 @@ final class RelationResolver implements ResettableCacheInterface
 
     public static function clearCache(): void
     {
-        self::$existingTablesCache = [];
+        SqlTableSchemaHelper::resetCache();
     }
 
     public static function resetMemoryState(): void
@@ -55,6 +53,7 @@ final class RelationResolver implements ResettableCacheInterface
      */
     public function buildJoins(array $fields, string $tableAlias): string
     {
+        $panelPrefix = AppTier::panel()->prefix();
         $joins = [];
 
         foreach ($fields as $field) {
@@ -81,7 +80,7 @@ final class RelationResolver implements ResettableCacheInterface
             if ($this->shouldJoinSyncActors($field, $safeRelTable)) {
                 [$actorTier, $actorEntityType] = $this->resolveSyncActorScope();
                 $joins[] = sprintf(
-                    "LEFT JOIN `p_core_sync_actors` `sync_act_%s` ON `sync_act_%s`.`entity_id` = `%s`.`%s` "
+                    "LEFT JOIN `{$panelPrefix}core_sync_actors` `sync_act_%s` ON `sync_act_%s`.`entity_id` = `%s`.`%s` "
                     . "AND `sync_act_%s`.`tier` = '%s' AND `sync_act_%s`.`entity_type` = '%s'",
                     $safeFieldKey,
                     $safeFieldKey,
@@ -221,9 +220,9 @@ final class RelationResolver implements ResettableCacheInterface
 
     private function shouldJoinSyncActors(FieldMetadata $field, string $safeRelTable): bool
     {
-        return str_starts_with($safeRelTable, 'p_')
+        return str_starts_with($safeRelTable, AppTier::panel()->prefix())
             && ($field->uitypeName === 'user_reference' || AppTier::isUsersTable($safeRelTable))
-            && $this->isRelationTableAccessible('p_core_sync_actors');
+            && $this->isRelationTableAccessible(AppTier::panel()->coreTable('sync_actors'));
     }
 
     /**
@@ -231,10 +230,10 @@ final class RelationResolver implements ResettableCacheInterface
      */
     private function resolveSyncActorScope(): array
     {
-        if (str_starts_with($this->tablePrefix, 'h_')) {
+        if (str_starts_with($this->tablePrefix, AppTier::helpdesk()->prefix())) {
             return ['helpdesk', 'helpdesk_user'];
         }
-        if (str_starts_with($this->tablePrefix, 's_')) {
+        if (str_starts_with($this->tablePrefix, AppTier::shop()->prefix())) {
             return ['shop', 'customer'];
         }
 
@@ -251,28 +250,7 @@ final class RelationResolver implements ResettableCacheInterface
             return true;
         }
 
-        $cacheKey = spl_object_id($this->pdo) . ':' . $tableName;
-        if (!BoundedLruMap::has(self::$existingTablesCache, $cacheKey)) {
-            try {
-                $driver = (string) $this->pdo->getAttribute(\PDO::ATTR_DRIVER_NAME);
-                $stmt = $driver === 'sqlite'
-                    ? $this->pdo->prepare(
-                        "SELECT 1 FROM sqlite_master WHERE type IN ('table', 'view') AND name = :table_name LIMIT 1"
-                    )
-                    : $this->pdo->prepare(
-                        'SELECT 1 FROM information_schema.TABLES '
-                        . 'WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = :table_name LIMIT 1'
-                    );
-                $stmt->execute([':table_name' => $tableName]);
-                $exists = $stmt->fetchColumn() !== false;
-                $stmt->closeCursor();
-                BoundedLruMap::put(self::$existingTablesCache, $cacheKey, $exists, 256, self::class);
-            } catch (\Exception) {
-                BoundedLruMap::put(self::$existingTablesCache, $cacheKey, false, 256, self::class);
-            }
-        }
-
-        return (bool) BoundedLruMap::get(self::$existingTablesCache, $cacheKey);
+        return SqlTableSchemaHelper::tableExists($this->pdo, $tableName);
     }
 }
 

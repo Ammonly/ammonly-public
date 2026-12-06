@@ -56,10 +56,8 @@ CREATE TABLE IF NOT EXISTS `c_mod_companies_records` (
   KEY `idx_companies_email` (`email`),
   KEY `idx_companies_phone` (`phone`),
   KEY `idx_companies_pinned` (`is_pinned`,`id`),
-  KEY `idx_companies_special_access` (`special_access`),
   KEY `idx_companies_owner` (`owner`),
   KEY `idx_companies_created_at` (`created_at`),
-  KEY `idx_companies_status_owner_id` (`special_access`,`owner`,`id`),
   KEY `idx_companies_coordinates` (`address_latitude`,`address_longitude`),
   KEY `idx_companies_helpdesk_enabled` (`is_helpdesk_enabled`),
   KEY `idx_companies_helpdesk_profile` (`helpdesk_sync_profile_id`)

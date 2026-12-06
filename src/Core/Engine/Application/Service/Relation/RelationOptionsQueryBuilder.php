@@ -137,7 +137,7 @@ final readonly class RelationOptionsQueryBuilder
         }
 
         $searchableKeys = $this->collectSearchableFieldKeys($tableName, $fields);
-        $escapeSuffix = $this->pdo->getAttribute(PDO::ATTR_DRIVER_NAME) === 'sqlite' ? " ESCAPE '\\'" : '';
+        $escapeSuffix = SqlParameterSanitizer::likeEscapeClause($this->pdo);
         $tokens = array_slice(preg_split('/\s+/u', $trimmed, -1, PREG_SPLIT_NO_EMPTY) ?: [], 0, 8);
 
         if (count($tokens) <= 1) {
@@ -251,9 +251,14 @@ final readonly class RelationOptionsQueryBuilder
             return false;
         }
 
-        $hasCompanyField = array_any($fields, static fn(FieldMetadata $f): bool => $f->fieldKey === 'company_id');
-        if ($hasCompanyField || SqlTableSchemaHelper::hasColumn($this->pdo, $tableName, 'company_id')) {
-            $conditions[] = 't.`company_id` = :_rel_hd_company_id';
+        $hasCompanyField = array_any($fields, static fn(FieldMetadata $f): bool => $f->fieldKey === 'company_id')
+            || SqlTableSchemaHelper::hasColumn($this->pdo, $tableName, 'company_id');
+        $tenantCol = \App\Core\Engine\Application\Security\Support\HelpdeskTenantKeyPolicy::tenantColumn(
+            $module->name,
+            $hasCompanyField
+        );
+        if ($tenantCol !== null) {
+            $conditions[] = 't.' . SqlIdentifierValidator::quote($tenantCol) . ' = :_rel_hd_company_id';
             $params[':_rel_hd_company_id'] = $context->actorCompanyId;
         }
 

@@ -9,34 +9,37 @@ namespace App\Modules\Shop\Customer\Infrastructure\Repository;
 defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
 use App\Core\Engine\Infrastructure\Schema\SqlTableSchemaHelper;
+use App\Core\Tier\Domain\Model\AppTier;
+use App\Modules\Shop\Cart\Infrastructure\Repository\SqlShopB2bMembershipRepository;
 use PDO;
 
 /**
  * PDO repository for Customer Portal 2.0 ERP bridge (`#99 Digitals`, `#92 SoldItems`, `#51 Contracts`,
- * `#75 Projects`, `#84 Calendar`, Smart Reorder) and Customer Address Book (`s_mod_customer_addresses_records`).
+ * `#75 Projects`, `#84 Calendar`, Smart Reorder) and Customer Address Book.
  */
 final readonly class SqlShopPortalErpRepository
 {
-    private const string ORDERS_TABLE = 's_mod_orders_records';
-    private const string CALENDAR_TABLE = 's_mod_calendar_appointments_records';
-    private const string SOLD_ITEMS_TABLE = 's_mod_sold_items_records';
-    private const string CONTRACTS_TABLE = 's_mod_contracts_records';
-    private const string PROJECTS_TABLE = 's_mod_projects_records';
     private const string SQL_FROM_OPEN = 'FROM `';
-    private const string SQL_UPD_OPEN = 'UPDATE `';
+    private string $tablePrefix;
 
     public function __construct(
-        private PDO $pdo
+        private PDO $pdo,
+        ?string $tablePrefix = null
     ) {
+        $this->tablePrefix = $tablePrefix ?? AppTier::shop()->prefix();
     }
 
     public function countCustomerOrders(int $customerId): int
     {
-        if ($customerId <= 0 || SqlTableSchemaHelper::getTableColumns($this->pdo, self::ORDERS_TABLE) === []) {
+        $ordersTable = $this->ordersTable();
+        if (
+            !$this->isEmailVerified($customerId)
+            || SqlTableSchemaHelper::getTableColumns($this->pdo, $ordersTable) === []
+        ) {
             return 0;
         }
         $stmt = $this->pdo->prepare(
-            'SELECT COUNT(*) FROM `' . self::ORDERS_TABLE . '` WHERE `user_id` = :uid AND `special_access` = 1'
+            "SELECT COUNT(*) FROM `{$ordersTable}` WHERE `user_id` = :uid AND `special_access` = 1"
         );
         $stmt->execute([':uid' => $customerId]);
 
@@ -45,10 +48,14 @@ final readonly class SqlShopPortalErpRepository
 
     public function hasCustomerOrder(int $orderId, int $customerId): bool
     {
-        $cols = SqlTableSchemaHelper::getTableColumns($this->pdo, self::ORDERS_TABLE);
+        if (!$this->isEmailVerified($customerId)) {
+            return false;
+        }
+        $ordersTable = $this->ordersTable();
+        $cols = SqlTableSchemaHelper::getTableColumns($this->pdo, $ordersTable);
         $access = isset($cols['special_access']) ? ' AND `special_access` = 1' : '';
         $stmt = $this->pdo->prepare(
-            'SELECT `id` FROM `' . self::ORDERS_TABLE . "` WHERE `id` = :oid AND `user_id` = :uid{$access} LIMIT 1"
+            "SELECT `id` FROM `{$ordersTable}` WHERE `id` = :oid AND `user_id` = :uid{$access} LIMIT 1"
         );
         $stmt->execute([':oid' => $orderId, ':uid' => $customerId]);
 
@@ -57,7 +64,11 @@ final readonly class SqlShopPortalErpRepository
 
     public function cancelUnpaidCustomerOrder(int $orderId, int $customerId): bool
     {
-        return (new SqlShopOrderCancellationRepository($this->pdo))
+        if (!$this->isEmailVerified($customerId)) {
+            return false;
+        }
+
+        return (new SqlShopOrderCancellationRepository($this->pdo, $this->tablePrefix))
             ->cancelUnpaidCustomerOrder($orderId, $customerId);
     }
 
@@ -66,7 +77,7 @@ final readonly class SqlShopPortalErpRepository
     {
         $stmt = $this->pdo->prepare(
             'SELECT `item_type`, `product_id`, `variant_id`, `service_id`, `quantity` '
-            . 'FROM `s_mod_order_items_records` WHERE `order_id` = :oid'
+            . "FROM `{$this->tablePrefix}mod_order_items_records` WHERE `order_id` = :oid"
         );
         $stmt->execute([':oid' => $orderId]);
 
@@ -77,17 +88,18 @@ final readonly class SqlShopPortalErpRepository
     /** @return list<array<string, mixed>> */
     public function fetchPaidDigitalDeliveries(int $customerId): array
     {
+        $deliveriesTable = $this->tablePrefix . 'mod_digital_deliveries_records';
         if (
-            $customerId <= 0
-            || SqlTableSchemaHelper::getTableColumns($this->pdo, 's_mod_digital_deliveries_records') === []
+            !$this->isEmailVerified($customerId)
+            || SqlTableSchemaHelper::getTableColumns($this->pdo, $deliveriesTable) === []
         ) {
             return [];
         }
         $stmt = $this->pdo->prepare(
             'SELECT d.`id`, d.`order_id`, o.`order_number`, d.`digital_name`, d.`license_key`, '
             . 'd.`download_url`, d.`download_count`, d.`expires_at`, d.`created_at` '
-            . 'FROM `s_mod_digital_deliveries_records` d '
-            . 'INNER JOIN `' . self::ORDERS_TABLE . '` o ON o.`id` = d.`order_id` '
+            . "FROM `{$deliveriesTable}` d "
+            . 'INNER JOIN `' . $this->ordersTable() . '` o ON o.`id` = d.`order_id` '
             . "WHERE d.`customer_id` = :cid AND o.`payment_status` = 'paid' AND d.`special_access` = 1 "
             . 'ORDER BY d.`id` DESC LIMIT 50'
         );
@@ -108,7 +120,8 @@ final readonly class SqlShopPortalErpRepository
         ?int $shopCompanyId = null,
         array $shopOrderIds = []
     ): array {
-        if (SqlTableSchemaHelper::getTableColumns($this->pdo, self::SOLD_ITEMS_TABLE) === []) {
+        $soldItemsTable = $this->tablePrefix . 'mod_sold_items_records';
+        if (SqlTableSchemaHelper::getTableColumns($this->pdo, $soldItemsTable) === []) {
             return [];
         }
         [$clauses, $params] = $this->buildCompanyClauses($shopCompanyId, $crmCompanyId);
@@ -119,7 +132,7 @@ final readonly class SqlShopPortalErpRepository
             $clauses[] = $this->appendInClause('crm_order_id', $crmOrderIds, 'soid', $params);
         }
         return $clauses === [] ? [] : $this->queryScopedRows(
-            self::SOLD_ITEMS_TABLE,
+            $soldItemsTable,
             '`id`, `crm_sold_item_id`, `sold_item_no`, `sold_item_name`, `item_type`, `status`, '
             . '`identifier`, `quantity`, `sold_date`, `expiry_date`, `order_id`, `crm_order_id`',
             $clauses, $params, 60
@@ -129,12 +142,13 @@ final readonly class SqlShopPortalErpRepository
     /** @return list<array<string, mixed>> */
     public function fetchCompanyContracts(?int $crmCompanyId, ?int $shopCompanyId = null): array
     {
-        if (SqlTableSchemaHelper::getTableColumns($this->pdo, self::CONTRACTS_TABLE) === []) {
+        $contractsTable = $this->tablePrefix . 'mod_contracts_records';
+        if (SqlTableSchemaHelper::getTableColumns($this->pdo, $contractsTable) === []) {
             return [];
         }
         [$clauses, $params] = $this->buildCompanyClauses($shopCompanyId, $crmCompanyId);
         return $clauses === [] ? [] : $this->queryScopedRows(
-            self::CONTRACTS_TABLE,
+            $contractsTable,
             '`id`, `crm_contract_id`, `contract_no`, `contract_name`, `sla_level`, `contract_status`, '
             . '`included_hours`, `used_hours_current_cycle`, `remaining_hours_current_cycle`, `start_date`, `end_date`',
             $clauses, $params, 20
@@ -148,9 +162,10 @@ final readonly class SqlShopPortalErpRepository
      */
     public function fetchProjectsByContractIds(array $shopContractIds, array $crmContractIds = []): array
     {
+        $projectsTable = $this->tablePrefix . 'mod_projects_records';
         if (
             ($shopContractIds === [] && $crmContractIds === [])
-            || SqlTableSchemaHelper::getTableColumns($this->pdo, self::PROJECTS_TABLE) === []
+            || SqlTableSchemaHelper::getTableColumns($this->pdo, $projectsTable) === []
         ) {
             return [];
         }
@@ -163,7 +178,7 @@ final readonly class SqlShopPortalErpRepository
             $clauses[] = $this->appendInClause('crm_contract_id', $crmContractIds, 'p_ccid', $params);
         }
         return $this->queryScopedRows(
-            self::PROJECTS_TABLE,
+            $projectsTable,
             '`id`, `crm_project_id`, `project_name`, `project_status`, `progress`, `start_date`, `target_end_date`',
             $clauses, $params, 20
         );
@@ -205,130 +220,48 @@ final readonly class SqlShopPortalErpRepository
 
     public function isCalendarTableAvailable(): bool
     {
-        return SqlTableSchemaHelper::getTableColumns($this->pdo, self::CALENDAR_TABLE) !== [];
+        return $this->appointmentsRepo()->isCalendarTableAvailable();
     }
 
     public function hasAppointmentConflict(string $startStr, string $endStr): bool
     {
-        return $this->hasConflictingAppointmentSlot($startStr, $endStr, '');
+        return $this->appointmentsRepo()->hasAppointmentConflict($startStr, $endStr);
     }
 
     /** @param array<string, mixed> $params */
     public function insertServiceAppointment(array $params): int
     {
-        $this->pdo->prepare(
-            'INSERT INTO `' . self::CALENDAR_TABLE . '` (`c_uid`, `customer_id`, `company_id`, `crm_company_id`, '
-            . '`order_id`, `service_id`, `subject`, `description`, `start_date`, `end_date`, `status`, '
-            . '`hold_expires_at`, `special_access`) '
-            . 'VALUES (:uid, :cust, :scid, :ccid, :oid, :sid, :subj, :desc, :st, :en, :status, :hold, 1)'
-        )->execute($params);
-        return (int) $this->pdo->lastInsertId();
+        return $this->appointmentsRepo()->insertServiceAppointment($params);
     }
 
     /** @param array<string, mixed> $params */
     public function bookServiceAppointmentAtomic(string $startStr, string $endStr, array $params): ?int
     {
-        $driver = (string) $this->pdo->getAttribute(PDO::ATTR_DRIVER_NAME);
-        $isMysql = $driver === 'mysql';
-        if (!$this->acquireAppointmentSlotLock($isMysql)) {
-            return null;
-        }
-        $ownTx = !$this->pdo->inTransaction();
-        if ($ownTx) {
-            $this->pdo->beginTransaction();
-        }
-        try {
-            if ($this->hasConflictingAppointmentSlot($startStr, $endStr, $driver === 'sqlite' ? '' : ' FOR UPDATE')) {
-                if ($ownTx) {
-                    $this->pdo->rollBack();
-                }
-                return null;
-            }
-            $id = $this->insertServiceAppointment($params);
-            if ($ownTx) {
-                $this->pdo->commit();
-            }
-
-            return $id;
-        } catch (\PDOException $e) {
-            if ($ownTx && $this->pdo->inTransaction()) {
-                $this->pdo->rollBack();
-            }
-            throw $e;
-        } finally {
-            $this->releaseAppointmentSlotLock($isMysql);
-        }
-    }
-
-    private function acquireAppointmentSlotLock(bool $isMysql): bool
-    {
-        if (!$isMysql) {
-            return true;
-        }
-        $lockStmt = $this->pdo->query("SELECT GET_LOCK('ammonly_shop_appt_slot', 5)");
-
-        return $lockStmt !== false && (int) $lockStmt->fetchColumn() === 1;
-    }
-
-    private function releaseAppointmentSlotLock(bool $isMysql): void
-    {
-        if (!$isMysql) {
-            return;
-        }
-        try {
-            $this->pdo->query("DO RELEASE_LOCK('ammonly_shop_appt_slot')");
-        } catch (\PDOException $e) {
-            error_log('[SqlShopPortalErpRepository] release lock error: ' . $e->getMessage());
-        }
-    }
-
-    private function hasConflictingAppointmentSlot(string $startStr, string $endStr, string $forUpdate): bool
-    {
-        $stmt = $this->pdo->prepare(
-            'SELECT `id` FROM `' . self::CALENDAR_TABLE . '` '
-            . "WHERE `special_access` = 1 AND `status` <> 'cancelled' "
-            . "AND (`status` <> 'hold' OR `hold_expires_at` IS NULL OR `hold_expires_at` > :now) "
-            . 'AND `start_date` < :end_dt AND `end_date` > :start_dt LIMIT 1' . $forUpdate
-        );
-        $stmt->execute([':now' => gmdate('Y-m-d H:i:s'), ':end_dt' => $endStr, ':start_dt' => $startStr]);
-
-        return $stmt->fetchColumn() !== false;
+        return $this->appointmentsRepo()->bookServiceAppointmentAtomic($startStr, $endStr, $params);
     }
 
     public function cancelServiceAppointment(int $appointmentId): void
     {
-        $this->pdo->prepare(
-            self::SQL_UPD_OPEN . self::CALENDAR_TABLE . "` SET `status` = 'cancelled' WHERE `id` = :id"
-        )->execute([':id' => $appointmentId]);
+        $this->appointmentsRepo()->cancelServiceAppointment($appointmentId);
     }
 
     /** @return list<array<string, mixed>> */
     public function fetchUpcomingAppointments(int $customerId): array
     {
-        if ($customerId <= 0 || !$this->isCalendarTableAvailable()) {
-            return [];
-        }
-        $stmt = $this->pdo->prepare(
-            'SELECT `id`, `crm_event_id`, `subject`, `start_date`, `end_date`, `status` '
-            . 'FROM `' . self::CALENDAR_TABLE . '` '
-            . "WHERE `customer_id` = :cid AND `status` <> 'cancelled' AND `special_access` = 1 "
-            . 'ORDER BY `start_date` ASC LIMIT 20'
-        );
-        $stmt->execute([':cid' => $customerId]);
-
-        /** @var list<array<string, mixed>> */
-        return $stmt->fetchAll(PDO::FETCH_ASSOC);
+        return $this->appointmentsRepo()->fetchUpcomingAppointments($customerId);
     }
 
     /** @return array{0: list<int>, 1: list<int>} */
     public function fetchCustomerOrderIdPairs(int $customerId): array
     {
-        if (SqlTableSchemaHelper::getTableColumns($this->pdo, self::ORDERS_TABLE) === []) {
+        $ordersTable = $this->ordersTable();
+        if (
+            !$this->isEmailVerified($customerId)
+            || SqlTableSchemaHelper::getTableColumns($this->pdo, $ordersTable) === []
+        ) {
             return [[], []];
         }
-        $stmt = $this->pdo->prepare(
-            'SELECT `id`, `crm_order_id` FROM `' . self::ORDERS_TABLE . '` WHERE `user_id` = :uid'
-        );
+        $stmt = $this->pdo->prepare("SELECT `id`, `crm_order_id` FROM `{$ordersTable}` WHERE `user_id` = :uid");
         $stmt->execute([':uid' => $customerId]);
         $shopIds = [];
         $crmIds = [];
@@ -345,26 +278,50 @@ final readonly class SqlShopPortalErpRepository
     /** @return array{0: ?int, 1: ?int} */
     public function fetchCustomerCompanyPair(int $customerId): array
     {
-        return (new \App\Modules\Shop\Cart\Infrastructure\Repository\SqlShopB2bMembershipRepository($this->pdo))
+        return (new SqlShopB2bMembershipRepository($this->pdo, $this->tablePrefix))
             ->fetchVerifiedCustomerCompanyPair($customerId);
     }
 
     /** @return list<array<string, mixed>> */
     public function fetchCustomerAddresses(int $userId): array
     {
-        return (new SqlShopCustomerAddressRepository($this->pdo))->fetchCustomerAddresses($userId);
+        return $this->addressesRepo()->fetchCustomerAddresses($userId);
     }
 
     /** @param array<string, mixed> $params */
     public function insertCustomerAddress(int $userId, int $isDefault, array $params): int
     {
-        return (new SqlShopCustomerAddressRepository($this->pdo))->insertCustomerAddress($userId, $isDefault, $params);
+        return $this->addressesRepo()->insertCustomerAddress($userId, $isDefault, $params);
     }
 
     /** @return ?array<string, mixed> */
     public function findShopCompanyByVatIds(string $cleanNip, string $digitsOnly): ?array
     {
-        return (new SqlShopCustomerAddressRepository($this->pdo))->findShopCompanyByVatIds($cleanNip, $digitsOnly);
+        return $this->addressesRepo()->findShopCompanyByVatIds($cleanNip, $digitsOnly);
+    }
+
+    private function isEmailVerified(int $customerId): bool
+    {
+        return SqlShopCustomerEmailVerificationRepository::isCustomerEmailVerified(
+            $this->pdo,
+            $customerId,
+            $this->tablePrefix
+        );
+    }
+
+    private function appointmentsRepo(): SqlShopServiceAppointmentRepository
+    {
+        return new SqlShopServiceAppointmentRepository($this->pdo, $this->tablePrefix);
+    }
+
+    private function addressesRepo(): SqlShopCustomerAddressRepository
+    {
+        return new SqlShopCustomerAddressRepository($this->pdo, $this->tablePrefix);
+    }
+
+    private function ordersTable(): string
+    {
+        return $this->tablePrefix . 'mod_orders_records';
     }
 
     /** @param list<int> $ids @param array<string, mixed> $params */

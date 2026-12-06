@@ -86,7 +86,8 @@ final class UniversalRecordEnricher implements ResettableCacheInterface
             $result->gridRequest,
             $result->columns,
             $result->statusCounts,
-            $result->availableLetters
+            $result->availableLetters,
+            $result->facetsIncluded
         );
     }
 

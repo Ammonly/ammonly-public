@@ -266,28 +266,6 @@ final readonly class SecurityFilterClauseBuilder
         if ($modParam !== null) {
             $params[$modParam] = $module->name;
         }
-        if ($this->coOwnerBuilder->hasCoOwnersColumn($module)) {
-            if ($this->coOwnerBuilder->isSqliteDriver()) {
-                $params[":{$prefix}_uid_txt"] = (string) $context->actorUserId;
-                $parts[] = sprintf(
-                    '(`%s`.`co_owners` IS NOT NULL AND json_valid(`%s`.`co_owners`) AND EXISTS ('
-                    . 'SELECT 1 FROM json_each(`%s`.`co_owners`) '
-                    . 'WHERE TRIM(CAST(value AS TEXT)) = :%s_uid_txt))',
-                    $alias,
-                    $alias,
-                    $alias,
-                    $prefix
-                );
-            } else {
-                $params[":{$prefix}_json"] = (string) json_encode($context->actorUserId);
-                $parts[] = sprintf(
-                    '(`%s`.`co_owners` IS NOT NULL AND JSON_CONTAINS(`%s`.`co_owners`, :%s_json))',
-                    $alias,
-                    $alias,
-                    $prefix
-                );
-            }
-        }
         $parts[] = $this->coOwnerBuilder->buildSubquery($coTable, $alias, $subAlias, ":{$prefix}_uid2", $modParam);
     }
 }

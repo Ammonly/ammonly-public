@@ -10,6 +10,7 @@ defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
 use App\Core\Security\Http\ClientIpResolver;
 use App\Shared\Utils\JsonArrayHelper;
+use App\Modules\Shop\Application\Security\StorefrontCapabilityGateService;
 use App\Modules\Shop\Cart\Application\Service\ShopCartService;
 use App\Modules\Shop\Catalog\Application\Service\ShopCatalogService;
 use App\Modules\Shop\Customer\Application\DTO\ShopCustomerProfileUpdateDto;
@@ -53,7 +54,8 @@ final readonly class ShopCustomerAccountWebController
         private RequestValidationService $validationService = new RequestValidationService(),
         private ?ShopNewsletterCustomerPreferenceService $newsletterPrefService = null,
         private ?\App\Modules\Shop\Customer\Application\Service\ShopOrderKsefService $ksefService = null,
-        private ?\App\Modules\Shop\Application\Service\StorefrontConfigService $configService = null
+        private ?\App\Modules\Shop\Application\Service\StorefrontConfigService $configService = null,
+        private ?StorefrontCapabilityGateService $capabilityGate = null
     ) {
     }
 
@@ -65,8 +67,10 @@ final readonly class ShopCustomerAccountWebController
         }
 
         $customer = $this->customerService->getCustomer($customerId);
-        $recentOrders = $this->customerService->getCustomerOrders($customerId, 5, 0);
-        $totalOrdersCount = max(count($recentOrders), $this->customerService->countCustomerOrders($customerId));
+        $canViewOrders = $this->canCustomerViewOrders($request, $customer);
+        $recentOrders = $canViewOrders ? $this->customerService->getCustomerOrders($customerId, 5, 0) : [];
+        $totalOrdersCount = $canViewOrders
+            ? max(count($recentOrders), $this->customerService->countCustomerOrders($customerId)) : 0;
         $defaultAddress = null;
         if ($recentOrders !== [] && !empty($recentOrders[0]['shipping_address'])) {
             $decodedAddr = JsonArrayHelper::decode((string) $recentOrders[0]['shipping_address']);
@@ -89,14 +93,13 @@ final readonly class ShopCustomerAccountWebController
 
     public function orders(ServerRequestInterface $request): ResponseInterface
     {
-        $customerId = $this->requireAuth($request);
-        if ($customerId === null) {
-            return $this->redirect(self::ROUTE_LOGIN);
+        [$customerId, $customer, $denied] = $this->requireVerifiedOrderViewer($request);
+        if ($denied !== null || $customerId === null) {
+            return $denied ?? $this->redirect(self::ROUTE_LOGIN);
         }
 
         $perPage = max(1, $this->configService?->ordersPerPage() ?? 15);
         $requestedPage = max(1, (int) ($request->getQueryParams()['page'] ?? 1));
-        $customer = $this->customerService->getCustomer($customerId);
         $totalCount = $this->customerService->countCustomerOrders($customerId);
         $totalPages = max(1, (int) ceil($totalCount / $perPage));
         $page = min($requestedPage, $totalPages);
@@ -116,12 +119,11 @@ final readonly class ShopCustomerAccountWebController
 
     public function orderDetail(ServerRequestInterface $request, int $orderId): ResponseInterface
     {
-        $customerId = $this->requireAuth($request);
-        if ($customerId === null) {
-            return $this->redirect(self::ROUTE_LOGIN);
+        [$customerId, $customer, $denied] = $this->requireVerifiedOrderViewer($request);
+        if ($denied !== null || $customerId === null) {
+            return $denied ?? $this->redirect(self::ROUTE_LOGIN);
         }
 
-        $customer = $this->customerService->getCustomer($customerId);
         $order = $this->customerService->getCustomerOrderDetail($customerId, $orderId);
         if ($order === null) {
             return $this->redirect('/shop/account/orders');
@@ -155,9 +157,9 @@ final readonly class ShopCustomerAccountWebController
 
     public function downloadPdf(ServerRequestInterface $request, int $orderId): ResponseInterface
     {
-        $customerId = $this->requireAuth($request);
-        if ($customerId === null) {
-            return $this->redirect(self::ROUTE_LOGIN);
+        [$customerId, , $denied] = $this->requireVerifiedOrderViewer($request);
+        if ($denied !== null || $customerId === null) {
+            return $denied ?? $this->redirect(self::ROUTE_LOGIN);
         }
 
         try {
@@ -267,6 +269,37 @@ final readonly class ShopCustomerAccountWebController
     private function requireAuth(ServerRequestInterface $request): ?int
     {
         return $this->sessionManager->getAuthenticatedCustomerId($request, $this->session);
+    }
+
+    private function canCustomerViewOrders(ServerRequestInterface $request, ?ShopCustomer $customer): bool
+    {
+        if ($customer === null || !$customer->canAccessAuthenticatedAccount()) {
+            return false;
+        }
+        if (!$customer->emailVerified) {
+            return false;
+        }
+
+        return $this->capabilityGate === null
+            || $this->capabilityGate->isVerifiedCustomerOrderViewPermitted($request, $customer);
+    }
+
+    /** @return array{0: ?int, 1: ?ShopCustomer, 2: ?ResponseInterface} */
+    private function requireVerifiedOrderViewer(ServerRequestInterface $request): array
+    {
+        $customerId = $this->requireAuth($request);
+        $customer = $customerId !== null ? $this->customerService->getCustomer($customerId) : null;
+        if ($customer === null || !$customer->canAccessAuthenticatedAccount()) {
+            return [null, null, $this->redirect(self::ROUTE_LOGIN)];
+        }
+        $denied = null;
+        if (!$customer->emailVerified) {
+            $denied = $this->redirect('/shop/account/profile?notice=verify_email_required');
+        } elseif (!$this->canCustomerViewOrders($request, $customer)) {
+            $denied = $this->htmlResponse('Forbidden: profile lacks order access.', 403);
+        }
+
+        return $denied !== null ? [null, $customer, $denied] : [$customer->id, $customer, null];
     }
 
     /**

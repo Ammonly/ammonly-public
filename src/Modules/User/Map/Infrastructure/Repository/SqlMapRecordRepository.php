@@ -9,10 +9,13 @@ namespace App\Modules\Map\Infrastructure\Repository;
 defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
 use App\Core\Database\Security\SqlIdentifierValidator;
+use App\Core\Engine\Application\Persistence\CoOwnerSnapshotColumn;
+use App\Core\Engine\Application\Persistence\RecordSecurityRowReader;
 use App\Core\Engine\Application\Query\Clause\Filter\SecurityFilterClauseBuilder;
 use App\Core\Engine\Application\Security\PermissionGuard;
 use App\Core\Engine\Domain\Model\PermissionContext;
 use App\Core\Engine\Infrastructure\Schema\SqlTableSchemaHelper;
+use App\Core\Tier\Domain\Model\AppTier;
 use App\Modules\Map\Application\Service\MapAccessGuardHelper;
 use App\Modules\Map\Domain\Repository\MapRecordRepositoryInterface;
 use Exception;
@@ -25,7 +28,6 @@ use PDO;
  */
 final class SqlMapRecordRepository implements MapRecordRepositoryInterface
 {
-    private const string AUTH_LOG_TABLE = 'p_logs_user_auth_records';
     private const int MAX_BATCH_IDS = 200;
     private const int MAX_HIERARCHY_ROWS = 200;
     private const string ADDRESS_COLUMNS =
@@ -212,9 +214,10 @@ final class SqlMapRecordRepository implements MapRecordRepositoryInterface
         try {
             [$placeholders, $params] = $this->bindIdPlaceholders($ids);
             $inClause = implode(', ', $placeholders);
+            $authLogTable = AppTier::panel()->logsTable('user_auth');
             $sql = 'SELECT `id`, `user_id`, `status`, `failure_reason`, `login_identifier`, '
                 . '`ip_address`, `user_agent`, `created_at` '
-                . 'FROM `' . self::AUTH_LOG_TABLE . "` WHERE `id` IN ({$inClause}) LIMIT " . self::MAX_BATCH_IDS;
+                . "FROM `{$authLogTable}` WHERE `id` IN ({$inClause}) LIMIT " . self::MAX_BATCH_IDS;
             $stmt = $this->pdo->prepare($sql);
             $stmt->execute($params);
 
@@ -250,9 +253,15 @@ final class SqlMapRecordRepository implements MapRecordRepositoryInterface
         $base = "`r`.`id`, {$nameExpr}, " . self::ADDRESS_COLUMNS;
 
         $cols = SqlTableSchemaHelper::getTableColumns($this->pdo, $table);
+        $coOwners = (new CoOwnerSnapshotColumn())->expressionForTable($this->pdo, $table, '`r`');
         $extra = [];
-        foreach (['owner', 'co_owners', 'company_id', 'special_access'] as $col) {
-            if (isset($cols[$col])) {
+        foreach (RecordSecurityRowReader::SECURITY_COLUMNS as $col) {
+            if ($col === 'id') {
+                continue;
+            }
+            if ($col === CoOwnerSnapshotColumn::COLUMN && $coOwners !== null) {
+                $extra[] = $coOwners;
+            } elseif (isset($cols[$col])) {
                 $extra[] = "`r`.`{$col}`";
             }
         }

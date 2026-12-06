@@ -242,7 +242,7 @@ final readonly class ShopCustomerTicketsService
 
         return [
             'customer_id'     => $customerId,
-            'email'           => $customer !== null ? $customer->email : '',
+            'email'           => $customer?->verifiedEmail() ?? '',
             'shop_company_id' => $shopCompanyId,
             'crm_company_id'  => $crmCompanyId,
         ];

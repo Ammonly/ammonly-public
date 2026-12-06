@@ -11,7 +11,7 @@ return [
     'label' => 'Tasks',
     'type' => 'crud',
     'version' => '1.0.0',
-    'table_name' => 'c_mod_project_tasks_records',
+    'table_name' => \App\Core\Tier\Domain\Model\AppTier::from('crm')->moduleTable('project_tasks'),
     'table_alias' => 'tsk',
     'route_url' => '/project-tasks',
     'api_endpoint' => '/htmx/engine/project_tasks/list',

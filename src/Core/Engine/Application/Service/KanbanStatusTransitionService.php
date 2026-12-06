@@ -153,7 +153,9 @@ final readonly class KanbanStatusTransitionService
         ) {
             return false;
         }
-        $isHd = str_starts_with($table, 'h_') || $context->actorTierId === AppTier::from('helpdesk')->tierId();
+        $helpdesk = AppTier::helpdesk();
+        $isHd = TierRegistry::extractTablePrefix($table) === $helpdesk->prefix()
+            || $context->actorTierId === $helpdesk->tierId();
         if (
             !$isHd
             || $activeGuard->canView($context, 'all_companies', $module)
@@ -225,7 +227,7 @@ final readonly class KanbanStatusTransitionService
             return in_array($status, $cfg['allowed_statuses'], true);
         }
 
-        $prefix = TierRegistry::extractTablePrefix(strtolower((string) ($table))) ?? 'c_';
+        $prefix = TierRegistry::extractTablePrefix($table) ?? AppTier::crm()->prefix();
         $picklistName = trim((string) ($cfg['picklist_name'] ?? $statusCol));
         $picklistId = isset($cfg['picklist_id']) && is_numeric($cfg['picklist_id']) ? (int) $cfg['picklist_id'] : 0;
         $repo = new SqlPicklistSemanticsRepository($this->pdo, $prefix);
@@ -253,7 +255,7 @@ final readonly class KanbanStatusTransitionService
         string &$sql,
         array &$params
     ): void {
-        $prefix = TierRegistry::extractTablePrefix(strtolower((string) ($table))) ?? 'c_';
+        $prefix = TierRegistry::extractTablePrefix($table) ?? AppTier::crm()->prefix();
         $picklistName = trim((string) ($cfg['picklist_name'] ?? $statusCol));
         $opt = (new SqlPicklistSemanticsRepository($this->pdo, $prefix))
             ->getOptionSemantics($picklistName, $newStatus);

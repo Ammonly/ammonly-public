@@ -12,6 +12,7 @@ use App\Modules\Shop\Customer\Presentation\Web\ShopCustomerAccountWebController;
 use App\Modules\Shop\Customer\Presentation\Web\ShopCustomerAftersalesWebController;
 use App\Modules\Shop\Customer\Presentation\Web\ShopCustomerAuthWebController;
 use App\Modules\Shop\Customer\Presentation\Web\ShopCustomerInquiriesWebController;
+use App\Modules\Shop\Customer\Presentation\Web\ShopCustomerEmailVerificationWebController;
 use App\Modules\Shop\Customer\Presentation\Web\ShopCustomerPasswordResetWebController;
 use App\Modules\Shop\Customer\Presentation\Web\ShopCustomerTicketsWebController;
 use App\Modules\Shop\Privacy\Presentation\Web\ShopCustomerPrivacyWebController;
@@ -36,7 +37,8 @@ final readonly class ShopCustomerRouteDispatcher
         private ?ShopCustomerPrivacyWebController $privacyWebController = null,
         private ?ShopCustomerPasswordResetWebController $passwordResetWebController = null,
         private ?ShopCustomerInquiriesWebController $inquiriesWebController = null,
-        private ?ShopCustomerTicketsWebController $ticketsWebController = null
+        private ?ShopCustomerTicketsWebController $ticketsWebController = null,
+        private ?ShopCustomerEmailVerificationWebController $emailVerificationWebController = null
     ) {
     }
 
@@ -50,6 +52,7 @@ final readonly class ShopCustomerRouteDispatcher
     ): ?ResponseInterface {
         return $this->dispatchAuth($norm, $method, $request)
             ?? $this->dispatchPasswordReset($norm, $method, $request)
+            ?? $this->dispatchEmailVerification($norm, $method, $request)
             ?? $this->dispatchAccount($norm, $method, $request)
             ?? $this->dispatchTickets($norm, $method, $request)
             ?? $this->dispatchInquiries($norm, $method, $request)
@@ -154,6 +157,40 @@ final readonly class ShopCustomerRouteDispatcher
                 : $ctrl->resetPasswordForm($request),
             default            => null,
         };
+    }
+
+    /**
+     * `GET /verify-email` only renders the confirmation form; every state change is a rate-limited CSRF `POST`.
+     */
+    private function dispatchEmailVerification(
+        string $norm,
+        string $method,
+        ServerRequestInterface $request
+    ): ?ResponseInterface {
+        $ctrl = $this->emailVerificationWebController;
+        $isConfirm = $norm === '/verify-email';
+        if ($ctrl === null || (!$isConfirm && $norm !== '/account/verify-email/resend')) {
+            return null;
+        }
+        if ($method !== 'POST') {
+            return $isConfirm
+                ? $ctrl->confirmForm($request)
+                : (new \Nyholm\Psr7\Factory\Psr17Factory())->createResponse(405)->withHeader('Allow', 'POST');
+        }
+
+        return $isConfirm
+            ? $this->withRateLimitedCsrf(
+                $request,
+                'shop_web_verify_email',
+                10,
+                static fn(ServerRequestInterface $r): ResponseInterface => $ctrl->confirmSubmit($r)
+            )
+            : $this->withRateLimitedCsrf(
+                $request,
+                'shop_web_verify_email_resend',
+                5,
+                static fn(ServerRequestInterface $r): ResponseInterface => $ctrl->resend($r)
+            );
     }
 
     private function dispatchAuth(

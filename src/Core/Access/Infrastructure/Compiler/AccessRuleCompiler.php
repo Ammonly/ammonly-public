@@ -228,7 +228,8 @@ final readonly class AccessRuleCompiler
         $grouped = [];
         foreach ($moduleNames as $modName) {
             $modTable = $moduleTables[$modName] ?? '';
-            $modTier = strlen($modTable) >= 2 ? AppTier::tryFromPrefix(substr($modTable, 0, 2)) : null;
+            $modPrefix = TierRegistry::extractTablePrefix($modTable);
+            $modTier = $modPrefix !== null ? AppTier::tryFromPrefix($modPrefix) : null;
             $usersTable = ($modTier !== null && str_starts_with($modTable, $modTier->prefix()))
                 ? $modTier->usersTable()
                 : $defaultUserTable;
@@ -239,10 +240,7 @@ final readonly class AccessRuleCompiler
         return $grouped;
     }
 
-    private function resolveAdminUserTable(): string
-    {
-        return AppTier::fromPrefix($this->tablePrefix)->usersTable();
-    }
+    private function resolveAdminUserTable(): string { return AppTier::fromPrefix($this->tablePrefix)->usersTable(); }
 
     private function resolveStructureRelationTable(string $tableUsers): string
     {

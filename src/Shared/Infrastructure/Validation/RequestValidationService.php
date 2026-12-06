@@ -54,13 +54,6 @@ final readonly class RequestValidationService
     private ValidatorInterface $validator;
     private Inflector $inflector;
 
-    /**
-     * RequestValidationService constructor.
-     *
-     * @param HydratorInterface|null  $hydrator  Yii3 Hydrator or ValidatingHydrator instance.
-     * @param ValidatorInterface|null $validator Yii3 Validator instance.
-     * @param Inflector|null          $inflector Yii3 Strings Inflector instance.
-     */
     public function __construct(
         ?HydratorInterface $hydrator = null,
         ?ValidatorInterface $validator = null,
@@ -187,6 +180,16 @@ final readonly class RequestValidationService
                 return $this->fallback->create($attribute);
             }
         };
+    }
+
+    /**
+     * Returns the sanitized request body map (parsed body or bounded JSON stream) without raw controller decoding.
+     *
+     * @return array<string, mixed>
+     */
+    public function extractSanitizedBody(ServerRequestInterface $request): array
+    {
+        return $this->sanitizeParamValues($this->resolveParsedBody($request));
     }
 
     /**

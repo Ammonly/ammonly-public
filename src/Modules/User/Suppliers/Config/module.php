@@ -16,7 +16,7 @@ return [
     'version' => '1.0.0',
     'route_url' => '/suppliers',
     'api_endpoint' => '/htmx/engine/suppliers/list',
-    'table_name' => 'c_mod_suppliers_records',
+    'table_name' => \App\Core\Tier\Domain\Model\AppTier::from('crm')->moduleTable('suppliers'),
     'table_alias' => 'sup',
     'icon_class' => $icon,
     'description' => 'Supplier catalog, brand and vendor management module',

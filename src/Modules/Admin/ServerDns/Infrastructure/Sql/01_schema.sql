@@ -31,7 +31,6 @@ CREATE TABLE IF NOT EXISTS `p_mod_server_dns_records` (
   KEY `idx_p_server_dns_status` (`status`),
   KEY `idx_p_server_dns_created_by` (`created_by`),
   KEY `idx_p_server_dns_owner` (`owner`),
-  KEY `idx_p_server_dns_special_access` (`special_access`),
   KEY `idx_p_mod_server_dns_records_shared` (`is_shared`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 

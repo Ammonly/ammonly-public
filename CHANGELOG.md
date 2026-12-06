@@ -7,6 +7,215 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ---
 
+## [0.0.9] - 2026-12-06 (Early Public Preview — Testing Only, Not for Production)
+
+> [!WARNING]
+> **Early Testing & Architecture Review Release (`v0.0.9`):** Intended strictly for sandbox evaluation and community
+> security/architecture feedback — **not for live production use**. Use `ammonly-v0.0.9.{zip,tar.gz}` for fresh
+> installations and `ammonly-update-0.0.8-to-0.0.9.zip` (+ `.sig`) for upgrading existing `0.0.8` preview instances.
+
+### Security
+- **Record Timeline Field Permissions**: The record audit timeline (API, HTMX and AI Copilot) returned old and new
+  values, create payloads and delete snapshots of fields hidden by the actor's profile, together with the editor's IP
+  address. Timeline events and field labels are now filtered by field-level read permission, updates that only
+  touched hidden fields are omitted, and the IP address is returned only to actors who may view the audit log
+  module.
+- **Helpdesk Companies Tenant Isolation**: The Helpdesk `companies` module has no `company_id` column, so
+  company-scoped customers could list, open and edit every client company. The tenant key is now resolved centrally
+  (`HelpdeskTenantKeyPolicy`: the company row id) in grid filters, record access checks and `canRecord`.
+- **Impersonation Session Revocation**: Session rows now record `impersonator_user_id`. Revoking, deactivating or
+  changing the password of an impersonating administrator ends their impersonation session immediately, and
+  revoking a user no longer ends an unrelated administrator's session that impersonates the same numeric id.
+- **Account Lockout Abuse**: An attempt against a locked account no longer prolongs the lock, refused attempts no
+  longer count towards the next lock, and a password brute-force lockout no longer signs the account owner out
+  (sessions are still revoked when the second factor is brute-forced).
+- **Lockout Threshold Bypass**: Failed logins are counted per account, so alternating between the username and
+  the e-mail address no longer doubles the number of allowed guesses.
+- **Storefront Registration Without E-mail Confirmation**: A self-registered storefront account was trusted as the
+  owner of its e-mail address at once, so registering somebody else's address exposed the guest orders shared with
+  that address (including the PDF) and the support tickets mirrored for it. New accounts are now created with a
+  pending e-mail confirmation (`s_mod_user_email_verifications`): the welcome e-mail carries a confirmation link
+  (`/shop/verify-email`, valid 48 hours, confirmed by `POST` only inside the session of the registered account), the
+  account dashboard shows a reminder with a rate-limited resend, and the e-mail based order and ticket scopes stay
+  closed until the address is confirmed. Redeeming an e-mailed password reset link also confirms the address and
+  ends sessions opened before it. Existing accounts are unaffected.
+- **Confirmation Links and Mail Scanners**: `/w/gate.php` no longer records the response on `GET`. Opening an
+  e-mailed link shows a confirmation button and the event is recorded only on `POST`, so mail security scanners
+  and link previewers can no longer trigger the workflow or burn the one-time link. Webhook senders must use
+  `POST`.
+
+- **Hotfix Rollback Protection**: A signed hotfix carried no base release and no expiry, so any hotfix ever signed
+  stayed valid on every later release and could be replayed to revert files to an older revision. Hotfix manifests
+  now sign `from_version` and `valid_until` (default 90 days, at most 180), and the updater applies a hotfix only
+  to the exact release it was built for and only before it expires. Hotfix packages built before this change are
+  rejected and must be rebuilt (`build_hotfix.js --base-version=<release>`).
+- **Ingress Rate Limits**: The sign-in rate limit of the static Nginx gateway never applied (regex locations were
+  shadowed by `^~ /panel`, `^~ /crm`, `^~ /helpdesk`, `^~ /shop`), and the installer-generated gateway used by real
+  Docker installations had no request limits at all. Both now share one policy (`NginxRateLimitPolicy`): sign-in
+  pages and API sign-in endpoints 10 requests/minute, telemetry 20/minute, API 30/second and `/w/gate.php`
+  10/second per client address, answered with HTTP 429. The generated gateway also gained the sandboxed
+  `/uploads/` headers and the `Permissions-Policy` header.
+- **Secrets in Docker Image Layers**: `.dockerignore` did not exclude `config/settings/*.php`, `.env*`, secret
+  env files or the generated compose and gateway files, so rebuilding the image on an installed host baked the
+  database password, the application key and the API token into image layers. They are now excluded, and the
+  release audit fails when a secret path hidden by `.gitignore` is missing from `.dockerignore`.
+- **LIKE Wildcard Injection**: Search and filter values were bound into `LIKE` patterns without escaping in 21
+  places (ticket actions, webmail recipients, e-mail association, menu and lockout lists, comment mentions,
+  shop services and others), so typing `%` or `_` matched every row and forced full scans. All patterns are now
+  built by `SqlParameterSanitizer::likeContains()`, and a guard test fails on any unescaped pattern.
+
+### Changed
+- **List Status Counts On Large Modules**: The status counts shown above a list are computed inside the
+  record-access scope of the signed-in user. Only 13 of 345 record tables had an index that scope could use, so
+  on a module with one million records the count took about 5.5 s for every user who is not a superuser. Every
+  record table of every tier now has one index over status, owner and id (about 0.25 s for the same count). The
+  index has a single definition, is added to existing tables during install and update, and is part of every
+  newly created module table.
+- **Tier-Neutral Module Manifests**: 80 module manifests (`Config/module.php`) spelled table names with a literal
+  tier prefix (`'c_mod_contacts_records'`, `'p_core_module_records'`). They now build every table name through
+  `AppTier` (`AppTier::from('crm')->moduleTable('contacts')`), so the prefix of a tier is defined in one place only.
+  The loaded manifests are byte-identical to the previous ones.
+- **Tier-Neutral Storefront SQL**: 52 storefront classes spelled the shop table prefix inside SQL strings
+  (`` FROM `s_mod_orders_records` ``). They now take the prefix from `AppTier` (`{$shopPrefix}mod_orders_records`,
+  `AppTier::shop()->moduleTable('orders')`); the generated SQL is unchanged.
+- **Tier-Neutral Table Names in Core and Modules**: 167 further classes (sync, engine, installer, updater, record
+  widgets and CRM/helpdesk/panel modules) no longer spell a tier prefix in SQL strings or table-name arguments; they
+  take it from `AppTier`. The generated SQL is unchanged. The literal-prefix ratchet baseline is down to 122 files.
+- **Central Security-Row Reader**: Record lock, pin, tag, many-to-many relation and inventory-parent checks each
+  carried a private SELECT of the ownership columns and read co-owners from the JSON copy in the record row. They
+  now call one reader (`RecordSecurityRowReader`), which defines the column allowlist once and reports co-owners
+  (users and structures) from the co-owner table in the same statement.
+  Record label lookups (reference fields, relation pickers) and e-mail edit checks read co-owners the same way, so
+  a co-owner granted only in the co-owner table is now recognised there too. The same applies to the record
+  timeline sources (comments, calendar, checklists, e-mails, audit entries) and to document access metadata.
+- **360° Record View Catalog Lookups**: The 360° view read the module catalog once for the source module, once per
+  relation target and once per parent link. It now reads the active modules of the tier in one query per request.
+- **Global Search by Full-Text Index**: The word-based search modes (smart, all words, any word, partial) scanned
+  every searchable module table with `LIKE '%term%'`. Each module table now has one full-text index over its
+  searchable text columns and these modes match the beginning of words through it ("kowal" finds "Kowalski",
+  "owal" does not). The exact-phrase mode keeps matching a character sequence anywhere in a field. Terms the
+  index cannot answer faithfully (very short words, e-mail addresses, document numbers, quoted phrases) and
+  users who may not read every indexed field are served by the previous substring scan. The index is created
+  on installation, when a field is marked searchable and by the post-update finalizer, where it rebuilds the
+  affected tables once.
+- **Session Validation Query**: Every authenticated request read the signed-in user's row twice, once for the
+  account and once for its organization scope. Both are now selected in one statement, still without caching,
+  so a deactivated account or a changed password takes effect on the very next request.
+- **Request Performance**: Shared-owner access checks are asked once per owner instead of once per listed record
+  and use a single query; session validation, the menu and relation joins read table structure from
+  the shared schema cache instead of querying the database catalog on every request; compiled
+  translation catalogs are now used by the web bootstrap and are invalidated automatically when any translation
+  source changes; the JS translation bundle is verified against its sources once per five minutes
+  instead of on every page; the administrator login map resolves locations in one batch and shows
+  the 200 most recent addresses.
+- **Sync Transport Retention**: Delivered sync outbox, inbox and queue rows are removed after 30 days by the
+  existing retention job (pending, claimed and failed rows are never removed), and the outbox claim reads rows in
+  index order so a backlog no longer locks every pending row.
+- **Record Lists**: Changing the page or the sort order no longer recounts the whole filtered record set; the
+  list keeps the totals and status counts it already shows and refreshes them on every filter, search or data
+  change.
+- **Global Search**: A single non-numeric character is no longer searched across all modules, also for API and
+  assistant callers.
+- **Session Validation**: The organization attributes and structure memberships of the signed-in user are read
+  with one statement instead of two on every request; the check stays live, nothing is cached.
+- **Co-owner Table as Source of Truth**: Every update now copies co-owners that existed only in the legacy JSON
+  column into the co-owner table (it only adds missing rows), and the helpdesk customer and structure
+  repositories keep the table in step on every save, for every module that shares the records table.
+- **Co-owner Access Checks Read the Table Only**: List and record permissions, owner-scope filters, bulk
+  actions and widget aggregations no longer evaluate `JSON_CONTAINS` on the `co_owners` column; they use the
+  indexed co-owner table. Record merge and the initial-user ownership transfer write the table as well.
+- **Co-owner Substring Match in Process Analytics**: The reduced owner filter of process analytics matched
+  co-owners with `LIKE '%5%'`, so user 5 was treated as a co-owner of records shared with user 15 or 50. Kanban,
+  scoped calendar, import deduplication, process rhythm and process analytics now use one exact co-owner table
+  predicate (`CoOwnerClauseBuilder::buildTablePredicate`).
+- **Saved Filter Sharing**: A shared saved filter is offered to its co-owners from the co-owner table. The
+  previous SQLite branch matched `LIKE '%7%'` on the JSON column, so it also matched users 17 and 70. No SQL
+  statement in the application reads the `co_owners` JSON column any more; a guard test keeps it that way.
+- **Co-owners in the Central Record Read**: The Engine record snapshot, which every CRUD module uses for access
+  checks and update diffs, now reports co-owners from the co-owner table in the same statement that reads the
+  record. Mailbox and e-mail visibility use the table as well. The update diff treats `[5,7]`, `["5","7"]` and
+  an array with the same items as one value, so re-saving a record no longer logs a co-owner change.
+- **Structure Co-owners**: An organization unit chosen as a co-owner was stored only in the JSON column, so its
+  members could open the record but never saw it on lists. Structure co-owners are now written to the co-owner
+  table on every save, copied there from existing records during the update, and returned by the record read.
+  Merging records keeps the structure co-owners of all merged records instead of dropping them.
+- **Co-owner Review Report**: `php bin/co-owner-report --tier=<tier>` lists co-owner table rows whose record has
+  no co-owners in the legacy JSON column (left behind by the removal bug above). It is read-only; `--exclude`
+  skips modules that keep co-owners in the table only and `--csv` prints the rows.
+
+### Removed
+- **Dead Authentication and Updater Code**: Removed the unused `LoginHandler`/`LoginCommand` pair (real sign-in
+  runs through `AuthApiController`), the unused legacy manifest payload builder and the duplicated ZIP entry-name
+  validator. A new ratchet (`unreferenced_class_guard.js`) fails when a production class is referenced only by
+  its own tests.
+
+### Fixed
+- **Guest Sessions In The Sessions List**: A session nobody signed in to is stored with the authentication
+  method `guest`, but the authentication-method dictionary had no such value, so the sessions list showed an
+  unknown value for every anonymous visitor. The dictionary now has a `Guest (not signed in)` value on every
+  tier, and the methods the code can store are defined in one place that a test compares with the seeded
+  dictionary.
+- **Account Lockout Search**: The lockout list search escapes `%` and `_` in the typed text but relied on the
+  database default escape character; the escape is now stated in the query, so a login containing an
+  underscore is found on every supported database driver.
+- **Co-owner Removal**: Clearing all co-owners of a record left their rows in the co-owner table, so a removed
+  co-owner kept access to the record; the table is now emptied together with the field.
+- **MFA Device Sync**: The fallback check for registered security keys read a table name that no installation
+  has, so on code paths without the dedicated credential repository a user who still had a security key was
+  treated as having no second factor; the check now reads the real credentials table. Mail and PDF template lookups no longer probe table names that do
+  not exist and use one table name on every tier.
+- **SAML Pretty-Printed Assertions**: Signed SAML responses containing whitespace between elements (the default
+  output of several identity providers) were rejected with a digest mismatch because blank text nodes were
+  dropped before signature verification. The document is now loaded byte-faithfully.
+- **Panel-Managed Layout Plugin Dictionaries on Isolated Workload Tiers**: Added `HostedModulePicklistSqlResolver` so
+  `MetadataCatalogSyncService` applies the canonical picklist SQL of Panel-owned modules hosted on a workload tier
+  (e.g. `layout_widgets` picklists `1304`/`1308`) with the tier prefix in missing-only mode. Upgraded `helpdesk`,
+  `crm`, and `shop` nodes that cannot read `p_*` catalogs now receive new options such as `head-scripts`,
+  `body-start`, and `google_tag`, so full `layout_widgets` saves no longer fail with `422`.
+- **Isolated Workload-Node Dictionary Convergence**: Added `WorkloadDictionarySqlApplier`; workload tiers now also
+  rebuild Panel profile dictionaries and picklists declared in any metadata SQL of hosted Panel modules (missing-only),
+  matching fresh-install parity without reading `p_*`. Added the missing `ai_copilot_launcher` plugin type (picklist
+  `1308`) used by the baseline AI Copilot plugins on all tiers.
+- **Storefront Products & Services Engine Metadata**: Added declarative sections and field metadata for
+  `shop_products` (`#120`) and `shop_services` (`#121`), so `POST /api/v1/shop/user/engine/shop_services` no longer
+  fails with `500` on stripped `service_name` / `slug`; upgraded tiers receive the rows missing-only.
+- **Single Service Storefront Template**: `/service/{slug}` now resolves `shop/service.twig` with theme inheritance;
+  added view type `shop_service` to picklist `1295` and the default `shop_service_detail` view template on fresh
+  installs and upgrades.
+- **Compiled Metadata Cache Invalidation**: Mutating `system_fields`, `system_modules`, `system_sections`, or
+  `system_picklists` through the Engine now purges the tier's compiled module metadata cache automatically.
+- **Analytical Report Picklist Parameters**: `SqlReportParameterOptionsResolver` queried the non-existent
+  `core_picklist_values` table, so picklist-backed report parameters rendered without options; it now reads
+  `core_picklist_value_records`.
+- **Seeded Records vs. Picklist Dictionaries**: Shipped menu entries, settings, UI types, actions, widgets, PDF
+  templates, integrations, automation rules and storefront pages stored `single_select` values missing from their
+  picklists, so a full-record save was rejected or silently dropped the value. The missing options now ship on
+  fresh installs and upgrades, and CRON execution status fields use the boolean `auth_log_status` picklist.
+- **Grace Window Add-On Currency**: An accessory added to an order held in a non-base currency was charged at the
+  raw base-currency price. Add-ons are now converted with the order's frozen exchange rate, while B2B spend limits
+  and trade credit are evaluated on base-currency amounts.
+- **B2B Quote Currency**: Accepting a CRM quote issued in a non-base currency locked its prices as base-currency
+  amounts. Quote lines are now converted to the base currency before they are locked into the cart, quotes in a
+  currency the storefront does not sell are rejected, and storefront RFQs are stored in the base currency.
+- **Payment Webhook Replay**: A re-delivered "paid" notification could settle a later Grace Window surcharge.
+  Settled gateway transactions are now recorded per order (`s_mod_order_payment_transactions_records`) and a
+  transaction id settles an order only once; "paid" notifications without a transaction id are rejected.
+- **Concurrent Return Requests**: Return creation now locks the order row inside its transaction before the
+  returned-quantity and refund-cap checks.
+- **VAT ID Autofill Poisoning**: Companies self-declared at checkout are stored as unverified
+  (`s_mod_companies_records.is_verified`) and are no longer served by the checkout VAT ID lookup; only companies
+  shared from the CRM are verified.
+- **Grace Window Tax Identity**: The billing VAT ID and company name can no longer be changed on reverse-charge,
+  tax-exempt or VIES-verified orders, and the address update runs under an order row lock.
+- **Reused SQL Placeholders**: Customer returns, complaints, product reviews, coupon creation, workflow run start
+  and auto-closing of pending tickets reused a named SQL placeholder, which MariaDB rejects with native prepares
+  (`HY093`). Each occurrence now has its own placeholder.
+- **Picklist Value Id Collisions**: Several options reused the id of another picklist's option, which overwrote
+  labels (SLA levels, ticket categories) and removed `inactive` / `testing` / `error` from `integration_status` on
+  the CRM tier. Colliding options received unique ids.
+
+---
+
 ## [0.0.8] - 2026-12-04 (Early Public Preview — Testing Only, Not for Production)
 
 > [!WARNING]

@@ -9,6 +9,7 @@ namespace App\Core\Sync\Infrastructure\Repository;
 defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
 use App\Core\Engine\Infrastructure\Schema\SqlTableSchemaHelper;
+use App\Core\Tier\Domain\Model\AppTier;
 use PDO;
 
 /**
@@ -30,13 +31,13 @@ final readonly class SqlShopTicketCommentProjector
     {
         if (
             $shopTicketIdsByCrmId === []
-            || !$this->repo->hasTable('c_mod_comments_records')
-            || !$this->repo->hasTable('s_mod_ticket_comments_records')
+            || !$this->repo->hasTable(AppTier::crm()->moduleTable('comments'))
+            || !$this->repo->hasTable(AppTier::shop()->moduleTable('ticket_comments'))
         ) {
             return 0;
         }
 
-        $cCols = SqlTableSchemaHelper::getTableColumns($crmPdo, 'c_mod_comments_records');
+        $cCols = SqlTableSchemaHelper::getTableColumns($crmPdo, AppTier::crm()->moduleTable('comments'));
         $existingMap = $this->preloadExistingShopComments($shopPdo, array_values($shopTicketIdsByCrmId));
         if (!isset($cCols['is_sync_enabled']) && $existingMap === []) {
             return 0;
@@ -72,13 +73,14 @@ final readonly class SqlShopTicketCommentProjector
         array $crmTicketIds,
         array $existingCrmCommentIds
     ): array {
+        $crmPrefix = AppTier::crm()->prefix();
         $ph = implode(',', array_fill(0, count($crmTicketIds), '?'));
         $syncCol = isset($cCols['is_sync_enabled']) ? 'c.`is_sync_enabled`' : '0 AS `is_sync_enabled`';
         $intCol = isset($cCols['is_internal']) ? ', c.`is_internal`' : ', 0 AS `is_internal`';
         $prvCol = isset($cCols['is_private']) ? ', c.`is_private`' : ', 0 AS `is_private`';
         $visCol = isset($cCols['visibility']) ? ', c.`visibility`' : ", 'public' AS `visibility`";
-        $hasUsers = $this->repo->hasTable('c_mod_users_records');
-        $joinUsers = $hasUsers ? 'LEFT JOIN `c_mod_users_records` u ON u.`id` = c.`owner` ' : '';
+        $hasUsers = $this->repo->hasTable(AppTier::crm()->moduleTable('users'));
+        $joinUsers = $hasUsers ? "LEFT JOIN `{$crmPrefix}mod_users_records` u ON u.`id` = c.`owner` " : '';
         $userSel = $hasUsers
             ? ', u.`first_name` AS `u_first`, u.`last_name` AS `u_last`, u.`username` AS `u_login`' : '';
 
@@ -108,7 +110,7 @@ final readonly class SqlShopTicketCommentProjector
         $stmt = $crmPdo->prepare(
             'SELECT c.`id`, c.`target_record_id`, c.`content`, c.`author_display_name`, c.`author_origin_type`, '
             . "c.`special_access`, c.`created_at`, {$syncCol}{$intCol}{$prvCol}{$visCol}{$userSel} "
-            . "FROM `c_mod_comments_records` c {$joinUsers}"
+            . "FROM `{$crmPrefix}mod_comments_records` c {$joinUsers}"
             . "WHERE c.`target_module` = 'tickets' AND c.`target_record_id` IN ({$ph}) "
             . "AND {$scopeClause} ORDER BY c.`id` ASC"
         );
@@ -123,13 +125,14 @@ final readonly class SqlShopTicketCommentProjector
      */
     private function preloadExistingShopComments(PDO $shopPdo, array $shopTicketIds): array
     {
+        $shopPrefix = AppTier::shop()->prefix();
         $ids = array_values(array_unique(array_filter(array_map('intval', $shopTicketIds))));
         if ($ids === []) {
             return [];
         }
         $sPh = implode(',', array_fill(0, count($ids), '?'));
         $exStmt = $shopPdo->prepare(
-            'SELECT `id`, `crm_comment_id`, `special_access` FROM `s_mod_ticket_comments_records` '
+            "SELECT `id`, `crm_comment_id`, `special_access` FROM `{$shopPrefix}mod_ticket_comments_records` "
             . "WHERE `ticket_id` IN ({$sPh}) AND `crm_comment_id` IS NOT NULL"
         );
         $exStmt->execute($ids);
@@ -147,6 +150,7 @@ final readonly class SqlShopTicketCommentProjector
      */
     private function upsertProjectedComment(PDO $shopPdo, array $cm, int $shopTid, ?array $ex): bool
     {
+        $shopPrefix = AppTier::shop()->prefix();
         $isPublic = $this->isPublicComment($cm);
         if ($ex === null && (!$isPublic || $shopTid <= 0)) {
             return false;
@@ -154,7 +158,8 @@ final readonly class SqlShopTicketCommentProjector
         $author = $this->resolveCommentAuthor($cm);
         if ($ex !== null) {
             $shopPdo->prepare(
-                'UPDATE `s_mod_ticket_comments_records` SET `content` = :cnt, `author_display_name` = :auth, '
+                "UPDATE `{$shopPrefix}mod_ticket_comments_records` "
+                    . "SET `content` = :cnt, `author_display_name` = :auth, "
                 . '`special_access` = :sa, `is_synced` = 1 WHERE `id` = :id'
             )->execute([
                 ':cnt'  => (string) $cm['content'],
@@ -165,7 +170,7 @@ final readonly class SqlShopTicketCommentProjector
             return true;
         }
         $shopPdo->prepare(
-            'INSERT INTO `s_mod_ticket_comments_records` (`ticket_id`, `crm_comment_id`, `content`, '
+            "INSERT INTO `{$shopPrefix}mod_ticket_comments_records` (`ticket_id`, `crm_comment_id`, `content`, "
             . '`author_display_name`, `author_origin_type`, `is_synced`, `special_access`, `created_at`) '
             . 'VALUES (:tid, :cid, :cnt, :auth, :orig, 1, 1, :cat)'
         )->execute([

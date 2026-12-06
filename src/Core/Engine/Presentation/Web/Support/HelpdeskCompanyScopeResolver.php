@@ -10,6 +10,7 @@ defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
 use App\Core\Engine\Application\Security\PermissionGuard;
 use App\Core\Engine\Domain\Model\PermissionContext;
+use App\Core\Tier\Domain\Model\AppTier;
 
 /**
  * Resolves Helpdesk (`h_`) company isolation scope for extended ticket and KB HTMX actions.
@@ -37,7 +38,7 @@ final readonly class HelpdeskCompanyScopeResolver
         string $tierPrefix,
         string $module,
     ): int|false|null {
-        if ($tierPrefix !== 'h_') {
+        if ($tierPrefix !== AppTier::helpdesk()->prefix()) {
             return null;
         }
         if ($ctx->actorCompanyId !== null && $ctx->actorCompanyId > 0) {

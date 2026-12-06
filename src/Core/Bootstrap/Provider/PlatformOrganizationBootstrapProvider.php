@@ -30,6 +30,7 @@ use App\Core\Search\Application\Service\SearchQueryParser;
 use App\Core\Search\Infrastructure\Repository\SqlSearchRepository;
 use App\Core\Search\Presentation\Api\GlobalSearchApiController;
 use App\Core\Search\Presentation\Api\SearchSettingsApiController;
+use App\Core\Tier\Domain\Model\AppTier;
 use App\Modules\Menu\Domain\Repository\MenuRepositoryInterface;
 use App\Modules\Profiles\Application\Service\ProfilePermissionService;
 use App\Modules\Profiles\Domain\Repository\ProfilePermissionRepositoryInterface;
@@ -84,7 +85,7 @@ final readonly class PlatformOrganizationBootstrapProvider
         $tierResolver = new TierPrefixResolver();
         $tierCtx = defined('AMMONLY_APP_PROFILE') ? (string) AMMONLY_APP_PROFILE : $sec->activeProfile->name;
         $activeTier = $tierResolver->resolveTier($tierCtx);
-        $structurePrefix = ($prefix !== '' && ($prefix !== 'p_' || $activeTier->isPanel()))
+        $structurePrefix = ($prefix !== '' && ($prefix !== AppTier::panel()->prefix() || $activeTier->isPanel()))
             ? $prefix
             : $activeTier->prefix();
         $membershipRepo = new SqlStructureMembershipRepository($pdo, $structurePrefix);

@@ -15,6 +15,7 @@ use App\Core\Sync\Application\Service\RecordSyncAuditService;
 use App\Core\Sync\Application\Service\SyncRecordIdMapperService;
 use App\Core\Sync\Infrastructure\Repository\SqlSyncIdentityMapRepository;
 use App\Core\Tier\Application\Service\TierPrefixResolver;
+use App\Core\Tier\Domain\Model\AppTier;
 use App\Modules\Comments\Domain\Repository\CommentTargetMetadataRepositoryInterface;
 use App\Modules\Comments\Infrastructure\Factory\CommentRepositoryFactory;
 use App\Modules\User\Tickets\Application\Service\TicketSlaAndPendingLifecycleService;
@@ -80,7 +81,7 @@ final readonly class TicketCommentLifecycleCoordinator
 
         if ($this->shouldWakeCustomerSla($tierKey, $ctx, $parsed)) {
             ($this->slaService ?? new TicketSlaAndPendingLifecycleService($pdo))
-                ->onCustomerReplyOrInboundEmail('h_mod_tickets_records', $ticketId);
+                ->onCustomerReplyOrInboundEmail(AppTier::helpdesk()->moduleTable('tickets'), $ticketId);
         }
 
         if ($this->shouldEnableCommentSync($module, $tierKey, $ctx, $parsed, $canEditParent)) {

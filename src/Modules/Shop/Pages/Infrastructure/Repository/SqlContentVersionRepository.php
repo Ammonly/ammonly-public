@@ -9,6 +9,7 @@ namespace App\Modules\Shop\Pages\Infrastructure\Repository;
 defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
 use App\Core\Database\Security\SqlIdentifierValidator;
+use App\Core\Tier\Domain\Model\AppTier;
 use PDO;
 
 /**
@@ -22,10 +23,11 @@ final readonly class SqlContentVersionRepository
 
     public function __construct(
         private PDO $pdo,
-        string $tablePrefix = 's_'
+        ?string $tablePrefix = null
     ) {
-        $cleaned = preg_replace('/\W/', '', $tablePrefix) ?? 's_';
-        $prefix = $cleaned !== '' ? $cleaned : 's_';
+        $defaultPrefix = AppTier::shop()->prefix();
+        $cleaned = preg_replace('/\W/', '', $tablePrefix ?? $defaultPrefix) ?? $defaultPrefix;
+        $prefix = $cleaned !== '' ? $cleaned : $defaultPrefix;
         $this->quotedVersionsTable = SqlIdentifierValidator::quote($prefix . 'core_content_versions');
     }
 

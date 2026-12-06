@@ -8,6 +8,7 @@ namespace App\Modules\Automation\Infrastructure\Repository;
 
 defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
+use App\Core\Tier\Domain\Model\AppTier;
 use App\Core\Tier\Domain\Service\TierRegistry;
 use App\Core\Database\Security\SqlIdentifierValidator;
 use App\Core\Engine\Infrastructure\Metadata\SqlRelationCatalogReader;
@@ -138,9 +139,9 @@ final readonly class SqlWorkflowProcessCadenceRepository
     public function hasInboundReplySince(?string $prefix, string $mod, int $recId, string $since): bool
     {
         $resolvedPrefix = $this->resolvePrefix($prefix);
-        $mailTable = $resolvedPrefix . 'mod_webmail_messages_records';
+        $mailTable = $resolvedPrefix . 'mod_emails_records';
         $cols = $this->pdo !== null ? SqlTableSchemaHelper::getTableColumns($this->pdo, $mailTable) : [];
-        $fk = SqlRelationCatalogReader::resolveRelation1mParentFk($this->pdo, $resolvedPrefix, $mod, 'webmail_messages')
+        $fk = SqlRelationCatalogReader::resolveRelation1mParentFk($this->pdo, $resolvedPrefix, $mod, 'emails')
             ?? SqlRelationCatalogReader::resolveRelation1mParentFk($this->pdo, $resolvedPrefix, $mod, 'webmail')
             ?? (str_ends_with($mod, 'ies') ? substr($mod, 0, -3) . 'y_id' : rtrim($mod, 's') . '_id');
         if ($this->pdo === null || !isset($cols[$fk], $cols['direction'])) {
@@ -392,6 +393,6 @@ final readonly class SqlWorkflowProcessCadenceRepository
         }
         $resolved = trim((new TierPrefixResolver())->resolvePrefix());
 
-        return TierRegistry::isValidPrefix((string) ($resolved)) ? $resolved : 'p_';
+        return TierRegistry::isValidPrefix((string) ($resolved)) ? $resolved : AppTier::panel()->prefix();
     }
 }

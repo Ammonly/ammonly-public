@@ -12,17 +12,17 @@ use App\Core\Database\Security\SqlIdentifierValidator;
 use App\Core\Engine\Infrastructure\Schema\SqlTableSchemaHelper;
 use App\Core\Security\Http\ClientCountryResolver;
 use App\Core\Security\Http\UserAgentTelemetryParser;
+use App\Core\Session\Domain\Model\SessionAuthMethod;
 use App\Core\Tier\Application\Service\TierPrefixResolver;
 use App\Core\Tier\Domain\Model\AppTier;
 use App\Modules\User\Domain\Model\AuthAttemptLog;
-use DateInterval;
 use DateTimeImmutable;
 use InvalidArgumentException;
 use PDO;
 use PDOException;
 
 /**
- * Handles database logging and fail-closed querying for authentication attempts across tiers (`p_`/`h_`/`c_`/`s_`).
+ * Handles database logging for authentication attempts across tiers (`p_`/`h_`/`c_`/`s_`).
  */
 final readonly class SqlUserAuthAttemptLogger
 {
@@ -125,7 +125,7 @@ final readonly class SqlUserAuthAttemptLogger
 
         return [
             ':event_type'       => substr($attempt->eventType !== '' ? $attempt->eventType : 'login', 0, 24),
-            ':auth_method'      => substr($attempt->authMethod !== '' ? $attempt->authMethod : 'password', 0, 24),
+            ':auth_method'      => SessionAuthMethod::normalize($attempt->authMethod, true)->value,
             ':mfa_used'         => $attempt->mfaUsed ? 1 : 0,
             ':session_hash'     => $sessionHash !== null ? substr($sessionHash, 0, 64) : null,
             ':device_type'      => substr($attempt->deviceType ?? $parsed->deviceType, 0, 16),
@@ -168,59 +168,6 @@ final readonly class SqlUserAuthAttemptLogger
         } catch (PDOException $fallbackEx) {
             error_log('Failed to log auth attempt with null user_id: ' . $fallbackEx->getMessage());
             return 0;
-        }
-    }
-
-    /**
-     * Counts recent failed login attempts from a given IP address (fails closed by propagating storage errors).
-     */
-    public function countRecentFailedAttempts(string $ipAddress, int $windowSeconds = 900): int
-    {
-        $cutoff = (new DateTimeImmutable())
-            ->sub(new DateInterval('PT' . max(1, $windowSeconds) . 'S'))
-            ->format(self::DATETIME_FORMAT);
-        $sql = "SELECT COUNT(*) FROM {$this->quotedLogsTable} "
-            . 'WHERE `ip_address` = :ip AND `status` = 0 AND `created_at` >= :cutoff';
-
-        try {
-            $stmt = $this->pdo->prepare($sql);
-            $stmt->bindValue(':ip', substr($ipAddress, 0, 45));
-            $stmt->bindValue(':cutoff', $cutoff);
-            $stmt->execute();
-
-            return (int) $stmt->fetchColumn();
-        } catch (PDOException $e) {
-            error_log('Failed to count recent failed attempts by IP: ' . $e->getMessage());
-            throw $e;
-        }
-    }
-
-    /**
-     * Counts recent failed login attempts for a username or email (fails closed by propagating storage errors).
-     */
-    public function countRecentFailedAttemptsByLogin(string $loginIdentifier, int $windowSeconds = 900): int
-    {
-        $cleanLogin = trim($loginIdentifier);
-        if ($cleanLogin === '') {
-            return 0;
-        }
-
-        $cutoff = (new DateTimeImmutable())
-            ->sub(new DateInterval('PT' . max(1, $windowSeconds) . 'S'))
-            ->format(self::DATETIME_FORMAT);
-        $sql = "SELECT COUNT(*) FROM {$this->quotedLogsTable} "
-            . 'WHERE `login_identifier` = :login AND `status` = 0 AND `created_at` >= :cutoff';
-
-        try {
-            $stmt = $this->pdo->prepare($sql);
-            $stmt->bindValue(':login', substr($cleanLogin, 0, 128));
-            $stmt->bindValue(':cutoff', $cutoff);
-            $stmt->execute();
-
-            return (int) $stmt->fetchColumn();
-        } catch (PDOException $e) {
-            error_log('Failed to count recent failed attempts by login: ' . $e->getMessage());
-            throw $e;
         }
     }
 }

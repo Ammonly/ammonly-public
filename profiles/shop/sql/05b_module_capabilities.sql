@@ -59,10 +59,16 @@ SET `is_title` = 1
 WHERE `field_key` IN (
     'name', 'subject', 'title', 'username', 'last_name', 'product_name',
     'service_name', 'category_name', 'company_name', 'order_number',
-    'cart_number', 'inquiry_number', 'code'
+    'cart_number', 'inquiry_number'
 ) AND `is_system` = 0;
 
 UPDATE `s_core_field_records`
 SET `is_subtitle` = 1
 WHERE `field_key` IN ('first_name', 'sku', 'slug', 'vat_id', 'tax_identifier', 'code')
   AND `is_system` = 0;
+
+UPDATE `s_core_module_records`
+SET `assets_json` = JSON_COMPACT(
+    JSON_MERGE_PATCH(COALESCE(NULLIF(`assets_json`, ''), '{}'), '{"disable_engine_create":true}')
+)
+WHERE `name` IN ('shop_companies', 'shop_contacts', 'shop_orders', 'shop_inquiries', 'shop_tickets');

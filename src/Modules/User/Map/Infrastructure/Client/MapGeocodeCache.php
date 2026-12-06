@@ -8,6 +8,7 @@ namespace App\Modules\Map\Infrastructure\Client;
 
 defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
+use App\Core\Tier\Domain\Model\AppTier;
 use App\Core\Tier\Domain\Service\TierRegistry;
 use App\Core\Database\Security\SqlIdentifierValidator;
 use App\Core\Tier\Application\Service\TierPrefixResolver;
@@ -27,7 +28,7 @@ final readonly class MapGeocodeCache
     public function __construct(?string $tablePrefix = null)
     {
         $resolved = $tablePrefix ?? (new TierPrefixResolver())->resolvePrefix();
-        $safePrefix = TierRegistry::isValidPrefix((string) ($resolved)) ? $resolved : 'c_';
+        $safePrefix = TierRegistry::isValidPrefix((string) ($resolved)) ? $resolved : AppTier::crm()->prefix();
         $this->cacheTable = $safePrefix . 'core_geocode_cache';
     }
 

@@ -9,13 +9,14 @@ defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 $icon = 'bi bi-people';
 
 return [
+    'id' => 40,
     'name' => 'partners',
     'label' => 'Partners',
     'type' => 'crud',
     'archetype' => 'crud',
     'reference' => 'companies',
     'version' => '1.0.0',
-    'table_name' => 'c_mod_partners_records',
+    'table_name' => \App\Core\Tier\Domain\Model\AppTier::from('crm')->moduleTable('partners'),
     'table_alias' => 'ptn',
     'route_url' => '/partners',
     'api_endpoint' => '/htmx/engine/partners/list',

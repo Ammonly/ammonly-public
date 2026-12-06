@@ -34,7 +34,6 @@ CREATE TABLE IF NOT EXISTS `p_core_relation_mm_records` (
     KEY        `idx_relation_mm_is_active`    (`is_active`),
     KEY        `idx_relation_mm_status`       (`status`),
     KEY        `idx_relation_mm_sort_order`   (`sort_order`),
-    KEY `idx_relation_mm_special_access` (`special_access`),
     KEY        `idx_relation_mm_created_by`   (`created_by`),
     KEY        `idx_relation_mm_owner`        (`owner`),
     KEY `idx_p_core_relation_mm_records_shared` (`is_shared`)

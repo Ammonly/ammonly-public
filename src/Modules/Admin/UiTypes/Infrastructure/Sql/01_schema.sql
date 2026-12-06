@@ -31,7 +31,6 @@ CREATE TABLE IF NOT EXISTS `p_core_uitype_records` (
     UNIQUE KEY `uk_uitype_name` (`name`),
     KEY `idx_uitype_category` (`category`),
     KEY `idx_uitype_status` (`status`),
-    KEY `idx_uitype_special_access` (`special_access`),
     KEY `idx_uitype_created_by` (`created_by`),
     KEY `idx_uitype_owner` (`owner`),
     KEY `idx_p_core_uitype_records_shared` (`is_shared`)

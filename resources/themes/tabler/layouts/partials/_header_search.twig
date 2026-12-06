@@ -143,7 +143,7 @@
                         </strong>
                         <div class="text-secondary small">
                             {{ 'search.help_mode_and_desc'|trans('app')|default(
-                                'Every word must appear in the record (in any order).'
+                                'Every typed word must begin a word in the record (in any order).'
                             ) }}
                         </div>
                     </div>
@@ -153,7 +153,7 @@
                         </strong>
                         <div class="text-secondary small">
                             {{ 'search.help_mode_or_desc'|trans('app')|default(
-                                'At least one of the words must appear in the record.'
+                                'At least one of the typed words must begin a word in the record.'
                             ) }}
                         </div>
                     </div>
@@ -163,7 +163,7 @@
                         </strong>
                         <div class="text-secondary small">
                             {{ 'search.help_mode_exact_desc'|trans('app')|default(
-                                'Searches for the exact character sequence in order.'
+                                'Searches for the exact character sequence anywhere in a field, also inside a word.'
                             ) }}
                         </div>
                     </div>

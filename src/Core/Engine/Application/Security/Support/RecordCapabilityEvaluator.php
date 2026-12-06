@@ -270,8 +270,7 @@ final readonly class RecordCapabilityEvaluator
             return false;
         }
 
-        return !array_key_exists('company_id', $data)
-            || ((int) ($data['company_id'] ?? 0)) === $context->actorCompanyId;
+        return HelpdeskTenantKeyPolicy::recordBelongsToCompany($module, $data, $context->actorCompanyId);
     }
 
     /** @param array<string, mixed> $data */

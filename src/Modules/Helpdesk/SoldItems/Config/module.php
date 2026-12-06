@@ -15,7 +15,7 @@ return [
     'label' => $soldItemsLabel,
     'type' => 'crud',
     'version' => '1.0.0',
-    'table_name' => 'h_mod_sold_items_records',
+    'table_name' => \App\Core\Tier\Domain\Model\AppTier::from('helpdesk')->moduleTable('sold_items'),
     'table_alias' => 'sitm',
     'route_url' => '/sold-items',
     'api_endpoint' => '/htmx/engine/sold_items/list',

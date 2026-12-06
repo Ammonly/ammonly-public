@@ -13,13 +13,14 @@ use App\Core\Database\Security\SqlParameterSanitizer;
 use App\Core\Engine\Domain\Model\FieldMetadata;
 use App\Core\Engine\Domain\Model\FilterMetadata;
 use App\Core\Grid\AlphabetFilterProvider;
+use PDO;
 
 /**
- * Builds collation-safe SQL WHERE clauses for DataGrid first-letter (A-Z and 0-9) filtering.
+ * Builds SARGable collation-safe SQL WHERE clauses for DataGrid first-letter (A-Z and 0-9) filtering.
  *
- * Uses binary UTF-8 prefix matching on uppercased values (`UPPER(LTRIM(col)) COLLATE utf8mb4_bin LIKE :prefix`)
- * so accented/diacritic letters are distinguished accurately from base ASCII letters
- * despite the underlying table's accent-insensitive `utf8mb4_unicode_ci` collation.
+ * Combines a range-indexable `utf8mb4_unicode_ci` prefix predicate (`col LIKE :_ltr_ci`) with binary
+ * uppercase/lowercase UTF-8 prefix disambiguation (`col COLLATE utf8mb4_bin LIKE :_ltr_u OR ...`) so
+ * MariaDB executes `type: range` on native B-Tree indexes while separating base ASCII from accented letters.
  *
  * @package App\Core\Engine\Application\Query\Clause\Filter
  */
@@ -33,6 +34,7 @@ final readonly class LetterFilterClauseBuilder
 
     public function __construct(
         ?AlphabetFilterProvider $alphabetProvider = null,
+        private ?PDO $pdo = null,
     ) {
         $this->alphabetProvider = $alphabetProvider ?? new AlphabetFilterProvider();
     }
@@ -65,13 +67,14 @@ final readonly class LetterFilterClauseBuilder
             return;
         }
 
+        $isMysql = $this->isMysqlDriver();
         if ($targetField->hasRelation() && $targetField->relationLabel !== null) {
-            $this->applyRelationalLetterClause($targetField, $token, $conditions, $params);
+            $this->applyRelationalLetterClause($targetField, $token, $conditions, $params, $isMysql);
             return;
         }
 
         $colExpr = SqlIdentifierValidator::assertValidColumnExpression($targetField->columnExpression);
-        $this->appendColumnLetterCondition($colExpr, $token, $conditions, $params);
+        $this->appendColumnLetterCondition($colExpr, $token, $conditions, $params, $isMysql);
     }
 
     /**
@@ -135,10 +138,10 @@ final readonly class LetterFilterClauseBuilder
 
         $letterConds = [];
         if ($targetField->hasRelation() && $targetField->relationLabel !== null) {
-            $this->applyRelationalLetterClause($targetField, $token, $letterConds, $params, $isMysql);
+            $this->applyRelationalLetterClause($targetField, $token, $letterConds, $params, $isMysql, '_ltr_cnt');
         } else {
             $colExpr = SqlIdentifierValidator::assertValidColumnExpression($targetField->columnExpression);
-            $this->appendColumnLetterCondition($colExpr, $token, $letterConds, $params, $isMysql);
+            $this->appendColumnLetterCondition($colExpr, $token, $letterConds, $params, $isMysql, '_ltr_cnt');
         }
         $condSql = $letterConds[0] ?? '1=1';
 
@@ -221,25 +224,59 @@ final readonly class LetterFilterClauseBuilder
         string $token,
         array &$conditions,
         array &$params,
-        bool $isMysql = true
+        bool $isMysql = true,
+        string $paramPrefix = '_ltr',
     ): void {
         if ($token === AlphabetFilterProvider::TOKEN_DIGITS) {
-            $conditions[] = sprintf(
-                'SUBSTR(LTRIM(%s), 1, 1) BETWEEN :_letter_digit_min AND :_letter_digit_max',
-                $colExpr
-            );
-            $params[':_letter_digit_min'] = '0';
-            $params[':_letter_digit_max'] = '9';
+            $conditions[] = $isMysql
+                ? sprintf(
+                    "(%s >= '0' AND %s < 'A' AND %s COLLATE utf8mb4_bin >= '0' AND %s COLLATE utf8mb4_bin < ':')",
+                    $colExpr,
+                    $colExpr,
+                    $colExpr,
+                    $colExpr
+                )
+                : sprintf("(%s >= '0' AND %s < ':')", $colExpr, $colExpr);
+
             return;
         }
 
-        $collateSql = $isMysql ? ' COLLATE utf8mb4_bin' : '';
+        $escapedUpper = SqlParameterSanitizer::escapeLikeWildcards($token);
+        $escapedLower = SqlParameterSanitizer::escapeLikeWildcards(mb_strtolower($token, 'UTF-8'));
+        $escapeSql = $this->resolveLikeEscapeClause($isMysql);
+        $upperParam = ":{$paramPrefix}_u";
+        $lowerParam = ":{$paramPrefix}_l";
+        $params[$upperParam] = $escapedUpper . '%';
+        $params[$lowerParam] = $escapedLower . '%';
+
+        if (!$isMysql) {
+            $conditions[] = sprintf(
+                '(%s LIKE %s%s OR %s LIKE %s%s)',
+                $colExpr,
+                $upperParam,
+                $escapeSql,
+                $colExpr,
+                $lowerParam,
+                $escapeSql
+            );
+
+            return;
+        }
+
+        $ciParam = ":{$paramPrefix}_ci";
+        $params[$ciParam] = $escapedUpper . '%';
         $conditions[] = sprintf(
-            'UPPER(LTRIM(%s))%s LIKE :_letter_filter_prefix',
+            '(%s LIKE %s%s AND (%s COLLATE utf8mb4_bin LIKE %s%s OR %s COLLATE utf8mb4_bin LIKE %s%s))',
             $colExpr,
-            $collateSql
+            $ciParam,
+            $escapeSql,
+            $colExpr,
+            $upperParam,
+            $escapeSql,
+            $colExpr,
+            $lowerParam,
+            $escapeSql
         );
-        $params[':_letter_filter_prefix'] = SqlParameterSanitizer::escapeLikeWildcards($token) . '%';
     }
 
     /**
@@ -251,7 +288,8 @@ final readonly class LetterFilterClauseBuilder
         string $token,
         array &$conditions,
         array &$params,
-        bool $isMysql = true
+        bool $isMysql = true,
+        string $paramPrefix = '_ltr',
     ): void {
         $relTable = SqlIdentifierValidator::assertIdentifier((string) $field->relationTable);
         $relKey   = SqlIdentifierValidator::assertIdentifier((string) $field->relationKey);
@@ -259,7 +297,7 @@ final readonly class LetterFilterClauseBuilder
         $relCol   = $this->buildQualifiedRelationLabelExpr('_rel_ltr', (string) $field->relationLabel);
 
         $innerConditions = [];
-        $this->appendColumnLetterCondition($relCol, $token, $innerConditions, $params, $isMysql);
+        $this->appendColumnLetterCondition($relCol, $token, $innerConditions, $params, $isMysql, $paramPrefix);
         $innerClause = $innerConditions[0] ?? '1=1';
 
         $conditions[] = sprintf(
@@ -269,6 +307,20 @@ final readonly class LetterFilterClauseBuilder
             $fkCol,
             $innerClause
         );
+    }
+
+    private function isMysqlDriver(): bool
+    {
+        return $this->pdo === null || (string) $this->pdo->getAttribute(PDO::ATTR_DRIVER_NAME) !== 'sqlite';
+    }
+
+    private function resolveLikeEscapeClause(bool $isMysql): string
+    {
+        if ($this->pdo !== null) {
+            return SqlParameterSanitizer::likeEscapeClause($this->pdo);
+        }
+
+        return $isMysql ? " ESCAPE '\\\\'" : " ESCAPE '\\'";
     }
 
     private function buildQualifiedRelationLabelExpr(string $alias, string $rawRelationLabel): string

@@ -79,7 +79,6 @@ CREATE TABLE IF NOT EXISTS `c_mod_documents_records` (
   KEY `idx_doc_stage` (`stage_id`),
   KEY `idx_doc_task` (`task_id`),
   KEY `idx_doc_ticket` (`ticket_id`),
-  KEY `idx_doc_special_access` (`special_access`),
   KEY `idx_doc_opportunity` (`opportunity_id`),
   KEY `fk_user_doc_crt` (`created_by`),
   CONSTRAINT `fk_user_doc_cnt`
@@ -98,8 +97,7 @@ CREATE TABLE IF NOT EXISTS `c_mod_documents_records` (
     FOREIGN KEY (`task_id`) REFERENCES `c_mod_project_tasks_records` (`id`) ON DELETE SET NULL,
   KEY `idx_c_mod_documents_records_shared` (`is_shared`),
   KEY `idx_doc_access_id` (`special_access`, `id`),
-  KEY `idx_doc_access_created_id` (`special_access`, `created_at`, `id`),
-  KEY `idx_doc_access_owner_id` (`special_access`, `owner`, `id`)
+  KEY `idx_doc_access_created_id` (`special_access`, `created_at`, `id`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 -- Table: c_mod_document_files_records

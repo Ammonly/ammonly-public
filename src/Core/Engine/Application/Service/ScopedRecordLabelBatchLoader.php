@@ -9,6 +9,8 @@ namespace App\Core\Engine\Application\Service;
 defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
 use App\Core\Database\Security\SqlIdentifierValidator;
+use App\Core\Engine\Application\Persistence\CoOwnerSnapshotColumn;
+use App\Core\Engine\Application\Persistence\RecordSecurityRowReader;
 use App\Core\Engine\Application\Security\PermissionGuard;
 use App\Core\Engine\Domain\Model\PermissionContext;
 use App\Core\Engine\Infrastructure\Metadata\SqlModuleCatalogReader;
@@ -32,12 +34,6 @@ final class ScopedRecordLabelBatchLoader implements ResettableCacheInterface
     private const string COL_SPECIAL_ACCESS = 'special_access';
     private const string COL_COMPANY_ID = 'company_id';
     private const string VIEW_ALL_COMPANIES = 'all_companies';
-
-    /** @var list<string> */
-    private const array SECURITY_COLUMNS = [
-        self::COL_SPECIAL_ACCESS, self::COL_COMPANY_ID, 'owner', 'owner_type',
-        'co_owners', 'shared_with', 'created_by', 'user_id', 'is_superuser',
-    ];
 
     /** @var array<string, string> */
     private static array $labelCache = [];
@@ -170,8 +166,16 @@ final class ScopedRecordLabelBatchLoader implements ResettableCacheInterface
         }
 
         $selectCols = $this->buildSelectColumnList($pk, $targetSpec['cols'], $physicalCols, $context !== null);
-        $colSql = implode(', ', array_map(SqlIdentifierValidator::quote(...), $selectCols));
         $quotedTable = SqlIdentifierValidator::quote($table);
+        $coOwners = $context !== null && $isReal
+            ? (new CoOwnerSnapshotColumn())->expressionForTable($pdo, $table, $quotedTable, $pk)
+            : null;
+        $colSql = implode(', ', array_map(
+            static fn(string $col): string => $col === CoOwnerSnapshotColumn::COLUMN && $coOwners !== null
+                ? $coOwners
+                : SqlIdentifierValidator::quote($col),
+            $selectCols
+        ));
         $quotedPk = SqlIdentifierValidator::quote($pk);
         [$scopeSql, $scopeParams] = $this->buildScopePredicates(
             $table, $quotedPk, $moduleName, $physicalCols, $context
@@ -314,7 +318,7 @@ final class ScopedRecordLabelBatchLoader implements ResettableCacheInterface
             }
         }
         if ($includeSecurityCols && $physicalCols !== []) {
-            foreach (self::SECURITY_COLUMNS as $secCol) {
+            foreach (RecordSecurityRowReader::SECURITY_COLUMNS as $secCol) {
                 if (isset($physicalCols[$secCol])) {
                     $selected[] = $secCol;
                 }

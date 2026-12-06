@@ -9,6 +9,7 @@ namespace App\Modules\Shop\Customer\Application\Service;
 defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
 use App\Core\Security\Http\ClientIpResolver;
+use App\Core\Session\Domain\Model\SessionAuthMethod;
 use App\Core\Tier\Domain\Model\AppTier;
 use App\Modules\Shop\Customer\Domain\Model\ShopCustomer;
 use App\Modules\User\Domain\Model\AuthAttemptLog;
@@ -42,7 +43,8 @@ final readonly class ShopCustomerAuthAuditService
     public function recordLoginSuccess(
         ServerRequestInterface $request,
         ShopCustomer $customer,
-        bool $isRegistration = false
+        bool $isRegistration = false,
+        SessionAuthMethod $authMethod = SessionAuthMethod::PasswordLogin
     ): ?int {
         $reason = $isRegistration ? self::REASON_REGISTERED_LOGIN : self::REASON_LOGIN_SUCCESS;
         $eventType = $isRegistration ? 'register_login' : 'login';
@@ -58,7 +60,7 @@ final readonly class ShopCustomerAuthAuditService
             userType: self::USER_TYPE_CUSTOMER,
             actorTierId: AppTier::from('shop')->tierId(),
             eventType: $eventType,
-            authMethod: 'password',
+            authMethod: $authMethod->value,
             acceptLanguage: $this->extractHeaderOrNull($request, 'Accept-Language'),
         ));
 
@@ -68,8 +70,12 @@ final readonly class ShopCustomerAuthAuditService
     /**
      * Records a customer logout event in `s_logs_user_auth_records`.
      */
-    public function recordLogout(?ServerRequestInterface $request, int $customerId, ?string $email = null): ?int
-    {
+    public function recordLogout(
+        ?ServerRequestInterface $request,
+        int $customerId,
+        ?string $email = null,
+        SessionAuthMethod $authMethod = SessionAuthMethod::PasswordLogin
+    ): ?int {
         $ipAddress = $request !== null ? ClientIpResolver::fromEnvironment()->resolve($request) : '0.0.0.0';
         $id = $this->authLogger->logAuthAttempt(new AuthAttemptLog(
             userId: $customerId,
@@ -83,7 +89,7 @@ final readonly class ShopCustomerAuthAuditService
             userType: self::USER_TYPE_CUSTOMER,
             actorTierId: AppTier::from('shop')->tierId(),
             eventType: 'logout',
-            authMethod: 'password',
+            authMethod: $authMethod->value,
             acceptLanguage: $request !== null ? $this->extractHeaderOrNull($request, 'Accept-Language') : null,
         ));
 

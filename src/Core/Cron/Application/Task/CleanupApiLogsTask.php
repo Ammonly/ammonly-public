@@ -13,6 +13,7 @@ use App\Core\Api\Infrastructure\Repository\SqlApiLoggerRepository;
 use App\Core\Cron\Domain\Contract\CronTaskInterface;
 use App\Core\Database\MultiDbRouter;
 use App\Core\Settings\Infrastructure\Service\RuntimeSettingResolver;
+use App\Core\Tier\Domain\Model\AppTier;
 use App\Shared\Infrastructure\Config\InstallerConfigLoader;
 use PDO;
 
@@ -37,9 +38,9 @@ readonly class CleanupApiLogsTask implements CronTaskInterface
         $source = $this->logger ?? $this->resolveLogger();
         $pdo = $source instanceof PDO ? $source : null;
         $standardDays = $this->standardRetentionDays
-            ?? RuntimeSettingResolver::getInt('api_log_retention_days', $pdo, 'p_', 3650);
+            ?? RuntimeSettingResolver::getInt('api_log_retention_days', $pdo, AppTier::panel()->prefix(), 3650);
         $errorDays = $this->errorRetentionDays
-            ?? RuntimeSettingResolver::getInt('api_error_log_retention_days', $pdo, 'p_', 3650);
+            ?? RuntimeSettingResolver::getInt('api_error_log_retention_days', $pdo, AppTier::panel()->prefix(), 3650);
 
         $logger = $source instanceof PDO ? new SqlApiLoggerRepository($source) : $source;
         $deleted = $logger->purgeExpiredLogs($standardDays, $errorDays);

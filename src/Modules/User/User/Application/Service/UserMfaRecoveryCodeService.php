@@ -10,6 +10,7 @@ defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
 use App\Core\Security\Mfa\MfaTotpService;
 use App\Core\Security\Mfa\MfaTotpServiceInterface;
+use App\Core\Tier\Domain\Model\AppTier;
 use App\Modules\User\Domain\Repository\UserMfaRecoveryCodeRepositoryInterface;
 use App\Modules\User\Infrastructure\Repository\SqlUserMfaRecoveryCodeRepository;
 use PDO;
@@ -29,17 +30,18 @@ final readonly class UserMfaRecoveryCodeService
      *
      * @param PDO|UserMfaRecoveryCodeRepositoryInterface $storage     Repository contract or PDO connection.
      * @param MfaTotpServiceInterface|null               $totpService Optional TOTP service engine.
-     * @param string                                     $tableCodes  Database table name when passing PDO.
+     * @param string|null                                $tableCodes  Database table name when passing PDO.
      */
     public function __construct(
         PDO|UserMfaRecoveryCodeRepositoryInterface $storage,
         ?MfaTotpServiceInterface $totpService = null,
-        string $tableCodes = 'c_mod_user_mfa_recovery_codes'
+        ?string $tableCodes = null
     ) {
         $this->totpService = $totpService ?? new MfaTotpService();
+        $resolvedTable = $tableCodes ?? AppTier::crm()->moduleSubTable('user_mfa_recovery_codes');
         $this->repository = $storage instanceof UserMfaRecoveryCodeRepositoryInterface
             ? $storage
-            : new SqlUserMfaRecoveryCodeRepository($storage, $tableCodes);
+            : new SqlUserMfaRecoveryCodeRepository($storage, $resolvedTable);
     }
 
     /**

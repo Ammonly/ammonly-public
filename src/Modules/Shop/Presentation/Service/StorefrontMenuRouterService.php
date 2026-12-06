@@ -11,6 +11,7 @@ defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 use App\Core\Cms\Domain\Contract\MenuRouteLookupInterface;
 use App\Core\Engine\Application\Service\NestedSetTreeService;
 use App\Core\Security\Tier\Policy\StorefrontViewAccessPolicy;
+use App\Core\Tier\Domain\Model\AppTier;
 use App\Modules\Shop\Infrastructure\Repository\SqlStorefrontMenuRouterRepository;
 use App\Modules\Shop\Presentation\DTO\ResolvedMenuRouteDto;
 use App\Modules\Shop\Shared\Domain\Security\SafeStorefrontUrlSanitizer;
@@ -19,49 +20,42 @@ use PDO;
 
 /**
  * Menu-Driven Router & Navigation Tree Service for the Shop / CMS Storefront.
- *
- * @package App\Modules\Shop\Presentation\Service
  */
 final readonly class StorefrontMenuRouterService implements MenuRouteLookupInterface
 {
     private StorefrontViewAccessPolicy $accessPolicy;
     private NestedSetTreeService $treeService;
     private SqlStorefrontMenuRouterRepository $repository;
+    private string $menuTable;
 
     public function __construct(
         PDO|SqlStorefrontMenuRouterRepository $pdoOrRepository,
         ?StorefrontViewAccessPolicy $accessPolicy = null,
         ?NestedSetTreeService $treeService = null,
-        private string $menuTable = 's_core_menu_records',
+        ?string $menuTable = null,
         ?SqlStorefrontMenuRouterRepository $repository = null
     ) {
+        $this->menuTable = ($menuTable !== null && trim($menuTable) !== '')
+            ? trim($menuTable)
+            : AppTier::shop()->coreTable('menu_records');
         $this->repository = $repository ?? (
             $pdoOrRepository instanceof SqlStorefrontMenuRouterRepository
                 ? $pdoOrRepository
-                : new SqlStorefrontMenuRouterRepository($pdoOrRepository, $menuTable)
+                : new SqlStorefrontMenuRouterRepository($pdoOrRepository, $this->menuTable)
         );
         $pdo = $pdoOrRepository instanceof PDO ? $pdoOrRepository : $this->repository->getPdo();
         $this->accessPolicy = $accessPolicy ?? new StorefrontViewAccessPolicy();
         $this->treeService = $treeService ?? new NestedSetTreeService($pdo);
     }
 
-    /**
-     * Resolves the designated default home page (`is_home = 1`) for `$languageCode` (or fallback `*`).
-     *
-     * @param array<string, mixed> $visitorContext
-     */
+    /** @param array<string, mixed> $visitorContext */
     public function resolveHomeMenuItem(string $languageCode, array $visitorContext = []): ?ResolvedMenuRouteDto
     {
         $row = $this->repository->findHomeMenuRow($languageCode, $this->menuTable);
         return $row !== null ? $this->hydrateAndVerifyAccess($row, $visitorContext, $languageCode) : null;
     }
 
-    /**
-     * Resolves a menu item matching `$pathOrUrl` (`route_url` or `path`) for `$languageCode`.
-     * Automatically dereferences `menu_alias` target types to their pointed menu item.
-     *
-     * @param array<string, mixed> $visitorContext
-     */
+    /** @param array<string, mixed> $visitorContext */
     public function resolveByPathOrUrl(
         string $pathOrUrl,
         string $languageCode,

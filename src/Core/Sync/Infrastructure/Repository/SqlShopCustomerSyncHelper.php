@@ -10,6 +10,7 @@ defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
 use App\Core\Engine\Infrastructure\Schema\SqlTableSchemaHelper;
 use App\Core\Sync\Application\Service\CrmIdentityResolverService;
+use App\Core\Tier\Domain\Model\AppTier;
 use PDO;
 
 /**
@@ -19,23 +20,6 @@ use PDO;
  */
 final class SqlShopCustomerSyncHelper
 {
-    private const array KNOWN_TABLES = [
-        'c_mod_companies_records',
-        'c_mod_contacts_records',
-        'c_rel_companies_contacts_records',
-        'c_mod_orders_records',
-        'c_mod_orders_inventory',
-        'c_mod_currencies_records',
-        'p_mod_currencies_records',
-        'p_core_sync_queue_records',
-        's_mod_orders_records',
-        's_mod_order_items_records',
-        's_mod_companies_records',
-        's_mod_contacts_records',
-        's_mod_products_records',
-        's_mod_services_records',
-    ];
-
     /** @var array<string, bool> */
     private array $tableExistsCache = [];
 
@@ -44,6 +28,24 @@ final class SqlShopCustomerSyncHelper
 
     private readonly PanelShopTierConnectionPool $pool;
     private readonly CrmIdentityResolverService $identityResolver;
+
+    /** @return list<string> */
+    private static function knownTables(): array
+    {
+        $c = AppTier::crm();
+        $p = AppTier::panel();
+        $s = AppTier::shop();
+
+        return [
+            $c->moduleTable('companies'), $c->moduleTable('contacts'),
+            $c->relationTable('companies_contacts_records'), $c->moduleTable('orders'),
+            $c->moduleSubTable('orders_inventory'), $c->moduleTable('currencies'),
+            $p->moduleTable('currencies'), $p->coreTable('sync_queue_records'),
+            $s->moduleTable('orders'), $s->moduleTable('order_items'),
+            $s->moduleTable('companies'), $s->moduleTable('contacts'),
+            $s->moduleTable('products'), $s->moduleTable('services'),
+        ];
+    }
 
     public function __construct(
         private readonly PDO $pdo,
@@ -80,38 +82,24 @@ final class SqlShopCustomerSyncHelper
 
     /** @param array<string, mixed> $cleanData */
     public function resolveOrCreateCrmContact(
-        string $first,
-        string $last,
-        string $email,
-        ?string $phone,
-        ?int $crmCompanyId,
-        array $cleanData,
-        ?int $shopContactId = null
+        string $first, string $last, string $email, ?string $phone,
+        ?int $crmCompanyId, array $cleanData, ?int $shopContactId = null,
     ): ?int {
         return $this->identityResolver->resolveOrCreateContact(
-            $first,
-            $last,
-            $email,
-            $phone,
-            $crmCompanyId,
-            $cleanData,
-            $shopContactId
+            $first, $last, $email, $phone, $crmCompanyId, $cleanData, $shopContactId
         );
     }
 
     public function enqueueRetryJob(
-        string $sourceTier,
-        string $targetTier,
-        string $moduleName,
-        int $sourceRecordId,
-        string $operation,
-        string $errorMessage
+        string $sourceTier, string $targetTier, string $moduleName,
+        int $sourceRecordId, string $operation, string $errorMessage,
     ): void {
-        if (!$this->tableExists('p_core_sync_queue_records')) {
+        $panelPrefix = AppTier::panel()->prefix();
+        if (!$this->tableExists(AppTier::panel()->coreTable('sync_queue_records'))) {
             return;
         }
         $stmt = $this->pool->panel()->prepare(
-            'INSERT INTO `p_core_sync_queue_records` ('
+            "INSERT INTO `{$panelPrefix}core_sync_queue_records` ("
             . '`profile_id`, `trace_id`, `source_tier`, `target_tier`, `module_name`, '
             . '`source_record_id`, `operation`, `status`, `error_message`'
             . ') VALUES (2, :tid, :st, :tt, :mod, :srid, :op, \'pending\', :err)'
@@ -129,7 +117,7 @@ final class SqlShopCustomerSyncHelper
 
     public function tableExists(string $table): bool
     {
-        if (!in_array($table, self::KNOWN_TABLES, true)) {
+        if (!in_array($table, self::knownTables(), true)) {
             return false;
         }
         if (array_key_exists($table, $this->tableExistsCache)) {
@@ -149,14 +137,14 @@ final class SqlShopCustomerSyncHelper
     /** @param array<string, mixed> $order */
     public function backfillCustomerCrmLinksForOrder(array &$order): void
     {
-        if (!$this->tableExists('c_mod_contacts_records')) {
+        if (!$this->tableExists(AppTier::crm()->moduleTable('contacts'))) {
             return;
         }
         $shopCmpId = (int) ($order['company_id'] ?? 0);
         $crmCmpId = isset($order['crm_company_id']) && (int) $order['crm_company_id'] > 0
             ? (int) $order['crm_company_id']
             : null;
-        if ($crmCmpId === null && $shopCmpId > 0 && $this->tableExists('s_mod_companies_records')) {
+        if ($crmCmpId === null && $shopCmpId > 0 && $this->tableExists(AppTier::shop()->moduleTable('companies'))) {
             $crmCmpId = $this->syncMissingShopCompanyLink($shopCmpId);
             if ($crmCmpId !== null) {
                 $order['crm_company_id'] = $crmCmpId;
@@ -166,7 +154,7 @@ final class SqlShopCustomerSyncHelper
         $crmCntId = isset($order['crm_contact_id']) && (int) $order['crm_contact_id'] > 0
             ? (int) $order['crm_contact_id']
             : null;
-        if ($crmCntId === null && $shopCntId > 0 && $this->tableExists('s_mod_contacts_records')) {
+        if ($crmCntId === null && $shopCntId > 0 && $this->tableExists(AppTier::shop()->moduleTable('contacts'))) {
             $crmCntId = $this->syncMissingShopContactLink($shopCntId, $crmCmpId);
             if ($crmCntId !== null) {
                 $order['crm_contact_id'] = $crmCntId;
@@ -176,19 +164,21 @@ final class SqlShopCustomerSyncHelper
 
     private function syncMissingShopCompanyLink(int $shopCmpId): ?int
     {
+        $shopPrefix = AppTier::shop()->prefix();
         $cols = array_values(array_intersect(
             [
                 'company_name', 'vat_id', 'street', 'building_number', 'apartment_number',
                 'postal_code', 'city', 'country_code', 'phone', 'email',
             ],
-            $this->getColumns('s_mod_companies_records')
+            $this->getColumns(AppTier::shop()->moduleTable('companies'))
         ));
         if (!in_array('company_name', $cols, true)) {
             return null;
         }
         $colSql = '`' . implode('`, `', $cols) . '`';
         $shopPdo = $this->pool->shop();
-        $stmt = $shopPdo->prepare("SELECT {$colSql} FROM `s_mod_companies_records` WHERE `id` = :id LIMIT 1");
+        $stmt = $shopPdo->prepare("SELECT {$colSql} FROM `{$shopPrefix}mod_companies_records` WHERE `id` = :id "
+            . "LIMIT 1");
         $stmt->execute([':id' => $shopCmpId]);
         $cmp = $stmt->fetch(PDO::FETCH_ASSOC);
         if (!is_array($cmp) || trim((string) ($cmp['company_name'] ?? '')) === '') {
@@ -210,7 +200,7 @@ final class SqlShopCustomerSyncHelper
             $shopCmpId
         );
         if ($crmId !== null) {
-            $shopPdo->prepare('UPDATE `s_mod_companies_records` SET `crm_company_id` = :c WHERE `id` = :id')
+            $shopPdo->prepare("UPDATE `{$shopPrefix}mod_companies_records` SET `crm_company_id` = :c WHERE `id` = :id")
                 ->execute([':c' => $crmId, ':id' => $shopCmpId]);
         }
 
@@ -219,19 +209,20 @@ final class SqlShopCustomerSyncHelper
 
     private function syncMissingShopContactLink(int $shopCntId, ?int $crmCompanyId): ?int
     {
+        $shopPrefix = AppTier::shop()->prefix();
         $cols = array_values(array_intersect(
             [
                 'first_name', 'last_name', 'email', 'phone', 'street',
                 'building_number', 'postal_code', 'city', 'country_code',
             ],
-            $this->getColumns('s_mod_contacts_records')
+            $this->getColumns(AppTier::shop()->moduleTable('contacts'))
         ));
         if (!in_array('email', $cols, true)) {
             return null;
         }
         $colSql = '`' . implode('`, `', $cols) . '`';
         $shopPdo = $this->pool->shop();
-        $stmt = $shopPdo->prepare("SELECT {$colSql} FROM `s_mod_contacts_records` WHERE `id` = :id LIMIT 1");
+        $stmt = $shopPdo->prepare("SELECT {$colSql} FROM `{$shopPrefix}mod_contacts_records` WHERE `id` = :id LIMIT 1");
         $stmt->execute([':id' => $shopCntId]);
         $cnt = $stmt->fetch(PDO::FETCH_ASSOC);
         if (!is_array($cnt) || trim((string) ($cnt['email'] ?? '')) === '') {
@@ -253,7 +244,7 @@ final class SqlShopCustomerSyncHelper
             $shopCntId
         );
         if ($crmId !== null) {
-            $shopPdo->prepare('UPDATE `s_mod_contacts_records` SET `crm_contact_id` = :c WHERE `id` = :id')
+            $shopPdo->prepare("UPDATE `{$shopPrefix}mod_contacts_records` SET `crm_contact_id` = :c WHERE `id` = :id")
                 ->execute([':c' => $crmId, ':id' => $shopCntId]);
         }
 
@@ -290,7 +281,9 @@ final class SqlShopCustomerSyncHelper
      */
     public static function resolveDefaultPanelTaxRate(?PDO $pdo): ?float
     {
-        $cols = $pdo !== null ? SqlTableSchemaHelper::getTableColumns($pdo, 'p_mod_tax_rates_records') : [];
+        $panelPrefix = AppTier::panel()->prefix();
+        $panelTaxRatesTable = AppTier::panel()->moduleTable('tax_rates');
+        $cols = $pdo !== null ? SqlTableSchemaHelper::getTableColumns($pdo, $panelTaxRatesTable) : [];
         $rateCol = null;
         if (isset($cols['rate_percent'])) {
             $rateCol = 'rate_percent';
@@ -308,7 +301,8 @@ final class SqlShopCustomerSyncHelper
         if (isset($cols['special_access'])) {
             $where[] = '`special_access` = 1';
         }
-        $sql = "SELECT `{$rateCol}` FROM `p_mod_tax_rates_records` WHERE " . implode(' AND ', $where) . ' LIMIT 1';
+        $sql = "SELECT `{$rateCol}` FROM `{$panelPrefix}mod_tax_rates_records` WHERE " . implode(' AND ', $where)
+            . ' LIMIT 1';
         $stmt = $pdo->prepare($sql);
         $stmt->execute();
         $val = $stmt->fetchColumn();
@@ -319,7 +313,7 @@ final class SqlShopCustomerSyncHelper
     public function resolveCrmCurrencyId(string $currencyCode): int
     {
         $normalized = strtoupper(trim($currencyCode));
-        $tables = ['c_mod_currencies_records', 'p_mod_currencies_records'];
+        $tables = [AppTier::crm()->moduleTable('currencies'), AppTier::panel()->moduleTable('currencies')];
         foreach ($tables as $table) {
             $id = $normalized !== '' ? $this->queryCurrencyId($table, $normalized, false) : null;
             if ($id !== null) {
@@ -362,15 +356,16 @@ final class SqlShopCustomerSyncHelper
     /** @return array<string, mixed> */
     public function fetchCrmOrderLogisticsAndPaymentMeta(int $crmOrderId): array
     {
+        $crmPrefix = AppTier::crm()->prefix();
         $cols = array_values(array_intersect(
             ['payment_status', 'invoicing_status', 'tracking_number', 'carrier_url'],
-            $this->getColumns('c_mod_orders_records')
+            $this->getColumns(AppTier::crm()->moduleTable('orders'))
         ));
         if ($cols === []) {
             return [];
         }
-        $stmt = $this->pdoForTable('c_mod_orders_records')->prepare(
-            'SELECT `' . implode('`, `', $cols) . '` FROM `c_mod_orders_records` WHERE `id` = :id LIMIT 1'
+        $stmt = $this->pdoForTable(AppTier::crm()->moduleTable('orders'))->prepare(
+            'SELECT `' . implode('`, `', $cols) . "` FROM `{$crmPrefix}mod_orders_records` WHERE `id` = :id LIMIT 1"
         );
         $stmt->execute([':id' => $crmOrderId]);
         $row = $stmt->fetch(PDO::FETCH_ASSOC);

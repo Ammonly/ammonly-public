@@ -19,8 +19,8 @@ use PDO;
 /**
  * Search Index Optimizer & Advisor.
  *
- * Manages B-Tree, prefix, and FULLTEXT indexes for searchable module columns
- * using centralized SqlIdentifierValidator quoting and parameterized metadata inspection.
+ * Manages the per-column B-Tree and prefix indexes of searchable module columns and delegates the table-wide
+ * full-text index, which serves the word-based search modes, to SearchFulltextIndexManager.
  *
  * @package App\Core\Search\Application\Service
  */
@@ -72,7 +72,7 @@ final readonly class SearchIndexOptimizer
         return ['indexed' => $existing, 'created' => $created, 'skipped' => $skipped];
     }
 
-    /** Creates a B-Tree, prefix, or FULLTEXT index for a table column based on its physical SQL type. */
+    /** Creates a B-Tree index for a non-TEXT/JSON/BLOB searchable column based on its physical SQL type. */
     public function createIndex(string $tableName, string $columnName): bool
     {
         if (!SqlIdentifierValidator::isValid($tableName) || !SqlIdentifierValidator::isValid($columnName)) {
@@ -93,12 +93,9 @@ final readonly class SearchIndexOptimizer
                 $created = true;
             } else {
                 $colType = $this->inspector->resolveMysqlColumnType($ddlPdo, $tableName, $columnName);
-                if (!str_starts_with($colType, 'json') && !str_contains($colType, 'blob')) {
-                    $spec = ($colType !== '' && $this->isFullKeyMysqlType($colType)) ? $qCol : "{$qCol}(64)";
+                if ($this->isBtreeSearchableMysqlType($colType)) {
+                    $spec = $this->isFullKeyMysqlType($colType) ? $qCol : "{$qCol}(64)";
                     $ddlPdo->exec("CREATE INDEX {$qIdx} ON {$qTable} ({$spec})");
-                    if (str_contains($colType, 'text')) {
-                        $this->tryCreateFulltextIndex($ddlPdo, $tableName, $columnName);
-                    }
                     $created = true;
                 }
             }
@@ -163,6 +160,7 @@ final readonly class SearchIndexOptimizer
                         $this->dropIndex($tableName, $col);
                     }
                 }
+                $this->synchronizeFulltextIndex($tableName, $prefix);
             }
 
             return $fieldRow !== null;
@@ -171,6 +169,24 @@ final readonly class SearchIndexOptimizer
 
             return false;
         }
+    }
+
+    /**
+     * Rebuilds the table-wide full-text index of one module table from its current searchable columns.
+     *
+     * @param array<string, bool> $pending Searchable flags that are being saved and are not in the catalog yet.
+     */
+    public function synchronizeFulltextIndex(string $tableName, string $prefix, array $pending = []): bool
+    {
+        $columns = $this->inspector->collectGlobalSearchTableColumns($prefix)[$tableName] ?? [];
+        foreach ($pending as $column => $isSearchable) {
+            unset($columns[$column]);
+            if ($isSearchable) {
+                $columns[$column] = $column;
+            }
+        }
+
+        return (new SearchFulltextIndexManager($this->pdo))->synchronize($tableName, array_values($columns));
     }
 
     /** Synchronizes database indexes for all fields marked with is_global_search = 1. */
@@ -185,7 +201,13 @@ final readonly class SearchIndexOptimizer
         try {
             $tableColumnsMap = $this->inspector->collectGlobalSearchTableColumns($prefix);
             if ((string) $this->pdo->getAttribute(PDO::ATTR_DRIVER_NAME) === 'mysql' && $tableColumnsMap !== []) {
-                return $this->synchronizeMysqlBulkIndexes($tableColumnsMap);
+                $createdCount = $this->synchronizeMysqlBulkIndexes($tableColumnsMap);
+                $manager = new SearchFulltextIndexManager($this->pdo);
+                foreach ($tableColumnsMap as $table => $cols) {
+                    $manager->synchronize((string) $table, array_values($cols));
+                }
+
+                return $createdCount;
             }
             foreach ($tableColumnsMap as $table => $cols) {
                 $existing = $this->getIndexedColumns($table);
@@ -253,17 +275,13 @@ final readonly class SearchIndexOptimizer
                 continue;
             }
             $colType = $tCols[$col] ?? $this->inspector->resolveMysqlColumnType($ddl, $tbl, $col);
-            if (str_starts_with($colType, 'json') || str_contains($colType, 'blob')) {
+            if (!$this->isBtreeSearchableMysqlType($colType)) {
                 continue;
             }
             $qIdx = SqlIdentifierValidator::quote($this->buildIndexName(self::INDEX_PREFIX_SEARCH, $tbl, $col));
             $qCol = SqlIdentifierValidator::quote($col);
-            $keySpec = ($colType !== '' && $this->isFullKeyMysqlType($colType)) ? $qCol : "{$qCol}(64)";
+            $keySpec = $this->isFullKeyMysqlType($colType) ? $qCol : "{$qCol}(64)";
             $addClauses[] = "ADD INDEX {$qIdx} ({$keySpec})";
-            if (str_contains($colType, 'text')) {
-                $qFt = SqlIdentifierValidator::quote($this->buildIndexName(self::INDEX_PREFIX_FULLTEXT, $tbl, $col));
-                $addClauses[] = "ADD FULLTEXT INDEX {$qFt} ({$qCol})";
-            }
             $addedCols[] = $col;
         }
 
@@ -279,24 +297,19 @@ final readonly class SearchIndexOptimizer
         return SqlIdentifierValidator::assertIdentifier($name, 'index_name');
     }
 
+    private function isBtreeSearchableMysqlType(string $colType): bool
+    {
+        return $colType !== ''
+            && !str_starts_with($colType, 'json')
+            && !str_contains($colType, 'blob')
+            && preg_match('/^(?:tiny|medium|long)?text\b/', $colType) !== 1;
+    }
+
     private function isFullKeyMysqlType(string $colType): bool
     {
         $pattern = '/^(int|bigint|smallint|tinyint|mediumint|decimal|numeric|float|double|date|time|year|enum)/';
 
         return (bool) preg_match($pattern, $colType)
-            || (preg_match('/^(?:var)?char\((\d+)\)/', $colType, $m) && ((int) $m[1]) <= 191);
-    }
-
-    private function tryCreateFulltextIndex(PDO $ddlPdo, string $tableName, string $columnName): void
-    {
-        try {
-            $ftName = $this->buildIndexName(self::INDEX_PREFIX_FULLTEXT, $tableName, $columnName);
-            $qFt = SqlIdentifierValidator::quote($ftName);
-            $qTable = SqlIdentifierValidator::quote($tableName);
-            $qCol = SqlIdentifierValidator::quote($columnName);
-            $ddlPdo->exec("CREATE FULLTEXT INDEX {$qFt} ON {$qTable} ({$qCol})");
-        } catch (Exception $e) {
-            error_log('[SearchIndexOptimizer] FULLTEXT index skipped: ' . $e->getMessage());
-        }
+            || (preg_match('/^(?:var)?char\((\d+)\)/', $colType, $m) && ((int) $m[1]) <= 255);
     }
 }

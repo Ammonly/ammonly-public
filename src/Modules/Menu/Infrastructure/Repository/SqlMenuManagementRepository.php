@@ -12,6 +12,7 @@ use App\Core\Database\Security\SqlIdentifierValidator;
 use App\Core\Engine\Application\Service\ContextualOrderingService;
 use App\Core\Engine\Application\Service\NestedSetTreeService;
 use App\Core\Engine\Infrastructure\Schema\SqlTableSchemaHelper;
+use App\Core\Tier\Domain\Model\AppTier;
 use App\Modules\Menu\Domain\Repository\MenuManagementRepositoryInterface;
 use Exception;
 use PDO;
@@ -20,7 +21,7 @@ use PDOException;
 /** SQL implementation of MenuManagementRepositoryInterface preserving ownership and Nested-Set coordinates. */
 final readonly class SqlMenuManagementRepository implements MenuManagementRepositoryInterface
 {
-    public const string TABLE_NAME = 'p_core_menu_records';
+    public const string TABLE_NAME = AppTier::PREFIX_PANEL . 'core_menu_records';
     private const string SQL_UPDATE_OPEN = 'UPDATE `';
 
     public function __construct(private PDO $pdo)
@@ -88,9 +89,11 @@ final readonly class SqlMenuManagementRepository implements MenuManagementReposi
 
     public function resolveModuleRouteUrl(string $moduleName): ?string
     {
+        $panelPrefix = AppTier::panel()->prefix();
         try {
             $stmt = $this->pdo->prepare(
-                'SELECT `route_url` FROM `p_core_module_records` WHERE `name` = :name AND `special_access` != 3 LIMIT 1'
+                "SELECT `route_url` FROM `{$panelPrefix}core_module_records` WHERE `name` = :name "
+                    . "AND `special_access` != 3 LIMIT 1"
             );
             $stmt->execute([':name' => $moduleName]);
             $col = $stmt->fetchColumn();
@@ -280,7 +283,8 @@ final readonly class SqlMenuManagementRepository implements MenuManagementReposi
 
     public function fetchTemplatesCatalog(int $targetTierId = 1): array
     {
-        $prefix = \App\Core\Tier\Domain\Model\AppTier::tryFromTierId($targetTierId)?->prefix() ?? 'p_';
+        $panelPrefix = AppTier::panel()->prefix();
+        $prefix = \App\Core\Tier\Domain\Model\AppTier::tryFromTierId($targetTierId)?->prefix() ?? $panelPrefix;
         $rows = $this->queryCatalogRows(
             'SELECT `id`, `name`, `code` AS `template_key`, `view_type` AS `target_type`, `layout_mode` '
             . "FROM `{$prefix}core_view_template_records` WHERE `is_active` = 1 AND `special_access` = 1 "
@@ -293,17 +297,21 @@ final readonly class SqlMenuManagementRepository implements MenuManagementReposi
 
     public function fetchModulesCatalog(): array
     {
+        $panelPrefix = AppTier::panel()->prefix();
         return $this->queryCatalogRows(
             'SELECT `id`, `name`, `label`, `route_url`, `icon_class`, `type`, `tier_id` '
-            . 'FROM `p_core_module_records` WHERE `is_active` = 1 AND `special_access` = 1 ORDER BY `label` ASC'
+            . "FROM `{$panelPrefix}core_module_records` WHERE `is_active` = 1 AND `special_access` = 1 "
+            . "ORDER BY `label` ASC"
         );
     }
 
     public function fetchPicklistCatalog(string $picklistName): array
     {
+        $panelPrefix = AppTier::panel()->prefix();
         return $this->queryCatalogRows(
-            'SELECT v.`value`, v.`label`, v.`color`, v.`icon_class` AS `icon` FROM `p_core_picklist_value_records` v '
-            . 'INNER JOIN `p_core_picklist_records` p ON p.`id` = v.`picklist_id` '
+            "SELECT v.`value`, v.`label`, v.`color`, v.`icon_class` AS `icon` "
+                . "FROM `{$panelPrefix}core_picklist_value_records` v "
+            . "INNER JOIN `{$panelPrefix}core_picklist_records` p ON p.`id` = v.`picklist_id` "
             . 'WHERE p.`name` = :name AND v.`is_active` = 1 ORDER BY v.`sort_order` ASC, v.`id` ASC',
             [':name' => $picklistName]
         );
@@ -311,8 +319,9 @@ final readonly class SqlMenuManagementRepository implements MenuManagementReposi
 
     public function fetchLanguagesCatalog(): array
     {
+        $panelPrefix = AppTier::panel()->prefix();
         return $this->queryCatalogRows(
-            'SELECT `code`, `name`, `native_name`, `flag_icon` FROM `p_core_language_records` '
+            "SELECT `code`, `name`, `native_name`, `flag_icon` FROM `{$panelPrefix}core_language_records` "
             . 'WHERE `is_active` = 1 AND `special_access` = 1 ORDER BY `is_default` DESC, `sort_order` ASC'
         );
     }

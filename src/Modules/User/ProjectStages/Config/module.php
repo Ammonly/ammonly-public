@@ -11,7 +11,7 @@ return [
     'label' => 'Stages',
     'type' => 'crud',
     'version' => '1.0.0',
-    'table_name' => 'c_mod_project_stages_records',
+    'table_name' => \App\Core\Tier\Domain\Model\AppTier::from('crm')->moduleTable('project_stages'),
     'table_alias' => 'stg',
     'route_url' => '/project-stages',
     'api_endpoint' => '/htmx/engine/project_stages/list',

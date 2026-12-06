@@ -145,10 +145,7 @@ final readonly class ShopPluginBlockRegistrar
         $mediaTextSplit = new MediaTextSplitWidgetBlock($twig);
         $lookbookHotspots = new LookbookHotspotsWidgetBlock($catalogService, $policy, $twig, $translator);
         $homeMerchTabs = new HomeMerchandisingTabsWidgetBlock($catalogService, $policy, $twig, $translator);
-        $notificationFeed = $pdo !== null
-            ? new ActiveNotificationFeedService(new SqlNotificationFeedRepository($pdo, 's_'))
-            : null;
-        $notificationBanner = new NotificationBannerPluginBlock($notificationFeed, $twig, $translator);
+        $notificationBanner = self::createNotificationBannerBlock($pdo, $twig, $translator);
         $aiCopilotLauncher = self::createShopAiCopilotLauncher($pdo, $twig, $translator);
 
         if ($twig->hasExtension(TwigPositionExtension::class)) {
@@ -246,6 +243,18 @@ final readonly class ShopPluginBlockRegistrar
         ];
     }
 
+    private static function createNotificationBannerBlock(
+        ?\PDO $pdo,
+        TwigEnvironment $twig,
+        ?TranslatorInterface $translator,
+    ): NotificationBannerPluginBlock {
+        $feed = $pdo !== null
+            ? new ActiveNotificationFeedService(new SqlNotificationFeedRepository($pdo, AppTier::shop()->prefix()))
+            : null;
+
+        return new NotificationBannerPluginBlock($feed, $twig, $translator);
+    }
+
     private static function createGoogleTagBlock(
         ?\PDO $pdo,
         StorefrontConfigService $configService,
@@ -285,11 +294,15 @@ final readonly class ShopPluginBlockRegistrar
         if ($pdo === null) {
             return new AiCopilotLauncherPluginBlock(twig: $twig, translator: $translator);
         }
+        $shopPrefix = AppTier::shop()->prefix();
         $guard = new PermissionGuard(
-            accessRepo: new \App\Core\Access\Infrastructure\Repository\SqlAccessRepository($pdo, tablePrefix: 's_'),
+            accessRepo: new \App\Core\Access\Infrastructure\Repository\SqlAccessRepository(
+                $pdo,
+                tablePrefix: $shopPrefix
+            ),
             profileRepo: new \App\Modules\Profiles\Infrastructure\Repository\SqlProfilePermissionRepository(
                 $pdo,
-                tablePrefix: 's_'
+                tablePrefix: $shopPrefix
             ),
         );
         $limits = new AiRuntimeLimitsConfig($pdo);

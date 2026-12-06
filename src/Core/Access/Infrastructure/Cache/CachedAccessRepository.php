@@ -42,6 +42,9 @@ final class CachedAccessRepository implements AccessRepositoryInterface, Request
     /** @var array<string, array{hit: true, val: ?bool}> */
     private array $memoryModuleActions = [];
 
+    /** @var array<string, bool> Shared-owner verdicts; the same few owners repeat across every listed row. */
+    private array $memorySharedOwner = [];
+
     private readonly string $cacheKey;
 
     /**
@@ -197,7 +200,10 @@ final class CachedAccessRepository implements AccessRepositoryInterface, Request
         int    $ownerId,
         string $action = 'read'
     ): bool {
-        return $this->inner->hasSharedOwnerAccess($moduleName, $actorUserId, $ownerType, $ownerId, $action);
+        $key = $moduleName . ':' . $actorUserId . ':' . $ownerType . ':' . $ownerId . ':' . $action;
+
+        return $this->memorySharedOwner[$key]
+            ??= $this->inner->hasSharedOwnerAccess($moduleName, $actorUserId, $ownerType, $ownerId, $action);
     }
 
     public function hasModuleActionPermission(
@@ -229,6 +235,7 @@ final class CachedAccessRepository implements AccessRepositoryInterface, Request
     {
         $this->memoryLevels = null;
         $this->memoryModuleActions = [];
+        $this->memorySharedOwner = [];
     }
 
     /**
@@ -269,6 +276,7 @@ final class CachedAccessRepository implements AccessRepositoryInterface, Request
     {
         $this->memoryLevels = null;
         $this->memoryModuleActions = [];
+        $this->memorySharedOwner = [];
         if ($this->cache !== null) {
             $this->cache->remove($this->cacheKey);
         }

@@ -33,8 +33,9 @@ final readonly class SqlAccountLockoutStatisticsRepository implements AccountLoc
         private PDO $pdo,
         ?string $tablePrefix = null
     ) {
+        $panelPrefix = AppTier::panel()->prefix();
         $candidate = $tablePrefix ?? (new TierPrefixResolver())->resolvePrefix();
-        $this->tablePrefix = TierRegistry::isValidPrefix((string) ($candidate)) ? $candidate : 'p_';
+        $this->tablePrefix = TierRegistry::isValidPrefix((string) ($candidate)) ? $candidate : $panelPrefix;
     }
 
     public function forTier(AppTier $tier): self

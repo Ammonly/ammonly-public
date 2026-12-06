@@ -30,6 +30,7 @@ final class ManifestValidator
         private readonly ?UpdatePolicyInterface $policy = null,
         ?SignatureAlgorithmRegistry $registry = null,
         private readonly bool $requireSignature = true,
+        private readonly HotfixApplicabilityPolicy $hotfixPolicy = new HotfixApplicabilityPolicy(),
     ) {
         $this->registry = $registry ?? new SignatureAlgorithmRegistry();
     }
@@ -105,12 +106,12 @@ final class ManifestValidator
         }
 
         return $manifest->isHotfix()
-            ? [...$errors, ...$this->validateHotfixIdentity($manifest)]
+            ? [...$errors, ...$this->validateHotfixIdentity($manifest, $currentSystemVersion)]
             : [...$errors, ...$this->validateReleaseIdentityAndVersion($manifest, $currentSystemVersion)];
     }
 
     /** @return list<string> */
-    private function validateHotfixIdentity(UpdateManifestDto $manifest): array
+    private function validateHotfixIdentity(UpdateManifestDto $manifest, ?string $currentSystemVersion): array
     {
         $errors = [];
         $patchId = trim((string) ($manifest->patchId ?? ''));
@@ -121,7 +122,7 @@ final class ManifestValidator
             $errors[] = 'Hotfix manifest must specify at least one file in files.add_or_update or files.delete.';
         }
 
-        return $errors;
+        return [...$errors, ...$this->hotfixPolicy->validate($manifest, $currentSystemVersion)];
     }
 
     /** @return list<string> */

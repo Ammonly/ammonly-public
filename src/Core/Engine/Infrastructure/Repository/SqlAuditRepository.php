@@ -207,21 +207,42 @@ final class SqlAuditRepository implements AuditRepositoryInterface, ResettableCa
         );
     }
 
-    public function getTimeline(string $moduleName, int $recordId): array
-    {
+    /**
+     * @param list<string>|null $readableFieldKeys
+     * @return list<array<string, mixed>>
+     */
+    public function getTimeline(
+        string $moduleName,
+        int $recordId,
+        ?array $readableFieldKeys = null,
+        bool $includeActorIp = true,
+    ): array {
         $pfx = SqlAuditChainHelper::assertValidTierPrefix($this->resolveTablePrefix($moduleName));
         $bareModule = str_contains($moduleName, '.') ? explode('.', $moduleName, 2)[1] : $moduleName;
 
-        return $this->timelineReader->getTimeline($bareModule, $recordId, $pfx);
+        return $this->timelineReader->getTimeline(
+            $bareModule, $recordId, $pfx, 500, $readableFieldKeys, $includeActorIp
+        );
     }
 
-    /** @return array{events: list<array<string, mixed>>, total_count: int} */
-    public function getTimelinePage(string $moduleName, int $recordId, int $page = 1, int $limit = 20): array
-    {
+    /**
+     * @param list<string>|null $readableFieldKeys
+     * @return array{events: list<array<string, mixed>>, total_count: int}
+     */
+    public function getTimelinePage(
+        string $moduleName,
+        int $recordId,
+        int $page = 1,
+        int $limit = 20,
+        ?array $readableFieldKeys = null,
+        bool $includeActorIp = true,
+    ): array {
         $pfx = SqlAuditChainHelper::assertValidTierPrefix($this->resolveTablePrefix($moduleName));
         $bareModule = str_contains($moduleName, '.') ? explode('.', $moduleName, 2)[1] : $moduleName;
 
-        return $this->timelineReader->getTimelinePage($bareModule, $recordId, $pfx, $page, $limit);
+        return $this->timelineReader->getTimelinePage(
+            $bareModule, $recordId, $pfx, $page, $limit, $readableFieldKeys, $includeActorIp
+        );
     }
 
     private function resolveExplicitDotPrefix(string $cleanName): ?string
@@ -299,25 +320,12 @@ final class SqlAuditRepository implements AuditRepositoryInterface, ResettableCa
         $json = (string) json_encode($this->sanitizer->sanitize($data), JSON_UNESCAPED_UNICODE);
 
         $newHash = $this->chainHelper->runAtomicChainWrite(function () use (
-            $tableName,
-            $pfx,
-            $safeTable,
-            $safeCol,
-            $columnName,
-            $moduleName,
-            $recordId,
-            $json,
-            $context
+            $tableName, $pfx, $safeTable, $safeCol, $columnName, $moduleName, $recordId, $json, $context
         ): string {
             $prevHash = $this->resolveLatestHashLocked($tableName, $pfx);
+            $actorUid = $context->getAuditActorUserId();
             $recordHash = $this->integrityService->computeRecordHash(
-                $prevHash,
-                $moduleName,
-                $recordId,
-                $json,
-                $context->getAuditActorUserId(),
-                $context->actorIp,
-                $context->requestId
+                $prevHash, $moduleName, $recordId, $json, $actorUid, $context->actorIp, $context->requestId
             );
             $sql = "INSERT INTO {$safeTable} "
                 . "(`module_name`, `record_id`, {$safeCol}, `actor_id`, `actor_tier_id`, `ip_address`,"
@@ -325,17 +333,11 @@ final class SqlAuditRepository implements AuditRepositoryInterface, ResettableCa
                 . "VALUES (:module_name, :record_id, :{$columnName}, :actor_id, :actor_tier_id, :ip_address,"
                 . ' :request_id, :prev_hash, :record_hash)';
             $this->executeStrict($sql, [
-                ':module_name'    => $moduleName,
-                ':record_id'      => $recordId,
-                ':' . $columnName => $json,
-                ':actor_id'       => $context->getAuditActorUserId(),
-                ':actor_tier_id'  => $context->getAuditActorTierId(),
-                ':ip_address'     => $context->actorIp,
-                ':request_id'     => $context->requestId,
-                ':prev_hash'      => $prevHash,
-                ':record_hash'    => $recordHash,
+                ':module_name' => $moduleName, ':record_id' => $recordId, ':' . $columnName => $json,
+                ':actor_id' => $actorUid, ':actor_tier_id' => $context->getAuditActorTierId(),
+                ':ip_address' => $context->actorIp, ':request_id' => $context->requestId,
+                ':prev_hash' => $prevHash, ':record_hash' => $recordHash,
             ]);
-
             return $recordHash;
         });
 

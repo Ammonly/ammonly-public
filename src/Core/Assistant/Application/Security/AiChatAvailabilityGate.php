@@ -14,7 +14,7 @@ use App\Core\Assistant\Domain\Model\AiHardPolicy;
 use App\Core\Assistant\Domain\Model\AiIntegrationConfig;
 use App\Core\Assistant\Domain\Model\AvailableAiAssistantDto;
 use App\Core\Assistant\Infrastructure\Repository\SqlAiIntegrationRepository;
-use App\Core\Database\Security\SqlIdentifierValidator;
+use App\Core\Engine\Application\Persistence\RecordSecurityRowReader;
 use App\Core\Engine\Application\Security\PermissionGuard;
 use App\Core\Engine\Domain\Model\ModuleMetadata;
 use App\Core\Engine\Domain\Model\PermissionContext;
@@ -179,39 +179,18 @@ final readonly class AiChatAvailabilityGate
             return [];
         }
 
-        $wanted = [
-            'id', 'username', 'first_name', 'last_name', 'avatar_url', 'status', 'is_active',
-            'special_access', 'is_ai_agent', 'ai_visibility_scope', 'company_id',
-            'owner', 'co_owners', 'shared_with', 'is_shared', 'is_superuser',
+        $extraCols = [
+            'username', 'first_name', 'last_name', 'avatar_url', 'status',
+            'is_active', 'is_ai_agent', 'ai_visibility_scope', 'is_shared',
         ];
-        $select = [];
-        foreach ($wanted as $col) {
-            if (isset($schemaCols[$col])) {
-                $select[] = SqlIdentifierValidator::quote($col);
-            }
-        }
-
-        $placeholders = implode(',', array_fill(0, count($uniqueIds), '?'));
-        $quoted = SqlIdentifierValidator::quote($table);
-        $extraWhere = isset($schemaCols['is_active']) ? ' AND `is_active` = 1' : '';
-        $statusWhere = isset($schemaCols['status']) ? " AND `status` = 'active'" : '';
-        $sql = sprintf(
-            'SELECT %s FROM %s WHERE `id` IN (%s) AND `is_ai_agent` = 1 AND `special_access` = 1%s%s',
-            implode(', ', $select),
-            $quoted,
-            $placeholders,
-            $statusWhere,
-            $extraWhere
-        );
-
-        $stmt = $this->pdo->prepare($sql);
-        $stmt->execute($uniqueIds);
-        $rows = $stmt->fetchAll(PDO::FETCH_ASSOC);
-
+        $rowsById = (new RecordSecurityRowReader())->fetchBatch($this->pdo, $table, $uniqueIds, $extraCols);
         $byId = [];
-        foreach ($rows as $row) {
-            if (is_array($row) && isset($row['id'])) {
-                $byId[(int) $row['id']] = $row;
+        foreach ($rowsById as $id => $row) {
+            $isAgent = (int) ($row['is_ai_agent'] ?? 0) === 1 && (int) ($row['special_access'] ?? 1) === 1;
+            $isActiveFlag = !isset($schemaCols['is_active']) || (int) ($row['is_active'] ?? 1) === 1;
+            $isStatusActive = !isset($schemaCols['status']) || (string) ($row['status'] ?? 'active') === 'active';
+            if ($isAgent && $isActiveFlag && $isStatusActive) {
+                $byId[$id] = $row;
             }
         }
 

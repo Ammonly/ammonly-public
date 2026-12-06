@@ -25,6 +25,7 @@ use App\Core\Engine\Infrastructure\Metadata\SqlModuleCatalogReader;
 use App\Core\Engine\Infrastructure\Schema\SqlTableSchemaHelper;
 use App\Core\Instance\Application\Service\InstanceContextManagerInterface;
 use App\Core\Tier\Application\Service\TierPrefixResolver;
+use App\Core\Tier\Domain\Model\AppTier;
 use App\Modules\Quotes\Domain\Exception\QuoteConversionException;
 use Exception;
 use PDO;
@@ -213,6 +214,6 @@ final readonly class QuoteConversionApplicationService implements QuoteConversio
         $raw = $this->tablePrefix ?? (new TierPrefixResolver())->resolvePrefix(self::MODULE_QUOTES);
         $candidate = rtrim(trim($raw), '_') . '_';
 
-        return preg_match('/^[a-z]+_$/', $candidate) === 1 ? $candidate : 'c_';
+        return preg_match('/^[a-z]+_$/', $candidate) === 1 ? $candidate : AppTier::crm()->prefix();
     }
 }

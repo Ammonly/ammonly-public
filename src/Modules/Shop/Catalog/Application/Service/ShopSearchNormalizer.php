@@ -70,14 +70,6 @@ final readonly class ShopSearchNormalizer
     }
 
     /**
-     * Escapes `%`, `_`, and `!` wildcards for safe SQL `LIKE :p ESCAPE '!'` predicates.
-     */
-    public static function escapeLike(string $term): string
-    {
-        return strtr($term, ['!' => '!!', '%' => '!%', '_' => '!_']);
-    }
-
-    /**
      * Builds character 3-grams for typo-tolerant candidate ranking.
      *
      * @return list<string>

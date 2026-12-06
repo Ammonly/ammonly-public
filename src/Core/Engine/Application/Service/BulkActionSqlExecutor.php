@@ -213,8 +213,12 @@ final class BulkActionSqlExecutor
             if ($context->actorCompanyId === null || $context->actorCompanyId <= 0) {
                 return ' AND 1 = 0';
             }
-            if ($this->hasColumn($tableName, 'company_id')) {
-                $clauses[] = '`company_id` = ?';
+            $tenantCol = \App\Core\Engine\Application\Security\Support\HelpdeskTenantKeyPolicy::tenantColumn(
+                $modName,
+                $this->hasColumn($tableName, 'company_id')
+            );
+            if ($tenantCol !== null) {
+                $clauses[] = SqlIdentifierValidator::quote($tenantCol) . ' = ?';
                 $securityParams[] = $context->actorCompanyId;
             }
         }
@@ -250,18 +254,6 @@ final class BulkActionSqlExecutor
         } else {
             $orParts[] = '`owner` = ?';
             $securityParams[] = $context->actorUserId;
-        }
-
-        if ($this->hasColumn($tableName, 'co_owners')) {
-            $isSqlite = $this->pdo !== null && (string) $this->pdo->getAttribute(PDO::ATTR_DRIVER_NAME) === 'sqlite';
-            if ($isSqlite) {
-                $orParts[] = '(`co_owners` IS NOT NULL AND EXISTS ('
-                    . 'SELECT 1 FROM json_each(`co_owners`) WHERE CAST(json_each.value AS INTEGER) = ?))';
-                $securityParams[] = $context->actorUserId;
-            } else {
-                $orParts[] = '(`co_owners` IS NOT NULL AND JSON_CONTAINS(`co_owners`, ?))';
-                $securityParams[] = (string) json_encode($context->actorUserId);
-            }
         }
 
         $coTablePred = $this->buildDedicatedCoOwnerTablePredicate($tableName, $context, $module, $securityParams);

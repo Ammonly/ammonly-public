@@ -9,8 +9,11 @@ namespace App\Modules\User\Webmail\Infrastructure\Repository;
 defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
 use App\Core\Database\Security\SqlIdentifierValidator;
+use App\Core\Database\Security\SqlParameterSanitizer;
+use App\Core\Engine\Application\Persistence\RecordSecurityRowReader;
 use App\Core\Engine\Infrastructure\Metadata\SqlModuleCatalogReader;
 use App\Core\Engine\Infrastructure\Schema\SqlTableSchemaHelper;
+use App\Core\Tier\Domain\Model\AppTier;
 use InvalidArgumentException;
 use PDO;
 
@@ -42,9 +45,9 @@ final readonly class SqlEmailSmartRecordRepository
 
     public function __construct(
         private PDO $pdo,
-        string $tierPrefix = 'c_',
+        ?string $tierPrefix = null,
     ) {
-        $this->tierPrefix = SqlIdentifierValidator::assertIdentifier($tierPrefix);
+        $this->tierPrefix = SqlIdentifierValidator::assertIdentifier($tierPrefix ?? AppTier::crm()->prefix());
     }
 
     public function userOwnsMailbox(int $userId, int $mailboxId): bool
@@ -87,26 +90,10 @@ final readonly class SqlEmailSmartRecordRepository
         if ($recordId <= 0) {
             return null;
         }
-        $table = $this->moduleTable($module);
-        $cols = SqlTableSchemaHelper::getTableColumns($this->pdo, $table);
-        if (!isset($cols['id'])) {
-            return null;
-        }
-        $select = ['`id`'];
-        foreach (['owner', 'co_owners', 'company_id', 'special_access'] as $aclCol) {
-            if (isset($cols[$aclCol])) {
-                $select[] = SqlIdentifierValidator::quote($aclCol);
-            }
-        }
-        $quotedTable = SqlIdentifierValidator::quote($table);
-        $accessClause = isset($cols['special_access']) ? ' AND `special_access` = 1' : '';
-        $stmt = $this->pdo->prepare(
-            'SELECT ' . implode(', ', $select) . " FROM {$quotedTable} WHERE `id` = :id{$accessClause} LIMIT 1"
-        );
-        $stmt->execute([':id' => $recordId]);
-        $row = $stmt->fetch(PDO::FETCH_ASSOC);
+        $row = (new RecordSecurityRowReader())->fetch($this->pdo, $this->moduleTable($module), $recordId);
+        $isBlocked = $row === null || (array_key_exists('special_access', $row) && (int) $row['special_access'] !== 1);
 
-        return is_array($row) ? $row : null;
+        return $isBlocked ? null : $row;
     }
 
     /** @return array<string, mixed>|null */
@@ -114,27 +101,23 @@ final readonly class SqlEmailSmartRecordRepository
     {
         $contactsTable = $this->moduleTable('contacts');
         $cols = SqlTableSchemaHelper::getTableColumns($this->pdo, $contactsTable);
-        if ($email === '' || !isset($cols['email'])) {
+        if ($email === '' || !isset($cols['email'], $cols['id'])) {
+            return null;
+        }
+        $quotedTable = SqlIdentifierValidator::quote($contactsTable);
+        $accessClause = isset($cols['special_access']) ? ' AND `special_access` = 1' : '';
+        $stmt = $this->pdo->prepare(
+            "SELECT `id` FROM {$quotedTable} WHERE LOWER(`email`) = :email{$accessClause} LIMIT 1"
+        );
+        $stmt->execute([':email' => $email]);
+        $contactId = (int) $stmt->fetchColumn();
+        if ($contactId <= 0) {
             return null;
         }
         $hasCid = isset($cols['company_id']);
-        $selCols = $hasCid ? ['id', 'company_id'] : ['id', 'organizations'];
-        foreach (['owner', 'co_owners', 'special_access'] as $aclCol) {
-            if (isset($cols[$aclCol]) && !in_array($aclCol, $selCols, true)) {
-                $selCols[] = $aclCol;
-            }
-        }
-        $quotedTable = SqlIdentifierValidator::quote($contactsTable);
-        $sel = implode(', ', array_map(static fn(string $c): string => SqlIdentifierValidator::quote($c), $selCols));
-        $stmt = $this->pdo->prepare(
-            "SELECT {$sel} FROM {$quotedTable} WHERE LOWER(`email`) = :email AND `special_access` = 1 LIMIT 1"
-        );
-        $stmt->execute([':email' => $email]);
-        $row = $stmt->fetch(PDO::FETCH_ASSOC);
-        if (!is_array($row)) {
-            return null;
-        }
-        if (!$hasCid && preg_match('/companies:(\d+)/', (string) ($row['organizations'] ?? ''), $m)) {
+        $extra = (!$hasCid && isset($cols['organizations'])) ? ['organizations'] : [];
+        $row = (new RecordSecurityRowReader())->fetch($this->pdo, $contactsTable, $contactId, $extra);
+        if ($row !== null && !$hasCid && preg_match('/companies:(\d+)/', (string) ($row['organizations'] ?? ''), $m)) {
             $row['company_id'] = (int) $m[1];
         }
 
@@ -147,11 +130,12 @@ final readonly class SqlEmailSmartRecordRepository
         if ($domain === '' || !SqlTableSchemaHelper::hasColumn($this->pdo, $companiesTable, 'email')) {
             return 0;
         }
-        $escapedDomain = str_replace(['!', '%', '_'], ['!!', '!%', '!_'], $domain);
+        $escapedDomain = SqlParameterSanitizer::escapeLikeWildcards($domain);
+        $likeEsc = SqlParameterSanitizer::likeEscapeClause($this->pdo);
         $hasWeb = SqlTableSchemaHelper::hasColumn($this->pdo, $companiesTable, 'website');
         $cond = $hasWeb
-            ? "(`email` LIKE :dom ESCAPE '!' OR `website` LIKE :dom_web ESCAPE '!')"
-            : "`email` LIKE :dom ESCAPE '!'";
+            ? "(`email` LIKE :dom{$likeEsc} OR `website` LIKE :dom_web{$likeEsc})"
+            : "`email` LIKE :dom{$likeEsc}";
         $params = $hasWeb
             ? [':dom' => '%@' . $escapedDomain, ':dom_web' => '%' . $escapedDomain . '%']
             : [':dom' => '%@' . $escapedDomain];
@@ -183,17 +167,17 @@ final readonly class SqlEmailSmartRecordRepository
 
     public function resolveDefaultStageId(string $moduleName, int $fallback = 1): int
     {
-        $stagesTable = $this->tierPrefix . 'core_process_stages';
+        unset($moduleName);
+        $stagesTable = $this->tierPrefix . 'mod_project_stages_records';
         $cols = SqlTableSchemaHelper::getTableColumns($this->pdo, $stagesTable);
         if (!isset($cols['id'])) {
             return $fallback;
         }
         $quotedTable = SqlIdentifierValidator::quote($stagesTable);
-        $where = isset($cols['module_name']) ? 'WHERE `module_name` = :mod' : '';
+        $where = isset($cols['special_access']) ? 'WHERE `special_access` = 1' : '';
         $order = isset($cols['sort_order']) ? 'ORDER BY `sort_order` ASC, `id` ASC' : 'ORDER BY `id` ASC';
-        $stmt = $this->pdo->prepare("SELECT `id` FROM {$quotedTable} {$where} {$order} LIMIT 1");
-        $stmt->execute($where !== '' ? [':mod' => $moduleName] : []);
-        $id = (int) $stmt->fetchColumn();
+        $stmt = $this->pdo->query("SELECT `id` FROM {$quotedTable} {$where} {$order} LIMIT 1");
+        $id = $stmt !== false ? (int) $stmt->fetchColumn() : 0;
 
         return $id > 0 ? $id : $fallback;
     }

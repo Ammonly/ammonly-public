@@ -262,9 +262,9 @@ final readonly class LegacyColumnMetadataReconciler
         $replacement = '"' . $target . '"';
         try {
             $stmt = $this->pdo->prepare(
-                "UPDATE {$qTable} SET {$qCol} = REPLACE({$qCol}, :needle, :repl) WHERE {$qCol} LIKE :like_pat"
+                "UPDATE {$qTable} SET {$qCol} = REPLACE({$qCol}, :needle, :repl) WHERE INSTR({$qCol}, :probe) > 0"
             );
-            $stmt->execute([':needle' => $needle, ':repl' => $replacement, ':like_pat' => '%' . $needle . '%']);
+            $stmt->execute([':needle' => $needle, ':repl' => $replacement, ':probe' => $needle]);
 
             return $stmt->rowCount();
         } catch (Exception $e) {

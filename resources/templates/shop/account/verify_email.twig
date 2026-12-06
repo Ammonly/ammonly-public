@@ -1,0 +1,77 @@
+{# For full copyright and license information, please see the LICENSE.md file. #}
+{#
+  @file resources/templates/shop/account/verify_email.twig
+  @description Tier 4 Storefront e-mail ownership confirmation view. The link opened from the mailbox only renders
+               this page; the confirmation itself is a POST made inside the session of the registered account.
+  @var string verify_state One of: login_required, confirm, done, invalid, resent, resend_wait.
+  @var string token Raw confirmation token carried from the e-mailed link.
+  @var string login_return_url Storefront path to return to after signing in.
+#}
+{% extends 'shop/layout.twig' %}
+
+{% block title %}{{ 'verify_email_heading'|trans('shop') }}{% endblock %}
+
+{% block content %}
+{% set auth_base = shop_base|default('/shop') %}
+{% set state = verify_state|default('invalid') %}
+<section class="shop-auth-section" aria-labelledby="shop-verify-email-heading">
+    <div class="container-xl">
+        <div class="shop-auth-narrow">
+            <div class="shop-auth-card shop-auth-card--compact">
+                <div class="mb-3">
+                    <span class="shop-auth-eyebrow mb-1">
+                        <i class="bi bi-envelope-check-fill" aria-hidden="true"></i>
+                        <span>{{ 'verify_email_eyebrow'|trans('shop') }}</span>
+                    </span>
+                    <h1 id="shop-verify-email-heading" class="h3 shop-auth-heading mt-2 mb-1">
+                        {{ 'verify_email_heading'|trans('shop') }}
+                    </h1>
+                </div>
+
+                <div class="p-3 rounded-3 shop-surface-inset mb-3 small shop-auth-subtitle"
+                     role="status"
+                     data-verify-state="{{ state|e('html_attr') }}">
+                    {{ ('verify_email_state_' ~ state)|trans('shop') }}
+                </div>
+
+                {% if state == 'confirm' %}
+                    <form action="{{ auth_base|e('html_attr') }}/verify-email" method="POST">
+                        {{ csrf_field()|raw }}
+                        <input type="hidden" name="token" value="{{ token|default('')|e('html_attr') }}">
+                        <button type="submit" class="shop-btn shop-btn--primary shop-btn--lg shop-btn--block">
+                            <i class="bi bi-check2-circle" aria-hidden="true"></i>
+                            <span>{{ 'verify_email_cta'|trans('shop') }}</span>
+                        </button>
+                    </form>
+                {% elseif state == 'login_required' %}
+                    {% set login_href = auth_base ~ '/login?return_url=' ~ login_return_url|default('')|url_encode %}
+                    <a href="{{ login_href|e('html_attr') }}"
+                       class="shop-btn shop-btn--primary shop-btn--lg shop-btn--block">
+                        <i class="bi bi-box-arrow-in-right" aria-hidden="true"></i>
+                        <span>{{ 'verify_email_login_cta'|trans('shop') }}</span>
+                    </a>
+                    <a href="{{ auth_base|e('html_attr') }}/forgot-password"
+                       class="shop-btn shop-btn--link shop-btn--block mt-2">
+                        <span>{{ 'verify_email_takeover_cta'|trans('shop') }}</span>
+                    </a>
+                {% elseif state == 'invalid' or state == 'resend_wait' %}
+                    <form action="{{ auth_base|e('html_attr') }}/account/verify-email/resend" method="POST">
+                        {{ csrf_field()|raw }}
+                        <button type="submit" class="shop-btn shop-btn--primary shop-btn--lg shop-btn--block">
+                            <i class="bi bi-envelope-arrow-up" aria-hidden="true"></i>
+                            <span>{{ 'verify_email_resend_cta'|trans('shop') }}</span>
+                        </button>
+                    </form>
+                {% endif %}
+
+                <div class="mt-3 pt-2 border-top text-center small shop-auth-subtitle">
+                    <a href="{{ auth_base|e('html_attr') }}/account" class="shop-btn shop-btn--link">
+                        <i class="bi bi-arrow-left" aria-hidden="true"></i>
+                        <span>{{ 'verify_email_back_to_account'|trans('shop') }}</span>
+                    </a>
+                </div>
+            </div>
+        </div>
+    </div>
+</section>
+{% endblock %}

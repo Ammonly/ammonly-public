@@ -10,6 +10,7 @@ defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
 use App\Core\Tier\Domain\Model\AppTier;
 use App\Core\Time\Domain\Contract\NtpTimeSyncServiceInterface;
+use App\Core\Translation\Infrastructure\Storage\SafeTranslationFileStorage;
 use App\Modules\Mail\Application\Service\SystemMailSenderServiceInterface;
 use App\Modules\Shop\Application\Service\StorefrontConfigService;
 use App\Modules\Shop\Customer\Domain\Model\ShopCustomer;
@@ -40,15 +41,46 @@ final readonly class ShopCustomerRegistrationMailerService
         private StorefrontConfigService $configService = new StorefrontConfigService(),
         private TrustedDomainService $trustedDomainService = new TrustedDomainService(),
         private ?TranslatorInterface $translator = null,
-        ?string $translationsDir = null
+        ?string $translationsDir = null,
+        private ?ShopCustomerEmailVerificationService $emailVerification = null
     ) {
         $this->translationsDir = $translationsDir ?? dirname(__DIR__, 6) . '/resources/translations';
     }
 
+    /**
+     * Sends the registration welcome e-mail; for an account whose e-mail ownership is not confirmed yet it carries
+     * the confirmation link instead of a plain account link.
+     */
     public function sendWelcomeEmail(
         ShopCustomer $customer,
         string $locale = 'pl',
         ?string $requestHost = null
+    ): bool {
+        $token = $customer->emailVerified ? null : $this->emailVerification?->issueToken($customer->id);
+
+        return $this->dispatchWelcome($customer, $locale, $requestHost, $token);
+    }
+
+    /**
+     * Sends a fresh e-mail ownership confirmation link.
+     *
+     * @return bool FALSE when nothing is pending, the resend cooldown applies or the dispatch failed.
+     */
+    public function sendEmailVerification(
+        ShopCustomer $customer,
+        string $locale = 'pl',
+        ?string $requestHost = null
+    ): bool {
+        $token = $this->emailVerification?->issueToken($customer->id);
+
+        return $token !== null && $this->dispatchWelcome($customer, $locale, $requestHost, $token);
+    }
+
+    private function dispatchWelcome(
+        ShopCustomer $customer,
+        string $locale,
+        ?string $requestHost,
+        ?string $verificationToken
     ): bool {
         $normLocale = $this->normalizeLocale($locale);
         $baseUrl = $this->resolveSafeBaseUrl($requestHost);
@@ -69,6 +101,14 @@ final readonly class ShopCustomerRegistrationMailerService
                 ['{shop}' => $appName]
             ),
         ];
+        if ($verificationToken !== null) {
+            $ttl = ['{hours}' => (string) ShopCustomerEmailVerificationService::TOKEN_TTL_HOURS];
+            $vars['email_subject'] = $this->tr('reg_email_verify_subject', $normLocale, ['{shop}' => $appName]);
+            $vars['email_intro'] = $this->tr('reg_email_verify_intro', $normLocale, ['{shop}' => $appName]);
+            $vars['email_cta_label'] = $this->tr('reg_email_verify_cta', $normLocale);
+            $vars['account_url'] = $baseUrl . '/shop/verify-email?token=' . rawurlencode($verificationToken);
+            $vars['email_security_note'] = $this->tr('reg_email_verify_security_note', $normLocale, $ttl);
+        }
 
         return $this->dispatchSafely($customer->email, $displayName, self::TEMPLATE_WELCOME, $vars, $normLocale);
     }
@@ -269,18 +309,11 @@ final readonly class ShopCustomerRegistrationMailerService
     /** @return array<string, string> */
     private function loadShopCatalog(string $locale): array
     {
-        $file = rtrim($this->translationsDir, '/\\') . '/' . $locale . '/shop_part6.php';
-        /** @var mixed $raw */
-        $raw = is_file($file) ? require $file : [];
-        $data = is_array($raw) ? $raw : [];
-        $out = [];
-        foreach ($data as $k => $v) {
-            if (is_string($k) && is_string($v)) {
-                $out[$k] = $v;
-            }
+        if (!is_dir($this->translationsDir)) {
+            return [];
         }
 
-        return $out;
+        return (new SafeTranslationFileStorage())->loadCatalog($this->translationsDir, $locale, 'shop');
     }
 
     private function normalizeLocale(string $locale): string

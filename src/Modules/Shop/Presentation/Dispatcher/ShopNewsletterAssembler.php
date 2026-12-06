@@ -13,6 +13,7 @@ use App\Core\Security\Captcha\PowChallengeService;
 use App\Core\Security\Cryptography\AppSecretKeyResolver;
 use App\Core\Sync\Application\Service\ShopSyncOutboxService;
 use App\Core\Sync\Infrastructure\Repository\SqlShopSyncOutboxRepository;
+use App\Core\Tier\Domain\Model\AppTier;
 use App\Modules\Mail\Application\Service\SystemMailSenderService;
 use App\Modules\Shop\Application\Service\StorefrontConfigService;
 use App\Modules\Shop\Cart\Application\Service\ShopCartService;
@@ -69,9 +70,9 @@ final class ShopNewsletterAssembler
         ?ShopSyncOutboxService $outboxService = null
     ): array {
         $twig = $d->twig ?? new TwigEnvironment(new ArrayLoader([]));
-        $repository = new SqlShopNewsletterRepository($pdo, 's_');
+        $repository = new SqlShopNewsletterRepository($pdo, AppTier::shop()->prefix());
         $tokenService = new ShopNewsletterTokenService();
-        $mailSender = new SystemMailSenderService($pdo, tablePrefix: 's_');
+        $mailSender = new SystemMailSenderService($pdo, tablePrefix: AppTier::shop()->prefix());
         $mailerService = new ShopNewsletterMailerService(
             $mailSender,
             $tokenService,
@@ -161,10 +162,10 @@ final class ShopNewsletterAssembler
         ?ShopSyncOutboxService $outboxService = null,
     ): ShopNewsletterApiController {
         $cfg = $config ?? new StorefrontConfigService();
-        $repo = new SqlShopNewsletterRepository($pdo, 's_');
+        $repo = new SqlShopNewsletterRepository($pdo, AppTier::shop()->prefix());
         $tok = new ShopNewsletterTokenService();
         $mailer = new ShopNewsletterMailerService(
-            new SystemMailSenderService($pdo, tablePrefix: 's_'),
+            new SystemMailSenderService($pdo, tablePrefix: AppTier::shop()->prefix()),
             $tok,
             $cfg,
             new TrustedDomainService()

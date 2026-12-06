@@ -10,6 +10,7 @@ defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
 use App\Core\Database\Security\SqlIdentifierValidator;
 use App\Core\Sync\Domain\Policy\SharedRecordPolicy;
+use App\Core\Tier\Domain\Model\AppTier;
 use App\Core\Tier\Domain\Service\TierRegistry;
 use PDO;
 use PDOException;
@@ -83,10 +84,9 @@ final readonly class SystemSharedFieldProvisioner
             if (!isset($schemaMap[$modulesTable])) {
                 continue;
             }
-            $defaultVal = SharedRecordPolicy::resolveDefaultForTier($prefix);
             foreach (self::fetchCrudModules($pdo, $modulesTable) as $mod) {
                 $tableName = trim((string) ($mod['table_name'] ?? ''));
-                self::alterTableAndSiblings($pdo, $prefix, $tableName, $defaultVal, $driver, $schemaMap, $visited);
+                self::alterTableAndSiblings($pdo, $prefix, $tableName, $driver, $schemaMap, $visited);
             }
         }
     }
@@ -96,13 +96,15 @@ final readonly class SystemSharedFieldProvisioner
      * @param array<string, bool>                $visited
      */
     private static function alterTableAndSiblings(
-        PDO $pdo, string $prefix, string $tableName, int $defaultVal, string $driver, array &$schemaMap, array &$visited
+        PDO $pdo, string $prefix, string $tableName, string $driver, array &$schemaMap, array &$visited
     ): void {
         if ($tableName === '' || !SqlIdentifierValidator::isValid($tableName)) {
             return;
         }
-        self::alterTableWithCombinedColumns($pdo, $tableName, $defaultVal, $driver, $schemaMap, $visited);
-        if ($prefix !== 'p_' || !str_starts_with($tableName, 'p_')) {
+        $tblPrefix = TierRegistry::extractTablePrefix($tableName) ?? $prefix;
+        $effectiveDefault = SharedRecordPolicy::resolveDefaultForTier($tblPrefix);
+        self::alterTableWithCombinedColumns($pdo, $tableName, $effectiveDefault, $driver, $schemaMap, $visited);
+        if ($prefix !== AppTier::panel()->prefix() || !str_starts_with($tableName, AppTier::panel()->prefix())) {
             return;
         }
         $baseSuffix = substr($tableName, 2);
@@ -344,7 +346,7 @@ final readonly class SystemSharedFieldProvisioner
     private static function ensureSiblingTierColumns(
         PDO $pdo, string $prefix, string $tableName, string $driver, array &$schemaMap
     ): void {
-        if ($prefix !== 'p_' || !str_starts_with($tableName, 'p_')) {
+        if ($prefix !== AppTier::panel()->prefix() || !str_starts_with($tableName, AppTier::panel()->prefix())) {
             return;
         }
         $baseSuffix = substr($tableName, 2);

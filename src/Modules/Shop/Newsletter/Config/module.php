@@ -12,7 +12,7 @@ return [
     'label'            => 'Storefront Newsletter',
     'type'             => 'dynamic',
     'version'          => '1.0.0',
-    'table_name'       => 's_mod_newsletter_subscriptions',
+    'table_name'       => \App\Core\Tier\Domain\Model\AppTier::from('shop')->prefix() . 'mod_newsletter_subscriptions',
     'table_alias'      => 'snwl',
     'route_url'        => '/shop/newsletter/unsubscribe',
     'icon_class'       => 'bi bi-envelope-paper',

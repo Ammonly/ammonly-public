@@ -8,6 +8,8 @@ namespace App\Core\Sync\Domain\Service;
 
 defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
+use App\Core\Tier\Domain\Model\AppTier;
+
 /**
  * Catalog of built-in special conversion and bridging mechanisms for Step 3 of the Sync Wizard.
  *
@@ -26,6 +28,7 @@ final readonly class SyncSpecialMechanismsCatalog
      */
     public static function getAll(?string $moduleName = null): array
     {
+        $panelPrefix = AppTier::panel()->prefix();
         $mod = strtolower((string) $moduleName);
         $catalog = [
             [
@@ -60,7 +63,7 @@ final readonly class SyncSpecialMechanismsCatalog
                 'key'             => 'actor_authorship_bridge',
                 'title'           => 'Comment & Note Author Identity Bridge',
                 'description'     => 'Translates comment authorship between CRM staff and Helpdesk portal '
-                    . 'users via p_core_sync_actors while preserving author attribution.',
+                    . "users via {$panelPrefix}core_sync_actors while preserving author attribution.",
                 'icon'            => 'bi bi-chat-quote',
                 'badge'           => 'Authorship',
                 'default_enabled' => true,

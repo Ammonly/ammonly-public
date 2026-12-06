@@ -37,7 +37,6 @@ CREATE TABLE IF NOT EXISTS `p_core_relation_1m_records` (
     KEY        `idx_relation_is_active`    (`is_active`),
     KEY        `idx_relation_status`       (`status`),
     KEY        `idx_relation_sort_order`   (`sort_order`),
-    KEY `idx_relation_special_access` (`special_access`),
     KEY        `idx_relation_created_by`   (`created_by`),
     KEY        `idx_relation_owner`        (`owner`),
     CONSTRAINT `fk_relation_source_mod` FOREIGN KEY (`source_module_id`)

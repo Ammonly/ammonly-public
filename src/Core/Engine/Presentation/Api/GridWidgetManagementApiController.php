@@ -10,28 +10,26 @@ defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
 use App\Core\Engine\Application\Security\PermissionGuard;
 use App\Core\Engine\Domain\Exception\PermissionDeniedException;
-use App\Core\Engine\Domain\Model\ModuleMetadata;
-use App\Core\Engine\Domain\Model\PermissionContext;
+use App\Core\Engine\Domain\Model\{ModuleMetadata, PermissionContext};
 use App\Core\Engine\Domain\Repository\MetadataRepositoryInterface;
-use App\Core\Grid\Widget\Application\Service\GridTabsManagementService;
-use App\Core\Grid\Widget\Application\Service\WidgetCatalogDiscoveryService;
-use App\Core\Grid\Widget\Application\Service\WidgetDataQueryService;
-use App\Core\Grid\Widget\Application\Service\WidgetPlacementManagementService;
-use App\Core\Grid\Widget\Application\Service\WidgetTierContextResolver;
-use App\Core\Grid\Widget\Application\WidgetAggregationDataServiceInterface;
-use App\Core\Grid\Widget\Application\WidgetListQueryServiceInterface;
-use App\Core\Grid\Widget\Application\WidgetMapDataServiceInterface;
+use App\Core\Engine\Presentation\Api\Dto\{CreateGridWidgetRequestDto, GridWidgetPreviewRequestDto};
+use App\Core\Grid\Widget\Application\Service\{
+    GridTabsManagementService, WidgetCatalogDiscoveryService, WidgetDataQueryService,
+    WidgetPlacementManagementService, WidgetTierContextResolver
+};
+use App\Core\Grid\Widget\Application\{
+    WidgetAggregationDataServiceInterface, WidgetListQueryServiceInterface, WidgetMapDataServiceInterface
+};
 use App\Core\Grid\Widget\Domain\Model\WidgetTierScope;
 use App\Core\Grid\Widget\WidgetRegistry;
 use App\Core\Instance\Application\Service\InstanceContextManagerInterface;
 use App\Core\Preference\Domain\Repository\UserPreferenceRepositoryInterface;
 use App\Core\Tier\Application\Service\TierPrefixResolver;
 use App\Shared\Infrastructure\Http\ApiResponseTrait;
+use App\Shared\Infrastructure\Validation\RequestValidationService;
 use DomainException;
 use PDO;
-use Psr\Http\Message\ResponseFactoryInterface;
-use Psr\Http\Message\ResponseInterface;
-use Psr\Http\Message\ServerRequestInterface;
+use Psr\Http\Message\{ResponseFactoryInterface, ResponseInterface, ServerRequestInterface};
 use Twig\Environment as TwigEnvironment;
 use Yiisoft\Translator\TranslatorInterface;
 
@@ -55,6 +53,7 @@ final readonly class GridWidgetManagementApiController
     private WidgetPlacementManagementService $placementService;
     private string $tablePrefix;
     private WidgetTierContextResolver $tierResolver;
+    private RequestValidationService $validationService;
 
     public function __construct(
         private MetadataRepositoryInterface           $metadataRepository,
@@ -74,11 +73,13 @@ final readonly class GridWidgetManagementApiController
         ?string                                       $tablePrefix = null,
         private ?TwigEnvironment                      $twig = null,
         private ?UserPreferenceRepositoryInterface    $userPreferencesRepo = null,
-        ?WidgetTierContextResolver                    $tierResolver = null
+        ?WidgetTierContextResolver                    $tierResolver = null,
+        ?RequestValidationService                     $validationService = null,
     ) {
         $resolvedPrefix = $tablePrefix ?? (new TierPrefixResolver())->resolvePrefix($this->appProfile);
         $this->tablePrefix = $resolvedPrefix;
         $this->tierResolver = $tierResolver ?? new WidgetTierContextResolver();
+        $this->validationService = $validationService ?? new RequestValidationService();
 
         $this->catalogDiscoveryService = $catalogDiscoveryService ?? new WidgetCatalogDiscoveryService(
             $this->metadataRepository, $pdo, $this->appProfile, $this->instanceContextManager,
@@ -187,15 +188,17 @@ final readonly class GridWidgetManagementApiController
     /** Generates live preview of chart, list, or map widget. */
     public function actionPreview(ServerRequestInterface $request, PermissionContext $context): ResponseInterface
     {
-        $data = $this->parseJsonBody($request);
+        $validation = $this->validationService->validateRequest($request, GridWidgetPreviewRequestDto::class);
+        $dto = $validation->getDto();
+        if (!$validation->isValid() || !$dto instanceof GridWidgetPreviewRequestDto) {
+            return $this->errorResponse($validation->getFirstError() ?? 'Invalid request payload.', 422);
+        }
+        $data = $dto->toPayloadArray();
         try {
             $rt = $this->resolveScopedServices($request, $context, $data);
             $rt['data']->assertPreviewPermission($data, $context);
 
-            return $this->jsonResponse([
-                'status' => true,
-                'data'   => $rt['data']->computePreviewData($data, $context),
-            ]);
+            return $this->jsonResponse(['status' => true, 'data' => $rt['data']->computePreviewData($data, $context)]);
         } catch (PermissionDeniedException $e) {
             return $this->errorResponse($e->getMessage(), 403);
         }
@@ -204,20 +207,21 @@ final readonly class GridWidgetManagementApiController
     /** Creates and persists a new widget relation tile on the grid. */
     public function actionCreate(ServerRequestInterface $request, PermissionContext $context): ResponseInterface
     {
-        $data = $this->parseJsonBody($request);
+        $validation = $this->validationService->validateRequest($request, CreateGridWidgetRequestDto::class);
+        $dto = $validation->getDto();
+        if (!$validation->isValid() || !$dto instanceof CreateGridWidgetRequestDto) {
+            return $this->errorResponse($validation->getFirstError() ?? 'Invalid request payload.', 422);
+        }
+        $data = $dto->toPayloadArray();
         try {
             $rt = $this->resolveScopedServices($request, $context, $data);
             $result = $rt['placement']->createWidgetPlacement($data, $context, $request);
 
             return $this->jsonResponse([
-                'status'  => true,
-                'message' => 'Widget created successfully.',
-                'data'    => $result,
+                'status' => true, 'message' => 'Widget created successfully.', 'data' => $result,
             ], 201);
-        } catch (PermissionDeniedException $e) {
-            return $this->errorResponse($e->getMessage(), 403);
-        } catch (DomainException $e) {
-            return $this->errorResponse($e->getMessage(), (int) $e->getCode() ?: 404);
+        } catch (PermissionDeniedException|DomainException $e) {
+            return $this->errorResponse($e->getMessage(), $this->resolveExceptionStatus($e));
         }
     }
 
@@ -236,10 +240,8 @@ final readonly class GridWidgetManagementApiController
                 'message' => 'Widget tile removed successfully.',
                 'data'    => ['relation_id' => $relationId],
             ]);
-        } catch (PermissionDeniedException $e) {
-            return $this->errorResponse($e->getMessage(), 403);
-        } catch (DomainException $e) {
-            return $this->errorResponse($e->getMessage(), (int) $e->getCode() ?: 404);
+        } catch (PermissionDeniedException|DomainException $e) {
+            return $this->errorResponse($e->getMessage(), $this->resolveExceptionStatus($e));
         }
     }
 
@@ -258,10 +260,8 @@ final readonly class GridWidgetManagementApiController
                 'message' => 'Widget tile hidden successfully.',
                 'data'    => ['relation_id' => $relationId],
             ]);
-        } catch (PermissionDeniedException $e) {
-            return $this->errorResponse($e->getMessage(), 403);
-        } catch (DomainException $e) {
-            return $this->errorResponse($e->getMessage(), (int) $e->getCode() ?: 404);
+        } catch (PermissionDeniedException|DomainException $e) {
+            return $this->errorResponse($e->getMessage(), $this->resolveExceptionStatus($e));
         }
     }
 
@@ -280,10 +280,8 @@ final readonly class GridWidgetManagementApiController
                     'count'   => count($hiddenWidgets),
                 ],
             ]);
-        } catch (PermissionDeniedException $e) {
-            return $this->errorResponse($e->getMessage(), 403);
-        } catch (DomainException $e) {
-            return $this->errorResponse($e->getMessage(), (int) $e->getCode() ?: 404);
+        } catch (PermissionDeniedException|DomainException $e) {
+            return $this->errorResponse($e->getMessage(), $this->resolveExceptionStatus($e));
         }
     }
 
@@ -302,10 +300,8 @@ final readonly class GridWidgetManagementApiController
                 'message' => 'Widget restored successfully.',
                 'data'    => $result,
             ]);
-        } catch (PermissionDeniedException $e) {
-            return $this->errorResponse($e->getMessage(), 403);
-        } catch (DomainException $e) {
-            return $this->errorResponse($e->getMessage(), (int) $e->getCode() ?: 404);
+        } catch (PermissionDeniedException|DomainException $e) {
+            return $this->errorResponse($e->getMessage(), $this->resolveExceptionStatus($e));
         }
     }
 
@@ -339,38 +335,25 @@ final readonly class GridWidgetManagementApiController
     /**
      * @param array<string, mixed> $body
      * @return array{
-     *     scope: WidgetTierScope,
-     *     catalog: WidgetCatalogDiscoveryService,
-     *     data: WidgetDataQueryService,
-     *     placement: WidgetPlacementManagementService
+     *     scope: WidgetTierScope, catalog: WidgetCatalogDiscoveryService,
+     *     data: WidgetDataQueryService, placement: WidgetPlacementManagementService
      * }
      * @throws PermissionDeniedException
      */
     private function resolveScopedServices(
-        ?ServerRequestInterface $request,
-        PermissionContext $context,
-        array $body = []
+        ?ServerRequestInterface $request, PermissionContext $context, array $body = []
     ): array {
         $scope = $this->tierResolver->resolveScope($request, $context, $this->tablePrefix, $body);
         if (!$scope->isCrossTier || !$this->pdo instanceof PDO) {
             return [
-                'scope'     => $scope,
-                'catalog'   => $this->catalogDiscoveryService,
-                'data'      => $this->dataQueryService,
-                'placement' => $this->placementService,
+                'scope' => $scope, 'catalog' => $this->catalogDiscoveryService,
+                'data' => $this->dataQueryService, 'placement' => $this->placementService,
             ];
         }
-
-        $scoped = $this->tierResolver->createScopedRuntime(
+        $s = $this->tierResolver->createScopedRuntime(
             $this->pdo, $scope, $this->guard, $this->twig, $this->userPreferencesRepo, $this->translator
         );
-
-        return [
-            'scope'     => $scope,
-            'catalog'   => $scoped['catalog'],
-            'data'      => $scoped['data'],
-            'placement' => $scoped['placement'],
-        ];
+        return ['scope' => $scope, 'catalog' => $s['catalog'], 'data' => $s['data'], 'placement' => $s['placement']];
     }
 
     /** @param array<string, mixed> $payload */
@@ -384,5 +367,15 @@ final readonly class GridWidgetManagementApiController
     private function errorResponse(string $message, int $status = 400): ResponseInterface
     {
         return $this->jsonResponse(['status' => false, 'message' => $message, 'data' => []], $status);
+    }
+
+    private function resolveExceptionStatus(PermissionDeniedException|DomainException $e): int
+    {
+        if ($e instanceof PermissionDeniedException) {
+            return 403;
+        }
+        $code = (int) $e->getCode();
+
+        return $code > 0 ? $code : 404;
     }
 }

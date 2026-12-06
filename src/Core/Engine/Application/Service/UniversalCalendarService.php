@@ -125,7 +125,12 @@ final readonly class UniversalCalendarService
             $params = array_merge($params, $extraClause[1]);
         }
 
-        $selectCols = $this->scopeGuard->buildCalendarSelectColumns($safeAlias, $cols);
+        $selectCols = $this->scopeGuard->buildCalendarSelectColumns(
+            $safeAlias,
+            $cols,
+            $pdo,
+            $scopedModule->tableName
+        );
         $limit = max(1, min(5000, RuntimeSettingResolver::getInt('calendar_event_limit', $pdo, $prefix, 5000)));
         $sql = "SELECT {$selectCols} FROM {$safeTable} {$safeAlias} "
             . "WHERE {$where} ORDER BY {$safeAlias}.{$startColSql} ASC LIMIT {$limit}";

@@ -21,10 +21,13 @@ use PDO;
  */
 final readonly class ShopRetentionCleanupCronJob implements CronTaskInterface
 {
+    private string $tablePrefix;
+
     public function __construct(
         private ShopRetentionCleanupService|PDO|null $source = null,
-        private string $tablePrefix = 's_',
+        ?string $tablePrefix = null,
     ) {
+        $this->tablePrefix = $tablePrefix ?? AppTier::shop()->prefix();
     }
 
     /**

@@ -8,6 +8,7 @@ namespace App\Modules\User\Presentation\Web;
 
 defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
+use App\Core\Session\Domain\Model\SessionAuthMethod;
 use App\Core\Tier\Application\Service\AppUrlResolver;
 use App\Core\Tier\Application\Service\TierPrefixResolver;
 use App\Core\Tier\Domain\Model\AppTier;
@@ -46,7 +47,11 @@ final readonly class SsoWebRequestHelper
             ? $this->shopAccountService->getCustomer($customerId)
             : null;
         if ($customer !== null && $this->session !== null) {
-            $this->shopSessionManager->login($this->session, $customer);
+            $authLogId = isset($userData['auth_log_id']) && is_numeric($userData['auth_log_id'])
+                ? (int) $userData['auth_log_id']
+                : null;
+            $authMethod = SessionAuthMethod::normalize($userData['auth_method'] ?? null, true);
+            $this->shopSessionManager->login($this->session, $customer, $authLogId, $authMethod);
             if (!empty($userData['mfa_enrollment_required'])) {
                 $this->session->set('mfa_enrollment_required', true);
                 return $this->redirect('/shop/account/security?mfa_setup=1');

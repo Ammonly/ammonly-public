@@ -9,6 +9,7 @@ namespace App\Modules\User\Newsletter\Infrastructure\Repository;
 defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
 use App\Core\Database\Security\SqlIdentifierValidator;
+use App\Core\Engine\Application\Persistence\{CoOwnerSnapshotColumn, RecordSecurityRowReader};
 use App\Core\Engine\Application\Query\Clause\Filter\SecurityFilterClauseBuilder;
 use App\Core\Engine\Application\Security\PermissionGuard;
 use App\Core\Engine\Application\Transformer\PolymorphicRelationTransformer;
@@ -301,9 +302,15 @@ final readonly class SqlCrmNewsletterPartnerLookupRepository implements CrmNewsl
     private function resolveOwnershipColumnsSql(string $rawTable): string
     {
         $cols = SqlTableSchemaHelper::getTableColumns($this->pdo, $rawTable);
+        $coOwners = (new CoOwnerSnapshotColumn())->expressionForTable($this->pdo, $rawTable, '`r`');
         $extra = [];
-        foreach (['owner', 'co_owners', 'company_id', 'special_access'] as $col) {
-            if (isset($cols[$col])) {
+        foreach (RecordSecurityRowReader::SECURITY_COLUMNS as $col) {
+            if ($col === 'id') {
+                continue;
+            }
+            if ($col === CoOwnerSnapshotColumn::COLUMN && $coOwners !== null) {
+                $extra[] = $coOwners;
+            } elseif (isset($cols[$col])) {
                 $extra[] = "`r`.`{$col}`";
             }
         }

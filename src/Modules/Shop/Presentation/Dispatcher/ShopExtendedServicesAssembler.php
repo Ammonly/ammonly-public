@@ -12,6 +12,7 @@ use App\Core\Bootstrap\Configurator\BootstrapRouteDispatcher;
 use App\Core\Security\Tier\Policy\StorefrontViewAccessPolicy;
 use App\Core\Sync\Application\Service\ShopSyncOutboxService;
 use App\Core\Sync\Infrastructure\Repository\SqlShopSyncOutboxRepository;
+use App\Core\Tier\Domain\Model\AppTier;
 use App\Modules\Shop\Application\Service\ShopTransactionalMailerService;
 use App\Modules\Shop\Application\Service\StorefrontConfigService;
 use App\Modules\Shop\Cart\Application\Service\ShopB2bCorporatePolicyService;
@@ -280,7 +281,10 @@ final readonly class ShopExtendedServicesAssembler
                 new \App\Modules\Shop\Customer\Infrastructure\Repository\SqlShopCustomerRepository($pdo),
                 $pdo,
                 $shared['config']
-            )
+            ),
+            capabilityGate: ($shared['isShopCtx'] ?? true)
+                ? \App\Modules\Shop\Application\Security\StorefrontCapabilityGateService::fromPdo($pdo)
+                : null
         );
 
         $activeProfile = defined('AMMONLY_APP_PROFILE') ? (string) constant('AMMONLY_APP_PROFILE') : '';
@@ -295,7 +299,7 @@ final readonly class ShopExtendedServicesAssembler
             hierarchyRouter: $shared['hierarchyRouter'] ?? null
         );
         $tplResolver = new \App\Core\Template\Application\Service\ViewTemplateResolverService(
-            new \App\Core\Template\Infrastructure\Repository\SqlViewTemplateRepository($pdo, 's_')
+            new \App\Core\Template\Infrastructure\Repository\SqlViewTemplateRepository($pdo, AppTier::shop()->prefix())
         );
         $themeAssetCtrl = new \App\Modules\Shop\Presentation\Web\StorefrontThemeAssetController(
             $d->psr17Factory, $tplResolver, null, dirname(__DIR__, 5) . '/public/assets/theme-tokens'
@@ -338,7 +342,8 @@ final readonly class ShopExtendedServicesAssembler
         }
         $syncDefaults['current_locale'] = $activeLang;
         $syncDefaults['i18n_js_asset_path'] = \App\Core\Translation\Application\Service\JsTranslationCatalogBuilder
-            ::ensureStaticBundle($activeLang);
+            ::ensureStaticBundle($activeLang, false, 'shop')
+            ?? \App\Core\Translation\Application\Service\JsTranslationCatalogBuilder::ensureStaticBundle($activeLang);
         $currencySvc = new \App\Modules\Shop\Application\Service\StorefrontCurrencyService($pdo, $configService);
         $currencies = $pdo !== null ? (new ShopB2bCorporatePolicyService($pdo))->listActiveCurrencies() : array_map(
             static fn(array $c): array => [

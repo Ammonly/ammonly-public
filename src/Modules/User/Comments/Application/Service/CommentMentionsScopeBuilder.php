@@ -9,6 +9,7 @@ namespace App\Modules\Comments\Application\Service;
 defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
 use App\Core\Database\Security\SqlIdentifierValidator;
+use App\Core\Database\Security\SqlParameterSanitizer;
 use App\Core\Engine\Infrastructure\Schema\SqlTableSchemaHelper;
 use Closure;
 use DateTimeImmutable;
@@ -55,7 +56,7 @@ final readonly class CommentMentionsScopeBuilder
         foreach ($tokens as $idx => $token) {
             $param = ':tok_' . $idx;
             $clauses[] = 'c.content LIKE ' . $param;
-            $params[$param] = '%@' . $token . '%';
+            $params[$param] = '%@' . SqlParameterSanitizer::escapeLikeWildcards($token) . '%';
         }
 
         return [implode(' OR ', $clauses), $params];
@@ -124,7 +125,7 @@ final readonly class CommentMentionsScopeBuilder
         $searchSql = '';
         $searchParams = [];
         if (trim($searchQuery) !== '') {
-            $term = '%' . trim($searchQuery) . '%';
+            $term = SqlParameterSanitizer::likeContains(trim($searchQuery));
             $searchSql = ' AND (c.content LIKE :sqc_body OR u.username LIKE :sqc_user)';
             $searchParams[':sqc_body'] = $term;
             $searchParams[':sqc_user'] = $term;

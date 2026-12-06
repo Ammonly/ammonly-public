@@ -50,10 +50,8 @@ CREATE TABLE IF NOT EXISTS `c_mod_partners_records` (
   KEY `idx_partners_email` (`email`),
   KEY `idx_partners_phone` (`phone`),
   KEY `idx_partners_pinned` (`is_pinned`,`id`),
-  KEY `idx_partners_special_access` (`special_access`),
   KEY `idx_partners_owner` (`owner`),
   KEY `idx_partners_created_at` (`created_at`),
-  KEY `idx_partners_status_owner_id` (`special_access`,`owner`,`id`),
   KEY `idx_partners_coordinates` (`address_latitude`,`address_longitude`),
   KEY `idx_c_mod_partners_records_shared` (`is_shared`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;

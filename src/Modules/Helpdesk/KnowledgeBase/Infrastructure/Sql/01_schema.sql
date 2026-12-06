@@ -42,7 +42,6 @@ CREATE TABLE IF NOT EXISTS `h_mod_knowledge_base_records` (
   KEY `idx_h_kb_parent` (`parent_id`),
   KEY `idx_h_kb_category` (`category`),
   KEY `idx_h_kb_status_vis` (`article_status`, `visibility_scope`),
-  KEY `idx_h_kb_special_access` (`special_access`),
   CONSTRAINT `fk_h_kb_parent`
     FOREIGN KEY (`parent_id`) REFERENCES `h_mod_knowledge_base_records` (`id`) ON DELETE SET NULL,
   KEY `idx_h_mod_knowledge_base_records_shared` (`is_shared`)

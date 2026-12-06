@@ -9,6 +9,7 @@ namespace App\Modules\User\Tickets\Application\Service;
 defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
 use App\Core\Engine\Infrastructure\Schema\SqlTableSchemaHelper;
+use App\Core\Tier\Domain\Model\AppTier;
 use DateTimeImmutable;
 use Exception;
 use PDO;
@@ -16,8 +17,6 @@ use PDO;
 /**
  * Generates signed CSAT survey tokens, processes 1-click rating submissions (`1..5` stars + optional comment),
  * and exposes `VTODO` iCalendar/CalDAV tasks for tickets awaiting acceptance or CSAT rating.
- *
- * @package App\Modules\User\Tickets\Application\Service
  */
 final readonly class TicketCsatSurveyService
 {
@@ -29,7 +28,6 @@ final readonly class TicketCsatSurveyService
     private const string COL_CSAT_SUBMITTED_AT = 'csat_submitted_at';
     private const string COL_RESOLVED_AT = 'resolved_at';
     private const string COL_SPECIAL_ACCESS = 'special_access';
-    private const array TICKET_TABLES = ['h_mod_tickets_records', 'c_mod_tickets_records'];
 
     public function __construct(
         private PDO $pdo,
@@ -167,28 +165,22 @@ final readonly class TicketCsatSurveyService
         $status = $rating > 0 ? 'COMPLETED' : 'NEEDS-ACTION';
 
         $lines = [
-            'BEGIN:VCALENDAR',
-            'VERSION:2.0',
-            'PRODID:-//Ammonly Helpdesk//CSAT CalDAV VTODO//EN',
-            'BEGIN:VTODO',
-            'UID:ammonly-ticket-csat-' . $ticketNo,
-            'SUMMARY:[CSAT] ' . $ticketNo . ' - ' . $subject,
-            'STATUS:' . $status,
+            'BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//Ammonly Helpdesk//CSAT CalDAV VTODO//EN',
+            'BEGIN:VTODO', 'UID:ammonly-ticket-csat-' . $ticketNo,
+            'SUMMARY:[CSAT] ' . $ticketNo . ' - ' . $subject, 'STATUS:' . $status,
             'X-AMMONLY-TICKET-NO:' . $ticketNo,
             'X-AMMONLY-CSAT-RATING:' . ($rating > 0 ? (string) $rating : ''),
-            'END:VTODO',
-            'END:VCALENDAR',
+            'END:VTODO', 'END:VCALENDAR',
         ];
 
         return implode("\r\n", $lines);
     }
 
-    /**
-     * @return array{0: string, 1: array<string, mixed>}|null
-     */
+    /** @return array{0: string, 1: array<string, mixed>}|null */
     private function findActiveTicketRowByToken(string $cleanToken, DateTimeImmutable $referenceNow): ?array
     {
-        foreach (self::TICKET_TABLES as $table) {
+        $tables = [AppTier::helpdesk()->moduleTable('tickets'), AppTier::crm()->moduleTable('tickets')];
+        foreach ($tables as $table) {
             $row = $this->fetchVerifiedRowFromTable($table, $cleanToken, $referenceNow);
             if ($row !== null) {
                 return [$table, $row];
@@ -306,13 +298,16 @@ final readonly class TicketCsatSurveyService
     private function propagateViaIdentityMap(
         string $sourceTable, int $sourceRecordId, int $rating, ?string $comment, string $submittedAt
     ): void {
-        if (!SqlTableSchemaHelper::hasColumn($this->pdo, 'p_core_sync_identity_map', 'source_record_id')) {
+        $mapTable = AppTier::panel()->coreTable('sync_identity_map');
+        if (!SqlTableSchemaHelper::hasColumn($this->pdo, $mapTable, 'source_record_id')) {
             return;
         }
-        $isHelpdesk = $sourceTable === 'h_mod_tickets_records';
+        $hdTickets = AppTier::helpdesk()->moduleTable('tickets');
+        $crmTickets = AppTier::crm()->moduleTable('tickets');
+        $isHelpdesk = $sourceTable === $hdTickets;
         $sourceTier = $isHelpdesk ? 'helpdesk' : 'crm';
         $targetTier = $isHelpdesk ? 'crm' : 'helpdesk';
-        $targetTable = $isHelpdesk ? 'c_mod_tickets_records' : 'h_mod_tickets_records';
+        $targetTable = $isHelpdesk ? $crmTickets : $hdTickets;
         if (!SqlTableSchemaHelper::hasColumn($this->pdo, $targetTable, self::COL_CSAT_SUBMITTED_AT)) {
             return;
         }
@@ -320,7 +315,7 @@ final readonly class TicketCsatSurveyService
         $mapStmt = $this->pdo->prepare(
             'SELECT CASE WHEN `source_tier` = :st1 AND `source_record_id` = :sid1 '
             . 'THEN `target_record_id` ELSE `source_record_id` END AS `mapped_id` '
-            . 'FROM `p_core_sync_identity_map` WHERE `source_module` = \'tickets\' AND `target_module` = \'tickets\' '
+            . "FROM `{$mapTable}` WHERE `source_module` = 'tickets' AND `target_module` = 'tickets' "
             . 'AND ((`source_tier` = :st2 AND `source_record_id` = :sid2 AND `target_tier` = :tt1) '
             . 'OR (`target_tier` = :st3 AND `target_record_id` = :sid3 AND `source_tier` = :tt2)) LIMIT 1'
         );
@@ -364,15 +359,10 @@ final readonly class TicketCsatSurveyService
      */
     private function buildAlreadySubmittedResult(array $row): array
     {
-        $existingRating = isset($row[self::COL_CSAT_RATING]) ? (int) $row[self::COL_CSAT_RATING] : 0;
-
         return [
-            'success'           => false,
-            'already_submitted' => true,
-            'invalid_comment'   => false,
-            'ticket_no'         => (string) ($row['ticket_no'] ?? ''),
-            'rating'            => $existingRating,
-            'comment'           => null,
+            'success' => false, 'already_submitted' => true, 'invalid_comment' => false,
+            'ticket_no' => (string) ($row['ticket_no'] ?? ''),
+            'rating' => isset($row[self::COL_CSAT_RATING]) ? (int) $row[self::COL_CSAT_RATING] : 0, 'comment' => null,
         ];
     }
 
@@ -385,12 +375,8 @@ final readonly class TicketCsatSurveyService
     private function buildFailureResult(bool $invalidComment = false): array
     {
         return [
-            'success'           => false,
-            'already_submitted' => false,
-            'invalid_comment'   => $invalidComment,
-            'ticket_no'         => null,
-            'rating'            => 0,
-            'comment'           => null,
+            'success' => false, 'already_submitted' => false, 'invalid_comment' => $invalidComment,
+            'ticket_no' => null, 'rating' => 0, 'comment' => null,
         ];
     }
 }

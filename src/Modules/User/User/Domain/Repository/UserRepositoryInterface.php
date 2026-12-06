@@ -92,24 +92,6 @@ interface UserRepositoryInterface
     public function updateLocale(int $userId, string $locale): bool;
 
     /**
-     * Counts recent failed login attempts from a given IP address within a time window.
-     *
-     * @param string $ipAddress Client IP address.
-     * @param int $windowSeconds Time window in seconds (default: 900 = 15 minutes).
-     * @return int Number of failed attempts within the window.
-     */
-    public function countRecentFailedAttempts(string $ipAddress, int $windowSeconds = 900): int;
-
-    /**
-     * Counts recent failed login attempts for a given username or email within a time window.
-     *
-     * @param string $loginIdentifier Candidate username or email string.
-     * @param int    $windowSeconds   Time window in seconds (default: 900 = 15 minutes).
-     * @return int Number of failed attempts within the window.
-     */
-    public function countRecentFailedAttemptsByLogin(string $loginIdentifier, int $windowSeconds = 900): int;
-
-    /**
      * Updates password hash for a user account and unregisters active concurrent sessions.
      *
      * @param int $userId Primary user ID.

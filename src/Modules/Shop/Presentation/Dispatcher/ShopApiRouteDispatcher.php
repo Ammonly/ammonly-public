@@ -11,7 +11,7 @@ defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 use App\Core\Memory\{Domain\Contract\ResettableCacheInterface, Domain\Support\BoundedLruMap};
 use App\Modules\Shop\Catalog\Presentation\Api\{ShopCatalogApiController, ShopCatalogTranslationApiController};
 use App\Modules\Shop\Chat\Presentation\Api\ShopProductChatApiController;
-use App\Modules\Shop\Checkout\Presentation\Api\ShopCartCheckoutApiController;
+use App\Modules\Shop\Checkout\Presentation\Api\{ShopCartCheckoutApiController, ShopGuestCheckoutApiController};
 use App\Modules\Shop\Customer\Presentation\Api\{
     ShopCustomerAccountApiController, ShopCustomerAuthApiController,
     ShopCustomerTicketsApiController, ShopOrderPdfApiController
@@ -39,6 +39,7 @@ final class ShopApiRouteDispatcher implements ResettableCacheInterface
     private ?ShopCustomerTicketsApiController $ticketsApiController = null;
     private ?ShopWishlistApiController $wishlistApiController = null;
     private ?ShopCatalogTranslationApiController $catalogTranslationApiController = null;
+    private ?ShopGuestCheckoutApiController $guestCheckoutApiController = null;
 
     public function __construct(
         private readonly ResponseFactoryInterface $responseFactory,
@@ -55,43 +56,42 @@ final class ShopApiRouteDispatcher implements ResettableCacheInterface
     ) {
     }
 
-    public static function resetMemoryState(): void
-    {
-        self::resetRateLimiter();
-    }
-
-    public static function resetRateLimiter(): void
-    {
-        self::$rateBuckets = [];
-    }
+    public static function resetMemoryState(): void { self::resetRateLimiter(); }
+    public static function resetRateLimiter(): void { self::$rateBuckets = []; }
 
     public function withNewsletterApiController(?ShopNewsletterApiController $controller): self
     {
-        $clone = clone $this;
-        $clone->newsletterApiController = $controller;
-
-        return $clone;
+        $c = clone $this;
+        $c->newsletterApiController = $controller;
+        return $c;
     }
 
     public function withTicketsApiController(?ShopCustomerTicketsApiController $controller): self
     {
-        $clone = clone $this;
-        $clone->ticketsApiController = $controller;
-        return $clone;
+        $c = clone $this;
+        $c->ticketsApiController = $controller;
+        return $c;
     }
 
     public function withWishlistApiController(?ShopWishlistApiController $controller): self
     {
-        $clone = clone $this;
-        $clone->wishlistApiController = $controller;
-        return $clone;
+        $c = clone $this;
+        $c->wishlistApiController = $controller;
+        return $c;
     }
 
     public function withCatalogTranslationApiController(?ShopCatalogTranslationApiController $controller): self
     {
-        $clone = clone $this;
-        $clone->catalogTranslationApiController = $controller;
-        return $clone;
+        $c = clone $this;
+        $c->catalogTranslationApiController = $controller;
+        return $c;
+    }
+
+    public function withGuestCheckoutApiController(?ShopGuestCheckoutApiController $controller): self
+    {
+        $c = clone $this;
+        $c->guestCheckoutApiController = $controller;
+        return $c;
     }
 
     public function dispatch(string $path, ServerRequestInterface $request): ResponseInterface
@@ -100,8 +100,12 @@ final class ShopApiRouteDispatcher implements ResettableCacheInterface
         $transSub = new ShopCatalogTranslationApiSubDispatcher(
             $this->catalogTranslationApiController, $this->withCsrf(...), $this->withRateLimit(...)
         );
+        $guestSub = new ShopGuestCheckoutApiSubDispatcher(
+            $this->guestCheckoutApiController, $this->withCsrf(...), $this->withRateLimit(...)
+        );
 
         return $transSub->dispatch($path, $method, $request)
+            ?? $guestSub->dispatch($path, $method, $request)
             ?? $this->dispatchTaxApi($path, $method, $request)
             ?? $this->dispatchCustomerAuthApi($path, $method, $request)
             ?? $this->dispatchCustomerAccountApi($path, $method, $request)
@@ -370,14 +374,11 @@ final class ShopApiRouteDispatcher implements ResettableCacheInterface
 
     private function createRateLimitExceededResponse(): ResponseInterface
     {
-        $res = $this->responseFactory->createResponse(429)
-            ->withHeader('Content-Type', 'application/json')
+        $res = $this->responseFactory->createResponse(429)->withHeader('Content-Type', 'application/json')
             ->withHeader('Retry-After', (string) self::RATE_WINDOW_SECONDS);
         $res->getBody()->write((string) json_encode([
-            'status'  => 'error',
-            'message' => 'Rate limit exceeded. Please try again later.',
+            'status' => 'error', 'message' => 'Rate limit exceeded. Please try again later.',
         ], JSON_THROW_ON_ERROR));
-
         return $res;
     }
 

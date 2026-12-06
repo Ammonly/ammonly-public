@@ -53,6 +53,7 @@ VALUES
 (15508, 155, 'external_hook', 'External Webhook / Click',              80, 'dark',    'bi bi-link-45deg',   0, 1, 1, 1),
 (15509, 155, 'imap_scanner',  'Email Scanner (Email-to-Record)',       90, 'secondary','bi bi-envelope',    0, 1, 1, 1),
 (15510, 155, 'cron_schedule', 'Recurring Schedule (CRON)',  100, 'secondary', 'bi bi-clock-history', 0, 1, 1, 1),
+(15511, 155, 'scheduled',     'Scheduled (Time-Based Scan)', 110, 'secondary', 'bi bi-alarm',        0, 1, 1, 1),
 (15601, 156, 'always',        'Every time condition is met',           10, 'primary', 'bi bi-arrow-repeat', 1, 1, 1, 1),
 (15602, 156, 'once',          'Only once in record lifetime',          20, 'warning', 'bi bi-1-circle',     0, 1, 1, 1),
 (15603, 156, 'on_change',     'Only when condition becomes met',       30, 'info',    'bi bi-shuffle',      0, 1, 1, 1),

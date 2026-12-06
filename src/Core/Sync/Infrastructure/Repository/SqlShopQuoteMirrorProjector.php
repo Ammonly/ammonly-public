@@ -32,8 +32,8 @@ final readonly class SqlShopQuoteMirrorProjector
     public function projectCrmQuotesToShop(int $limit = 100): int
     {
         if (
-            !$this->repo->tableExists('c_mod_quotes_records')
-            || !$this->repo->tableExists('s_mod_quotes_records')
+            !$this->repo->tableExists(AppTier::crm()->moduleTable('quotes'))
+            || !$this->repo->tableExists(AppTier::shop()->moduleTable('quotes'))
         ) {
             return 0;
         }
@@ -43,10 +43,13 @@ final readonly class SqlShopQuoteMirrorProjector
 
     private function executeQuoteProjectionBatch(int $limit): int
     {
+        $shopCompaniesTable = AppTier::shop()->moduleTable('companies');
+        $shopProductsTable = AppTier::shop()->moduleTable('products');
+        $shopServicesTable = AppTier::shop()->moduleTable('services');
         $pool = $this->repo->getPool();
         $crmPdo = $pool->crm();
         $shopPdo = $pool->shop();
-        $qCols = SqlTableSchemaHelper::getTableColumns($crmPdo, 'c_mod_quotes_records');
+        $qCols = SqlTableSchemaHelper::getTableColumns($crmPdo, AppTier::crm()->moduleTable('quotes'));
         if (!isset($qCols['is_shared'])) {
             return 0;
         }
@@ -58,10 +61,10 @@ final readonly class SqlShopQuoteMirrorProjector
         }
 
         $maps = [
-            'comp' => $this->preloadShopCatalogByCrmId($shopPdo, 's_mod_companies_records', 'crm_company_id'),
-            'cart' => $this->preloadShopCatalogByCrmId($shopPdo, 's_mod_cart_records', 'crm_cart_id'),
-            'prod' => $this->preloadShopCatalogByCrmId($shopPdo, 's_mod_products_records', 'crm_product_id'),
-            'srv'  => $this->preloadShopCatalogByCrmId($shopPdo, 's_mod_services_records', 'crm_service_id'),
+            'comp' => $this->preloadShopCatalogByCrmId($shopPdo, $shopCompaniesTable, 'crm_company_id'),
+            'cart' => $this->preloadShopCatalogByCrmId($shopPdo, AppTier::shop()->moduleTable('cart'), 'crm_cart_id'),
+            'prod' => $this->preloadShopCatalogByCrmId($shopPdo, $shopProductsTable, 'crm_product_id'),
+            'srv'  => $this->preloadShopCatalogByCrmId($shopPdo, $shopServicesTable, 'crm_service_id'),
         ];
         $invByQuote = $this->preloadQuoteInventoryByQuoteId($crmPdo, array_column($crmRows, 'id'));
         $contactsById = $this->preloadCrmContactsById($crmPdo, $crmRows);
@@ -97,6 +100,7 @@ final readonly class SqlShopQuoteMirrorProjector
      */
     private function fetchCandidateCrmQuotes(PDO $crmPdo, int $limit, array $existingCrmQuoteIds): array
     {
+        $crmPrefix = AppTier::crm()->prefix();
         $where = '(`is_shared` = 1 AND COALESCE(`special_access`, 1) = 1)';
         if ($existingCrmQuoteIds !== []) {
             $idsSql = implode(',', array_map('intval', array_slice($existingCrmQuoteIds, 0, 500)));
@@ -105,7 +109,7 @@ final readonly class SqlShopQuoteMirrorProjector
         $stmt = $crmPdo->prepare(
             'SELECT `id`, `quote_number`, `subject`, `quote_stage`, `company_id`, `account_id`, `cart_id`, '
             . '`valid_until`, `currency`, `subtotal`, `tax_total`, `grand_total`, `description`, '
-            . "`is_shared`, `special_access` FROM `c_mod_quotes_records` WHERE {$where} "
+            . "`is_shared`, `special_access` FROM `{$crmPrefix}mod_quotes_records` WHERE {$where} "
             . 'ORDER BY `updated_at` DESC, `id` DESC LIMIT :lim'
         );
         $stmt->bindValue(':lim', max(1, $limit), PDO::PARAM_INT);
@@ -167,9 +171,11 @@ final readonly class SqlShopQuoteMirrorProjector
     /** @param array<string, mixed> $params */
     private function persistQuoteMirror(PDO $shopPdo, int $existingId, array $params): int
     {
+        $shopPrefix = AppTier::shop()->prefix();
         if ($existingId > 0) {
             $shopPdo->prepare(
-                'UPDATE `s_mod_quotes_records` SET `crm_quote_id` = :cid, `quote_number` = :qno, `subject` = :sbj, '
+                "UPDATE `{$shopPrefix}mod_quotes_records` SET `crm_quote_id` = :cid, `quote_number` = :qno, `subject` "
+                    . "= :sbj, "
                 . '`quote_stage` = :stg, `company_id` = COALESCE(:scmp, `company_id`), `crm_company_id` = :ccmp, '
                 . '`user_id` = COALESCE(:uid, `user_id`), `valid_until` = :vu, `currency` = :cur, `subtotal` = :sub, '
                 . '`tax_total` = :tax, `grand_total` = :grd, `items_json` = :itms, `special_access` = :sa '
@@ -178,7 +184,7 @@ final readonly class SqlShopQuoteMirrorProjector
             return $existingId;
         }
         $shopPdo->prepare(
-            'INSERT INTO `s_mod_quotes_records` (`crm_quote_id`, `quote_number`, `subject`, `quote_stage`, '
+            "INSERT INTO `{$shopPrefix}mod_quotes_records` (`crm_quote_id`, `quote_number`, `subject`, `quote_stage`, "
             . '`company_id`, `crm_company_id`, `user_id`, `valid_until`, `currency`, `subtotal`, `tax_total`, '
             . '`grand_total`, `items_json`, `special_access`) VALUES (:cid, :qno, :sbj, :stg, :scmp, :ccmp, :uid, '
             . ':vu, :cur, :sub, :tax, :grd, :itms, :sa)'
@@ -254,9 +260,10 @@ final readonly class SqlShopQuoteMirrorProjector
     /** @return array{0: array<int, int>, 1: array<string, int>} */
     private function preloadExistingShopQuotes(PDO $shopPdo): array
     {
+        $shopPrefix = AppTier::shop()->prefix();
         $byCrmId = [];
         $byNo = [];
-        $stmt = $shopPdo->query('SELECT `id`, `crm_quote_id`, `quote_number` FROM `s_mod_quotes_records`');
+        $stmt = $shopPdo->query("SELECT `id`, `crm_quote_id`, `quote_number` FROM `{$shopPrefix}mod_quotes_records`");
         foreach ($stmt !== false ? $stmt->fetchAll(PDO::FETCH_ASSOC) : [] as $row) {
             $sid = (int) $row['id'];
             if (!empty($row['crm_quote_id'])) {
@@ -277,14 +284,15 @@ final readonly class SqlShopQuoteMirrorProjector
      */
     private function preloadQuoteInventoryByQuoteId(PDO $crmPdo, array $crmQuoteIds): array
     {
+        $crmPrefix = AppTier::crm()->prefix();
         $ids = array_values(array_unique(array_filter(array_map('intval', $crmQuoteIds))));
-        if ($ids === [] || !$this->repo->tableExists('c_mod_quotes_inventory')) {
+        if ($ids === [] || !$this->repo->tableExists(AppTier::crm()->prefix() . 'mod_quotes_inventory')) {
             return [];
         }
         $ph = implode(',', array_fill(0, count($ids), '?'));
         $stmt = $crmPdo->prepare(
             'SELECT `record_id`, `item_id`, `item_type`, `item_name`, `quantity`, `unit_price`, '
-            . "`tax_percent`, `gross_amount` FROM `c_mod_quotes_inventory` WHERE `record_id` IN ({$ph}) "
+            . "`tax_percent`, `gross_amount` FROM `{$crmPrefix}mod_quotes_inventory` WHERE `record_id` IN ({$ph}) "
             . 'ORDER BY `sort_order` ASC, `id` ASC'
         );
         $stmt->execute($ids);
@@ -302,7 +310,8 @@ final readonly class SqlShopQuoteMirrorProjector
      */
     private function preloadCrmContactsById(PDO $crmPdo, array $crmRows): array
     {
-        if (!$this->repo->tableExists('c_mod_contacts_records')) {
+        $crmPrefix = AppTier::crm()->prefix();
+        if (!$this->repo->tableExists(AppTier::crm()->moduleTable('contacts'))) {
             return [];
         }
         $ids = array_values(array_unique(array_filter(array_map(
@@ -315,7 +324,7 @@ final readonly class SqlShopQuoteMirrorProjector
         $ph = implode(',', array_fill(0, count($ids), '?'));
         $stmt = $crmPdo->prepare(
             'SELECT `id`, `first_name`, `last_name`, `email`, `phone` '
-            . "FROM `c_mod_contacts_records` WHERE `id` IN ({$ph})"
+            . "FROM `{$crmPrefix}mod_contacts_records` WHERE `id` IN ({$ph})"
         );
         $stmt->execute($ids);
         $map = [];

@@ -12,7 +12,7 @@ return [
     'is_configuration' => true,
     'label' => 'Templates',
     'type' => 'crud',
-    'table_name' => 'p_core_view_template_records',
+    'table_name' => \App\Core\Tier\Domain\Model\AppTier::from('panel')->coreTable('view_template_records'),
     'table_alias' => 'vt',
     'primary_key' => 'id',
     'version' => '1.0.0',

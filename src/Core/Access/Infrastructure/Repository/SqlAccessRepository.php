@@ -328,25 +328,18 @@ final readonly class SqlAccessRepository implements AccessRepositoryInterface
             default          => 'can_read',
         };
 
-        $baseWhere = ' WHERE `user_id` = :uid AND `module_name` = :mod '
-            . 'AND (`owner_type` = \'all\' OR (`owner_type` = :ot AND `owner_id` = :oid))';
-
-        $denyStmt = $this->pdo->prepare(
-            self::SQL_SELECT . '1' . self::SQL_FROM . $this->tableUserOwners
-            . $baseWhere . ' AND `is_deny` = 1 LIMIT 1'
-        );
-        $denyStmt->execute([':uid' => $actorUserId, ':mod' => $moduleName, ':ot' => $ownerType, ':oid' => $ownerId]);
-        if ($denyStmt->fetchColumn() !== false) {
-            return false;
-        }
-
+        // One probe: an explicit deny always wins over any grant for the same owner scope.
         $stmt = $this->pdo->prepare(
-            self::SQL_SELECT . '1' . self::SQL_FROM . $this->tableUserOwners
-            . $baseWhere . ' AND `is_deny` = 0 AND `' . $col . '` = 1 LIMIT 1'
+            self::SQL_SELECT . 'MAX(`is_deny`) AS `denied`, '
+            . 'MAX(CASE WHEN `is_deny` = 0 AND `' . $col . '` = 1 THEN 1 ELSE 0 END) AS `granted`'
+            . self::SQL_FROM . $this->tableUserOwners
+            . ' WHERE `user_id` = :uid AND `module_name` = :mod '
+            . 'AND (`owner_type` = \'all\' OR (`owner_type` = :ot AND `owner_id` = :oid))'
         );
         $stmt->execute([':uid' => $actorUserId, ':mod' => $moduleName, ':ot' => $ownerType, ':oid' => $ownerId]);
+        $row = $stmt->fetch(PDO::FETCH_ASSOC);
 
-        return $stmt->fetchColumn() !== false;
+        return is_array($row) && (int) ($row['denied'] ?? 0) === 0 && (int) ($row['granted'] ?? 0) === 1;
     }
 
     public function hasModuleActionPermission(

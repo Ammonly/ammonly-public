@@ -10,6 +10,7 @@ defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
 use App\Core\Engine\Infrastructure\Schema\SqlTableSchemaHelper;
 use App\Core\Sync\Domain\Repository\SyncQueueRepositoryInterface;
+use App\Core\Tier\Domain\Model\AppTier;
 use Exception;
 use PDO;
 
@@ -22,8 +23,6 @@ use PDO;
  */
 final readonly class SqlSyncQueueRepository implements SyncQueueRepositoryInterface
 {
-    private const string TABLE = 'p_core_sync_queue_records';
-    private const string UPDATE_TABLE = 'UPDATE `' . self::TABLE . '`';
     private const string DATETIME_FORMAT = 'Y-m-d H:i:s';
     private const string SELECT_COLUMNS = '`id`, `profile_id`, `trace_id`, `source_tier`, `target_tier`, '
         . '`module_name`, `source_record_id`, `operation`, `status`, `retry_count`, `max_retries`, '
@@ -34,9 +33,19 @@ final readonly class SqlSyncQueueRepository implements SyncQueueRepositoryInterf
     ) {
     }
 
+    private static function table(): string
+    {
+        return AppTier::panel()->coreTable('sync_queue_records');
+    }
+
+    private static function updateTable(): string
+    {
+        return 'UPDATE `' . self::table() . '`';
+    }
+
     public function enqueue(array $item): int
     {
-        $sql = 'INSERT INTO `' . self::TABLE . '`
+        $sql = 'INSERT INTO `' . self::table() . '`
             (`profile_id`, `trace_id`, `source_tier`, `target_tier`, `module_name`,
              `source_record_id`, `operation`, `status`, `retry_count`, `max_retries`,
              `error_message`, `scheduled_at`, `created_at`)
@@ -71,7 +80,7 @@ final readonly class SqlSyncQueueRepository implements SyncQueueRepositoryInterf
         $safeLimit = max(1, min(500, $limit));
         $now = date(self::DATETIME_FORMAT);
         $stmt = $this->pdo->prepare(
-            'SELECT ' . self::SELECT_COLUMNS . ' FROM `' . self::TABLE . "`
+            'SELECT ' . self::SELECT_COLUMNS . ' FROM `' . self::table() . "`
              WHERE `status` = 'pending' AND `scheduled_at` <= :now
              ORDER BY `id` ASC LIMIT {$safeLimit}"
         );
@@ -99,7 +108,7 @@ final readonly class SqlSyncQueueRepository implements SyncQueueRepositoryInterf
 
         try {
             $stmt = $this->pdo->prepare(
-                'SELECT ' . self::SELECT_COLUMNS . ' FROM `' . self::TABLE . "`
+                'SELECT ' . self::SELECT_COLUMNS . ' FROM `' . self::table() . "`
                  WHERE `status` = 'pending' AND `scheduled_at` <= :now
                  ORDER BY `id` ASC LIMIT {$safeLimit}{$lockSuffix}"
             );
@@ -108,7 +117,7 @@ final readonly class SqlSyncQueueRepository implements SyncQueueRepositoryInterf
             $stmt->closeCursor();
 
             $claimStmt = $this->pdo->prepare(
-                self::UPDATE_TABLE . "
+                self::updateTable() . "
                  SET `status` = 'processing'
                  WHERE `id` = :id AND `status` = 'pending'"
             );
@@ -141,11 +150,7 @@ final readonly class SqlSyncQueueRepository implements SyncQueueRepositoryInterf
 
     public function markProcessing(int $queueId): void
     {
-        $stmt = $this->pdo->prepare(
-            self::UPDATE_TABLE . "
-             SET `status` = 'processing'
-             WHERE `id` = :id"
-        );
+        $stmt = $this->pdo->prepare(self::updateTable() . " SET `status` = 'processing' WHERE `id` = :id");
         $stmt->execute([':id' => $queueId]);
     }
 
@@ -154,9 +159,7 @@ final readonly class SqlSyncQueueRepository implements SyncQueueRepositoryInterf
         $now = date(self::DATETIME_FORMAT);
         $lockReset = $this->buildLockResetClause();
         $stmt = $this->pdo->prepare(
-            self::UPDATE_TABLE . "
-             SET `status` = 'completed', `processed_at` = :now{$lockReset}
-             WHERE `id` = :id"
+            self::updateTable() . " SET `status` = 'completed', `processed_at` = :now{$lockReset} WHERE `id` = :id"
         );
         $stmt->execute([':now' => $now, ':id' => $queueId]);
     }
@@ -167,7 +170,7 @@ final readonly class SqlSyncQueueRepository implements SyncQueueRepositoryInterf
         $lockReset = $this->buildLockResetClause();
 
         $stmt = $this->pdo->prepare(
-            self::UPDATE_TABLE . "
+            self::updateTable() . "
              SET `retry_count` = `retry_count` + 1,
                  `status` = CASE WHEN `retry_count` + 1 >= `max_retries` THEN 'failed' ELSE 'pending' END,
                  `error_message` = :err,
@@ -183,20 +186,19 @@ final readonly class SqlSyncQueueRepository implements SyncQueueRepositoryInterf
 
     public function countPending(): int
     {
-        $stmt = $this->pdo->query(
-            'SELECT COUNT(*) FROM `' . self::TABLE . "` WHERE `status` = 'pending'"
-        );
+        $stmt = $this->pdo->query('SELECT COUNT(*) FROM `' . self::table() . "` WHERE `status` = 'pending'");
 
         return $stmt ? (int) $stmt->fetchColumn() : 0;
     }
 
     private function buildLockResetClause(): string
     {
+        $table = self::table();
         $clauses = [];
-        if (SqlTableSchemaHelper::hasColumn($this->pdo, self::TABLE, 'worker_lock_token')) {
+        if (SqlTableSchemaHelper::hasColumn($this->pdo, $table, 'worker_lock_token')) {
             $clauses[] = '`worker_lock_token` = NULL';
         }
-        if (SqlTableSchemaHelper::hasColumn($this->pdo, self::TABLE, 'locked_at')) {
+        if (SqlTableSchemaHelper::hasColumn($this->pdo, $table, 'locked_at')) {
             $clauses[] = '`locked_at` = NULL';
         }
 

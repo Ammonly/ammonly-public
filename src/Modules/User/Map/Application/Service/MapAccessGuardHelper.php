@@ -10,6 +10,8 @@ defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
 use App\Core\Tier\Domain\Service\TierRegistry;
 use App\Core\Access\Infrastructure\Repository\SqlAccessRepository;
+use App\Core\Engine\Application\Persistence\CoOwnerSnapshotColumn;
+use App\Core\Engine\Application\Persistence\RecordSecurityRowReader;
 use App\Core\Engine\Application\Query\Clause\Filter\SecurityFilterClauseBuilder;
 use App\Core\Engine\Application\Security\PermissionContextFactory;
 use App\Core\Engine\Application\Security\PermissionGuard;
@@ -133,20 +135,20 @@ final class MapAccessGuardHelper
 
         return match ($tier) {
             AppTier::from('panel') => match ($module) {
-                'structure' => 'p_mod_structure_records',
+                'structure' => AppTier::panel()->moduleTable('structure'),
                 default     => null,
             },
             AppTier::from('helpdesk') => match ($module) {
-                'companies' => 'h_mod_companies_records',
-                'contacts'  => 'h_mod_contacts_records',
+                'companies' => AppTier::helpdesk()->moduleTable('companies'),
+                'contacts'  => AppTier::helpdesk()->moduleTable('contacts'),
                 default     => null,
             },
             AppTier::from('crm') => match ($module) {
-                'companies' => 'c_mod_companies_records',
-                'partners'  => 'c_mod_partners_records',
-                'contacts'  => 'c_mod_contacts_records',
-                'leads'     => 'c_mod_leads_records',
-                'structure' => 'c_mod_structure_records',
+                'companies' => AppTier::crm()->moduleTable('companies'),
+                'partners'  => AppTier::crm()->moduleTable('partners'),
+                'contacts'  => AppTier::crm()->moduleTable('contacts'),
+                'leads'     => AppTier::crm()->moduleTable('leads'),
+                'structure' => AppTier::crm()->moduleTable('structure'),
                 default     => null,
             },
             AppTier::from('shop') => null,
@@ -173,10 +175,17 @@ final class MapAccessGuardHelper
             return ['inner' => '', 'sub' => ''];
         }
         $cols = SqlTableSchemaHelper::getTableColumns($pdo, $table);
+        $coOwners = (new CoOwnerSnapshotColumn())->expressionForTable($pdo, $table, '`r`');
         $inner = [];
         $sub = [];
-        foreach (['owner', 'co_owners', 'company_id', 'special_access'] as $col) {
-            if (isset($cols[$col])) {
+        foreach (RecordSecurityRowReader::SECURITY_COLUMNS as $col) {
+            if ($col === 'id') {
+                continue;
+            }
+            if ($col === CoOwnerSnapshotColumn::COLUMN && $coOwners !== null) {
+                $inner[] = $coOwners;
+                $sub[] = "sub.{$col}";
+            } elseif (isset($cols[$col])) {
                 $inner[] = "`r`.`{$col}`";
                 $sub[] = "sub.{$col}";
             }
@@ -287,7 +296,7 @@ final class MapAccessGuardHelper
         if ((string) $pdo->getAttribute(PDO::ATTR_DRIVER_NAME) !== 'sqlite') {
             return true;
         }
-        $prefix = TierRegistry::extractTablePrefix(strtolower((string) ($table))) ?? 'c_';
+        $prefix = TierRegistry::extractTablePrefix(strtolower((string) ($table))) ?? AppTier::crm()->prefix();
 
         return SqlTableSchemaHelper::getTableColumns($pdo, $prefix . 'core_access_user_owners') !== [];
     }

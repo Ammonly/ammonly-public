@@ -8,6 +8,7 @@ namespace App\Core\Engine\Application\Service;
 
 defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
+use App\Core\Tier\Domain\Model\AppTier;
 use App\Core\Tier\Domain\Service\TierRegistry;
 use App\Core\Database\Security\SqlIdentifierValidator;
 use App\Core\Engine\Application\Security\PermissionGuard;
@@ -105,9 +106,9 @@ final readonly class HtmxEngineExtendedActionGateway
     public function resolveActiveTierPrefix(PermissionContext $ctx): string
     {
         return match ($ctx->actorTierId) {
-            2       => 'h_',
-            3       => 'c_',
-            4       => 's_',
+            2       => AppTier::helpdesk()->prefix(),
+            3       => AppTier::crm()->prefix(),
+            4       => AppTier::shop()->prefix(),
             default => SqlTicketExtendedActionsRepository::normalizeTierPrefix(
                 (new TierPrefixResolver())->resolvePrefix()
             ),

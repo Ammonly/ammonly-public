@@ -8,12 +8,12 @@ namespace App\Core\Engine\Application\Service;
 
 defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
+use App\Core\Tier\Domain\Model\AppTier;
 use App\Core\Tier\Domain\Service\TierRegistry;
 use App\Core\Engine\Application\Navigation\RecordNavigationServiceInterface;
 use App\Core\Engine\Application\Persistence\UniversalPersistenceManager;
 use App\Core\Engine\Application\Query\UniversalQueryBuilder;
-use App\Core\Engine\Application\Security\CrossTierBoundaryGuard;
-use App\Core\Engine\Application\Security\PermissionGuard;
+use App\Core\Engine\Application\Security\{CrossTierBoundaryGuard, PermissionGuard, TimelineEventFieldFilter};
 use App\Core\Engine\Application\Transformer\UiTypeTransformerPipeline;
 use App\Core\Engine\Application\Validator\UniversalValidationEngine;
 use App\Core\Engine\Domain\DataSource\DynamicDataProviderRegistry;
@@ -118,7 +118,7 @@ final readonly class UniversalCrudService implements UniversalCrudServiceInterfa
             $module = $module->withTableName($resolvedTable);
             $allFields = $this->components->systemLevelResolver->adaptFieldsForLevel($allFields, $safeLevel ?? '');
             $fields = $this->components->systemLevelResolver->adaptFieldsForLevel($fields, $safeLevel ?? '');
-            if ($module->isModuleCatalog() && $resolvedTable === 'p_core_module_records'
+            if ($module->isModuleCatalog() && $resolvedTable === AppTier::panel()->coreTable('module_records')
                 && !isset($request->filters['tier'])
             ) {
                 $request = $request->withFilter('tier', 'panel');
@@ -242,10 +242,7 @@ final readonly class UniversalCrudService implements UniversalCrudServiceInterfa
         $this->updateRecordStatus($moduleName, $id, $status, $context);
     }
     public function getTimeline(string $moduleName, int $id, PermissionContext $context, ?string $level = null): array {
-        $safeLevel = CrossTierBoundaryGuard::assertAndResolveLevel($level, $context);
-        $this->components->recordReader->assertRecordAccess($moduleName, $id, $context, 'read', $safeLevel);
-        $auditModule = ($safeLevel !== null && $safeLevel !== '') ? "{$safeLevel}.{$moduleName}" : $moduleName;
-        return $this->auditRepository === null ? [] : $this->auditRepository->getTimeline($auditModule, $id);
+        return $this->getTimelinePage($moduleName, $id, $context, 1, 500, $level)['events'];
     }
     /** @return array{events: list<array<string, mixed>>, total_count: int} */
     public function getTimelinePage(
@@ -257,13 +254,15 @@ final readonly class UniversalCrudService implements UniversalCrudServiceInterfa
         $effLimit = $limit > 0
             ? $limit : RuntimeSettingResolver::getInt('timeline_page_limit', $this->persistence->getPdo());
         $auditModule = ($safeLevel !== null && $safeLevel !== '') ? "{$safeLevel}.{$moduleName}" : $moduleName;
-        if (method_exists($this->auditRepository, 'getTimelinePage')) {
-            /** @var array{events: list<array<string, mixed>>, total_count: int} */
-            return $this->auditRepository->getTimelinePage($auditModule, $id, $page, $effLimit);
-        }
-        $all = $this->auditRepository->getTimeline($auditModule, $id);
-        $events = array_slice($all, max(0, ($page - 1) * $effLimit), $effLimit);
-        return ['events' => $events, 'total_count' => count($all)];
+        return (new TimelineEventFieldFilter($this->guard))->fetchAuthorizedPage(
+            $this->auditRepository,
+            $this->metadata,
+            [
+                'module' => $moduleName, 'audit_module' => $auditModule, 'record_id' => $id,
+                'page' => $page, 'limit' => $effLimit, 'level' => $safeLevel,
+            ],
+            $context
+        );
     }
     public function canAccessRecord(
         string $moduleName, int $id, PermissionContext $context, string $operation = 'read'

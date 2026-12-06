@@ -21,11 +21,13 @@ use PDOException;
 final readonly class SqlShopPrivacyRepository
 {
     private const string SQL_DATETIME_FORMAT = 'Y-m-d H:i:s';
+    private string $tablePrefix;
 
     public function __construct(
         private PDO $pdo,
-        private string $tablePrefix = 's_',
+        ?string $tablePrefix = null,
     ) {
+        $this->tablePrefix = $tablePrefix ?? AppTier::shop()->prefix();
     }
 
     /**
@@ -48,9 +50,10 @@ final readonly class SqlShopPrivacyRepository
                     WHERE `user_id` = :uid AND `actor_tier_id` = :tier AND `user_type` = :utype
                     ORDER BY `id` DESC
                     LIMIT :lim";
+            $tierId = (AppTier::tryFromPrefix($this->tablePrefix) ?? AppTier::shop())->tierId();
             $stmt = $this->pdo->prepare($sql);
             $stmt->bindValue(':uid', $customerId, PDO::PARAM_INT);
-            $stmt->bindValue(':tier', AppTier::from('shop')->tierId(), PDO::PARAM_INT);
+            $stmt->bindValue(':tier', $tierId, PDO::PARAM_INT);
             $stmt->bindValue(':utype', 'customer');
             $stmt->bindValue(':lim', $boundedLimit, PDO::PARAM_INT);
             $stmt->execute();
@@ -141,13 +144,8 @@ final readonly class SqlShopPrivacyRepository
      * Fetches bounded customer product inquiry threads belonging strictly to the authenticated customer (BOLA-safe).
      *
      * @return list<array{
-     *     id: int,
-     *     inquiry_number: string,
-     *     product_id: ?int,
-     *     subject: string,
-     *     status: string,
-     *     last_message_at: string,
-     *     created_at: string
+     *     id: int, inquiry_number: string, product_id: ?int, subject: string,
+     *     status: string, last_message_at: string, created_at: string
      * }>
      */
     public function fetchCustomerProductInquiries(int $customerId, int $limit = 10): array

@@ -16,6 +16,7 @@ use App\Core\Memory\Domain\Support\BoundedLruMap;
 use App\Core\Settings\Infrastructure\Service\RuntimeSettingResolver;
 use App\Core\Sync\Domain\Repository\DeclarativeSyncCatalogReaderInterface;
 use App\Core\Sync\Domain\Support\BootstrapSyncCatalogDefaults;
+use App\Core\Tier\Domain\Model\AppTier;
 use PDO;
 
 /**
@@ -86,16 +87,19 @@ final class SqlDeclarativeSyncProfileReader implements ResettableCacheInterface,
 
     public function formatInquiryFallbackNumber(int $sequence): string
     {
-        $pfxMeta = SqlNumberingPrefixRepository::findModulePrefixMetadata('inquiries', $this->pdo, 'c_');
+        $crmPrefix = AppTier::crm()->prefix();
+        $pfxMeta = SqlNumberingPrefixRepository::findModulePrefixMetadata('inquiries', $this->pdo, $crmPrefix);
 
         return SqlSyncProfileQueryHelper::formatFromPrefixMetadata($pfxMeta, 'INQ', '{PREFIX}-{NUMBER}', $sequence);
     }
 
     public function formatCartFallbackNumber(int $sequence): string
     {
-        $pfxMeta = SqlNumberingPrefixRepository::findModulePrefixMetadata('shop_carts', $this->pdo, 's_');
+        $shopPrefix = AppTier::shop()->prefix();
+        $crmPrefix = AppTier::crm()->prefix();
+        $pfxMeta = SqlNumberingPrefixRepository::findModulePrefixMetadata('shop_carts', $this->pdo, $shopPrefix);
         if ($this->pdo !== null && (string) ($pfxMeta['prefix'] ?? 'CRT') === 'CRT') {
-            $crmMeta = SqlNumberingPrefixRepository::findModulePrefixMetadata('carts', $this->pdo, 'c_');
+            $crmMeta = SqlNumberingPrefixRepository::findModulePrefixMetadata('carts', $this->pdo, $crmPrefix);
             if ((string) ($crmMeta['prefix'] ?? 'CRT') !== 'CRT') {
                 $pfxMeta = $crmMeta;
             }
@@ -106,12 +110,13 @@ final class SqlDeclarativeSyncProfileReader implements ResettableCacheInterface,
 
     public function resolveBaseCurrency(): string
     {
-        $settingCode = trim(RuntimeSettingResolver::getString('base_currency', $this->pdo, 'c_', ''));
+        $crmPrefix = AppTier::crm()->prefix();
+        $settingCode = trim(RuntimeSettingResolver::getString('base_currency', $this->pdo, $crmPrefix, ''));
         if ($settingCode !== '') {
             return strtoupper($settingCode);
         }
 
-        return SqlConversionMappingRepository::resolveBaseCurrency($this->pdo, 'c_');
+        return SqlConversionMappingRepository::resolveBaseCurrency($this->pdo, AppTier::crm()->prefix());
     }
 
     /** @return list<string> */

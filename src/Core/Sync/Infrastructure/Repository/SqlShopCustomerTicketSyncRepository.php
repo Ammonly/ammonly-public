@@ -9,6 +9,7 @@ namespace App\Core\Sync\Infrastructure\Repository;
 defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
 use App\Core\Engine\Infrastructure\Schema\SqlTableSchemaHelper;
+use App\Core\Tier\Domain\Model\AppTier;
 use PDO;
 
 /**
@@ -41,15 +42,16 @@ final readonly class SqlShopCustomerTicketSyncRepository
 
     public function hasTicketSyncTables(): bool
     {
-        return $this->hasTable('s_mod_tickets_records')
-            && $this->hasTable('c_mod_tickets_records')
-            && $this->hasTable('c_mod_companies_records');
+        return $this->hasTable(AppTier::shop()->moduleTable('tickets'))
+            && $this->hasTable(AppTier::crm()->moduleTable('tickets'))
+            && $this->hasTable(AppTier::crm()->moduleTable('companies'));
     }
 
     /** @return array<string, mixed>|null */
     public function findShopTicketById(int $shopTicketId): ?array
     {
-        if ($shopTicketId <= 0 || !$this->hasTable('s_mod_tickets_records')) {
+        $shopPrefix = AppTier::shop()->prefix();
+        if ($shopTicketId <= 0 || !$this->hasTable(AppTier::shop()->moduleTable('tickets'))) {
             return null;
         }
         $stmt = $this->pool->shop()->prepare(
@@ -58,7 +60,7 @@ final readonly class SqlShopCustomerTicketSyncRepository
             . '`ticket_type`, `ticket_status`, `priority`, `channel`, `order_id`, `crm_order_id`, `order_number`, '
             . '`contract_id`, `crm_contract_id`, `sold_item_id`, `crm_sold_item_id`, `preferred_resolution`, '
             . '`refund_iban`, `items_json`, `is_synced`, `special_access` '
-            . 'FROM `s_mod_tickets_records` WHERE `id` = :id LIMIT 1'
+            . "FROM `{$shopPrefix}mod_tickets_records` WHERE `id` = :id LIMIT 1"
         );
         $stmt->execute([':id' => $shopTicketId]);
         $row = $stmt->fetch(PDO::FETCH_ASSOC);
@@ -69,18 +71,19 @@ final readonly class SqlShopCustomerTicketSyncRepository
     /** @return array<string, mixed>|null */
     public function findShopTicketCommentWithParent(int $shopCommentId): ?array
     {
+        $shopPrefix = AppTier::shop()->prefix();
         if (
             $shopCommentId <= 0
-            || !$this->hasTable('s_mod_ticket_comments_records')
-            || !$this->hasTable('s_mod_tickets_records')
+            || !$this->hasTable(AppTier::shop()->moduleTable('ticket_comments'))
+            || !$this->hasTable(AppTier::shop()->moduleTable('tickets'))
         ) {
             return null;
         }
         $stmt = $this->pool->shop()->prepare(
             'SELECT c.`id`, c.`ticket_id`, c.`crm_comment_id`, c.`content`, c.`author_display_name`, '
             . 'c.`is_synced`, t.`crm_ticket_id`, t.`requester_email`, t.`requester_name`, t.`crm_company_id` '
-            . 'FROM `s_mod_ticket_comments_records` c '
-            . 'INNER JOIN `s_mod_tickets_records` t ON t.`id` = c.`ticket_id` '
+            . "FROM `{$shopPrefix}mod_ticket_comments_records` c "
+            . "INNER JOIN `{$shopPrefix}mod_tickets_records` t ON t.`id` = c.`ticket_id` "
             . 'WHERE c.`id` = :id LIMIT 1'
         );
         $stmt->execute([':id' => $shopCommentId]);
@@ -92,18 +95,19 @@ final readonly class SqlShopCustomerTicketSyncRepository
     /** @return array<string, mixed>|null */
     public function findShopReturnWithOrder(int $returnId): ?array
     {
-        if ($returnId <= 0 || !$this->hasTable('s_mod_returns_records')) {
+        $shopPrefix = AppTier::shop()->prefix();
+        if ($returnId <= 0 || !$this->hasTable(AppTier::shop()->moduleTable('returns'))) {
             return null;
         }
-        $rCols = SqlTableSchemaHelper::getTableColumns($this->pool->shop(), 's_mod_returns_records');
+        $rCols = SqlTableSchemaHelper::getTableColumns($this->pool->shop(), AppTier::shop()->moduleTable('returns'));
         $crmCol = isset($rCols['crm_ticket_id']) ? 'r.`crm_ticket_id`' : 'NULL AS `crm_ticket_id`';
         $stmt = $this->pool->shop()->prepare(
             "SELECT r.`id`, r.`return_number`, r.`order_id`, r.`customer_id`, {$crmCol}, r.`guest_email`, "
             . 'r.`status`, r.`refund_payout_method`, r.`iban`, r.`return_reason`, r.`total_refund_gross`, '
             . 'o.`order_number`, o.`crm_order_id`, o.`company_id`, cnt.`email` AS `customer_email` '
-            . 'FROM `s_mod_returns_records` r '
-            . 'LEFT JOIN `s_mod_orders_records` o ON o.`id` = r.`order_id` '
-            . 'LEFT JOIN `s_mod_contacts_records` cnt ON cnt.`id` = o.`contact_id` '
+            . "FROM `{$shopPrefix}mod_returns_records` r "
+            . "LEFT JOIN `{$shopPrefix}mod_orders_records` o ON o.`id` = r.`order_id` "
+            . "LEFT JOIN `{$shopPrefix}mod_contacts_records` cnt ON cnt.`id` = o.`contact_id` "
             . 'WHERE r.`id` = :id LIMIT 1'
         );
         $stmt->execute([':id' => $returnId]);
@@ -114,11 +118,12 @@ final readonly class SqlShopCustomerTicketSyncRepository
 
     public function findCrmTicketIdByNumber(string $ticketNo): ?int
     {
-        if ($ticketNo === '' || !$this->hasTable('c_mod_tickets_records')) {
+        $crmPrefix = AppTier::crm()->prefix();
+        if ($ticketNo === '' || !$this->hasTable(AppTier::crm()->moduleTable('tickets'))) {
             return null;
         }
         $stmt = $this->pool->crm()->prepare(
-            'SELECT `id` FROM `c_mod_tickets_records` WHERE `ticket_no` = :no LIMIT 1'
+            "SELECT `id` FROM `{$crmPrefix}mod_tickets_records` WHERE `ticket_no` = :no LIMIT 1"
         );
         $stmt->execute([':no' => $ticketNo]);
         $id = $stmt->fetchColumn();
@@ -129,7 +134,9 @@ final readonly class SqlShopCustomerTicketSyncRepository
     /** @return array<string, mixed>|null */
     public function findShopCompanyRow(?int $shopCompanyId, ?int $orderId): ?array
     {
-        if (!$this->hasTable('s_mod_companies_records')) {
+        $shopPrefix = AppTier::shop()->prefix();
+        $shopOrdersTable = AppTier::shop()->moduleTable('orders');
+        if (!$this->hasTable(AppTier::shop()->moduleTable('companies'))) {
             return null;
         }
         $shopPdo = $this->pool->shop();
@@ -137,17 +144,17 @@ final readonly class SqlShopCustomerTicketSyncRepository
         if ($shopCompanyId !== null && $shopCompanyId > 0) {
             $stmt = $shopPdo->prepare(
                 'SELECT `id`, `crm_company_id`, `company_name`, `vat_id` '
-                . 'FROM `s_mod_companies_records` WHERE `id` = :id LIMIT 1'
+                . "FROM `{$shopPrefix}mod_companies_records` WHERE `id` = :id LIMIT 1"
             );
             $stmt->execute([':id' => $shopCompanyId]);
             $row = $stmt->fetch(PDO::FETCH_ASSOC);
             $found = is_array($row) ? $row : null;
         }
-        if ($found === null && $orderId !== null && $orderId > 0 && $this->hasTable('s_mod_orders_records')) {
+        if ($found === null && $orderId !== null && $orderId > 0 && $this->hasTable($shopOrdersTable)) {
             $stmt = $shopPdo->prepare(
                 'SELECT c.`id`, c.`crm_company_id`, c.`company_name`, c.`vat_id` '
-                . 'FROM `s_mod_orders_records` o '
-                . 'INNER JOIN `s_mod_companies_records` c ON c.`id` = o.`company_id` '
+                . "FROM `{$shopPrefix}mod_orders_records` o "
+                . "INNER JOIN `{$shopPrefix}mod_companies_records` c ON c.`id` = o.`company_id` "
                 . 'WHERE o.`id` = :oid LIMIT 1'
             );
             $stmt->execute([':oid' => $orderId]);
@@ -161,11 +168,12 @@ final readonly class SqlShopCustomerTicketSyncRepository
     /** @param array<string, mixed> $data */
     public function upsertCrmTicket(array $data, ?int $existingCrmId = null): int
     {
+        $crmPrefix = AppTier::crm()->prefix();
         $crmPdo = $this->pool->crm();
-        $cols = SqlTableSchemaHelper::getTableColumns($crmPdo, 'c_mod_tickets_records');
+        $cols = SqlTableSchemaHelper::getTableColumns($crmPdo, AppTier::crm()->moduleTable('tickets'));
         if ($existingCrmId !== null && $existingCrmId > 0) {
             $crmPdo->prepare(
-                'UPDATE `c_mod_tickets_records` SET `subject` = :subj, `description` = :descr, '
+                "UPDATE `{$crmPrefix}mod_tickets_records` SET `subject` = :subj, `description` = :descr, "
                 . '`priority` = :prio, `category` = :cat WHERE `id` = :id'
             )->execute([
                 ':subj'  => $data['subject'],
@@ -205,7 +213,7 @@ final readonly class SqlShopCustomerTicketSyncRepository
         foreach ($filtered as $k => $v) {
             $params[':' . $k] = $v;
         }
-        $crmPdo->prepare("INSERT INTO `c_mod_tickets_records` ({$colNames}) VALUES ({$placeholders})")
+        $crmPdo->prepare("INSERT INTO `{$crmPrefix}mod_tickets_records` ({$colNames}) VALUES ({$placeholders})")
             ->execute($params);
 
         return (int) $crmPdo->lastInsertId();
@@ -213,41 +221,46 @@ final readonly class SqlShopCustomerTicketSyncRepository
 
     public function attachCrmRequesterContact(int $crmTicketId, ?int $crmContactId): void
     {
-        if ($crmTicketId <= 0 || $crmContactId === null || !$this->hasTable('c_rel_tickets_contacts_records')) {
+        $crmPrefix = AppTier::crm()->prefix();
+        $crmRelationTicketsContactsRecordsTable = AppTier::crm()->relationTable('tickets_contacts_records');
+        if ($crmTicketId <= 0 || $crmContactId === null || !$this->hasTable($crmRelationTicketsContactsRecordsTable)) {
             return;
         }
         $driver = (string) $this->pool->crm()->getAttribute(PDO::ATTR_DRIVER_NAME);
         $verb = $driver === 'sqlite' ? 'INSERT OR IGNORE INTO' : 'INSERT IGNORE INTO';
         $this->pool->crm()->prepare(
-            "{$verb} `c_rel_tickets_contacts_records` (`ticket_id`, `contact_id`, `role`) "
+            "{$verb} `{$crmPrefix}rel_tickets_contacts_records` (`ticket_id`, `contact_id`, `role`) "
             . "VALUES (:tid, :cid, 'requester')"
         )->execute([':tid' => $crmTicketId, ':cid' => $crmContactId]);
     }
 
     public function markShopTicketSynced(int $shopTicketId, int $crmTicketId, ?int $crmCompanyId): void
     {
+        $shopPrefix = AppTier::shop()->prefix();
         $this->pool->shop()->prepare(
-            'UPDATE `s_mod_tickets_records` SET `crm_ticket_id` = :cid, '
+            "UPDATE `{$shopPrefix}mod_tickets_records` SET `crm_ticket_id` = :cid, "
             . '`crm_company_id` = COALESCE(:ccmp, `crm_company_id`), `is_synced` = 1 WHERE `id` = :id'
         )->execute([':cid' => $crmTicketId, ':ccmp' => $crmCompanyId, ':id' => $shopTicketId]);
     }
 
     public function linkShopReturnToCrmTicket(int $returnId, int $crmTicketId, string $ticketNo): void
     {
-        $cols = SqlTableSchemaHelper::getTableColumns($this->pool->shop(), 's_mod_returns_records');
+        $shopPrefix = AppTier::shop()->prefix();
+        $cols = SqlTableSchemaHelper::getTableColumns($this->pool->shop(), AppTier::shop()->moduleTable('returns'));
         if (!isset($cols['crm_ticket_id'])) {
             return;
         }
         $this->pool->shop()->prepare(
-            'UPDATE `s_mod_returns_records` SET `crm_ticket_id` = :cid, `ticket_no` = :tno WHERE `id` = :id'
+            "UPDATE `{$shopPrefix}mod_returns_records` SET `crm_ticket_id` = :cid, `ticket_no` = :tno WHERE `id` = :id"
         )->execute([':cid' => $crmTicketId, ':tno' => $ticketNo, ':id' => $returnId]);
     }
 
     /** @param array<string, mixed> $data */
     public function insertCrmCustomerCommentAndWakeTicket(array $data): int
     {
+        $crmPrefix = AppTier::crm()->prefix();
         $crmPdo = $this->pool->crm();
-        $cols = SqlTableSchemaHelper::getTableColumns($crmPdo, 'c_mod_comments_records');
+        $cols = SqlTableSchemaHelper::getTableColumns($crmPdo, AppTier::crm()->moduleTable('comments'));
         $crmTicketId = (int) $data['crm_ticket_id'];
         $payload = [
             'content'             => (string) $data['content'],
@@ -271,17 +284,17 @@ final readonly class SqlShopCustomerTicketSyncRepository
         foreach ($filtered as $k => $v) {
             $params[':' . $k] = $v;
         }
-        $crmPdo->prepare("INSERT INTO `c_mod_comments_records` ({$colNames}) VALUES ({$placeholders})")
+        $crmPdo->prepare("INSERT INTO `{$crmPrefix}mod_comments_records` ({$colNames}) VALUES ({$placeholders})")
             ->execute($params);
         $crmCommentId = (int) $crmPdo->lastInsertId();
 
-        $tCols = SqlTableSchemaHelper::getTableColumns($crmPdo, 'c_mod_tickets_records');
+        $tCols = SqlTableSchemaHelper::getTableColumns($crmPdo, AppTier::crm()->moduleTable('tickets'));
         $slaWakeSql = isset($tCols['sla_is_paused'])
             ? ", `sla_is_paused` = 0, `sla_paused_at` = NULL, "
               . "`sla_status` = CASE WHEN `sla_status` = 'paused' THEN 'within_sla' ELSE `sla_status` END"
             : '';
         $crmPdo->prepare(
-            'UPDATE `c_mod_tickets_records` '
+            "UPDATE `{$crmPrefix}mod_tickets_records` "
             . "SET `ticket_status` = CASE WHEN `ticket_status` IN ('awaiting_response', 'pending', "
             . "'pending_reminder', 'pending_auto_close_success', 'pending_auto_close_unsuccessful', 'closed') "
             . "THEN 'in_progress' ELSE `ticket_status` END{$slaWakeSql} WHERE `id` = :tid"
@@ -292,8 +305,10 @@ final readonly class SqlShopCustomerTicketSyncRepository
 
     public function markShopCommentSynced(int $shopCommentId, int $crmCommentId): void
     {
+        $shopPrefix = AppTier::shop()->prefix();
         $this->pool->shop()->prepare(
-            'UPDATE `s_mod_ticket_comments_records` SET `crm_comment_id` = :cid, `is_synced` = 1 WHERE `id` = :id'
+            "UPDATE `{$shopPrefix}mod_ticket_comments_records` SET `crm_comment_id` = :cid, `is_synced` = 1 "
+                . "WHERE `id` = :id"
         )->execute([':cid' => $crmCommentId, ':id' => $shopCommentId]);
     }
 
@@ -302,12 +317,13 @@ final readonly class SqlShopCustomerTicketSyncRepository
      */
     public function fetchUnsyncedIdsBatch(int $limit = 50): array
     {
+        $shopPrefix = AppTier::shop()->prefix();
         $lim = max(1, min(200, $limit));
         $shopPdo = $this->pool->shop();
         $out = ['tickets' => [], 'comments' => [], 'returns' => [], 'complaints' => []];
-        if ($this->hasTable('s_mod_tickets_records')) {
+        if ($this->hasTable(AppTier::shop()->moduleTable('tickets'))) {
             $s = $shopPdo->prepare(
-                'SELECT `id` FROM `s_mod_tickets_records` '
+                "SELECT `id` FROM `{$shopPrefix}mod_tickets_records` "
                 . 'WHERE (`crm_ticket_id` IS NULL OR `is_synced` = 0) AND COALESCE(`special_access`, 1) = 1 '
                 . 'ORDER BY `id` ASC LIMIT :lim'
             );
@@ -315,9 +331,9 @@ final readonly class SqlShopCustomerTicketSyncRepository
             $s->execute();
             $out['tickets'] = array_map('intval', $s->fetchAll(PDO::FETCH_COLUMN));
         }
-        if ($this->hasTable('s_mod_ticket_comments_records')) {
+        if ($this->hasTable(AppTier::shop()->moduleTable('ticket_comments'))) {
             $s = $shopPdo->prepare(
-                'SELECT `id` FROM `s_mod_ticket_comments_records` '
+                "SELECT `id` FROM `{$shopPrefix}mod_ticket_comments_records` "
                 . 'WHERE (`crm_comment_id` IS NULL OR `is_synced` = 0) AND COALESCE(`special_access`, 1) = 1 '
                 . 'ORDER BY `id` ASC LIMIT :lim'
             );
@@ -325,8 +341,8 @@ final readonly class SqlShopCustomerTicketSyncRepository
             $s->execute();
             $out['comments'] = array_map('intval', $s->fetchAll(PDO::FETCH_COLUMN));
         }
-        $out['returns'] = $this->fetchUnsyncedTableIds('s_mod_returns_records', $lim);
-        $out['complaints'] = $this->fetchUnsyncedTableIds('s_mod_complaints_records', $lim);
+        $out['returns'] = $this->fetchUnsyncedTableIds(AppTier::shop()->moduleTable('returns'), $lim);
+        $out['complaints'] = $this->fetchUnsyncedTableIds(AppTier::shop()->moduleTable('complaints'), $lim);
 
         return $out;
     }

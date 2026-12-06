@@ -10,6 +10,7 @@ defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
 use App\Core\Database\Security\SqlIdentifierValidator;
 use App\Core\Database\Security\SqlParameterSanitizer;
+use App\Core\Engine\Application\Persistence\CoOwnerSnapshotColumn;
 use App\Core\Engine\Application\Query\Clause\Filter\SecurityFilterClauseBuilder;
 use App\Core\Engine\Application\Security\PermissionGuard;
 use App\Core\Engine\Domain\Model\FieldMetadata;
@@ -21,6 +22,8 @@ use App\Core\Search\Domain\Exception\SearchException;
 use App\Core\Search\Domain\Model\SearchQuery;
 use App\Core\Search\Domain\Model\SearchResultGroup;
 use App\Core\Search\Domain\Repository\SearchRepositoryInterface;
+use App\Core\Tier\Domain\Model\AppTier;
+use App\Core\Tier\Domain\Service\TierRegistry;
 use Exception;
 use PDO;
 
@@ -34,6 +37,7 @@ final readonly class SqlSearchRepository implements SearchRepositoryInterface
     private string $tablePrefix;
     private SecurityFilterClauseBuilder $securityFilterBuilder;
     private SearchResultHydrator $hydrator;
+    private SearchMatchClauseBuilder $matchClauseBuilder;
 
     public function __construct(
         private PDO $pdo,
@@ -47,6 +51,7 @@ final readonly class SqlSearchRepository implements SearchRepositoryInterface
         $this->securityFilterBuilder = $securityFilterBuilder
             ?? new SecurityFilterClauseBuilder(null, null, $this->pdo);
         $this->hydrator = $hydrator ?? new SearchResultHydrator();
+        $this->matchClauseBuilder = new SearchMatchClauseBuilder($this->parser);
     }
 
     public function searchModule(
@@ -83,27 +88,22 @@ final readonly class SqlSearchRepository implements SearchRepositoryInterface
 
     /**
      * @param array{scoped: ModuleMetadata, table: string, readable: list<FieldMetadata>,
-     *     titleField: FieldMetadata, searchExprs: list<string>, selectCols: list<string>} $plan
+     *     titleField: FieldMetadata, titlePrefixExprs: list<string>, searchExprs: list<string>,
+     *     selectCols: list<string>, searchColumns: list<string>} $plan
      * @return list<array<string, mixed>>
      */
     private function executeSearchQuery(
         PermissionGuard $guard,
         array $plan,
         SearchQuery $query,
-        PermissionContext $context
+        PermissionContext $context,
+        bool $allowIndex = true
     ): array {
         $driver = (string) $this->pdo->getAttribute(PDO::ATTR_DRIVER_NAME);
-        $escapeClause = $driver === 'sqlite' ? "ESCAPE '\\'" : "ESCAPE '\\\\'";
+        $escapeClause = SqlParameterSanitizer::likeEscapeClause($this->pdo);
         $params = [];
         $whereParts = $this->buildSecurityWhereClauses($guard, $plan['scoped'], $plan['table'], $context, $params);
-        $whereParts[] = $this->parser->buildCondition(
-            $plan['searchExprs'],
-            $query->term,
-            $query->mode,
-            $params,
-            'sr_',
-            $driver
-        );
+        $whereParts[] = $this->matchClauseBuilder->build($this->pdo, $plan, $query, $params, $allowIndex);
 
         $assignedExpr = $this->buildAssignedSelectExpression($plan['scoped'], $context, $params, $driver);
         $titleExpr = $this->resolveFieldSqlExpression($plan['titleField']) ?: '`t`.`id`';
@@ -137,6 +137,12 @@ final readonly class SqlSearchRepository implements SearchRepositoryInterface
             /** @var list<array<string, mixed>> */
             return $stmt->fetchAll(PDO::FETCH_ASSOC);
         } catch (Exception $e) {
+            if ($allowIndex && $this->matchClauseBuilder->isStaleIndexError($e)) {
+                error_log('[SqlSearchRepository] Full-text index of ' . $plan['table'] . ' changed; rescanning.');
+                SqlTableSchemaHelper::resetCache();
+
+                return $this->executeSearchQuery($guard, $plan, $query, $context, false);
+            }
             error_log(sprintf(
                 '[SqlSearchRepository] Query failed for module "%s": %s',
                 $plan['scoped']->name,
@@ -149,7 +155,8 @@ final readonly class SqlSearchRepository implements SearchRepositoryInterface
     /**
      * @param list<FieldMetadata> $fields
      * @return array{scoped: ModuleMetadata, table: string, readable: list<FieldMetadata>,
-     *     titleField: FieldMetadata, searchExprs: list<string>, selectCols: list<string>}|null
+     *     titleField: FieldMetadata, titlePrefixExprs: list<string>, searchExprs: list<string>,
+     *     selectCols: list<string>, searchColumns: list<string>}|null
      */
     private function prepareSearchPlan(
         PermissionGuard $guard,
@@ -161,8 +168,11 @@ final readonly class SqlSearchRepository implements SearchRepositoryInterface
             return null;
         }
         $scoped = $module->withTableAlias('t');
-        if ($this->tablePrefix !== '' && preg_match('/^[phcsau]_/', $scoped->tableName) !== 1) {
-            $scoped = $scoped->withTableName($this->tablePrefix . $scoped->tableName);
+        if ($this->tablePrefix !== '') {
+            $rewritten = TierRegistry::extractTablePrefix($scoped->tableName) !== null
+                ? TierRegistry::replaceTablePrefix($scoped->tableName, $this->tablePrefix)
+                : $this->tablePrefix . $scoped->tableName;
+            $scoped = $scoped->withTableName($rewritten);
         }
         $readable = SqlIdentifierValidator::isValid($scoped->tableName)
             ? $this->filterReadableValidFields($guard, $fields, $module, $context)
@@ -170,22 +180,35 @@ final readonly class SqlSearchRepository implements SearchRepositoryInterface
 
         $searchExprs = [];
         $selectCols = [];
+        $searchColumns = [];
         foreach ($readable as $f) {
             $expr = $this->resolveFieldSqlExpression($f);
             if ($expr !== '') {
                 $searchExprs[] = $expr;
+                $searchColumns = [...$searchColumns, ...$this->resolveFieldPhysicalColumns($f)];
                 $qKey = SqlIdentifierValidator::quote($f->fieldKey);
                 $selectCols[] = $expr === '`t`.' . $qKey ? $expr : sprintf('%s AS %s', $expr, $qKey);
             }
         }
+        if ($searchExprs === []) {
+            return null;
+        }
 
-        return $searchExprs === [] ? null : [
-            'scoped'      => $scoped,
-            'table'       => $scoped->tableName,
-            'readable'    => $readable,
-            'titleField'  => $this->hydrator->resolveTitleField($readable),
-            'searchExprs' => $searchExprs,
-            'selectCols'  => $selectCols,
+        $titleField = $this->hydrator->resolveTitleField($readable);
+        $titlePrefixExprs = array_values(array_map(
+            static fn(string $col): string => '`t`.' . SqlIdentifierValidator::quote($col),
+            array_filter($this->resolveFieldPhysicalColumns($titleField), SqlIdentifierValidator::isValid(...))
+        ));
+
+        return [
+            'scoped'           => $scoped,
+            'table'            => $scoped->tableName,
+            'readable'         => $readable,
+            'titleField'       => $titleField,
+            'titlePrefixExprs' => $titlePrefixExprs,
+            'searchExprs'      => $searchExprs,
+            'selectCols'       => $selectCols,
+            'searchColumns'    => array_values(array_unique($searchColumns)),
         ];
     }
 
@@ -245,13 +268,19 @@ final readonly class SqlSearchRepository implements SearchRepositoryInterface
             $where[] = '`t`.`deleted` = 0';
         }
 
-        $isHelpdesk = str_starts_with($effectiveTable, 'h_') || $context->actorTierId === 2;
-        if ($isHelpdesk && ($cols === [] || isset($cols['company_id']))) {
+        $isHelpdesk = str_starts_with($effectiveTable, AppTier::helpdesk()->prefix()) || $context->actorTierId === 2;
+        $tenantCol = $isHelpdesk
+            ? \App\Core\Engine\Application\Security\Support\HelpdeskTenantKeyPolicy::tenantColumn(
+                $scopedModule->name,
+                $cols === [] || isset($cols['company_id'])
+            )
+            : null;
+        if ($tenantCol !== null) {
             if ($context->actorCompanyId !== null && $context->actorCompanyId > 0) {
-                $where[] = '`t`.`company_id` = :sr_hd_cid';
+                $where[] = '`t`.' . SqlIdentifierValidator::quote($tenantCol) . ' = :sr_hd_cid';
                 $params[':sr_hd_cid'] = $context->actorCompanyId;
             } elseif (
-                !$guard->canRecord($context, ['company_id' => -1, 'module_name' => $scopedModule->name], 'read')
+                !$guard->canRecord($context, [$tenantCol => -1, 'module_name' => $scopedModule->name], 'read')
             ) {
                 $where[] = '1 = 0';
             }
@@ -275,13 +304,31 @@ final readonly class SqlSearchRepository implements SearchRepositoryInterface
     {
         $cols = SqlTableSchemaHelper::getTableColumns($this->pdo, $effectiveTable);
         $extra = [];
-        foreach (['owner', 'co_owners', 'company_id', 'special_access', 'updated_at'] as $col) {
+        foreach (['owner', 'company_id', 'special_access', 'updated_at'] as $col) {
             if (isset($cols[$col])) {
                 $extra[] = '`t`.' . SqlIdentifierValidator::quote($col);
             }
         }
+        $coOwnersExpr = (new CoOwnerSnapshotColumn())->expressionForTable($this->pdo, $effectiveTable, '`t`');
+        if ($coOwnersExpr !== null) {
+            $extra[] = $coOwnersExpr;
+        }
 
         return $extra !== [] ? ', ' . implode(', ', $extra) : '';
+    }
+
+    /** @return list<string> The physical columns the search expression of the field reads. */
+    private function resolveFieldPhysicalColumns(FieldMetadata $field): array
+    {
+        $composite = $field->isVirtual()
+            ? array_values(array_filter($field->getCompositeFields(), SqlIdentifierValidator::isValid(...)))
+            : [];
+        if ($composite !== []) {
+            return $composite;
+        }
+        $isExpressionColumn = $field->isVirtual() && SqlIdentifierValidator::isValid($field->columnExpression);
+
+        return [$isExpressionColumn ? $field->columnExpression : $field->fieldKey];
     }
 
     private function resolveFieldSqlExpression(FieldMetadata $field): string

@@ -96,7 +96,8 @@ final readonly class ArchetypeModuleManifest implements ArchetypeModuleManifestI
         private bool $hasKanban = false,
         private array $widgets = [],
         private array $requirements = [],
-        private bool $isConfiguration = false
+        private bool $isConfiguration = false,
+        private array $assets = []
     ) {
         $cleanName = str_replace('_', '-', $this->name);
         $this->routeUrl = $routeUrl ?? ('/' . $cleanName);
@@ -350,5 +351,10 @@ final readonly class ArchetypeModuleManifest implements ArchetypeModuleManifestI
     public function isConfiguration(): bool
     {
         return $this->isConfiguration;
+    }
+
+    public function getAssets(): array
+    {
+        return $this->assets;
     }
 }

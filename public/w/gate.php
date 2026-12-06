@@ -12,6 +12,10 @@ defined('AMMONLY_APP') || define('AMMONLY_APP', true);
  * Captures email click confirmations and external webhooks without
  * exposing internal database credentials or business domain logic.
  *
+ * Safe methods never change state: GET / HEAD only verify the token and render a confirmation form, because mail
+ * security scanners and link previewers prefetch every link in a message. The event is persisted and the
+ * single-use replay lock is consumed on POST only.
+ *
  * @package public/w
  */
 
@@ -30,6 +34,35 @@ if (!function_exists('renderGateError')) {
             . '<p class="text-secondary mb-0">' . htmlspecialchars($message, ENT_QUOTES, 'UTF-8') . '</p>'
             . '</div></div></body></html>';
         exit;
+    }
+}
+
+if (!function_exists('renderGateConfirmationPrompt')) {
+    function renderGateConfirmationPrompt(string $token): never
+    {
+        header('Cache-Control: no-store');
+        echo '<!DOCTYPE html><html lang="en"><head><meta charset="utf-8">'
+            . '<title>Confirm Action | Ammonly</title>'
+            . '<meta name="viewport" content="width=device-width, initial-scale=1">'
+            . '<meta name="robots" content="noindex, nofollow">'
+            . '<link rel="stylesheet" href="/assets/vendor/tabler/tabler.min.css"></head>'
+            . '<body class="d-flex flex-column bg-body-tertiary justify-content-center align-items-center '
+            . 'min-vh-100 p-3">'
+            . '<div class="container container-tight"><main class="card shadow-sm border-0 text-center p-4">'
+            . '<h1 class="h3 fw-semibold mb-2">Confirm your response</h1>'
+            . '<p class="text-secondary mb-3">Select the button below to record your response.</p>'
+            . '<form method="post" action="/w/gate.php">'
+            . '<input type="hidden" name="token" value="' . htmlspecialchars($token, ENT_QUOTES, 'UTF-8') . '">'
+            . '<button type="submit" class="btn btn-primary w-100">Confirm</button>'
+            . '</form></main></div></body></html>';
+        exit;
+    }
+}
+
+if (!function_exists('isGateReplayConsumed')) {
+    function isGateReplayConsumed(string $bufferDir, string $replayKey): bool
+    {
+        return is_file($bufferDir . '/consumed_' . hash('sha256', $replayKey) . '.lock');
     }
 }
 
@@ -212,7 +245,13 @@ header('Content-Security-Policy: ' . $gateCsp);
 header('Reporting-Endpoints: csp-endpoint="/api/v1/logs/csp-violation"');
 header('Content-Type: text/html; charset=UTF-8');
 
-$token = (string) ($_GET['token'] ?? $_GET['t'] ?? $_POST['token'] ?? '');
+$requestMethod = strtoupper((string) ($_SERVER['REQUEST_METHOD'] ?? 'GET'));
+if (!in_array($requestMethod, ['GET', 'HEAD', 'POST'], true)) {
+    header('Allow: GET, HEAD, POST');
+    renderGateError(405, 'Method Not Allowed', 'This link accepts GET and POST requests only.');
+}
+
+$token = (string) ($_POST['token'] ?? $_GET['token'] ?? $_GET['t'] ?? '');
 if ($token === '' || strlen($token) > 4096) {
     renderGateError(400, 'Missing verification token', 'The link is incomplete or invalid.');
 }
@@ -246,6 +285,16 @@ $bufferDir = $configuredIngestDir !== ''
     ? $configuredIngestDir
     : dirname(__DIR__, 2) . '/storage/runtime/ingest';
 
+$replayId = isset($payload['nonce']) && is_string($payload['nonce']) && $payload['nonce'] !== ''
+    ? $payload['nonce']
+    : $encodedPayload;
+if ($requestMethod !== 'POST') {
+    if (isGateReplayConsumed($bufferDir, $replayId)) {
+        renderGateError(409, 'Already Processed', 'This confirmation link has already been used.');
+    }
+    renderGateConfirmationPrompt($token);
+}
+
 $rawUa = (string) ($_SERVER['HTTP_USER_AGENT'] ?? 'Unknown');
 $safeUa = substr((string) preg_replace('/[\x00-\x1F\x7F]+/', ' ', $rawUa), 0, 256);
 $ingestRecord = [
@@ -254,9 +303,6 @@ $ingestRecord = [
     'user_agent'  => $safeUa !== '' ? $safeUa : 'Unknown',
     'payload'     => $payload,
 ];
-$replayId = isset($payload['nonce']) && is_string($payload['nonce']) && $payload['nonce'] !== ''
-    ? $payload['nonce']
-    : $encodedPayload;
 $persisted = persistGateIngestEvent($bufferDir, $ingestRecord, $replayId);
 if ($persisted === 409) {
     renderGateError(409, 'Already Processed', 'This confirmation link has already been used.');

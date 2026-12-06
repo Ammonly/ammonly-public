@@ -8,6 +8,8 @@ namespace App\Modules\User\Domain\Model;
 
 defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
+use App\Core\Session\Domain\Model\SessionAuthMethod;
+
 /**
  * Immutable value object representing authentication attempt audit parameters.
  *
@@ -39,7 +41,7 @@ final readonly class AuthAttemptLog
         public string $userType = 'administrator',
         public int $actorTierId = 1,
         public string $eventType = 'login',
-        public string $authMethod = 'password',
+        public string $authMethod = SessionAuthMethod::PasswordLogin->value,
         public bool $mfaUsed = false,
         public ?string $sessionHash = null,
         public ?string $deviceType = null,

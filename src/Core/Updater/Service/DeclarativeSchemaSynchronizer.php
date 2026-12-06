@@ -143,6 +143,8 @@ final class DeclarativeSchemaSynchronizer
         if ($failed1 === 0 && $failed2 === 0) {
             $renameReconciler->dropMigratedLegacyColumns($tableNames, $driver, $expectedTables);
         }
+        $this->introspector->resetCache();
+        \App\Core\Engine\Infrastructure\Schema\SqlTableSchemaHelper::resetCache();
 
         return [
             'applied' => $applied1 + $applied2,
@@ -158,19 +160,30 @@ final class DeclarativeSchemaSynchronizer
      */
     private function executeDriftBatch(array $items, string $driver, array $expectedTables): array
     {
-        [$applied, $failed, $results] = [0, 0, []];
-        foreach ($items as $item) {
-            try {
-                $this->pdo->exec($this->introspector->adaptDdlForDriver($item->fixSql, $driver, $expectedTables));
-                $results[] = $item->withStatus(SchemaDriftItemDto::STATUS_APPLIED);
-                $applied++;
-            } catch (Exception $e) {
-                $results[] = $item->withStatus(SchemaDriftItemDto::STATUS_FAILED, $e->getMessage());
-                $failed++;
+        [$applied, $results, $pending] = [0, [], $items];
+        while ($pending !== []) {
+            [$nextPending, $appliedInPass, $lastErrors] = [[], 0, []];
+            foreach ($pending as $idx => $item) {
+                try {
+                    $this->pdo->exec($this->introspector->adaptDdlForDriver($item->fixSql, $driver, $expectedTables));
+                    $results[] = $item->withStatus(SchemaDriftItemDto::STATUS_APPLIED);
+                    $applied++;
+                    $appliedInPass++;
+                } catch (Exception $e) {
+                    $nextPending[$idx] = $item;
+                    $lastErrors[$idx] = $e->getMessage();
+                }
             }
+            if ($appliedInPass === 0) {
+                foreach ($nextPending as $idx => $failedItem) {
+                    $results[] = $failedItem->withStatus(SchemaDriftItemDto::STATUS_FAILED, $lastErrors[$idx]);
+                }
+                return [$applied, count($nextPending), $results];
+            }
+            $pending = array_values($nextPending);
         }
 
-        return [$applied, $failed, $results];
+        return [$applied, 0, $results];
     }
 
     /**
@@ -201,18 +214,22 @@ final class DeclarativeSchemaSynchronizer
             static fn(string $p): bool => $p !== '_'
         ));
         $fromInstalled = $this->readInstalledFilePrefixes();
-        if ($fromInstalled !== []) {
-            return array_values(array_unique([...$fromInstalled, ...$extra]));
-        }
         $this->introspector->resetCache();
         $live = $this->introspector->fetchLiveTables($this->introspector->getDriverName());
         $detected = [];
         foreach ($allTierPrefixes as $pfx) {
-            if (isset($live[$pfx . 'core_module_records'])
-                || isset($live[$pfx . 'core_users']) || isset($live[$pfx . 'mod_users_records'])
-            ) {
+            if (isset($live[$pfx . 'core_module_records']) || isset($live[$pfx . 'mod_users_records'])) {
                 $detected[] = $pfx;
             }
+        }
+        if ($fromInstalled !== []) {
+            $base = $fromInstalled;
+            if ($detected !== []) {
+                $scoped = array_values(array_intersect($fromInstalled, $detected));
+                $base = $scoped !== [] ? $scoped : $detected;
+            }
+
+            return array_values(array_unique([...$base, ...$extra]));
         }
 
         return $detected !== []

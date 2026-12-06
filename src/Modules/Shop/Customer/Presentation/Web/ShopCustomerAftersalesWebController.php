@@ -8,15 +8,14 @@ namespace App\Modules\Shop\Customer\Presentation\Web;
 
 defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
+use App\Modules\Shop\Application\Security\StorefrontCapabilityGateService;
 use App\Modules\Shop\Cart\Application\Service\ShopCartService;
 use App\Modules\Shop\Catalog\Application\Service\ShopCatalogService;
-use App\Modules\Shop\Customer\Application\Service\ShopComplaintService;
-use App\Modules\Shop\Customer\Application\Service\ShopCustomerAccountService;
-use App\Modules\Shop\Customer\Application\Service\ShopCustomerSessionManager;
-use App\Modules\Shop\Customer\Application\Service\ShopPortalAftersalesThreadService;
-use App\Modules\Shop\Customer\Application\Service\ShopReturnPdfService;
-use App\Modules\Shop\Customer\Application\Service\ShopReturnService;
-use App\Modules\Shop\Customer\Domain\Exception\ShopAftersalesException;
+use App\Modules\Shop\Customer\Application\Service\{
+    ShopComplaintService, ShopCustomerAccountService, ShopCustomerSessionManager,
+    ShopPortalAftersalesThreadService, ShopReturnPdfService, ShopReturnService
+};
+use App\Modules\Shop\Customer\Domain\{Exception\ShopAftersalesException, Model\ShopCustomer};
 use App\Modules\Shop\Presentation\Service\StorefrontThemeModeResolver;
 use DateTimeImmutable;
 use InvalidArgumentException;
@@ -50,18 +49,17 @@ final readonly class ShopCustomerAftersalesWebController
         private ResponseFactoryInterface $responseFactory,
         private ShopCustomerSessionManager $sessionManager = new ShopCustomerSessionManager(),
         private ?SessionInterface $session = null,
-        private ?ShopPortalAftersalesThreadService $threadService = null
+        private ?ShopPortalAftersalesThreadService $threadService = null,
+        private ?StorefrontCapabilityGateService $capabilityGate = null
     ) {
     }
 
     public function returnsList(ServerRequestInterface $request): ResponseInterface
     {
-        $customerId = $this->requireAuth($request);
-        if ($customerId === null) {
-            return $this->redirect(self::ROUTE_LOGIN);
+        [$customerId, $customer, $denied] = $this->requireVerifiedOrderActor($request);
+        if ($denied !== null || $customerId === null) {
+            return $denied ?? $this->redirect(self::ROUTE_LOGIN);
         }
-
-        $customer = $this->customerService->getCustomer($customerId);
         $returns = $this->returnService->getCustomerReturns($customerId);
         $common = $this->loadCommonViewData($request);
 
@@ -76,12 +74,10 @@ final readonly class ShopCustomerAftersalesWebController
 
     public function returnForm(ServerRequestInterface $request, int $orderId): ResponseInterface
     {
-        $customerId = $this->requireAuth($request);
-        if ($customerId === null) {
-            return $this->redirect(self::ROUTE_LOGIN);
+        [$customerId, $customer, $denied] = $this->requireVerifiedOrderActor($request);
+        if ($denied !== null || $customerId === null) {
+            return $denied ?? $this->redirect(self::ROUTE_LOGIN);
         }
-
-        $customer = $this->customerService->getCustomer($customerId);
         $order = $this->customerService->getCustomerOrderDetail($customerId, $orderId);
         if ($order === null) {
             return $this->redirect(self::ROUTE_ORDERS);
@@ -118,12 +114,10 @@ final readonly class ShopCustomerAftersalesWebController
 
     public function submitReturn(ServerRequestInterface $request, int $orderId): ResponseInterface
     {
-        $customerId = $this->requireAuth($request);
-        if ($customerId === null) {
-            return $this->redirect(self::ROUTE_LOGIN);
+        [$customerId, $customer, $denied] = $this->requireVerifiedOrderActor($request, 'shop.submit_return');
+        if ($denied !== null || $customerId === null) {
+            return $denied ?? $this->redirect(self::ROUTE_LOGIN);
         }
-
-        $customer = $this->customerService->getCustomer($customerId);
         $order = $this->customerService->getCustomerOrderDetail($customerId, $orderId);
         if ($order === null) {
             return $this->redirect(self::ROUTE_ORDERS);
@@ -180,9 +174,9 @@ final readonly class ShopCustomerAftersalesWebController
 
     public function downloadReturnPdf(ServerRequestInterface $request, int $returnId): ResponseInterface
     {
-        $customerId = $this->requireAuth($request);
-        if ($customerId === null) {
-            return $this->redirect(self::ROUTE_LOGIN);
+        [$customerId, , $denied] = $this->requireVerifiedOrderActor($request);
+        if ($denied !== null || $customerId === null) {
+            return $denied ?? $this->redirect(self::ROUTE_LOGIN);
         }
 
         try {
@@ -206,12 +200,10 @@ final readonly class ShopCustomerAftersalesWebController
 
     public function complaintsList(ServerRequestInterface $request): ResponseInterface
     {
-        $customerId = $this->requireAuth($request);
-        if ($customerId === null) {
-            return $this->redirect(self::ROUTE_LOGIN);
+        [$customerId, $customer, $denied] = $this->requireVerifiedOrderActor($request);
+        if ($denied !== null || $customerId === null) {
+            return $denied ?? $this->redirect(self::ROUTE_LOGIN);
         }
-
-        $customer = $this->customerService->getCustomer($customerId);
         $complaints = $this->complaintService->getCustomerComplaints($customerId);
         $common = $this->loadCommonViewData($request);
 
@@ -226,12 +218,10 @@ final readonly class ShopCustomerAftersalesWebController
 
     public function complaintForm(ServerRequestInterface $request, int $orderId): ResponseInterface
     {
-        $customerId = $this->requireAuth($request);
-        if ($customerId === null) {
-            return $this->redirect(self::ROUTE_LOGIN);
+        [$customerId, $customer, $denied] = $this->requireVerifiedOrderActor($request);
+        if ($denied !== null || $customerId === null) {
+            return $denied ?? $this->redirect(self::ROUTE_LOGIN);
         }
-
-        $customer = $this->customerService->getCustomer($customerId);
         $order = $this->customerService->getCustomerOrderDetail($customerId, $orderId);
         if ($order === null) {
             return $this->redirect(self::ROUTE_ORDERS);
@@ -253,12 +243,10 @@ final readonly class ShopCustomerAftersalesWebController
 
     public function submitComplaint(ServerRequestInterface $request, int $orderId): ResponseInterface
     {
-        $customerId = $this->requireAuth($request);
-        if ($customerId === null) {
-            return $this->redirect(self::ROUTE_LOGIN);
+        [$customerId, $customer, $denied] = $this->requireVerifiedOrderActor($request, 'shop.submit_complaint');
+        if ($denied !== null || $customerId === null) {
+            return $denied ?? $this->redirect(self::ROUTE_LOGIN);
         }
-
-        $customer = $this->customerService->getCustomer($customerId);
         $order = $this->customerService->getCustomerOrderDetail($customerId, $orderId);
         if ($order === null) {
             return $this->redirect(self::ROUTE_ORDERS);
@@ -336,6 +324,36 @@ final readonly class ShopCustomerAftersalesWebController
     private function requireAuth(ServerRequestInterface $request): ?int
     {
         return $this->sessionManager->getAuthenticatedCustomerId($request, $this->session);
+    }
+
+    /** @return array{0: ?int, 1: ?ShopCustomer, 2: ?ResponseInterface} */
+    private function requireVerifiedOrderActor(ServerRequestInterface $request, ?string $action = null): array
+    {
+        $customerId = $this->requireAuth($request);
+        $customer = $customerId !== null ? $this->customerService->getCustomer($customerId) : null;
+        if ($customer === null || !$customer->canAccessAuthenticatedAccount()) {
+            return [null, null, $this->redirect(self::ROUTE_LOGIN)];
+        }
+        $denied = null;
+        if (!$customer->emailVerified) {
+            $denied = $this->redirect('/shop/account/profile?notice=verify_email_required');
+        } elseif (!$this->isOrderCapabilityPermitted($request, $customer, $action)) {
+            $denied = $this->htmlResponse('Forbidden: profile lacks permission.', 403);
+        }
+
+        return $denied !== null ? [null, $customer, $denied] : [$customer->id, $customer, null];
+    }
+
+    private function isOrderCapabilityPermitted(
+        ServerRequestInterface $request, ShopCustomer $customer, ?string $action
+    ): bool {
+        if ($this->capabilityGate === null) {
+            return true;
+        }
+
+        return $action === null
+            ? $this->capabilityGate->isVerifiedCustomerOrderViewPermitted($request, $customer)
+            : $this->capabilityGate->isVerifiedCustomerOrderActionPermitted($request, $customer, $action);
     }
 
     /**

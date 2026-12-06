@@ -12,6 +12,7 @@ use App\Core\Database\Security\SqlIdentifierValidator;
 use App\Core\Memory\Domain\Contract\ResettableCacheInterface;
 use App\Core\Memory\Domain\Support\BoundedLruMap;
 use App\Core\Memory\Domain\Support\RuntimeMemoryRegistry;
+use App\Core\Tier\Domain\Model\AppTier;
 use App\Core\Updater\Domain\Model\SystemPatchRecordDto;
 use App\Core\Updater\Domain\Repository\SystemPatchRepositoryInterface;
 use PDO;
@@ -19,11 +20,6 @@ use PDOException;
 
 /**
  * PDO-backed repository persisting manual hotfix entries in `{prefix}core_system_patches`.
- *
- * Completely independent from `{prefix}core_system_version` so applying or rolling back a hotfix
- * never increments or alters the installed release version or epoch.
- *
- * @package App\Core\Updater\Infrastructure\Repository
  */
 final class SqlSystemPatchRepository implements SystemPatchRepositoryInterface, ResettableCacheInterface
 {
@@ -47,10 +43,13 @@ final class SqlSystemPatchRepository implements SystemPatchRepositoryInterface, 
     /** @var array<string, list<string>> */
     private static array $columnCache = [];
 
+    private readonly string $prefix;
+
     public function __construct(
         private readonly PDO $pdo,
-        private readonly string $prefix = 'p_',
+        ?string $prefix = null,
     ) {
+        $this->prefix = $prefix ?? AppTier::panel()->prefix();
     }
 
     public static function resetMemoryState(): void
@@ -169,18 +168,13 @@ final class SqlSystemPatchRepository implements SystemPatchRepositoryInterface, 
         }
         $sql = sprintf(
             'INSERT INTO %s (%s) VALUES (%s)',
-            SqlIdentifierValidator::quote($table),
-            implode(', ', $insertCols),
-            implode(', ', $placeholders)
+            SqlIdentifierValidator::quote($table), implode(', ', $insertCols), implode(', ', $placeholders)
         );
-
         try {
             $this->pdo->prepare($sql)->execute($params);
-
             return (int) $this->pdo->lastInsertId();
         } catch (PDOException $e) {
             error_log('[SqlSystemPatchRepository] recordPatch failed: ' . $e->getMessage());
-
             return 0;
         }
     }
@@ -203,11 +197,9 @@ final class SqlSystemPatchRepository implements SystemPatchRepositoryInterface, 
         try {
             $stmt = $this->pdo->prepare("UPDATE {$quoted} {$setClause} WHERE `id` = :id");
             $stmt->execute($params);
-
             return $stmt->rowCount() > 0;
         } catch (PDOException $e) {
             error_log('[SqlSystemPatchRepository] updatePatchStatus failed: ' . $e->getMessage());
-
             return false;
         }
     }
@@ -245,9 +237,10 @@ final class SqlSystemPatchRepository implements SystemPatchRepositoryInterface, 
     /** @return list<string> */
     public function resolveAllowedRemoteHosts(): array
     {
+        $panelPrefix = AppTier::panel()->prefix();
         try {
             $stmt = $this->pdo->prepare(
-                'SELECT `setting_value` FROM `p_core_settings_records` '
+                "SELECT `setting_value` FROM `{$panelPrefix}core_settings_records` "
                 . 'WHERE `setting_key` = :k AND `special_access` = 1 LIMIT 1'
             );
             $stmt->execute([':k' => 'updater_allowed_patch_hosts']);
@@ -291,9 +284,9 @@ final class SqlSystemPatchRepository implements SystemPatchRepositoryInterface, 
     private function buildInsertCandidateMap(string $targetPrefix, array $entry): array
     {
         $defaultProfile = match ($targetPrefix) {
-            'h_' => 'helpdesk',
-            'c_' => 'crm',
-            's_' => 'shop',
+            AppTier::helpdesk()->prefix() => 'helpdesk',
+            AppTier::crm()->prefix() => 'crm',
+            AppTier::shop()->prefix() => 'shop',
             default => 'panel',
         };
         $touched = $entry['touched_files'] ?? ($entry['touched_files_json'] ?? []);

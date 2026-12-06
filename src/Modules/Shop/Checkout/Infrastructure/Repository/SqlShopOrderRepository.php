@@ -11,6 +11,7 @@ defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 use App\Core\Engine\Application\Transformer\SharedEmailsTransformer;
 use App\Core\Engine\Infrastructure\Repository\SqlRecordSharedEmailRepository;
 use App\Core\Engine\Infrastructure\Schema\SqlTableSchemaHelper;
+use App\Core\Tier\Domain\Model\AppTier;
 use App\Modules\Shop\Cart\Domain\Model\CartItem;
 use App\Modules\Shop\Checkout\Domain\Model\Order;
 use App\Modules\Shop\Checkout\Domain\Model\OrderItem;
@@ -32,7 +33,8 @@ final readonly class SqlShopOrderRepository implements ShopOrderRepositoryInterf
 
     public function insertOrder(array $d): int
     {
-        $schemaCols = SqlTableSchemaHelper::getTableColumns($this->pdo, 's_mod_orders_records');
+        $shopPrefix = AppTier::shop()->prefix();
+        $schemaCols = SqlTableSchemaHelper::getTableColumns($this->pdo, AppTier::shop()->moduleTable('orders'));
         $extraCols = '';
         $extraVals = '';
         $params = [
@@ -89,7 +91,7 @@ final readonly class SqlShopOrderRepository implements ShopOrderRepositoryInterf
         }
 
         $stmt = $this->pdo->prepare(
-            'INSERT INTO `s_mod_orders_records` ('
+            "INSERT INTO `{$shopPrefix}mod_orders_records` ("
             . '`order_number`, `user_id`, `order_type`, `status`, `company_id`, `contact_id`, '
             . '`billing_address`, `shipping_address`, `shipping_method`, `shipping_cost_gross`, '
             . '`payment_method`, `payment_status`, `total_net`, `total_tax`, '
@@ -101,9 +103,9 @@ final readonly class SqlShopOrderRepository implements ShopOrderRepositoryInterf
         $stmt->execute($params);
         $newOrderId = (int) $this->pdo->lastInsertId();
         if (isset($d['shared_with']) && SqlTableSchemaHelper::getTableColumns(
-            $this->pdo, 's_core_record_shared_emails'
+            $this->pdo, AppTier::shop()->coreTable('record_shared_emails')
         ) !== []) {
-            (new SqlRecordSharedEmailRepository($this->pdo, 's_'))->syncSharedEmails(
+            (new SqlRecordSharedEmailRepository($this->pdo, AppTier::shop()->prefix()))->syncSharedEmails(
                 'orders',
                 $newOrderId,
                 SharedEmailsTransformer::normalizeEntries($d['shared_with'])
@@ -115,8 +117,9 @@ final readonly class SqlShopOrderRepository implements ShopOrderRepositoryInterf
 
     public function insertOrderItems(int $orderId, array $cartItems, bool $zeroRated): array
     {
+        $shopPrefix = AppTier::shop()->prefix();
         $stmt = $this->pdo->prepare(
-            'INSERT INTO `s_mod_order_items_records` ('
+            "INSERT INTO `{$shopPrefix}mod_order_items_records` ("
             . '`order_id`, `item_type`, `product_id`, `variant_id`, `service_id`, `sku`, '
             . '`name`, `unit_price_net`, `unit_price_gross`, `tax_rate`, `quantity`, '
             . '`total_gross`, `attributes_snapshot`'
@@ -180,13 +183,16 @@ final readonly class SqlShopOrderRepository implements ShopOrderRepositoryInterf
 
     public function updateCrmOrderId(int $orderId, int $crmOrderId): void
     {
-        $stmt = $this->pdo->prepare('UPDATE `s_mod_orders_records` SET `crm_order_id` = :crm WHERE `id` = :id');
+        $shopPrefix = AppTier::shop()->prefix();
+        $stmt = $this->pdo->prepare("UPDATE `{$shopPrefix}mod_orders_records` SET `crm_order_id` = :crm "
+            . "WHERE `id` = :id");
         $stmt->execute([':crm' => $crmOrderId, ':id' => $orderId]);
     }
 
     public function findByNumber(string $orderNumber): ?Order
     {
-        $cols = SqlTableSchemaHelper::getTableColumns($this->pdo, 's_mod_orders_records');
+        $shopPrefix = AppTier::shop()->prefix();
+        $cols = SqlTableSchemaHelper::getTableColumns($this->pdo, AppTier::shop()->moduleTable('orders'));
         $wanted = [
             'id', 'order_number', 'user_id', 'order_type', 'status', 'company_id', 'contact_id',
             'billing_address', 'shipping_address', 'shipping_method', 'shipping_cost_gross',
@@ -201,7 +207,7 @@ final readonly class SqlShopOrderRepository implements ShopOrderRepositoryInterf
             return null;
         }
         $select = '`' . implode('`, `', $present) . '`';
-        $sql = "SELECT {$select} FROM `s_mod_orders_records` WHERE `order_number` = :num LIMIT 1";
+        $sql = "SELECT {$select} FROM `{$shopPrefix}mod_orders_records` WHERE `order_number` = :num LIMIT 1";
         $stmt = $this->pdo->prepare($sql);
         $stmt->execute([':num' => $orderNumber]);
         $row = $stmt->fetch(PDO::FETCH_ASSOC);
@@ -216,10 +222,11 @@ final readonly class SqlShopOrderRepository implements ShopOrderRepositoryInterf
 
     private function hydrateOrderItems(int $orderId): array
     {
+        $shopPrefix = AppTier::shop()->prefix();
         $sql = 'SELECT `id`, `order_id`, `item_type`, `product_id`, `variant_id`, `service_id`, '
             . '`sku`, `name`, `unit_price_net`, `unit_price_gross`, `tax_rate`, `quantity`, '
             . '`total_gross`, `attributes_snapshot` '
-            . 'FROM `s_mod_order_items_records` WHERE `order_id` = :oid';
+            . "FROM `{$shopPrefix}mod_order_items_records` WHERE `order_id` = :oid";
         $stmt = $this->pdo->prepare($sql);
         $stmt->execute([':oid' => $orderId]);
         $items = [];

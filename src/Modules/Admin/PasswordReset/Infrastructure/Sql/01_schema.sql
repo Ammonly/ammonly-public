@@ -28,7 +28,6 @@ CREATE TABLE IF NOT EXISTS `p_mod_user_password_resets_records` (
     KEY `idx_p_pw_reset_type_user` (`user_type`, `user_id`),
     KEY `idx_p_pw_reset_created_by` (`created_by`),
     KEY `idx_p_pw_reset_owner` (`owner`),
-    KEY `idx_p_pw_reset_status` (`special_access`),
     CONSTRAINT `fk_p_pw_reset_tier` FOREIGN KEY (`actor_tier_id`)
         REFERENCES `p_core_tiers` (`id`) ON DELETE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;

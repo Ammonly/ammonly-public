@@ -52,12 +52,13 @@ final readonly class SqlSyncIdentityOwnershipRepository implements SyncIdentityO
     /** {@inheritdoc} */
     public function fetchCrmTicketContactIds(int $crmTicketId): array
     {
-        if (!$this->hasTable('c_rel_tickets_contacts_records')) {
+        $crmPrefix = AppTier::crm()->prefix();
+        if (!$this->hasTable(AppTier::crm()->relationTable('tickets_contacts_records'))) {
             return [];
         }
 
         return $this->queryIntColumn(
-            'SELECT `contact_id` FROM `c_rel_tickets_contacts_records` WHERE `ticket_id` = :tid',
+            "SELECT `contact_id` FROM `{$crmPrefix}rel_tickets_contacts_records` WHERE `ticket_id` = :tid",
             [':tid' => $crmTicketId]
         );
     }
@@ -107,19 +108,21 @@ final readonly class SqlSyncIdentityOwnershipRepository implements SyncIdentityO
         string $coOwnersJson,
         array $helpdeskUserIds
     ): void {
+        $helpdeskPrefix = AppTier::helpdesk()->prefix();
         $this->pdo->prepare(
-            'UPDATE `h_mod_tickets_records` SET `owner` = :owner, `co_owners` = :co WHERE `id` = :id'
+            "UPDATE `{$helpdeskPrefix}mod_tickets_records` SET `owner` = :owner, `co_owners` = :co WHERE `id` = :id"
         )->execute([':owner' => $ownerId, ':co' => $coOwnersJson, ':id' => $helpdeskTicketId]);
 
         $this->pdo->prepare(
-            "DELETE FROM `h_mod_tickets_records_co_owners` WHERE `record_id` = :rid AND `owner_type` = 'user'"
+            "DELETE FROM `{$helpdeskPrefix}mod_tickets_records_co_owners` WHERE `record_id` = :rid "
+                . "AND `owner_type` = 'user'"
         )->execute([':rid' => $helpdeskTicketId]);
 
         $insertVerb = $this->pdo->getAttribute(PDO::ATTR_DRIVER_NAME) === 'sqlite'
             ? 'INSERT OR IGNORE INTO'
             : 'INSERT IGNORE INTO';
         $insStmt = $this->pdo->prepare(
-            "{$insertVerb} `h_mod_tickets_records_co_owners` (`record_id`, `owner_type`, `user_id`) "
+            "{$insertVerb} `{$helpdeskPrefix}mod_tickets_records_co_owners` (`record_id`, `owner_type`, `user_id`) "
             . "VALUES (:rid, 'user', :uid)"
         );
         foreach ($helpdeskUserIds as $hdUid) {
@@ -144,12 +147,13 @@ final readonly class SqlSyncIdentityOwnershipRepository implements SyncIdentityO
     /** {@inheritdoc} */
     public function fetchHelpdeskTicketCoOwnerUserIds(int $helpdeskTicketId): array
     {
-        if (!$this->hasTable('h_mod_tickets_records_co_owners')) {
+        $helpdeskPrefix = AppTier::helpdesk()->prefix();
+        if (!$this->hasTable(AppTier::helpdesk()->prefix() . 'mod_tickets_records_co_owners')) {
             return [];
         }
 
         return $this->queryIntColumn(
-            'SELECT `user_id` FROM `h_mod_tickets_records_co_owners` '
+            "SELECT `user_id` FROM `{$helpdeskPrefix}mod_tickets_records_co_owners` "
             . "WHERE `record_id` = :rid AND `owner_type` = 'user' AND `user_id` IS NOT NULL",
             [':rid' => $helpdeskTicketId]
         );
@@ -157,13 +161,14 @@ final readonly class SqlSyncIdentityOwnershipRepository implements SyncIdentityO
 
     public function linkCrmTicketContact(int $crmTicketId, int $contactId, string $role): void
     {
+        $crmPrefix = AppTier::crm()->prefix();
         $insertVerb = $this->pdo->getAttribute(PDO::ATTR_DRIVER_NAME) === 'sqlite'
             ? 'INSERT OR IGNORE INTO'
             : 'INSERT IGNORE INTO';
 
         try {
             $this->pdo->prepare(
-                "{$insertVerb} `c_rel_tickets_contacts_records` (`ticket_id`, `contact_id`, `role`) "
+                "{$insertVerb} `{$crmPrefix}rel_tickets_contacts_records` (`ticket_id`, `contact_id`, `role`) "
                 . 'VALUES (:tid, :cid, :role)'
             )->execute([
                 ':tid'  => $crmTicketId,
@@ -177,11 +182,12 @@ final readonly class SqlSyncIdentityOwnershipRepository implements SyncIdentityO
 
     public function findHelpdeskActorEntityIdByContact(int $contactId): ?int
     {
-        if (!SqlTableSchemaHelper::hasColumn($this->pdo, 'p_core_sync_actors', 'entity_id')) {
+        $panelPrefix = AppTier::panel()->prefix();
+        if (!SqlTableSchemaHelper::hasColumn($this->pdo, AppTier::panel()->coreTable('sync_actors'), 'entity_id')) {
             return null;
         }
         $entityId = $this->queryScalar(
-            'SELECT `entity_id` FROM `p_core_sync_actors` '
+            "SELECT `entity_id` FROM `{$panelPrefix}core_sync_actors` "
             . "WHERE `tier` = 'helpdesk' AND `related_contact_id` = :cid LIMIT 1",
             [':cid' => $contactId]
         );
@@ -192,14 +198,16 @@ final readonly class SqlSyncIdentityOwnershipRepository implements SyncIdentityO
     /** {@inheritdoc} */
     public function findCrmContactRow(int $contactId): ?array
     {
-        $cCols = array_keys(SqlTableSchemaHelper::getTableColumns($this->pdo, 'c_mod_contacts_records'));
+        $crmPrefix = AppTier::crm()->prefix();
+        $cCols = array_keys(SqlTableSchemaHelper::getTableColumns($this->pdo, AppTier::crm()->moduleTable('contacts')));
         if ($cCols === []) {
             return null;
         }
 
         try {
             $cColSql = implode(', ', array_map(SqlIdentifierValidator::quote(...), $cCols));
-            $stmt = $this->pdo->prepare("SELECT {$cColSql} FROM `c_mod_contacts_records` WHERE `id` = :cid LIMIT 1");
+            $stmt = $this->pdo->prepare("SELECT {$cColSql} FROM `{$crmPrefix}mod_contacts_records` WHERE `id` = :cid "
+                . "LIMIT 1");
             $stmt->execute([':cid' => $contactId]);
             $row = $stmt->fetch(PDO::FETCH_ASSOC);
 
@@ -212,14 +220,15 @@ final readonly class SqlSyncIdentityOwnershipRepository implements SyncIdentityO
 
     public function findHelpdeskUserIdByContactOrEmail(int $contactId, string $email): ?int
     {
-        if (!$this->hasTable('h_mod_users_records')) {
+        $helpdeskPrefix = AppTier::helpdesk()->prefix();
+        if (!$this->hasTable(AppTier::helpdesk()->moduleTable('users'))) {
             return null;
         }
 
         $resolved = null;
-        if (SqlTableSchemaHelper::hasColumn($this->pdo, 'h_mod_users_records', 'contact_id')) {
+        if (SqlTableSchemaHelper::hasColumn($this->pdo, AppTier::helpdesk()->moduleTable('users'), 'contact_id')) {
             $byCid = $this->queryScalar(
-                'SELECT `id` FROM `h_mod_users_records` WHERE `contact_id` = :cid LIMIT 1',
+                "SELECT `id` FROM `{$helpdeskPrefix}mod_users_records` WHERE `contact_id` = :cid LIMIT 1",
                 [':cid' => $contactId]
             );
             $resolved = ($byCid !== null && (int) $byCid > 0) ? (int) $byCid : null;
@@ -228,7 +237,7 @@ final readonly class SqlSyncIdentityOwnershipRepository implements SyncIdentityO
         $cleanEmail = strtolower(trim($email));
         if ($resolved === null && $cleanEmail !== '') {
             $uid = $this->queryScalar(
-                'SELECT `id` FROM `h_mod_users_records` WHERE LOWER(`email`) = :email LIMIT 1',
+                "SELECT `id` FROM `{$helpdeskPrefix}mod_users_records` WHERE LOWER(`email`) = :email LIMIT 1",
                 [':email' => $cleanEmail]
             );
             $resolved = ($uid !== null && (int) $uid > 0) ? (int) $uid : null;
@@ -239,9 +248,12 @@ final readonly class SqlSyncIdentityOwnershipRepository implements SyncIdentityO
 
     public function findCrmContactIdForHelpdeskUser(int $helpdeskUserId): ?int
     {
-        if (SqlTableSchemaHelper::hasColumn($this->pdo, 'p_core_sync_actors', 'related_contact_id')) {
+        $panelPrefix = AppTier::panel()->prefix();
+        $helpdeskPrefix = AppTier::helpdesk()->prefix();
+        $panelCoreSyncActorsTable = AppTier::panel()->coreTable('sync_actors');
+        if (SqlTableSchemaHelper::hasColumn($this->pdo, $panelCoreSyncActorsTable, 'related_contact_id')) {
             $cid = $this->queryScalar(
-                'SELECT `related_contact_id` FROM `p_core_sync_actors` '
+                "SELECT `related_contact_id` FROM `{$panelPrefix}core_sync_actors` "
                 . "WHERE `tier` = 'helpdesk' AND `entity_id` = :uid AND `related_contact_id` IS NOT NULL LIMIT 1",
                 [':uid' => $helpdeskUserId]
             );
@@ -250,9 +262,9 @@ final readonly class SqlSyncIdentityOwnershipRepository implements SyncIdentityO
             }
         }
 
-        if (SqlTableSchemaHelper::hasColumn($this->pdo, 'h_mod_users_records', 'contact_id')) {
+        if (SqlTableSchemaHelper::hasColumn($this->pdo, AppTier::helpdesk()->moduleTable('users'), 'contact_id')) {
             $directCid = $this->queryScalar(
-                'SELECT `contact_id` FROM `h_mod_users_records` WHERE `id` = :uid LIMIT 1',
+                "SELECT `contact_id` FROM `{$helpdeskPrefix}mod_users_records` WHERE `id` = :uid LIMIT 1",
                 [':uid' => $helpdeskUserId]
             );
             if ($directCid !== null && (int) $directCid > 0) {
@@ -265,11 +277,16 @@ final readonly class SqlSyncIdentityOwnershipRepository implements SyncIdentityO
 
     private function findCrmContactIdByHelpdeskUserEmail(int $helpdeskUserId): ?int
     {
-        if (!$this->hasTable('c_mod_contacts_records') || !$this->hasTable('h_mod_users_records')) {
+        $helpdeskPrefix = AppTier::helpdesk()->prefix();
+        $crmPrefix = AppTier::crm()->prefix();
+        $crmContactsTable = AppTier::crm()->moduleTable('contacts');
+        $helpdeskUsersTable = AppTier::helpdesk()->moduleTable('users');
+        if (!$this->hasTable($crmContactsTable) || !$this->hasTable($helpdeskUsersTable)) {
             return null;
         }
 
-        $email = $this->queryScalar('SELECT `email` FROM `h_mod_users_records` WHERE `id` = :uid LIMIT 1', [
+        $email = $this->queryScalar("SELECT `email` FROM `{$helpdeskPrefix}mod_users_records` WHERE `id` = :uid "
+            . "LIMIT 1", [
             ':uid' => $helpdeskUserId,
         ]);
         if (!is_string($email) || trim($email) === '') {
@@ -277,7 +294,7 @@ final readonly class SqlSyncIdentityOwnershipRepository implements SyncIdentityO
         }
 
         $foundCid = $this->queryScalar(
-            'SELECT `id` FROM `c_mod_contacts_records` WHERE LOWER(`email`) = :email LIMIT 1',
+            "SELECT `id` FROM `{$crmPrefix}mod_contacts_records` WHERE LOWER(`email`) = :email LIMIT 1",
             [':email' => strtolower(trim($email))]
         );
 
@@ -316,7 +333,7 @@ final readonly class SqlSyncIdentityOwnershipRepository implements SyncIdentityO
     private function resolveUserTablesForTier(AppTier $tier): array
     {
         return $tier === AppTier::from('panel')
-            ? ['p_mod_users_records', 'p_core_user_records']
+            ? [AppTier::panel()->moduleTable('users'), AppTier::panel()->coreTable('user_records')]
             : [$tier->usersTable()];
     }
 

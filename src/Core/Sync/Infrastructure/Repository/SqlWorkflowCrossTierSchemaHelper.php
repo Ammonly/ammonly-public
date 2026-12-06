@@ -9,6 +9,7 @@ namespace App\Core\Sync\Infrastructure\Repository;
 defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
 use App\Core\Engine\Application\Service\NestedSetTreeService;
+use App\Core\Tier\Domain\Model\AppTier;
 use Exception;
 use InvalidArgumentException;
 use PDO;
@@ -21,60 +22,6 @@ use PDOStatement;
  */
 final class SqlWorkflowCrossTierSchemaHelper
 {
-    private const array ALLOWED_TABLES = [
-        'p_core_sync_identity_map',
-        'p_mod_sync_monitor_records',
-        's_core_view_template_records',
-        'p_mod_workflows_records',
-        'c_mod_workflows_records',
-        'p_mod_workflow_runs_records',
-        'c_mod_workflow_runs_records',
-        'c_mod_companies_records',
-        'h_mod_companies_records',
-        'c_mod_contacts_records',
-        'h_mod_contacts_records',
-        'c_mod_contracts_records',
-        'h_mod_contracts_records',
-        'c_mod_sold_items_records',
-        'h_mod_sold_items_records',
-        'c_mod_tickets_records',
-        'h_mod_tickets_records',
-        'c_mod_comments_records',
-        'h_mod_comments_records',
-        'c_mod_suppliers_records',
-        's_mod_suppliers_records',
-        'c_mod_categories_records',
-        's_mod_categories_records',
-        'c_mod_products_records',
-        's_mod_products_records',
-        'c_mod_services_records',
-        's_mod_services_records',
-        'c_mod_orders_records',
-        's_mod_orders_records',
-        's_mod_order_items_records',
-        'c_mod_orders_inventory',
-        'c_mod_product_variants_records',
-        's_mod_product_variants_records',
-        'c_mod_product_attributes_records',
-        's_mod_product_attributes_records',
-        'c_mod_knowledge_base_records',
-        's_mod_kb_articles_records',
-        'c_mod_quotes_records',
-        'c_mod_quotes_inventory',
-        's_mod_quotes_records',
-        's_mod_contracts_records',
-        'c_mod_projects_records',
-        's_mod_projects_records',
-        's_mod_sold_items_records',
-        'c_mod_digitals_records',
-        's_mod_digital_deliveries_records',
-        'c_mod_calendar_records',
-        's_mod_calendar_appointments_records',
-        's_mod_complaints_records',
-        's_mod_complaint_comments_records',
-        's_mod_stock_alerts_records',
-    ];
-
     /** @var array<string, bool> */
     private array $tableCache = [];
 
@@ -85,6 +32,42 @@ final class SqlWorkflowCrossTierSchemaHelper
     private array $stmtCache = [];
 
     private readonly PanelShopTierConnectionPool $pool;
+
+    /** @return list<string> */
+    private static function allowedTables(): array
+    {
+        [$p, $h, $c, $s] = [AppTier::panel(), AppTier::helpdesk(), AppTier::crm(), AppTier::shop()];
+
+        return [
+            $p->coreTable('sync_identity_map'), $p->moduleTable('sync_monitor'),
+            $s->coreTable('view_template_records'),
+            $p->moduleTable('workflows'), $c->moduleTable('workflows'),
+            $p->moduleTable('workflow_runs'), $c->moduleTable('workflow_runs'),
+            $c->moduleTable('companies'), $h->moduleTable('companies'),
+            $c->moduleTable('contacts'), $h->moduleTable('contacts'),
+            $c->moduleTable('contracts'), $h->moduleTable('contracts'),
+            $c->moduleTable('sold_items'), $h->moduleTable('sold_items'),
+            $c->moduleTable('tickets'), $h->moduleTable('tickets'),
+            $c->moduleTable('comments'), $h->moduleTable('comments'),
+            $c->moduleTable('suppliers'), $s->moduleTable('suppliers'),
+            $c->moduleTable('categories'), $s->moduleTable('categories'),
+            $c->moduleTable('products'), $s->moduleTable('products'),
+            $c->moduleTable('services'), $s->moduleTable('services'),
+            $c->moduleTable('orders'), $s->moduleTable('orders'),
+            $s->moduleTable('order_items'), $c->moduleSubTable('orders_inventory'),
+            $c->moduleTable('product_variants'), $s->moduleTable('product_variants'),
+            $c->moduleTable('product_attributes'), $s->moduleTable('product_attributes'),
+            $c->moduleTable('knowledge_base'), $s->moduleTable('kb_articles'),
+            $c->moduleTable('quotes'), $c->moduleSubTable('quotes_inventory'),
+            $s->moduleTable('quotes'), $s->moduleTable('contracts'),
+            $c->moduleTable('projects'), $s->moduleTable('projects'),
+            $s->moduleTable('sold_items'),
+            $c->moduleTable('digitals'), $s->moduleTable('digital_deliveries'),
+            $c->moduleTable('calendar'), $s->moduleTable('calendar_appointments'),
+            $s->moduleTable('complaints'), $s->moduleTable('complaint_comments'),
+            $s->moduleTable('stock_alerts'),
+        ];
+    }
 
     public function __construct(
         private readonly PDO $pdo,
@@ -105,7 +88,7 @@ final class SqlWorkflowCrossTierSchemaHelper
 
     public function assertAllowedTable(string $table): void
     {
-        if (!in_array($table, self::ALLOWED_TABLES, true)) {
+        if (!in_array($table, self::allowedTables(), true)) {
             throw new InvalidArgumentException(sprintf('Table "%s" is not whitelisted for cross-tier sync.', $table));
         }
     }
@@ -202,13 +185,14 @@ final class SqlWorkflowCrossTierSchemaHelper
 
     public function resolveDefaultCategoryTemplateId(): ?int
     {
-        if (!$this->tableExists('s_core_view_template_records')) {
+        $shopPrefix = AppTier::shop()->prefix();
+        if (!$this->tableExists(AppTier::shop()->coreTable('view_template_records'))) {
             return null;
         }
 
         try {
             $stmt = $this->prepareCached(
-                'SELECT `id` FROM `s_core_view_template_records` '
+                "SELECT `id` FROM `{$shopPrefix}core_view_template_records` "
                 . 'WHERE (`code` = :code OR `view_type` IN (:vt1, :vt2)) '
                 . 'AND `is_default` = 1 AND `special_access` = 1 '
                 . 'ORDER BY CASE WHEN `code` = :code2 THEN 0 ELSE 1 END, `id` ASC LIMIT 1'
@@ -231,6 +215,6 @@ final class SqlWorkflowCrossTierSchemaHelper
 
     public function rebuildCategoryNestedSet(): void
     {
-        (new NestedSetTreeService($this->pool->shop()))->rebuildTree('s_mod_categories_records');
+        (new NestedSetTreeService($this->pool->shop()))->rebuildTree(AppTier::shop()->moduleTable('categories'));
     }
 }

@@ -11,6 +11,8 @@ defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 use App\Core\Tier\Domain\Service\TierRegistry;
 use App\Core\Database\Security\SqlIdentifierValidator;
 use App\Core\Engine\Application\Dto\EngineViewScopeDto;
+use App\Core\Engine\Application\Persistence\CoOwnerSnapshotColumn;
+use App\Core\Engine\Application\Persistence\RecordSecurityRowReader;
 use App\Core\Engine\Application\Query\Clause\Filter\SecurityFilterClauseBuilder;
 use App\Core\Engine\Application\Security\CrossTierBoundaryGuard;
 use App\Core\Engine\Application\Security\PermissionGuard;
@@ -38,11 +40,12 @@ final readonly class UniversalScopedCalendarQueryService
         ?string $defaultPrefix = null,
         ?SecurityFilterClauseBuilder $securityFilterBuilder = null,
     ) {
+        $panelPrefix = AppTier::panel()->prefix();
         $this->guard = $guard;
         $resolved = $defaultPrefix !== null && TierRegistry::isValidPrefix((string) (trim($defaultPrefix)))
             ? trim($defaultPrefix)
             : trim((new TierPrefixResolver())->resolvePrefix());
-        $this->defaultPrefix = TierRegistry::isValidPrefix((string) ($resolved)) ? $resolved : 'p_';
+        $this->defaultPrefix = TierRegistry::isValidPrefix((string) ($resolved)) ? $resolved : $panelPrefix;
         $this->securityFilterBuilder = $securityFilterBuilder ?? new SecurityFilterClauseBuilder(null, null, $pdo);
     }
 
@@ -155,7 +158,7 @@ final readonly class UniversalScopedCalendarQueryService
                 'read'
             );
         }
-        $parentRow = SqlTableSchemaHelper::fetchRecordById($this->pdo, $parentTable, $parentId);
+        $parentRow = (new RecordSecurityRowReader())->fetch($this->pdo, $parentTable, $parentId);
         $validRow = $parentRow !== null
             && ((int) ($parentRow['special_access'] ?? 1) === 1)
             && $this->isHelpdeskParentCompanyAllowed($parentRow, $parentMod, $context, $activePrefix);
@@ -170,9 +173,10 @@ final readonly class UniversalScopedCalendarQueryService
         PermissionContext $context,
         string $activePrefix
     ): bool {
+        $helpdeskPrefix = AppTier::helpdesk()->prefix();
         if (
             $this->guard === null
-            || ($activePrefix !== 'h_' && $context->actorTierId !== AppTier::from('helpdesk')->tierId())
+            || ($activePrefix !== $helpdeskPrefix && $context->actorTierId !== AppTier::from('helpdesk')->tierId())
             || $this->guard->canView($context, 'all_companies', $parentMod)
             || !array_key_exists('company_id', $parentRow)
         ) {
@@ -282,18 +286,19 @@ final readonly class UniversalScopedCalendarQueryService
         }
         $filterBuilder->appendVisibilityScopeFilter($modMeta, $cols, $scope->targetModule, $ctx, $where, $params);
 
-        $wanted = [
-            'id', $startCol, $endCol, $titleCol, 'owner', 'owner_type',
-            'co_owners', 'shared_with', 'company_id', 'special_access',
-        ];
-        $selectCols = array_values(array_filter(
-            array_unique(array_filter($wanted)),
-            static fn(string $c): bool => isset($cols[$c])
-        ));
-        $colSql = implode(
-            ', ',
-            array_map(static fn(string $c): string => '`r`.' . SqlIdentifierValidator::quote($c), $selectCols)
-        );
+        $wanted = array_values(array_unique(array_filter([
+            'id', $startCol, $endCol, $titleCol, ...RecordSecurityRowReader::SECURITY_COLUMNS,
+        ])));
+        $coExpr = (new CoOwnerSnapshotColumn())->expressionForTable($this->pdo, $table, '`r`');
+        $selectExprs = [];
+        foreach ($wanted as $c) {
+            if ($c === CoOwnerSnapshotColumn::COLUMN && $coExpr !== null) {
+                $selectExprs[] = $coExpr;
+            } elseif (isset($cols[$c])) {
+                $selectExprs[] = '`r`.' . SqlIdentifierValidator::quote($c);
+            }
+        }
+        $colSql = implode(', ', $selectExprs);
         $limit = max(
             1,
             min(5000, RuntimeSettingResolver::getInt('scoped_calendar_event_limit', $this->pdo, $activePrefix, 1000))

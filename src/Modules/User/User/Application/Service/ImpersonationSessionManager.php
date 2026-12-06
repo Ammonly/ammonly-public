@@ -14,6 +14,7 @@ use App\Core\Audit\Domain\Model\SecurityEventType;
 use App\Core\Instance\Application\Service\InstanceContextManagerInterface;
 use App\Core\Security\Http\ClientIpResolver;
 use App\Core\Security\StepUp\ReAuthenticationService;
+use App\Core\Session\Domain\Model\SessionAuthMethod;
 use App\Core\Tier\Domain\Model\AppTier;
 use App\Modules\User\Application\Identity\UserIdentity;
 use App\Modules\User\Domain\Model\AuthAttemptLog;
@@ -106,7 +107,7 @@ final readonly class ImpersonationSessionManager
         $this->session->set(self::SESSION_USER_ID, $targetUser->getId());
         $this->session->set('app_locale', $targetUser->getLocale());
         $this->session->set('last_activity', time());
-        $this->session->set('auth_method', 'impersonation');
+        $this->session->set('auth_method', SessionAuthMethod::Impersonation->value);
         $targetHash = method_exists($targetUser, 'getPasswordHash') ? (string) $targetUser->getPasswordHash() : '';
         $this->syncPasswordFingerprint($targetHash !== '' ? hash('sha256', $targetHash) : '');
         $this->currentUser->login(new UserIdentity($targetUser->getId(), $targetUser->getLocale()));
@@ -148,7 +149,9 @@ final readonly class ImpersonationSessionManager
             $origLocale = (string) ($impersonator['locale'] ?? 'en');
             $this->session->set('app_locale', $origLocale);
             $this->session->set('last_activity', time());
-            $this->session->set('auth_method', (string) ($impersonator['auth_method'] ?? 'password'));
+            $restored = SessionAuthMethod::tryFrom((string) ($impersonator['auth_method'] ?? ''))
+                ?? SessionAuthMethod::PasswordLogin;
+            $this->session->set('auth_method', $restored->value);
             $this->currentUser->login(new UserIdentity($actorUserId, $origLocale));
         }
 
@@ -276,7 +279,8 @@ final readonly class ImpersonationSessionManager
             userAgent: substr(strip_tags($request->getHeaderLine('User-Agent') ?: 'Web'), 0, 512),
             httpProtocol: (string) ($request->getServerParams()['SERVER_PROTOCOL'] ?? 'HTTP/1.1'),
             loginIdentifier: $username !== '' ? $username : null, userType: $userType,
-            actorTierId: $tier->tierId(), eventType: $eventType, authMethod: 'impersonation',
+            actorTierId: $tier->tierId(), eventType: $eventType,
+            authMethod: SessionAuthMethod::Impersonation->value,
             acceptLanguage: $request->getHeaderLine('Accept-Language') ?: null,
             sessionHash: $sid !== '' ? hash('sha256', $sid) : null
         ));

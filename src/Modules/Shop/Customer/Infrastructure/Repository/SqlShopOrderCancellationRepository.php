@@ -9,6 +9,7 @@ namespace App\Modules\Shop\Customer\Infrastructure\Repository;
 defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
 use App\Core\Engine\Infrastructure\Schema\SqlTableSchemaHelper;
+use App\Core\Tier\Domain\Model\AppTier;
 use App\Modules\Shop\Cart\Infrastructure\Repository\SqlShopCartWalletAndSavedRepository;
 use PDO;
 
@@ -17,10 +18,13 @@ use PDO;
  */
 final readonly class SqlShopOrderCancellationRepository
 {
-    private const string ORDERS_TABLE = 's_mod_orders_records';
+    private string $tablePrefix;
 
-    public function __construct(private PDO $pdo)
-    {
+    public function __construct(
+        private PDO $pdo,
+        ?string $tablePrefix = null
+    ) {
+        $this->tablePrefix = $tablePrefix ?? AppTier::shop()->prefix();
     }
 
     public function cancelUnpaidCustomerOrder(int $orderId, int $customerId): bool
@@ -28,7 +32,8 @@ final readonly class SqlShopOrderCancellationRepository
         if ($orderId <= 0 || $customerId <= 0 || $this->hasDigitalDeliveries($orderId)) {
             return false;
         }
-        $cols = SqlTableSchemaHelper::getTableColumns($this->pdo, self::ORDERS_TABLE);
+        $ordersTable = $this->ordersTable();
+        $cols = SqlTableSchemaHelper::getTableColumns($this->pdo, $ordersTable);
         $access = isset($cols['special_access']) ? ' AND `special_access` = 1' : '';
         $paidGuard = $this->buildPaidAmountGuard($cols);
 
@@ -38,7 +43,7 @@ final readonly class SqlShopOrderCancellationRepository
         }
         try {
             $upd = $this->pdo->prepare(
-                'UPDATE `' . self::ORDERS_TABLE . "` SET `status` = 'cancelled' "
+                "UPDATE `{$ordersTable}` SET `status` = 'cancelled' "
                 . 'WHERE `id` = :oid AND `user_id` = :uid '
                 . "AND `status` IN ('new', 'pending', 'placed', 'confirmed') "
                 . "AND `payment_status` = 'pending'{$access}{$paidGuard}"
@@ -50,7 +55,7 @@ final readonly class SqlShopOrderCancellationRepository
                 }
                 return false;
             }
-            $walletRepo = new SqlShopCartWalletAndSavedRepository($this->pdo);
+            $walletRepo = new SqlShopCartWalletAndSavedRepository($this->pdo, $this->tablePrefix);
             $walletRepo->voidOrderEscrowRows($orderId);
             $walletRepo->restoreCancelledOrderStockAndCredit($orderId);
             if ($ownTx) {
@@ -68,12 +73,11 @@ final readonly class SqlShopOrderCancellationRepository
 
     private function hasDigitalDeliveries(int $orderId): bool
     {
-        if (SqlTableSchemaHelper::getTableColumns($this->pdo, 's_mod_digital_deliveries_records') === []) {
+        $deliveriesTable = $this->tablePrefix . 'mod_digital_deliveries_records';
+        if (SqlTableSchemaHelper::getTableColumns($this->pdo, $deliveriesTable) === []) {
             return false;
         }
-        $stmt = $this->pdo->prepare(
-            'SELECT 1 FROM `s_mod_digital_deliveries_records` WHERE `order_id` = :oid LIMIT 1'
-        );
+        $stmt = $this->pdo->prepare("SELECT 1 FROM `{$deliveriesTable}` WHERE `order_id` = :oid LIMIT 1");
         $stmt->execute([':oid' => $orderId]);
 
         return $stmt->fetchColumn() !== false;
@@ -89,5 +93,10 @@ final readonly class SqlShopOrderCancellationRepository
         return isset($cols['ewallet_used_gross'])
             ? ' AND COALESCE(`paid_amount_gross`, 0) <= COALESCE(`ewallet_used_gross`, 0)'
             : ' AND COALESCE(`paid_amount_gross`, 0) <= 0';
+    }
+
+    private function ordersTable(): string
+    {
+        return $this->tablePrefix . 'mod_orders_records';
     }
 }

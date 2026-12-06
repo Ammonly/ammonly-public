@@ -9,6 +9,7 @@ namespace App\Modules\Shop\Customer\Presentation\Api;
 defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
 use App\Shared\Infrastructure\Http\ApiResponseTrait;
+use App\Modules\Shop\Application\Security\StorefrontCapabilityGateService;
 use App\Modules\Shop\Customer\Application\DTO\ShopCustomerProfileUpdateDto;
 use App\Modules\Shop\Customer\Application\Service\ShopCustomerAccountService;
 use App\Modules\Shop\Customer\Application\Service\ShopCustomerSessionManager;
@@ -37,7 +38,8 @@ final readonly class ShopCustomerAccountApiController
         private ShopCustomerAccountService $customerService,
         private ShopCustomerSessionManager $sessionManager = new ShopCustomerSessionManager(),
         private ?SessionInterface $session = null,
-        private RequestValidationService $validationService = new RequestValidationService()
+        private RequestValidationService $validationService = new RequestValidationService(),
+        private ?StorefrontCapabilityGateService $capabilityGate = null
     ) {
     }
 
@@ -112,9 +114,9 @@ final readonly class ShopCustomerAccountApiController
      */
     public function getOrders(ServerRequestInterface $request): ResponseInterface
     {
-        $customerId = $this->sessionManager->getAuthenticatedCustomerId($request, $this->session);
-        if ($customerId === null) {
-            return $this->jsonError($this->responseFactory, self::MSG_UNAUTHORIZED, 401);
+        [$customerId, $denied] = $this->assertVerifiedOrderReadAccess($request);
+        if ($denied !== null || $customerId === null) {
+            return $denied ?? $this->jsonError($this->responseFactory, self::MSG_UNAUTHORIZED, 401);
         }
 
         $params = $request->getQueryParams();
@@ -136,9 +138,9 @@ final readonly class ShopCustomerAccountApiController
      */
     public function getOrderDetail(ServerRequestInterface $request, int $orderId): ResponseInterface
     {
-        $customerId = $this->sessionManager->getAuthenticatedCustomerId($request, $this->session);
-        if ($customerId === null) {
-            return $this->jsonError($this->responseFactory, self::MSG_UNAUTHORIZED, 401);
+        [$customerId, $denied] = $this->assertVerifiedOrderReadAccess($request);
+        if ($denied !== null || $customerId === null) {
+            return $denied ?? $this->jsonError($this->responseFactory, self::MSG_UNAUTHORIZED, 401);
         }
 
         $order = $this->customerService->getCustomerOrderDetail($customerId, $orderId);
@@ -147,5 +149,28 @@ final readonly class ShopCustomerAccountApiController
         }
 
         return $this->jsonSuccess($this->responseFactory, $order, 200);
+    }
+
+    /** @return array{0: ?int, 1: ?ResponseInterface} */
+    private function assertVerifiedOrderReadAccess(ServerRequestInterface $request): array
+    {
+        $customerId = $this->sessionManager->getAuthenticatedCustomerId($request, $this->session);
+        $customer = $customerId !== null ? $this->customerService->getCustomer($customerId) : null;
+        if ($customer === null || !$customer->canAccessAuthenticatedAccount()) {
+            return [null, $this->jsonError($this->responseFactory, self::MSG_UNAUTHORIZED, 401)];
+        }
+        $forbiddenMsg = null;
+        if (!$customer->emailVerified) {
+            $forbiddenMsg = 'Verified email is required to access orders.';
+        } elseif (
+            $this->capabilityGate !== null
+            && !$this->capabilityGate->isVerifiedCustomerOrderViewPermitted($request, $customer)
+        ) {
+            $forbiddenMsg = 'Profile lacks permission to access orders.';
+        }
+
+        return $forbiddenMsg !== null
+            ? [null, $this->jsonError($this->responseFactory, $forbiddenMsg, 403)]
+            : [$customer->id, null];
     }
 }

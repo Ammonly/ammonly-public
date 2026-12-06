@@ -8,34 +8,28 @@ namespace App\Modules\Shop\Customer\Presentation\Web;
 
 defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
-use App\Core\Security\Http\ClientIpResolver;
-use App\Core\Security\Mfa\MfaTicketIssuerInterface;
-use App\Core\Security\Sso\Domain\Repository\SsoProviderRepositoryInterface;
+use App\Core\Security\{
+    Http\ClientIpResolver, Mfa\MfaTicketIssuerInterface, Sso\Domain\Repository\SsoProviderRepositoryInterface
+};
+use App\Core\Session\Domain\Model\SessionAuthMethod;
 use App\Core\Tier\Domain\Model\AppTier;
-use App\Modules\Security\Application\Service\AccountLockoutManager;
-use App\Modules\Security\Domain\Model\AccountLockout;
+use App\Modules\Security\{Application\Service\AccountLockoutManager, Domain\Model\AccountLockout};
 use App\Modules\Shop\Application\Service\StorefrontConfigService;
-use App\Modules\Shop\Cart\Application\Service\ShopCartService;
-use App\Modules\Shop\Cart\Application\Service\ShopCartSyncCoordinator;
+use App\Modules\Shop\Cart\Application\Service\{ShopCartService, ShopCartSyncCoordinator};
 use App\Modules\Shop\Catalog\Application\Service\ShopCatalogService;
-use App\Modules\Shop\Customer\Application\DTO\ShopCustomerLoginDto;
-use App\Modules\Shop\Customer\Application\DTO\ShopCustomerRegisterDto;
-use App\Modules\Shop\Customer\Application\Service\ShopCustomerAccountService;
-use App\Modules\Shop\Customer\Application\Service\ShopCustomerRegistrationMailerService;
-use App\Modules\Shop\Customer\Application\Service\ShopCustomerSessionManager;
+use App\Modules\Shop\Customer\Application\DTO\{ShopCustomerLoginDto, ShopCustomerRegisterDto};
+use App\Modules\Shop\Customer\Application\Service\{
+    ShopCustomerAccountService, ShopCustomerRegistrationMailerService, ShopCustomerSessionManager
+};
 use App\Modules\Shop\Customer\Domain\Model\ShopCustomer;
-use App\Modules\Shop\Newsletter\Application\DTO\ShopNewsletterSubscribeDto;
-use App\Modules\Shop\Newsletter\Application\Service\ShopNewsletterService;
+use App\Modules\Shop\Newsletter\Application\{DTO\ShopNewsletterSubscribeDto, Service\ShopNewsletterService};
 use App\Modules\Shop\Presentation\Service\StorefrontWebContextHelper;
-use App\Modules\User\Application\DTO\MfaVerifyRequestDto;
-use App\Modules\User\Application\Service\UserMfaDeviceServiceInterface;
+use App\Modules\User\Application\{DTO\MfaVerifyRequestDto, Service\UserMfaDeviceServiceInterface};
 use App\Shared\Infrastructure\Validation\RequestValidationService;
 use Closure;
 use Exception;
 use InvalidArgumentException;
-use Psr\Http\Message\ResponseFactoryInterface;
-use Psr\Http\Message\ResponseInterface;
-use Psr\Http\Message\ServerRequestInterface;
+use Psr\Http\Message\{ResponseFactoryInterface, ResponseInterface, ServerRequestInterface};
 use Twig\Environment;
 use Yiisoft\Session\SessionInterface;
 use Yiisoft\Translator\TranslatorInterface;
@@ -54,10 +48,8 @@ final readonly class ShopCustomerAuthWebController
 
     /** @param Closure(string, string, ?string, ?int, int): void|null $failedAttemptRecorder */
     public function __construct(
-        private ShopCustomerAccountService $customerService,
-        private ShopCatalogService $catalogService,
-        private ShopCartService $cartService,
-        private Environment $twig,
+        private ShopCustomerAccountService $customerService, private ShopCatalogService $catalogService,
+        private ShopCartService $cartService, private Environment $twig,
         private ResponseFactoryInterface $responseFactory,
         private ShopCustomerSessionManager $sessionManager = new ShopCustomerSessionManager(),
         private ?SessionInterface $session = null,
@@ -67,8 +59,7 @@ final readonly class ShopCustomerAuthWebController
         private ?UserMfaDeviceServiceInterface $mfaService = null,
         private ?MfaTicketIssuerInterface $mfaTicketIssuer = null,
         private ?SsoProviderRepositoryInterface $ssoProviderRepository = null,
-        private ?AccountLockoutManager $lockoutManager = null,
-        private ?Closure $failedAttemptRecorder = null,
+        private ?AccountLockoutManager $lockoutManager = null, private ?Closure $failedAttemptRecorder = null,
         private ?ShopCustomerRegistrationMailerService $registrationMailer = null,
         private ?TranslatorInterface $translator = null
     ) {}
@@ -100,6 +91,10 @@ final readonly class ShopCustomerAuthWebController
     {
         return $this->loginSubmit($request);
     }
+    public function register(ServerRequestInterface $request): ResponseInterface
+    {
+        return $this->registerSubmit($request);
+    }
 
     public function loginSubmit(ServerRequestInterface $request): ResponseInterface
     {
@@ -118,14 +113,15 @@ final readonly class ShopCustomerAuthWebController
         $ip = ClientIpResolver::fromEnvironment()->resolve($request);
         $ua = trim($request->getHeaderLine('User-Agent'));
         $userAgent = $ua !== '' ? $ua : null;
-        $locked = $this->checkPreAuthLockout($request, $email, $ip, $userAgent);
+        $knownId = $this->customerService->findCustomerByEmail($email)?->id;
+        $locked = $this->checkPreAuthLockout($request, $email, $ip, self::VIEW_LOGIN, [], $knownId);
         if ($locked !== null) {
             return $locked;
         }
         $customer = $this->customerService->authenticate($dto->email, $dto->password);
 
         return $customer === null
-            ? $this->handleFailedPasswordAttempt($request, $email, $ip, $userAgent)
+            ? $this->handleFailedPasswordAttempt($request, $email, $ip, $userAgent, $knownId)
             : $this->finalizeCustomerWebLogin($request, $customer);
     }
 
@@ -136,6 +132,7 @@ final readonly class ShopCustomerAuthWebController
             && $this->mfaService->hasActiveMfa($customer->id)
         ) {
             $ticket = $this->mfaTicketIssuer->generateMfaTicket($customer->id, AppTier::shop()->tierId());
+            $this->session?->remove('mfa_pending_auth_method');
             $this->session?->set('shop_mfa_ticket', $ticket);
             $this->session?->set('shop_mfa_return_url', $returnUrl);
             return $this->redirect(self::ROUTE_LOGIN_MFA);
@@ -174,14 +171,15 @@ final readonly class ShopCustomerAuthWebController
             $response = $this->redirect(self::ROUTE_LOGIN);
         } else {
             $ip = ClientIpResolver::fromEnvironment()->resolve($request);
-            $rawUa = trim($request->getHeaderLine('User-Agent'));
-            $ua = $rawUa !== '' ? $rawUa : null;
             $locked = $this->checkPreAuthLockout(
-                $request, (string) $customerId, $ip, $ua, self::VIEW_MFA, ['mfa_ticket' => $ticket]
+                $request, (string) $customerId, $ip, self::VIEW_MFA, ['mfa_ticket' => $ticket], $customerId
             );
+            $factor = $locked === null
+                ? $this->sessionManager->verifyCustomerMfaFactor($this->mfaService, $customerId, $val->dto->code)
+                : null;
             $response = $locked ?? (
-                $this->mfaService->verifyUserMfa($customerId, $val->dto->code)
-                    ? $this->finalizeMfaWebLogin($request, $val->dto->mfaTicket, $customerId)
+                $factor !== null
+                    ? $this->finalizeMfaWebLogin($request, $val->dto->mfaTicket, $customerId, $factor)
                     : $this->handleFailedMfaAttempt($request, $ticket, $customerId)
             );
         }
@@ -190,19 +188,24 @@ final readonly class ShopCustomerAuthWebController
     }
 
     private function finalizeMfaWebLogin(
-        ServerRequestInterface $request, string $mfaTicket, int $customerId
+        ServerRequestInterface $request, string $mfaTicket, int $customerId, SessionAuthMethod $factor
     ): ResponseInterface {
         $customer = $this->customerService->getCustomer($customerId);
-        if ($customer === null || !$customer->canAuthenticateWithPassword()) {
+        if ($customer === null || !$customer->canAccessAuthenticatedAccount()) {
             $this->session?->remove('shop_mfa_ticket');
+            $this->session?->remove('mfa_pending_auth_method');
             return $this->redirect(self::ROUTE_LOGIN);
         }
         $this->mfaTicketIssuer?->consumeMfaTicket($mfaTicket);
         $retUrl = (string) ($this->session?->get('shop_mfa_return_url') ?? self::ROUTE_ACCOUNT);
+        $method = $this->sessionManager->consumePendingMfaAuthMethod($this->session, $factor);
         $this->session?->remove('shop_mfa_ticket');
+        $this->session?->remove('shop_mfa_methods');
         $this->session?->remove('shop_mfa_return_url');
 
-        return $this->completeSessionAndRedirect($request, $customer, $retUrl !== '' ? $retUrl : self::ROUTE_ACCOUNT);
+        return $this->completeSessionAndRedirect(
+            $request, $customer, $retUrl !== '' ? $retUrl : self::ROUTE_ACCOUNT, false, $method
+        );
     }
 
     public function registerForm(ServerRequestInterface $request): ResponseInterface
@@ -210,11 +213,6 @@ final readonly class ShopCustomerAuthWebController
         return $this->sessionManager->getAuthenticatedCustomerId($request, $this->session) !== null
             ? $this->redirect(self::ROUTE_ACCOUNT)
             : $this->renderTemplate($request, 'shop/account/register.twig', ['error_msg' => null, 'form_data' => []]);
-    }
-
-    public function register(ServerRequestInterface $request): ResponseInterface
-    {
-        return $this->registerSubmit($request);
     }
 
     public function registerSubmit(ServerRequestInterface $request): ResponseInterface
@@ -273,10 +271,11 @@ final readonly class ShopCustomerAuthWebController
     }
 
     private function completeSessionAndRedirect(
-        ServerRequestInterface $request, ShopCustomer $customer, string $targetUrl, bool $isReg = false
+        ServerRequestInterface $request, ShopCustomer $customer, string $targetUrl, bool $isReg = false,
+        SessionAuthMethod $authMethod = SessionAuthMethod::PasswordLogin
     ): ResponseInterface {
         if ($this->session !== null) {
-            $this->sessionManager->loginWithAudit($this->session, $customer, $request, $isReg);
+            $this->sessionManager->loginWithAudit($this->session, $customer, $request, $isReg, $authMethod);
         }
         $rawGuest = (string) ($request->getCookieParams()[self::COOKIE_NAME] ?? '');
         $guestTok = \App\Modules\Shop\Cart\Application\Support\ShopCartCookieToken::isValid($rawGuest) ? $rawGuest : '';
@@ -312,8 +311,8 @@ final readonly class ShopCustomerAuthWebController
 
     /** @param array<string, mixed> $extra */
     private function checkPreAuthLockout(
-        ServerRequestInterface $req, string $email, string $ip, ?string $ua,
-        string $template = self::VIEW_LOGIN, array $extra = []
+        ServerRequestInterface $req, string $email, string $ip,
+        string $template = self::VIEW_LOGIN, array $extra = [], ?int $knownId = null
     ): ?ResponseInterface {
         if ($this->lockoutManager === null) {
             return null;
@@ -322,17 +321,17 @@ final readonly class ShopCustomerAuthWebController
             $msg = 'Too many failed login attempts from your IP address. Please try again later.';
             return $this->renderTemplate($req, $template, array_merge($extra, ['error_msg' => $msg]), 423);
         }
-        $lock = $this->lockoutManager->checkAndExtendActiveLockout($email, $ip, $ua);
+        $lock = $this->lockoutManager->checkActiveLockout($email, $knownId);
         return $lock !== null ? $this->buildLockedResponse($req, $template, $extra, $lock) : null;
     }
 
     private function handleFailedPasswordAttempt(
-        ServerRequestInterface $req, string $email, string $ip, ?string $ua
+        ServerRequestInterface $req, string $email, string $ip, ?string $ua, ?int $knownId = null
     ): ResponseInterface {
         if ($this->failedAttemptRecorder !== null) {
-            ($this->failedAttemptRecorder)($email, $ip, $ua, null, 1);
+            ($this->failedAttemptRecorder)($email, $ip, $ua, $knownId, 1);
         }
-        $lock = $this->lockoutManager?->recordFailedAttemptAndEvaluate($email, $ip, $ua, null);
+        $lock = $this->lockoutManager?->recordFailedAttemptAndEvaluate($email, $ip, $ua, $knownId);
         return $lock !== null ? $this->buildLockedResponse($req, self::VIEW_LOGIN, [], $lock)
             : $this->renderTemplate($req, self::VIEW_LOGIN, ['error_msg' => 'Invalid email address or password.'], 400);
     }
@@ -342,9 +341,13 @@ final readonly class ShopCustomerAuthWebController
         $ip = ClientIpResolver::fromEnvironment()->resolve($req);
         $rawUa = trim($req->getHeaderLine('User-Agent'));
         $ua = $rawUa !== '' ? $rawUa : null;
-        $lock = $this->lockoutManager?->recordFailedMfaAttemptAndEvaluate((string) $id, $ip, $ua, $id);
         if ($this->failedAttemptRecorder !== null) {
-            ($this->failedAttemptRecorder)((string) $id, $ip, $ua, $id, $lock !== null ? 4 : 3);
+            ($this->failedAttemptRecorder)((string) $id, $ip, $ua, $id, 3);
+        }
+        $lock = $this->lockoutManager?->recordFailedMfaAttemptAndEvaluate((string) $id, $ip, $ua, $id);
+        if ($lock !== null) {
+            $this->mfaTicketIssuer?->consumeMfaTicket($ticket);
+            $this->session?->remove('shop_mfa_ticket');
         }
         return $lock === null
             ? $this->renderTemplate(

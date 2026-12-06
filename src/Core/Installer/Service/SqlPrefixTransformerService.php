@@ -20,8 +20,8 @@ use App\Core\Tier\Domain\Service\TierRegistry;
  */
 final class SqlPrefixTransformerService
 {
-    /** @var list<string> Legacy and baseline prefix tokens recognized alongside registered tier prefixes. */
-    private const array BASELINE_PREFIXES = ['p_', 'h_', 's_', 't_', 'u_', 'c_', 'a_'];
+    /** @var list<string> Legacy prefix tokens recognized alongside registered tier prefixes. */
+    private const array LEGACY_SQL_PREFIXES = ['t_', 'u_', 'a_'];
 
     /**
      * Transforms SQL text by substituting table and index prefixes with target prefix.
@@ -37,7 +37,7 @@ final class SqlPrefixTransformerService
             return $sql;
         }
 
-        $prefixes = array_values(array_unique([...self::BASELINE_PREFIXES, ...TierRegistry::prefixes()]));
+        $prefixes = array_values(array_unique([...TierRegistry::prefixes(), ...self::LEGACY_SQL_PREFIXES]));
         $prefixGroup = implode('|', array_map(static fn(string $p): string => preg_quote($p, '/'), $prefixes));
         $pattern = '/(?<!\w)(idx_|uk_|fk_)?(' . $prefixGroup . ')(core|mod|rel|sys|logs|demo)_(\w+)/';
 

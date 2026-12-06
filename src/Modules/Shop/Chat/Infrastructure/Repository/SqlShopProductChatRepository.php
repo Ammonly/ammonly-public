@@ -8,6 +8,7 @@ namespace App\Modules\Shop\Chat\Infrastructure\Repository;
 
 defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
+use App\Core\Tier\Domain\Model\AppTier;
 use App\Modules\Shop\Chat\Domain\Repository\ShopProductChatRepositoryInterface;
 use App\Modules\Shop\Checkout\Infrastructure\Repository\SqlShopCheckoutLogisticsRepository;
 use App\Modules\User\Infrastructure\Repository\SqlUserColumnCapabilityInspector;
@@ -21,12 +22,14 @@ use PDOException;
  */
 final readonly class SqlShopProductChatRepository implements ShopProductChatRepositoryInterface
 {
-    private const string TABLE_CHATS = 's_mod_product_chats_records';
-    private const string TABLE_MESSAGES = 's_mod_product_chat_messages_records';
+    private const string SQL_FROM_PREFIX = 'FROM `';
+    private string $tablePrefix;
 
     public function __construct(
-        private PDO $pdo
+        private PDO $pdo,
+        ?string $tablePrefix = null
     ) {
+        $this->tablePrefix = $tablePrefix ?? AppTier::shop()->prefix();
     }
 
     /**
@@ -52,7 +55,7 @@ final readonly class SqlShopProductChatRepository implements ShopProductChatRepo
             );
             if ($this->hasChatColumn('inquiry_number')) {
                 $upd = $this->pdo->prepare(
-                    'UPDATE `s_mod_product_chats_records` SET `inquiry_number` = :inq WHERE `id` = :id'
+                    'UPDATE `' . $this->chatsTable() . '` SET `inquiry_number` = :inq WHERE `id` = :id'
                 );
                 $upd->execute([':inq' => $inquiryNumber, ':id' => $chatId]);
             }
@@ -91,12 +94,13 @@ final readonly class SqlShopProductChatRepository implements ShopProductChatRepo
         string $message,
         string $timestamp
     ): int {
-        $hasUuid = SqlUserColumnCapabilityInspector::hasColumn($this->pdo, self::TABLE_MESSAGES, 'sync_uuid');
+        $messagesTable = $this->messagesTable();
+        $hasUuid = SqlUserColumnCapabilityInspector::hasColumn($this->pdo, $messagesTable, 'sync_uuid');
         $uuidCol = $hasUuid ? ', `sync_uuid`' : '';
         $uuidVal = $hasUuid ? ', :sync_uuid' : '';
 
         $insertMsg = $this->pdo->prepare(
-            'INSERT INTO `s_mod_product_chat_messages_records` '
+            "INSERT INTO `{$messagesTable}` "
             . '(`chat_id`, `sender_type`, `sender_name`, `sender_user_id`, '
             . '`message`, `is_public_faq`, `created_at`' . $uuidCol . ') '
             . 'VALUES (:cid, \'customer\', :sname, :suid, :msg, 0, :now' . $uuidVal . ')'
@@ -124,7 +128,7 @@ final readonly class SqlShopProductChatRepository implements ShopProductChatRepo
         $accessCond = $this->hasChatColumn('special_access') ? ' AND `special_access` = 1' : '';
         $stmt = $this->pdo->prepare(
             'SELECT `id`, `product_id`, `customer_name`, `customer_id`, `status` '
-            . 'FROM `s_mod_product_chats_records` '
+            . self::SQL_FROM_PREFIX . $this->chatsTable() . '` '
             . "WHERE `thread_token` = :token{$accessCond} LIMIT 1"
         );
         $stmt->execute([':token' => $threadToken]);
@@ -150,7 +154,7 @@ final readonly class SqlShopProductChatRepository implements ShopProductChatRepo
         try {
             $messageId = $this->insertCustomerMessageRow($chatId, $senderName, $senderUserId, $message, $timestamp);
             $upd = $this->pdo->prepare(
-                'UPDATE `s_mod_product_chats_records` '
+                'UPDATE `' . $this->chatsTable() . '` '
                 . "SET `status` = 'open', `last_message_at` = :last_at, `updated_at` = :updated_at "
                 . 'WHERE `id` = :id'
             );
@@ -178,8 +182,8 @@ final readonly class SqlShopProductChatRepository implements ShopProductChatRepo
         $chatStmt = $this->pdo->prepare(
             'SELECT c.`id`, c.`thread_token`, ' . $inqCol . 'c.`product_id`, c.`customer_id`, c.`customer_email`, '
             . 'c.`customer_name`, c.`subject`, c.`status`, c.`last_message_at`, c.`created_at`, p.`product_name` '
-            . 'FROM `s_mod_product_chats_records` c '
-            . 'LEFT JOIN `s_mod_products_records` p ON p.`id` = c.`product_id` '
+            . self::SQL_FROM_PREFIX . $this->chatsTable() . '` c '
+            . 'LEFT JOIN `' . $this->productsTable() . '` p ON p.`id` = c.`product_id` '
             . "WHERE c.`thread_token` = :token{$accessCond} LIMIT 1"
         );
         $chatStmt->execute([':token' => $threadToken]);
@@ -190,7 +194,7 @@ final readonly class SqlShopProductChatRepository implements ShopProductChatRepo
 
         $msgStmt = $this->pdo->prepare(
             'SELECT `id`, `sender_type`, `sender_name`, `message`, `is_public_faq`, `created_at` '
-            . 'FROM `s_mod_product_chat_messages_records` WHERE `chat_id` = :cid ORDER BY `id` ASC'
+            . self::SQL_FROM_PREFIX . $this->messagesTable() . '` WHERE `chat_id` = :cid ORDER BY `id` ASC'
         );
         $msgStmt->execute([':cid' => (int) $chat['id']]);
 
@@ -205,9 +209,12 @@ final readonly class SqlShopProductChatRepository implements ShopProductChatRepo
      */
     public function fetchPublicProductFaq(int $productId, int $limit = 10): array
     {
+        $productsTable = $this->productsTable();
+        $messagesTable = $this->messagesTable();
+        $chatsTable = $this->chatsTable();
         $prodCols = \App\Core\Engine\Infrastructure\Schema\SqlTableSchemaHelper::getTableColumns(
             $this->pdo,
-            's_mod_products_records'
+            $productsTable
         );
         if ($prodCols === []) {
             return [];
@@ -220,11 +227,11 @@ final readonly class SqlShopProductChatRepository implements ShopProductChatRepo
         $stmt = $this->pdo->prepare(
             'SELECT c.`customer_name` AS author_name, m_q.`message` AS question, '
             . 'm_a.`message` AS answer, m_a.`created_at` AS answered_at '
-            . 'FROM `s_mod_product_chat_messages_records` m_a '
-            . 'JOIN `s_mod_product_chats_records` c ON c.`id` = m_a.`chat_id` '
-            . 'JOIN `s_mod_products_records` p ON p.`id` = c.`product_id` '
-            . 'JOIN `s_mod_product_chat_messages_records` m_q ON m_q.`id` = ('
-            . '  SELECT MAX(q.`id`) FROM `s_mod_product_chat_messages_records` q '
+            . "FROM `{$messagesTable}` m_a "
+            . "JOIN `{$chatsTable}` c ON c.`id` = m_a.`chat_id` "
+            . "JOIN `{$productsTable}` p ON p.`id` = c.`product_id` "
+            . "JOIN `{$messagesTable}` m_q ON m_q.`id` = ("
+            . "  SELECT MAX(q.`id`) FROM `{$messagesTable}` q "
             . "  WHERE q.`chat_id` = c.`id` AND q.`sender_type` = 'customer' AND q.`id` < m_a.`id`"
             . ') '
             . "WHERE c.`product_id` = :pid{$chatAccess}{$prodForSale}{$prodAccess} "
@@ -241,12 +248,9 @@ final readonly class SqlShopProductChatRepository implements ShopProductChatRepo
 
     public function resolveActiveProductName(int $productId): ?string
     {
-        $hasForSale = SqlUserColumnCapabilityInspector::hasColumn($this->pdo, 's_mod_products_records', 'is_for_sale');
-        $hasAccess = SqlUserColumnCapabilityInspector::hasColumn(
-            $this->pdo,
-            's_mod_products_records',
-            'special_access'
-        );
+        $productsTable = $this->productsTable();
+        $hasForSale = SqlUserColumnCapabilityInspector::hasColumn($this->pdo, $productsTable, 'is_for_sale');
+        $hasAccess = SqlUserColumnCapabilityInspector::hasColumn($this->pdo, $productsTable, 'special_access');
         $conds = ['`id` = :pid'];
         if ($hasForSale) {
             $conds[] = '`is_for_sale` = 1';
@@ -256,7 +260,7 @@ final readonly class SqlShopProductChatRepository implements ShopProductChatRepo
         }
 
         $stmt = $this->pdo->prepare(
-            'SELECT `product_name` FROM `s_mod_products_records` WHERE ' . implode(' AND ', $conds) . ' LIMIT 1'
+            "SELECT `product_name` FROM `{$productsTable}` WHERE " . implode(' AND ', $conds) . ' LIMIT 1'
         );
         $stmt->execute([':pid' => $productId]);
         $row = $stmt->fetch(PDO::FETCH_ASSOC);
@@ -320,7 +324,7 @@ final readonly class SqlShopProductChatRepository implements ShopProductChatRepo
             }
         }
 
-        $sql = 'INSERT INTO `s_mod_product_chats_records` (' . implode(', ', $cols) . ') '
+        $sql = 'INSERT INTO `' . $this->chatsTable() . '` (' . implode(', ', $cols) . ') '
             . 'VALUES (' . implode(', ', $vals) . ')';
         $insertChat = $this->pdo->prepare($sql);
         $insertChat->execute($params);
@@ -330,7 +334,22 @@ final readonly class SqlShopProductChatRepository implements ShopProductChatRepo
 
     private function hasChatColumn(string $column): bool
     {
-        return SqlUserColumnCapabilityInspector::hasColumn($this->pdo, self::TABLE_CHATS, $column);
+        return SqlUserColumnCapabilityInspector::hasColumn($this->pdo, $this->chatsTable(), $column);
+    }
+
+    private function chatsTable(): string
+    {
+        return $this->tablePrefix . 'mod_product_chats_records';
+    }
+
+    private function messagesTable(): string
+    {
+        return $this->tablePrefix . 'mod_product_chat_messages_records';
+    }
+
+    private function productsTable(): string
+    {
+        return $this->tablePrefix . 'mod_products_records';
     }
 
     private static function generateUuidV4(): string

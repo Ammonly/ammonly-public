@@ -10,6 +10,7 @@ defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
 use App\Core\Mail\Infrastructure\Repository\SqlSystemMailTemplateRepository;
 use App\Core\Template\Application\Service\TemplateCompilerService;
+use App\Core\Tier\Domain\Model\AppTier;
 use App\Modules\Mail\Application\Service\SystemMailSenderService;
 use App\Modules\Mail\Application\Service\SystemMailSenderServiceInterface;
 use App\Modules\Shop\Infrastructure\Repository\SqlStorefrontDashboardAnalyticsRepository;
@@ -92,11 +93,12 @@ final readonly class ShopTransactionalMailerService
         ?SqlSystemMailTemplateRepository $mailTemplateRepo = null,
         ?TemplateCompilerService $compiler = null,
     ) {
+        $shopPrefix = AppTier::shop()->prefix();
         $this->translationsRoot = $translationsRoot ?? dirname(__DIR__, 5) . '/resources/translations';
         $this->repo = new SqlStorefrontDashboardAnalyticsRepository($pdo);
         $this->configService = $configService
             ?? new StorefrontConfigService(new SqlStorefrontLayoutRepository($pdo));
-        $this->mailTemplateRepo = $mailTemplateRepo ?? new SqlSystemMailTemplateRepository($pdo, 's_');
+        $this->mailTemplateRepo = $mailTemplateRepo ?? new SqlSystemMailTemplateRepository($pdo, $shopPrefix);
         $this->compiler = $compiler ?? new TemplateCompilerService();
     }
 
@@ -110,6 +112,7 @@ final readonly class ShopTransactionalMailerService
         array $variables = [],
         string $locale = ''
     ): bool {
+        $shopPrefix = AppTier::shop()->prefix();
         $cleanEmail = trim($toEmail);
         if ($cleanEmail === '' || filter_var($cleanEmail, FILTER_VALIDATE_EMAIL) === false) {
             return false;
@@ -135,7 +138,7 @@ final readonly class ShopTransactionalMailerService
             : $this->interpolateHtml($rawHtml, $localizedVars);
 
         try {
-            $sender = $this->mailSender ?? new SystemMailSenderService($this->pdo, tablePrefix: 's_');
+            $sender = $this->mailSender ?? new SystemMailSenderService($this->pdo, tablePrefix: $shopPrefix);
 
             return $sender->sendRawEmail($cleanEmail, $cleanName, $subject, $htmlBody);
         } catch (Exception $e) {

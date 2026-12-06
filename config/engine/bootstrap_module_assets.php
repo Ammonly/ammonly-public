@@ -167,8 +167,9 @@ return [
         ],
     ],
     'shop_contacts' => [
-        'has_cards'    => true,
-        'cards_config' => [
+        'disable_engine_create' => true,
+        'has_cards'             => true,
+        'cards_config'          => [
             'avatar_field'       => null,
             'title_fields'       => ['first_name', 'last_name'],
             'subtitle_field'     => 'job_title',
@@ -235,4 +236,13 @@ return [
     'view_templates' => [
         'grid_scripts' => ['/assets/engine/record/template-import-modal.js'],
     ],
+    'automation_queue' => ['disable_engine_create' => true],
+    'data_mapping'     => ['disable_engine_create' => true],
+    'server_instances' => ['disable_engine_create' => true],
+    'dav'              => ['disable_engine_create' => true],
+    'inventory'        => ['disable_engine_create' => true],
+    'shop_companies'   => ['disable_engine_create' => true],
+    'shop_orders'      => ['disable_engine_create' => true],
+    'shop_inquiries'   => ['disable_engine_create' => true],
+    'shop_tickets'     => ['disable_engine_create' => true],
 ];

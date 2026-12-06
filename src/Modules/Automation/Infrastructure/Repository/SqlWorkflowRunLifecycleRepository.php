@@ -85,15 +85,17 @@ final readonly class SqlWorkflowRunLifecycleRepository implements WorkflowRunLif
             "INSERT INTO `{$runsTable}` "
             . '(`workflow_id`, `record_id`, `trigger_type`, `status`, `execution_time_ms`, '
             . '`started_at`, `heartbeat_at`, `progress_step`, `executed_at`) '
-            . 'VALUES (:wid, :rid, :trig, :status, 0, :now, :now, :step, :now)'
+            . 'VALUES (:wid, :rid, :trig, :status, 0, :started, :heartbeat, :step, :executed)'
         );
         $stmt->execute([
             ':wid'    => $workflowId,
             ':rid'    => $recordId,
             ':trig'   => $triggerType,
             ':status' => self::STATUS_RUNNING,
-            ':now'    => $now,
+            ':started' => $now,
+            ':heartbeat' => $now,
             ':step'   => mb_substr($initialStep, 0, 160),
+            ':executed' => $now,
         ]);
 
         return (int) $this->pdo->lastInsertId();

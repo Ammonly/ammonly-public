@@ -8,6 +8,7 @@ namespace App\Core\Sync\Infrastructure\Repository;
 
 defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
+use App\Core\Tier\Domain\Model\AppTier;
 use PDO;
 use PDOException;
 
@@ -19,8 +20,6 @@ use PDOException;
  */
 final readonly class SqlShopCalendarReservationRepository
 {
-    private const string SHOP_CALENDAR = 's_mod_calendar_appointments_records';
-    private const string CRM_CALENDAR = 'c_mod_calendar_records';
     private const string SLOT_LOCK_PREFIX = 'ammonly_cal_slot_';
 
     public function __construct(
@@ -28,17 +27,27 @@ final readonly class SqlShopCalendarReservationRepository
     ) {
     }
 
+    private static function shopCalendarTable(): string
+    {
+        return AppTier::shop()->moduleTable('calendar_appointments');
+    }
+
+    private static function crmCalendarTable(): string
+    {
+        return AppTier::crm()->moduleTable('calendar');
+    }
+
     /** @return ?array<string, mixed> */
     public function findShopAppointmentById(int $shopAppointmentId): ?array
     {
-        if ($shopAppointmentId <= 0 || !$this->mirrorRepo->tableExists(self::SHOP_CALENDAR)) {
+        if ($shopAppointmentId <= 0 || !$this->mirrorRepo->tableExists(self::shopCalendarTable())) {
             return null;
         }
         $stmt = $this->mirrorRepo->getPool()->shop()->prepare(
             'SELECT `id`, `crm_event_id`, `c_uid`, `customer_id`, `company_id`, `crm_company_id`, '
             . '`order_id`, `service_id`, `subject`, `description`, `start_date`, `end_date`, '
             . '`status`, `hold_expires_at`, `special_access` '
-            . 'FROM `' . self::SHOP_CALENDAR . '` WHERE `id` = :id LIMIT 1'
+            . 'FROM `' . self::shopCalendarTable() . '` WHERE `id` = :id LIMIT 1'
         );
         $stmt->execute([':id' => $shopAppointmentId]);
         $row = $stmt->fetch(PDO::FETCH_ASSOC);
@@ -48,7 +57,7 @@ final readonly class SqlShopCalendarReservationRepository
 
     public function hasCrmCalendarConflict(string $uid, string $startStr, string $endStr): bool
     {
-        if (!$this->mirrorRepo->tableExists(self::CRM_CALENDAR)) {
+        if (!$this->mirrorRepo->tableExists(self::crmCalendarTable())) {
             return false;
         }
 
@@ -64,7 +73,7 @@ final readonly class SqlShopCalendarReservationRepository
      */
     public function reserveCrmCalendarEventAtomic(array $appt, ?int $crmCompanyId): array
     {
-        if (!$this->mirrorRepo->tableExists(self::CRM_CALENDAR)) {
+        if (!$this->mirrorRepo->tableExists(self::crmCalendarTable())) {
             return ['status' => 'unavailable', 'event_id' => null];
         }
 
@@ -127,21 +136,21 @@ final readonly class SqlShopCalendarReservationRepository
     /** @param array<string, mixed> $appt */
     public function upsertCrmCalendarEvent(array $appt, ?int $crmCompanyId): int
     {
-        if (!$this->mirrorRepo->tableExists(self::CRM_CALENDAR)) {
+        if (!$this->mirrorRepo->tableExists(self::crmCalendarTable())) {
             return 0;
         }
         $crmPdo = $this->mirrorRepo->getPool()->crm();
         $uid = (string) $appt['c_uid'];
         $existingId = !empty($appt['crm_event_id']) ? (int) $appt['crm_event_id'] : 0;
         if ($existingId <= 0) {
-            $chk = $crmPdo->prepare('SELECT `id` FROM `' . self::CRM_CALENDAR . '` WHERE `c_uid` = :uid LIMIT 1');
+            $chk = $crmPdo->prepare('SELECT `id` FROM `' . self::crmCalendarTable() . '` WHERE `c_uid` = :uid LIMIT 1');
             $chk->execute([':uid' => $uid]);
             $existingId = (int) ($chk->fetchColumn() ?: 0);
         }
         $crmStatus = (string) ($appt['status'] ?? 'planned') === 'cancelled' ? 'cancelled' : 'planned';
         if ($existingId > 0) {
             $crmPdo->prepare(
-                'UPDATE `' . self::CRM_CALENDAR . '` SET `status` = :st, `start_date` = :sd, `end_date` = :ed '
+                'UPDATE `' . self::crmCalendarTable() . '` SET `status` = :st, `start_date` = :sd, `end_date` = :ed '
                 . 'WHERE `id` = :id'
             )->execute([
                 ':st' => $crmStatus,
@@ -153,7 +162,7 @@ final readonly class SqlShopCalendarReservationRepository
             return $existingId;
         }
         $crmPdo->prepare(
-            'INSERT INTO `' . self::CRM_CALENDAR . '` '
+            'INSERT INTO `' . self::crmCalendarTable() . '` '
             . '(`c_uid`, `subject`, `start_date`, `end_date`, `event_type`, `status`, `company_id`, '
             . '`description`, `created_by`, `owner`, `special_access`) '
             . "VALUES (:uid, :subj, :sd, :ed, 'service_portal', :st, :cid, :dsc, 1, 1, 1)"
@@ -172,11 +181,11 @@ final readonly class SqlShopCalendarReservationRepository
 
     public function updateShopAppointmentSyncState(int $shopId, ?int $crmEventId, string $status): void
     {
-        if (!$this->mirrorRepo->tableExists(self::SHOP_CALENDAR)) {
+        if (!$this->mirrorRepo->tableExists(self::shopCalendarTable())) {
             return;
         }
         $this->mirrorRepo->getPool()->shop()->prepare(
-            'UPDATE `' . self::SHOP_CALENDAR . '` SET `crm_event_id` = COALESCE(:cid, `crm_event_id`), '
+            'UPDATE `' . self::shopCalendarTable() . '` SET `crm_event_id` = COALESCE(:cid, `crm_event_id`), '
             . '`status` = :st WHERE `id` = :id'
         )->execute([':cid' => $crmEventId, ':st' => $status, ':id' => $shopId]);
     }
@@ -190,7 +199,7 @@ final readonly class SqlShopCalendarReservationRepository
     ): bool {
         $lockClause = $forUpdate ? ' FOR UPDATE' : '';
         $stmt = $crmPdo->prepare(
-            'SELECT `id` FROM `' . self::CRM_CALENDAR . '` '
+            'SELECT `id` FROM `' . self::crmCalendarTable() . '` '
             . "WHERE `event_type` = 'service_portal' AND `special_access` = 1 AND `status` <> 'cancelled' "
             . 'AND (`c_uid` IS NULL OR `c_uid` <> :uid) '
             . 'AND `start_date` < :end_dt AND `end_date` > :start_dt LIMIT 1' . $lockClause

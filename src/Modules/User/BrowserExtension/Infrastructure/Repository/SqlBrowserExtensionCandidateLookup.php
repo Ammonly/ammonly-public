@@ -9,6 +9,7 @@ namespace App\Modules\User\BrowserExtension\Infrastructure\Repository;
 defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
 use App\Core\Database\Security\SqlIdentifierValidator;
+use App\Core\Database\Security\SqlParameterSanitizer;
 use App\Core\Engine\Domain\Model\SpecialAccess;
 use App\Core\Engine\Infrastructure\Schema\SqlTableSchemaHelper;
 use App\Core\Tier\Domain\Model\AppTier;
@@ -86,7 +87,7 @@ final readonly class SqlBrowserExtensionCandidateLookup implements BrowserExtens
         foreach ($cleanDomains as $idx => $dom) {
             $keyEm = ":domEm{$idx}";
             $keyWeb = ":domWeb{$idx}";
-            $escaped = str_replace(['\\', '%', '_'], ['\\\\', '\\%', '\\_'], $dom);
+            $escaped = SqlParameterSanitizer::escapeLikeWildcards($dom);
             $params[$keyEm] = '%@' . $escaped;
             $params[$keyWeb] = '%' . $escaped . '%';
             $clauses[] = "(`email` LIKE {$keyEm} OR `website` LIKE {$keyWeb})";

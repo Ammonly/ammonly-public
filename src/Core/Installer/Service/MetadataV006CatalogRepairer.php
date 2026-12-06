@@ -9,6 +9,7 @@ namespace App\Core\Installer\Service;
 defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
 use App\Core\Database\Security\SqlIdentifierValidator;
+use App\Core\Tier\Domain\Model\AppTier;
 use PDO;
 use PDOException;
 
@@ -76,39 +77,40 @@ final readonly class MetadataV006CatalogRepairer
     /** @param array<string, bool> $existingTables */
     private function repairPanelCatalog(string $prefix, string $driver, array $existingTables): int
     {
-        if ($prefix !== 'p_') {
+        $crmEmailsTable = AppTier::crm()->moduleTable('emails');
+        if ($prefix !== AppTier::panel()->prefix()) {
             return 0;
         }
         $repairs = 0;
-        if (isset($existingTables['p_core_module_records'])) {
-            $cols = $this->fetchColumns('p_core_module_records', $driver);
-            $repairs += $this->updateIfChanged('p_core_module_records', $cols,
+        if (isset($existingTables[AppTier::panel()->coreTable('module_records')])) {
+            $cols = $this->fetchColumns(AppTier::panel()->coreTable('module_records'), $driver);
+            $repairs += $this->updateIfChanged(AppTier::panel()->coreTable('module_records'), $cols,
                 ['allowed_hosts' => '[1,3]', 'is_panel_managed' => 1, 'is_configuration' => 0],
                 "`id` = 57 AND `name` = 'user_mailboxes'");
-            $repairs += $this->updateIfChanged('p_core_module_records', $cols,
+            $repairs += $this->updateIfChanged(AppTier::panel()->coreTable('module_records'), $cols,
                 ['allowed_hosts' => '[1,2,3,4]', 'is_panel_managed' => 1, 'is_configuration' => 1,
                     'description' => null],
                 "`id` = 58 AND `name` = 'mail_reputation'");
-            $repairs += $this->updateIfChanged('p_core_module_records', $cols,
+            $repairs += $this->updateIfChanged(AppTier::panel()->coreTable('module_records'), $cols,
                 ['allowed_hosts' => '[1,2,3,4]', 'is_panel_managed' => 1, 'is_configuration' => 1,
                     'description' => self::MAIL_REP_EVENTS_PANEL_DESC],
                 "`id` = 59 AND `name` = 'mail_reputation_events'");
-            $repairs += $this->updateIfChanged('p_core_module_records', $cols,
+            $repairs += $this->updateIfChanged(AppTier::panel()->coreTable('module_records'), $cols,
                 ['label' => 'KSeF Logs', 'is_configuration' => 1, 'is_panel_managed' => 0],
                 "`id` = 71 AND `name` = 'ksef_sync_logs'");
-            $repairs += $this->updateIfChanged('p_core_module_records', $cols,
+            $repairs += $this->updateIfChanged(AppTier::panel()->coreTable('module_records'), $cols,
                 ['label' => 'KSeF Logs', 'is_configuration' => 1, 'is_panel_managed' => 1,
                     'allowed_hosts' => '[1,2,3,4]'],
                 "`id` = 1063 AND `name` = 'ksef_sync_logs'");
-            $repairs += $this->updateIfChanged('p_core_module_records', $cols,
-                ['is_panel_managed' => 0, 'is_configuration' => 0, 'table_name' => 'c_mod_emails_records',
+            $repairs += $this->updateIfChanged(AppTier::panel()->coreTable('module_records'), $cols,
+                ['is_panel_managed' => 0, 'is_configuration' => 0, 'table_name' => $crmEmailsTable,
                     'assets_json' => self::EMAILS_ASSETS_JSON],
                 "`name` = 'emails'");
-            $repairs += $this->updateIfChanged('p_core_module_records', $cols,
+            $repairs += $this->updateIfChanged(AppTier::panel()->coreTable('module_records'), $cols,
                 ['has_tree' => 0, 'is_panel_managed' => 0], "`id` = 122 AND `name` = 'shop_categories'");
-            $repairs += $this->updateIfChanged('p_core_module_records', $cols,
+            $repairs += $this->updateIfChanged(AppTier::panel()->coreTable('module_records'), $cols,
                 ['has_grid' => 1, 'has_tree' => 0], "`id` IN (1061, 1080)");
-            $repairs += $this->updateIfChanged('p_core_module_records', $cols,
+            $repairs += $this->updateIfChanged(AppTier::panel()->coreTable('module_records'), $cols,
                 ['has_grid' => 1], "`id` IN (83, 295)");
         }
         $repairs += $this->repairPanelMailReputationAndServerFields($existingTables);
@@ -119,37 +121,38 @@ final readonly class MetadataV006CatalogRepairer
     /** @param array<string, bool> $existingTables */
     private function repairPanelMailReputationAndServerFields(array $existingTables): int
     {
+        $panelPrefix = AppTier::panel()->prefix();
         $repairs = 0;
-        if (isset($existingTables['p_core_section_records'])) {
+        if (isset($existingTables[AppTier::panel()->coreTable('section_records')])) {
             $repairs += $this->execAffected(
-                "UPDATE `p_core_section_records` SET `label` = 'Reputation & Policy', "
+                "UPDATE `{$panelPrefix}core_section_records` SET `label` = 'Reputation & Policy', "
                 . "`icon_class` = 'bi bi-shield-check' WHERE `id` = 5801 AND `module_id` = 58 "
                 . "AND (`label` != 'Reputation & Policy' OR `icon_class` != 'bi bi-shield-check')"
             );
             $repairs += $this->execAffected(
-                "UPDATE `p_core_section_records` SET `label` = 'System & Audit' "
+                "UPDATE `{$panelPrefix}core_section_records` SET `label` = 'System & Audit' "
                 . "WHERE `id` = 5802 AND `module_id` = 58 AND `label` != 'System & Audit'"
             );
         }
-        if (isset($existingTables['p_core_filter_records'])) {
+        if (isset($existingTables[AppTier::panel()->coreTable('filter_records')])) {
             $vis = self::MAIL_REP_VISIBLE_FIELDS;
             $repairs += $this->execAffected(
-                "UPDATE `p_core_filter_records` SET `label` = 'All Reputation Rules', "
+                "UPDATE `{$panelPrefix}core_filter_records` SET `label` = 'All Reputation Rules', "
                 . "`icon_class` = 'bi bi-shield-check', `visible_fields` = '{$vis}', "
                 . "`default_sort` = 'updated_at', `default_order` = 'DESC', `per_page` = 25 "
                 . "WHERE `module_id` = 58 AND `name` = 'all' AND `label` != 'All Reputation Rules'"
             );
             $repairs += $this->execAffected(
-                "DELETE FROM `p_core_filter_records` WHERE `module_id` = 58 AND `name` = 'active'"
+                "DELETE FROM `{$panelPrefix}core_filter_records` WHERE `module_id` = 58 AND `name` = 'active'"
             );
         }
-        if (isset($existingTables['p_core_field_records'])) {
+        if (isset($existingTables[AppTier::panel()->coreTable('field_records')])) {
             $repairs += $this->execAffected(
-                "UPDATE `p_core_field_records` SET `placeholder` = 'e.g. Corporate Mail Server' "
+                "UPDATE `{$panelPrefix}core_field_records` SET `placeholder` = 'e.g. Corporate Mail Server' "
                 . "WHERE `module_id` = 53 AND `field_key` = 'name' AND `placeholder` = 'e.g. Ammonly Mail Cloud'"
             );
             $repairs += $this->execAffected(
-                "UPDATE `p_core_field_records` SET `placeholder` = 'e.g. corporate_mail' "
+                "UPDATE `{$panelPrefix}core_field_records` SET `placeholder` = 'e.g. corporate_mail' "
                 . "WHERE `module_id` = 53 AND `field_key` = 'code' AND `placeholder` = 'e.g. ammonly_cloud'"
             );
         }
@@ -160,7 +163,9 @@ final readonly class MetadataV006CatalogRepairer
     /** @param array<string, bool> $existingTables */
     private function repairCrmCatalog(string $prefix, string $driver, array $existingTables): int
     {
-        if ($prefix !== 'c_' || !isset($existingTables['c_core_module_records'])) {
+        $crmPrefix = AppTier::crm()->prefix();
+        $crmCoreModuleRecordsTable = AppTier::crm()->coreTable('module_records');
+        if ($prefix !== $crmPrefix || !isset($existingTables[$crmCoreModuleRecordsTable])) {
             return 0;
         }
         $repairs = 0;
@@ -171,7 +176,7 @@ final readonly class MetadataV006CatalogRepairer
         ];
         foreach ($idMigrations as $modName => [$oldId, $newId]) {
             $moved = $this->execAffected(
-                "UPDATE {$ignoreKw} `c_core_module_records` SET `id` = {$newId} "
+                "UPDATE {$ignoreKw} `{$crmPrefix}core_module_records` SET `id` = {$newId} "
                 . "WHERE `id` = {$oldId} AND `name` = '{$modName}'"
             );
             if ($moved === 0) {
@@ -180,7 +185,7 @@ final readonly class MetadataV006CatalogRepairer
             $repairs += $moved;
             foreach (['core_field_records', 'core_section_records', 'core_filter_records',
                 'core_prefix_records', 'core_access_modules'] as $sfx) {
-                if (isset($existingTables['c_' . $sfx])) {
+                if (isset($existingTables[AppTier::crm()->prefix() . $sfx])) {
                     $repairs += $this->execAffected(
                         "UPDATE {$ignoreKw} `c_{$sfx}` SET `module_id` = {$newId} WHERE `module_id` = {$oldId}"
                     );
@@ -188,17 +193,17 @@ final readonly class MetadataV006CatalogRepairer
                 }
             }
         }
-        $cols = $this->fetchColumns('c_core_module_records', $driver);
-        $repairs += $this->updateIfChanged('c_core_module_records', $cols,
+        $cols = $this->fetchColumns(AppTier::crm()->coreTable('module_records'), $driver);
+        $repairs += $this->updateIfChanged(AppTier::crm()->coreTable('module_records'), $cols,
             ['assets_json' => self::EMAILS_ASSETS_JSON], "`id` = 67 AND `name` = 'emails'");
-        $repairs += $this->updateIfChanged('c_core_module_records', $cols,
+        $repairs += $this->updateIfChanged(AppTier::crm()->coreTable('module_records'), $cols,
             ['label' => 'KSeF Logs', 'system_key' => ''], "`id` = 71 AND `name` = 'ksef_sync_logs'");
-        $repairs += $this->updateIfChanged('c_core_module_records', $cols,
+        $repairs += $this->updateIfChanged(AppTier::crm()->coreTable('module_records'), $cols,
             ['is_panel_managed' => 0, 'system_key' => '', 'allowed_hosts' => '[]',
                 'description' => self::MAIL_REP_CRM_DESC],
             "`id` = 58 AND `name` = 'mail_reputation'");
 
-        return $repairs + $this->updateIfChanged('c_core_module_records', $cols,
+        return $repairs + $this->updateIfChanged(AppTier::crm()->coreTable('module_records'), $cols,
             ['is_panel_managed' => 0, 'system_key' => '', 'allowed_hosts' => '[]',
                 'description' => self::MAIL_REP_EVENTS_CRM_DESC],
             "`id` = 59 AND `name` = 'mail_reputation_events'");
@@ -207,13 +212,15 @@ final readonly class MetadataV006CatalogRepairer
     /** @param array<string, bool> $existingTables */
     private function repairMenus(string $prefix, string $driver, array $existingTables): int
     {
+        $panelPrefix = AppTier::panel()->prefix();
+        $crmPrefix = AppTier::crm()->prefix();
         $menuTable = $prefix . 'core_menu_records';
-        if (!isset($existingTables[$menuTable]) || ($prefix !== 'p_' && $prefix !== 'c_')) {
+        if (!isset($existingTables[$menuTable]) || ($prefix !== $panelPrefix && $prefix !== $crmPrefix)) {
             return 0;
         }
         $qMenu = SqlIdentifierValidator::quote($menuTable);
         $repairs = 0;
-        if ($prefix === 'p_') {
+        if ($prefix === AppTier::panel()->prefix()) {
             $repairs += $this->execAffected(
                 "UPDATE {$qMenu} SET `label` = 'KSeF Logs' "
                 . "WHERE `id` = 1063 AND `module_name` = 'ksef_sync_logs' AND `label` != 'KSeF Logs'"
@@ -226,7 +233,7 @@ final readonly class MetadataV006CatalogRepairer
             );
         }
         $cols = $this->fetchColumns($menuTable, $driver);
-        $tierFilter = ($prefix === 'p_' && isset($cols['target_tier_id'])) ? '`target_tier_id` = 3 AND ' : '';
+        $tierFilter = ($prefix === $panelPrefix && isset($cols['target_tier_id'])) ? '`target_tier_id` = 3 AND ' : '';
         $repairs += $this->execAffected(
             "DELETE FROM {$qMenu} WHERE {$tierFilter}(`id` IN "
             . '(3155, 3315, 3339, 3800, 3820, 3825, 3826, 3827, 3828, 3829, 3832, 3833) '
@@ -262,18 +269,19 @@ final readonly class MetadataV006CatalogRepairer
     /** @param array<string, bool> $existingTables */
     private function repairShopCatalog(string $prefix, string $driver, array $existingTables): int
     {
-        if ($prefix !== 's_') {
+        $shopPrefix = AppTier::shop()->prefix();
+        if ($prefix !== AppTier::shop()->prefix()) {
             return 0;
         }
         $repairs = 0;
-        if (isset($existingTables['s_core_module_records'])) {
-            $cols = $this->fetchColumns('s_core_module_records', $driver);
-            $repairs += $this->updateIfChanged('s_core_module_records', $cols,
+        if (isset($existingTables[AppTier::shop()->coreTable('module_records')])) {
+            $cols = $this->fetchColumns(AppTier::shop()->coreTable('module_records'), $driver);
+            $repairs += $this->updateIfChanged(AppTier::shop()->coreTable('module_records'), $cols,
                 ['has_tree' => 0, 'is_panel_managed' => 0], "`id` = 122 AND `name` = 'shop_categories'");
         }
-        if (isset($existingTables['s_core_layout_widgets'])) {
+        if (isset($existingTables[AppTier::shop()->coreTable('layout_widgets')])) {
             $repairs += $this->execAffected(
-                "UPDATE `s_core_layout_widgets` "
+                "UPDATE `{$shopPrefix}core_layout_widgets` "
                 . "SET `params_json` = REPLACE(`params_json`, '{{ store.contact_block }}', '') "
                 . "WHERE `widget_key` = 'storefront_footer_about_en' "
                 . "AND `params_json` LIKE '%{{ store.contact_block }}%'"
@@ -286,17 +294,18 @@ final readonly class MetadataV006CatalogRepairer
     /** @param array<string, bool> $existingTables */
     private function repairShopNewsletterPicklist(array $existingTables): int
     {
-        $repairs = isset($existingTables['s_core_picklist_records']) ? $this->execAffected(
-            "UPDATE `s_core_picklist_records` "
+        $shopPrefix = AppTier::shop()->prefix();
+        $repairs = isset($existingTables[AppTier::shop()->coreTable('picklist_records')]) ? $this->execAffected(
+            "UPDATE `{$shopPrefix}core_picklist_records` "
             . "SET `description` = 'Multi-channel newsletter topic and consent categories dictionary' "
             . "WHERE `id` = 221 AND `description` = 'Multi-storefront and CRM newsletter topic categories'"
         ) : 0;
-        if (!isset($existingTables['s_core_picklist_value_records'])) {
+        if (!isset($existingTables[AppTier::shop()->coreTable('picklist_value_records')])) {
             return $repairs;
         }
         foreach ([22101 => ['blue', 'primary'], 22102 => ['green', 'success'], 22103 => ['cyan', 'info'],
             22104 => ['purple', 'indigo'], 22105 => ['indigo', 'teal']] as $id => [$old, $new]) {
-            $repairs += $this->execAffected("UPDATE `s_core_picklist_value_records` SET `color` = '{$new}' "
+            $repairs += $this->execAffected("UPDATE `{$shopPrefix}core_picklist_value_records` SET `color` = '{$new}' "
                 . "WHERE `id` = {$id} AND `picklist_id` = 221 AND `color` = '{$old}'");
         }
 

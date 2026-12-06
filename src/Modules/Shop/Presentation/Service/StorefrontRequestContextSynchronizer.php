@@ -219,7 +219,10 @@ final readonly class StorefrontRequestContextSynchronizer
             ] as $key => $val) {
                 $this->twig->addGlobal($key, $val);
             }
-            $jsBundle = JsTranslationCatalogBuilder::ensureStaticBundle($locale, null, $this->publicRoot);
+            $jsBundle = ($this->publicRoot === null
+                ? JsTranslationCatalogBuilder::ensureStaticBundle($locale, false, 'shop')
+                : JsTranslationCatalogBuilder::ensureStaticBundle($locale, null, $this->publicRoot, 'shop', false)
+            ) ?? JsTranslationCatalogBuilder::ensureStaticBundle($locale, null, $this->publicRoot);
             if ($jsBundle !== null) {
                 $this->twig->addGlobal('i18n_js_asset_path', $jsBundle);
             }

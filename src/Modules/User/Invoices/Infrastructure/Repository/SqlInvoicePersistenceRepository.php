@@ -9,18 +9,22 @@ namespace App\Modules\User\Invoices\Infrastructure\Repository;
 defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
 use App\Core\Database\Security\SqlIdentifierValidator;
+use App\Core\Tier\Domain\Model\AppTier;
 use App\Modules\User\Invoices\Domain\Repository\InvoicePersistenceRepositoryInterface;
 use PDO;
 
 /**
- * Parameterized PDO implementation of InvoicePersistenceRepositoryInterface for the CRM tier (c_).
+ * Parameterized PDO implementation of InvoicePersistenceRepositoryInterface.
  */
 final readonly class SqlInvoicePersistenceRepository implements InvoicePersistenceRepositoryInterface
 {
+    private string $prefix;
+
     public function __construct(
         private PDO $pdo,
-        private string $prefix = 'c_',
+        ?string $prefix = null,
     ) {
+        $this->prefix = $prefix ?? AppTier::crm()->prefix();
         SqlIdentifierValidator::assertIdentifier(rtrim($this->prefix, '_'));
     }
 

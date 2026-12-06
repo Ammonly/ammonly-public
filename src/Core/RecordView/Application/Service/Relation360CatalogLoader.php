@@ -8,49 +8,79 @@ namespace App\Core\RecordView\Application\Service;
 
 defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
+use App\Core\Memory\Domain\Contract\ResettableCacheInterface;
 use App\Core\Tier\Domain\Service\TierRegistry;
 use App\Core\Database\Security\SqlIdentifierValidator;
 use App\Core\Engine\Infrastructure\Schema\SqlTableSchemaHelper;
 use PDO;
 use PDOException;
+use WeakMap;
 
 /**
  * Reads active module, `1:M`, and `M:M` relation catalog metadata for 360° Record Views.
  */
-final readonly class Relation360CatalogLoader
+final class Relation360CatalogLoader implements ResettableCacheInterface
 {
+    /** @var WeakMap<PDO, array<string, list<array<string, mixed>>>>|null */
+    private static ?WeakMap $moduleRows = null;
+
+    /** @var WeakMap<PDO, array<string, list<array<string, mixed>>>>|null */
+    private static ?WeakMap $mmRelationRows = null;
+
+    public static function resetMemoryState(): void
+    {
+        self::$moduleRows = null;
+        self::$mmRelationRows = null;
+    }
+
     /** @return array<string, mixed>|null */
     public function findActiveModuleRow(PDO $pdo, string $prefix, string $moduleName): ?array
     {
-        $modTable = $prefix . 'core_module_records';
-        if (SqlTableSchemaHelper::getTableColumns($pdo, $modTable) === []) {
-            return null;
+        foreach ($this->activeModuleRows($pdo, $prefix) as $row) {
+            if ((string) $row['name'] === $moduleName) {
+                return $row;
+            }
         }
-        $rows = $this->safeFetch(
-            $pdo,
-            'SELECT `id`, `name`, `label`, `table_name`, `route_url`, `icon_class` FROM '
-            . SqlIdentifierValidator::quote($modTable) . ' WHERE `name` = :n AND `is_active` = 1 LIMIT 1',
-            [':n' => $moduleName]
-        );
 
-        return $rows[0] ?? null;
+        return null;
     }
 
     /** @return array<string, mixed>|null */
     public function findActiveModuleRowById(PDO $pdo, string $prefix, int $moduleId): ?array
     {
-        $modTable = $prefix . 'core_module_records';
-        if (SqlTableSchemaHelper::getTableColumns($pdo, $modTable) === []) {
-            return null;
+        foreach ($this->activeModuleRows($pdo, $prefix) as $row) {
+            if ((int) $row['id'] === $moduleId) {
+                return $row;
+            }
         }
-        $rows = $this->safeFetch(
-            $pdo,
-            'SELECT `id`, `name`, `label`, `table_name`, `route_url`, `icon_class` FROM '
-            . SqlIdentifierValidator::quote($modTable) . ' WHERE `id` = :id AND `is_active` = 1 LIMIT 1',
-            [':id' => $moduleId]
-        );
 
-        return $rows[0] ?? null;
+        return null;
+    }
+
+    /**
+     * Active module rows of one tier, read once per connection and request: a 360 view resolves the source
+     * module, every relation target and every parent link, which used to cost one catalog query each.
+     *
+     * @return list<array<string, mixed>>
+     */
+    private function activeModuleRows(PDO $pdo, string $prefix): array
+    {
+        self::$moduleRows ??= new WeakMap();
+        $byPrefix = self::$moduleRows[$pdo] ?? [];
+        if (!isset($byPrefix[$prefix])) {
+            $modTable = $prefix . 'core_module_records';
+            $byPrefix[$prefix] = SqlTableSchemaHelper::getTableColumns($pdo, $modTable) === []
+                ? []
+                : $this->safeFetch(
+                    $pdo,
+                    'SELECT `id`, `name`, `label`, `table_name`, `route_url`, `icon_class` FROM '
+                    . SqlIdentifierValidator::quote($modTable) . ' WHERE `is_active` = 1 ORDER BY `id` ASC',
+                    []
+                );
+            self::$moduleRows[$pdo] = $byPrefix;
+        }
+
+        return $byPrefix[$prefix];
     }
 
     /** @param array<string, mixed>|null $modRow */
@@ -93,21 +123,36 @@ final readonly class Relation360CatalogLoader
     /** @return list<array<string, mixed>> */
     public function loadMmDefinitions(PDO $pdo, string $prefix, int $srcModuleId): array
     {
-        $mmTable = $prefix . 'core_relation_mm_records';
-        if (SqlTableSchemaHelper::getTableColumns($pdo, $mmTable) === []) {
-            return [];
-        }
-        $sql = 'SELECT `name`, `label`, `source_module_ids`, `target_module_ids`, '
-            . '`intermediate_table`, `allowed_actions` '
-            . 'FROM ' . SqlIdentifierValidator::quote($mmTable)
-            . ' WHERE `is_active` = 1 ORDER BY `sort_order` ASC, `id` ASC';
-        $rows = $this->safeFetch($pdo, $sql, []);
+        $rows = $this->activeMmRelationRows($pdo, $prefix);
 
         return array_values(array_filter($rows, static function (array $r) use ($srcModuleId): bool {
             $ids = json_decode((string) ($r['source_module_ids'] ?? '[]'), true);
 
             return is_array($ids) && in_array($srcModuleId, array_map('intval', $ids), true);
         }));
+    }
+
+    /** @return list<array<string, mixed>> */
+    private function activeMmRelationRows(PDO $pdo, string $prefix): array
+    {
+        self::$mmRelationRows ??= new WeakMap();
+        $byPrefix = self::$mmRelationRows[$pdo] ?? [];
+        if (!isset($byPrefix[$prefix])) {
+            $mmTable = $prefix . 'core_relation_mm_records';
+            $byPrefix[$prefix] = SqlTableSchemaHelper::getTableColumns($pdo, $mmTable) === []
+                ? []
+                : $this->safeFetch(
+                    $pdo,
+                    'SELECT `name`, `label`, `source_module_ids`, `target_module_ids`, '
+                    . '`intermediate_table`, `allowed_actions` '
+                    . 'FROM ' . SqlIdentifierValidator::quote($mmTable)
+                    . ' WHERE `is_active` = 1 ORDER BY `sort_order` ASC, `id` ASC',
+                    []
+                );
+            self::$mmRelationRows[$pdo] = $byPrefix;
+        }
+
+        return $byPrefix[$prefix];
     }
 
     /**

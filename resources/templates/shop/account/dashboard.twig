@@ -62,6 +62,31 @@
         </div>
 
         <div class="col-12 col-lg-9">
+            {% if customer is not null and not customer.emailVerified %}
+                <div class="shop-pending-payment-banner mb-4" role="status" data-email-unverified="1">
+                    <div class="d-flex flex-column flex-md-row align-items-md-center gap-3">
+                        <i class="bi bi-envelope-exclamation-fill fs-4 text-warning flex-shrink-0"
+                           aria-hidden="true"></i>
+                        <div class="flex-grow-1">
+                            <strong class="d-block shop-text-heading small">
+                                {{- 'verify_email_banner_title'|trans('shop') -}}
+                            </strong>
+                            <span class="extra-small shop-text-muted">
+                                {{- 'verify_email_banner_body'|trans('shop')|replace({
+                                    '{email}': customer.email
+                                }) -}}
+                            </span>
+                        </div>
+                        <form action="{{ acc_base|e('html_attr') }}/account/verify-email/resend" method="POST">
+                            {{ csrf_field()|raw }}
+                            <button type="submit" class="shop-btn shop-btn--secondary shop-btn--sm">
+                                <i class="bi bi-envelope-arrow-up" aria-hidden="true"></i>
+                                <span>{{ 'verify_email_resend_cta'|trans('shop') }}</span>
+                            </button>
+                        </form>
+                    </div>
+                </div>
+            {% endif %}
             {% if pending_orders is not empty %}
                 {% set first_pending = pending_orders|first %}
                 <div class="shop-pending-payment-banner mb-4" role="status">

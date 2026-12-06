@@ -250,3 +250,54 @@ VALUES
 (9507, 160, 'manager',      'Management',           70, 'danger',    'bi bi-person-gear',             0, 1, 1, 1),
 (9508, 160, 'team',         'Team',                 80, 'primary',   'bi bi-people',                  0, 1, 1, 1),
 (9509, 160, 'employee',     'Position',             90, 'secondary', 'bi bi-person',                  0, 1, 1, 1);
+
+-- ============================================================================
+-- Stored-value parity with the Panel dictionary
+-- Options that shipped seeds and services already store; a stored value missing from its dictionary is
+-- dropped by enum sanitization on a full-record save (guarded by SeededSingleSelectDictionaryIntegrityIntegrationTest).
+-- ============================================================================
+INSERT INTO `c_core_picklist_value_records`
+(`id`, `picklist_id`, `value`, `label`, `sort_order`, `color`, `icon_class`, `is_default`, `is_active`,
+ `created_by`, `owner`)
+VALUES
+-- Picklist 4: menu_type
+(40401, 4, 'header', 'Section Header', 40, 'secondary', 'bi bi-type-h3', 0, 1, 1, 1),
+(40402, 4, 'link', 'External / Custom Link', 50, 'info', 'bi bi-link-45deg', 0, 1, 1, 1),
+(40403, 4, 'divider', 'Horizontal Divider', 60, 'secondary', 'bi bi-hr', 0, 1, 1, 1),
+-- Picklist 75: currency
+(354, 75, 'CHF', 'CHF', 50, 'warning', 'bi bi-cash-coin', 0, 1, 1, 1),
+-- Picklist 5: uitype_category
+(40501, 5, 'composite', 'Composite', 90, 'azure', 'bi bi-layers', 0, 1, 1, 1),
+(40502, 5, 'security', 'Security', 100, 'danger', 'bi bi-shield-lock', 0, 1, 1, 1),
+-- Picklist 8: user_locale
+(40801, 8, 'de', 'German (DE)', 30, 'warning', 'bi bi-translate', 0, 1, 1, 1),
+(40802, 8, 'pl-PL', 'Polish (Poland)', 40, 'danger', 'bi bi-translate', 0, 1, 1, 1),
+(40803, 8, 'en-US', 'English (United States)', 50, 'primary', 'bi bi-translate', 0, 1, 1, 1),
+-- Picklist 150: action_category
+(15001, 150, 'system', 'System', 50, 'dark', 'bi bi-gear', 0, 1, 1, 1),
+(15002, 150, 'helpdesk', 'Helpdesk', 60, 'warning', 'bi bi-headset', 0, 1, 1, 1),
+(15003, 150, 'storefront', 'Storefront', 70, 'success', 'bi bi-shop', 0, 1, 1, 1),
+(15004, 150, 'webmail', 'Webmail', 80, 'info', 'bi bi-envelope', 0, 1, 1, 1),
+-- Picklist 151: action_target_type
+(15101, 151, 'global', 'Global (No Record)', 30, 'info', 'bi bi-globe', 0, 1, 1, 1),
+-- Picklist 176: module_default_view
+(17601, 176, 'tree', 'Tree View (Hierarchy)', 50, 'teal', 'bi bi-diagram-3', 0, 1, 1, 1),
+(17602, 176, 'dashboard', 'Dashboard', 60, 'purple', 'bi bi-speedometer2', 0, 1, 1, 1),
+-- Picklist 180: button_style_class
+(18001, 180, 'btn-outline-success', 'Outline Success (Green)', 90, 'success', 'bi bi-square', 0, 1, 1, 1),
+(18002, 180, 'btn-outline-danger', 'Outline Danger (Red)', 100, 'danger', 'bi bi-square', 0, 1, 1, 1),
+(18003, 180, 'btn-outline-warning', 'Outline Warning (Yellow)', 110, 'warning', 'bi bi-square', 0, 1, 1, 1),
+(18004, 180, 'btn-outline-info', 'Outline Info (Cyan)', 120, 'info', 'bi bi-square', 0, 1, 1, 1),
+(18005, 180, 'btn-outline-dark', 'Outline Dark', 130, 'dark', 'bi bi-square', 0, 1, 1, 1),
+(18006, 180, 'dropdown-item text-success', 'Dropdown Item (Green)', 140, 'success', 'bi bi-list', 0, 1, 1, 1),
+(18007, 180, 'dropdown-item text-warning', 'Dropdown Item (Yellow)', 150, 'warning', 'bi bi-list', 0, 1, 1, 1),
+-- Picklist 181: widget_category
+(18104, 181, 'security', 'Security', 70, 'danger', 'bi bi-shield-lock', 0, 1, 1, 1),
+-- Picklist 190: pdf_template_category
+(19001, 190, 'crm', 'CRM', 60, 'success', 'bi bi-briefcase', 0, 1, 1, 1),
+(19002, 190, 'offer', 'Offer', 70, 'info', 'bi bi-file-earmark-richtext', 0, 1, 1, 1),
+(19003, 190, 'order', 'Order', 80, 'primary', 'bi bi-bag-check', 0, 1, 1, 1),
+(19004, 190, 'pmo', 'Project Management', 90, 'purple', 'bi bi-kanban', 0, 1, 1, 1)
+ON DUPLICATE KEY UPDATE
+ `label` = VALUES(`label`),
+ `sort_order` = VALUES(`sort_order`);

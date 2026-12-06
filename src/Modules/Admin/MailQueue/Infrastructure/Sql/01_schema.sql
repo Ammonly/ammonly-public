@@ -46,7 +46,6 @@ CREATE TABLE IF NOT EXISTS `p_mod_mail_queue_records` (
   KEY `idx_mail_queue_created_by` (`created_by`),
   KEY `idx_mail_queue_owner` (`owner`),
   KEY `fk_mail_q_tpl` (`template_id`),
-  KEY `idx_mail_queue_special_access` (`special_access`),
   CONSTRAINT `fk_admin_mail_q_smtp`
     FOREIGN KEY (`smtp_id`) REFERENCES `p_mod_mail_smtp_records` (`id`) ON DELETE CASCADE,
   CONSTRAINT `fk_admin_mail_q_tpl`

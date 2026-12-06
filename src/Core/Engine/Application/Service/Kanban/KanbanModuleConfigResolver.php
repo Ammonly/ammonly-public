@@ -8,13 +8,14 @@ namespace App\Core\Engine\Application\Service\Kanban;
 
 defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
+use App\Core\Tier\Application\Service\TierPrefixResolver;
+use App\Core\Tier\Domain\Model\AppTier;
 use App\Core\Tier\Domain\Service\TierRegistry;
 use App\Core\Database\Security\SqlIdentifierValidator;
 use App\Core\Engine\Domain\Model\Support\FieldUiConfiguration;
 use App\Core\Engine\Infrastructure\Metadata\BootstrapModuleCatalogConfig;
 use App\Core\Engine\Infrastructure\Metadata\SqlModuleCatalogReader;
 use App\Core\Engine\Infrastructure\Schema\SqlTableSchemaHelper;
-use App\Core\Tier\Application\Service\TierPrefixResolver;
 use PDO;
 use PDOException;
 
@@ -33,10 +34,10 @@ final readonly class KanbanModuleConfigResolver
         private PDO $pdo,
         ?string $tablePrefix = null,
     ) {
-        $resolved = $tablePrefix !== null && TierRegistry::isValidPrefix((string) (trim($tablePrefix)))
+        $resolved = $tablePrefix !== null && TierRegistry::isValidPrefix(trim($tablePrefix))
             ? trim($tablePrefix)
             : trim((new TierPrefixResolver())->resolvePrefix());
-        $this->tablePrefix = TierRegistry::isValidPrefix((string) ($resolved)) ? $resolved : 'p_';
+        $this->tablePrefix = TierRegistry::isValidPrefix($resolved) ? $resolved : AppTier::panel()->prefix();
     }
 
     /**
@@ -91,7 +92,12 @@ final readonly class KanbanModuleConfigResolver
         $kanbanCfg = $this->decodeKanbanConfig($modRow['kanban_config_json'] ?? null);
         $default = $this->getDefaultConfig($module);
 
-        if ($tableName !== '' && $this->tablePrefix !== 'p_' && !str_starts_with($tableName, $this->tablePrefix)) {
+        $panelPrefix = AppTier::panel()->prefix();
+        if (
+            $tableName !== ''
+            && $this->tablePrefix !== $panelPrefix
+            && !str_starts_with($tableName, $this->tablePrefix)
+        ) {
             return null;
         }
 
@@ -110,7 +116,7 @@ final readonly class KanbanModuleConfigResolver
             ? $cfgNameCol
             : ($default['name_col'] ?? $this->detectNameColumn($moduleId));
         $fallbackTable = ($default !== null && $default['table'] !== '')
-            ? $this->tablePrefix . substr($default['table'], 2)
+            ? TierRegistry::replaceTablePrefix($default['table'], $this->tablePrefix)
             : '';
         $cfgCodeField = is_string($kanbanCfg['code_field'] ?? null) ? trim($kanbanCfg['code_field']) : '';
 
@@ -199,7 +205,7 @@ final readonly class KanbanModuleConfigResolver
             return null;
         }
 
-        $tierTable = $this->tablePrefix . substr($default['table'], 2);
+        $tierTable = TierRegistry::replaceTablePrefix($default['table'], $this->tablePrefix);
         if (SqlTableSchemaHelper::getTableColumns($this->pdo, $tierTable) === []) {
             return null;
         }

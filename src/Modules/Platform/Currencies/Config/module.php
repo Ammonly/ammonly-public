@@ -12,7 +12,7 @@ return [
     'label' => 'Currencies',
     'type' => 'dynamic',
     'version' => '1.0.0',
-    'table_name' => 'p_mod_currencies_records',
+    'table_name' => \App\Core\Tier\Domain\Model\AppTier::from('panel')->moduleTable('currencies'),
     'table_alias' => 'curr',
     'route_url' => '/settings/currencies',
     'api_endpoint' => '/api/v1/currencies',

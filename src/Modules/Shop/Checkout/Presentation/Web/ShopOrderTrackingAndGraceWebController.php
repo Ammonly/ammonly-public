@@ -67,13 +67,8 @@ final readonly class ShopOrderTrackingAndGraceWebController
         $customer = StorefrontWebContextHelper::resolveCustomer(
             $request, $this->sessionManager, $this->session, $this->customerService
         );
-        $customerId = $this->sessionManager?->getAuthenticatedCustomerId($request, $this->session);
-        if ($customerId === null && is_object($customer) && isset($customer->id)) {
-            $customerId = (int) $customer->id;
-        } elseif ($customerId === null && is_array($customer) && isset($customer['id'])) {
-            $customerId = (int) $customer['id'];
-        }
-        $proofToken = $token !== '' ? $token : $email;
+        $customerId = $this->resolveVerifiedCustomerId($request, $customer);
+        $proofToken = $token;
         $canViewOrder = $this->capabilityGate === null
             || $this->capabilityGate->isViewPermitted($request, $customerId, 'shop_orders', $proofToken);
         $tracked = ($orderNo !== '' && $canViewOrder)
@@ -195,7 +190,7 @@ final readonly class ShopOrderTrackingAndGraceWebController
         $customer = StorefrontWebContextHelper::resolveCustomer(
             $request, $this->sessionManager, $this->session, $this->customerService
         );
-        $customerId = is_array($customer) && isset($customer['id']) ? (int) $customer['id'] : null;
+        $customerId = $this->resolveVerifiedCustomerId($request, $customer);
 
         return $this->capabilityGate->isRecordMutationPermitted($request, $customerId, 'edit', 'shop_orders', $token)
             || $this->capabilityGate->isActionPermitted(
@@ -204,6 +199,27 @@ final readonly class ShopOrderTrackingAndGraceWebController
                 'shop.order_grace_update',
                 'shop_orders'
             );
+    }
+
+    private function resolveVerifiedCustomerId(ServerRequestInterface $request, mixed $customer): ?int
+    {
+        $rawId = $this->sessionManager?->getAuthenticatedCustomerId($request, $this->session);
+        if ($rawId === null && is_object($customer) && isset($customer->id)) {
+            $rawId = (int) $customer->id;
+        } elseif ($rawId === null && is_array($customer) && isset($customer['id'])) {
+            $rawId = (int) $customer['id'];
+        }
+        if ($rawId === null || $rawId <= 0) {
+            return null;
+        }
+        if ($this->customerService !== null) {
+            $entity = $this->customerService->getCustomer($rawId);
+            return ($entity !== null && $entity->isActive && $entity->emailVerified) ? $entity->id : null;
+        }
+        $isUnverifiedArray = is_array($customer)
+            && array_key_exists('email_verified', $customer) && empty($customer['email_verified']);
+
+        return $isUnverifiedArray ? null : $rawId;
     }
 
     private function hydrateDto(ServerRequestInterface $request): ShopGraceWindowActionDto

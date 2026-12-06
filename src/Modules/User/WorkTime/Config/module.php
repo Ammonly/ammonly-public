@@ -9,12 +9,13 @@ defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 $icon = 'bi bi-stopwatch';
 
 return [
+    'id' => 78,
     'name' => 'work_time',
     'label' => 'Work Time',
     'type' => 'crud',
     'archetype' => 'crud',
     'version' => '1.0.0',
-    'table_name' => 'c_mod_work_time_records',
+    'table_name' => \App\Core\Tier\Domain\Model\AppTier::from('crm')->moduleTable('work_time'),
     'table_alias' => 'wt',
     'route_url' => '/work-time',
     'api_endpoint' => '/htmx/engine/work_time/list',

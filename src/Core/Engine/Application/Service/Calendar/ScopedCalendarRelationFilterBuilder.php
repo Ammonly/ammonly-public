@@ -8,6 +8,7 @@ namespace App\Core\Engine\Application\Service\Calendar;
 
 defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
+use App\Core\Engine\Application\Query\Clause\Filter\CoOwnerClauseBuilder;
 use App\Core\Database\Security\SqlIdentifierValidator;
 use App\Core\Engine\Application\Dto\EngineViewScopeDto;
 use App\Core\Engine\Application\Query\Clause\Filter\SecurityFilterClauseBuilder;
@@ -16,6 +17,7 @@ use App\Core\Engine\Domain\Model\ModuleMetadata;
 use App\Core\Engine\Domain\Model\PermissionContext;
 use App\Core\Engine\Infrastructure\Metadata\SqlRelationCatalogReader;
 use App\Core\Engine\Infrastructure\Schema\SqlTableSchemaHelper;
+use App\Core\Tier\Domain\Model\AppTier;
 use PDO;
 
 /**
@@ -108,8 +110,9 @@ final readonly class ScopedCalendarRelationFilterBuilder
         array &$where,
         array &$params,
     ): void {
+        $helpdeskPrefix = AppTier::helpdesk()->prefix();
         $table = $modMeta['table'];
-        if ((str_starts_with($table, 'h_') || $ctx->actorTierId === 2) && isset($cols['company_id'])) {
+        if ((str_starts_with($table, $helpdeskPrefix) || $ctx->actorTierId === 2) && isset($cols['company_id'])) {
             if ($ctx->actorCompanyId !== null && $ctx->actorCompanyId > 0) {
                 $where[] = '`r`.`company_id` = :cal_hd_cid';
                 $params[':cal_hd_cid'] = $ctx->actorCompanyId;
@@ -144,18 +147,19 @@ final readonly class ScopedCalendarRelationFilterBuilder
         if ($this->canRunSecurityFilterSubqueries()) {
             $where[] = $this->securityFilterBuilder->buildOwnerCondition($metaObj, $ctx, $params);
         } else {
-            $this->appendSqliteSafeOwnerCondition($cols, $ctx, $where, $params);
+            $this->appendSqliteSafeOwnerCondition($metaObj, $cols, $ctx, $where, $params);
         }
     }
 
     /**
-     * Builds an exact owner + JSON `co_owners` condition for SQLite without substring `LIKE` collisions.
+     * Builds the owner + co-owner table condition used when the access tables are not available.
      *
      * @param array<string, mixed> $cols
      * @param list<string>         $where
      * @param array<string, mixed> $params
      */
     private function appendSqliteSafeOwnerCondition(
+        ModuleMetadata $module,
         array $cols,
         PermissionContext $ctx,
         array &$where,
@@ -180,13 +184,10 @@ final readonly class ScopedCalendarRelationFilterBuilder
             $ownerParts[] = "(`r`.`owner_type` = 'structure' AND `r`.`owner` IN (" . implode(', ', $stPh) . '))';
         }
 
-        if (isset($cols['co_owners'])) {
-            $params[':cal_co_uid'] = $ctx->actorUserId;
-            $params[':cal_co_uid_txt'] = (string) $ctx->actorUserId;
-            $ownerParts[] = '(`r`.`co_owners` IS NOT NULL AND json_valid(`r`.`co_owners`) AND EXISTS ('
-                . 'SELECT 1 FROM json_each(`r`.`co_owners`) '
-                . 'WHERE CAST(value AS INTEGER) = :cal_co_uid '
-                . 'AND TRIM(CAST(value AS TEXT)) = :cal_co_uid_txt))';
+        $coOwnerPart = (new CoOwnerClauseBuilder($this->pdo))
+            ->buildTablePredicate($module, 'r', 'cal_co', $ctx->actorUserId, $params);
+        if ($coOwnerPart !== null) {
+            $ownerParts[] = $coOwnerPart;
         }
 
         $where[] = '(' . implode(' OR ', $ownerParts) . ')';

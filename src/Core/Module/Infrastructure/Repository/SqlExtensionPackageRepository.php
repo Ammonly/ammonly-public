@@ -15,6 +15,7 @@ use App\Core\Module\Domain\Contract\LanguagePackageManifestInterface;
 use App\Core\Module\Domain\Contract\TemplatePackageManifestInterface;
 use App\Core\Module\Domain\Repository\ExtensionPackageRepositoryInterface;
 use App\Core\Tier\Application\Service\TierPrefixResolver;
+use App\Core\Tier\Domain\Model\AppTier;
 use PDO;
 
 /**
@@ -42,8 +43,9 @@ final readonly class SqlExtensionPackageRepository implements ExtensionPackageRe
         private PDO $pdo,
         ?string $tablePrefix = null,
     ) {
+        $panelPrefix = AppTier::panel()->prefix();
         $resolved = $tablePrefix ?? (new TierPrefixResolver())->resolvePrefix();
-        $this->tablePrefix = SqlIdentifierValidator::isValid(rtrim($resolved, '_')) ? $resolved : 'p_';
+        $this->tablePrefix = SqlIdentifierValidator::isValid(rtrim($resolved, '_')) ? $resolved : $panelPrefix;
     }
 
     public function registerCrudModule(CrudModuleManifestInterface $manifest, int $userId = 1): int

@@ -8,14 +8,13 @@ namespace App\Core\Engine\Application\Service\Relation;
 
 defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
-use App\Core\Database\Security\SqlIdentifierValidator;
+use App\Core\Engine\Application\Persistence\RecordSecurityRowReader;
 use App\Core\Engine\Application\Security\CrossTierBoundaryGuard;
 use App\Core\Engine\Application\Security\PermissionGuard;
 use App\Core\Engine\Domain\Exception\PermissionDeniedException;
 use App\Core\Engine\Domain\Model\ModuleMetadata;
 use App\Core\Engine\Domain\Model\PermissionContext;
 use App\Core\Engine\Domain\Model\RelationMmMetadata;
-use App\Core\Engine\Infrastructure\Schema\SqlTableSchemaHelper;
 use PDO;
 
 /**
@@ -28,20 +27,6 @@ use PDO;
  */
 final readonly class RelationMmRecordAuthorizer
 {
-    /** @var list<string> */
-    private const array SAFE_SECURITY_COLUMNS = [
-        'id',
-        'owner',
-        'owner_type',
-        'created_by',
-        'co_owners',
-        'shared_with',
-        'company_id',
-        'special_access',
-        'record_status',
-        'is_system',
-        'is_superuser',
-    ];
 
     public function __construct(
         private PDO $pdo,
@@ -120,47 +105,13 @@ final readonly class RelationMmRecordAuthorizer
     }
 
     /**
-     * Fetches strictly allowlisted security/ownership columns for a record (never `SELECT *`).
+     * Reads the allowlisted security/ownership columns of a record through the central security-row reader.
      *
      * @return array<string, mixed>|null
      */
     public function fetchSafeSecurityRow(ModuleMetadata $module, int $recordId): ?array
     {
-        if (
-            $recordId <= 0
-            || $module->tableName === ''
-            || preg_match('/[\r\n]/', $module->tableName) === 1
-            || !SqlIdentifierValidator::isValid($module->tableName)
-        ) {
-            return null;
-        }
-
-        $physicalCols = SqlTableSchemaHelper::getTableColumns($this->pdo, $module->tableName);
-        $allowedCols = array_values(array_filter(
-            self::SAFE_SECURITY_COLUMNS,
-            static fn(string $col): bool => isset($physicalCols[$col])
-        ));
-        if ($allowedCols === []) {
-            $allowedCols = ['id'];
-        }
-
-        $quotedCols = array_map(
-            static fn(string $col): string => SqlIdentifierValidator::quote($col),
-            $allowedCols
-        );
-        $sql = sprintf(
-            'SELECT %s FROM %s WHERE `id` = :id LIMIT 1',
-            implode(', ', $quotedCols),
-            SqlIdentifierValidator::quote($module->tableName)
-        );
-        $stmt = $this->pdo->prepare($sql);
-        if ($stmt === false) {
-            return null;
-        }
-        $stmt->execute([':id' => $recordId]);
-        $fetched = $stmt->fetch(PDO::FETCH_ASSOC);
-
-        return is_array($fetched) ? $fetched : null;
+        return (new RecordSecurityRowReader())->fetch($this->pdo, $module->tableName, $recordId);
     }
 
     /** @param array<string, mixed> $row */

@@ -14,6 +14,7 @@ use App\Core\Engine\Infrastructure\Metadata\SqlModuleCatalogReader;
 use App\Core\Engine\Infrastructure\Schema\SqlTableSchemaHelper;
 use App\Core\Sync\Application\Script\WorkflowSyncScriptRegistry;
 use App\Core\Tier\Application\Service\TierPrefixResolver;
+use App\Core\Tier\Domain\Model\AppTier;
 use App\Modules\Automation\Domain\Model\Workflow;
 use App\Modules\Automation\Domain\Model\WorkflowExecutionContext;
 use Exception;
@@ -198,7 +199,7 @@ final readonly class WorkflowActionExecutor
         if (
             !$execContext->dryRun
             && $this->pdo instanceof PDO
-            && in_array($this->tablePrefix, ['p_', 'c_'], true)
+            && in_array($this->tablePrefix, [AppTier::panel()->prefix(), AppTier::crm()->prefix()], true)
             && in_array($scriptKey, ['sync.crm_shop', 'crm_shop_catalog_sync'], true)
         ) {
             $stats = (new \App\Core\Sync\Application\Service\WorkflowShopTierReplicator($this->pdo))

@@ -9,6 +9,7 @@ namespace App\Core\Installer\Service;
 defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
 use App\Core\Database\Security\SqlIdentifierValidator;
+use App\Core\Engine\Infrastructure\Repository\CoOwnerTableWriter;
 use App\Core\Memory\Domain\Contract\ResettableCacheInterface;
 use App\Core\Tier\Domain\Model\AppTier;
 use PDO;
@@ -103,6 +104,7 @@ class InitialUserTableWriter implements ResettableCacheInterface
                 );
                 $upd->execute([':owner_id' => $finalId, ':co' => $coOwners, ':id' => $finalId]);
                 $upd->closeCursor();
+                (new CoOwnerTableWriter($pdo))->replaceForRecordsTable($table, $finalId, [$finalId]);
             } catch (\Exception $e) {
                 error_log('Owner update failed: ' . $e->getMessage());
             }

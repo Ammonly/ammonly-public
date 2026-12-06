@@ -9,6 +9,8 @@ namespace App\Modules\Helpdesk\Customers\Infrastructure\Repository;
 defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
 use App\Core\Database\Security\SqlIdentifierValidator;
+use App\Core\Engine\Application\Persistence\CoOwnerSnapshotColumn;
+use App\Core\Engine\Infrastructure\Repository\CoOwnerTableWriter;
 use App\Core\Engine\Infrastructure\Schema\SqlTableSchemaHelper;
 use App\Core\Tier\Application\Service\TierPrefixResolver;
 use App\Core\Tier\Domain\Model\AppTier;
@@ -26,7 +28,7 @@ final class SqlCustomerRepository implements CustomerRepositoryInterface
     private const array BASE_COLUMNS = [
         'id', 'username', 'first_name', 'last_name', 'email', 'password_hash', 'phone',
         'avatar_url', 'locale', 'timezone', 'status', 'role', 'special_access',
-        'created_at', 'updated_at', 'created_by', 'owner', 'co_owners',
+        'created_at', 'updated_at', 'created_by', 'owner',
     ];
 
     private const array OPTIONAL_SECURITY_COLUMNS = [
@@ -133,8 +135,17 @@ final class SqlCustomerRepository implements CustomerRepositoryInterface
                 $selected[] = $col;
             }
         }
+        $exprs = array_map(static fn(string $c): string => SqlIdentifierValidator::quote($c), $selected);
+        $coExpr = $schemaCols !== []
+            ? (new CoOwnerSnapshotColumn())->expressionForTable($this->pdo, $this->tableName, $this->quotedTable)
+            : null;
+        if ($coExpr !== null) {
+            $exprs[] = $coExpr;
+        } elseif ($schemaCols === [] || isset($schemaCols[CoOwnerSnapshotColumn::COLUMN])) {
+            $exprs[] = SqlIdentifierValidator::quote(CoOwnerSnapshotColumn::COLUMN);
+        }
 
-        return implode(', ', array_map(static fn(string $c): string => SqlIdentifierValidator::quote($c), $selected));
+        return implode(', ', $exprs);
     }
 
     public function save(Customer $customer): void
@@ -167,6 +178,12 @@ final class SqlCustomerRepository implements CustomerRepositoryInterface
                 ':ow'  => $customer->getOwner(),
                 ':co'  => $customer->getCoOwners(),
             ]);
+            $this->coOwnerTable()->replaceForRecordsTable(
+                $this->tableName,
+                (int) $this->pdo->lastInsertId(),
+                $customer->getCoOwners()
+            );
+
             return;
         }
 
@@ -193,6 +210,12 @@ final class SqlCustomerRepository implements CustomerRepositoryInterface
             ':sa'  => $customer->getSpecialAccess(),
             ':co'  => $customer->getCoOwners(),
         ]);
+        $this->coOwnerTable()->replaceForRecordsTable($this->tableName, $id, $customer->getCoOwners());
+    }
+
+    private function coOwnerTable(): CoOwnerTableWriter
+    {
+        return new CoOwnerTableWriter($this->pdo);
     }
 
     /**

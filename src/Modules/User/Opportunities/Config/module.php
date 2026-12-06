@@ -11,7 +11,7 @@ return [
     'label' => 'Opportunities',
     'type' => 'crud',
     'version' => '1.0.0',
-    'table_name' => 'c_mod_opportunities_records',
+    'table_name' => \App\Core\Tier\Domain\Model\AppTier::from('crm')->moduleTable('opportunities'),
     'table_alias' => 'opp',
     'route_url' => '/opportunities',
     'api_endpoint' => '/htmx/engine/opportunities/list',

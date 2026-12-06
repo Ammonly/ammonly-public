@@ -12,7 +12,7 @@ return [
     'label' => 'Tickets',
     'type' => 'crud',
     'version' => '1.0.0',
-    'table_name' => 'h_mod_tickets_records',
+    'table_name' => \App\Core\Tier\Domain\Model\AppTier::from('helpdesk')->moduleTable('tickets'),
     'table_alias' => 'tck',
     'route_url' => '/tickets',
     'api_endpoint' => '/htmx/engine/tickets/list',

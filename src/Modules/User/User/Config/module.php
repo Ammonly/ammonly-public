@@ -13,7 +13,7 @@ return [
     'label' => 'Users',
     'type' => 'crud',
     'version' => '1.0.0',
-    'table_name' => 'c_mod_users_records',
+    'table_name' => \App\Core\Tier\Domain\Model\AppTier::from('crm')->moduleTable('users'),
     'table_alias' => 'usr',
     'route_url' => '/users',
     'api_endpoint' => '/htmx/engine/users/list',

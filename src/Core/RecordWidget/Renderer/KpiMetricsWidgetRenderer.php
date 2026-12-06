@@ -12,6 +12,7 @@ use App\Core\Engine\Domain\Model\PermissionContext;
 use App\Core\RecordWidget\Application\Service\RecordHealthScoreCalculator;
 use App\Core\RecordWidget\Domain\Model\RecordWidgetMetadata;
 use App\Core\RecordWidget\RecordWidgetRendererInterface;
+use App\Core\Tier\Domain\Model\AppTier;
 use Psr\Http\Message\ServerRequestInterface;
 
 /**
@@ -46,12 +47,19 @@ final readonly class KpiMetricsWidgetRenderer implements RecordWidgetRendererInt
         RecordWidgetMetadata $widget,
         array $record,
         string $moduleName,
-        string $tablePrefix = 'p_',
+        ?string $tablePrefix = null,
     ): array {
+        $resolvedPrefix = $tablePrefix ?? AppTier::panel()->prefix();
+
         return [
             'target_module' => (string) ($widget->defaultParams['target_module'] ?? $moduleName),
             'timeline'      => [],
-            'health'        => $this->calculator->calculate($moduleName, $record, $widget->defaultParams, $tablePrefix),
+            'health'        => $this->calculator->calculate(
+                $moduleName,
+                $record,
+                $widget->defaultParams,
+                $resolvedPrefix
+            ),
         ];
     }
 

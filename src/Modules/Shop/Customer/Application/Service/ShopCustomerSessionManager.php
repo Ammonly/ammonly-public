@@ -8,7 +8,10 @@ namespace App\Modules\Shop\Customer\Application\Service;
 
 defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
+use App\Core\Session\Domain\Model\SessionAuthMethod;
 use App\Modules\Shop\Customer\Domain\Model\ShopCustomer;
+use App\Modules\User\Application\Service\UserMfaDeviceService;
+use App\Modules\User\Application\Service\UserMfaDeviceServiceInterface;
 use Psr\Http\Message\ServerRequestInterface;
 use Yiisoft\Session\SessionInterface;
 
@@ -28,6 +31,7 @@ final class ShopCustomerSessionManager
     private const string SESSION_KEY_TIER_ID = 'auth_tier_id';
     private const string SESSION_KEY_USER_TYPE = 'user_type';
     private const string SESSION_KEY_AUTH_LOG_ID = 'auth_log_id';
+    private const string SESSION_KEY_AUTH_METHOD = 'auth_method';
     private const string USER_TYPE_CUSTOMER = 'customer';
     private const int SHOP_TIER_ID = 4;
 
@@ -87,8 +91,12 @@ final class ShopCustomerSessionManager
     /**
      * Registers authenticated customer into storefront session.
      */
-    public function login(SessionInterface $session, ShopCustomer $customer, ?int $authLogId = null): void
-    {
+    public function login(
+        SessionInterface $session,
+        ShopCustomer $customer,
+        ?int $authLogId = null,
+        SessionAuthMethod $authMethod = SessionAuthMethod::PasswordLogin
+    ): void {
         if (!$session->isActive()) {
             $session->open();
         }
@@ -99,6 +107,7 @@ final class ShopCustomerSessionManager
         $session->set(self::SESSION_KEY_CUSTOMER_NAME, $customer->fullName());
         $session->set(self::SESSION_KEY_TIER_ID, self::SHOP_TIER_ID);
         $session->set(self::SESSION_KEY_USER_TYPE, self::USER_TYPE_CUSTOMER);
+        $session->set(self::SESSION_KEY_AUTH_METHOD, $authMethod->value);
         if ($authLogId !== null && $authLogId > 0) {
             $session->set(self::SESSION_KEY_AUTH_LOG_ID, $authLogId);
         } else {
@@ -123,14 +132,15 @@ final class ShopCustomerSessionManager
         SessionInterface $session,
         ShopCustomer $customer,
         ServerRequestInterface $request,
-        bool $isRegistration = false
+        bool $isRegistration = false,
+        SessionAuthMethod $authMethod = SessionAuthMethod::PasswordLogin
     ): ?int {
         $hadChoice = \App\Core\Template\Application\Service\UserLoginTemplateSyncService::hasExplicitLoginChoice(
             $request,
             $session
         );
-        $authLogId = $this->authAuditService?->recordLoginSuccess($request, $customer, $isRegistration);
-        $this->login($session, $customer, $authLogId);
+        $authLogId = $this->authAuditService?->recordLoginSuccess($request, $customer, $isRegistration, $authMethod);
+        $this->login($session, $customer, $authLogId, $authMethod);
         \App\Core\Template\Application\Service\UserLoginTemplateSyncService::synchronizeOnLogin(
             $this->shellResolver,
             $customer->id,
@@ -145,9 +155,13 @@ final class ShopCustomerSessionManager
     /**
      * Alias for login() to support both naming conventions.
      */
-    public function loginCustomer(SessionInterface $session, ShopCustomer $customer, ?int $authLogId = null): void
-    {
-        $this->login($session, $customer, $authLogId);
+    public function loginCustomer(
+        SessionInterface $session,
+        ShopCustomer $customer,
+        ?int $authLogId = null,
+        SessionAuthMethod $authMethod = SessionAuthMethod::PasswordLogin
+    ): void {
+        $this->login($session, $customer, $authLogId, $authMethod);
     }
 
     /**
@@ -159,7 +173,13 @@ final class ShopCustomerSessionManager
         $customerId = ($rawId !== null && is_numeric($rawId) && (int) $rawId > 0) ? (int) $rawId : null;
         if ($customerId !== null && $this->authAuditService !== null) {
             $rawEmail = $session->get(self::SESSION_KEY_CUSTOMER_EMAIL);
-            $this->authAuditService->recordLogout($request, $customerId, is_string($rawEmail) ? $rawEmail : null);
+            $resolvedMethod = SessionAuthMethod::normalize($session->get(self::SESSION_KEY_AUTH_METHOD), true);
+            $this->authAuditService->recordLogout(
+                $request,
+                $customerId,
+                is_string($rawEmail) ? $rawEmail : null,
+                $resolvedMethod
+            );
         }
 
         $session->remove(self::SESSION_KEY_CUSTOMER_ID);
@@ -169,8 +189,39 @@ final class ShopCustomerSessionManager
         $session->remove(self::SESSION_KEY_TIER_ID);
         $session->remove(self::SESSION_KEY_USER_TYPE);
         $session->remove(self::SESSION_KEY_AUTH_LOG_ID);
+        $session->remove(self::SESSION_KEY_AUTH_METHOD);
         if ($session->isActive()) {
             $session->destroy();
         }
+    }
+
+    public function verifyCustomerMfaFactor(
+        ?UserMfaDeviceServiceInterface $mfaService,
+        int $customerId,
+        string $code
+    ): ?SessionAuthMethod {
+        if ($mfaService instanceof UserMfaDeviceService) {
+            return $mfaService->verifyUserMfaFactor($customerId, $code);
+        }
+        if ($mfaService === null || !$mfaService->verifyUserMfa($customerId, $code)) {
+            return null;
+        }
+
+        return preg_match('/^\d{6,8}$/', trim($code)) === 1
+            ? SessionAuthMethod::PasswordLogin
+            : SessionAuthMethod::RecoveryCode;
+    }
+
+    public function consumePendingMfaAuthMethod(
+        ?SessionInterface $session,
+        SessionAuthMethod $factor
+    ): SessionAuthMethod {
+        $rawPending = $session?->get('mfa_pending_auth_method');
+        $pending = is_string($rawPending) ? SessionAuthMethod::tryFrom(trim($rawPending)) : null;
+        $session?->remove('mfa_pending_auth_method');
+
+        return $factor === SessionAuthMethod::RecoveryCode
+            ? SessionAuthMethod::RecoveryCode
+            : ($pending ?? SessionAuthMethod::PasswordLogin);
     }
 }

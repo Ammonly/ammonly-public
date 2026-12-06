@@ -8,12 +8,18 @@ namespace App\Core\Security\Sso\Infrastructure;
 
 defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
+use App\Core\Access\Application\Service\DefaultUserRoleAssignmentResolver;
 use App\Core\Access\Infrastructure\Compiler\AccessRuleCompiler;
 use App\Core\Database\Security\SqlIdentifierValidator;
+use App\Core\Engine\Infrastructure\Schema\SqlTableSchemaHelper;
 use App\Core\Security\Sso\Domain\Repository\FederatedIdentityRepositoryInterface;
+use App\Core\Session\Infrastructure\Handler\SessionLifecycleArchiver;
 use App\Core\Tier\Application\Service\TierPrefixResolver;
 use App\Core\Tier\Domain\Model\AppTier;
-use App\Modules\User\Infrastructure\Repository\SqlUserRepository;
+use App\Modules\User\Domain\Model\User;
+use App\Modules\User\Infrastructure\Repository\{
+    SqlUserColumnCapabilityInspector, SqlUserRepository, UserEntityHydrator
+};
 use Exception;
 use InvalidArgumentException;
 use PDO;
@@ -63,11 +69,9 @@ final readonly class SqlFederatedIdentityRepository implements FederatedIdentity
         }
 
         return [
-            'id'                 => (int) $row['id'],
-            'user_id'            => (int) $row['user_id'],
-            'provider_id'        => (int) $row['provider_id'],
-            'subject_identifier' => (string) $row['subject_identifier'],
-            'session_index'      => isset($row['session_index']) ? (string) $row['session_index'] : null,
+            'id' => (int) $row['id'], 'user_id' => (int) $row['user_id'],
+            'provider_id' => (int) $row['provider_id'], 'subject_identifier' => (string) $row['subject_identifier'],
+            'session_index' => isset($row['session_index']) ? (string) $row['session_index'] : null,
         ];
     }
 
@@ -81,12 +85,8 @@ final readonly class SqlFederatedIdentityRepository implements FederatedIdentity
 
     /** {@inheritdoc} */
     public function upsertLink(
-        int $userId,
-        int $providerId,
-        string $subjectIdentifier,
-        ?string $externalEmail,
-        ?string $sessionIndex,
-        array $amr = []
+        int $userId, int $providerId, string $subjectIdentifier,
+        ?string $externalEmail, ?string $sessionIndex, array $amr = []
     ): void {
         $cleanSub = trim($subjectIdentifier);
         $nowStr = gmdate(self::UTC_DATETIME_FORMAT);
@@ -99,13 +99,7 @@ final readonly class SqlFederatedIdentityRepository implements FederatedIdentity
                 $this->updateVerifiedExistingLink($existing, $userId, $externalEmail, $sessionIndex, $amrJson, $nowStr);
             } else {
                 $this->insertLinkOrResolveRace(
-                    $userId,
-                    $providerId,
-                    $cleanSub,
-                    $externalEmail,
-                    $sessionIndex,
-                    $amrJson,
-                    $nowStr
+                    $userId, $providerId, $cleanSub, $externalEmail, $sessionIndex, $amrJson, $nowStr
                 );
             }
             if ($startedTx) {
@@ -152,17 +146,14 @@ final readonly class SqlFederatedIdentityRepository implements FederatedIdentity
 
     /** {@inheritdoc} */
     public function createJitUserAccount(
-        string $username,
-        string $email,
-        ?string $firstName,
-        ?string $lastName,
-        array $cbacAssignments = [],
-        string $authMode = 'sso_only'
+        string $username, string $email, ?string $firstName, ?string $lastName,
+        array $cbacAssignments = [], string $authMode = 'sso_only'
     ): int {
         $nowStr = gmdate(self::UTC_DATETIME_FORMAT);
         $unusableHash = password_hash(bin2hex(random_bytes(32)), PASSWORD_DEFAULT);
         $uniqueUsername = $this->ensureUniqueUsername($username);
         $cleanEmail = strtolower(trim($email));
+        $defaults = DefaultUserRoleAssignmentResolver::resolve($this->pdo, $this->tier);
 
         $sql = "INSERT INTO {$this->usersTable} "
             . '(`username`, `email`, `password_hash`, `first_name`, `last_name`, `status`, `special_access`, '
@@ -173,17 +164,12 @@ final readonly class SqlFederatedIdentityRepository implements FederatedIdentity
 
         $stmt = $this->pdo->prepare($sql);
         $stmt->execute([
-            ':uname' => $uniqueUsername,
-            ':email' => $cleanEmail,
-            ':phash' => $unusableHash,
-            ':fname' => $firstName,
-            ':lname' => $lastName,
-            ':prof'  => $cbacAssignments['profile_id'] ?? null,
-            ':acc'   => $cbacAssignments['access_id'] ?? null,
-            ':str'   => $cbacAssignments['structure_id'] ?? null,
-            ':amode' => $authMode,
-            ':cat'   => $nowStr,
-            ':uat'   => $nowStr,
+            ':uname' => $uniqueUsername, ':email' => $cleanEmail, ':phash' => $unusableHash,
+            ':fname' => $firstName, ':lname' => $lastName,
+            ':prof'  => $cbacAssignments['profile_id'] ?? $defaults['profile_id'],
+            ':acc'   => $cbacAssignments['access_id'] ?? $defaults['access_id'],
+            ':str'   => $cbacAssignments['structure_id'] ?? $defaults['structure_id'],
+            ':amode' => $authMode, ':cat' => $nowStr, ':uat' => $nowStr,
         ]);
 
         SqlUserRepository::clearCache();
@@ -232,12 +218,7 @@ final readonly class SqlFederatedIdentityRepository implements FederatedIdentity
      * @param array{id: int, user_id: int, special_access: int} $existing
      */
     private function updateVerifiedExistingLink(
-        array $existing,
-        int $userId,
-        ?string $externalEmail,
-        ?string $sessionIndex,
-        ?string $amrJson,
-        string $nowStr
+        array $existing, int $userId, ?string $externalEmail, ?string $sessionIndex, ?string $amrJson, string $nowStr
     ): void {
         if ($existing['special_access'] !== 1) {
             throw new UnexpectedValueException(
@@ -256,24 +237,14 @@ final readonly class SqlFederatedIdentityRepository implements FederatedIdentity
             . '`updated_at` = :uat WHERE `id` = :id AND `user_id` = :uid AND `special_access` = 1'
         );
         $upd->execute([
-            ':email' => $externalEmail,
-            ':sidx'  => $sessionIndex,
-            ':amr'   => $amrJson,
-            ':llog'  => $nowStr,
-            ':uat'   => $nowStr,
-            ':id'    => $existing['id'],
-            ':uid'   => $userId,
+            ':email' => $externalEmail, ':sidx' => $sessionIndex, ':amr' => $amrJson,
+            ':llog' => $nowStr, ':uat' => $nowStr, ':id' => $existing['id'], ':uid' => $userId,
         ]);
     }
 
     private function insertLinkOrResolveRace(
-        int $userId,
-        int $providerId,
-        string $cleanSub,
-        ?string $externalEmail,
-        ?string $sessionIndex,
-        ?string $amrJson,
-        string $nowStr
+        int $userId, int $providerId, string $cleanSub,
+        ?string $externalEmail, ?string $sessionIndex, ?string $amrJson, string $nowStr
     ): void {
         $ins = $this->pdo->prepare(
             "INSERT INTO {$this->linksTable} "
@@ -283,16 +254,10 @@ final readonly class SqlFederatedIdentityRepository implements FederatedIdentity
         );
         try {
             $ins->execute([
-                ':uid'   => $userId,
-                ':pid'   => $providerId,
-                ':sub'   => $cleanSub,
-                ':email' => $externalEmail,
-                ':sidx'  => $sessionIndex,
-                ':amr'   => $amrJson,
-                ':llog'  => $nowStr,
-                ':cat'   => $nowStr,
-                ':uat'   => $nowStr,
+                ':uid' => $userId, ':pid' => $providerId, ':sub' => $cleanSub, ':email' => $externalEmail,
+                ':sidx' => $sessionIndex, ':amr' => $amrJson, ':llog' => $nowStr, ':cat' => $nowStr, ':uat' => $nowStr,
             ]);
+            $this->neutralizeUnverifiedLocalPreRegistration($userId);
         } catch (PDOException $e) {
             if (!$this->isUniqueConstraintViolation($e)) {
                 throw $e;
@@ -303,6 +268,64 @@ final readonly class SqlFederatedIdentityRepository implements FederatedIdentity
             }
             $this->updateVerifiedExistingLink($raced, $userId, $externalEmail, $sessionIndex, $amrJson, $nowStr);
         }
+    }
+
+    public function findVirtualUserByEmail(string $email): ?User
+    {
+        $rawTable = $this->tier->usersTable();
+        if (!SqlTableSchemaHelper::hasColumn($this->pdo, $rawTable, 'status')) {
+            return null;
+        }
+        $authCol = SqlUserColumnCapabilityInspector::projectAuthModeColumn($this->pdo, $rawTable);
+        $aiCol = SqlUserColumnCapabilityInspector::projectAiAgentColumn($this->pdo, $rawTable);
+        $locCol = SqlTableSchemaHelper::hasColumn($this->pdo, $rawTable, 'locale') ? '`locale`' : "'en' AS `locale`";
+        $profCol = SqlTableSchemaHelper::hasColumn($this->pdo, $rawTable, 'profile_id')
+            ? '`profile_id`' : 'NULL AS `profile_id`';
+        $stmt = $this->pdo->prepare(
+            "SELECT `id`, `username`, `email`, `password_hash`, {$locCol}, `status`, `special_access`, "
+            . "{$profCol}, {$authCol}, {$aiCol} FROM {$this->usersTable} "
+            . "WHERE `email` = :email AND `status` IN ('virtual', 'unverified_guest') AND `special_access` = 1 LIMIT 1"
+        );
+        $stmt->execute([':email' => strtolower(trim($email))]);
+        /** @var array<string, mixed>|false $row */
+        $row = $stmt->fetch(PDO::FETCH_ASSOC);
+
+        return is_array($row) ? (new UserEntityHydrator())->mapRowToUser($row) : null;
+    }
+
+    public function promoteVirtualUserToActive(int $userId): void
+    {
+        if (!SqlTableSchemaHelper::hasColumn($this->pdo, $this->tier->usersTable(), 'status')) {
+            return;
+        }
+        $this->pdo->prepare(
+            "UPDATE {$this->usersTable} SET `status` = 'active', `updated_at` = :uat "
+            . "WHERE `id` = :uid AND `status` IN ('virtual', 'unverified_guest') AND `special_access` = 1"
+        )->execute([':uat' => gmdate(self::UTC_DATETIME_FORMAT), ':uid' => $userId]);
+        SqlUserRepository::clearCache();
+    }
+
+    private function neutralizeUnverifiedLocalPreRegistration(int $userId): void
+    {
+        $verTable = $this->tier->prefix() . 'mod_user_email_verifications';
+        if (SqlTableSchemaHelper::getTableColumns($this->pdo, $verTable) === []) {
+            return;
+        }
+        $qVer = SqlIdentifierValidator::quote($verTable);
+        $del = $this->pdo->prepare("DELETE FROM {$qVer} WHERE `user_id` = :uid");
+        $del->execute([':uid' => $userId]);
+        if ($del->rowCount() <= 0) {
+            return;
+        }
+        $uCols = SqlTableSchemaHelper::getTableColumns($this->pdo, $this->tier->usersTable());
+        $authSql = isset($uCols['auth_mode']) ? ", `auth_mode` = 'sso_only'" : '';
+        $this->pdo->prepare("UPDATE {$this->usersTable} SET `password_hash` = :ph{$authSql} WHERE `id` = :uid")
+            ->execute([':ph' => password_hash(bin2hex(random_bytes(32)), PASSWORD_DEFAULT), ':uid' => $userId]);
+        $sessTable = $this->tier->sessionsTable();
+        if (SqlTableSchemaHelper::getTableColumns($this->pdo, $sessTable) !== []) {
+            SessionLifecycleArchiver::archiveUserSessions($this->pdo, $sessTable, $userId, 'sso_prehijack_revoked');
+        }
+        SqlUserRepository::clearCache();
     }
 
     private function recompileUserOwnersIfSchemaPresent(int $userId): void

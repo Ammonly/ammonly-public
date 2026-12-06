@@ -14,7 +14,7 @@ return [
     'label' => 'Digitals',
     'type' => 'crud',
     'version' => '1.0.0',
-    'table_name' => 'c_mod_digitals_records',
+    'table_name' => \App\Core\Tier\Domain\Model\AppTier::from('crm')->moduleTable('digitals'),
     'table_alias' => 'dig',
     'route_url' => '/digitals',
     'api_endpoint' => '/htmx/engine/digitals/list',

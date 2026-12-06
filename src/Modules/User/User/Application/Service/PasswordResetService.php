@@ -203,7 +203,9 @@ final readonly class PasswordResetService implements PasswordResetServiceInterfa
 
         $activeTier = $this->resolveActiveTier();
         $userType = $this->canonicalUserTypeForTier($activeTier);
-        $user = $this->userRepository->findById((int) $validation['user_id']);
+        $targetUserId = (int) $validation['user_id'];
+        $user = $this->userRepository->findById($targetUserId)
+            ?? $this->tokenRepository->findVirtualUserForActivation($targetUserId);
         $accountError = $this->validateAccountForReset($user);
         if ($accountError !== null) {
             return ['success' => false, 'message' => $accountError];
@@ -215,7 +217,15 @@ final readonly class PasswordResetService implements PasswordResetServiceInterfa
 
     private function validateAccountForReset(?User $user): ?string
     {
-        if ($user === null || !$user->isActive() || strtolower($user->getUsername()) === self::SYSTEM_USERNAME) {
+        $isVirtualActivatable = $user !== null
+            && !$user->isAiAgent()
+            && $user->getSpecialAccess() === 1
+            && in_array($user->getStatus(), ['virtual', 'unverified_guest'], true);
+        if (
+            $user === null
+            || (!$user->isActive() && !$isVirtualActivatable)
+            || strtolower($user->getUsername()) === self::SYSTEM_USERNAME
+        ) {
             return 'Associated user account not found.';
         }
 

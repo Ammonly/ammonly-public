@@ -20,10 +20,12 @@ final readonly class Relation360HeroAndRailBuilder
         'partners',
     ];
 
-    private const array TASK_RAIL_MODULES = [
+    public const array TASK_RAIL_MODULES = [
         'calendar',
         'project_tasks',
     ];
+
+    private const string ICON_ACTIVITY = 'bi bi-activity';
 
     private const array CLOSED_STATUSES = [
         'completed',
@@ -84,6 +86,43 @@ final readonly class Relation360HeroAndRailBuilder
     }
 
     /**
+     * @param array<string, mixed> $record
+     * @param array<string, mixed> $viewConfig
+     * @return list<array<string, string>>
+     */
+    public function buildHeroShellKpis(array $record, array $viewConfig): array
+    {
+        $kpis = [];
+        $valueTile = $this->resolveValueKpiTile($record, $viewConfig, []);
+        if ($valueTile !== null) {
+            $kpis[] = $valueTile;
+        }
+        $kpis[] = [
+            'slot'  => 'linked',
+            'label' => 'Linked Records',
+            'value' => '0',
+            'icon'  => 'bi bi-diagram-3',
+            'color' => 'info',
+        ];
+        $kpis[] = [
+            'slot'  => 'actions',
+            'label' => 'Open Actions',
+            'value' => '0',
+            'icon'  => 'bi bi-calendar2-check',
+            'color' => 'success',
+        ];
+        $kpis[] = [
+            'slot'  => 'activity',
+            'label' => 'Activity Stream',
+            'value' => '0',
+            'icon'  => self::ICON_ACTIVITY,
+            'color' => 'secondary',
+        ];
+
+        return array_slice($kpis, 0, 4);
+    }
+
+    /**
      * @param array<string, mixed>       $record
      * @param array<string, mixed>       $viewConfig
      * @param list<array<string, mixed>> $relations
@@ -105,6 +144,7 @@ final readonly class Relation360HeroAndRailBuilder
 
         $totalLinked = array_sum(array_map(static fn(array $r): int => (int) ($r['total_count'] ?? 0), $relations));
         $kpis[] = [
+            'slot'  => 'linked',
             'label' => 'Linked Records',
             'value' => (string) $totalLinked,
             'icon'  => 'bi bi-diagram-3',
@@ -113,6 +153,7 @@ final readonly class Relation360HeroAndRailBuilder
 
         $overdueCount = count(array_filter($tasks, static fn(array $t): bool => (bool) ($t['is_overdue'] ?? false)));
         $kpis[] = [
+            'slot'  => 'actions',
             'label' => 'Open Actions',
             'value' => (string) count($tasks),
             'icon'  => 'bi bi-calendar2-check',
@@ -131,12 +172,14 @@ final readonly class Relation360HeroAndRailBuilder
      */
     private function resolveValueKpiTile(array $record, array $viewConfig, array $relations): ?array
     {
-        $currency = (string) ($record['currency'] ?? 'PLN');
+        $currency = trim((string) ($record['currency'] ?? ''));
+        $suffix = $currency !== '' ? (' ' . $currency) : '';
         $amtField = is_string($viewConfig['amount_field'] ?? null) ? $viewConfig['amount_field'] : '';
         if ($amtField !== '' && isset($record[$amtField]) && is_numeric($record[$amtField])) {
             return [
+                'slot'  => 'value',
                 'label' => 'Record Value',
-                'value' => number_format((float) $record[$amtField], 2, '.', ' ') . ' ' . $currency,
+                'value' => number_format((float) $record[$amtField], 2, '.', ' ') . $suffix,
                 'icon'  => 'bi bi-cash-stack',
                 'color' => 'primary',
             ];
@@ -156,8 +199,9 @@ final readonly class Relation360HeroAndRailBuilder
 
         return $hasRev
             ? [
+                'slot'  => 'value',
                 'label' => 'Portfolio Value',
-                'value' => number_format($summedRev, 2, '.', ' ') . ' ' . $currency,
+                'value' => number_format($summedRev, 2, '.', ' ') . $suffix,
                 'icon'  => 'bi bi-graph-up-arrow',
                 'color' => 'primary',
             ]
@@ -179,15 +223,17 @@ final readonly class Relation360HeroAndRailBuilder
 
         return $hoursSum > 0
             ? [
+                'slot'  => 'activity',
                 'label' => 'Logged Time',
                 'value' => number_format($hoursSum, 1, '.', '') . ' h',
                 'icon'  => 'bi bi-stopwatch',
                 'color' => 'purple',
             ]
             : [
+                'slot'  => 'activity',
                 'label' => 'Activity Stream',
                 'value' => (string) $timelineCount,
-                'icon'  => 'bi bi-activity',
+                'icon'  => self::ICON_ACTIVITY,
                 'color' => 'secondary',
             ];
     }
@@ -315,7 +361,7 @@ final readonly class Relation360HeroAndRailBuilder
                 'state' => 'active',
                 'label' => 'Active',
                 'color' => 'info',
-                'icon'  => 'bi bi-activity',
+                'icon'  => self::ICON_ACTIVITY,
             ];
     }
 }

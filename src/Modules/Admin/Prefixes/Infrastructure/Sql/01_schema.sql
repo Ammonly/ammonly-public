@@ -36,7 +36,6 @@ CREATE TABLE IF NOT EXISTS `p_core_prefix_records` (
     KEY `idx_prefix_field_id`            (`field_id`),
     KEY `idx_prefix_is_active`           (`is_active`),
     KEY `idx_prefix_status`              (`status`),
-    KEY `idx_prefix_special_access` (`special_access`),
     KEY `idx_prefix_created_by`          (`created_by`),
     KEY `idx_prefix_owner`               (`owner`),
     CONSTRAINT `fk_prefix_module`        FOREIGN KEY (`module_id`)

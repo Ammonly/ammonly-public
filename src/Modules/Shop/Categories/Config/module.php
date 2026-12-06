@@ -14,7 +14,7 @@ return [
     'label'            => 'Shop Categories',
     'type'             => 'crud',
     'version'          => '1.0.0',
-    'table_name'       => 's_mod_categories_records',
+    'table_name'       => \App\Core\Tier\Domain\Model\AppTier::from('shop')->moduleTable('categories'),
     'table_alias'      => 'scat',
     'route_url'        => '/shop/categories',
     'icon_class'       => 'bi bi-diagram-3',

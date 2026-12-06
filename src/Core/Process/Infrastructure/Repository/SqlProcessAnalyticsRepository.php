@@ -8,6 +8,8 @@ namespace App\Core\Process\Infrastructure\Repository;
 
 defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
+use App\Core\Engine\Application\Query\Clause\Filter\CoOwnerClauseBuilder;
+use App\Core\Tier\Domain\Model\AppTier;
 use App\Core\Tier\Domain\Service\TierRegistry;
 use App\Core\Database\Security\SqlIdentifierValidator;
 use App\Core\Engine\Application\Query\Clause\Filter\SecurityFilterClauseBuilder;
@@ -244,7 +246,7 @@ final readonly class SqlProcessAnalyticsRepository
         array &$parts,
         array &$params,
     ): void {
-        $isHelpdesk = str_starts_with($table, 'h_') || $context->actorTierId === 2;
+        $isHelpdesk = str_starts_with($table, AppTier::helpdesk()->prefix()) || $context->actorTierId === 2;
         if (!$isHelpdesk || $guard->canView($context, 'all_companies', $modName)) {
             return;
         }
@@ -296,15 +298,13 @@ final readonly class SqlProcessAnalyticsRepository
         }
         if ($this->canRunSecuritySubqueries($table)) {
             $parts[] = $this->securityFilterBuilder->buildOwnerCondition($meta, $context, $params);
-        } elseif (isset($cols[self::COL_CO_OWNERS])) {
-            $parts[] = '(`r`.`owner` = :pa_owner_uid OR `r`.`co_owners` LIKE :pa_co_str '
-                . 'OR `r`.`co_owners` LIKE :pa_co_int)';
-            $params[':pa_owner_uid'] = $context->actorUserId;
-            $params[':pa_co_str'] = '%"' . $context->actorUserId . '"%';
-            $params[':pa_co_int'] = '%' . $context->actorUserId . '%';
         } else {
-            $parts[] = '`r`.`owner` = :pa_owner_uid';
             $params[':pa_owner_uid'] = $context->actorUserId;
+            $coOwnerPart = (new CoOwnerClauseBuilder($this->pdo))
+                ->buildTablePredicate($meta, self::TABLE_ALIAS, 'pa_co', $context->actorUserId, $params);
+            $parts[] = $coOwnerPart === null
+                ? '`r`.`owner` = :pa_owner_uid'
+                : '(`r`.`owner` = :pa_owner_uid OR ' . $coOwnerPart . ')';
         }
     }
 
@@ -369,6 +369,6 @@ final readonly class SqlProcessAnalyticsRepository
         }
         $resolved = trim((new TierPrefixResolver())->resolvePrefix());
 
-        return TierRegistry::isValidPrefix((string) ($resolved)) ? $resolved : 'p_';
+        return TierRegistry::isValidPrefix((string) ($resolved)) ? $resolved : AppTier::panel()->prefix();
     }
 }

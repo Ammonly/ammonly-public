@@ -16,7 +16,7 @@ defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 final readonly class ModuleRelationDto
 {
     /**
-     * @param string       $name              Machine slug (e.g. 'rel_contracts_comments').
+     * @param string       $name              Machine slug (for example `rel_contracts_comments`).
      * @param string       $label             Tab display label (e.g. 'Komentarze').
      * @param string       $targetModule      Target module slug (e.g. 'comments').
      * @param int|null     $id                Primary key if editing.

@@ -15,6 +15,7 @@ use App\Core\Engine\Domain\Model\PermissionContext;
 use App\Core\Engine\Presentation\Web\Dto\KbVoteRequestDto;
 use App\Core\Engine\Presentation\Web\Dto\PublishKbFromTicketDto;
 use App\Core\Engine\Presentation\Web\HtmxEngineRequestHandler;
+use App\Core\Tier\Domain\Model\AppTier;
 use App\Shared\Infrastructure\Validation\RequestValidationService;
 use InvalidArgumentException;
 use Psr\Http\Message\ResponseInterface;
@@ -241,7 +242,7 @@ final readonly class HtmxTicketKbActionsHandler
         string $prefix,
     ): bool {
         $scope = (string) ($article['visibility_scope'] ?? 'public_helpdesk');
-        $allowed = $prefix === 'h_'
+        $allowed = $prefix === AppTier::helpdesk()->prefix()
             ? ['public', 'public_helpdesk', '']
             : ['public', 'public_helpdesk', 'internal', ''];
         if (!in_array($scope, $allowed, true)) {

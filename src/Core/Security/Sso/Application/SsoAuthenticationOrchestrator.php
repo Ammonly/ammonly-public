@@ -20,6 +20,7 @@ use App\Core\Security\Sso\Saml\SamlAssertionValidator;
 use App\Core\Security\Sso\Saml\SamlAuthnRequestBuilder;
 use App\Core\Security\Sso\Saml\SamlMetadataBuilder;
 use App\Core\Security\Sso\Saml\SamlSingleLogoutService;
+use App\Core\Session\Domain\Model\SessionAuthMethod;
 use App\Core\Tier\Domain\Model\AppTier;
 use App\Modules\User\Domain\Model\AuthAttemptLog;
 use App\Modules\User\Domain\Model\AuthFailureReason;
@@ -278,23 +279,20 @@ final readonly class SsoAuthenticationOrchestrator
     ): array {
         $user = $this->provisioner->provisionOrResolveUser($provider, $claims);
         $mfaDecision = $this->mfaEvaluator->evaluate($provider, $claims, $user);
+        $authMethod = (strtolower($provider->protocol->value) === 'saml2'
+            ? SessionAuthMethod::SsoSaml : SessionAuthMethod::SsoOidc)->value;
 
         if ($mfaDecision['require_local_mfa']) {
             $ticket = $this->mfaTicketIssuer->generateMfaTicket($user->getId(), $tier->tierId());
 
             return [
-                'status'         => true,
-                'mfa_required'   => true,
-                'mfa_ticket'     => $ticket,
-                'mfa_methods'    => $mfaDecision['mfa_methods'],
-                'audit_tag'      => $mfaDecision['audit_tag'],
-                'return_path'    => $claims->returnPath,
-                'step_up_user'   => $claims->stepUpUserId,
-                'user_id'        => $user->getId(),
+                'status'       => true, 'mfa_required' => true, 'mfa_ticket' => $ticket,
+                'mfa_methods'  => $mfaDecision['mfa_methods'], 'auth_method' => $authMethod,
+                'audit_tag'    => $mfaDecision['audit_tag'], 'return_path' => $claims->returnPath,
+                'step_up_user' => $claims->stepUpUserId, 'user_id' => $user->getId(),
             ];
         }
 
-        $authMethod = strtolower($provider->protocol->value) === 'saml2' ? 'sso_saml' : 'sso_oidc';
         $authLogId = $this->logSuccessfulSsoLogin($user, $provider, $tier, $ipAddress, $userAgent, $authMethod);
         $requireEnrollment = (bool) $mfaDecision['require_mfa_enrollment'];
 
@@ -327,7 +325,7 @@ final readonly class SsoAuthenticationOrchestrator
         AppTier $tier,
         string $ipAddress,
         ?string $userAgent,
-        string $authMethod = 'sso_oidc',
+        string $authMethod = SessionAuthMethod::SsoOidc->value,
     ): int {
         $userType = match ($tier) {
             AppTier::from('panel')    => 'administrator',

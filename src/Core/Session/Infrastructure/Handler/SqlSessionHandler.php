@@ -241,7 +241,8 @@ class SqlSessionHandler implements
         ];
 
         $table = $this->tablePrefix . 'mod_user_sessions';
-        return $this->executeWrite($table, $params, $id, $data, $lastActivity);
+        return $this->executeWrite($table, $params, $id, $data, $lastActivity)
+            && SessionImpersonationLink::sync($this->pdo, $table, $id, $_SESSION ?? []);
     }
 
     private function isUnchangedWithinDebounceWindow(string $id, string $data, int $lastActivity): bool

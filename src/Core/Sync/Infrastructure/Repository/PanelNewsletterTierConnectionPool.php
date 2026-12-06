@@ -83,11 +83,11 @@ final readonly class PanelNewsletterTierConnectionPool
 
     public function pdoForTable(string $table): PDO
     {
-        if (str_starts_with($table, 'c_')) {
+        if (str_starts_with($table, AppTier::crm()->prefix())) {
             return $this->crmPdo;
         }
 
-        return str_starts_with($table, 's_') ? $this->shopPdo : $this->panelPdo;
+        return str_starts_with($table, AppTier::shop()->prefix()) ? $this->shopPdo : $this->panelPdo;
     }
 
     /**
@@ -97,9 +97,10 @@ final readonly class PanelNewsletterTierConnectionPool
      */
     public function findShopReconciliationIds(int $limit = 100): array
     {
+        $shopPrefix = AppTier::shop()->prefix();
         $shopStmt = $this->shopPdo->prepare(
             'SELECT `id`, `email`, `status`, `category_states_json` '
-            . 'FROM `s_mod_newsletter_subscriptions` ORDER BY `updated_at` DESC, `id` DESC LIMIT :lim'
+            . "FROM `{$shopPrefix}mod_newsletter_subscriptions` ORDER BY `updated_at` DESC, `id` DESC LIMIT :lim"
         );
         $shopStmt->bindValue(':lim', max(1, $limit), PDO::PARAM_INT);
         $shopStmt->execute();
@@ -133,9 +134,10 @@ final readonly class PanelNewsletterTierConnectionPool
      */
     public function findCrmReconciliationIds(int $limit = 100): array
     {
+        $crmPrefix = AppTier::crm()->prefix();
         $crmStmt = $this->crmPdo->prepare(
             'SELECT `id`, `email`, `newsletter_status`, `category_states_json`, `special_access` '
-            . 'FROM `c_mod_newsletter_records` ORDER BY `updated_at` DESC, `id` DESC LIMIT :lim'
+            . "FROM `{$crmPrefix}mod_newsletter_records` ORDER BY `updated_at` DESC, `id` DESC LIMIT :lim"
         );
         $crmStmt->bindValue(':lim', max(1, $limit), PDO::PARAM_INT);
         $crmStmt->execute();
@@ -195,7 +197,7 @@ final readonly class PanelNewsletterTierConnectionPool
     {
         return $this->indexRowsByEmail(
             $this->crmPdo,
-            'c_mod_newsletter_records',
+            AppTier::crm()->moduleTable('newsletter'),
             '`email`, `newsletter_status`, `category_states_json`',
             $rawEmails
         );
@@ -209,7 +211,7 @@ final readonly class PanelNewsletterTierConnectionPool
     {
         return $this->indexRowsByEmail(
             $this->shopPdo,
-            's_mod_newsletter_subscriptions',
+            AppTier::shop()->prefix() . 'mod_newsletter_subscriptions',
             '`email`, `status`, `category_states_json`',
             $rawEmails
         );

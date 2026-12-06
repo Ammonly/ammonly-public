@@ -8,7 +8,9 @@ namespace App\Modules\Shop\Catalog\Infrastructure\Repository;
 
 defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
+use App\Core\Database\Security\SqlParameterSanitizer;
 use App\Core\Engine\Infrastructure\Schema\SqlTableSchemaHelper;
+use App\Core\Tier\Domain\Model\AppTier;
 use App\Modules\Shop\Catalog\Domain\Model\Category;
 use App\Modules\Shop\Catalog\Domain\Model\Product;
 use App\Modules\Shop\Catalog\Domain\Model\ShopService;
@@ -62,23 +64,21 @@ final readonly class SqlShopCatalogRepository implements ShopCatalogRepositoryIn
         . 'sup.`description`, sup.`is_public`, sup.`sort_order`';
 
     private const string SQL_SELECT = 'SELECT ';
-
-    private const string SELECT_SERVICES =
-        self::SQL_SELECT . self::SERVICE_COLS . ', sup.`name` AS `supplier_name`, '
-        . 'sup.`logo_url` AS `supplier_logo_url`, sup.`slug` AS `supplier_slug` '
-        . 'FROM `s_mod_services_records` s '
-        . 'LEFT JOIN `s_mod_suppliers_records` sup ON s.`supplier_id` = sup.`id` ';
-
     private const string SQL_LIMIT_ONE = ' LIMIT 1';
     private const string SQL_WHERE = 'WHERE ';
     private const string SQL_PRODUCTS_COUNT = ') AS `products_count`, ';
     private const string SQL_SERVICES_COUNT = ') AS `services_count` ';
 
     private ShopCatalogHydrator $hydrator;
+    private string $tablePrefix;
 
-    public function __construct(private PDO $pdo, ?ShopCatalogHydrator $hydrator = null)
-    {
-        $this->hydrator = $hydrator ?? new ShopCatalogHydrator();
+    public function __construct(
+        private PDO $pdo,
+        ?ShopCatalogHydrator $hydrator = null,
+        ?string $tablePrefix = null
+    ) {
+        $this->tablePrefix = $tablePrefix ?? AppTier::shop()->prefix();
+        $this->hydrator = $hydrator ?? new ShopCatalogHydrator($this->tablePrefix);
     }
 
     /** {@inheritdoc} */
@@ -160,7 +160,7 @@ final readonly class SqlShopCatalogRepository implements ShopCatalogRepositoryIn
         array $filters = [], int $limit = 24, int $offset = 0, ?DateTimeImmutable $now = null
     ): array {
         $today = ($now ?? new DateTimeImmutable())->format('Y-m-d');
-        $sql = self::SELECT_SERVICES . self::SQL_WHERE . self::SERV_AVAILABILITY . ' ';
+        $sql = $this->selectServicesSql() . self::SQL_WHERE . self::SERV_AVAILABILITY . ' ';
         $params = [':s_today_start' => $today, ':s_today_end' => $today];
 
         if (!empty($filters['category_id'])) {
@@ -168,7 +168,7 @@ final readonly class SqlShopCatalogRepository implements ShopCatalogRepositoryIn
             $params[':cid'] = (int) $filters['category_id'];
         }
         if (!empty($filters['query'])) {
-            $term = '%' . trim((string) $filters['query']) . '%';
+            $term = SqlParameterSanitizer::likeContains(trim((string) $filters['query']));
             $sql .= 'AND (s.`service_name` LIKE :q_name OR s.`short_description` LIKE :q_desc) ';
             $params[':q_name'] = $term;
             $params[':q_desc'] = $term;
@@ -243,7 +243,7 @@ final readonly class SqlShopCatalogRepository implements ShopCatalogRepositoryIn
     private function findSingleService(string $predicate, array $params, ?DateTimeImmutable $now): ?ShopService
     {
         $today = ($now ?? new DateTimeImmutable())->format('Y-m-d');
-        $sql = self::SELECT_SERVICES . "WHERE {$predicate} AND " . self::SERV_AVAILABILITY . self::SQL_LIMIT_ONE;
+        $sql = $this->selectServicesSql() . "WHERE {$predicate} AND " . self::SERV_AVAILABILITY . self::SQL_LIMIT_ONE;
         $stmt = $this->pdo->prepare($sql);
         $stmt->execute($params + [':s_today_start' => $today, ':s_today_end' => $today]);
         $row = $stmt->fetch(PDO::FETCH_ASSOC);
@@ -251,27 +251,35 @@ final readonly class SqlShopCatalogRepository implements ShopCatalogRepositoryIn
         return $row ? $this->hydrator->hydrateService($row) : null;
     }
 
+    private function selectServicesSql(): string
+    {
+        return self::SQL_SELECT . self::SERVICE_COLS . ', sup.`name` AS `supplier_name`, '
+            . 'sup.`logo_url` AS `supplier_logo_url`, sup.`slug` AS `supplier_slug` '
+            . "FROM `{$this->tablePrefix}mod_services_records` s "
+            . "LEFT JOIN `{$this->tablePrefix}mod_suppliers_records` sup ON s.`supplier_id` = sup.`id` ";
+    }
+
     private function selectProductsSql(): string
     {
-        $prodCols = SqlTableSchemaHelper::getTableColumns($this->pdo, 's_mod_products_records');
-        $catCols = SqlTableSchemaHelper::getTableColumns($this->pdo, 's_mod_categories_records');
+        $prodCols = SqlTableSchemaHelper::getTableColumns($this->pdo, $this->tablePrefix . 'mod_products_records');
+        $catCols = SqlTableSchemaHelper::getTableColumns($this->pdo, $this->tablePrefix . 'mod_categories_records');
         $extra = isset($prodCols['google_product_category']) ? ', p.`google_product_category`' : '';
         $catJoin = '';
         if (isset($catCols['google_product_category'])) {
             $extra .= ', cat.`google_product_category` AS `category_google_product_category`';
-            $catJoin = 'LEFT JOIN `s_mod_categories_records` cat ON p.`category_id` = cat.`id` ';
+            $catJoin = "LEFT JOIN `{$this->tablePrefix}mod_categories_records` cat ON p.`category_id` = cat.`id` ";
         }
 
         return self::SQL_SELECT . self::PRODUCT_COLS . $extra . ', sup.`name` AS `supplier_name`, '
             . 'sup.`logo_url` AS `supplier_logo_url`, sup.`slug` AS `supplier_slug` '
-            . 'FROM `s_mod_products_records` p '
-            . 'LEFT JOIN `s_mod_suppliers_records` sup ON p.`supplier_id` = sup.`id` ' . $catJoin;
+            . "FROM `{$this->tablePrefix}mod_products_records` p "
+            . "LEFT JOIN `{$this->tablePrefix}mod_suppliers_records` sup ON p.`supplier_id` = sup.`id` " . $catJoin;
     }
 
     private function buildCategorySelectSql(string $whereClause): string
     {
-        $catCols = SqlTableSchemaHelper::getTableColumns($this->pdo, 's_mod_categories_records');
-        $pageCols = SqlTableSchemaHelper::getTableColumns($this->pdo, 's_mod_pages_records');
+        $catCols = SqlTableSchemaHelper::getTableColumns($this->pdo, $this->tablePrefix . 'mod_categories_records');
+        $pageCols = SqlTableSchemaHelper::getTableColumns($this->pdo, $this->tablePrefix . 'mod_pages_records');
         $extra = isset($catCols['google_product_category']) ? ', c.`google_product_category`' : '';
         if (isset($catCols['updated_at'])) {
             $extra .= ', c.`updated_at`';
@@ -281,7 +289,7 @@ final readonly class SqlShopCatalogRepository implements ShopCatalogRepositoryIn
         }
         $artSelect = $pageCols !== [] ? ', COALESCE(pgc.`cnt`, 0) AS `articles_count` ' : ', 0 AS `articles_count` ';
         $artJoin = $pageCols !== []
-            ? 'LEFT JOIN (SELECT pg.`category_id`, COUNT(*) AS `cnt` FROM `s_mod_pages_records` pg '
+            ? "LEFT JOIN (SELECT pg.`category_id`, COUNT(*) AS `cnt` FROM `{$this->tablePrefix}mod_pages_records` pg "
                 . "WHERE pg.`is_active` = 1 AND pg.`special_access` = 1 AND pg.`status` = 'active' "
                 . 'GROUP BY pg.`category_id`) pgc ON pgc.`category_id` = c.`id` '
             : '';
@@ -289,10 +297,12 @@ final readonly class SqlShopCatalogRepository implements ShopCatalogRepositoryIn
         return self::SQL_SELECT . self::CATEGORY_COLS . $extra . ', '
             . 'COALESCE(pc.`cnt`, 0' . self::SQL_PRODUCTS_COUNT
             . 'COALESCE(sc.`cnt`, 0)' . ' AS `services_count`' . $artSelect
-            . 'FROM `s_mod_categories_records` c '
-            . 'LEFT JOIN (SELECT p.`category_id`, COUNT(*) AS `cnt` FROM `s_mod_products_records` p '
+            . "FROM `{$this->tablePrefix}mod_categories_records` c "
+            . 'LEFT JOIN (SELECT p.`category_id`, COUNT(*) AS `cnt` '
+            . "FROM `{$this->tablePrefix}mod_products_records` p "
             . self::SQL_WHERE . self::PROD_AVAILABILITY . ' GROUP BY p.`category_id`) pc ON pc.`category_id` = c.`id` '
-            . 'LEFT JOIN (SELECT s.`category_id`, COUNT(*) AS `cnt` FROM `s_mod_services_records` s '
+            . 'LEFT JOIN (SELECT s.`category_id`, COUNT(*) AS `cnt` '
+            . "FROM `{$this->tablePrefix}mod_services_records` s "
             . self::SQL_WHERE . self::SERV_AVAILABILITY . ' GROUP BY s.`category_id`) sc ON sc.`category_id` = c.`id` '
             . $artJoin . self::SQL_WHERE . $whereClause;
     }
@@ -302,11 +312,13 @@ final readonly class SqlShopCatalogRepository implements ShopCatalogRepositoryIn
         return self::SQL_SELECT . self::SUPPLIER_COLS . ', '
             . 'COALESCE(pc.`cnt`, 0' . self::SQL_PRODUCTS_COUNT
             . 'COALESCE(sc.`cnt`, 0' . self::SQL_SERVICES_COUNT
-            . 'FROM `s_mod_suppliers_records` sup '
-            . 'LEFT JOIN (SELECT p.`supplier_id`, COUNT(*) AS `cnt` FROM `s_mod_products_records` p '
+            . "FROM `{$this->tablePrefix}mod_suppliers_records` sup "
+            . 'LEFT JOIN (SELECT p.`supplier_id`, COUNT(*) AS `cnt` '
+            . "FROM `{$this->tablePrefix}mod_products_records` p "
             . self::SQL_WHERE . self::PROD_AVAILABILITY
             . ' GROUP BY p.`supplier_id`) pc ON pc.`supplier_id` = sup.`id` '
-            . 'LEFT JOIN (SELECT s.`supplier_id`, COUNT(*) AS `cnt` FROM `s_mod_services_records` s '
+            . 'LEFT JOIN (SELECT s.`supplier_id`, COUNT(*) AS `cnt` '
+            . "FROM `{$this->tablePrefix}mod_services_records` s "
             . self::SQL_WHERE . self::SERV_AVAILABILITY
             . ' GROUP BY s.`supplier_id`) sc ON sc.`supplier_id` = sup.`id` '
             . self::SQL_WHERE . $whereClause;
@@ -336,7 +348,8 @@ final readonly class SqlShopCatalogRepository implements ShopCatalogRepositoryIn
     {
         if (!array_key_exists('has_product_translations', $filters)) {
             $filters['has_product_translations'] = SqlTableSchemaHelper::getTableColumns(
-                $this->pdo, 's_mod_product_translations_records'
+                $this->pdo,
+                $this->tablePrefix . 'mod_product_translations_records'
             ) !== [];
         }
         return ShopCatalogSqlQueryBuilder::buildProductsQuery($this->selectProductsSql(), $filters, $isCount, $now);

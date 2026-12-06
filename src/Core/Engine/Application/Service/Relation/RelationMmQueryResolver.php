@@ -211,10 +211,14 @@ final readonly class RelationMmQueryResolver
             return self::SQL_DENY_ALL;
         }
 
+        $tenantCol = \App\Core\Engine\Application\Security\Support\HelpdeskTenantKeyPolicy::tenantColumn(
+            $targetModule->name,
+            $hasCompanyId
+        );
         $clause = null;
-        if ($hasCompanyId) {
+        if ($tenantCol !== null) {
             $params[':_mm_hd_company_id'] = $context->actorCompanyId;
-            $clause = 't.' . SqlIdentifierValidator::quote('company_id') . ' = :_mm_hd_company_id';
+            $clause = 't.' . SqlIdentifierValidator::quote($tenantCol) . ' = :_mm_hd_company_id';
         }
 
         return $clause;
@@ -347,11 +351,7 @@ final readonly class RelationMmQueryResolver
 
     private function resolveLikeEscapeSuffix(): string
     {
-        if ($this->pdo !== null && $this->pdo->getAttribute(PDO::ATTR_DRIVER_NAME) === 'sqlite') {
-            return " ESCAPE '\\'";
-        }
-
-        return '';
+        return $this->pdo !== null ? SqlParameterSanitizer::likeEscapeClause($this->pdo) : '';
     }
 
     /**

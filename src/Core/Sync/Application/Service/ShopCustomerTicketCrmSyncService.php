@@ -16,6 +16,7 @@ use App\Core\Sync\Infrastructure\Repository\PanelShopTierConnectionPool;
 use App\Core\Sync\Infrastructure\Repository\SqlShopCustomerTicketProjector;
 use App\Core\Sync\Infrastructure\Repository\SqlShopCustomerTicketSyncRepository;
 use App\Core\Sync\Infrastructure\Repository\SqlSyncIdentityMapRepository;
+use App\Core\Tier\Domain\Model\AppTier;
 use PDO;
 use PDOException;
 
@@ -90,7 +91,7 @@ final readonly class ShopCustomerTicketCrmSyncService
 
     public function syncShopTicketCommentToCrm(int $shopCommentId): ?int
     {
-        $row = ($shopCommentId > 0 && $this->repository->hasTable('c_mod_comments_records'))
+        $row = ($shopCommentId > 0 && $this->repository->hasTable(AppTier::crm()->moduleTable('comments')))
             ? $this->repository->findShopTicketCommentWithParent($shopCommentId)
             : null;
         if ($row === null) {
@@ -283,7 +284,7 @@ final readonly class ShopCustomerTicketCrmSyncService
                 );
         }
         $b2c = RuntimeSettingResolver::getString(
-            'sync.shop_b2c_company_name', $this->pdo, 'p_', 'B2C Storefront Customers'
+            'sync.shop_b2c_company_name', $this->pdo, AppTier::panel()->prefix(), 'B2C Storefront Customers'
         );
 
         return $this->identityResolver->resolveOrCreateCompany($b2c, '', []);

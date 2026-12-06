@@ -8,15 +8,13 @@ namespace App\Core\Engine\Application\Service\Kanban;
 
 defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
-use App\Core\Tier\Domain\Service\TierRegistry;
 use App\Core\Database\Security\SqlIdentifierValidator;
 use App\Core\Engine\Application\Dto\EngineViewScopeDto;
-use App\Core\Engine\Application\Query\Clause\Filter\SecurityFilterClauseBuilder;
+use App\Core\Engine\Application\Query\Clause\Filter\{CoOwnerClauseBuilder, SecurityFilterClauseBuilder};
 use App\Core\Engine\Application\Security\PermissionGuard;
-use App\Core\Engine\Domain\Model\ModuleMetadata;
-use App\Core\Engine\Domain\Model\PermissionContext;
+use App\Core\Engine\Domain\Model\{ModuleMetadata, PermissionContext};
 use App\Core\Engine\Infrastructure\Schema\SqlTableSchemaHelper;
-use App\Core\Tier\Domain\Model\AppTier;
+use App\Core\Tier\Domain\{Model\AppTier, Service\TierRegistry};
 use PDO;
 use PDOException;
 
@@ -79,7 +77,7 @@ final readonly class KanbanScopeSqlBuilder
         string $prefix,
     ): bool {
         if (
-            ($prefix !== 'h_' && $context->actorTierId !== AppTier::from('helpdesk')->tierId())
+            ($prefix !== AppTier::helpdesk()->prefix() && $context->actorTierId !== AppTier::from('helpdesk')->tierId())
             || $guard->canView($context, 'all_companies', $parentMod)
             || !array_key_exists('company_id', $parentRow)
         ) {
@@ -295,16 +293,16 @@ final readonly class KanbanScopeSqlBuilder
         string $table, array $tableCols, string $modName,
         PermissionContext $ctx, PermissionGuard $guard, array &$whereParts, array &$params,
     ): void {
-        $isHd = str_starts_with($table, 'h_') || $ctx->actorTierId === AppTier::from('helpdesk')->tierId();
-        if (
-            !$isHd
-            || ($tableCols !== [] && !isset($tableCols['company_id']))
-            || $guard->canView($ctx, 'all_companies', $modName)
-        ) {
+        $isHd = str_starts_with($table, AppTier::helpdesk()->prefix())
+            || $ctx->actorTierId === AppTier::from('helpdesk')->tierId();
+        $tCol = $isHd ? \App\Core\Engine\Application\Security\Support\HelpdeskTenantKeyPolicy::tenantColumn(
+            $modName, $tableCols === [] || isset($tableCols['company_id'])
+        ) : null;
+        if ($tCol === null || $guard->canView($ctx, 'all_companies', $modName)) {
             return;
         }
         if ($ctx->actorCompanyId !== null && $ctx->actorCompanyId > 0) {
-            $whereParts[] = '`r`.`company_id` = :kb_hd_cid';
+            $whereParts[] = '`r`.' . SqlIdentifierValidator::quote($tCol) . ' = :kb_hd_cid';
             $params[':kb_hd_cid'] = $ctx->actorCompanyId;
         } else {
             $whereParts[] = self::DENY_ALL_CLAUSE;
@@ -349,12 +347,10 @@ final readonly class KanbanScopeSqlBuilder
             }
             $ownerParts[] = "(`r`.`owner_type` = 'structure' AND `r`.`owner` IN (" . implode(', ', $stPh) . '))';
         }
-        if (isset($tableCols['co_owners'])) {
-            $params[':kb_co_uid'] = $ctx->actorUserId;
-            $params[':kb_co_uid_txt'] = (string) $ctx->actorUserId;
-            $ownerParts[] = '(`r`.`co_owners` IS NOT NULL AND json_valid(`r`.`co_owners`) AND EXISTS ('
-                . 'SELECT 1 FROM json_each(`r`.`co_owners`) WHERE CAST(value AS INTEGER) = :kb_co_uid '
-                . 'AND TRIM(CAST(value AS TEXT)) = :kb_co_uid_txt))';
+        $coOwnerPart = (new CoOwnerClauseBuilder($this->pdo))
+            ->buildTablePredicate($modMeta, 'r', 'kb_co', $ctx->actorUserId, $params);
+        if ($coOwnerPart !== null) {
+            $ownerParts[] = $coOwnerPart;
         }
         $whereParts[] = '(' . implode(' OR ', $ownerParts) . ')';
     }

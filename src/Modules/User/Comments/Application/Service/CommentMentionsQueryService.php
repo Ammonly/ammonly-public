@@ -8,6 +8,8 @@ namespace App\Modules\Comments\Application\Service;
 
 defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
+use App\Core\Database\Security\SqlParameterSanitizer;
+use App\Core\Engine\Application\Persistence\RecordSecurityRowReader;
 use App\Core\Engine\Application\Security\PermissionGuard;
 use App\Core\Engine\Domain\Model\PermissionContext;
 use App\Core\Engine\Infrastructure\Schema\SqlTableSchemaHelper;
@@ -195,7 +197,7 @@ final readonly class CommentMentionsQueryService implements CommentMentionsQuery
         $searchSql = '';
         $searchParams = [];
         if (trim($filter['search']) !== '') {
-            $term = '%' . trim($filter['search']) . '%';
+            $term = SqlParameterSanitizer::likeContains(trim($filter['search']));
             $searchSql = ' AND (c.content LIKE :sq_body OR u.username LIKE :sq_user OR u.first_name LIKE :sq_fn)';
             $searchParams[':sq_body'] = $term;
             $searchParams[':sq_user'] = $term;
@@ -287,21 +289,11 @@ final readonly class CommentMentionsQueryService implements CommentMentionsQuery
     /** @return array<string, mixed>|null */
     private function fetchAccessibleTargetRow(string $table, int $recordId): ?array
     {
-        $accessSql = SqlTableSchemaHelper::hasColumn($this->pdo, $table, 'special_access')
-            ? ' AND `special_access` = 1'
-            : '';
-        $cols = ['`id`'];
-        foreach (['owner', 'co_owners', 'special_access'] as $col) {
-            if (SqlTableSchemaHelper::hasColumn($this->pdo, $table, $col)) {
-                $cols[] = "`{$col}`";
-            }
+        $targetRow = (new RecordSecurityRowReader())->fetch($this->pdo, $table, $recordId);
+        if ($targetRow === null || (int) ($targetRow['special_access'] ?? 1) !== 1) {
+            return null;
         }
-        $stmt = $this->pdo->prepare(
-            'SELECT ' . implode(', ', $cols) . " FROM `{$table}` WHERE `id` = :id{$accessSql} LIMIT 1"
-        );
-        $stmt->execute([':id' => $recordId]);
-        $targetRow = $stmt->fetch(PDO::FETCH_ASSOC);
 
-        return is_array($targetRow) ? $targetRow : null;
+        return $targetRow;
     }
 }

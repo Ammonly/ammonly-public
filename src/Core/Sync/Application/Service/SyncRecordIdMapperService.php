@@ -12,6 +12,7 @@ use App\Core\Sync\Domain\DTO\SyncIdentityMapPayloadDto;
 use App\Core\Sync\Domain\Repository\SyncIdentityMapRepositoryInterface;
 use App\Core\Sync\Domain\Repository\SyncTopologyRepositoryInterface;
 use App\Core\Sync\Infrastructure\Repository\SqlSyncTopologyRepository;
+use App\Core\Tier\Domain\Model\AppTier;
 use PDO;
 
 /**
@@ -24,13 +25,6 @@ use PDO;
  */
 final readonly class SyncRecordIdMapperService
 {
-    private const array TIER_PREFIX_MAP = [
-        'panel'    => 'p_',
-        'helpdesk' => 'h_',
-        'crm'      => 'c_',
-        'shop'     => 's_',
-    ];
-
     private ?SyncTopologyRepositoryInterface $topologyRepo;
 
     /**
@@ -57,7 +51,7 @@ final readonly class SyncRecordIdMapperService
      */
     public function resolveModuleMetadata(string $tier, string $moduleName): array
     {
-        $prefix = self::TIER_PREFIX_MAP[$tier] ?? 'c_';
+        $prefix = AppTier::tryFromProfile($tier)?->prefix() ?? AppTier::crm()->prefix();
         $defaultTable = $prefix . 'mod_' . $moduleName . '_records';
 
         if ($this->topologyRepo === null) {

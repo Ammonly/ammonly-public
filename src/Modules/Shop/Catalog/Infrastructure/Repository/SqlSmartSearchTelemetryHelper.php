@@ -9,7 +9,9 @@ namespace App\Modules\Shop\Catalog\Infrastructure\Repository;
 defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
 use App\Core\Database\Security\SqlIdentifierValidator;
+use App\Core\Database\Security\SqlParameterSanitizer;
 use App\Core\Engine\Infrastructure\Schema\SqlTableSchemaHelper;
+use App\Core\Tier\Domain\Model\AppTier;
 use App\Modules\Shop\Catalog\Application\Service\ShopSearchNormalizer;
 use DateTimeImmutable;
 use PDO;
@@ -23,10 +25,16 @@ final readonly class SqlSmartSearchTelemetryHelper
     private const string SQL_DT_FMT = 'Y-m-d H:i:s';
     private const string SQL_DATE_FMT = 'Y-m-d';
 
+    private string $safePrefix;
+
     public function __construct(
         private PDO $pdo,
-        private string $safePrefix = 's_'
+        ?string $safePrefix = null
     ) {
+        $defaultPrefix = AppTier::shop()->prefix();
+        $rawPrefix = $safePrefix ?? $defaultPrefix;
+        $cleaned = preg_replace('/\W/', '', $rawPrefix) ?? $defaultPrefix;
+        $this->safePrefix = $cleaned !== '' ? $cleaned : $defaultPrefix;
     }
 
     public function recordZeroResultQuery(string $rawQuery, string $languageCode = 'pl'): void
@@ -175,6 +183,7 @@ final readonly class SqlSmartSearchTelemetryHelper
             return null;
         }
 
+        $escapeClause = SqlParameterSanitizer::likeEscapeClause($this->pdo);
         $params = [];
         $andParts = [];
         foreach ($tokenGroups as $gIdx => $variants) {
@@ -183,8 +192,8 @@ final readonly class SqlSmartSearchTelemetryHelper
                 $folded = ShopSearchNormalizer::foldDiacritics($term);
                 if ($folded !== '') {
                     $pKey = ":sd_{$gIdx}_{$vIdx}";
-                    $orParts[] = "sd.`normalized_text` LIKE {$pKey} ESCAPE '!'";
-                    $params[$pKey] = '%' . ShopSearchNormalizer::escapeLike($folded) . '%';
+                    $orParts[] = "sd.`normalized_text` LIKE {$pKey}{$escapeClause}";
+                    $params[$pKey] = '%' . SqlParameterSanitizer::escapeLikeWildcards($folded) . '%';
                 }
             }
             if ($orParts !== []) {

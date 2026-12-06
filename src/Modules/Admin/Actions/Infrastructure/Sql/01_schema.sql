@@ -35,7 +35,6 @@ CREATE TABLE IF NOT EXISTS `p_core_action_records` (
     PRIMARY KEY (`id`),
     UNIQUE KEY `uk_p_core_action_name_mod` (`name`, `module_id`, `category`),
     KEY `idx_p_core_action_category` (`category`, `is_active`, `sort_order`),
-    KEY `idx_p_core_action_special_access` (`special_access`),
     KEY `idx_p_core_action_records_shared` (`is_shared`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
@@ -68,7 +67,6 @@ CREATE TABLE IF NOT EXISTS `h_core_action_records` (
     PRIMARY KEY (`id`),
     UNIQUE KEY `uk_h_core_action_name_mod` (`name`, `module_id`, `category`),
     KEY `idx_h_core_action_category` (`category`, `is_active`, `sort_order`),
-    KEY `idx_h_core_action_special_access` (`special_access`),
     KEY `idx_h_core_action_records_shared` (`is_shared`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
@@ -101,7 +99,6 @@ CREATE TABLE IF NOT EXISTS `c_core_action_records` (
     PRIMARY KEY (`id`),
     UNIQUE KEY `uk_c_core_action_name_mod` (`name`, `module_id`, `category`),
     KEY `idx_c_core_action_category` (`category`, `is_active`, `sort_order`),
-    KEY `idx_c_core_action_special_access` (`special_access`),
     KEY `idx_c_core_action_records_shared` (`is_shared`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
@@ -134,6 +131,5 @@ CREATE TABLE IF NOT EXISTS `s_core_action_records` (
     PRIMARY KEY (`id`),
     UNIQUE KEY `uk_s_core_action_name_mod` (`name`, `module_id`, `category`),
     KEY `idx_s_core_action_category` (`category`, `is_active`, `sort_order`),
-    KEY `idx_s_core_action_special_access` (`special_access`),
     KEY `idx_s_core_action_records_shared` (`is_shared`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;

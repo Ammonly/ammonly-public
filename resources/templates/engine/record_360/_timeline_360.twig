@@ -145,3 +145,8 @@
         </div>
     </div>
 </article>
+{% if ws.hx_oob|default(false) %}
+    <div class="engine-r360-kpi-value fw-bold text-body"
+         id="r360-kpi-val-{{ record_id|e('html_attr') }}-activity"
+         hx-swap-oob="true">{{ counts.all|default(entries|length) }}</div>
+{% endif %}

@@ -76,7 +76,7 @@ interface ExternalIdMapRepositoryInterface
     /**
      * Rebuilds global search indexes and cross-tier catalog synchronization after migration steps complete.
      *
-     * @param list<string> $tierPrefixes
+     * @param list<string>|null $tierPrefixes
      */
-    public function optimizePostMigrationIndexes(array $tierPrefixes = ['p_', 'c_']): void;
+    public function optimizePostMigrationIndexes(?array $tierPrefixes = null): void;
 }

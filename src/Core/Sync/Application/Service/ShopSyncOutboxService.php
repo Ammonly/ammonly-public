@@ -10,6 +10,7 @@ defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
 use App\Core\Settings\Infrastructure\Service\RuntimeSettingResolver;
 use App\Core\Sync\Domain\Repository\ShopSyncOutboxRepositoryInterface;
+use App\Core\Tier\Domain\Model\AppTier;
 use PDO;
 
 /**
@@ -41,7 +42,7 @@ final readonly class ShopSyncOutboxService
         $effectiveDebounce = $debounceSeconds ?? RuntimeSettingResolver::getInt(
             'sync.cart_debounce_seconds',
             $this->pdo,
-            's_',
+            AppTier::shop()->prefix(),
             self::DEFAULT_CART_DEBOUNCE_SECONDS
         );
 

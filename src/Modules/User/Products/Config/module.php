@@ -11,7 +11,7 @@ return [
     'label' => 'Products',
     'type' => 'crud',
     'version' => '1.0.0',
-    'table_name' => 'c_mod_products_records',
+    'table_name' => \App\Core\Tier\Domain\Model\AppTier::from('crm')->moduleTable('products'),
     'table_alias' => 'prd',
     'route_url' => '/products',
     'api_endpoint' => '/htmx/engine/products/list',

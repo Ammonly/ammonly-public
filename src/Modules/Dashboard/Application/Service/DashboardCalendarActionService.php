@@ -14,6 +14,7 @@ use App\Core\Engine\Domain\Model\PermissionContext;
 use App\Core\Engine\Infrastructure\Metadata\SqlPicklistSemanticsRepository;
 use App\Core\Instance\Application\Service\InstanceContextManagerInterface;
 use App\Core\Tier\Application\Service\TierPrefixResolver;
+use App\Core\Tier\Domain\Model\AppTier;
 use App\Modules\Dashboard\Application\Service\Query\CalendarEventQueryBuilder;
 use App\Modules\Dashboard\Infrastructure\Repository\SqlDashboardCalendarRepository;
 use Exception;
@@ -220,7 +221,7 @@ final readonly class DashboardCalendarActionService implements DashboardCalendar
      */
     public static function loadDefaultPostponePresets(): array
     {
-        $semantics = new SqlPicklistSemanticsRepository(null, 'c_');
+        $semantics = new SqlPicklistSemanticsRepository(null, AppTier::crm()->prefix());
         $postponedOpt = $semantics->getOptionSemantics(self::PICKLIST_CALENDAR_STATUS, 'postponed');
 
         return self::extractPresetOffsets($postponedOpt['followup_preset']['presets'] ?? null);

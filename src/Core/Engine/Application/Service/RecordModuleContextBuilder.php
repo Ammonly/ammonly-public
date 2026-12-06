@@ -48,6 +48,7 @@ final readonly class RecordModuleContextBuilder
         bool $requireWritable = false,
         ?string $level = null
     ): array {
+        $panelPrefix = AppTier::panel()->prefix();
         CrossTierBoundaryGuard::assertModuleTierBoundary($moduleName, $context);
         $safeLevel = \App\Core\Engine\Presentation\Api\Support\RemoteCrudAccessGuard::normalizeEffectiveModuleLevel(
             $moduleName,
@@ -75,9 +76,9 @@ final readonly class RecordModuleContextBuilder
         }
 
         $tablePrefix = TierRegistry::extractTablePrefix($module->tableName)
-            ?? (preg_match('/^([ptcshau]_)/', $module->tableName, $matches) === 1 ? $matches[1] : 'p_');
+            ?? (preg_match('/^([ptcshau]_)/', $module->tableName, $matches) === 1 ? $matches[1] : $panelPrefix);
         if ($module->workspacePartial === 'engine/partials/storefront_theme_studio_board.twig') {
-            $module = $tablePrefix === 's_'
+            $module = $tablePrefix === AppTier::shop()->prefix()
                 ? $module->withTreeViewState(true, 'tree')
                 : $module->withTreeViewState(false, 'list');
         }

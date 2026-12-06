@@ -9,6 +9,7 @@ namespace App\Core\Sync\Infrastructure\Repository;
 defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
 use App\Core\Database\Security\SqlIdentifierValidator;
+use App\Core\Tier\Domain\Model\AppTier;
 use InvalidArgumentException;
 use PDO;
 
@@ -20,26 +21,6 @@ use PDO;
  */
 final class SqlShopSalesSyncSchemaInspector
 {
-    private const array ALLOWED_TABLES = [
-        's_mod_product_chats_records',
-        's_mod_product_chat_messages_records',
-        's_mod_cart_records',
-        's_mod_cart_items_records',
-        's_mod_products_records',
-        's_mod_product_variants_records',
-        's_mod_services_records',
-        's_mod_users_records',
-        's_mod_contacts_records',
-        's_mod_companies_records',
-        'c_mod_inquiries_records',
-        'c_mod_inquiry_messages_records',
-        'c_mod_carts_records',
-        'c_mod_carts_inventory',
-        'c_mod_products_records',
-        'c_core_currencies',
-        'p_core_currencies',
-    ];
-
     /** @var array<string, bool> */
     private array $tableCache = [];
 
@@ -48,6 +29,25 @@ final class SqlShopSalesSyncSchemaInspector
 
     private readonly SqlShopCustomerSyncHelper $customerHelper;
     private readonly PanelShopTierConnectionPool $pool;
+
+    /** @return list<string> */
+    private static function allowedTables(): array
+    {
+        $s = AppTier::shop();
+        $c = AppTier::crm();
+        $p = AppTier::panel();
+
+        return [
+            $s->moduleTable('product_chats'), $s->moduleTable('product_chat_messages'),
+            $s->moduleTable('cart'), $s->moduleTable('cart_items'),
+            $s->moduleTable('products'), $s->moduleTable('product_variants'),
+            $s->moduleTable('services'), $s->usersTable(),
+            $s->moduleTable('contacts'), $s->moduleTable('companies'),
+            $c->moduleTable('inquiries'), $c->moduleTable('inquiry_messages'),
+            $c->moduleTable('carts'), $c->moduleSubTable('carts_inventory'),
+            $c->moduleTable('products'), $c->coreTable('currencies'), $p->coreTable('currencies'),
+        ];
+    }
 
     public function __construct(
         private readonly PDO $pdo,
@@ -80,7 +80,7 @@ final class SqlShopSalesSyncSchemaInspector
 
     public function assertAllowedTable(string $table): void
     {
-        if (!in_array($table, self::ALLOWED_TABLES, true)) {
+        if (!in_array($table, self::allowedTables(), true)) {
             throw new InvalidArgumentException(sprintf('Table "%s" is not allowed in Shop sales sync.', $table));
         }
     }
@@ -151,14 +151,16 @@ final class SqlShopSalesSyncSchemaInspector
 
     public function resolveCrmProductId(?int $shopProductId): ?int
     {
-        if ($shopProductId === null || $shopProductId <= 0 || !$this->tableExists('s_mod_products_records')) {
+        $shopPrefix = AppTier::shop()->prefix();
+        $shopProductsTable = AppTier::shop()->moduleTable('products');
+        if ($shopProductId === null || $shopProductId <= 0 || !$this->tableExists($shopProductsTable)) {
             return null;
         }
-        if (!$this->hasColumn('s_mod_products_records', 'crm_product_id')) {
+        if (!$this->hasColumn(AppTier::shop()->moduleTable('products'), 'crm_product_id')) {
             return null;
         }
         $stmt = $this->pool->shop()->prepare(
-            'SELECT `crm_product_id` FROM `s_mod_products_records` WHERE `id` = :id LIMIT 1'
+            "SELECT `crm_product_id` FROM `{$shopPrefix}mod_products_records` WHERE `id` = :id LIMIT 1"
         );
         $stmt->execute([':id' => $shopProductId]);
         $val = $stmt->fetchColumn();
@@ -168,14 +170,16 @@ final class SqlShopSalesSyncSchemaInspector
 
     public function resolveCrmServiceId(?int $shopServiceId): ?int
     {
-        if ($shopServiceId === null || $shopServiceId <= 0 || !$this->tableExists('s_mod_services_records')) {
+        $shopPrefix = AppTier::shop()->prefix();
+        $shopServicesTable = AppTier::shop()->moduleTable('services');
+        if ($shopServiceId === null || $shopServiceId <= 0 || !$this->tableExists($shopServicesTable)) {
             return null;
         }
-        if (!$this->hasColumn('s_mod_services_records', 'crm_service_id')) {
+        if (!$this->hasColumn(AppTier::shop()->moduleTable('services'), 'crm_service_id')) {
             return null;
         }
         $stmt = $this->pool->shop()->prepare(
-            'SELECT `crm_service_id` FROM `s_mod_services_records` WHERE `id` = :id LIMIT 1'
+            "SELECT `crm_service_id` FROM `{$shopPrefix}mod_services_records` WHERE `id` = :id LIMIT 1"
         );
         $stmt->execute([':id' => $shopServiceId]);
         $val = $stmt->fetchColumn();
@@ -186,16 +190,18 @@ final class SqlShopSalesSyncSchemaInspector
     /** @return array<string, mixed>|null */
     public function findShopUserSummary(int $userId): ?array
     {
-        if ($userId <= 0 || !$this->tableExists('s_mod_users_records')) {
+        $shopPrefix = AppTier::shop()->prefix();
+        if ($userId <= 0 || !$this->tableExists(AppTier::shop()->moduleTable('users'))) {
             return null;
         }
         $wanted = ['id', 'email', 'first_name', 'last_name', 'phone', 'company_name', 'vat_id', 'status'];
-        $cols = array_values(array_intersect($wanted, $this->getColumns('s_mod_users_records')));
+        $cols = array_values(array_intersect($wanted, $this->getColumns(AppTier::shop()->moduleTable('users'))));
         if ($cols === []) {
             return null;
         }
         $sqlCols = implode(', ', array_map(static fn(string $c): string => '`' . $c . '`', $cols));
-        $stmt = $this->pool->shop()->prepare("SELECT {$sqlCols} FROM `s_mod_users_records` WHERE `id` = :id LIMIT 1");
+        $stmt = $this->pool->shop()->prepare("SELECT {$sqlCols} FROM `{$shopPrefix}mod_users_records` "
+            . "WHERE `id` = :id LIMIT 1");
         $stmt->execute([':id' => $userId]);
         $row = $stmt->fetch(PDO::FETCH_ASSOC);
 
@@ -205,17 +211,18 @@ final class SqlShopSalesSyncSchemaInspector
     /** @return array<string, mixed>|null */
     public function findShopCompanySummary(int $companyId): ?array
     {
-        if ($companyId <= 0 || !$this->tableExists('s_mod_companies_records')) {
+        $shopPrefix = AppTier::shop()->prefix();
+        if ($companyId <= 0 || !$this->tableExists(AppTier::shop()->moduleTable('companies'))) {
             return null;
         }
         $wanted = ['id', 'crm_company_id', 'company_name', 'vat_id', 'email', 'phone'];
-        $cols = array_values(array_intersect($wanted, $this->getColumns('s_mod_companies_records')));
+        $cols = array_values(array_intersect($wanted, $this->getColumns(AppTier::shop()->moduleTable('companies'))));
         if ($cols === []) {
             return null;
         }
         $sqlCols = implode(', ', array_map(static fn(string $c): string => '`' . $c . '`', $cols));
         $stmt = $this->pool->shop()->prepare(
-            "SELECT {$sqlCols} FROM `s_mod_companies_records` WHERE `id` = :id LIMIT 1"
+            "SELECT {$sqlCols} FROM `{$shopPrefix}mod_companies_records` WHERE `id` = :id LIMIT 1"
         );
         $stmt->execute([':id' => $companyId]);
         $row = $stmt->fetch(PDO::FETCH_ASSOC);

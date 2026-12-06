@@ -12,7 +12,7 @@ return [
     'is_configuration' => true,
     'label' => 'Plugins',
     'type' => 'crud',
-    'table_name' => 'p_core_layout_widgets',
+    'table_name' => \App\Core\Tier\Domain\Model\AppTier::from('panel')->coreTable('layout_widgets'),
     'table_alias' => 'lwdg',
     'primary_key' => 'id',
     'version' => '2.0.0',

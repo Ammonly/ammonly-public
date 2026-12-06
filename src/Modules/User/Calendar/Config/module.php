@@ -11,7 +11,7 @@ return [
     'label' => 'Calendar',
     'type' => 'crud',
     'version' => '1.0.0',
-    'table_name' => 'c_mod_calendar_records',
+    'table_name' => \App\Core\Tier\Domain\Model\AppTier::from('crm')->moduleTable('calendar'),
     'table_alias' => 'cal',
     'route_url' => '/calendar',
     'api_endpoint' => '/htmx/engine/calendar/list',

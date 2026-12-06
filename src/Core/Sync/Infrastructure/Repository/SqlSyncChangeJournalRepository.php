@@ -9,6 +9,7 @@ namespace App\Core\Sync\Infrastructure\Repository;
 defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
 use App\Core\Sync\Domain\Repository\SyncChangeJournalRepositoryInterface;
+use App\Core\Tier\Domain\Model\AppTier;
 use Exception;
 use PDO;
 
@@ -27,14 +28,15 @@ final readonly class SqlSyncChangeJournalRepository implements SyncChangeJournal
     /** {@inheritdoc} */
     public function findPendingQueueId(string $sourceTier, string $moduleName, int $sourceRecordId): ?int
     {
+        $panelPrefix = AppTier::panel()->prefix();
         if ($sourceRecordId <= 0) {
             return null;
         }
         $stmt = $this->pdo->prepare(
-            'SELECT `id` FROM `p_core_sync_queue_records`
+            "SELECT `id` FROM `{$panelPrefix}core_sync_queue_records`
              WHERE `source_tier` = :st AND `module_name` = :mod AND `source_record_id` = :srid
                AND `status` = :status
-             ORDER BY `id` DESC LIMIT 1'
+             ORDER BY `id` DESC LIMIT 1"
         );
         $stmt->execute([
             ':st'     => $sourceTier,
@@ -54,12 +56,13 @@ final readonly class SqlSyncChangeJournalRepository implements SyncChangeJournal
         string $changedFieldsJson,
         string $operation
     ): void {
+        $panelPrefix = AppTier::panel()->prefix();
         $stmt = $this->pdo->prepare(
-            'UPDATE `p_core_sync_queue_records`
+            "UPDATE `{$panelPrefix}core_sync_queue_records`
              SET `payload_hash` = :hash,
                  `changed_fields_json` = :fields,
                  `operation` = :op
-             WHERE `id` = :id'
+             WHERE `id` = :id"
         );
         $stmt->execute([
             ':hash'   => $payloadHash,
@@ -72,11 +75,12 @@ final readonly class SqlSyncChangeJournalRepository implements SyncChangeJournal
     /** {@inheritdoc} */
     public function attachPayloadMetadata(int $queueId, string $payloadHash, string $changedFieldsJson): void
     {
+        $panelPrefix = AppTier::panel()->prefix();
         $stmt = $this->pdo->prepare(
-            'UPDATE `p_core_sync_queue_records`
+            "UPDATE `{$panelPrefix}core_sync_queue_records`
              SET `payload_hash` = :hash,
                  `changed_fields_json` = :fields
-             WHERE `id` = :id'
+             WHERE `id` = :id"
         );
         $stmt->execute([
             ':hash'   => $payloadHash,
@@ -88,12 +92,13 @@ final readonly class SqlSyncChangeJournalRepository implements SyncChangeJournal
     /** {@inheritdoc} */
     public function claimJobForWorker(int $queueId, string $workerToken, string $lockedAt): bool
     {
+        $panelPrefix = AppTier::panel()->prefix();
         $stmt = $this->pdo->prepare(
-            'UPDATE `p_core_sync_queue_records`
+            "UPDATE `{$panelPrefix}core_sync_queue_records`
              SET `status` = :processing,
                  `worker_lock_token` = :token,
                  `locked_at` = :now
-             WHERE `id` = :id AND `status` = :pending'
+             WHERE `id` = :id AND `status` = :pending"
         );
         $stmt->execute([
             ':processing' => 'processing',
@@ -109,15 +114,16 @@ final readonly class SqlSyncChangeJournalRepository implements SyncChangeJournal
     /** {@inheritdoc} */
     public function reclaimStaleLocks(string $cutoffDatetime): int
     {
+        $panelPrefix = AppTier::panel()->prefix();
         $stmt = $this->pdo->prepare(
-            'UPDATE `p_core_sync_queue_records`
+            "UPDATE `{$panelPrefix}core_sync_queue_records`
              SET `status` = :pending,
                  `worker_lock_token` = NULL,
                  `locked_at` = NULL,
                  `error_message` = :reason
              WHERE `status` = :processing
                AND `locked_at` IS NOT NULL
-               AND `locked_at` < :cutoff'
+               AND `locked_at` < :cutoff"
         );
         $stmt->execute([
             ':pending'    => 'pending',
@@ -136,6 +142,7 @@ final readonly class SqlSyncChangeJournalRepository implements SyncChangeJournal
         string $processedAt,
         ?callable $inTransactionCallback = null
     ): void {
+        $panelPrefix = AppTier::panel()->prefix();
         $startedTx = !$this->pdo->inTransaction();
         if ($startedTx) {
             $this->pdo->beginTransaction();
@@ -143,11 +150,11 @@ final readonly class SqlSyncChangeJournalRepository implements SyncChangeJournal
 
         try {
             $stmt = $this->pdo->prepare(
-                'UPDATE `p_core_sync_queue_records`
+                "UPDATE `{$panelPrefix}core_sync_queue_records`
                  SET `status` = :completed,
                      `target_record_id` = :trid,
                      `processed_at` = :now
-                 WHERE `id` = :id'
+                 WHERE `id` = :id"
             );
             $stmt->execute([
                 ':completed' => 'completed',

@@ -10,6 +10,7 @@ defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
 use App\Core\Engine\Application\Security\PermissionGuard;
 use App\Core\Engine\Domain\Model\PermissionContext;
+use App\Core\Tier\Domain\Model\AppTier;
 use App\Modules\User\PricingLookup\Domain\Repository\PricingLookupRepositoryInterface;
 use App\Shared\Infrastructure\Http\ApiResponseTrait;
 use Nyholm\Psr7\Factory\Psr17Factory;
@@ -36,7 +37,7 @@ final readonly class UserPricingLookupApiController
         ?string $prefix = null,
         private ?PermissionGuard $permissionGuard = null,
     ) {
-        $this->scope = $prefix === 'h_' ? 'helpdesk' : 'user';
+        $this->scope = $prefix === AppTier::helpdesk()->prefix() ? 'helpdesk' : 'user';
     }
 
     /**

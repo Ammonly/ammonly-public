@@ -10,6 +10,7 @@ defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
 use App\Core\Engine\Infrastructure\Metadata\SqlModuleCatalogReader;
 use App\Core\Engine\Infrastructure\Schema\SqlTableSchemaHelper;
+use App\Core\Tier\Domain\Model\AppTier;
 use App\Modules\Shop\Checkout\Infrastructure\Repository\SqlShopShippingAndPaymentMethodRepository;
 use App\Modules\Tax\Domain\Model\TaxRate;
 use App\Modules\Tax\Domain\Model\TaxRule;
@@ -26,23 +27,23 @@ use PDOException;
  */
 final class SqlShopTaxRateRepository
 {
-    private const string TABLE_RATES = 's_mod_tax_rates_records';
-    private const string TABLE_RULES = 's_mod_tax_rules_records';
-    private const string TABLE_SETTINGS = 's_core_settings_records';
     private const string COUNTRY_CODE_PATTERN = '/^[A-Z]{2}$/';
     private const string SQL_AND = ' AND ';
 
+    private readonly string $tablePrefix;
+
     public function __construct(
-        private readonly ?PDO $pdo = null
+        private readonly ?PDO $pdo = null,
+        ?string $tablePrefix = null
     ) {
+        $this->tablePrefix = $tablePrefix ?? AppTier::shop()->prefix();
     }
 
     public function resolveSellerOriginCountry(): string
     {
         $fallback = $this->defaultOriginCountry();
-        $cols = ($this->pdo !== null && SqlModuleCatalogReader::isRealDriver($this->pdo))
-            ? SqlTableSchemaHelper::getTableColumns($this->pdo, self::TABLE_SETTINGS)
-            : [];
+        $settingsTable = $this->settingsTable();
+        $cols = $this->loadColumnsIfRealDriver($settingsTable);
         if (!isset($cols['setting_key'], $cols['setting_value']) || $this->pdo === null) {
             return $fallback;
         }
@@ -52,8 +53,7 @@ final class SqlShopTaxRateRepository
 
         $resolved = $fallback;
         try {
-            $tbl = self::TABLE_SETTINGS;
-            $stmt = $this->pdo->query("SELECT `setting_value` FROM `{$tbl}` WHERE {$where} LIMIT 1");
+            $stmt = $this->pdo->query("SELECT `setting_value` FROM `{$settingsTable}` WHERE {$where} LIMIT 1");
             $raw = $stmt !== false ? $stmt->fetchColumn() : false;
             $cc = is_scalar($raw) ? strtoupper(trim((string) $raw)) : '';
             if (preg_match(self::COUNTRY_CODE_PATTERN, $cc) === 1) {
@@ -69,9 +69,8 @@ final class SqlShopTaxRateRepository
     public function resolveDefaultDomesticRate(): float
     {
         $fallback = $this->defaultDomesticRate();
-        $rateCols = ($this->pdo !== null && SqlModuleCatalogReader::isRealDriver($this->pdo))
-            ? SqlTableSchemaHelper::getTableColumns($this->pdo, self::TABLE_RATES)
-            : [];
+        $ratesTable = $this->ratesTable();
+        $rateCols = $this->loadColumnsIfRealDriver($ratesTable);
         if (!isset($rateCols['rate_percent']) || $this->pdo === null) {
             return $fallback;
         }
@@ -84,7 +83,7 @@ final class SqlShopTaxRateRepository
             }
             $whereSql = $this->buildDefaultDomesticWhereSql($rateCols);
             $stmt = $this->pdo->query(
-                'SELECT `rate_percent` FROM `' . self::TABLE_RATES . "` WHERE {$whereSql} ORDER BY `id` ASC LIMIT 1"
+                "SELECT `rate_percent` FROM `{$ratesTable}` WHERE {$whereSql} ORDER BY `id` ASC LIMIT 1"
             );
             $val = $stmt !== false ? $stmt->fetchColumn() : false;
             if ($val !== false) {
@@ -121,9 +120,8 @@ final class SqlShopTaxRateRepository
 
     public function resolveDefaultCalculationMode(): TaxCalculationMode
     {
-        $rateCols = ($this->pdo !== null && SqlModuleCatalogReader::isRealDriver($this->pdo))
-            ? SqlTableSchemaHelper::getTableColumns($this->pdo, self::TABLE_RATES)
-            : [];
+        $ratesTable = $this->ratesTable();
+        $rateCols = $this->loadColumnsIfRealDriver($ratesTable);
         if ($this->pdo === null || !isset($rateCols['calculation_mode'])) {
             return TaxCalculationMode::INCLUSIVE;
         }
@@ -131,7 +129,7 @@ final class SqlShopTaxRateRepository
         try {
             $whereSql = $this->buildDefaultDomesticWhereSql($rateCols);
             $stmt = $this->pdo->query(
-                'SELECT `calculation_mode` FROM `' . self::TABLE_RATES . "` WHERE {$whereSql} ORDER BY `id` ASC LIMIT 1"
+                "SELECT `calculation_mode` FROM `{$ratesTable}` WHERE {$whereSql} ORDER BY `id` ASC LIMIT 1"
             );
             $raw = $stmt !== false ? $stmt->fetchColumn() : false;
             if (is_string($raw) && trim($raw) !== '') {
@@ -149,9 +147,7 @@ final class SqlShopTaxRateRepository
         string $geoZone,
         string $itemType = 'all'
     ): ?TaxRate {
-        $rateCols = ($this->pdo !== null && SqlModuleCatalogReader::isRealDriver($this->pdo))
-            ? SqlTableSchemaHelper::getTableColumns($this->pdo, self::TABLE_RATES)
-            : [];
+        $rateCols = $this->loadColumnsIfRealDriver($this->ratesTable());
         if ($this->pdo === null || !isset($rateCols['rate_percent'])) {
             return null;
         }
@@ -169,7 +165,7 @@ final class SqlShopTaxRateRepository
             $colsSql = $this->buildRateSelectColumnsSql($rateCols, '');
             $whereSql = $this->buildDefaultDomesticWhereSql($rateCols);
             $stmt = $this->pdo?->query(
-                "SELECT {$colsSql} FROM `" . self::TABLE_RATES . "` WHERE {$whereSql} ORDER BY `id` ASC LIMIT 1"
+                "SELECT {$colsSql} FROM `{$this->ratesTable()}` WHERE {$whereSql} ORDER BY `id` ASC LIMIT 1"
             );
             $row = ($stmt !== false && $stmt !== null) ? $stmt->fetch(PDO::FETCH_ASSOC) : false;
             $resolved = is_array($row) ? $this->hydrateTaxRateRow($row) : null;
@@ -186,7 +182,8 @@ final class SqlShopTaxRateRepository
      */
     private function loadActiveTaxRules(array $rateCols): array
     {
-        $ruleCols = SqlTableSchemaHelper::getTableColumns($this->pdo, self::TABLE_RULES);
+        $rulesTable = $this->rulesTable();
+        $ruleCols = SqlTableSchemaHelper::getTableColumns($this->pdo, $rulesTable);
         if (!isset($ruleCols['geo_zone'], $ruleCols['target_tax_rate_id'])) {
             return [];
         }
@@ -199,8 +196,8 @@ final class SqlShopTaxRateRepository
             $rNameCol = isset($ruleCols['rule_name']) ? 'ru.`rule_name`' : "'Rule' AS `rule_name`";
             $sql = "SELECT ru.`id` AS `rule_id`, {$rNameCol}, ru.`priority`, {$cTypeCol}, "
                 . "ru.`geo_zone`, {$iTypeCol}, ru.`target_tax_rate_id`, {$rSelect} "
-                . 'FROM `' . self::TABLE_RULES . '` ru '
-                . 'INNER JOIN `' . self::TABLE_RATES . '` r ON r.`id` = ru.`target_tax_rate_id` '
+                . "FROM `{$rulesTable}` ru "
+                . "INNER JOIN `{$this->ratesTable()}` r ON r.`id` = ru.`target_tax_rate_id` "
                 . 'WHERE ' . implode(self::SQL_AND, $where) . ' ORDER BY ru.`priority` ASC, ru.`id` ASC';
             $stmt = $this->pdo?->query($sql);
             foreach (($stmt !== false && $stmt !== null) ? $stmt->fetchAll(PDO::FETCH_ASSOC) : [] as $row) {
@@ -281,9 +278,8 @@ final class SqlShopTaxRateRepository
 
     private function queryDbOssRate(string $cc): ?float
     {
-        $rateCols = ($this->pdo !== null && SqlModuleCatalogReader::isRealDriver($this->pdo))
-            ? SqlTableSchemaHelper::getTableColumns($this->pdo, self::TABLE_RATES)
-            : [];
+        $ratesTbl = $this->ratesTable();
+        $rateCols = $this->loadColumnsIfRealDriver($ratesTbl);
         if (!isset($rateCols['tax_code'], $rateCols['rate_percent']) || $this->pdo === null) {
             return null;
         }
@@ -295,7 +291,6 @@ final class SqlShopTaxRateRepository
             $codeCond = $hasFiscal ? '(`tax_code` = :code OR `fiscal_code` = :fcode)' : '`tax_code` = :code';
             $activeCond = isset($rateCols['is_active']) ? ' AND `is_active` = 1' : '';
             $accessCond = isset($rateCols['special_access']) ? ' AND `special_access` = 1' : '';
-            $ratesTbl = self::TABLE_RATES;
             $stmt = $this->pdo->prepare(
                 "SELECT `rate_percent` FROM `{$ratesTbl}` WHERE {$codeCond}{$activeCond}{$accessCond} LIMIT 1"
             );
@@ -363,5 +358,28 @@ final class SqlShopTaxRateRepository
 
         /** @var array<string, float|int> */
         return is_array($tax) && is_array($tax['eu_oss_rates'] ?? null) ? $tax['eu_oss_rates'] : [];
+    }
+
+    /** @return array<string, mixed> */
+    private function loadColumnsIfRealDriver(string $table): array
+    {
+        return ($this->pdo !== null && SqlModuleCatalogReader::isRealDriver($this->pdo))
+            ? SqlTableSchemaHelper::getTableColumns($this->pdo, $table)
+            : [];
+    }
+
+    private function ratesTable(): string
+    {
+        return $this->tablePrefix . 'mod_tax_rates_records';
+    }
+
+    private function rulesTable(): string
+    {
+        return $this->tablePrefix . 'mod_tax_rules_records';
+    }
+
+    private function settingsTable(): string
+    {
+        return $this->tablePrefix . 'core_settings_records';
     }
 }

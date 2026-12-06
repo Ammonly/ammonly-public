@@ -125,7 +125,6 @@ CREATE TABLE IF NOT EXISTS `c_core_inventory_field_records` (
     UNIQUE KEY `uk_inv_mod_field` (`module_id`, `field_key`),
     KEY `idx_inv_field_module` (`module_id`),
     KEY `idx_inv_field_uitype` (`uitype_id`),
-    KEY `idx_inv_field_special_access` (`special_access`),
     KEY `idx_inv_field_created_by` (`created_by`),
     KEY `idx_inv_field_owner` (`owner`),
     KEY `idx_c_core_inventory_field_records_shared` (`is_shared`)

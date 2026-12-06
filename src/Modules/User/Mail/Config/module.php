@@ -12,7 +12,7 @@ return [
     'label' => 'Emails',
     'type' => 'crud',
     'version' => '1.0.0',
-    'table_name' => 'c_mod_emails_records',
+    'table_name' => \App\Core\Tier\Domain\Model\AppTier::from('crm')->moduleTable('emails'),
     'table_alias' => 'eml',
     'route_url' => '/emails',
     'api_endpoint' => '/htmx/engine/emails/list',

@@ -35,7 +35,7 @@ return [
             'is_mandatory' => true,
             'relation' => [
                 'module' => 'system_modules',
-                'table' => 'p_core_module_records',
+                'table' => \App\Core\Tier\Domain\Model\AppTier::from('panel')->coreTable('module_records'),
                 'key' => 'id',
                 'label' => 'label',
             ],

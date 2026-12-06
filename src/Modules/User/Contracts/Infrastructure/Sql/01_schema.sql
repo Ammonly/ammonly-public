@@ -57,7 +57,6 @@ CREATE TABLE IF NOT EXISTS `c_mod_contracts_records` (
   KEY `idx_contracts_parent` (`parent_id`),
   KEY `idx_contracts_pinned` (`is_pinned`,`id`),
   KEY `idx_contracts_owner` (`owner`),
-  KEY `idx_contracts_sa_owner_id` (`special_access`, `owner`, `id`),
   KEY `fk_contracts_created_by` (`created_by`),
   CONSTRAINT `fk_contracts_company` FOREIGN KEY (`company_id`) REFERENCES `c_mod_companies_records` (`id`),
   CONSTRAINT `fk_contracts_contact`

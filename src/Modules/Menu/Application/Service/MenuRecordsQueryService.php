@@ -9,9 +9,11 @@ namespace App\Modules\Menu\Application\Service;
 defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
 use App\Core\Database\Security\SqlIdentifierValidator;
+use App\Core\Database\Security\SqlParameterSanitizer;
 use App\Core\Engine\Domain\Model\PermissionContext;
 use App\Core\Engine\Infrastructure\Schema\SqlTableSchemaHelper;
 use App\Core\Grid\GridRequest;
+use App\Core\Tier\Domain\Model\AppTier;
 use PDO;
 use PDOException;
 
@@ -25,10 +27,13 @@ final readonly class MenuRecordsQueryService
         'id', 'target_tier_id', 'parent_id', 'type', 'label', 'route_url', 'sort_order', 'special_access',
     ];
 
+    private string $tablePrefix;
+
     public function __construct(
         private ?PDO $pdo,
-        private string $tablePrefix = 'p_'
+        ?string $tablePrefix = null
     ) {
+        $this->tablePrefix = $tablePrefix ?? AppTier::panel()->prefix();
     }
 
     /**
@@ -65,8 +70,8 @@ final readonly class MenuRecordsQueryService
         $search = trim((string) ($gridRequest->filters['label'] ?? $gridRequest->filters['q'] ?? ''));
         if ($search !== '') {
             $whereParts[] = '(`label` LIKE :search_label OR `route_url` LIKE :search_route)';
-            $params[':search_label'] = '%' . $search . '%';
-            $params[':search_route'] = '%' . $search . '%';
+            $params[':search_label'] = SqlParameterSanitizer::likeContains($search);
+            $params[':search_route'] = SqlParameterSanitizer::likeContains($search);
         }
 
         $whereSql = $whereParts !== [] ? ' WHERE ' . implode(' AND ', $whereParts) : '';

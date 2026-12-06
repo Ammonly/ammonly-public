@@ -9,12 +9,12 @@ namespace App\Core\Engine\Application\Service;
 defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
 use App\Core\Database\Security\SqlIdentifierValidator;
+use App\Core\Engine\Application\Persistence\RecordSecurityRowReader;
 use App\Core\Engine\Application\Security\CrossTierBoundaryGuard;
 use App\Core\Engine\Application\Security\PermissionGuard;
 use App\Core\Engine\Domain\Exception\PermissionDeniedException;
 use App\Core\Engine\Domain\Model\ModuleMetadata;
 use App\Core\Engine\Domain\Model\PermissionContext;
-use App\Core\Engine\Infrastructure\Schema\SqlTableSchemaHelper;
 use App\Core\Tier\Domain\Model\AppTier;
 use App\Core\Tier\Domain\Service\TierRegistry;
 use InvalidArgumentException;
@@ -29,18 +29,6 @@ final readonly class InventoryParentAccessGuard
 {
     private const string TOOL_MODULE_BUILDER = 'module_builder';
     private const string OP_READ = 'read';
-    private const array PARENT_SECURITY_COLUMNS = [
-        'id',
-        'owner',
-        'owner_type',
-        'co_owners',
-        'created_by',
-        'shared_with',
-        'company_id',
-        'special_access',
-        'is_superuser',
-        'is_system',
-    ];
 
     /**
      * Asserts `module_builder` tool capability for inventory schema and field mutations (fails closed on null guard).
@@ -191,51 +179,13 @@ final readonly class InventoryParentAccessGuard
         $pkColumn = $module->primaryKey !== '' ? $module->primaryKey : 'id';
         SqlIdentifierValidator::assertIdentifier($pkColumn, 'primary key column');
 
-        $physicalCols = SqlTableSchemaHelper::getTableColumns($pdo, $baseTable);
-        if ($physicalCols === [] || !isset($physicalCols[$pkColumn])) {
-            return null;
-        }
-
-        $selected = array_values(array_unique(array_filter(
-            array_merge([$pkColumn], self::PARENT_SECURITY_COLUMNS),
-            static fn(string $col): bool => isset($physicalCols[$col])
-        )));
-        $colSql = implode(', ', array_map(
-            static fn(string $col): string => SqlIdentifierValidator::quote($col),
-            $selected
-        ));
-        $quotedTable = SqlIdentifierValidator::quote($baseTable);
-        $quotedPk = SqlIdentifierValidator::quote($pkColumn);
-
-        return $this->queryParentRow($pdo, $colSql, $quotedTable, $quotedPk, $recordId);
-    }
-
-    /**
-     * @return array<string, mixed>|null
-     */
-    private function queryParentRow(
-        PDO $pdo,
-        string $colSql,
-        string $quotedTable,
-        string $quotedPk,
-        int $recordId
-    ): ?array {
-        $result = null;
-
         try {
-            $stmt = $pdo->prepare("SELECT {$colSql} FROM {$quotedTable} WHERE {$quotedPk} = :record_id LIMIT 1");
-            if ($stmt !== false) {
-                $stmt->bindValue(':record_id', $recordId, PDO::PARAM_INT);
-                $stmt->execute();
-                /** @var array<string, mixed>|false $row */
-                $row = $stmt->fetch(PDO::FETCH_ASSOC);
-                $result = is_array($row) ? $row : null;
-            }
+            return (new RecordSecurityRowReader())->fetch($pdo, $baseTable, $recordId, [], $pkColumn);
         } catch (PDOException $e) {
             error_log('[InventoryParentAccessGuard] Parent snapshot lookup failed: ' . $e->getMessage());
-        }
 
-        return $result;
+            return null;
+        }
     }
 
     private function resolveTableTierId(string $tableName): ?int

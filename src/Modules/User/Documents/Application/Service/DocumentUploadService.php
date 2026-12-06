@@ -8,7 +8,7 @@ namespace App\Modules\Documents\Application\Service;
 
 defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
-use App\Core\Engine\Infrastructure\Schema\SqlTableSchemaHelper;
+use App\Core\Engine\Application\Persistence\RecordSecurityRowReader;
 use App\Core\Security\Sanitizer\GlobalInputSanitizer;
 use App\Core\Security\Sanitizer\SvgXmlSanitizerServiceInterface;
 use App\Core\Tier\Application\Service\TierPrefixResolver;
@@ -345,24 +345,11 @@ final readonly class DocumentUploadService
             return null;
         }
         $prefix = (new TierPrefixResolver())->resolvePrefix('documents');
-        $table = $prefix . 'mod_documents_records';
-        $quotedTable = \App\Core\Database\Security\SqlIdentifierValidator::quote($table);
         $result = null;
         try {
-            $accessSql = SqlTableSchemaHelper::hasColumn($db, $table, 'special_access')
-                ? ' AND `special_access` = 1'
-                : '';
-            $cols = ['`id`'];
-            foreach (['owner', 'co_owners', 'special_access'] as $col) {
-                if (SqlTableSchemaHelper::hasColumn($db, $table, $col)) {
-                    $cols[] = "`{$col}`";
-                }
-            }
-            $sql = 'SELECT ' . implode(', ', $cols) . " FROM {$quotedTable} WHERE `id` = :id{$accessSql} LIMIT 1";
-            $stmt = $db->prepare($sql);
-            $stmt->execute([':id' => $documentId]);
-            $row = $stmt->fetch(PDO::FETCH_ASSOC);
-            $result = is_array($row) ? $row : null;
+            $row = (new RecordSecurityRowReader())->fetch($db, $prefix . 'mod_documents_records', $documentId);
+            $active = !isset($row['special_access']) || (int) $row['special_access'] === 1;
+            $result = $active ? $row : null;
         } catch (Exception $e) {
             error_log('[DocumentUploadService] Document metadata lookup failed: ' . $e->getMessage());
         }

@@ -18,6 +18,7 @@ use App\Core\ModuleBuilder\Domain\Model\ModuleDefinitionDto;
 use App\Core\ModuleBuilder\Domain\Model\ModuleFieldDto;
 use App\Core\ModuleBuilder\Domain\Model\ModuleFilterDto;
 use App\Core\ModuleBuilder\Domain\Model\ModuleSectionDto;
+use App\Core\Tier\Domain\Model\AppTier;
 use Exception;
 use InvalidArgumentException;
 use PDO;
@@ -130,10 +131,10 @@ final readonly class SystemModulesLifecycleHandler
         $tier = strtolower(trim($rawTier));
 
         return match ($tier) {
-            'panel'    => ['panel', 1, 'p_'],
-            'helpdesk' => ['helpdesk', 2, 'h_'],
-            'shop'     => ['shop', 4, 's_'],
-            default    => [self::DEFAULT_TIER, 3, 'c_'],
+            'panel'    => ['panel', 1, AppTier::panel()->prefix()],
+            'helpdesk' => ['helpdesk', 2, AppTier::helpdesk()->prefix()],
+            'shop'     => ['shop', 4, AppTier::shop()->prefix()],
+            default    => [self::DEFAULT_TIER, 3, AppTier::crm()->prefix()],
         };
     }
 

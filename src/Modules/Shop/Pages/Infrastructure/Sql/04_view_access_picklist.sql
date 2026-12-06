@@ -229,6 +229,10 @@ VALUES
  6, 'teal', 'bi bi-window', 0, 1, 1, 1, 1),
 (129007, 1290, 'HowTo', 'HOWTO', 'HowTo (Step-by-Step Guide)',
  7, 'orange', 'bi bi-list-check', 0, 1, 1, 1, 1),
+(129008, 1290, 'AboutPage', 'ABOUT', 'AboutPage (Company Profile)',
+ 8, 'blue', 'bi bi-building', 0, 1, 1, 1, 1),
+(129009, 1290, 'ContactPage', 'CONTACT', 'ContactPage (Contact Details)',
+ 9, 'green', 'bi bi-telephone', 0, 1, 1, 1, 1),
 -- Picklist 1291: cms_category_scope
 (129101, 1291, 'both', 'BOTH', 'Both (Storefront Products & CMS Articles)',
  1, 'green', 'bi bi-layers', 1, 1, 1, 1, 1),
@@ -287,6 +291,7 @@ VALUES
 (129511, 1295, 'shop_catalog', 'SHOP_CAT', 'Shop: Product Catalog', 20, 'green', 'bi bi-box-seam', 0, 1, 1, 1, 1),
 (129512, 1295, 'shop_category', 'SHOP_CTG', 'Shop: Product Category', 21, 'green', 'bi bi-tags', 0, 1, 1, 1, 1),
 (129513, 1295, 'shop_product', 'SHOP_PRD', 'Shop: Single Product Card', 22, 'green', 'bi bi-box', 0, 1, 1, 1, 1),
+(129529, 1295, 'shop_service', 'SHOP_SVC', 'Shop: Single Service Card', 22, 'green', 'bi bi-wrench', 0, 1, 1, 1, 1),
 (129514, 1295, 'shop_services', 'SHOP_SRV', 'Shop: Services Catalog', 23, 'green', 'bi bi-tools', 0, 1, 1, 1, 1),
 (129515, 1295, 'shop_cart', 'SHOP_CRT', 'Shop: Shopping Cart', 24, 'orange', 'bi bi-cart3', 0, 1, 1, 1, 1),
 (129516, 1295, 'shop_checkout', 'SHOP_CHK', 'Shop: Checkout & Payment',

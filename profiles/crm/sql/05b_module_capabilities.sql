@@ -128,10 +128,10 @@ SET `is_title` = 1
 WHERE `field_key` IN (
     'name', 'subject', 'title', 'username', 'last_name', 'contract_name',
     'project_name', 'stage_name', 'task_name', 'product_name', 'service_name',
-    'digital_name', 'sold_item_name', 'order_number', 'quote_number', 'cart_number'
+    'digital_name', 'sold_item_name', 'order_number', 'quote_number', 'cart_number', 'category_name'
 ) AND `is_system` = 0;
 
 UPDATE `c_core_field_records`
 SET `is_subtitle` = 1
-WHERE `field_key` IN ('first_name', 'ticket_no', 'contract_no', 'tax_identifier', 'code', 'sku')
+WHERE `field_key` IN ('first_name', 'ticket_no', 'contract_no', 'tax_identifier', 'code', 'sku', 'slug')
   AND `is_system` = 0;

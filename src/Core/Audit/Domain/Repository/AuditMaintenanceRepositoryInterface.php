@@ -33,6 +33,17 @@ interface AuditMaintenanceRepositoryInterface
         'logs_security_records',
         'logs_user_auth_records',
         'mod_user_sessions',
+        ...self::SYNC_TRANSPORT_TABLES,
+    ];
+
+    /**
+     * Technical cross-tier transport tables. Only rows in a terminal state are ever pruned, so a pending or
+     * in-flight event can never be lost to retention.
+     */
+    public const array SYNC_TRANSPORT_TABLES = [
+        'core_sync_outbox',
+        'core_sync_inbox',
+        'core_sync_queue_records',
     ];
 
     /**

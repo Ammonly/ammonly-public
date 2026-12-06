@@ -9,6 +9,8 @@ namespace App\Modules\Shop\Cart\Infrastructure\Repository;
 defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
 use App\Core\Engine\Infrastructure\Schema\SqlTableSchemaHelper;
+use App\Core\Tier\Domain\Model\AppTier;
+use App\Modules\Shop\Customer\Infrastructure\Repository\SqlShopCustomerEmailVerificationRepository;
 use PDO;
 
 /**
@@ -19,26 +21,21 @@ use PDO;
  */
 final readonly class SqlShopB2bMembershipRepository
 {
-    private const string COMPANIES_TABLE = 's_mod_companies_records';
-    private const string CONTACTS_TABLE = 's_mod_contacts_records';
-    private const string USERS_TABLE = 's_mod_users_records';
-    private const string APPROVALS_TABLE = 's_mod_b2b_cart_approvals_records';
     private const string LIMIT_ONE_SQL = ' LIMIT 1';
-    private const string JOIN_COMPANY_SQL =
-        'INNER JOIN `' . self::COMPANIES_TABLE . '` comp ON comp.`id` = ';
-    private const string JOIN_CONTACT_EMAIL_SQL =
-        'INNER JOIN `' . self::CONTACTS_TABLE . '` ct ON LOWER(ct.`email`) = LOWER(u.`email`) ';
+    private string $tablePrefix;
 
     public function __construct(
-        private PDO $pdo
+        private PDO $pdo,
+        ?string $tablePrefix = null
     ) {
+        $this->tablePrefix = $tablePrefix ?? AppTier::shop()->prefix();
     }
 
     /** @return ?array<string, mixed> */
     public function fetchVerifiedBuyerCompanyRow(int $userId): ?array
     {
-        $compCols = SqlTableSchemaHelper::getTableColumns($this->pdo, self::COMPANIES_TABLE);
-        $userCols = SqlTableSchemaHelper::getTableColumns($this->pdo, self::USERS_TABLE);
+        $compCols = SqlTableSchemaHelper::getTableColumns($this->pdo, $this->companiesTable());
+        $userCols = SqlTableSchemaHelper::getTableColumns($this->pdo, $this->usersTable());
         if ($userId <= 0 || $compCols === [] || $userCols === []) {
             return null;
         }
@@ -66,23 +63,39 @@ final readonly class SqlShopB2bMembershipRepository
         return [(int) $row['id'], $crmId];
     }
 
+    /** @return list<int> */
+    public function fetchChildBranchCompanyIds(int $rootCompanyId): array
+    {
+        $companiesTable = $this->companiesTable();
+        $cols = SqlTableSchemaHelper::getTableColumns($this->pdo, $companiesTable);
+        if (!isset($cols['parent_company_id'])) {
+            return [];
+        }
+        $stmt = $this->pdo->prepare(
+            "SELECT `id` FROM `{$companiesTable}` WHERE `parent_company_id` = :pid AND `special_access` = 1"
+        );
+        $stmt->execute([':pid' => $rootCompanyId]);
+
+        return array_values(array_map('intval', $stmt->fetchAll(PDO::FETCH_COLUMN)));
+    }
+
     public function isVerifiedCompanyMember(?int $userId, string $email, int $companyId): bool
     {
         $normEmail = strtolower(trim($email));
         if ($userId === null || $userId <= 0 || $companyId <= 0) {
             return false;
         }
-        $userCols = SqlTableSchemaHelper::getTableColumns($this->pdo, self::USERS_TABLE);
+        $userCols = SqlTableSchemaHelper::getTableColumns($this->pdo, $this->usersTable());
         if (isset($userCols['company_id']) && $this->hasDirectUserCompanyLink($userId, $companyId)) {
             return true;
         }
-        $ctCols = SqlTableSchemaHelper::getTableColumns($this->pdo, self::CONTACTS_TABLE);
+        $ctCols = SqlTableSchemaHelper::getTableColumns($this->pdo, $this->contactsTable());
         $isMember = false;
         if ($ctCols !== [] && $normEmail !== '') {
-            $verSql = $this->buildContactVerifiedPredicate($ctCols, 'ct');
+            $verSql = $this->buildContactVerifiedPredicate($ctCols, 'ct') . $this->verifiedUserPredicate();
             $stmt = $this->pdo->prepare(
-                'SELECT ct.`id` FROM `' . self::USERS_TABLE . '` u '
-                . self::JOIN_CONTACT_EMAIL_SQL
+                'SELECT ct.`id` FROM `' . $this->usersTable() . '` u '
+                . $this->joinContactEmailSql()
                 . "WHERE u.`id` = :uid AND LOWER(ct.`email`) = :em AND ct.`company_id` = :cid{$verSql}"
                 . self::LIMIT_ONE_SQL
             );
@@ -108,15 +121,16 @@ final readonly class SqlShopB2bMembershipRepository
 
     public function consumeApprovedCartForCheckout(int $approvalId, int $userId): bool
     {
+        $approvalsTable = $this->tablePrefix . 'mod_b2b_cart_approvals_records';
         if (
             $approvalId <= 0
             || $userId <= 0
-            || SqlTableSchemaHelper::getTableColumns($this->pdo, self::APPROVALS_TABLE) === []
+            || SqlTableSchemaHelper::getTableColumns($this->pdo, $approvalsTable) === []
         ) {
             return false;
         }
         $upd = $this->pdo->prepare(
-            'UPDATE `' . self::APPROVALS_TABLE . "` SET `status` = 'consumed' "
+            "UPDATE `{$approvalsTable}` SET `status` = 'consumed' "
             . "WHERE `id` = :id AND `requester_user_id` = :uid AND `status` = 'approved'"
         );
         $upd->execute([':id' => $approvalId, ':uid' => $userId]);
@@ -139,10 +153,11 @@ final readonly class SqlShopB2bMembershipRepository
     /** @return ?array<string, mixed> */
     private function fetchDirectUserCompanyRow(int $userId, string $select, string $compAccessSql): ?array
     {
+        $userVerSql = $this->verifiedUserPredicate();
         $stmt = $this->pdo->prepare(
-            "SELECT {$select} FROM `" . self::USERS_TABLE . '` u '
-            . self::JOIN_COMPANY_SQL . 'u.`company_id` '
-            . "WHERE u.`id` = :uid AND u.`company_id` IS NOT NULL AND u.`company_id` > 0{$compAccessSql}"
+            "SELECT {$select} FROM `" . $this->usersTable() . '` u '
+            . $this->joinCompanySql() . 'u.`company_id` '
+            . "WHERE u.`id` = :uid AND u.`company_id` IS NOT NULL AND u.`company_id` > 0{$userVerSql}{$compAccessSql}"
             . self::LIMIT_ONE_SQL
         );
         $stmt->execute([':uid' => $userId]);
@@ -154,16 +169,16 @@ final readonly class SqlShopB2bMembershipRepository
     /** @return ?array<string, mixed> */
     private function fetchContactVerifiedCompanyRow(int $userId, string $select, string $compAccessSql): ?array
     {
-        $ctCols = SqlTableSchemaHelper::getTableColumns($this->pdo, self::CONTACTS_TABLE);
+        $ctCols = SqlTableSchemaHelper::getTableColumns($this->pdo, $this->contactsTable());
         if ($ctCols === []) {
             return null;
         }
-        $verSql = $this->buildContactVerifiedPredicate($ctCols, 'ct');
+        $verSql = $this->buildContactVerifiedPredicate($ctCols, 'ct') . $this->verifiedUserPredicate();
         $ctAccessSql = isset($ctCols['special_access']) ? ' AND ct.`special_access` = 1' : '';
         $stmt = $this->pdo->prepare(
-            "SELECT {$select} FROM `" . self::USERS_TABLE . '` u '
-            . self::JOIN_CONTACT_EMAIL_SQL
-            . self::JOIN_COMPANY_SQL . 'ct.`company_id` '
+            "SELECT {$select} FROM `" . $this->usersTable() . '` u '
+            . $this->joinContactEmailSql()
+            . $this->joinCompanySql() . 'ct.`company_id` '
             . "WHERE u.`id` = :uid{$verSql}{$ctAccessSql}{$compAccessSql}"
             . self::LIMIT_ONE_SQL
         );
@@ -188,9 +203,10 @@ final readonly class SqlShopB2bMembershipRepository
 
     private function hasDirectUserCompanyLink(int $userId, int $companyId): bool
     {
+        $userVerSql = $this->verifiedUserPredicate();
         $stmt = $this->pdo->prepare(
-            'SELECT `id` FROM `' . self::USERS_TABLE . '` WHERE `id` = :uid AND `company_id` = :cid'
-            . self::LIMIT_ONE_SQL
+            'SELECT u.`id` FROM `' . $this->usersTable() . '` u '
+            . "WHERE u.`id` = :uid AND u.`company_id` = :cid{$userVerSql}" . self::LIMIT_ONE_SQL
         );
         $stmt->execute([':uid' => $userId, ':cid' => $companyId]);
 
@@ -199,20 +215,22 @@ final readonly class SqlShopB2bMembershipRepository
 
     private function hasUserLevelApproverFlag(int $userId): bool
     {
-        $uCols = SqlTableSchemaHelper::getTableColumns($this->pdo, self::USERS_TABLE);
+        $uCols = SqlTableSchemaHelper::getTableColumns($this->pdo, $this->usersTable());
         $parts = [];
         if (isset($uCols['is_b2b_approver'])) {
-            $parts[] = '`is_b2b_approver` = 1';
+            $parts[] = 'u.`is_b2b_approver` = 1';
         }
         if (isset($uCols['b2b_role'])) {
-            $parts[] = "`b2b_role` = 'approver'";
+            $parts[] = "u.`b2b_role` = 'approver'";
         }
         if ($parts === []) {
             return false;
         }
         $whereRole = implode(' OR ', $parts);
+        $userVerSql = $this->verifiedUserPredicate();
         $stmt = $this->pdo->prepare(
-            'SELECT `id` FROM `' . self::USERS_TABLE . "` WHERE `id` = :uid AND ({$whereRole})" . self::LIMIT_ONE_SQL
+            'SELECT u.`id` FROM `' . $this->usersTable() . "` u WHERE u.`id` = :uid AND ({$whereRole}){$userVerSql}"
+            . self::LIMIT_ONE_SQL
         );
         $stmt->execute([':uid' => $userId]);
 
@@ -222,7 +240,7 @@ final readonly class SqlShopB2bMembershipRepository
     /** @param list<int> $companyIds */
     private function hasContactLevelApproverFlag(int $userId, array $companyIds): bool
     {
-        $ctCols = SqlTableSchemaHelper::getTableColumns($this->pdo, self::CONTACTS_TABLE);
+        $ctCols = SqlTableSchemaHelper::getTableColumns($this->pdo, $this->contactsTable());
         $parts = [];
         if (isset($ctCols['is_b2b_approver'])) {
             $parts[] = 'ct.`is_b2b_approver` = 1';
@@ -242,15 +260,49 @@ final readonly class SqlShopB2bMembershipRepository
         }
         $inSql = implode(', ', $phs);
         $roleSql = implode(' OR ', $parts);
-        $verSql = $this->buildContactVerifiedPredicate($ctCols, 'ct');
+        $verSql = $this->buildContactVerifiedPredicate($ctCols, 'ct') . $this->verifiedUserPredicate();
         $stmt = $this->pdo->prepare(
-            'SELECT ct.`id` FROM `' . self::USERS_TABLE . '` u '
-            . self::JOIN_CONTACT_EMAIL_SQL
+            'SELECT ct.`id` FROM `' . $this->usersTable() . '` u '
+            . $this->joinContactEmailSql()
             . "WHERE u.`id` = :uid AND ct.`company_id` IN ({$inSql}) AND ({$roleSql}){$verSql}"
             . self::LIMIT_ONE_SQL
         );
         $stmt->execute($params);
 
         return $stmt->fetchColumn() !== false;
+    }
+
+    private function companiesTable(): string
+    {
+        return $this->tablePrefix . 'mod_companies_records';
+    }
+
+    private function contactsTable(): string
+    {
+        return $this->tablePrefix . 'mod_contacts_records';
+    }
+
+    private function usersTable(): string
+    {
+        return $this->tablePrefix . 'mod_users_records';
+    }
+
+    private function joinCompanySql(): string
+    {
+        return 'INNER JOIN `' . $this->companiesTable() . '` comp ON comp.`id` = ';
+    }
+
+    private function joinContactEmailSql(): string
+    {
+        return 'INNER JOIN `' . $this->contactsTable() . '` ct ON LOWER(ct.`email`) = LOWER(u.`email`) ';
+    }
+
+    private function verifiedUserPredicate(): string
+    {
+        return SqlShopCustomerEmailVerificationRepository::buildVerifiedUserSqlPredicate(
+            $this->pdo,
+            'u',
+            $this->tablePrefix
+        );
     }
 }

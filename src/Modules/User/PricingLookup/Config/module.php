@@ -11,9 +11,9 @@ defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 return [
     'name' => 'pricing_lookup',
     'label' => 'Pricing Lookup',
-    'type' => 'crud',
+    'type' => 'dynamic',
     'version' => '1.0.0',
-    'table_name' => 'c_mod_tax_rates_records',
+    'table_name' => \App\Core\Tier\Domain\Model\AppTier::from('crm')->moduleTable('tax_rates'),
     'table_alias' => 'taxr',
     'route_url' => '/settings/taxes',
     'api_endpoint' => '/api/v1/user/pricing/taxes',

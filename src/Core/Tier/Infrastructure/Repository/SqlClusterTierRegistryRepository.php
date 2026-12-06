@@ -28,13 +28,17 @@ use PDOException;
  */
 final readonly class SqlClusterTierRegistryRepository implements ClusterTierRegistryRepositoryInterface
 {
-    private const string UPDATE_TIERS_PREFIX = 'UPDATE `p_core_tiers` ';
     private const string WHERE_ID_CLAUSE = 'WHERE `id` = :id';
 
     public function __construct(
         private ?PDO $pdo = null,
         private ?string $rootDir = null,
     ) {
+    }
+
+    private static function updateTiersPrefix(): string
+    {
+        return 'UPDATE ' . SqlIdentifierValidator::quote(AppTier::controlPlaneTiersTable()) . ' ';
     }
 
     /**
@@ -70,16 +74,12 @@ final readonly class SqlClusterTierRegistryRepository implements ClusterTierRegi
             return [];
         }
 
+        $controlTable = AppTier::controlPlaneTiersTable();
         $defaultTables = array_values(array_unique([
-            'p_core_tiers',
-            ...array_map(
-                static fn(string $pfx): string => $pfx . 'core_tiers',
-                TierRegistry::prefixes($this->rootDir)
-            ),
+            $controlTable,
+            ...array_map(static fn(string $pfx): string => $pfx . 'core_tiers', TierRegistry::prefixes($this->rootDir)),
         ]));
-        $tables = $targetTier !== null
-            ? [$targetTier->prefix() . 'core_tiers', 'p_core_tiers']
-            : $defaultTables;
+        $tables = $targetTier !== null ? [$targetTier->coreTable('tiers'), $controlTable] : $defaultTables;
 
         foreach ($tables as $table) {
             $rows = $this->trySelectFromTable($table);
@@ -147,7 +147,7 @@ final readonly class SqlClusterTierRegistryRepository implements ClusterTierRegi
         }
 
         $stmt = $this->pdo->prepare(
-            self::UPDATE_TIERS_PREFIX
+            self::updateTiersPrefix()
             . 'SET `environment` = :env, `topology_mode` = :mode, `pairing_status` = :status, '
             . '`web_url` = :web, `api_base_url` = :api, `api_doc_url` = :doc, '
             . '`node_uuid` = :uuid, `node_fingerprint` = :fp, `node_public_key` = :pub, '
@@ -180,17 +180,15 @@ final readonly class SqlClusterTierRegistryRepository implements ClusterTierRegi
 
         if ($heartbeatAt !== null) {
             $stmt = $this->pdo->prepare(
-                self::UPDATE_TIERS_PREFIX
-                . 'SET `pairing_status` = :status, `last_heartbeat_at` = :hb '
-                . self::WHERE_ID_CLAUSE
+                self::updateTiersPrefix()
+                . 'SET `pairing_status` = :status, `last_heartbeat_at` = :hb ' . self::WHERE_ID_CLAUSE
             );
             $stmt->execute([':status' => $pairingStatus, ':hb' => $heartbeatAt, ':id' => $tier->tierId()]);
 
             return;
         }
-
         $stmt = $this->pdo->prepare(
-            self::UPDATE_TIERS_PREFIX . 'SET `pairing_status` = :status ' . self::WHERE_ID_CLAUSE
+            self::updateTiersPrefix() . 'SET `pairing_status` = :status ' . self::WHERE_ID_CLAUSE
         );
         $stmt->execute([':status' => $pairingStatus, ':id' => $tier->tierId()]);
     }
@@ -200,12 +198,11 @@ final readonly class SqlClusterTierRegistryRepository implements ClusterTierRegi
         if (!$this->pdo instanceof PDO) {
             return;
         }
-
         $stmt = $this->pdo->prepare(
-            self::UPDATE_TIERS_PREFIX
+            self::updateTiersPrefix()
             . "SET `topology_mode` = 'local', `pairing_status` = 'uninstalled', `is_active` = 0, `special_access` = 0, "
-            . "`node_uuid` = NULL, `node_fingerprint` = NULL, `node_public_key` = NULL, "
-            . "`tls_cert_fingerprint` = NULL, `paired_at` = NULL, `last_heartbeat_at` = NULL "
+            . '`node_uuid` = NULL, `node_fingerprint` = NULL, `node_public_key` = NULL, '
+            . '`tls_cert_fingerprint` = NULL, `paired_at` = NULL, `last_heartbeat_at` = NULL '
             . self::WHERE_ID_CLAUSE
         );
         $stmt->execute([':id' => $tier->tierId()]);
@@ -241,7 +238,7 @@ final readonly class SqlClusterTierRegistryRepository implements ClusterTierRegi
             return;
         }
         $flag = $isSearchIndexable ? 1 : 0;
-        $tables = array_values(array_unique(['p_core_tiers', $tier->prefix() . 'core_tiers']));
+        $tables = array_values(array_unique([AppTier::controlPlaneTiersTable(), $tier->coreTable('tiers')]));
         foreach ($tables as $table) {
             $cols = SqlTableSchemaHelper::getTableColumns($this->pdo, $table);
             if ($cols === [] || !isset($cols['is_search_indexable'])) {
@@ -257,29 +254,23 @@ final readonly class SqlClusterTierRegistryRepository implements ClusterTierRegi
         }
     }
 
-    /**
-     * @param array<string, string> $urls
-     */
+    /** @param array<string, string> $urls */
     private function upsertTierTopologyRow(
-        TierDescriptor $desc,
-        bool $isEnabled,
-        array $urls,
-        string $environment,
+        TierDescriptor $desc, bool $isEnabled, array $urls, string $environment,
     ): void {
         if (!$this->pdo instanceof PDO) {
             return;
         }
-        $existsStmt = $this->pdo->prepare('SELECT 1 FROM `p_core_tiers` ' . self::WHERE_ID_CLAUSE . ' LIMIT 1');
+        $quotedControl = SqlIdentifierValidator::quote(AppTier::controlPlaneTiersTable());
+        $existsStmt = $this->pdo->prepare("SELECT 1 FROM {$quotedControl} " . self::WHERE_ID_CLAUSE . ' LIMIT 1');
         if ($existsStmt === false) {
             return;
         }
         $existsStmt->execute([':id' => $desc->id]);
         $exists = $existsStmt->fetchColumn() !== false;
         $existsStmt->closeCursor();
-
         if ($exists) {
             $this->updateExistingTierTopologyRow($this->pdo, $desc, $isEnabled, $urls, $environment);
-
             return;
         }
         $this->insertNewTierTopologyRow($this->pdo, $desc, $isEnabled, $urls, $environment);
@@ -287,14 +278,10 @@ final readonly class SqlClusterTierRegistryRepository implements ClusterTierRegi
 
     /** @param array<string, string> $urls */
     private function updateExistingTierTopologyRow(
-        PDO $pdo,
-        TierDescriptor $desc,
-        bool $isEnabled,
-        array $urls,
-        string $environment,
+        PDO $pdo, TierDescriptor $desc, bool $isEnabled, array $urls, string $environment,
     ): void {
         $stmt = $pdo->prepare(
-            self::UPDATE_TIERS_PREFIX
+            self::updateTiersPrefix()
             . 'SET `environment` = :env, `topology_mode` = :mode, `pairing_status` = :status, '
             . '`web_url` = :web, `api_base_url` = :api, `api_doc_url` = :doc, '
             . '`is_active` = :active, `special_access` = :sa ' . self::WHERE_ID_CLAUSE
@@ -317,7 +304,8 @@ final readonly class SqlClusterTierRegistryRepository implements ClusterTierRegi
         array $urls,
         string $environment,
     ): void {
-        $liveCols = SqlTableSchemaHelper::getTableColumns($pdo, 'p_core_tiers');
+        $controlTable = AppTier::controlPlaneTiersTable();
+        $liveCols = SqlTableSchemaHelper::getTableColumns($pdo, $controlTable);
         $flag = $isEnabled ? 1 : 0;
         $candidates = [
             'id' => $desc->id, 'code' => $desc->name, 'name' => $desc->displayName, 'prefix' => $desc->prefix,
@@ -336,8 +324,9 @@ final readonly class SqlClusterTierRegistryRepository implements ClusterTierRegi
                 $params[':' . $col] = $val;
             }
         }
+        $quotedControl = SqlIdentifierValidator::quote($controlTable);
         $insStmt = $pdo->prepare(
-            'INSERT INTO `p_core_tiers` (' . implode(', ', $cols) . ') VALUES (' . implode(', ', $placeholders) . ')'
+            "INSERT INTO {$quotedControl} (" . implode(', ', $cols) . ') VALUES (' . implode(', ', $placeholders) . ')'
         );
         if ($insStmt !== false) {
             $insStmt->execute($params);

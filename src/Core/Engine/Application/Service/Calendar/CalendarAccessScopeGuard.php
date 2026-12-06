@@ -10,6 +10,8 @@ defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
 use App\Core\Tier\Domain\Service\TierRegistry;
 use App\Core\Database\Security\SqlIdentifierValidator;
+use App\Core\Engine\Application\Persistence\CoOwnerSnapshotColumn;
+use App\Core\Engine\Application\Persistence\RecordSecurityRowReader;
 use App\Core\Engine\Application\Query\Clause\UniversalFilterClauseBuilder;
 use App\Core\Engine\Application\Security\PermissionGuard;
 use App\Core\Engine\Domain\Exception\ModuleNotFoundException;
@@ -107,7 +109,7 @@ final readonly class CalendarAccessScopeGuard
         PermissionContext $context,
         string $activePrefix
     ): bool {
-        $row = SqlTableSchemaHelper::fetchRecordById($pdo, $tableName, $id);
+        $row = (new RecordSecurityRowReader())->fetch($pdo, $tableName, $id);
         if ($row === null) {
             return false;
         }
@@ -133,8 +135,9 @@ final readonly class CalendarAccessScopeGuard
         PermissionContext $context,
         string $activePrefix
     ): void {
+        $helpdeskPrefix = AppTier::helpdesk()->prefix();
         if (
-            ($activePrefix !== 'h_' && $context->actorTierId !== AppTier::from('helpdesk')->tierId())
+            ($activePrefix !== $helpdeskPrefix && $context->actorTierId !== AppTier::from('helpdesk')->tierId())
             || $this->guard->canView($context, 'all_companies', $moduleName)
             || !array_key_exists('company_id', $row)
         ) {
@@ -158,8 +161,9 @@ final readonly class CalendarAccessScopeGuard
         string &$whereClause,
         array &$params,
     ): bool {
+        $helpdeskPrefix = AppTier::helpdesk()->prefix();
         if (
-            (!str_starts_with($table, 'h_') && $context->actorTierId !== AppTier::from('helpdesk')->tierId())
+            (!str_starts_with($table, $helpdeskPrefix) && $context->actorTierId !== AppTier::from('helpdesk')->tierId())
             || $this->guard->canView($context, 'all_companies', $moduleName)
         ) {
             return true;
@@ -261,8 +265,12 @@ final readonly class CalendarAccessScopeGuard
     }
 
     /** @param list<string> $existingCols */
-    public function buildCalendarSelectColumns(string $safeAlias, array $existingCols): string
-    {
+    public function buildCalendarSelectColumns(
+        string $safeAlias,
+        array $existingCols,
+        ?PDO $pdo = null,
+        ?string $tableName = null,
+    ): string {
         $base = [
             'id', 'subject', 'start_date', 'end_date', 'is_all_day', 'location',
             'meeting_url', 'event_type', 'status', 'color', 'company_id', 'contact_id',
@@ -270,24 +278,30 @@ final readonly class CalendarAccessScopeGuard
         ];
         $optional = [
             'title', 'name', 'date_start', 'time_start', 'due_date', 'time_end',
-            'activitytype', 'activitystatus', 'allday', 'owner_type', 'co_owners',
-            'shared_with', 'special_access',
+            'activitytype', 'activitystatus', 'allday', ...RecordSecurityRowReader::SECURITY_COLUMNS,
         ];
         if ($existingCols === []) {
             return implode(', ', array_map(static fn(string $c): string => "{$safeAlias}.`{$c}`", $base));
         }
 
-        $selected = [];
+        $coExpr = ($pdo !== null && $tableName !== null && $tableName !== '')
+            ? (new CoOwnerSnapshotColumn())->expressionForTable($pdo, $tableName, $safeAlias)
+            : null;
+        $expressions = [];
+        $seen = [];
         foreach ([...$base, ...$optional] as $col) {
-            if (in_array($col, $existingCols, true) && !in_array($col, $selected, true)) {
-                $selected[] = $col;
+            if (isset($seen[$col])) {
+                continue;
+            }
+            $seen[$col] = true;
+            if ($col === CoOwnerSnapshotColumn::COLUMN && $coExpr !== null) {
+                $expressions[] = $coExpr;
+            } elseif (in_array($col, $existingCols, true)) {
+                $expressions[] = "{$safeAlias}." . SqlIdentifierValidator::quote($col);
             }
         }
-        if ($selected === []) {
-            $selected = ['id'];
-        }
 
-        return implode(', ', array_map(static fn(string $c): string => "{$safeAlias}.`{$c}`", $selected));
+        return $expressions !== [] ? implode(', ', $expressions) : "{$safeAlias}.`id`";
     }
 
     public function findOptionalModule(string $moduleName): ?ModuleMetadata
@@ -333,7 +347,7 @@ final readonly class CalendarAccessScopeGuard
         $cleanWhere = trim((string) preg_replace('/^\s*WHERE\s+/i', '', $rawWhere));
 
         $isHelpdeskScope = $context->actorTierId === AppTier::from('helpdesk')->tierId()
-            || str_starts_with($scopedModule->tableName, 'h_');
+            || str_starts_with($scopedModule->tableName, AppTier::helpdesk()->prefix());
         if ($isHelpdeskScope && !$this->guard->canView($context, 'all_companies', $scopedModule->name)) {
             if ($context->actorCompanyId === null || $context->actorCompanyId <= 0) {
                 return ['1 = 0', $params, $filterName];

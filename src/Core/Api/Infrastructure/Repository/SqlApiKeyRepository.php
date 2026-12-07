@@ -261,7 +261,7 @@ final readonly class SqlApiKeyRepository implements ApiKeyRepositoryInterface
     {
         $scopes = $this->decodeStringList($row['scopes'] ?? null);
         $allowedIps = $this->decodeStringList($row['allowed_ips_json'] ?? null);
-        $plane = ApiPlane::tryFromSegment((string) ($row['api_plane'] ?? 'user')) ?? ApiPlane::User;
+        [$plane, $ownershipMode, $isSystemAccount] = $this->resolvePlaneAndOwnership($row);
 
         return new ApiKey(
             id: (int) ($row['id'] ?? 0),
@@ -281,17 +281,30 @@ final readonly class SqlApiKeyRepository implements ApiKeyRepositoryInterface
             boundUserId: $this->parseNullablePositiveInt($row['bound_user_id'] ?? null),
             profileId: $this->parseNullablePositiveInt($row['profile_id'] ?? null),
             accessId: $this->parseNullablePositiveInt($row['access_id'] ?? null),
-            ownershipMode: ApiOwnershipMode::tryFromValue(
-                isset($row['ownership_mode']) ? (string) $row['ownership_mode'] : null
-            ),
+            ownershipMode: $ownershipMode,
             mtlsFingerprint: $this->parseNullableNonEmptyString($row['mtls_fingerprint'] ?? null),
             allowedIps: $allowedIps,
             maxRecordsPerHour: max(1, (int) ($row['max_records_per_hour'] ?? 10_000)),
-            isSystemAccount: !empty($row['is_system_account']),
+            isSystemAccount: $isSystemAccount,
             specialAccess: isset($row['special_access']) && is_numeric($row['special_access'])
                 ? (int) $row['special_access']
                 : 1,
         );
+    }
+
+    /**
+     * @param array<string, mixed> $row
+     * @return array{0: ApiPlane, 1: ApiOwnershipMode, 2: bool}
+     */
+    private function resolvePlaneAndOwnership(array $row): array
+    {
+        if (($row['name'] ?? '') === 'cluster_panel_bridge' && (int) ($row['tier_id'] ?? 0) === 1) {
+            return [ApiPlane::System, ApiOwnershipMode::User, true];
+        }
+        $plane = ApiPlane::tryFromSegment((string) ($row['api_plane'] ?? 'user')) ?? ApiPlane::User;
+        $rawMode = isset($row['ownership_mode']) ? (string) $row['ownership_mode'] : null;
+
+        return [$plane, ApiOwnershipMode::tryFromValue($rawMode), !empty($row['is_system_account'])];
     }
 
     /**

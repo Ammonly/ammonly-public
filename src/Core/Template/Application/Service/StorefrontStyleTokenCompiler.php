@@ -8,9 +8,7 @@ namespace App\Core\Template\Application\Service;
 
 defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
-/**
- * Sanitizes extended Storefront Theme Studio `style_config` keys and compiles CSP-safe CSS rules.
- */
+/** Sanitizes extended Storefront Theme Studio `style_config` keys and compiles CSP-safe CSS rules. */
 final readonly class StorefrontStyleTokenCompiler
 {
     /** @var array<string, string> */
@@ -18,11 +16,9 @@ final readonly class StorefrontStyleTokenCompiler
         'standard' => '1200px', 'wide' => '1360px', 'full' => '1520px',
         'container-lg' => '1200px', 'container-fluid' => '1520px',
     ];
-
     /** @var list<string> */
     public const array CANONICAL_CONTAINER_SIZES = ['standard', 'wide', 'full'];
-
-    /** @var array<string, array<string, string>> Corner radius scales. */
+    /** @var array<string, array<string, string>> */
     public const array RADIUS_SCALES = [
         'sharp' => [
             '--shop-radius-sm' => '2px', '--shop-radius-md' => '2px', '--shop-radius-lg' => '4px',
@@ -43,8 +39,7 @@ final readonly class StorefrontStyleTokenCompiler
     ];
 
     private const string SPACE_1_5_REM = '1.5rem';
-
-    /** @var array<string, array<string, string>> Spacing and density scale overrides. */
+    /** @var array<string, array<string, string>> */
     public const array DENSITY_SCALES = [
         'compact' => [
             '--shop-density-scale' => '0.82', '--shop-space-3' => '0.625rem', '--shop-space-4' => '0.8125rem',
@@ -72,20 +67,16 @@ final readonly class StorefrontStyleTokenCompiler
         'system'  => "system-ui,-apple-system,\"Segoe UI\",\"Helvetica Neue\",Arial,sans-serif",
         'mono'    => "ui-monospace,\"SFMono-Regular\",Menlo,Consolas,\"Liberation Mono\",monospace",
     ];
-
-    /** @var list<string> Supported Theme Studio button styles. */
+    /** @var list<string> */
     public const array BUTTON_STYLES = ['solid', 'outline', 'pill'];
-
-    /** @var list<string> Supported default widget chrome styles. */
+    /** @var list<string> */
     public const array DEFAULT_CHROME_OPTIONS = ['inherited', 'card', 'editorial_box', 'bento_tile', 'wcag_frame'];
-
-    /** @var list<string> Supported homepage sections in canonical default order. */
+    /** @var list<string> */
     public const array HOME_SECTION_KEYS = [
         'hero', 'pillars', 'quick_categories', 'merchandising_tabs',
         'categories', 'services', 'brands', 'articles', 'newsletter',
     ];
-
-    /** @var array<string, string> Query-parameter to `style_config` mapping for HMAC-signed previews. */
+    /** @var array<string, string> */
     public const array PREVIEW_QUERY_MAP = [
         'preview_primary' => 'color_primary', 'preview_accent' => 'color_accent',
         'preview_primary_dark' => 'color_primary_dark', 'preview_canvas' => 'color_canvas',
@@ -94,16 +85,13 @@ final readonly class StorefrontStyleTokenCompiler
         'preview_density' => 'density', 'preview_btn_style' => 'button_style',
         'preview_container' => 'container_size', 'preset' => 'preset',
     ];
-
-    /** @var array<string, list<string>> Whitelisted enum fields for `sanitizeStyleConfig()`. */
+    /** @var array<string, list<string>> */
     private const array ENUM_WHITELIST = [
-        'theme_mode'     => ['light', 'dark', 'auto'],
+        'theme_mode' => ['light', 'dark', 'auto'], 'button_style' => self::BUTTON_STYLES,
         'container_size' => ['standard', 'wide', 'full', 'container-xl', 'container-lg', 'container-fluid'],
-        'radius_scale'   => ['sharp', 'soft', 'rounded', 'pill'],
-        'density'        => ['compact', 'comfortable', 'spacious'],
-        'button_style'   => self::BUTTON_STYLES,
-        'font_heading'   => ['sans', 'display', 'serif', 'system', 'mono'],
-        'font_body'      => ['sans', 'display', 'serif', 'system', 'mono'],
+        'radius_scale' => ['sharp', 'soft', 'rounded', 'pill'], 'density' => ['compact', 'comfortable', 'spacious'],
+        'font_heading' => ['sans', 'display', 'serif', 'system', 'mono'],
+        'font_body' => ['sans', 'display', 'serif', 'system', 'mono'],
         'default_chrome' => self::DEFAULT_CHROME_OPTIONS,
         'hero_variant'   => [
             'clean_commerce', 'orbital_3d', 'editorial_lookbook', 'bento_mosaic', 'wcag_clean', 'default',
@@ -117,16 +105,19 @@ final readonly class StorefrontStyleTokenCompiler
     private const array COLOR_KEYS = [
         'color_primary', 'color_accent', 'color_primary_dark', 'color_canvas', 'color_surface',
     ];
-
+    private const array BOOLEAN_STYLE_KEYS = [
+        'show_topbar', 'show_header', 'show_hero', 'show_footer', 'show_search',
+        'show_language_switcher', 'show_cart', 'show_account', 'show_wishlist',
+        'show_mobile_bottom_nav', 'show_breadcrumbs', 'show_sidebar', 'show_prev_next',
+        'show_catalog_cta', 'show_filters', 'show_toolbar', 'show_product_grid',
+        'show_view_switcher', 'show_stepper', 'enable_shell_sidebars',
+    ];
     private const string FAVICON_PATH_PATTERN = '/^\/[\w.\/-]{1,245}\.(?:ico|png|svg|webp)$/i';
-
     private const array PRIMARY_BTN_CLASSES = [
         '.shop-btn--primary', '.btn-shop-primary', '.btn-primary-glow', '.btn-quick-add', '.btn-quick-add-compact',
     ];
 
-    /**
-     * Validates a local relative favicon path, rejecting external URLs, protocol-relative URLs, and traversal.
-     */
+    /** Validates a local relative favicon path, rejecting external/protocol-relative URLs and traversal. */
     public static function sanitizeFaviconUrl(mixed $raw): ?string
     {
         if (!is_string($raw)) {
@@ -146,11 +137,7 @@ final readonly class StorefrontStyleTokenCompiler
         return $clean;
     }
 
-    /**
-     * Normalizes `home_sections_order` into a deduplicated, whitelisted list of `{key, visible}` entries.
-     *
-     * @return list<array{key: string, visible: bool}>
-     */
+    /** @return list<array{key: string, visible: bool}> */
     public static function normalizeHomeSectionsOrder(mixed $raw): array
     {
         if (!is_array($raw)) {
@@ -170,16 +157,12 @@ final readonly class StorefrontStyleTokenCompiler
         return $out;
     }
 
-    /**
-     * Sanitizes decoded `style_config_json` values in place, stripping hostile colors, URLs, and enums.
-     *
-     * @param array<string, mixed> $decoded
-     * @return array<string, mixed>
-     */
+    /** @param array<string, mixed> $decoded @return array<string, mixed> */
     public static function sanitizeStyleConfig(array $decoded): array
     {
         $decoded = self::sanitizeColorEntries($decoded);
         $decoded = self::sanitizeEnumEntries($decoded);
+        $decoded = self::sanitizeBooleanEntries($decoded);
         if (array_key_exists('favicon_url', $decoded)) {
             $safeFav = self::sanitizeFaviconUrl($decoded['favicon_url']);
             if ($safeFav !== null) {
@@ -200,12 +183,7 @@ final readonly class StorefrontStyleTokenCompiler
         return $decoded;
     }
 
-    /**
-     * Compiles extended Theme Studio tokens (container, radii, density, fonts, surfaces, buttons) into CSS.
-     *
-     * @param array<string, mixed> $styleConfig
-     * @return array{rootDecls: list<string>, extraCss: string}
-     */
+    /** @param array<string, mixed> $styleConfig @return array{rootDecls: list<string>, extraCss: string} */
     public static function compileStyleRules(int $safeId, array $styleConfig): array
     {
         $rootDecls = [];
@@ -282,17 +260,15 @@ final readonly class StorefrontStyleTokenCompiler
     private static function sanitizeColorEntries(array $decoded): array
     {
         foreach (self::COLOR_KEYS as $colorKey) {
-            if (!array_key_exists($colorKey, $decoded)) {
-                continue;
-            }
-            $norm = StorefrontColorTokenResolver::normalizeHexColor($decoded[$colorKey]);
-            if ($norm !== null) {
-                $decoded[$colorKey] = $norm;
-            } else {
-                unset($decoded[$colorKey]);
+            if (array_key_exists($colorKey, $decoded)) {
+                $norm = StorefrontColorTokenResolver::normalizeHexColor($decoded[$colorKey]);
+                if ($norm !== null) {
+                    $decoded[$colorKey] = $norm;
+                } else {
+                    unset($decoded[$colorKey]);
+                }
             }
         }
-
         return $decoded;
     }
 
@@ -300,18 +276,44 @@ final readonly class StorefrontStyleTokenCompiler
     private static function sanitizeEnumEntries(array $decoded): array
     {
         foreach (self::ENUM_WHITELIST as $key => $allowed) {
-            if (!array_key_exists($key, $decoded)) {
-                continue;
-            }
-            $val = self::normEnum($decoded[$key]);
-            if ($val !== '' && in_array($val, $allowed, true)) {
-                $decoded[$key] = $val;
-            } else {
-                unset($decoded[$key]);
+            if (array_key_exists($key, $decoded)) {
+                $val = self::normEnum($decoded[$key]);
+                if ($val !== '' && in_array($val, $allowed, true)) {
+                    $decoded[$key] = $val;
+                } else {
+                    unset($decoded[$key]);
+                }
             }
         }
-
         return $decoded;
+    }
+
+    /** @param array<string, mixed> $decoded @return array<string, mixed> */
+    private static function sanitizeBooleanEntries(array $decoded): array
+    {
+        foreach (self::BOOLEAN_STYLE_KEYS as $key) {
+            if (array_key_exists($key, $decoded)) {
+                $parsed = self::parseStrictBool($decoded[$key]);
+                if ($parsed !== null) {
+                    $decoded[$key] = $parsed;
+                } else {
+                    unset($decoded[$key]);
+                }
+            }
+        }
+        return $decoded;
+    }
+
+    private static function parseStrictBool(mixed $val): ?bool
+    {
+        if (is_bool($val) || $val === 1 || $val === 0) {
+            return is_bool($val) ? $val : ($val === 1);
+        }
+        $norm = is_string($val) ? strtolower(trim($val)) : '';
+        if (in_array($norm, ['1', 'true', 'yes', 'on'], true)) {
+            return true;
+        }
+        return in_array($norm, ['0', 'false', 'no', 'off'], true) ? false : null;
     }
 
     /** @param array<string, mixed> $styleConfig @return list<string> */

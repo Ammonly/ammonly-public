@@ -81,10 +81,10 @@ final readonly class SqlSyncIdentityOwnershipRepository implements SyncIdentityO
                 $usedSavepoint = true;
             }
 
+            unset($coOwnersJson);
             $this->executeHelpdeskOwnerAndCoOwnersReplacement(
                 $helpdeskTicketId,
                 $ownerId,
-                $coOwnersJson,
                 $helpdeskUserIds
             );
 
@@ -105,13 +105,12 @@ final readonly class SqlSyncIdentityOwnershipRepository implements SyncIdentityO
     private function executeHelpdeskOwnerAndCoOwnersReplacement(
         int $helpdeskTicketId,
         int $ownerId,
-        string $coOwnersJson,
         array $helpdeskUserIds
     ): void {
         $helpdeskPrefix = AppTier::helpdesk()->prefix();
         $this->pdo->prepare(
-            "UPDATE `{$helpdeskPrefix}mod_tickets_records` SET `owner` = :owner, `co_owners` = :co WHERE `id` = :id"
-        )->execute([':owner' => $ownerId, ':co' => $coOwnersJson, ':id' => $helpdeskTicketId]);
+            "UPDATE `{$helpdeskPrefix}mod_tickets_records` SET `owner` = :owner WHERE `id` = :id"
+        )->execute([':owner' => $ownerId, ':id' => $helpdeskTicketId]);
 
         $this->pdo->prepare(
             "DELETE FROM `{$helpdeskPrefix}mod_tickets_records_co_owners` WHERE `record_id` = :rid "

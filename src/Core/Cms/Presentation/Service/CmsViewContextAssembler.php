@@ -12,6 +12,7 @@ use App\Core\Cms\Application\Service\BlogEditorialEnricher;
 use App\Core\Cms\Application\Service\CategoryHierarchyRouter;
 use App\Core\Cms\Application\Service\CategoryTreeMenuBuilder;
 use App\Core\Cms\Application\Service\CategoryTreeWalker;
+use App\Core\Cms\Application\Service\CmsDisplayOptionsResolver;
 use App\Core\Cms\Application\Service\CmsRichMediaParser;
 use App\Core\Cms\Application\Service\HeadingAnchorInjector;
 use App\Core\Cms\Domain\Contract\CategoryNodeInterface;
@@ -79,13 +80,20 @@ final readonly class CmsViewContextAssembler
             $menuRoute?->metaDescription(), $processedPage->pageMetaDescription(), $processedPage->pageExcerpt(),
         ];
 
+        /** @var array<string, mixed> $globalStyle */
+        $globalStyle = is_array($visitorCtx['style_config'] ?? null) ? $visitorCtx['style_config'] : [];
+        $resolvedOptions = CmsDisplayOptionsResolver::resolve($globalStyle, $category, $menuRoute, $processedPage);
+
         return [
             'menu_route' => $menuRoute, 'frame_origins' => $frameOrigins,
             'view_params' => array_merge([
                 'page' => $processedPage, 'category' => $category, 'contentHtml' => $processedPage->pageContent(),
                 'article_headings' => $headings, 'breadcrumbs' => $breadcrumbs, 'menu_route' => $menuRoute,
                 'docs_sidebar_tree' => $docsTree, 'sidebar_position' => $sidebarPos,
-                'presentation_params' => MenuPresentationParamsDto::fromMixed($menuRoute?->routeParams()),
+                'presentation_params' => $resolvedOptions,
+                'reading_time_minutes' => (new BlogEditorialEnricher())->estimateReadingMinutes(
+                    $processedPage->pageContent()
+                ),
                 'page_title' => CmsSeoMetaHelper::coalesceText([
                     $menuRoute?->metaTitle(), $processedPage->pageMetaTitle(), $processedPage->pageTitle(),
                 ]),
@@ -125,9 +133,9 @@ final readonly class CmsViewContextAssembler
             $targetType, $pageTitle, $metaDesc, $articles, $canonicalUrl, $breadcrumbs, $baseUrl
         );
         $catRobots = $cat !== null ? $cat->categoryMetaRobots() : 'index, follow';
-        $presParams = MenuPresentationParamsDto::fromMixed(
-            $menuRoute?->routeParams(), [], $cat?->categoryLeadItemsCount(), $cat?->categoryColumnsCount()
-        );
+        /** @var array<string, mixed> $globalStyle */
+        $globalStyle = is_array($ctx['style_config'] ?? null) ? $ctx['style_config'] : [];
+        $presParams = CmsDisplayOptionsResolver::resolve($globalStyle, $cat, $menuRoute, null);
         $curPage = max(1, (int) ($request->getQueryParams()['page'] ?? 1));
         $enricher = new BlogEditorialEnricher();
         $blogPaginated = $enricher->paginateBlogCollection($articles, $presParams, $curPage);

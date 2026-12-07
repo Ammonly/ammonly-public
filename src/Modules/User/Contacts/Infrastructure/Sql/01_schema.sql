@@ -44,8 +44,6 @@ CREATE TABLE IF NOT EXISTS `c_mod_contacts_records` (
   `updated_at` datetime(6) NOT NULL DEFAULT current_timestamp(6) ON UPDATE current_timestamp(6) COMMENT 'Last update',
   `created_by` int(10) unsigned NOT NULL DEFAULT 1 COMMENT 'User ID who created the record',
   `owner` int(10) unsigned NOT NULL DEFAULT 1 COMMENT 'User ID of the record owner',
-  `co_owners` longtext CHARACTER SET utf8mb4 COLLATE utf8mb4_bin DEFAULT NULL
-    COMMENT 'JSON array of co-owner user IDs' CHECK (json_valid(`co_owners`)),
   `shared_with` longtext CHARACTER SET utf8mb4 COLLATE utf8mb4_bin DEFAULT NULL
     COMMENT 'JSON array of external shared emails' CHECK (json_valid(`shared_with`)),
   `is_shared` TINYINT(1) UNSIGNED NOT NULL DEFAULT 0,

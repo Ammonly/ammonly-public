@@ -21,9 +21,13 @@ use App\Core\Sync\Application\Service\SyncHandlerRegistry;
 use App\Core\Sync\Application\Service\SyncOrchestratorServiceInterface;
 use App\Core\Sync\Application\Service\WorkflowNewsletterSyncService;
 use App\Core\Sync\Domain\Policy\SharedRecordPolicy;
+use App\Core\Sync\Infrastructure\Repository\SqlCoreSyncOutboxRepository;
 use App\Core\Sync\Infrastructure\Repository\SqlDeclarativeSyncProfileReader;
+use App\Core\Engine\Infrastructure\Schema\SqlTableSchemaHelper;
+use App\Core\Tier\Application\Service\LocalHostingTierResolver;
 use App\Core\Tier\Application\Service\TierPrefixResolver;
 use App\Core\Tier\Domain\Model\AppTier;
+use Exception;
 use PDO;
 
 /**
@@ -114,6 +118,7 @@ final readonly class SyncRecordLifecycleListener
     private function handleSpecializedDeleteSync(string $module, int $recordId): bool
     {
         $sourceTier = $this->resolveSourceTier();
+        $this->enqueueCrmNewsletterOutboxIfRemote($sourceTier, $module, $recordId, 'delete', []);
         if (
             $this->handlerRegistry !== null
             && $this->handlerRegistry->hasSpecializedHandler($sourceTier, $module, 'delete')
@@ -207,6 +212,7 @@ final readonly class SyncRecordLifecycleListener
         array $data,
         string $operation
     ): bool {
+        $this->enqueueCrmNewsletterOutboxIfRemote($sourceTier, $module, $recordId, $operation, $data);
         if ($sourceTier === 'crm' && $module === 'contacts' && $this->provisioningService !== null) {
             $contactPayload = array_merge(['id' => $recordId], $data);
             $this->provisioningService->syncContactAccount($contactPayload, $this->resolveContactCompanyId($data));
@@ -274,5 +280,32 @@ final readonly class SyncRecordLifecycleListener
         $tier = $this->activeTier ?? (new TierPrefixResolver())->resolveTier();
 
         return $tier->profileName();
+    }
+
+    /** @param array<string, mixed> $data */
+    private function enqueueCrmNewsletterOutboxIfRemote(
+        string $sourceTier,
+        string $module,
+        int $recordId,
+        string $operation,
+        array $data,
+    ): void {
+        if ($sourceTier !== 'crm' || $module !== 'newsletter' || !$this->pdo instanceof PDO || $recordId <= 0) {
+            return;
+        }
+        if (LocalHostingTierResolver::isLocallyHosted(AppTier::shop(), $this->pdo, 'mod_newsletter_subscriptions')) {
+            return;
+        }
+        $outboxTable = AppTier::crm()->coreTable('sync_outbox');
+        if (!SqlTableSchemaHelper::tableExists($this->pdo, $outboxTable)) {
+            return;
+        }
+        try {
+            $op = $operation === 'delete' ? 'delete' : 'upsert';
+            (new SqlCoreSyncOutboxRepository($this->pdo, AppTier::crm()))
+                ->enqueue('newsletter', $recordId, $op, $data);
+        } catch (Exception $e) {
+            error_log('[SyncRecordLifecycleListener] CRM newsletter outbox enqueue skipped: ' . $e->getMessage());
+        }
     }
 }

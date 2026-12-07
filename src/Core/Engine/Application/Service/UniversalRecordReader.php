@@ -19,7 +19,6 @@ use App\Core\Engine\Domain\Model\ModuleMetadata;
 use App\Core\Engine\Domain\Model\PermissionContext;
 use App\Core\Engine\Domain\Repository\MetadataRepositoryInterface;
 use App\Core\Tier\Application\Service\TierPrefixResolver;
-use App\Shared\Utils\JsonArrayHelper;
 use Psr\EventDispatcher\EventDispatcherInterface;
 
 /**
@@ -164,7 +163,8 @@ final readonly class UniversalRecordReader
             $this->securityPolicy->assertHelpdeskCompanyIsolation($module, $snapshot, $context);
             $ownerId = (int) ($snapshot['owner'] ?? 0);
             $ownerType = (string) ($snapshot['owner_type'] ?? 'user');
-            $coOwners = JsonArrayHelper::toIntList($snapshot['co_owners'] ?? null);
+            $rawCo = $snapshot['co_owners'] ?? null;
+            $coOwners = is_array($rawCo) || is_string($rawCo) ? $rawCo : null;
             $recStatus = $this->securityPolicy->resolveRecordStatus($snapshot);
             $this->guard->assertWriteAccess($module, $context, $ownerId, $coOwners, $ownerType, $operation, $recStatus);
         }

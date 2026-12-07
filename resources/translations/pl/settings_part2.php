@@ -58,6 +58,8 @@ return [
     'key_desc_helpdesk_default_priority' => 'Domyślny priorytet nadawany nowym zgłoszeniom w portalu Helpdesk.',
     'key_desc_helpdesk_default_channel' => 'Domyślny kanał wpływu przypisywany nowym zgłoszeniom Helpdesk.',
     'key_desc_shop.company_name' => 'Pełna nazwa firmy prezentowana w stopce sklepu, regulaminach i na fakturach.',
+    'key_desc_shop.brand_name' =>
+        'Publiczna nazwa marki używana w sufiksie <title> oraz Schema.org Organization.name (z fallbackiem do firmy).',
     'key_desc_shop.company_nip' => 'Numer identyfikacji podatkowej sprzedawcy (NIP lub europejski VAT UE).',
     'key_desc_shop.company_krs' => 'Numer wpisu do KRS lub adnotacja o wpisie do ewidencji CEIDG.',
     'key_desc_shop.company_street' => 'Ulica oraz numer budynku i lokalu siedziby sprzedawcy.',
@@ -77,6 +79,8 @@ return [
     'key_desc_shop.shipping_page_slug' => 'Przyjazny slug URL strony CMS z metodami dostawy i płatności.',
     'key_desc_shop.contact_page_slug' => 'Przyjazny slug URL strony CMS z danymi kontaktowymi sklepu.',
     'key_desc_shop.cookie_banner_enabled' => 'Wyświetla baner zarządzania zgodami na pliki cookies zgodny z RODO.',
+    'key_desc_shop.wishlist_enabled' =>
+        'Wyświetla skróty listy życzeń w nagłówku, koncie oraz ikonę serca na kartach produktów.',
     'key_desc_shop.newsletter_doi_ttl_hours' =>
         'Czas ważności w godzinach dla linku potwierdzającego zapis Double Opt-In.',
     'key_desc_shop.newsletter_unsub_token_ttl_hours' =>
@@ -87,4 +91,13 @@ return [
         'Liczba dni przechowywania wypisanych lub niepotwierdzonych rekordów zgód newslettera.',
     'key_desc_shop.newsletter_default_category' =>
         'Domyślny kod kategorii ze słownika #221 przypisywany standardowym zapisom w sklepie.',
+    'key_label_price_display_mode' => 'Tryb wyświetlania cen (Netto / Brutto)',
+    'key_desc_price_display_mode' =>
+        'Określa domyślny tryb prezentacji cen katalogowych (brutto lub netto) oraz blokadę przełącznika.',
+    'Default to Gross (incl. VAT, switchable)' => 'Domyślnie Brutto (z VAT, z przełącznikiem)',
+    'Default to Net (+ VAT, switchable)' => 'Domyślnie Netto (+ VAT, z przełącznikiem)',
+    'Gross Only (incl. VAT, switcher disabled)' => 'Tylko Brutto (z VAT, przełącznik ukryty)',
+    'Net Only (+ VAT, switcher disabled)' => 'Tylko Netto (+ VAT, przełącznik ukryty)',
+    'badge_unused_tier' => 'Nieaktywne w tej warstwie',
+    'inactive_no_pricing_module_hint' => 'Nieaktywne (brak włączonego modułu cennikowego w tej warstwie)',
 ];

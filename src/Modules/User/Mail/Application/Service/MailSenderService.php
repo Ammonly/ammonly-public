@@ -52,17 +52,7 @@ final readonly class MailSenderService implements MailSenderServiceInterface
             ?? (dirname(__DIR__, 6) . DIRECTORY_SEPARATOR . 'runtime' . DIRECTORY_SEPARATOR . 'mail_attachments');
     }
 
-    /**
-     * Enqueues an email for asynchronous delivery.
-     *
-     * @param string                $templateCode   Template identifier.
-     * @param string                $recipientEmail Recipient email.
-     * @param string|null           $recipientName  Recipient name.
-     * @param array<string, scalar> $params         Replacement parameters.
-     * @param string                $priority       Delivery priority (urgent, high, normal).
-     * @param string                $languageCode   Language code.
-     * @return int Enqueued queue record ID.
-     */
+    /** @param array<string, scalar> $params */
     public function enqueueFromTemplate(
         string $templateCode,
         string $recipientEmail,
@@ -126,9 +116,11 @@ final readonly class MailSenderService implements MailSenderServiceInterface
         }
         $normalizedItem = $normRecipient !== $item->recipientEmail
             ? new MailQueueItem(
-                $item->id, $item->templateId, $item->smtpId, $normRecipient, $item->recipientName,
-                $item->subject, $item->bodyHtml, $item->bodyText, $item->priority,
-                $item->dispatchMode, $item->attachments
+                id: $item->id, templateId: $item->templateId, smtpId: $item->smtpId, recipientEmail: $normRecipient,
+                recipientName: $item->recipientName, ccEmails: $item->ccEmails, bccEmails: $item->bccEmails,
+                subject: $item->subject, bodyHtml: $item->bodyHtml, bodyText: $item->bodyText,
+                attachments: $item->attachments, status: $item->status, priority: $item->priority,
+                dispatchMode: $item->dispatchMode, headers: $item->headers
             )
             : $item;
         $this->resolveTransport($smtp)->send($this->buildEmailMessage($normalizedItem, $smtp));
@@ -182,7 +174,13 @@ final readonly class MailSenderService implements MailSenderServiceInterface
         if ($smtp->replyToEmail !== null && $smtp->replyToEmail !== '') {
             $email->replyTo(new Address($smtp->replyToEmail));
         }
-
+        foreach ($item->headers as $hName => $hVal) {
+            if ($hName !== '' && $hVal !== '') {
+                EmailHeaderSanitizer::assertSafeHeader($hName, 'header_name');
+                EmailHeaderSanitizer::assertSafeHeader($hVal, $hName);
+                $email->getHeaders()->addTextHeader($hName, $hVal);
+            }
+        }
         $this->attachEmailFiles($email, $item->attachments);
 
         return $email;

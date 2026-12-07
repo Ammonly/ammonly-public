@@ -199,30 +199,50 @@
             </div>
         </div>
 
-        {# Inbound External Origin Narrow Warning Strip #}
-        {% if sender_classification and not sender_classification.is_internal %}
-            {% if sender_classification.is_known %}
-                <div class="alert alert-info-subtle border-0 border-start border-3 border-info py-1 px-2.5 my-1.5
-                            small d-flex align-items-center gap-2" role="alert">
-                    <i class="bi bi-shield-check text-info flex-shrink-0" aria-hidden="true"></i>
-                    <span class="small">
-                        {{ 'External message (from:'|trans }}
-                        <strong>{{ sender_classification.name|e('html') }}</strong>
-                        [{{ sender_classification.type_label|e('html') }}]{{
-                            '). Be cautious with links and attachments.'|trans }}
+        {# Unified Single-Line Origin & Security Verification Strip (placed above CRM relations) #}
+        {% set secCheckUrl = '/htmx/mail/message/security-check?mailbox_id=' ~ mailbox_id
+            ~ '&folder=' ~ folder|e('url') ~ '&uid=' ~ uid|e('url') %}
+        {% set isExternalSender = sender_classification and not sender_classification.is_internal %}
+        {% set initialSecTone = isExternalSender
+            ? (sender_classification.is_known ? 'info' : 'warning')
+            : 'secondary' %}
+        <div id="webmail-security-container-{{ uid }}"
+             class="webmail-security-container mt-1.5 mb-1"
+             hx-get="{{ secCheckUrl }}"
+             hx-trigger="load"
+             hx-swap="outerHTML">
+            <div class="alert alert-{{ initialSecTone }}-subtle border border-{{ initialSecTone }}-subtle
+                        webmail-security-alert mb-0 d-flex align-items-center justify-content-between
+                        flex-wrap gap-2 small"
+                 role="alert">
+                <div class="webmail-security-alert__content d-flex align-items-center gap-1.5 flex-grow-1 min-w-0">
+                    {% if isExternalSender %}
+                        {% if sender_classification.is_known %}
+                            <i class="bi bi-shield-check text-info flex-shrink-0" aria-hidden="true"></i>
+                            <span class="text-truncate">
+                                <strong>{{ sender_classification.name|e('html') }}</strong>
+                                [{{ sender_classification.type_label|e('html') }}] &ndash;
+                                {{ 'External sender'|trans }}
+                            </span>
+                        {% else %}
+                            <i class="bi bi-exclamation-triangle-fill text-warning flex-shrink-0"
+                               aria-hidden="true"></i>
+                            <span class="text-truncate">
+                                <strong>{{ 'Unknown sender in CRM'|trans }}</strong> &ndash;
+                                {{ 'be cautious with links and attachments'|trans }}
+                            </span>
+                        {% endif %}
+                        <span class="webmail-security-sep" aria-hidden="true">&bull;</span>
+                    {% endif %}
+                    <output class="spinner-border spinner-border-sm text-secondary flex-shrink-0" aria-live="polite">
+                        <span class="visually-hidden">{{ 'Verifying...'|trans }}</span>
+                    </output>
+                    <span class="text-truncate fw-medium">
+                        {{ 'Security verification (IP, SPF/DKIM, links)...'|trans }}
                     </span>
                 </div>
-            {% else %}
-                <div class="alert alert-warning-subtle border-0 border-start border-3 border-warning py-1 px-2.5 my-1.5
-                            small d-flex align-items-center gap-2" role="alert">
-                    <i class="bi bi-exclamation-triangle-fill text-warning flex-shrink-0" aria-hidden="true"></i>
-                    <span class="small">
-                        <strong>{{ 'Warning:'|trans }}</strong>
-                        {{ 'External sender unknown in CRM. Exercise extra caution with links and attachments.'|trans }}
-                    </span>
-                </div>
-            {% endif %}
-        {% endif %}
+            </div>
+        </div>
 
         {# Contextual CRM Association Strip #}
         {% set relCheckUrl = '/htmx/mail/message/relations?mailbox_id=' ~ mailbox_id
@@ -237,27 +257,6 @@
                     <span class="visually-hidden">{{ 'Loading CRM integration...'|trans }}</span>
                 </output>
                 <span>{{ 'Loading CRM integration...'|trans }}</span>
-            </div>
-        </div>
-
-        {# Asynchronous Security Verification Banner #}
-        {% set secCheckUrl = '/htmx/mail/message/security-check?mailbox_id=' ~ mailbox_id
-            ~ '&folder=' ~ folder|e('url') ~ '&uid=' ~ uid|e('url') %}
-        <div id="webmail-security-container-{{ uid }}"
-             class="webmail-security-container mt-1 mb-1"
-             hx-get="{{ secCheckUrl }}"
-             hx-trigger="load"
-             hx-swap="innerHTML">
-            <div class="alert alert-secondary webmail-security-alert mb-0 d-flex align-items-center
-                        justify-content-between flex-wrap gap-2 small">
-                <div class="webmail-security-alert__content d-flex align-items-center gap-1.5 flex-grow-1 min-w-0">
-                    <output class="spinner-border spinner-border-sm text-secondary flex-shrink-0" aria-live="polite">
-                        <span class="visually-hidden">{{ 'Verifying...'|trans }}</span>
-                    </output>
-                    <span class="text-truncate fw-medium">
-                        {{ 'Security verification (IP, SPF/DKIM, links)...'|trans }}
-                    </span>
-                </div>
             </div>
         </div>
 

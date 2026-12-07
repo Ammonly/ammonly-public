@@ -33,7 +33,6 @@ CREATE TABLE IF NOT EXISTS `p_logs_api_requests_records` (
     `decision`           VARCHAR(32) NOT NULL DEFAULT 'allowed',
     `created_at`         DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
     `owner` INT(11) UNSIGNED DEFAULT NULL,
-    `co_owners` JSON DEFAULT NULL,
     `shared_with` JSON DEFAULT NULL,
     `is_shared` TINYINT(1) UNSIGNED NOT NULL DEFAULT 0,
     PRIMARY KEY (`id`),

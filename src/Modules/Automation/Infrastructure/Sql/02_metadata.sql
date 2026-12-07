@@ -143,12 +143,12 @@ WHERE f.module_id = 65 AND f.field_key IN (
 -- 7. Register Default Filter in p_core_filter_records
 INSERT INTO `p_core_filter_records`
 (`id`, `module_id`, `name`, `label`, `icon_class`, `visible_fields`, `default_sort`, `default_order`,
- `per_page`, `is_default`, `is_system`, `scope`, `conditions`, `co_owners`, `created_by`, `owner`)
+ `per_page`, `is_default`, `is_system`, `scope`, `conditions`, `created_by`, `owner`)
 VALUES
 (165, 65, 'all', 'All Workflows', 'bi bi-diagram-3-fill',
  CONCAT('["name","target_module","trigger_type","execution_frequency","execution_mode",',
         '"is_active","total_runs","last_run_at","special_access"]'),
- 'name', 'ASC', 15, 1, 1, 'public', NULL, NULL, 1, 1)
+ 'name', 'ASC', 15, 1, 1, 'public', NULL, 1, 1)
 ON DUPLICATE KEY UPDATE
     `label` = VALUES(`label`),
     `icon_class` = VALUES(`icon_class`),

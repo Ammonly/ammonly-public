@@ -239,25 +239,37 @@
         document.addEventListener("show.bs.dropdown", removeAllTooltips);
         document.addEventListener("show.bs.offcanvas", removeAllTooltips);
         document.addEventListener("show.bs.modal", removeAllTooltips);
-        document.addEventListener("show.bs.dropdown", function (e) {
-            const dropdown = e.target.closest?.(".dropdown, .dropend, .dropup");
-            if (!dropdown?.closest?.("#webmail-workspace, .webmail-folder-actions")) return;
-            const trigger = dropdown.querySelector?.('[data-bs-toggle="dropdown"], .folder-action-trigger');
-            const menu = dropdown.querySelector?.(".dropdown-menu");
-            if (trigger && menu) positionFloatingMenu(trigger, menu);
-        });
     }
 
-    function positionFloatingMenu(referenceEl, floatingEl) {
-        if (!referenceEl || !floatingEl || !root.FloatingUIDOM?.computePosition) return;
-        const { computePosition, flip, shift, offset } = root.FloatingUIDOM;
-        computePosition(referenceEl, floatingEl, {
-            placement: "bottom-start",
-            strategy: "fixed",
-            middleware: [offset(4), flip(), shift({ padding: 8 })],
-        }).then(({ x, y }) => {
-            Object.assign(floatingEl.style, { position: "fixed", left: `${x}px`, top: `${y}px` });
-        }).catch((err) => globalThis.AmmonlyDebug?.(err));
+    function applyPreviewPaneTier(pane, width) {
+        if (!pane || !width) {
+            return;
+        }
+        let tier = "lg";
+        if (width <= 380) {
+            tier = "xs";
+        } else if (width <= 540) {
+            tier = "sm";
+        } else if (width <= 780) {
+            tier = "md";
+        }
+        pane.setAttribute("data-preview-tier", tier);
+    }
+
+    function initPreviewPaneResponsiveTiers() {
+        const pane = document.getElementById("webmail-preview-pane");
+        if (!pane) {
+            return;
+        }
+        applyPreviewPaneTier(pane, pane.getBoundingClientRect?.().width || 800);
+        if (typeof root.ResizeObserver === "function") {
+            const ro = new root.ResizeObserver(function (entries) {
+                for (const entry of entries) {
+                    applyPreviewPaneTier(pane, entry.contentRect?.width || 0);
+                }
+            });
+            ro.observe(pane);
+        }
     }
 
     function closeOtherFolderMenus(exceptTrigger) {
@@ -338,6 +350,7 @@
         init: function () {
             restoreColumnPreferences();
             initColumnResizers();
+            initPreviewPaneResponsiveTiers();
             initTooltipDelegation();
             initFolderActionsHover();
         }

@@ -51,15 +51,15 @@
                      title="{{ accountTooltip|e('html_attr') }}">
                     <i class="bi bi-chevron-down text-body-secondary account-caret flex-shrink-0"
                        aria-hidden="true"></i>
-                    <span class="webmail-account-label fw-semibold text-truncate flex-grow-1 min-w-0 {{
-                        isAccountActive ? 'text-primary' : '' }}"
+                    <i class="bi bi-envelope-at account-mailbox-icon flex-shrink-0" aria-hidden="true"></i>
+                    <span class="webmail-account-label fw-bold text-truncate flex-grow-1 min-w-0"
                           title="{{ accountTooltip|e('html_attr') }}">
                         <bdi>{{ shortAccountName|e('html') }}</bdi>
                     </span>
                 </div>
                 <div class="d-flex align-items-center flex-shrink-0 webmail-account-actions">
-                    <span class="badge bg-primary text-white rounded-pill webmail-account-unread-badge
-                                 {{ accountUnseen > 0 ? '' : 'd-none' }}"
+                    <span class="badge text-bg-primary bg-primary text-white rounded-pill
+                                 webmail-account-unread-badge {{ accountUnseen > 0 ? '' : 'd-none' }}"
                           data-account-unread="{{ accountUnseen }}">
                         {{ accountUnseen > 99 ? '99+' : accountUnseen }}
                     </span>
@@ -72,10 +72,12 @@
                         {% endif %}
                     </span>
 
-                    {% set infoUrl = '/htmx/mail/info?mailbox_id=' ~ mbox.id %}
-                    {% set addRootUrl = '/htmx/mail/folder/modal?mailbox_id=' ~ mbox.id ~ '&mode=create' %}
-                    {% set settingsUrl = '/htmx/mail/settings?mailbox_id=' ~ mbox.id %}
-                    {% set syncAccountUrl = '/htmx/mail/folders/account?mailbox_id=' ~ mbox.id
+                    {% set basePrefix = base_path|default('') %}
+                    {% set infoUrl = basePrefix ~ '/htmx/mail/info?mailbox_id=' ~ mbox.id %}
+                    {% set addRootUrl = basePrefix ~ '/htmx/mail/folder/modal?mailbox_id=' ~ mbox.id ~ '&mode=create' %}
+                    {% set settingsUrl = basePrefix ~ '/htmx/mail/settings?mailbox_id=' ~ mbox.id %}
+                    {% set signatureUrl = settingsUrl ~ '&tab=signature' %}
+                    {% set syncAccountUrl = basePrefix ~ '/htmx/mail/folders/account?mailbox_id=' ~ mbox.id
                         ~ '&active_mailbox_id=' ~ active_mailbox_id
                         ~ '&folder=' ~ active_folder|e('url') ~ '&sync=1' %}
 
@@ -118,6 +120,8 @@
 
                             <button type="button"
                                     class="dropdown-item d-flex align-items-center gap-2 py-1.5 px-2.5 rounded-2"
+                                    data-action="check-account-mail"
+                                    data-mailbox-id="{{ mbox.id }}"
                                     hx-get="{{ syncAccountUrl }}"
                                     hx-target="#account-folders-{{ mbox.id }}"
                                     hx-swap="innerHTML"
@@ -129,7 +133,7 @@
                             {# 1. Move Up / Down (if multiple mailboxes) #}
                             {% if accountsList|length > 1 %}
                                 {% if not loop.first %}
-                                    {% set moveUpUrl = '/htmx/mail/accounts/move?mailbox_id='
+                                    {% set moveUpUrl = basePrefix ~ '/htmx/mail/accounts/move?mailbox_id='
                                         ~ mbox.id ~ '&direction=up' %}
                                     <button type="button"
                                             class="dropdown-item d-flex align-items-center gap-2 py-1.5 px-2.5
@@ -143,7 +147,7 @@
                                     </button>
                                 {% endif %}
                                 {% if not loop.last %}
-                                    {% set moveDownUrl = '/htmx/mail/accounts/move?mailbox_id='
+                                    {% set moveDownUrl = basePrefix ~ '/htmx/mail/accounts/move?mailbox_id='
                                         ~ mbox.id ~ '&direction=down' %}
                                     <button type="button"
                                             class="dropdown-item d-flex align-items-center gap-2 py-1.5 px-2.5
@@ -183,6 +187,16 @@
                             </button>
                             <button type="button"
                                     class="dropdown-item d-flex align-items-center gap-2 py-1.5 px-2.5 rounded-2"
+                                    hx-get="{{ signatureUrl }}"
+                                    hx-target="#webmail-settings-modal-container"
+                                    hx-swap="innerHTML"
+                                    title="{{ 'Email signature'|trans }}"
+                                    aria-label="{{ 'Signature'|trans }} {{ mbox.email|e('html_attr') }}">
+                                <i class="bi bi-pen text-primary" aria-hidden="true"></i>
+                                <span class="fw-medium">{{ 'Signature'|trans }}</span>
+                            </button>
+                            <button type="button"
+                                    class="dropdown-item d-flex align-items-center gap-2 py-1.5 px-2.5 rounded-2"
                                     hx-get="{{ settingsUrl }}"
                                     hx-target="#webmail-settings-modal-container"
                                     hx-swap="innerHTML"
@@ -192,7 +206,8 @@
                                 <span class="fw-medium">{{ 'Settings'|trans }}</span>
                             </button>
                             <div class="dropdown-divider my-1"></div>
-                            {% set unassignModalUrl = '/htmx/mail/account/unassign-modal?mailbox_id=' ~ mbox.id %}
+                            {% set unassignModalUrl = basePrefix ~ '/htmx/mail/account/unassign-modal?mailbox_id='
+                                ~ mbox.id %}
                             <button type="button"
                                     class="dropdown-item text-danger d-flex align-items-center gap-2
                                            py-1.5 px-2.5 rounded-2"
@@ -212,7 +227,7 @@
             </div>
 
             {# Folder List Container (Cache-First with Background Revalidation) #}
-            {% set accountFoldersUrl = '/htmx/mail/folders/account?mailbox_id=' ~ mbox.id
+            {% set accountFoldersUrl = basePrefix ~ '/htmx/mail/folders/account?mailbox_id=' ~ mbox.id
                 ~ '&active_mailbox_id=' ~ active_mailbox_id
                 ~ '&folder=' ~ active_folder|e('url') %}
             <div class="collapse {{ isExpanded ? 'show' : '' }}"
@@ -239,7 +254,8 @@
                                 active_mailbox_id,
                                 active_folder,
                                 loop.first,
-                                loop.last
+                                loop.last,
+                                basePrefix
                             ) }}
                         {% endfor %}
                     </ul>

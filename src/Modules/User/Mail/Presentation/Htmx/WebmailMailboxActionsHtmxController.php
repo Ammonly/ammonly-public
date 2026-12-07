@@ -87,6 +87,7 @@ final readonly class WebmailMailboxActionsHtmxController
     public function mailboxInfoModal(ServerRequestInterface $request): ResponseInterface
     {
         $userId = (int) $this->currentUser->getId();
+        $this->unlockSession();
         $params = $request->getQueryParams();
         $mailboxId = (int) ($params['mailbox_id'] ?? 0);
 
@@ -109,6 +110,7 @@ final readonly class WebmailMailboxActionsHtmxController
     public function unassignMailboxModal(ServerRequestInterface $request): ResponseInterface
     {
         $userId = (int) $this->currentUser->getId();
+        $this->unlockSession();
         $params = $request->getQueryParams();
         $mailboxId = (int) ($params['mailbox_id'] ?? 0);
 
@@ -163,5 +165,12 @@ final readonly class WebmailMailboxActionsHtmxController
             ->withHeader('Content-Type', 'text/html; charset=utf-8');
         $response->getBody()->write($html);
         return $response;
+    }
+
+    private function unlockSession(): void
+    {
+        if (session_status() === PHP_SESSION_ACTIVE) {
+            session_write_close();
+        }
     }
 }

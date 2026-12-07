@@ -287,6 +287,12 @@ final readonly class SqlShopCatalogRepository implements ShopCatalogRepositoryIn
         if (isset($catCols['icon_class'])) {
             $extra .= ', c.`icon_class`';
         }
+        if (isset($catCols['intro'])) {
+            $extra .= ', c.`intro`';
+        }
+        if (isset($catCols['display_options_json'])) {
+            $extra .= ', c.`display_options_json`';
+        }
         $artSelect = $pageCols !== [] ? ', COALESCE(pgc.`cnt`, 0) AS `articles_count` ' : ', 0 AS `articles_count` ';
         $artJoin = $pageCols !== []
             ? "LEFT JOIN (SELECT pg.`category_id`, COUNT(*) AS `cnt` FROM `{$this->tablePrefix}mod_pages_records` pg "

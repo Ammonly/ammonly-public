@@ -52,7 +52,7 @@ final readonly class ShopNewsletterCustomerPreferenceService
      *     }>
      * }
      */
-    public function buildCustomerSnapshot(string $customerEmail, string $locale = 'pl'): array
+    public function buildCustomerSnapshot(string $customerEmail, string $locale = 'en'): array
     {
         $cleanEmail = strtolower(trim($customerEmail));
         $row = $cleanEmail !== '' ? $this->repository->findByEmail($cleanEmail) : null;
@@ -94,7 +94,7 @@ final readonly class ShopNewsletterCustomerPreferenceService
     public function updatePreferences(
         ShopCustomer $customer,
         ShopNewsletterCustomerPreferencesDto $dto,
-        string $locale = 'pl',
+        string $locale = 'en',
         ?string $clientIp = null,
         ?string $requestHost = null
     ): array {
@@ -102,6 +102,9 @@ final readonly class ShopNewsletterCustomerPreferenceService
         $existing = $this->repository->findByEmail($email);
         $currentActive = $existing !== null ? $this->decodeList($existing['categories'] ?? '[]') : [];
         $selected = $dto->unsubscribeAll ? [] : $dto->categories;
+        if ($dto->quickSubscribeDefault && !$dto->unsubscribeAll && $selected === []) {
+            $selected = [$this->resolveDefaultCategoryCode($locale)];
+        }
 
         $keptActive = array_values(array_intersect($currentActive, $selected));
         $newlyRequested = array_values(array_diff($selected, $currentActive));
@@ -140,7 +143,7 @@ final readonly class ShopNewsletterCustomerPreferenceService
     public function handleCustomerEmailChanged(
         string $oldEmail,
         ShopCustomer $updatedCustomer,
-        string $locale = 'pl',
+        string $locale = 'en',
         ?string $clientIp = null,
         ?string $requestHost = null
     ): void {
@@ -233,5 +236,17 @@ final readonly class ShopNewsletterCustomerPreferenceService
         }
 
         return $this->mergeEngine->sanitizeCategoryList(array_values($arr));
+    }
+
+    private function resolveDefaultCategoryCode(string $locale): string
+    {
+        $available = $this->newsletterService->getAvailableCategories($locale);
+        foreach ($available as $item) {
+            if (!empty($item['is_default'])) {
+                return $item['code'];
+            }
+        }
+
+        return $available[0]['code'] ?? 'shop_news';
     }
 }

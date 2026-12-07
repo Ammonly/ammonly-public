@@ -31,6 +31,21 @@ final class TierPrefixResolver implements TierPrefixResolverInterface
         $this->defaultTier = $defaultTier ?? AppTier::from('panel');
     }
 
+    /**
+     * Returns the given prefix when it names a registered tier; otherwise the prefix of the active tier
+     * (request host, environment or profile), falling back to the panel tier.
+     */
+    public static function explicitOrActive(?string $prefix): string
+    {
+        $candidate = $prefix !== null ? trim($prefix) : '';
+        if (TierRegistry::isValidPrefix($candidate)) {
+            return $candidate;
+        }
+        $active = trim((new self())->resolvePrefix());
+
+        return TierRegistry::isValidPrefix($active) ? $active : AppTier::panel()->prefix();
+    }
+
     public function setDefaultTier(AppTier $tier): void
     {
         $this->defaultTier = $tier;

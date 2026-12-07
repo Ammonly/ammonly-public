@@ -22,6 +22,10 @@
 {% set drawer_title = 'hdr_nav_drawer_title'|trans('shop')|default('Menu & Categories') %}
 {% set drawer_aria = 'hdr_nav_drawer_aria'|trans('shop')|default('Mobile navigation menu') %}
 {% set close_lbl = 'close'|trans('action')|default('Close') %}
+{% set raw_drw_wl = show_wishlist ?? (storefront_config.wishlist_enabled ?? (wishlist_enabled ?? true)) %}
+{% set eff_wl = raw_drw_wl and not (raw_drw_wl is same as('false')) %}
+{% set eff_acct = (show_account ?? true) and not ((show_account ?? true) is same as('false')) %}
+{% set eff_lang = (show_lang ?? true) and not ((show_lang ?? true) is same as('false')) %}
 
 {% set nav_items = [] %}
 {% for root_item in storefront_header_menu|default([]) %}
@@ -142,7 +146,7 @@
         </section>
         {% endif %}
 
-        {% if show_account|default(true) %}
+        {% if eff_acct %}
         <section class="shop-drawer-section" aria-labelledby="shopDrawerAcctHeading">
             <div class="shop-drawer-section__title" id="shopDrawerAcctHeading">
                 {{ 'hdr_account_section'|trans('shop')|default('Account') }}
@@ -158,6 +162,7 @@
                         <i class="bi bi-box-seam" aria-hidden="true"></i>
                         <span>{{ 'account_orders_kpi'|trans('shop')|default('Orders') }}</span>
                     </a>
+                    {% if eff_wl %}
                     <a class="shop-drawer-link" href="{{ base_url|e('html_attr') }}/account/wishlist">
                         <i class="bi bi-heart" aria-hidden="true"></i>
                         <span>{{ 'wishlist_nav'|trans('shop')|default('Wishlist') }}</span>
@@ -168,6 +173,7 @@
                             {{- wishlist_count|default(0) -}}
                         </span>
                     </a>
+                    {% endif %}
                     <a class="shop-drawer-link" href="{{ base_url|e('html_attr') }}/account/tickets">
                         <i class="bi bi-life-preserver" aria-hidden="true"></i>
                         <span>{{ 'account_tickets_nav'|trans('shop')|default('Tickets, Returns & Claims') }}</span>
@@ -210,6 +216,7 @@
                         <span>{{ 'register'|trans('shop')|default('Register') }}</span>
                     </a>
                 </div>
+                {% if eff_wl %}
                 <a class="shop-drawer-link mt-2" href="{{ base_url|e('html_attr') }}/account/wishlist">
                     <i class="bi bi-heart" aria-hidden="true"></i>
                     <span>{{ 'wishlist_nav'|trans('shop')|default('Wishlist') }}</span>
@@ -217,6 +224,7 @@
                           data-shop-wishlist-badge="1"
                           hidden>0</span>
                 </a>
+                {% endif %}
                 <a class="shop-drawer-link mt-2" href="{{ base_url|e('html_attr') }}/guest/privacy">
                     <i class="bi bi-shield-check" aria-hidden="true"></i>
                     <span>{{ 'footer_privacy_guest'|trans('shop')|default('Guest Privacy Data') }}</span>
@@ -230,7 +238,7 @@
                 {{ 'hdr_preferences_section'|trans('shop')|default('Preferences') }}
             </div>
             <div class="shop-drawer-prefs">
-                {% if show_lang|default(true) %}
+                {% if eff_lang %}
                 <div class="shop-drawer-pref-row">
                     <span class="shop-drawer-pref-label">
                         {{ 'hdr_language_label'|trans('shop')|default('Language') }}

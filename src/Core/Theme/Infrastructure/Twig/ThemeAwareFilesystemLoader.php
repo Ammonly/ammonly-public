@@ -28,6 +28,7 @@ class ThemeAwareFilesystemLoader extends FilesystemLoader
      * @var array<string, string>
      */
     private array $resolvedCache = [];
+    private ?string $shellSlugOverride = null;
 
     /**
      * ThemeAwareFilesystemLoader constructor.
@@ -50,6 +51,24 @@ class ThemeAwareFilesystemLoader extends FilesystemLoader
         parent::__construct($paths, $rootPath);
     }
 
+    public function getThemeContext(): ThemeContextInterface
+    {
+        return $this->themeContext;
+    }
+
+    public function setShellSlugOverride(?string $slug): void
+    {
+        $clean = $slug !== null ? strtolower(trim($slug)) : '';
+        if (str_starts_with($clean, 'imported_')) {
+            $clean = substr($clean, 9);
+        }
+        $normalized = ($clean !== '' && $this->isSafeThemeSegment($clean)) ? $clean : null;
+        if ($this->shellSlugOverride !== $normalized) {
+            $this->shellSlugOverride = $normalized;
+            $this->resolvedCache = [];
+        }
+    }
+
     /**
      * Finds the template with cascading theme override priority.
      *
@@ -68,13 +87,42 @@ class ThemeAwareFilesystemLoader extends FilesystemLoader
 
             return null;
         }
+        if (str_starts_with($name, '@tier_templates/')) {
+            $direct = $this->resolveDirectImportedNamespace($name);
+            if ($direct !== null) {
+                return $direct;
+            }
+        }
 
         return $this->resolveThemeOverridePath($name) ?? parent::findTemplate($name, $throw);
     }
 
+    private function resolveDirectImportedNamespace(string $name): ?string
+    {
+        if ($this->importedTemplatesBasePath === '') {
+            return null;
+        }
+        $rel = substr($name, strlen('@tier_templates/'));
+        $realBase = !is_link($this->importedTemplatesBasePath) ? realpath($this->importedTemplatesBasePath) : false;
+        if ($realBase === false || $rel === '') {
+            return null;
+        }
+        $basePrefix = rtrim($realBase, '/\\') . DIRECTORY_SEPARATOR;
+        $candidate = $this->importedTemplatesBasePath . '/' . $rel;
+        $realCandidate = !is_link($candidate) ? realpath($candidate) : false;
+
+        return (
+            $realCandidate !== false
+            && str_starts_with($realCandidate, $basePrefix)
+            && is_file($realCandidate)
+            && is_readable($realCandidate)
+        ) ? $realCandidate : null;
+    }
+
     private function resolveThemeOverridePath(string $name): ?string
     {
-        $activeTheme = $this->themeContext->getActiveTheme();
+        $rawTheme = $this->shellSlugOverride ?? $this->themeContext->getActiveTheme();
+        $activeTheme = str_starts_with($rawTheme, 'imported_') ? substr($rawTheme, 9) : $rawTheme;
         $activeVersion = $this->themeContext->getActiveVersion();
         if (!$this->canUseThemeOverride($activeTheme, $activeVersion)) {
             return null;
@@ -155,6 +203,18 @@ class ThemeAwareFilesystemLoader extends FilesystemLoader
     {
         $rel = ltrim($name, '/');
         $candidates = [];
+        if ($this->importedTemplatesBasePath !== '' && $baseDir === $this->importedTemplatesBasePath) {
+            $mappedStems = match ($rel) {
+                'layouts/admin_main.twig', 'shop/layout.twig' => ['index'],
+                'layouts/popup_window.twig'                   => ['component'],
+                'layouts/error.twig'                          => ['error'],
+                'layouts/guest_auth.twig'                     => ['login', 'index'],
+                default                                       => [],
+            };
+            foreach ($mappedStems as $stem) {
+                $candidates[] = "{$baseDir}/{$theme}/{$stem}.twig";
+            }
+        }
         if ($version !== '') {
             $candidates[] = $baseDir . '/' . $theme . '/' . $version . '/views/' . $rel;
             $candidates[] = $baseDir . '/' . $theme . '/' . $version . '/' . $rel;

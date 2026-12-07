@@ -274,14 +274,17 @@ final readonly class ShopCatalogApiController
     private function serializeCategory(Category $c): array
     {
         return [
-            'id'             => $c->id,
-            'name'           => $c->categoryName,
-            'slug'           => $c->slug,
-            'parent_id'      => $c->parentId,
-            'icon_class'     => $c->iconClass,
-            'products_count' => $c->productsCount,
-            'services_count' => $c->servicesCount,
-            'children'       => array_map(fn(Category $ch): array => $this->serializeCategory($ch), $c->children),
+            'id'                   => $c->id,
+            'name'                 => $c->categoryName,
+            'slug'                 => $c->slug,
+            'parent_id'            => $c->parentId,
+            'icon_class'           => $c->iconClass,
+            'intro'                => $c->intro,
+            'description'          => $c->description,
+            'description_position' => $c->descriptionPosition,
+            'products_count'       => $c->productsCount,
+            'services_count'       => $c->servicesCount,
+            'children'             => array_map(fn(Category $ch): array => $this->serializeCategory($ch), $c->children),
         ];
     }
 }

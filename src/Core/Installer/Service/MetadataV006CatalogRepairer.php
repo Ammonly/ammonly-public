@@ -9,6 +9,8 @@ namespace App\Core\Installer\Service;
 defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
 use App\Core\Database\Security\SqlIdentifierValidator;
+use App\Core\Engine\Application\Service\NestedSetTreeService;
+use App\Core\Engine\Infrastructure\Schema\SqlTableSchemaHelper;
 use App\Core\Tier\Domain\Model\AppTier;
 use PDO;
 use PDOException;
@@ -35,7 +37,6 @@ final readonly class MetadataV006CatalogRepairer
     /** @var array<int, array{parent: int, mod: string, label: string, sort: int}> */
     private const array CRM_V006_MENU_LAYOUT = [
         3100 => ['parent' => 3010, 'mod' => 'group_desktop', 'label' => 'Virtual Desk', 'sort' => 100],
-        3150 => ['parent' => 3100, 'mod' => 'webmail', 'label' => 'Mail', 'sort' => 40],
         3140 => ['parent' => 3100, 'mod' => 'documents', 'label' => 'Documents', 'sort' => 50],
         3200 => ['parent' => 3010, 'mod' => 'group_companies', 'label' => 'Companies & Contacts', 'sort' => 200],
         3700 => ['parent' => 3010, 'mod' => 'group_marketing', 'label' => 'Marketing', 'sort' => 300],
@@ -46,6 +47,7 @@ final readonly class MetadataV006CatalogRepairer
         3310 => ['parent' => 3300, 'mod' => 'opportunities', 'label' => 'Opportunities', 'sort' => 10],
         3320 => ['parent' => 3300, 'mod' => 'quotes', 'label' => 'Quotes', 'sort' => 20],
         3330 => ['parent' => 3300, 'mod' => 'orders', 'label' => 'Orders', 'sort' => 30],
+        3340 => ['parent' => 3300, 'mod' => 'process_targets', 'label' => 'Sales Targets', 'sort' => 40],
         3400 => ['parent' => 3010, 'mod' => 'group_delivery', 'label' => 'Execution', 'sort' => 500],
         3500 => ['parent' => 3010, 'mod' => 'group_support', 'label' => 'Support', 'sort' => 600],
         3550 => ['parent' => 3010, 'mod' => 'group_accounting', 'label' => 'Accounting', 'sort' => 700],
@@ -58,7 +60,7 @@ final readonly class MetadataV006CatalogRepairer
         3175 => ['parent' => 3900, 'mod' => 'user_mailboxes', 'label' => 'Mailboxes', 'sort' => 30],
         3180 => ['parent' => 3900, 'mod' => 'comments', 'label' => 'Comments', 'sort' => 40],
         3185 => ['parent' => 3900, 'mod' => 'emails', 'label' => 'Emails', 'sort' => 50],
-        3340 => ['parent' => 3900, 'mod' => 'process_targets', 'label' => 'Sales Targets', 'sort' => 60],
+        3150 => ['parent' => 3900, 'mod' => 'webmail', 'label' => 'Mail', 'sort' => 60],
     ];
 
     public function __construct(private PDO $pdo) {}
@@ -68,50 +70,44 @@ final readonly class MetadataV006CatalogRepairer
     {
         $safePrefix = SqlIdentifierValidator::assertIdentifier($prefix, 'table_prefix');
 
-        return $this->repairPanelCatalog($safePrefix, $driver, $existingTables)
+        return $this->repairPanelCatalog($safePrefix, $existingTables)
             + $this->repairCrmCatalog($safePrefix, $driver, $existingTables)
-            + $this->repairShopCatalog($safePrefix, $driver, $existingTables)
-            + $this->repairMenus($safePrefix, $driver, $existingTables);
+            + $this->repairShopCatalog($safePrefix, $existingTables)
+            + $this->repairMenus($safePrefix, $existingTables);
     }
 
     /** @param array<string, bool> $existingTables */
-    private function repairPanelCatalog(string $prefix, string $driver, array $existingTables): int
+    private function repairPanelCatalog(string $prefix, array $existingTables): int
     {
         $crmEmailsTable = AppTier::crm()->moduleTable('emails');
         if ($prefix !== AppTier::panel()->prefix()) {
             return 0;
         }
         $repairs = 0;
-        if (isset($existingTables[AppTier::panel()->coreTable('module_records')])) {
-            $cols = $this->fetchColumns(AppTier::panel()->coreTable('module_records'), $driver);
-            $repairs += $this->updateIfChanged(AppTier::panel()->coreTable('module_records'), $cols,
-                ['allowed_hosts' => '[1,3]', 'is_panel_managed' => 1, 'is_configuration' => 0],
-                "`id` = 57 AND `name` = 'user_mailboxes'");
-            $repairs += $this->updateIfChanged(AppTier::panel()->coreTable('module_records'), $cols,
-                ['allowed_hosts' => '[1,2,3,4]', 'is_panel_managed' => 1, 'is_configuration' => 1,
-                    'description' => null],
-                "`id` = 58 AND `name` = 'mail_reputation'");
-            $repairs += $this->updateIfChanged(AppTier::panel()->coreTable('module_records'), $cols,
-                ['allowed_hosts' => '[1,2,3,4]', 'is_panel_managed' => 1, 'is_configuration' => 1,
-                    'description' => self::MAIL_REP_EVENTS_PANEL_DESC],
-                "`id` = 59 AND `name` = 'mail_reputation_events'");
-            $repairs += $this->updateIfChanged(AppTier::panel()->coreTable('module_records'), $cols,
-                ['label' => 'KSeF Logs', 'is_configuration' => 1, 'is_panel_managed' => 0],
-                "`id` = 71 AND `name` = 'ksef_sync_logs'");
-            $repairs += $this->updateIfChanged(AppTier::panel()->coreTable('module_records'), $cols,
-                ['label' => 'KSeF Logs', 'is_configuration' => 1, 'is_panel_managed' => 1,
-                    'allowed_hosts' => '[1,2,3,4]'],
-                "`id` = 1063 AND `name` = 'ksef_sync_logs'");
-            $repairs += $this->updateIfChanged(AppTier::panel()->coreTable('module_records'), $cols,
-                ['is_panel_managed' => 0, 'is_configuration' => 0, 'table_name' => $crmEmailsTable,
-                    'assets_json' => self::EMAILS_ASSETS_JSON],
-                "`name` = 'emails'");
-            $repairs += $this->updateIfChanged(AppTier::panel()->coreTable('module_records'), $cols,
-                ['has_tree' => 0, 'is_panel_managed' => 0], "`id` = 122 AND `name` = 'shop_categories'");
-            $repairs += $this->updateIfChanged(AppTier::panel()->coreTable('module_records'), $cols,
-                ['has_grid' => 1, 'has_tree' => 0], "`id` IN (1061, 1080)");
-            $repairs += $this->updateIfChanged(AppTier::panel()->coreTable('module_records'), $cols,
-                ['has_grid' => 1], "`id` IN (83, 295)");
+        $pMod = AppTier::panel()->coreTable('module_records');
+        if (isset($existingTables[$pMod])) {
+            $cols = SqlTableSchemaHelper::getTableColumns($this->pdo, $pMod);
+            foreach ([
+                ["`id` = 57 AND `name` = 'user_mailboxes'", ['allowed_hosts' => '[1,3]', 'is_panel_managed' => 1,
+                    'is_configuration' => 0]],
+                ["`id` = 58 AND `name` = 'mail_reputation'", ['allowed_hosts' => '[1,2,3,4]', 'is_panel_managed' => 1,
+                    'is_configuration' => 1, 'description' => null]],
+                ["`id` = 59 AND `name` = 'mail_reputation_events'", [
+                    'allowed_hosts' => '[1,2,3,4]', 'is_panel_managed' => 1,
+                    'is_configuration' => 1, 'description' => self::MAIL_REP_EVENTS_PANEL_DESC,
+                ]],
+                ["`id` = 71 AND `name` = 'ksef_sync_logs'", ['label' => 'KSeF Logs', 'is_configuration' => 1,
+                    'is_panel_managed' => 0]],
+                ["`id` = 1063 AND `name` = 'ksef_sync_logs'", ['label' => 'KSeF Logs', 'is_configuration' => 1,
+                    'is_panel_managed' => 1, 'allowed_hosts' => '[1,2,3,4]']],
+                ["`name` = 'emails'", ['is_panel_managed' => 0, 'is_configuration' => 0,
+                    'table_name' => $crmEmailsTable, 'assets_json' => self::EMAILS_ASSETS_JSON]],
+                ["`id` = 122 AND `name` = 'shop_categories'", ['has_tree' => 0, 'is_panel_managed' => 0]],
+                ['`id` IN (1061, 1080)', ['has_grid' => 1, 'has_tree' => 0]],
+                ['`id` IN (83, 295)', ['has_grid' => 1]],
+            ] as [$where, $vals]) {
+                $repairs += $this->updateIfChanged($pMod, $cols, $vals, $where);
+            }
         }
         $repairs += $this->repairPanelMailReputationAndServerFields($existingTables);
 
@@ -185,15 +181,16 @@ final readonly class MetadataV006CatalogRepairer
             $repairs += $moved;
             foreach (['core_field_records', 'core_section_records', 'core_filter_records',
                 'core_prefix_records', 'core_access_modules'] as $sfx) {
-                if (isset($existingTables[AppTier::crm()->prefix() . $sfx])) {
+                if (isset($existingTables[$crmPrefix . $sfx])) {
                     $repairs += $this->execAffected(
-                        "UPDATE {$ignoreKw} `c_{$sfx}` SET `module_id` = {$newId} WHERE `module_id` = {$oldId}"
+                        "UPDATE {$ignoreKw} `{$crmPrefix}{$sfx}` "
+                        . "SET `module_id` = {$newId} WHERE `module_id` = {$oldId}"
                     );
-                    $this->execAffected("DELETE FROM `c_{$sfx}` WHERE `module_id` = {$oldId}");
+                    $this->execAffected("DELETE FROM `{$crmPrefix}{$sfx}` WHERE `module_id` = {$oldId}");
                 }
             }
         }
-        $cols = $this->fetchColumns(AppTier::crm()->coreTable('module_records'), $driver);
+        $cols = SqlTableSchemaHelper::getTableColumns($this->pdo, AppTier::crm()->coreTable('module_records'));
         $repairs += $this->updateIfChanged(AppTier::crm()->coreTable('module_records'), $cols,
             ['assets_json' => self::EMAILS_ASSETS_JSON], "`id` = 67 AND `name` = 'emails'");
         $repairs += $this->updateIfChanged(AppTier::crm()->coreTable('module_records'), $cols,
@@ -210,7 +207,7 @@ final readonly class MetadataV006CatalogRepairer
     }
 
     /** @param array<string, bool> $existingTables */
-    private function repairMenus(string $prefix, string $driver, array $existingTables): int
+    private function repairMenus(string $prefix, array $existingTables): int
     {
         $panelPrefix = AppTier::panel()->prefix();
         $crmPrefix = AppTier::crm()->prefix();
@@ -220,7 +217,7 @@ final readonly class MetadataV006CatalogRepairer
         }
         $qMenu = SqlIdentifierValidator::quote($menuTable);
         $repairs = 0;
-        if ($prefix === AppTier::panel()->prefix()) {
+        if ($prefix === $panelPrefix) {
             $repairs += $this->execAffected(
                 "UPDATE {$qMenu} SET `label` = 'KSeF Logs' "
                 . "WHERE `id` = 1063 AND `module_name` = 'ksef_sync_logs' AND `label` != 'KSeF Logs'"
@@ -232,42 +229,85 @@ final readonly class MetadataV006CatalogRepairer
                 "UPDATE {$qMenu} SET `id` = 9901 WHERE `id` = 9902 AND `module_name` = 'webmail'"
             );
         }
-        $cols = $this->fetchColumns($menuTable, $driver);
+        $cols = SqlTableSchemaHelper::getTableColumns($this->pdo, $menuTable);
         $tierFilter = ($prefix === $panelPrefix && isset($cols['target_tier_id'])) ? '`target_tier_id` = 3 AND ' : '';
-        $repairs += $this->execAffected(
-            "DELETE FROM {$qMenu} WHERE {$tierFilter}(`id` IN "
-            . '(3155, 3315, 3339, 3800, 3820, 3825, 3826, 3827, 3828, 3829, 3832, 3833) '
-            . "OR `module_name` IN ('group_shop', 'group_inventory', 'shop_products', 'shop_categories', "
-            . "'mail_reputation', 'mail_reputation_events', 'ksef_sync_logs', 'users'))"
-        );
+        $treeChanges = $this->purgeLegacyCrmMenuDuplicates($qMenu, $tierFilter, $cols);
+        $repairs += $treeChanges;
         if (isset($cols['icon_class'])) {
             $repairs += $this->execAffected(
                 "UPDATE {$qMenu} SET `icon_class` = 'bi bi-chat-dots' "
                 . "WHERE {$tierFilter}`id` = 3180 AND `module_name` = 'comments' AND `icon_class` != 'bi bi-chat-dots'"
             );
         }
-        if (!isset($cols['parent_id'], $cols['label'], $cols['sort_order'], $cols['is_active'])) {
-            return $repairs;
+        if (isset($cols['parent_id'], $cols['label'], $cols['sort_order'], $cols['is_active'])) {
+            $stmt = $this->pdo->prepare(
+                "UPDATE {$qMenu} SET `parent_id` = :pid, `label` = :lbl, `sort_order` = :sort, `is_active` = 1 "
+                . "WHERE {$tierFilter}`id` = :id AND `module_name` = :mod "
+                . 'AND (`parent_id` != :pid2 OR `label` != :lbl2 OR `sort_order` != :sort2 OR `is_active` != 1)'
+            );
+            foreach (self::CRM_V006_MENU_LAYOUT as $id => $spec) {
+                $stmt->execute([':pid' => $spec['parent'], ':lbl' => $spec['label'], ':sort' => $spec['sort'],
+                    ':id' => $id, ':mod' => $spec['mod'], ':pid2' => $spec['parent'], ':lbl2' => $spec['label'],
+                    ':sort2' => $spec['sort']]);
+                $changed = $stmt->rowCount();
+                $repairs += $changed;
+                $treeChanges += $changed;
+            }
         }
-        $stmt = $this->pdo->prepare(
-            "UPDATE {$qMenu} SET `parent_id` = :pid, `label` = :lbl, `sort_order` = :sort, `is_active` = 1 "
-            . "WHERE {$tierFilter}`id` = :id AND `module_name` = :mod "
-            . 'AND (`parent_id` != :pid2 OR `label` != :lbl2 OR `sort_order` != :sort2 OR `is_active` != 1)'
-        );
-        foreach (self::CRM_V006_MENU_LAYOUT as $id => $spec) {
-            $stmt->execute([
-                ':pid' => $spec['parent'], ':lbl' => $spec['label'], ':sort' => $spec['sort'],
-                ':id' => $id, ':mod' => $spec['mod'],
-                ':pid2' => $spec['parent'], ':lbl2' => $spec['label'], ':sort2' => $spec['sort'],
-            ]);
-            $repairs += $stmt->rowCount();
+        if ($treeChanges > 0) {
+            $this->rebuildCrmMenuBoundsIfInitialized($menuTable, $qMenu, $tierFilter, $cols);
         }
 
         return $repairs;
     }
 
+    /** @param array<string, mixed> $cols */
+    private function rebuildCrmMenuBoundsIfInitialized(
+        string $menuTable, string $qMenu, string $tierFilter, array $cols,
+    ): void {
+        if (!isset($cols['lft'], $cols['rgt'], $cols['level'], $cols['target_tier_id'])) {
+            return;
+        }
+        $hasBounds = $this->pdo->query("SELECT 1 FROM {$qMenu} WHERE {$tierFilter}`rgt` > 0 LIMIT 1");
+        if ($hasBounds !== false && $hasBounds->fetchColumn() !== false) {
+            (new NestedSetTreeService($this->pdo))->rebuildTree($menuTable, ['target_tier_id' => 3], 'route_url', true);
+        }
+    }
+
+    /** @param array<string, mixed> $cols */
+    private function purgeLegacyCrmMenuDuplicates(string $qMenu, string $tierFilter, array $cols): int
+    {
+        $deleted = $this->execAffected(
+            "DELETE FROM {$qMenu} WHERE {$tierFilter}(`id` IN "
+            . '(3155, 3315, 3339, 3800, 3820, 3825, 3826, 3827, 3828, 3829, 3832, 3833) '
+            . "OR `module_name` IN ('group_shop', 'group_inventory', 'shop_products', 'shop_categories', "
+            . "'mail_reputation', 'mail_reputation_events', 'ksef_sync_logs', 'users'))"
+        );
+        if (isset($cols['module_name'])) {
+            foreach (['user_mailboxes' => 3175, 'comments' => 3180, 'emails' => 3185] as $mod => $canonId) {
+                $deleted += $this->execAffected(
+                    "DELETE FROM {$qMenu} WHERE {$tierFilter}`module_name` = '{$mod}' "
+                    . "AND `id` != {$canonId} AND `id` < 10000 AND EXISTS ("
+                    . "SELECT 1 FROM (SELECT `id` FROM {$qMenu} WHERE {$tierFilter}`id` = {$canonId}) AS `canon`)"
+                );
+            }
+            $typeSql = isset($cols['type']) ? "`type` = 'group' AND " : '';
+            $noKidsSql = isset($cols['parent_id'])
+                ? " AND `id` NOT IN (SELECT `pid` FROM (SELECT `parent_id` AS `pid` FROM {$qMenu} "
+                    . 'WHERE `parent_id` IS NOT NULL) AS `ch`)'
+                : '';
+            $deleted += $this->execAffected(
+                "DELETE FROM {$qMenu} WHERE {$tierFilter}{$typeSql}"
+                . "`module_name` IN ('group_crm', 'group_virtual_desk', 'group_mail') "
+                . "AND `id` != 3100 AND `id` < 10000{$noKidsSql}"
+            );
+        }
+
+        return $deleted;
+    }
+
     /** @param array<string, bool> $existingTables */
-    private function repairShopCatalog(string $prefix, string $driver, array $existingTables): int
+    private function repairShopCatalog(string $prefix, array $existingTables): int
     {
         $shopPrefix = AppTier::shop()->prefix();
         if ($prefix !== AppTier::shop()->prefix()) {
@@ -275,7 +315,7 @@ final readonly class MetadataV006CatalogRepairer
         }
         $repairs = 0;
         if (isset($existingTables[AppTier::shop()->coreTable('module_records')])) {
-            $cols = $this->fetchColumns(AppTier::shop()->coreTable('module_records'), $driver);
+            $cols = SqlTableSchemaHelper::getTableColumns($this->pdo, AppTier::shop()->coreTable('module_records'));
             $repairs += $this->updateIfChanged(AppTier::shop()->coreTable('module_records'), $cols,
                 ['has_tree' => 0, 'is_panel_managed' => 0], "`id` = 122 AND `name` = 'shop_categories'");
         }
@@ -312,16 +352,9 @@ final readonly class MetadataV006CatalogRepairer
         return $repairs;
     }
 
-    /**
-     * @param array<string, bool>  $availableCols
-     * @param array<string, mixed> $values
-     */
-    private function updateIfChanged(
-        string $tableName,
-        array $availableCols,
-        array $values,
-        string $whereSql,
-    ): int {
+    /** @param array<string, mixed> $availableCols @param array<string, mixed> $values */
+    private function updateIfChanged(string $tableName, array $availableCols, array $values, string $whereSql): int
+    {
         $qTable = SqlIdentifierValidator::quote($tableName);
         [$sets, $diffs, $params] = [[], [], []];
         foreach ($values as $col => $val) {
@@ -330,26 +363,19 @@ final readonly class MetadataV006CatalogRepairer
             }
             $qCol = SqlIdentifierValidator::quote($col);
             if ($val === null) {
-                $sets[] = "{$qCol} = NULL";
-                $diffs[] = "{$qCol} IS NOT NULL";
+                [$sets[], $diffs[]] = ["{$qCol} = NULL", "{$qCol} IS NOT NULL"];
             } else {
-                $sets[] = "{$qCol} = :s_{$col}";
-                $diffs[] = "({$qCol} IS NULL OR {$qCol} != :d_{$col})";
-                $params[':s_' . $col] = $val;
-                $params[':d_' . $col] = $val;
+                [$sets[], $diffs[]] = ["{$qCol} = :s_{$col}", "({$qCol} IS NULL OR {$qCol} != :d_{$col})"];
+                [$params[':s_' . $col], $params[':d_' . $col]] = [$val, $val];
             }
         }
         if ($sets === []) {
             return 0;
         }
-        $sql = sprintf(
+        $stmt = $this->pdo->prepare(sprintf(
             'UPDATE %s SET %s WHERE (%s) AND (%s)',
-            $qTable,
-            implode(', ', $sets),
-            $whereSql,
-            implode(' OR ', $diffs)
-        );
-        $stmt = $this->pdo->prepare($sql);
+            $qTable, implode(', ', $sets), $whereSql, implode(' OR ', $diffs)
+        ));
         $stmt->execute($params);
 
         return $stmt->rowCount();
@@ -363,31 +389,6 @@ final readonly class MetadataV006CatalogRepairer
             error_log('MetadataV006CatalogRepairer SQL error: ' . $e->getMessage());
 
             return 0;
-        }
-    }
-
-    /** @return array<string, bool> */
-    private function fetchColumns(string $tableName, string $driver): array
-    {
-        $qTable = SqlIdentifierValidator::quote($tableName);
-        $sql = $driver === 'sqlite' ? "PRAGMA table_info({$qTable})" : "SHOW COLUMNS FROM {$qTable}";
-        try {
-            $stmt = $this->pdo->query($sql);
-            if ($stmt === false) {
-                return [];
-            }
-            [$cols, $key] = [[], $driver === 'sqlite' ? 'name' : 'Field'];
-            foreach ($stmt->fetchAll(PDO::FETCH_ASSOC) as $row) {
-                if (is_array($row) && isset($row[$key]) && is_string($row[$key])) {
-                    $cols[strtolower($row[$key])] = true;
-                }
-            }
-
-            return $cols;
-        } catch (PDOException $e) {
-            error_log('MetadataV006CatalogRepairer column inspect notice: ' . $e->getMessage());
-
-            return [];
         }
     }
 }

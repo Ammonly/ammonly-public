@@ -9,6 +9,7 @@ namespace App\Modules\Shop\Pages\Domain\Model;
 defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
 use App\Core\Cms\Domain\Contract\PageNodeInterface;
+use App\Core\Cms\Domain\Model\MenuPresentationParamsDto;
 use App\Core\Security\Sanitizer\HtmlSanitizerService;
 use DateTimeImmutable;
 
@@ -27,6 +28,7 @@ final readonly class ShopPage implements PageNodeInterface
 
     public string $content;
     public string $titleTag;
+    public ?string $iconClass;
 
     public function __construct(
         public int $id,
@@ -70,61 +72,28 @@ final readonly class ShopPage implements PageNodeInterface
         public ?string $canonicalUrl = null,
         public ?string $layoutConfigJson = null,
         bool $alreadySanitized = false,
-        public ?string $tags = null
+        public ?string $tags = null,
+        ?string $iconClass = null,
+        public ?string $displayOptionsJson = null,
     ) {
         $this->content = $alreadySanitized ? $content : HtmlSanitizerService::sanitizeRichText($content);
         $this->titleTag = self::allowedChoice($titleTag, self::ALLOWED_TITLE_TAGS, 'h1');
+        $sanIcon = MenuPresentationParamsDto::sanitizeIconClass($iconClass);
+        $this->iconClass = $sanIcon !== '' ? $sanIcon : null;
     }
 
-    /**
-     * Returns a copy with server-enriched HTML (e.g. after TOC anchor injection and trusted plugin expansion)
-     * built from already-sanitized article content.
-     */
     public function withProcessedContent(string $processedHtml): self
     {
         return new self(
-            id: $this->id,
-            title: $this->title,
-            slug: $this->slug,
-            content: $processedHtml,
-            excerpt: $this->excerpt,
-            metaTitle: $this->metaTitle,
-            metaDescription: $this->metaDescription,
-            isActive: $this->isActive,
-            sortOrder: $this->sortOrder,
-            createdAt: $this->createdAt,
-            updatedAt: $this->updatedAt,
-            categoryId: $this->categoryId,
-            languageCode: $this->languageCode,
-            associationKey: $this->associationKey,
-            templateId: $this->templateId,
-            viewAccess: $this->viewAccess,
-            imageUrl: $this->imageUrl,
-            authorName: $this->authorName,
-            hits: $this->hits,
-            version: $this->version,
-            isFeatured: $this->isFeatured,
-            featuredOrder: $this->featuredOrder,
-            featuredUp: $this->featuredUp,
-            featuredDown: $this->featuredDown,
-            publishUp: $this->publishUp,
-            publishDown: $this->publishDown,
-            schemaType: $this->schemaType,
-            owner: $this->owner,
-            coOwners: $this->coOwners,
-            subtitle: $this->subtitle,
-            titleTag: $this->titleTag,
-            introDisplayMode: $this->introDisplayMode,
-            introTag: $this->introTag,
-            infoBlockPosition: $this->infoBlockPosition,
-            showToc: $this->showToc,
-            sidebarPosition: $this->sidebarPosition,
-            imageAlt: $this->imageAlt,
-            metaRobots: $this->metaRobots,
-            canonicalUrl: $this->canonicalUrl,
-            layoutConfigJson: $this->layoutConfigJson,
-            alreadySanitized: true,
-            tags: $this->tags
+            $this->id, $this->title, $this->slug, $processedHtml, $this->excerpt, $this->metaTitle,
+            $this->metaDescription, $this->isActive, $this->sortOrder, $this->createdAt, $this->updatedAt,
+            $this->categoryId, $this->languageCode, $this->associationKey, $this->templateId, $this->viewAccess,
+            $this->imageUrl, $this->authorName, $this->hits, $this->version, $this->isFeatured, $this->featuredOrder,
+            $this->featuredUp, $this->featuredDown, $this->publishUp, $this->publishDown, $this->schemaType,
+            $this->owner, $this->coOwners, $this->subtitle, $this->titleTag, $this->introDisplayMode,
+            $this->introTag, $this->infoBlockPosition, $this->showToc, $this->sidebarPosition, $this->imageAlt,
+            $this->metaRobots, $this->canonicalUrl, $this->layoutConfigJson, true, $this->tags, $this->iconClass,
+            $this->displayOptionsJson
         );
     }
 
@@ -194,7 +163,9 @@ final readonly class ShopPage implements PageNodeInterface
             canonicalUrl: self::nullableString($row['canonical_url'] ?? null),
             layoutConfigJson: self::nullableString($row['layout_config_json'] ?? null),
             alreadySanitized: true,
-            tags: self::nullableString($row['tags'] ?? null)
+            tags: self::nullableString($row['tags'] ?? null),
+            iconClass: self::nullableString($row['icon_class'] ?? null),
+            displayOptionsJson: self::nullableString($row['display_options_json'] ?? null),
         );
     }
 
@@ -254,6 +225,12 @@ final readonly class ShopPage implements PageNodeInterface
     public function pagePublishUp(): ?string { return $this->publishUp; }
     public function pageCreatedAt(): ?string { return $this->createdAt; }
     public function pageUpdatedAt(): ?string { return $this->updatedAt; }
+    public function pageIconClass(): ?string { return $this->iconClass; }
+    public function pageIntroDisplayMode(): string { return $this->introDisplayMode; }
+    public function pageIntroTag(): string { return $this->introTag; }
+    public function pageInfoBlockPosition(): string { return $this->infoBlockPosition; }
+    public function pageHits(): int { return $this->hits; }
+    public function pageDisplayOptionsJson(): ?string { return $this->displayOptionsJson; }
 
     /** @return list<string> */
     public function pageTags(): array
@@ -318,22 +295,24 @@ final readonly class ShopPage implements PageNodeInterface
             'intro_tag'           => $this->introTag,
             'info_block_position' => $this->infoBlockPosition,
             'show_toc'            => $this->showToc,
-            'image_url'           => $this->imageUrl,
-            'image_alt'           => $this->imageAlt,
-            'author_name'         => $this->authorName,
-            'hits'                => $this->hits,
-            'version'             => $this->version,
-            'is_featured'         => $this->isFeatured,
-            'featured_order'      => $this->featuredOrder,
-            'featured_up'         => $this->featuredUp,
-            'featured_down'       => $this->featuredDown,
-            'publish_up'          => $this->publishUp,
-            'publish_down'        => $this->publishDown,
-            'schema_type'         => $this->schemaType,
-            'layout_config_json'  => $this->layoutConfigJson,
-            'tags'                => $this->tags,
-            'owner'               => $this->owner,
-            'co_owners'           => $this->coOwners,
+            'image_url'            => $this->imageUrl,
+            'image_alt'            => $this->imageAlt,
+            'icon_class'           => $this->iconClass,
+            'author_name'          => $this->authorName,
+            'hits'                 => $this->hits,
+            'version'              => $this->version,
+            'is_featured'          => $this->isFeatured,
+            'featured_order'       => $this->featuredOrder,
+            'featured_up'          => $this->featuredUp,
+            'featured_down'        => $this->featuredDown,
+            'publish_up'           => $this->publishUp,
+            'publish_down'         => $this->publishDown,
+            'schema_type'          => $this->schemaType,
+            'layout_config_json'   => $this->layoutConfigJson,
+            'display_options_json' => $this->displayOptionsJson,
+            'tags'                 => $this->tags,
+            'owner'                => $this->owner,
+            'co_owners'            => $this->coOwners,
         ];
     }
 

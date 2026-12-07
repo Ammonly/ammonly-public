@@ -58,7 +58,14 @@ final readonly class LatestArticlesWidgetBlock implements BlockInterface
         $rawPages = $this->resolveFilteredPages($options, $lang, $visitorCtx, $visibleCategories);
 
         $articles = array_map(
-            fn(ShopPage $page): array => $this->normalizeArticle($page, $visibleCategories, $lang, $base, $visitorCtx),
+            fn(ShopPage $page): array => $this->normalizeArticle(
+                $page,
+                $visibleCategories,
+                $lang,
+                $base,
+                $visitorCtx,
+                $options
+            ),
             array_slice($rawPages, 0, $limit)
         );
         if ($articles === []) {
@@ -72,6 +79,11 @@ final readonly class LatestArticlesWidgetBlock implements BlockInterface
             'articles'          => $articles,
             'shop_base'         => $base,
             'wrapped_by_chrome' => $wrapped,
+            'show_cover'        => ($options['show_cover'] ?? true) !== false,
+            'show_publish_date' => ($options['show_publish_date'] ?? true) !== false,
+            'show_reading_time' => ($options['show_reading_time'] ?? true) !== false,
+            'show_excerpt'      => ($options['show_excerpt'] ?? true) !== false,
+            'show_icon'         => ($options['show_icon'] ?? true) !== false,
         ]);
         if ($twigHtml !== null) {
             return $twigHtml;
@@ -105,16 +117,44 @@ final readonly class LatestArticlesWidgetBlock implements BlockInterface
         }
         $accessible = $this->pageService->filterAccessiblePages($rawPages, $this->viewAccessPolicy, $visitorCtx);
         $allowedSchemas = $this->parseSchemaFilter($options['schema_type'] ?? null);
-
-        return array_values(array_filter(
+        $includeStatic = !empty($options['include_static_pages']) || in_array('webpage', $allowedSchemas, true);
+        $filtered = array_values(array_filter(
             $accessible,
-            fn(ShopPage $p): bool => $this->matchesCategoryAndSchema(
-                $p,
-                $visibleCategories,
-                $visitorCtx,
-                $allowedSchemas
-            )
+            fn(ShopPage $p): bool => ($subtreeIds !== null || $includeStatic || $this->isArticleCandidate($p))
+                && $this->matchesCategoryAndSchema($p, $visibleCategories, $visitorCtx, $allowedSchemas)
         ));
+
+        return $this->sortArticles($filtered, (string) ($options['sort'] ?? 'publish_desc'));
+    }
+
+    private function isArticleCandidate(ShopPage $page): bool
+    {
+        if ($page->categoryId !== null && $page->categoryId > 0) {
+            return true;
+        }
+        $schema = strtolower(trim($page->schemaType));
+
+        return in_array($schema, ['article', 'techarticle', 'blogposting', 'newsarticle'], true);
+    }
+
+    /**
+     * @param list<ShopPage> $pages
+     * @return list<ShopPage>
+     */
+    private function sortArticles(array $pages, string $sortMode): array
+    {
+        $norm = strtolower(trim($sortMode));
+        usort($pages, static function (ShopPage $a, ShopPage $b) use ($norm): int {
+            if ($norm === 'title_asc') {
+                return strcasecmp($a->title, $b->title) ?: ($b->id <=> $a->id);
+            }
+            $tsA = strtotime(trim((string) ($a->publishUp ?? $a->createdAt ?? ''))) ?: 0;
+            $tsB = strtotime(trim((string) ($b->publishUp ?? $b->createdAt ?? ''))) ?: 0;
+
+            return ($tsB <=> $tsA) ?: ($b->id <=> $a->id);
+        });
+
+        return $pages;
     }
 
     /**
@@ -124,22 +164,68 @@ final readonly class LatestArticlesWidgetBlock implements BlockInterface
      */
     private function resolveTargetSubtreeIds(array $options, array $visibleCategories): ?array
     {
-        $rawCatId = isset($options['category_id']) && is_numeric($options['category_id'])
-            ? (int) $options['category_id']
-            : null;
-        $rawRoot = $options['root_category'] ?? null;
-        $rootSlug = '';
-        if ($rawCatId === null && is_numeric($rawRoot)) {
-            $rawCatId = (int) $rawRoot;
-        } elseif (is_string($rawRoot)) {
-            $rootSlug = trim($rawRoot);
-        }
-        if (($rawCatId === null || $rawCatId <= 0) && $rootSlug === '') {
+        $tokens = $this->extractRootCategoryTokens($options);
+        if ($tokens === []) {
             return null;
         }
-        $rootCat = CategoryTreeWalker::findBySlugOrId($visibleCategories, $rootSlug, $rawCatId);
+        $collected = [];
+        foreach ($tokens as $tok) {
+            $catId = $this->parsePositiveCategoryId($tok);
+            $slug = $catId === null ? (string) $tok : '';
+            $rootCat = CategoryTreeWalker::findBySlugOrId($visibleCategories, $slug, $catId);
+            if ($rootCat !== null) {
+                $subtree = CategoryTreeWalker::collectSubtreeIds($rootCat, $visibleCategories);
+                $collected = array_merge($collected, $subtree);
+            }
+        }
 
-        return $rootCat !== null ? CategoryTreeWalker::collectSubtreeIds($rootCat, $visibleCategories) : [];
+        return array_values(array_unique($collected));
+    }
+
+    private function parsePositiveCategoryId(int|string $token): ?int
+    {
+        if (is_int($token)) {
+            return $token > 0 ? $token : null;
+        }
+
+        return ctype_digit($token) && (int) $token > 0 ? (int) $token : null;
+    }
+
+    /**
+     * @param array<string, mixed> $options
+     * @return list<int|string>
+     */
+    private function extractRootCategoryTokens(array $options): array
+    {
+        $tokens = [];
+        $rawCatId = $options['category_id'] ?? null;
+        if (is_numeric($rawCatId) && (int) $rawCatId > 0) {
+            $tokens[] = (int) $rawCatId;
+        }
+        $this->appendRawRootToken($tokens, $options['root_category'] ?? null);
+        $this->appendRawRootToken($tokens, $options['root_categories'] ?? null);
+
+        return $tokens;
+    }
+
+    /** @param list<int|string> $tokens */
+    private function appendRawRootToken(array &$tokens, mixed $raw): void
+    {
+        if (is_numeric($raw) && (int) $raw > 0) {
+            $tokens[] = (int) $raw;
+            return;
+        }
+        $items = [];
+        if (is_string($raw)) {
+            $items = explode(',', $raw);
+        } elseif (is_array($raw)) {
+            $items = $raw;
+        }
+        foreach ($items as $item) {
+            if (is_scalar($item) && trim((string) $item) !== '') {
+                $tokens[] = trim((string) $item);
+            }
+        }
     }
 
     /** @return list<string> */
@@ -194,31 +280,29 @@ final readonly class LatestArticlesWidgetBlock implements BlockInterface
     /**
      * @param list<Category>       $visibleCategories
      * @param array<string, mixed> $visitorCtx
-     * @return array{
-     *     slug: string,
-     *     url: string,
-     *     title: string,
-     *     excerpt: string,
-     *     image_url: string,
-     *     image_alt: string,
-     *     date: string,
-     *     read_minutes: int
-     * }
+     * @param array<string, mixed> $options
+     * @return array<string, mixed>
      */
     private function normalizeArticle(
         ShopPage $page,
         array $visibleCategories,
         string $lang,
         string $base,
-        array $visitorCtx
+        array $visitorCtx,
+        array $options = []
     ): array {
         $plain = trim(strip_tags($page->content));
         $words = $plain !== '' ? preg_split('/\s+/u', $plain) : [];
-        $wordCount = is_array($words) ? count($words) : 0;
-        $readMinutes = max(1, (int) ceil($wordCount / 200));
-        $excerpt = trim(strip_tags((string) ($page->excerpt ?? $plain)));
-        if (mb_strlen($excerpt) > 160) {
-            $excerpt = rtrim(mb_substr($excerpt, 0, 157)) . '…';
+        $readMinutes = max(1, (int) ceil((is_array($words) ? count($words) : 0) / 200));
+        $excerpt = '';
+        if ($page->shouldShowIntroInList() && ($options['show_excerpt'] ?? true) !== false) {
+            $explicitExcerpt = trim((string) ($page->excerpt ?? ''));
+            $fallbackSlice = ($options['excerpt_fallback'] ?? 'content_slice') !== 'none';
+            $fallbackText = $fallbackSlice ? $plain : '';
+            $excerpt = $explicitExcerpt !== '' ? $explicitExcerpt : $fallbackText;
+            if (mb_strlen($excerpt) > 160) {
+                $excerpt = rtrim(mb_substr($excerpt, 0, 157)) . '…';
+            }
         }
         $rawDate = trim((string) ($page->publishUp ?? $page->createdAt ?? ''));
         $ts = $rawDate !== '' ? strtotime($rawDate) : false;
@@ -231,6 +315,7 @@ final readonly class LatestArticlesWidgetBlock implements BlockInterface
             'url'          => $url,
             'title'        => $page->title,
             'excerpt'      => $excerpt,
+            'icon_class'   => $page->pageIconClass() ?? '',
             'image_url'    => ShopBlockSupport::sanitizeLocalMediaUrl((string) ($page->imageUrl ?? ''), ''),
             'image_alt'    => trim((string) ($page->imageAlt ?? $page->title)),
             'date'         => $ts !== false ? date('d.m.Y', $ts) : '',
@@ -238,18 +323,7 @@ final readonly class LatestArticlesWidgetBlock implements BlockInterface
         ];
     }
 
-    /**
-     * @param list<array{
-     *     slug: string,
-     *     url: string,
-     *     title: string,
-     *     excerpt: string,
-     *     image_url: string,
-     *     image_alt: string,
-     *     date: string,
-     *     read_minutes: int
-     * }> $articles
-     */
+    /** @param list<array<string, mixed>> $articles */
     private function renderFallback(
         array $articles,
         string $title,
@@ -263,50 +337,42 @@ final readonly class LatestArticlesWidgetBlock implements BlockInterface
         $e = ShopBlockSupport::esc(...);
         $items = '';
         foreach ($articles as $art) {
-            $href = $art['url'] !== '' ? $art['url'] : ($base . '/' . rawurlencode($art['slug']));
+            $href = (string) ($art['url'] !== '' ? $art['url'] : ($base . '/' . rawurlencode((string) $art['slug'])));
             $items .= '<li class="shop-articles-compact-item"><a href="' . $e($href)
-                . '" class="shop-articles-compact-link"><span>' . $e($art['title'])
+                . '" class="shop-articles-compact-link"><span>' . $e((string) $art['title'])
                 . '</span><i class="bi bi-chevron-right" aria-hidden="true"></i></a></li>';
         }
         $list = '<ul class="shop-articles-compact-list">' . $items . '</ul>';
         if ($wrapped) {
             return $list;
         }
+        $head = $title !== '' ? '<h3 class="shop-widget-title">' . $e($title) . '</h3>' : '';
 
         return '<section class="shop-card shop-articles-widget shop-articles-widget--compact">'
-            . ($title !== '' ? '<h3 class="shop-widget-title">' . $e($title) . '</h3>' : '')
-            . $list . '</section>';
+            . $head . $list . '</section>';
     }
 
-    /**
-     * @param list<array{
-     *     slug: string,
-     *     url: string,
-     *     title: string,
-     *     excerpt: string,
-     *     image_url: string,
-     *     image_alt: string,
-     *     date: string,
-     *     read_minutes: int
-     * }> $articles
-     */
+    /** @param list<array<string, mixed>> $articles */
     private function renderCardsFallback(array $articles, string $title, string $base, bool $wrapped): string
     {
         $e = ShopBlockSupport::esc(...);
         $cards = '';
         foreach ($articles as $art) {
-            $href = $art['url'] !== '' ? $art['url'] : ($base . '/page/' . rawurlencode($art['slug']));
-            $img = $art['image_url'] !== ''
+            $defaultHref = $base . '/page/' . rawurlencode((string) $art['slug']);
+            $href = (string) ($art['url'] !== '' ? $art['url'] : $defaultHref);
+            $img = (string) $art['image_url'] !== ''
                 ? '<a href="' . $e($href) . '" class="shop-article-v2-card__media"><img src="'
-                    . $e($art['image_url']) . '" alt="' . $e($art['image_alt'])
+                    . $e((string) $art['image_url']) . '" alt="' . $e((string) $art['image_alt'])
                     . '" width="480" height="270" loading="lazy" class="shop-article-v2-card__img"></a>'
                 : '';
-            $meta = trim(($art['date'] !== '' ? $art['date'] . ' · ' : '') . $art['read_minutes'] . ' min');
+            $meta = trim(((string) $art['date'] !== '' ? $art['date'] . ' · ' : '') . $art['read_minutes'] . ' min');
+            $excHtml = (string) $art['excerpt'] !== ''
+                ? '<p class="shop-article-v2-card__excerpt">' . $e((string) $art['excerpt']) . '</p>'
+                : '';
             $cards .= '<article class="shop-card shop-article-v2-card">' . $img
                 . '<div class="shop-article-v2-card__body"><div class="shop-article-v2-card__meta tabular-nums">'
                 . $e($meta) . '</div><h4 class="shop-article-v2-card__title"><a href="' . $e($href) . '">'
-                . $e($art['title']) . '</a></h4><p class="shop-article-v2-card__excerpt">'
-                . $e($art['excerpt']) . '</p></div></article>';
+                . $e((string) $art['title']) . '</a></h4>' . $excHtml . '</div></article>';
         }
         $head = (!$wrapped && $title !== '') ? '<h3 class="shop-widget-title">' . $e($title) . '</h3>' : '';
 

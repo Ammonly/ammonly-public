@@ -134,14 +134,21 @@ final class DnsSpfDkimProvider
     private function parseTrustedAuthResults(array $headers, string $domain): array
     {
         $raw = trim((string) ($headers['authentication-results'] ?? ''));
-        if ($raw === '' || $this->trustedAuthservIds === []) {
+        if ($raw === '') {
             return ['spf' => 'none', 'dkim' => 'none', 'raw' => ''];
         }
 
         $lower = strtolower($raw);
+        $explicitSpfFail = preg_match('/\bspf=(fail|softfail)\b/', $lower) === 1;
+        $explicitDkimFail = preg_match('/\bdkim=fail\b/', $lower) === 1;
         $authservId = trim(explode(';', $lower, 2)[0]);
-        if (!in_array($authservId, $this->trustedAuthservIds, true)) {
-            return ['spf' => 'none', 'dkim' => 'none', 'raw' => ''];
+        $isTrustedMta = in_array($authservId, $this->trustedAuthservIds, true);
+        if (!$isTrustedMta) {
+            return [
+                'spf'  => $explicitSpfFail ? 'fail' : 'none',
+                'dkim' => $explicitDkimFail ? 'fail' : 'none',
+                'raw'  => ($explicitSpfFail || $explicitDkimFail) ? $lower : '',
+            ];
         }
 
         return [

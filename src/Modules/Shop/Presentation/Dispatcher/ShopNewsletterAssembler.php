@@ -71,7 +71,7 @@ final class ShopNewsletterAssembler
     ): array {
         $twig = $d->twig ?? new TwigEnvironment(new ArrayLoader([]));
         $repository = new SqlShopNewsletterRepository($pdo, AppTier::shop()->prefix());
-        $tokenService = new ShopNewsletterTokenService();
+        $tokenService = new ShopNewsletterTokenService(pdo: $pdo, tier: AppTier::shop());
         $mailSender = new SystemMailSenderService($pdo, tablePrefix: AppTier::shop()->prefix());
         $mailerService = new ShopNewsletterMailerService(
             $mailSender,
@@ -130,7 +130,9 @@ final class ShopNewsletterAssembler
             $unsubscribeService,
             $responder,
             new RequestValidationService(),
-            $powService
+            $powService,
+            false,
+            $services['config']
         );
         $routeDispatcher = new ShopNewsletterRouteDispatcher(
             $controller,
@@ -141,7 +143,8 @@ final class ShopNewsletterAssembler
         $apiController = new ShopNewsletterApiController(
             $d->psr17Factory,
             $newsletterService,
-            $unsubscribeService
+            $unsubscribeService,
+            $services['config']
         );
 
         return [
@@ -163,7 +166,7 @@ final class ShopNewsletterAssembler
     ): ShopNewsletterApiController {
         $cfg = $config ?? new StorefrontConfigService();
         $repo = new SqlShopNewsletterRepository($pdo, AppTier::shop()->prefix());
-        $tok = new ShopNewsletterTokenService();
+        $tok = new ShopNewsletterTokenService(pdo: $pdo, tier: AppTier::shop());
         $mailer = new ShopNewsletterMailerService(
             new SystemMailSenderService($pdo, tablePrefix: AppTier::shop()->prefix()),
             $tok,
@@ -175,7 +178,8 @@ final class ShopNewsletterAssembler
         return new ShopNewsletterApiController(
             $responseFactory,
             new ShopNewsletterService($repo, $tok, $mailer, $cfg, outboxService: $outbox),
-            new ShopNewsletterUnsubscribeService($repo, $tok, $mailer, $cfg, outboxService: $outbox)
+            new ShopNewsletterUnsubscribeService($repo, $tok, $mailer, $cfg, outboxService: $outbox),
+            $cfg
         );
     }
 }

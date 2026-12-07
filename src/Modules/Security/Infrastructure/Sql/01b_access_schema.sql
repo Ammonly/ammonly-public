@@ -18,7 +18,6 @@ CREATE TABLE IF NOT EXISTS `p_mod_access_records` (
   `created_by`     INT(10) UNSIGNED NOT NULL DEFAULT 1,
   `owner`          INT(10) UNSIGNED NOT NULL DEFAULT 1,
   `owner_type`     ENUM('user', 'structure') NOT NULL DEFAULT 'user',
-  `co_owners`      LONGTEXT CHARACTER SET utf8mb4 COLLATE utf8mb4_bin DEFAULT NULL CHECK (json_valid(`co_owners`)),
   `shared_with` JSON DEFAULT NULL,
   `is_shared` TINYINT(1) UNSIGNED NOT NULL DEFAULT 0,
   PRIMARY KEY (`id`),

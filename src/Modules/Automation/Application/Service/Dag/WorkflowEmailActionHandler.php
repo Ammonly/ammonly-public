@@ -11,8 +11,11 @@ defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 use App\Core\Settings\Infrastructure\Service\RuntimeSettingResolver;
 use App\Core\Template\Application\Service\TemplateVariableResolver;
 use App\Core\Tier\Application\Service\TierPrefixResolver;
+use App\Core\Tier\Domain\Model\AppTier;
 use App\Modules\Automation\Domain\Model\WorkflowExecutionContext;
 use App\Modules\Automation\Infrastructure\Repository\SqlWorkflowDomainActionRepository;
+use App\Modules\Automation\Infrastructure\Repository\SqlWorkflowNewsletterDispatchRepository;
+use App\Modules\User\Newsletter\Application\Service\CrmNewsletterUnsubscribeLinkGenerator;
 use Exception;
 use PDO;
 
@@ -55,24 +58,42 @@ final readonly class WorkflowEmailActionHandler
             return $execContext;
         }
 
-        $defaultLang = RuntimeSettingResolver::getString('default_locale', $this->pdo, $this->tablePrefix, 'en');
-        $lang = (string) ($params['language_code']
+        $fallbackLocale = RuntimeSettingResolver::getString('default_locale', $this->pdo, $this->tablePrefix, 'en');
+        $safeFallbackLocale = $fallbackLocale !== '' ? $fallbackLocale : 'en';
+        $defaultLang = $safeFallbackLocale;
+        if ($execContext->moduleName === 'newsletter') {
+            $defaultLang = RuntimeSettingResolver::getString(
+                'newsletter.default_language',
+                $this->pdo,
+                $this->tablePrefix,
+                $safeFallbackLocale
+            );
+        }
+        $safeDefaultLang = $defaultLang !== '' ? $defaultLang : 'en';
+        $rawLang = trim((string) ($params['language_code']
             ?? $execContext->currentData['language_code']
-            ?? ($execContext->currentData['lang'] ?? $defaultLang));
+            ?? ($execContext->currentData['lang'] ?? '')));
+        $lang = $rawLang !== '' ? $rawLang : $safeDefaultLang;
         $tpl = $this->loadActiveEmailTemplate($tplCode, $lang);
         if ($tpl === null) {
             return $execContext;
         }
 
+        $fullName = trim(
+            (string) ($execContext->currentData['first_name'] ?? '')
+            . ' '
+            . (string) ($execContext->currentData['last_name'] ?? '')
+        );
         $recipientName = trim((string) ($execContext->currentData['contact_name']
-            ?? ($execContext->currentData['from_name'] ?? '')));
+            ?? ($execContext->currentData['from_name'] ?? ($fullName !== '' ? $fullName : ''))));
         $vars = $this->buildTemplateVariables($execContext, $recipientName);
+        $headers = $this->enrichNewsletterVariablesAndHeaders($execContext, $recipientEmail, $vars);
         $subject = $this->renderTemplateText((string) $tpl['subject'], $vars, false);
         $bodyHtml = $this->renderTemplateText((string) $tpl['body_html'], $vars, true);
         $bodyText = $this->renderTemplateText((string) ($tpl['body_text'] ?? ''), $vars, false);
         $actorId = max(1, (int) ($execContext->actorUserId ?? $execContext->currentData['owner'] ?? 1));
 
-        $queueId = $this->repository->enqueueMailRecord([
+        $mailPayload = [
             'template_id'     => !empty($tpl['id']) ? (int) $tpl['id'] : null,
             'smtp_id'         => !empty($tpl['smtp_id']) ? (int) $tpl['smtp_id'] : null,
             'recipient_email' => $recipientEmail,
@@ -80,8 +101,13 @@ final readonly class WorkflowEmailActionHandler
             'subject'         => $subject,
             'body_html'       => $bodyHtml,
             'body_text'       => $bodyText,
+            'headers'         => $headers,
             'actor_id'        => $actorId,
-        ]);
+        ];
+        $queueId = $headers !== []
+            ? (new SqlWorkflowNewsletterDispatchRepository($this->pdo, $this->tablePrefix, $this->repository))
+                ->enqueueMailWithHeaders($mailPayload)
+            : $this->repository->enqueueMailRecord($mailPayload);
 
         return $queueId !== null
             ? $execContext->withCurrentData(array_merge($execContext->currentData, ['mail_queue_id' => $queueId]))
@@ -105,7 +131,19 @@ final readonly class WorkflowEmailActionHandler
             'en'
         );
 
-        return $this->repository->getMailTemplateRepository()->findTemplate($tplCode, $effectiveLang, true);
+        $found = $this->repository->getMailTemplateRepository()->findTemplate($tplCode, $effectiveLang, true);
+        if ($found !== null) {
+            return $found;
+        }
+        $defaultsFile = dirname(__DIR__, 6) . '/config/mail/default_templates.php';
+        $catalog = is_file($defaultsFile) ? (array) (require $defaultsFile) : [];
+
+        return isset($catalog[$tplCode])
+            ? \App\Core\Mail\Infrastructure\Repository\SqlSystemMailTemplateRepository::resolveFallbackTemplate(
+                $tplCode,
+                $effectiveLang
+            )
+            : null;
     }
 
     /**
@@ -136,7 +174,8 @@ final readonly class WorkflowEmailActionHandler
     private function resolveRecipientEmail(WorkflowExecutionContext $execContext, array $params): string
     {
         $direct = (string) ($execContext->currentData['from_email']
-            ?? ($execContext->currentData['contact_email'] ?? ($params['recipient_email'] ?? '')));
+            ?? ($execContext->currentData['contact_email']
+                ?? ($execContext->currentData['email'] ?? ($params['recipient_email'] ?? ''))));
         if ($direct !== '' || $this->pdo === null) {
             return $direct;
         }
@@ -181,6 +220,31 @@ final readonly class WorkflowEmailActionHandler
         }
 
         return $vars;
+    }
+
+    /**
+     * @param array<string, string> $vars
+     * @return array<string, string>
+     */
+    private function enrichNewsletterVariablesAndHeaders(
+        WorkflowExecutionContext $execContext,
+        string $recipientEmail,
+        array &$vars,
+    ): array {
+        if ($execContext->moduleName !== 'newsletter') {
+            return [];
+        }
+        $tier = $this->tablePrefix === AppTier::panel()->prefix() ? AppTier::panel() : AppTier::crm();
+        $bundle = (new CrmNewsletterUnsubscribeLinkGenerator($this->pdo, $tier))
+            ->buildUnsubscribeBundle($recipientEmail);
+        $vars['unsubscribe_confirm_url'] = $bundle['unsubscribe_confirm_url'];
+        $vars['unsubscribe_url'] = $bundle['unsubscribe_confirm_url'];
+        $vars['app_name'] = $vars['app_name']
+            ?? RuntimeSettingResolver::getString('app_name', $this->pdo, $this->tablePrefix, 'Store');
+
+        $status = strtolower(trim((string) ($execContext->currentData['newsletter_status'] ?? '')));
+
+        return $status === 'subscribed' ? $bundle['headers'] : [];
     }
 
     /** @param array<string, string> $vars */

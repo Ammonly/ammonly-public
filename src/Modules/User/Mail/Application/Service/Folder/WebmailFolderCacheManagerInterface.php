@@ -48,4 +48,14 @@ interface WebmailFolderCacheManagerInterface
      * @param array<string> $folderOrder Ordered folder paths.
      */
     public function updateFolderOrder(int $mailboxId, array $folderOrder): void;
+
+    /**
+     * Updates the cached unseen message counter for a specific folder path in memory and database.
+     */
+    public function setFolderUnseenCount(int $mailboxId, string $folderPath, int $unseenCount): void;
+
+    /**
+     * Invalidates cached folder hierarchy for a mailbox in memory and database.
+     */
+    public function invalidateCachedAccountFolders(int $mailboxId): void;
 }

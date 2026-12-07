@@ -209,7 +209,7 @@ return [
     'home_articles_eyebrow' => 'Knowledge & Briefings',
     'home_articles_title' => 'Expert Guides & Case Studies',
     'home_meta_desc' =>
-        'Self-hosted B2B and B2C commerce platform integrated with CRM, live inventory, '
+        'Self-hosted B2B and B2C commerce platform integrated with CRM, '
         . 'services, and knowledge base. Explore catalog, wholesale pricing, and guides.',
     'home_newsletter_heading' => 'Stay updated on new releases and B2B promotions',
     'home_seo_title' => 'Online Store B2B & B2C',

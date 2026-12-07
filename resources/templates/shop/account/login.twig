@@ -7,7 +7,9 @@
   @var int cart_count Active shopping cart item count.
   @var string return_url Validated post-login destination URL.
 #}
-{% extends 'shop/layout.twig' %}
+{% extends (active_shell_template.login_twig_template|default('') starts with '@tier_templates/')
+    ? active_shell_template.login_twig_template
+    : 'shop/layout.twig' %}
 
 {% block title %}{{ 'auth_login_page_title'|trans('shop') }}{% endblock %}
 

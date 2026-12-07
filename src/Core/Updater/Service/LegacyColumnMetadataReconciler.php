@@ -80,8 +80,27 @@ final readonly class LegacyColumnMetadataReconciler
                 $updated += $this->migrateOrDeduplicateFieldRow($qTable, $row, $rule, $hasName, $hasColExpr, $hasLabel);
             }
         }
+        if (isset($cols['uitype_id'])) {
+            $updated += $this->normalizeCoOwnersFieldUiType($qTable);
+        }
 
         return $updated;
+    }
+
+    private function normalizeCoOwnersFieldUiType(string $qTable): int
+    {
+        try {
+            $stmt = $this->pdo->prepare(
+                "UPDATE {$qTable} SET `uitype_id` = 7005 WHERE `field_key` = 'co_owners' AND `uitype_id` = 7004"
+            );
+            $stmt->execute();
+
+            return $stmt->rowCount();
+        } catch (Exception $e) {
+            error_log('[LegacyColumnMetadataReconciler] normalizeCoOwnersFieldUiType: ' . $e->getMessage());
+
+            return 0;
+        }
     }
 
     /**

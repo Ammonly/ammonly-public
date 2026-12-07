@@ -98,7 +98,12 @@ return [
     'Email message preview' => 'Podgląd wiadomości e-mail',
     'Email Queue' => 'Kolejka Email',
     'Emails' => 'Maile',
+    'Email signature' => 'Podpis e-mail',
     'Email signature (HTML / Text)' => 'Sygnatura e-mail (HTML / Tekst)',
+    'Insert / toggle signature' => 'Wstaw / przełącz podpis',
+    'Configure signature...' => 'Konfiguruj podpis...',
+    'Appended automatically to new messages and replies' =>
+        'Dołączany automatycznie do nowych wiadomości i odpowiedzi',
     'Email template' => 'Szablon wiadomości e-mail',
     'Email Template Builder' => 'Kreator szablonów e-mail',
     'Email template editor' => 'Edytor szablonów e-mail',

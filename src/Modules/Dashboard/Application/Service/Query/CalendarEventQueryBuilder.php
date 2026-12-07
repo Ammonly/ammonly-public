@@ -9,6 +9,7 @@ namespace App\Modules\Dashboard\Application\Service\Query;
 defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
 use App\Core\Database\Security\SqlIdentifierValidator;
+use App\Core\Engine\Application\Persistence\CoOwnerSnapshotColumn;
 use App\Core\Engine\Infrastructure\Schema\SqlTableSchemaHelper;
 use App\Core\Memory\Domain\Contract\ResettableCacheInterface;
 use App\Core\Tier\Application\Service\TierPrefixResolver;
@@ -127,7 +128,9 @@ final class CalendarEventQueryBuilder implements ResettableCacheInterface
             $colOrNull('priority', 'taskpriority'), $colOrNull('company_id'),
             $colOrNull('contact_id'), $colOrNull('project_id'), $colOrNull('contract_id'),
             $colOrNull('ticket_id'), $colOrNull('task_id'), $colOrNull('description'), $colOrNull('location'),
-            $colOrNull('meeting_url'), 'cal.`owner`', $colOrNull('co_owners'), 'cal.`created_by`',
+            $colOrNull('meeting_url'), 'cal.`owner`',
+            (new CoOwnerSnapshotColumn())->selectOrNull($pdo, $calTable, '`cal`'),
+            'cal.`created_by`',
             'cal.`special_access`',
             ...($includeAttendees ? [$colOrNull('attendees')] : []),
         ];

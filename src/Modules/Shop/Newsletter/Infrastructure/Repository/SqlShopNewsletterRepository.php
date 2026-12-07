@@ -135,7 +135,7 @@ final readonly class SqlShopNewsletterRepository implements ShopNewsletterReposi
             ':category_states_json'      => $this->encodeJson($data['category_states_json'] ?? []),
             ':status'                    => (string) ($data['status'] ?? 'pending_confirmation'),
             ':source'                    => (string) ($data['source'] ?? 'shop_footer'),
-            ':language_code'             => (string) ($data['language_code'] ?? 'pl'),
+            ':language_code'             => (string) ($data['language_code'] ?? 'en'),
             ':consent_version'           => $data['consent_version'] ?? null,
             ':subscribed_at'             => $data['subscribed_at'] ?? $now,
             ':confirmed_at'              => $data['confirmed_at'] ?? null,

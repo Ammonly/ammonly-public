@@ -32,14 +32,14 @@ final readonly class SqlShopPageRepository implements ShopPageRepositoryInterfac
         . 'p.`template_id`, p.`view_access`, p.`content`, p.`excerpt`, p.`image_url`, p.`author_name`, '
         . 'p.`meta_title`, p.`meta_description`, p.`schema_type`, p.`is_active`, p.`is_featured`, '
         . 'p.`featured_order`, p.`featured_up`, p.`featured_down`, p.`publish_up`, p.`publish_down`, '
-        . 'p.`hits`, p.`version`, p.`sort_order`, p.`special_access`, p.`owner`, p.`co_owners`, '
+        . 'p.`hits`, p.`version`, p.`sort_order`, p.`special_access`, p.`owner`, '
         . 'p.`created_at`, p.`updated_at`';
 
     /** @var list<string> */
     private const array EXTENDED_COLUMNS = [
         'subtitle', 'title_tag', 'intro_display_mode', 'intro_tag', 'info_block_position',
-        'show_toc', 'sidebar_position', 'image_alt', 'meta_robots', 'canonical_url',
-        'layout_config_json', 'tags',
+        'show_toc', 'sidebar_position', 'image_alt', 'icon_class', 'meta_robots', 'canonical_url',
+        'layout_config_json', 'display_options_json', 'tags',
     ];
 
     private const string DATETIME_FORMAT = 'Y-m-d H:i:s';
@@ -307,14 +307,17 @@ final readonly class SqlShopPageRepository implements ShopPageRepositoryInterfac
     private function baseSelectSql(): string
     {
         $cols = SqlTableSchemaHelper::getTableColumns($this->pdo, $this->rawPagesTable);
-        $extra = [];
+        $extra = [
+            (new \App\Core\Engine\Application\Persistence\CoOwnerSnapshotColumn())
+                ->selectOrNull($this->pdo, $this->rawPagesTable, '`p`'),
+        ];
         foreach (self::EXTENDED_COLUMNS as $col) {
             if ($cols === [] || isset($cols[$col])) {
                 $extra[] = 'p.`' . $col . '`';
             }
         }
 
-        return 'SELECT ' . self::SELECT_FIELDS . ($extra !== [] ? ', ' . implode(', ', $extra) : '');
+        return 'SELECT ' . self::SELECT_FIELDS . ', ' . implode(', ', $extra);
     }
 
     private function resolveOrderByClause(string $sortMode): string

@@ -139,12 +139,12 @@ WHERE f.module_id = 108 AND f.field_key IN (
 -- 6. Default Filter for Module 108
 INSERT INTO `p_core_filter_records`
 (`id`, `module_id`, `name`, `label`, `icon_class`, `visible_fields`, `default_sort`, `default_order`,
- `per_page`, `is_default`, `is_system`, `scope`, `conditions`, `co_owners`, `created_by`, `owner`)
+ `per_page`, `is_default`, `is_system`, `scope`, `conditions`, `created_by`, `owner`)
 VALUES
 (1108, 108, 'all', 'All Checklist Items', 'bi bi-list-check',
  CONCAT('["name","target_module","stage_field","stage_value","enforcement_mode",',
         '"weight","sort_order","is_active","special_access"]'),
- 'sort_order', 'ASC', 25, 1, 1, 'public', NULL, NULL, 1, 1)
+ 'sort_order', 'ASC', 25, 1, 1, 'public', NULL, 1, 1)
 ON DUPLICATE KEY UPDATE
  `label` = VALUES(`label`),
  `icon_class` = VALUES(`icon_class`),

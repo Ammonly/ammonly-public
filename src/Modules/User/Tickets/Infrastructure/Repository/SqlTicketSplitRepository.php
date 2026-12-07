@@ -10,6 +10,8 @@ defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
 use App\Core\Tier\Domain\Service\TierRegistry;
 use App\Core\Database\Security\SqlIdentifierValidator;
+use App\Core\Engine\Application\Persistence\CoOwnerSnapshotColumn;
+use App\Core\Engine\Infrastructure\Repository\CoOwnerTableWriter;
 use App\Core\Engine\Infrastructure\Schema\SqlTableSchemaHelper;
 use InvalidArgumentException;
 use PDO;
@@ -39,7 +41,13 @@ final readonly class SqlTicketSplitRepository
             return null;
         }
         $quotedTable = SqlIdentifierValidator::quote($safeTable);
-        $colSql = implode(', ', array_map(static fn(string $c): string => SqlIdentifierValidator::quote($c), $cols));
+        $physicalCols = array_values(array_filter(
+            $cols,
+            static fn(string $c): bool => $c !== CoOwnerSnapshotColumn::COLUMN
+        ));
+        $exprs = array_map(static fn(string $c): string => SqlIdentifierValidator::quote($c), $physicalCols);
+        $exprs[] = (new CoOwnerSnapshotColumn())->selectOrNull($this->pdo, $safeTable, $quotedTable);
+        $colSql = implode(', ', $exprs);
         $accessSql = in_array(self::COL_SPECIAL_ACCESS, $cols, true) ? self::SQL_AND_ACTIVE : '';
         $stmt = $this->pdo->prepare("SELECT {$colSql} FROM {$quotedTable} WHERE `id` = :id{$accessSql} LIMIT 1");
         $stmt->execute([':id' => $ticketId]);
@@ -115,11 +123,11 @@ final readonly class SqlTicketSplitRepository
             "INSERT INTO {$quotedTable}
              (`ticket_no`, `subject`, `ticket_type`, `ticket_status`, `category`, `priority`,
               `urgency`, `impact`, `company_id`, `contract_id`, `parent_id`, `channel`,
-              `description`, `created_by`, `owner`, `co_owners`, `special_access`{$syncColSql})
+              `description`, `created_by`, `owner`, `special_access`{$syncColSql})
              VALUES
              (:ticket_no, :subject, :ticket_type, :ticket_status, :category, :priority,
               :urgency, :impact, :company_id, :contract_id, :parent_id, :channel,
-              :description, :created_by, :owner, :co_owners, 1{$syncValSql})"
+              :description, :created_by, :owner, 1{$syncValSql})"
         );
         $emailId = (int) ($childAttributes['email_id'] ?? 0);
         $ownerId = (int) ($childAttributes['owner_id'] ?? 1);
@@ -139,14 +147,18 @@ final readonly class SqlTicketSplitRepository
             ':description'   => (string) $childAttributes['description'],
             ':created_by'    => $ownerId,
             ':owner'         => $ownerId,
-            ':co_owners'     => $parentTicket['co_owners'] ?? null,
         ];
         if ($hasSyncCol) {
             $params[':is_sync_enabled'] = (int) ($childAttributes['sync_enabled'] ?? 0);
         }
         $stmt->execute($params);
+        $newId = (int) $this->pdo->lastInsertId();
+        if (!empty($parentTicket['co_owners'])) {
+            (new CoOwnerTableWriter($this->pdo))
+                ->replaceForRecordsTable($safeTable, $newId, $parentTicket['co_owners']);
+        }
 
-        return (int) $this->pdo->lastInsertId();
+        return $newId;
     }
 
     public function copyTicketContacts(string $tierPrefix, int $sourceTicketId, int $newTicketId): void

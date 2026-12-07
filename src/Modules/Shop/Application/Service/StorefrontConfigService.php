@@ -10,6 +10,7 @@ defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
 use App\Core\Analytics\Domain\Contract\GoogleTagSettingsProviderInterface;
 use App\Core\Seo\Application\Service\SiteIdentitySchemaBuilder;
+use App\Core\Settings\Domain\Service\TierPriceDisplayModeResolver;
 use App\Modules\Shop\Checkout\Domain\Repository\ShopShippingAndPaymentMethodRepositoryInterface;
 use App\Modules\Shop\Checkout\Infrastructure\Repository\SqlShopShippingAndPaymentMethodRepository;
 use App\Modules\Shop\Domain\Model\{
@@ -34,9 +35,12 @@ final class StorefrontConfigService implements GoogleTagSettingsProviderInterfac
     public const string DEFAULT_LOGO_ON_LIGHT = '/assets/images/brand/ammonly-store-logo-dark.svg?v=1.2.0';
     private const string SHOP_PREFIX = '/shop/';
     private const string LEGAL_PREFIX = '/shop/legal/';
+    private const array DEFAULT_SHIPPABLE_COUNTRIES_ROW1 = [
+        'AT', 'BE', 'BG', 'CH', 'CY', 'CZ', 'DE', 'DK', 'EE', 'ES', 'FI', 'FR', 'GB', 'GR', 'HR', 'HU',
+    ];
     /** @var list<string> */
     public const array DEFAULT_SHIPPABLE_COUNTRIES = [
-        'AT', 'BE', 'BG', 'CH', 'CY', 'CZ', 'DE', 'DK', 'EE', 'ES', 'FI', 'FR', 'GB', 'GR', 'HR', 'HU',
+        ...self::DEFAULT_SHIPPABLE_COUNTRIES_ROW1,
         'IE', 'IS', 'IT', 'LI', 'LT', 'LU', 'LV', 'MT', 'NL', 'NO', 'PL', 'PT', 'RO', 'SE', 'SI', 'SK',
     ];
     private const array DEFAULT_EN_SLUGS = [
@@ -61,8 +65,12 @@ final class StorefrontConfigService implements GoogleTagSettingsProviderInterfac
 
     public function appName(): string { return $this->readString('app_name', '', 'Ammonly Shop'); }
     public function defaultCurrency(): string { return strtoupper($this->readString('default_currency', '', 'EUR')); }
+    public function priceDisplayMode(): string {
+        return TierPriceDisplayModeResolver::normalizeSetting($this->readScoped('price_display_mode'));
+    }
     public function timezone(): string { return $this->readString('timezone', '', 'UTC'); }
     public function companyName(): string { return $this->identity()['company_name']; }
+    public function brandName(): string { return $this->readScoped('brand_name') ?: $this->displayCompanyName(); }
     public function companyTaxId(): string { return $this->identity()['company_tax_id']; }
     public function companyNip(): string { return $this->identity()['company_tax_id']; }
     public function companyKrs(): string { return $this->identity()['company_krs']; }
@@ -76,8 +84,7 @@ final class StorefrontConfigService implements GoogleTagSettingsProviderInterfac
     public function contactEmail(): string { return $this->identity()['contact_email']; }
     public function contactPhone(): string { return $this->identity()['contact_phone']; }
     public function companyWebsite(): string { return $this->identity()['company_website']; }
-    public function supportHours(): string
-    {
+    public function supportHours(): string {
         return $this->readString('shop.support_hours', '', 'Mon-Fri 08:00-18:00');
     }
     public function bankIban(): string { return $this->identity()['bank_iban']; }
@@ -86,43 +93,33 @@ final class StorefrontConfigService implements GoogleTagSettingsProviderInterfac
     public function logoDarkUrl(): string { return $this->identity()['logo_dark_url']; }
     public function logoLightUrl(): string { return $this->identity()['logo_light_url']; }
     public function euOssEnabled(): bool { return $this->readBool('shop.eu_oss_enabled', false); }
-    public function shippingCutoffHour(): int
-    {
+    public function shippingCutoffHour(): int {
         $raw = (int) $this->readString('shop.shipping_cutoff_hour', '', '14');
         return ($raw >= 6 && $raw <= 20) ? $raw : 14;
     }
     /** @return array<string, int|bool|string> */
-    public function shippingCutoffInfo(?\DateTimeImmutable $now = null): array
-    {
+    public function shippingCutoffInfo(?\DateTimeImmutable $now = null): array {
         return StorefrontShippingCutoffPolicy::resolve($this->shippingCutoffHour(), $now, $this->timezone());
     }
     /** @return list<string> */
-    public function allowedLocales(): array
-    {
-        if ($this->localesCache !== null) {
-            return $this->localesCache;
-        }
+    public function allowedLocales(): array {
+        if ($this->localesCache !== null) { return $this->localesCache; }
         $dbLocales = $this->layoutRepository?->fetchActiveLanguageCodes() ?? [];
-        if ($dbLocales !== []) {
-            return $this->localesCache = $dbLocales;
-        }
-        $cfgLocales = SqlShopShippingAndPaymentMethodRepository::loadDefaults()['locales'] ?? self::FALLBACK_LOCALES;
-        return $this->localesCache = is_array($cfgLocales) && $cfgLocales !== []
-            ? array_values(array_map('strval', $cfgLocales)) : self::FALLBACK_LOCALES;
+        if ($dbLocales !== []) { return $this->localesCache = $dbLocales; }
+        $cfg = SqlShopShippingAndPaymentMethodRepository::loadDefaults()['locales'] ?? self::FALLBACK_LOCALES;
+        return $this->localesCache = is_array($cfg) && $cfg !== []
+            ? array_values(array_map('strval', $cfg)) : self::FALLBACK_LOCALES;
     }
-    public static function createDefaultMethodRepository(): ShopShippingAndPaymentMethodRepositoryInterface
-    {
+    public static function createDefaultMethodRepository(): ShopShippingAndPaymentMethodRepositoryInterface {
         return new SqlShopShippingAndPaymentMethodRepository();
     }
-    public function defaultLocale(): string
-    {
+    public function defaultLocale(): string {
         $allowed = $this->allowedLocales();
         $fallback = $allowed[0] ?? 'en';
         $raw = strtolower($this->readString('shop.default_locale', '', $fallback));
         return in_array($raw, $allowed, true) ? $raw : $fallback;
     }
-    public function defaultCountry(): string
-    {
+    public function defaultCountry(): string {
         $shippable = $this->shippableCountries();
         foreach ([$this->readString('shop.default_country', '', ''), $this->companyCountry()] as $candidate) {
             $cc = strtoupper(trim($candidate));
@@ -133,8 +130,7 @@ final class StorefrontConfigService implements GoogleTagSettingsProviderInterfac
         return count($shippable) === 1 ? $shippable[0] : '';
     }
     public function displayCompanyName(): string { return $this->companyName() ?: $this->appName(); }
-    public function themePreset(): string
-    {
+    public function themePreset(): string {
         $raw = strtolower(trim($this->readString('shop.theme_preset', 'SHOP_THEME_PRESET', 'clean-retail')));
         return in_array($raw, self::ALLOWED_PRESETS, true) ? $raw : 'clean-retail';
     }
@@ -151,8 +147,7 @@ final class StorefrontConfigService implements GoogleTagSettingsProviderInterfac
     public function seoSameAsUrls(): array {
         return SiteIdentitySchemaBuilder::parseSameAsUrls($this->readScoped('seo_same_as_urls'));
     }
-    public function seoSoftwareApplicationCategory(): string
-    {
+    public function seoSoftwareApplicationCategory(): string {
         return $this->readScoped('seo_software_application_category');
     }
     public function googleTagScriptBaseUrl(): string {
@@ -162,38 +157,29 @@ final class StorefrontConfigService implements GoogleTagSettingsProviderInterfac
         return $this->readScoped('google_tag_connect_origins', 'AMMONLY_GOOGLE_TAG_CONNECT_ORIGINS');
     }
     public function hasSellerAddress(): bool { return $this->companyStreet() !== '' || $this->companyCity() !== ''; }
-    public function hasSellerIdentity(): bool
-    {
+    public function hasSellerIdentity(): bool {
         return $this->companyName() !== '' || $this->companyNip() !== '' || $this->companyKrs() !== ''
             || $this->companyRegon() !== '' || $this->companyBdo() !== '' || $this->hasSellerAddress()
             || $this->contactEmail() !== '' || $this->contactPhone() !== ''
             || $this->companyWebsite() !== '' || $this->bankIban() !== '';
     }
-    public function freeShippingThreshold(): float
-    {
+    public function freeShippingThreshold(): float {
         $repo = $this->methodRepository ?? new SqlShopShippingAndPaymentMethodRepository();
-        foreach ($repo->findActiveShippingMethods(true) as $method) {
-            if (!empty($method['free_shipping_eligible']) && isset($method['free_from_gross'])) {
-                $val = (float) $method['free_from_gross'];
-                if ($val > 0.0) {
-                    return round($val, 2);
-                }
-            }
+        foreach ($repo->findActiveShippingMethods(true) as $m) {
+            $val = !empty($m['free_shipping_eligible']) ? (float) ($m['free_from_gross'] ?? 0.0) : 0.0;
+            if ($val > 0.0) { return round($val, 2); }
         }
         return 0.0;
     }
     public function shippingCourierPrice(): float { return $this->resolveMethodPrice('courier'); }
     public function shippingLockerPrice(): float { return $this->resolveMethodPrice('locker'); }
     public function shippingExpressPrice(): float { return $this->resolveMethodPrice('express'); }
-    public function primaryShippingServiceName(): string
-    {
+    public function primaryShippingServiceName(): string {
         $methods = ($this->methodRepository ?? new SqlShopShippingAndPaymentMethodRepository())
             ->findActiveShippingMethods(true);
-        $name = trim((string) ($methods[0]['name'] ?? ''));
-        return $name !== '' ? $name : 'Standard Shipping';
+        return trim((string) ($methods[0]['name'] ?? '')) ?: 'Standard Shipping';
     }
-    private function resolveMethodPrice(string $deliveryType): float
-    {
+    private function resolveMethodPrice(string $deliveryType): float {
         $repo = $this->methodRepository ?? new SqlShopShippingAndPaymentMethodRepository();
         foreach ($repo->findActiveShippingMethods(true) as $m) {
             if (($m['delivery_type'] ?? '') === $deliveryType) {
@@ -203,39 +189,43 @@ final class StorefrontConfigService implements GoogleTagSettingsProviderInterfac
         return 0.0;
     }
     /** @return list<string> */
-    public function shippableCountries(): array
-    {
+    public function shippableCountries(): array {
         $raw = $this->readString('shop.shippable_countries', 'SHOP_SHIPPABLE_COUNTRIES', '');
         $parsed = [];
         foreach ($raw !== '' ? explode(',', $raw) : [] as $part) {
             $code = strtoupper(trim($part));
-            if (preg_match('/^[A-Z]{2}$/', $code) === 1 && !in_array($code, $parsed, true)) {
-                $parsed[] = $code;
-            }
+            if (preg_match('/^[A-Z]{2}$/', $code) === 1 && !in_array($code, $parsed, true)) { $parsed[] = $code; }
         }
-        if ($parsed !== []) {
-            return $parsed;
-        }
+        if ($parsed !== []) { return $parsed; }
         $cfg = SqlShopShippingAndPaymentMethodRepository::loadDefaults()['shippable_countries'] ?? null;
         return is_array($cfg) && $cfg !== []
             ? array_values(array_map('strval', $cfg)) : self::DEFAULT_SHIPPABLE_COUNTRIES;
     }
     public function requireTermsAcceptance(): bool { return $this->readBool('shop.require_terms_acceptance', true); }
     public function cookieBannerEnabled(): bool { return $this->readBool('shop.cookie_banner_enabled', true); }
+    public function wishlistEnabled(): bool { return $this->readBool('shop.wishlist_enabled', true); }
     public function newsletterDoiTtlHours(): int { return $this->retentionPolicy()->newsletterDoiTtlHours; }
     public function newsletterUnsubTokenTtlHours(): int { return $this->retentionPolicy()->newsletterUnsubTtlHours; }
-    public function newsletterResendCooldownSeconds(): int
-    {
+    public function newsletterUnsubscribeLinkTtlDays(): int {
+        return $this->retentionPolicy()->newsletterUnsubLinkTtlDays;
+    }
+    public function newsletterDefaultLanguage(): string {
+        $fb = $this->readString('newsletter.default_language', '', 'en');
+        $raw = strtolower(trim($this->readString('shop.newsletter_default_language', '', $fb)));
+        return in_array($raw, $this->allowedLocales(), true) ? $raw : 'en';
+    }
+    public function newsletterSendLifecycleNotices(): bool {
+        return $this->readBool('shop.newsletter_send_lifecycle_notices', false);
+    }
+    public function newsletterResendCooldownSeconds(): int {
         $raw = (int) $this->readString('shop.newsletter_resend_cooldown_seconds', '', '120');
         return ($raw >= 10 && $raw <= 3600) ? $raw : 120;
     }
-    public function newsletterDefaultCategory(): string
-    {
+    public function newsletterDefaultCategory(): string {
         $raw = strtolower(trim($this->readString('shop.newsletter_default_category', '', 'shop_news')));
         return preg_match('/^[a-z0-9_.-]{2,64}$/', $raw) === 1 ? $raw : 'shop_news';
     }
-    public function operationalPolicy(): StorefrontOperationalPolicy
-    {
+    public function operationalPolicy(): StorefrontOperationalPolicy {
         return $this->operationalCache ??= StorefrontOperationalPolicy::fromSettings($this->loadSettings());
     }
     private function op(): StorefrontOperationalPolicy { return $this->operationalPolicy(); }
@@ -265,8 +255,7 @@ final class StorefrontConfigService implements GoogleTagSettingsProviderInterfac
     public function reviewInviteBatchLimit(): int { return $this->op()->reviewInviteBatchLimit; }
     public function searchBoostWeight(string $type): int { return $this->op()->searchBoostFor($type); }
     public function termsPageSlug(string $loc = 'en'): string { return $this->slug('terms', 'terms', $loc); }
-    public function privacyPageSlug(string $loc = 'en'): string
-    {
+    public function privacyPageSlug(string $loc = 'en'): string {
         return $this->slug('privacy', 'privacy-policy', $loc);
     }
     public function privacyUrl(string $loc = 'en'): string { return self::SHOP_PREFIX . $this->privacyPageSlug($loc); }
@@ -277,18 +266,15 @@ final class StorefrontConfigService implements GoogleTagSettingsProviderInterfac
     public function accessibilityUrl(string $loc = 'en'): string {
         return strtolower(trim($loc)) === 'pl' ? '/shop/deklaracja-dostepnosci' : '/shop/accessibility-statement';
     }
-    public function returnsPageSlug(string $loc = 'en'): string
-    {
+    public function returnsPageSlug(string $loc = 'en'): string {
         return $this->slug('returns', 'returns-and-complaints', $loc);
     }
-    public function shippingPageSlug(string $loc = 'en'): string
-    {
+    public function shippingPageSlug(string $loc = 'en'): string {
         return $this->slug('shipping', 'shipping-and-payments', $loc);
     }
     public function contactPageSlug(string $loc = 'en'): string { return $this->slug('contact', 'contact', $loc); }
     public function aboutPageSlug(string $loc = 'en'): string { return $this->localizeSlug('about-us', $loc); }
-    private function slug(string $type, string $default, string $loc): string
-    {
+    private function slug(string $type, string $default, string $loc): string {
         return $this->localizeSlug($this->readString('shop.' . $type . '_page_slug', '', $default), $loc);
     }
     public function toSellerPdfArray(): array
@@ -305,8 +291,7 @@ final class StorefrontConfigService implements GoogleTagSettingsProviderInterfac
             'iban' => $id['bank_iban'], 'logo_url' => $id['logo_url'],
         ];
     }
-    public function retentionPolicy(): StorefrontRetentionPolicy
-    {
+    public function retentionPolicy(): StorefrontRetentionPolicy {
         return StorefrontRetentionPolicy::fromSettings($this->loadSettings());
     }
     /** @return array<string, mixed> */
@@ -324,17 +309,19 @@ final class StorefrontConfigService implements GoogleTagSettingsProviderInterfac
 
         return array_merge($identityExport, [
             'app_name' => $this->appName(), 'currency' => $this->defaultCurrency(),
+            'price_display_mode' => $this->priceDisplayMode(),
             'timezone' => $this->timezone(), 'default_locale' => $this->defaultLocale(),
             'default_country' => $this->defaultCountry(), 'shippable_countries' => $this->shippableCountries(),
             'allowed_locales' => $this->allowedLocales(), 'display_company_name' => $this->displayCompanyName(),
-            'company_nip' => $id['company_tax_id'], 'support_hours' => $this->supportHours(),
+            'brand_name' => $this->brandName(), 'company_nip' => $id['company_tax_id'],
+            'support_hours' => $this->supportHours(),
             'has_seller_address' => $this->hasSellerAddress(), 'has_seller_identity' => $this->hasSellerIdentity(),
             'free_shipping_threshold' => $this->freeShippingThreshold(),
             'shipping_courier_price' => $this->shippingCourierPrice(),
             'shipping_locker_price' => $this->shippingLockerPrice(),
             'shipping_express_price' => $this->shippingExpressPrice(),
             'require_terms_acceptance' => $this->requireTermsAcceptance(),
-            'cookie_banner_enabled' => $this->cookieBannerEnabled(),
+            'cookie_banner_enabled' => $this->cookieBannerEnabled(), 'wishlist_enabled' => $this->wishlistEnabled(),
             'terms_slug' => $slugs['terms'], 'privacy_slug' => $slugs['privacy'], 'returns_slug' => $slugs['returns'],
             'shipping_slug' => $slugs['shipping'], 'contact_slug' => $slugs['contact'], 'about_slug' => $slugs['about'],
             'terms_url' => self::SHOP_PREFIX . $slugs['terms'], 'privacy_url' => self::SHOP_PREFIX . $slugs['privacy'],
@@ -345,6 +332,7 @@ final class StorefrontConfigService implements GoogleTagSettingsProviderInterfac
             'privacy_modal_url' => self::LEGAL_PREFIX . $slugs['privacy'],
             'returns_modal_url' => self::LEGAL_PREFIX . $slugs['returns'],
             'newsletter_default_category' => $this->newsletterDefaultCategory(),
+            'newsletter_default_language' => $this->newsletterDefaultLanguage(),
             'newsletter_unsubscribe_url' => '/shop/newsletter/unsubscribe', 'theme_preset' => $this->themePreset(),
             'withdrawal_url' => $this->withdrawalUrl($locale), 'accessibility_url' => $this->accessibilityUrl($locale),
             'eu_oss_enabled' => $this->euOssEnabled(), 'seo_schema_context_url' => $this->seoSchemaContextUrl(),

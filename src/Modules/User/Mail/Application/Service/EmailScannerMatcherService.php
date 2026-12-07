@@ -172,7 +172,7 @@ final readonly class EmailScannerMatcherService implements EmailScannerMatcherSe
     /**
      * Checks if email was already imported using RFC 822 Message-ID or composite hash.
      *
-     * @return array{id: int, owner: int, co_owners: string|null}|null Existing record or null.
+     * @return array{id: int, owner: int}|null Existing record or null.
      */
     private function findExistingEmailRecord(
         int $mailboxId,
@@ -183,21 +183,20 @@ final readonly class EmailScannerMatcherService implements EmailScannerMatcherSe
         $table = \App\Core\Database\Security\SqlIdentifierValidator::quote($this->tablePrefix . 'mod_emails_records');
 
         if ($messageId !== null && trim($messageId) !== '') {
-            $sql = "SELECT `id`, `owner`, `co_owners` FROM {$table} "
+            $sql = "SELECT `id`, `owner` FROM {$table} "
                 . 'WHERE `message_id` = :mid AND `special_access` = 1 LIMIT 1';
             $stmt = $this->pdo->prepare($sql);
             $stmt->execute([':mid' => trim($messageId)]);
             $row = $stmt->fetch(PDO::FETCH_ASSOC);
             if ($row !== false) {
                 return [
-                    'id'        => (int) $row['id'],
-                    'owner'     => (int) $row['owner'],
-                    'co_owners' => isset($row['co_owners']) ? (string) $row['co_owners'] : null,
+                    'id'    => (int) $row['id'],
+                    'owner' => (int) $row['owner'],
                 ];
             }
         }
 
-        $sqlFb = "SELECT `id`, `owner`, `co_owners` FROM {$table} "
+        $sqlFb = "SELECT `id`, `owner` FROM {$table} "
             . 'WHERE `mailbox_id` = :mbid AND `from_email` = :from AND `subject` = :subj '
             . 'AND `special_access` = 1 LIMIT 1';
         $stmtFb = $this->pdo->prepare($sqlFb);
@@ -210,9 +209,8 @@ final readonly class EmailScannerMatcherService implements EmailScannerMatcherSe
 
         if ($rowFb !== false) {
             return [
-                'id'        => (int) $rowFb['id'],
-                'owner'     => (int) $rowFb['owner'],
-                'co_owners' => isset($rowFb['co_owners']) ? (string) $rowFb['co_owners'] : null,
+                'id'    => (int) $rowFb['id'],
+                'owner' => (int) $rowFb['owner'],
             ];
         }
 
@@ -222,7 +220,7 @@ final readonly class EmailScannerMatcherService implements EmailScannerMatcherSe
     /**
      * Returns existing duplicate metadata without granting new co-owners from unverified Message-ID replays.
      *
-     * @param array{id: int, owner: int, co_owners: string|null} $existing Existing record info.
+     * @param array{id: int, owner: int} $existing Existing record info.
      * @return array{status: string, email_id: int, owner: int, co_owners: array<int>, is_duplicate: bool}
      */
     private function handleExistingDuplicate(array $existing): array
@@ -264,17 +262,16 @@ final readonly class EmailScannerMatcherService implements EmailScannerMatcherSe
             : date('Y-m-d H:i:s');
 
         $hasAttachments = count($detail->attachments) > 0 ? 1 : 0;
-        $coOwnersJson = !empty($ownership['co_owners']) ? json_encode($ownership['co_owners']) : null;
 
         $sql = "INSERT INTO {$table} (
             `mailbox_id`, `direction`, `email_status`, `subject`, `from_email`, `from_name`,
             `to_email`, `reply_to`, `body_html`, `body_text`, `message_id`, `received_at`,
-            `has_attachments`, `special_access`, `owner`, `created_by`, `co_owners`,
+            `has_attachments`, `special_access`, `owner`, `created_by`,
             `ticket_id`, `contact_id`, `company_id`
         ) VALUES (
             :mailbox_id, :direction, :email_status, :subject, :from_email, :from_name,
             :to_email, :reply_to, :body_html, :body_text, :message_id, :received_at,
-            :has_attachments, 1, :owner, :created_by, :co_owners,
+            :has_attachments, 1, :owner, :created_by,
             :ticket_id, :contact_id, :company_id
         )";
 
@@ -295,7 +292,6 @@ final readonly class EmailScannerMatcherService implements EmailScannerMatcherSe
             ':has_attachments' => $hasAttachments,
             ':owner'           => $ownership['owner'],
             ':created_by'      => $ownership['created_by'],
-            ':co_owners'       => $coOwnersJson,
             ':ticket_id'       => $entities['ticket_id'],
             ':contact_id'      => $entities['contact_id'],
             ':company_id'      => $entities['company_id'],

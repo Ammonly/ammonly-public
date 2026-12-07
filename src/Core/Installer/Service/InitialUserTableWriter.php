@@ -95,14 +95,11 @@ class InitialUserTableWriter implements ResettableCacheInterface
             return;
         }
 
-        $coOwners = json_encode([$finalId]);
         foreach ($tables as $table) {
             $quotedTable = SqlIdentifierValidator::quote($table);
             try {
-                $upd = $pdo->prepare(
-                    "UPDATE {$quotedTable} SET `owner` = :owner_id, `co_owners` = :co WHERE `id` = :id"
-                );
-                $upd->execute([':owner_id' => $finalId, ':co' => $coOwners, ':id' => $finalId]);
+                $upd = $pdo->prepare("UPDATE {$quotedTable} SET `owner` = :owner_id WHERE `id` = :id");
+                $upd->execute([':owner_id' => $finalId, ':id' => $finalId]);
                 $upd->closeCursor();
                 (new CoOwnerTableWriter($pdo))->replaceForRecordsTable($table, $finalId, [$finalId]);
             } catch (\Exception $e) {
@@ -193,6 +190,7 @@ class InitialUserTableWriter implements ResettableCacheInterface
     {
         $quotedTable = SqlIdentifierValidator::quote($table);
         $tableCols = $this->getTableColumns($pdo, $table);
+        unset($data['co_owners']);
         $payload = array_intersect_key($data, array_flip($tableCols));
         if (empty($payload)) {
             return;

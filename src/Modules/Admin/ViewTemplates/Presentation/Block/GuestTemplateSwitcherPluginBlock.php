@@ -9,6 +9,7 @@ namespace App\Modules\Admin\ViewTemplates\Presentation\Block;
 defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
 use App\Core\Layout\Presentation\Block\AbstractConfigurablePluginBlock;
+use App\Core\Security\Csrf\TwigCsrfExtension;
 
 /**
  * Atomic Shell Template Switcher UI Plugin Block (`ViewTemplates` Module `#1080`).
@@ -40,48 +41,110 @@ final readonly class GuestTemplateSwitcherPluginBlock extends AbstractConfigurab
      */
     public function render(array $options = []): string
     {
-        $rawTemplates = $this->normalizeTemplates($options['available_shell_templates'] ?? null);
+        $globals = $this->twig !== null ? $this->twig->getGlobals() : [];
+        $rawTemplates = $this->normalizeTemplates(
+            $options['available_shell_templates']
+                ?? ($options['available_storefront_themes']
+                ?? ($globals['available_shell_templates']
+                ?? ($globals['available_storefront_themes'] ?? null)))
+        );
         if (count($rawTemplates) < 2) {
             return '';
         }
 
-        $activeTheme = strtolower(trim((string) ($options['active_theme'] ?? 'tabler')));
-        $activeShell = is_array($options['active_shell_template'] ?? null) ? $options['active_shell_template'] : [];
-        $activeCode = strtolower(trim((string) ($activeShell['code'] ?? $activeTheme)));
+        $activeTheme = strtolower(trim((string) ($options['active_theme'] ?? ($globals['active_theme'] ?? 'tabler'))));
+        $activeShell = $this->extractActiveShell($options, $globals);
         $variant = $this->resolveVariant($options, 'auto');
-        $pos = strtolower(trim((string) ($options['position_code'] ?? '')));
-        $isCompactPill = $variant === 'pill' || ($variant === 'auto' && in_array($pos, ['topbar', 'status'], true));
+        $pos = strtolower(trim((string) ($options['position_code'] ?? ($options['position_name'] ?? ''))));
+        $isCompactPill = $variant === 'pill'
+            || ($variant === 'auto' && in_array($pos, ['topbar', 'status', 'header-prefs'], true));
+        $isShopPill = $pos === 'header-prefs';
         $isAuthenticated = ($options['is_authenticated'] ?? false) === true;
+        $activeTier = strtolower(trim((string) ($options['active_tier'] ?? ($globals['active_tier'] ?? ''))));
+        $usePostForm = $isAuthenticated || $activeTier === 'shop' || ($options['theme_name'] ?? '') === 'shop';
         $label = trim((string) ($options['label'] ?? ''))
             ?: $this->translate('ui_interface_template', 'Interface template');
 
-        $templates = [];
-        foreach ($rawTemplates as $tpl) {
-            $value = $tpl['theme_slug'] !== '' ? $tpl['theme_slug'] : $tpl['code'];
-            $selected = $activeCode === strtolower($tpl['code'])
-                || $activeTheme === strtolower($value)
-                || ($activeTheme === 'desktop' && strtolower($value) === 'tabler');
-            $templates[] = ['value' => $value, 'label' => $tpl['label'], 'selected' => $selected];
-        }
-
-        $basePath = rtrim((string) ($options['base_path'] ?? ''), '/');
+        $basePath = rtrim((string) ($options['base_path'] ?? ($globals['base_path'] ?? '')), '/');
         $viewData = [
             'variant'          => $variant,
             'is_authenticated' => $isAuthenticated,
+            'use_post_form'    => $usePostForm,
             'is_compact_pill'  => $isCompactPill,
+            'is_shop_pill'     => $isShopPill,
             'label'            => $label,
-            'templates'        => $templates,
-            'action_url'       => $basePath . '/ui/theme',
-            'csrf_token'       => (string) ($options['csrf_token'] ?? ''),
-            'return_url'       => (string) ($options['current_path'] ?? ($basePath ?: '/')),
+            'templates'        => $this->buildTemplateItems($rawTemplates, $activeTheme, $activeShell),
+            'action_url'       => $basePath . '/switch-theme',
+            'csrf_token'       => $this->resolveCsrfToken($options),
+            'return_url'       => $this->resolveReturnUrl($options, $globals, $basePath),
         ];
 
         $rendered = $this->renderBlockTemplate('blocks/guest_template_switcher.twig', $viewData);
-        if ($rendered !== null) {
-            return $rendered;
+
+        return $rendered ?? $this->renderFallbackHtml($viewData, $activeTheme === 'wcag');
+    }
+
+    /**
+     * @param array<string, mixed> $options
+     * @param array<string, mixed> $globals
+     * @return array<string, mixed>
+     */
+    private function extractActiveShell(array $options, array $globals): array
+    {
+        $raw = $options['active_storefront_theme']
+            ?? ($options['active_shell_template']
+            ?? ($globals['active_storefront_theme']
+            ?? ($globals['active_shell_template'] ?? [])));
+
+        return is_array($raw) ? $raw : [];
+    }
+
+    /**
+     * @param list<array{code: string, theme_slug: string, label: string}> $rawTemplates
+     * @param array<string, mixed> $activeShell
+     * @return list<array{value: string, label: string, selected: bool}>
+     */
+    private function buildTemplateItems(array $rawTemplates, string $activeTheme, array $activeShell): array
+    {
+        $activeCode = strtolower(trim((string) ($activeShell['code'] ?? $activeTheme)));
+        $activeSlug = strtolower(trim((string) ($activeShell['theme_slug'] ?? '')));
+        $templates = [];
+        foreach ($rawTemplates as $tpl) {
+            $value = $tpl['theme_slug'] !== '' ? $tpl['theme_slug'] : $tpl['code'];
+            $lowVal = strtolower($value);
+            $selected = $activeCode === strtolower($tpl['code'])
+                || ($activeSlug !== '' && $activeSlug === $lowVal)
+                || $activeTheme === $lowVal
+                || ($activeTheme === 'desktop' && $lowVal === 'tabler');
+            $templates[] = ['value' => $value, 'label' => $tpl['label'], 'selected' => $selected];
         }
 
-        return $this->renderFallbackHtml($viewData, $activeTheme === 'wcag');
+        return $templates;
+    }
+
+    /** @param array<string, mixed> $options */
+    private function resolveCsrfToken(array $options): string
+    {
+        $csrfToken = trim((string) ($options['csrf_token'] ?? ''));
+        if ($csrfToken === '' && $this->twig !== null && $this->twig->hasExtension(TwigCsrfExtension::class)) {
+            return $this->twig->getExtension(TwigCsrfExtension::class)->getCsrfToken();
+        }
+
+        return $csrfToken;
+    }
+
+    /**
+     * @param array<string, mixed> $options
+     * @param array<string, mixed> $globals
+     */
+    private function resolveReturnUrl(array $options, array $globals, string $basePath): string
+    {
+        $curPath = (string) ($options['current_path'] ?? ($globals['current_path'] ?? ''));
+        if ($curPath !== '') {
+            return $curPath;
+        }
+
+        return $basePath !== '' ? $basePath : '/';
     }
 
     /** @param array<string, mixed> $d */
@@ -100,17 +163,21 @@ final readonly class GuestTemplateSwitcherPluginBlock extends AbstractConfigurab
         }
 
         $labelEsc = $this->esc((string) $d['label']);
-        if (!empty($d['is_authenticated'])) {
+        if (!empty($d['use_post_form'])) {
+            $selCls = !empty($d['is_shop_pill'])
+                ? 'form-select form-select-sm shop-action-pill w-auto py-1 px-2 extra-small fw-bold'
+                : 'form-select form-select-sm';
             return sprintf(
                 '<form action="%s" method="POST" class="d-inline-flex align-items-center gap-1 m-0 '
                 . 'ammonly-plugin-template-switcher"><input type="hidden" name="_csrf" value="%s">'
                 . '<input type="hidden" name="return_url" value="%s">'
-                . '<select name="theme" class="form-select form-select-sm" aria-label="%s" data-auto-submit="change">'
+                . '<select name="theme" class="%s" aria-label="%s" data-auto-submit="change">'
                 . '%s</select><button type="submit" class="btn btn-sm btn-ghost-secondary" aria-label="%s">'
                 . '<i class="bi bi-check2" aria-hidden="true"></i></button></form>',
                 $this->esc((string) $d['action_url']),
                 $this->esc((string) $d['csrf_token']),
                 $this->esc((string) $d['return_url']),
+                $selCls,
                 $labelEsc,
                 $optionsHtml,
                 $labelEsc

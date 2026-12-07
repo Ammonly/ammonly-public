@@ -15,7 +15,6 @@ use App\Core\Engine\Domain\Event\RecordUpdatedEvent;
 use App\Core\Engine\Domain\Exception\PermissionDeniedException;
 use App\Core\Engine\Domain\Model\PermissionContext;
 use App\Core\Engine\Domain\Repository\MetadataRepositoryInterface;
-use App\Shared\Utils\JsonArrayHelper;
 use InvalidArgumentException;
 use Psr\EventDispatcher\EventDispatcherInterface;
 
@@ -80,7 +79,8 @@ final readonly class UniversalRecordStatusManager
         (new UniversalRecordSecurityPolicy($this->guard))->assertHelpdeskCompanyIsolation($module, $snapshot, $context);
         $ownerId   = (int) ($snapshot['owner'] ?? 0);
         $ownerType = (string) ($snapshot['owner_type'] ?? 'user');
-        $coOwners  = JsonArrayHelper::toIntList($snapshot['co_owners'] ?? null);
+        $rawCo     = $snapshot['co_owners'] ?? null;
+        $coOwners  = is_array($rawCo) || is_string($rawCo) ? $rawCo : null;
         $recStatus = isset($snapshot['special_access']) ? (int) $snapshot['special_access'] : null;
 
         $this->guard->assertWriteAccess($module, $context, $ownerId, $coOwners, $ownerType, 'update', $recStatus);

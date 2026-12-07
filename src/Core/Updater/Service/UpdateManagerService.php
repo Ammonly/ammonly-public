@@ -244,6 +244,9 @@ final class UpdateManagerService
             if ($gatewayUpdated) {
                 $report('docker_gateway', 'Updated nginx-gateway.generated.conf; reload ammonly_ingress.');
             }
+            if ((bool) ($finalizerRes['compose_stack_updated'] ?? false)) {
+                $report('docker_compose', 'Updated docker-compose.generated.yml; recreate ingress and gotenberg.');
+            }
 
             $lock->refreshHeartbeat();
             $report('self_test', 'Running isolated subprocess health probe before committing release...');

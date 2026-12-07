@@ -8,6 +8,7 @@ namespace App\Core\Sync\Infrastructure\Repository;
 
 defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
+use App\Core\Engine\Infrastructure\Schema\SqlTableSchemaHelper;
 use App\Core\Sync\Domain\Repository\ShopSyncOutboxRepositoryInterface;
 use App\Core\Tier\Domain\Model\AppTier;
 use PDO;
@@ -20,11 +21,13 @@ use PDO;
 final class SqlShopSyncOutboxRepository implements ShopSyncOutboxRepositoryInterface
 {
     private const string DATETIME_FORMAT = 'Y-m-d H:i:s';
+    private const string TS_MICRO_FORMAT = 'Y-m-d H:i:s.u';
     private const string EXPLICIT_COLUMNS =
         '`id`, `entity_type`, `entity_id`, `operation`, `payload_hash`, `debounce_until`, '
         . '`status`, `attempts`, `locked_at`, `last_error`, `created_at`, `updated_at`';
 
     private ?bool $tableExistsCache = null;
+    private ?bool $hasHubColumnsCache = null;
 
     public function __construct(
         private readonly PDO $pdo
@@ -57,7 +60,51 @@ final class SqlShopSyncOutboxRepository implements ShopSyncOutboxRepositoryInter
             return;
         }
 
-        $dueAt = gmdate(self::DATETIME_FORMAT, time() + max(0, $debounceSeconds));
+        $cleanType = trim($entityType);
+        $cleanOp = trim($operation) !== '' ? trim($operation) : 'update';
+        $dueTs = time() + max(0, $debounceSeconds);
+        $dueAt = gmdate(self::DATETIME_FORMAT, $dueTs);
+        if ($this->hasHubColumns() && in_array($cleanType, ['shop_newsletter', 'newsletter'], true)) {
+            $availAt = gmdate(self::TS_MICRO_FORMAT, $dueTs);
+            $sql = $this->isSqlite()
+                ? "INSERT INTO `{$shopPrefix}core_sync_outbox`"
+                    . ' (`event_uuid`, `module_name`, `record_id`, `entity_type`, `entity_id`, `operation`,'
+                    . ' `payload_hash`, `debounce_until`, `available_at`, `status`, `attempts`,'
+                    . ' `locked_at`, `claimed_at`, `acked_at`, `last_error`, `special_access`)'
+                    . " VALUES (:uuid, :et, :eid, :et, :eid, :op, :hash, :due, :avail, 'pending', 0,"
+                    . ' NULL, NULL, NULL, NULL, 1)'
+                    . ' ON CONFLICT(`entity_type`, `entity_id`, `operation`) DO UPDATE SET'
+                    . ' `event_uuid` = excluded.`event_uuid`, `module_name` = excluded.`module_name`,'
+                    . ' `record_id` = excluded.`record_id`, `payload_hash` = excluded.`payload_hash`,'
+                    . ' `debounce_until` = excluded.`debounce_until`, `available_at` = excluded.`available_at`,'
+                    . " `status` = 'pending', `attempts` = 0, `locked_at` = NULL,"
+                    . ' `claimed_at` = NULL, `acked_at` = NULL, `last_error` = NULL, `special_access` = 1'
+                : "INSERT INTO `{$shopPrefix}core_sync_outbox`"
+                    . ' (`event_uuid`, `module_name`, `record_id`, `entity_type`, `entity_id`, `operation`,'
+                    . ' `payload_hash`, `debounce_until`, `available_at`, `status`, `attempts`,'
+                    . ' `locked_at`, `claimed_at`, `acked_at`, `last_error`, `special_access`)'
+                    . " VALUES (:uuid, :et, :eid, :et, :eid, :op, :hash, :due, :avail, 'pending', 0,"
+                    . ' NULL, NULL, NULL, NULL, 1)'
+                    . ' ON DUPLICATE KEY UPDATE'
+                    . ' `event_uuid` = VALUES(`event_uuid`), `module_name` = VALUES(`module_name`),'
+                    . ' `record_id` = VALUES(`record_id`), `payload_hash` = VALUES(`payload_hash`),'
+                    . ' `debounce_until` = VALUES(`debounce_until`), `available_at` = VALUES(`available_at`),'
+                    . " `status` = 'pending', `attempts` = 0, `locked_at` = NULL,"
+                    . ' `claimed_at` = NULL, `acked_at` = NULL, `last_error` = NULL, `special_access` = 1';
+            $stmt = $this->pdo->prepare($sql);
+            $stmt->execute([
+                ':uuid'  => $this->generateUuidV4(),
+                ':et'    => $cleanType,
+                ':eid'   => $entityId,
+                ':op'    => $cleanOp,
+                ':hash'  => $payloadHash,
+                ':due'   => $dueAt,
+                ':avail' => $availAt,
+            ]);
+
+            return;
+        }
+
         $sql = $this->isSqlite()
             ? "INSERT INTO `{$shopPrefix}core_sync_outbox`"
                 . ' (`entity_type`, `entity_id`, `operation`, `payload_hash`, `debounce_until`,'
@@ -76,9 +123,9 @@ final class SqlShopSyncOutboxRepository implements ShopSyncOutboxRepositoryInter
 
         $stmt = $this->pdo->prepare($sql);
         $stmt->execute([
-            ':et'   => trim($entityType),
+            ':et'   => $cleanType,
             ':eid'  => $entityId,
-            ':op'   => trim($operation) !== '' ? trim($operation) : 'update',
+            ':op'   => $cleanOp,
             ':hash' => $payloadHash,
             ':due'  => $dueAt,
         ]);
@@ -190,6 +237,33 @@ final class SqlShopSyncOutboxRepository implements ShopSyncOutboxRepositoryInter
                 . "WHERE `id` IN ({$placeholders})"
         );
         $stmt->execute(array_merge([$now], $ids));
+    }
+
+    private function hasHubColumns(): bool
+    {
+        if ($this->hasHubColumnsCache !== null) {
+            return $this->hasHubColumnsCache;
+        }
+        $cols = SqlTableSchemaHelper::getTableColumns($this->pdo, AppTier::shop()->coreTable('sync_outbox'));
+
+        return $this->hasHubColumnsCache = isset($cols['event_uuid'], $cols['module_name'], $cols['available_at']);
+    }
+
+    private function generateUuidV4(): string
+    {
+        $bytes = random_bytes(16);
+        $bytes[6] = chr((ord($bytes[6]) & 0x0f) | 0x40);
+        $bytes[8] = chr((ord($bytes[8]) & 0x3f) | 0x80);
+        $hex = bin2hex($bytes);
+
+        return sprintf(
+            '%s-%s-%s-%s-%s',
+            substr($hex, 0, 8),
+            substr($hex, 8, 4),
+            substr($hex, 12, 4),
+            substr($hex, 16, 4),
+            substr($hex, 20, 12)
+        );
     }
 
     private function isSqlite(): bool

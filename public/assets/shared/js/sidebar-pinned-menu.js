@@ -64,13 +64,35 @@
         }];
     }
 
-    /** Persists pinned navigation items array into localStorage. */
+    /** Syncs compact pinned items payload into a tier-scoped cookie for zero-CLS SSR rendering. */
+    function syncPinnedCookie(items) {
+        try {
+            if (typeof document === "undefined" || !("cookie" in document)) return;
+            const accordion = document.getElementById("sidebar-menu-accordion");
+            const safeTier = String(resolveTier() || "panel").toLowerCase().replace(/[^a-z0-9_-]/g, "") || "panel";
+            const rawScope = String(accordion?.dataset?.currentScope || "panel").toLowerCase();
+            const safeScope = rawScope.replace(/[^a-z0-9_-]/g, "") || "panel";
+            const compact = (Array.isArray(items) ? items : []).slice(0, 12).map((it) => ({
+                u: String(it?.url ?? ""),
+                t: String(it?.title ?? "").slice(0, 80),
+                i: String(it?.icon ?? "")
+            }));
+            const secureAttr = globalThis.location?.protocol === "https:" ? "; Secure" : "";
+            document.cookie = `ammonly_pinned_${safeTier}_${safeScope}=${encodeURIComponent(JSON.stringify(compact))}`
+                + `; Path=/; Max-Age=31536000; SameSite=Lax${secureAttr}`;
+        } catch (e) {
+            globalThis.AmmonlyDebug?.(e);
+        }
+    }
+
+    /** Persists pinned navigation items array into localStorage and SSR cookie. */
     function savePinnedItems(items) {
         try {
             globalThis.localStorage?.setItem(resolveStorageKey(), JSON.stringify(items));
         } catch (e) {
             globalThis.AmmonlyDebug?.(e);
         }
+        syncPinnedCookie(items);
     }
 
     /** Checks if a pinned link matches the current browser location path. */
@@ -355,6 +377,7 @@
         initPinnedModal();
         initTriggerListener();
         initProfileSwitchListener();
+        syncPinnedCookie(getPinnedItems());
         renderPinnedItems();
     }
 
@@ -364,7 +387,5 @@
         init();
     }
 
-    document.body?.addEventListener("htmx:afterOnLoad", () => {
-        renderPinnedItems();
-    });
+    document.body?.addEventListener("htmx:afterOnLoad", renderPinnedItems);
 })();

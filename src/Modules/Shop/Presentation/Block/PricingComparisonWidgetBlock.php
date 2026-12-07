@@ -9,6 +9,7 @@ namespace App\Modules\Shop\Presentation\Block;
 defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
 use App\Core\Layout\Domain\Contract\BlockInterface;
+use App\Core\Settings\Domain\Service\TierPriceDisplayModeResolver;
 use App\Modules\Shop\Application\Service\StorefrontCurrencyService;
 use Twig\Environment as TwigEnvironment;
 use Yiisoft\Translator\TranslatorInterface;
@@ -55,8 +56,18 @@ final readonly class PricingComparisonWidgetBlock implements BlockInterface
 
         $rows = $this->normalizeComparisonRows($options['comparison_rows'] ?? $options['matrix_rows'] ?? [], $plans);
         $variant = $this->resolveVariant($options);
-        $showToggle = !isset($options['show_price_mode_toggle'])
-            || filter_var($options['show_price_mode_toggle'], FILTER_VALIDATE_BOOL);
+        $twigGlobals = $this->twig?->getGlobals() ?? [];
+        $rawSetting = (string) ($options['price_display_mode'] ?? ($twigGlobals['price_display_mode'] ?? 'gross'));
+        $isLocked = !empty($options['price_display_locked'])
+            || !empty($twigGlobals['price_display_locked'])
+            || TierPriceDisplayModeResolver::isLocked($rawSetting);
+        $effMode = (string) ($options['effective_price_mode']
+            ?? ($twigGlobals['effective_price_mode'] ?? TierPriceDisplayModeResolver::defaultDisplayMode($rawSetting)));
+        $isNetMode = strtolower(trim($effMode)) === 'net';
+        $showToggle = !$isLocked && (
+            !isset($options['show_price_mode_toggle'])
+            || filter_var($options['show_price_mode_toggle'], FILTER_VALIDATE_BOOL)
+        );
         $wrapped = ShopBlockSupport::isWrappedByChrome($options);
         $ctx = [
             'title'                  => trim((string) ($options['title'] ?? '')),
@@ -68,6 +79,8 @@ final readonly class PricingComparisonWidgetBlock implements BlockInterface
             'currency_code'          => $currencyCtx['active_code'],
             'base_currency'          => $currencyCtx['base_code'],
             'show_price_mode_toggle' => $showToggle,
+            'effective_price_mode'   => $isNetMode ? 'net' : 'gross',
+            'price_display_locked'   => $isLocked,
             'gross_label'            => strtoupper(ShopBlockSupport::t(
                 $this->translator, 'shop_b2b_gross_label', 'Gross', [], $locale
             )),
@@ -76,6 +89,9 @@ final readonly class PricingComparisonWidgetBlock implements BlockInterface
             )),
             'net_suffix'             => ShopBlockSupport::t(
                 $this->translator, 'shop_price_net_suffix', 'net', [], $locale
+            ),
+            'gross_suffix'           => ShopBlockSupport::t(
+                $this->translator, 'shop_price_gross_suffix', 'gross', [], $locale
             ),
             'wrapped_by_chrome'      => $wrapped,
         ];
@@ -269,12 +285,14 @@ final readonly class PricingComparisonWidgetBlock implements BlockInterface
         $cards = '';
         /** @var list<array<string, mixed>> $plans */
         $plans = $ctx['plans'];
+        $isNet = ($ctx['effective_price_mode'] ?? 'gross') === 'net';
         foreach ($plans as $p) {
+            $fmtPrimary = $isNet ? (string) $p['formatted_net'] : (string) $p['formatted_gross'];
             $priceHtml = !empty($p['is_custom_price'])
                 ? '<strong>' . $e((string) $p['custom_price_text']) . '</strong>'
                 : '<strong data-price-gross="' . $e((string) $p['price_gross_base'])
                     . '" data-price-net="' . $e((string) $p['price_net_base']) . '">'
-                    . $e((string) $p['formatted_gross']) . '</strong>';
+                    . $e($fmtPrimary) . '</strong>';
             $cards .= '<article class="shop-card p-4"><h3>' . $e((string) $p['name'])
                 . '</h3>' . $priceHtml . '</article>';
         }

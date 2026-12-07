@@ -25,7 +25,6 @@ CREATE TABLE IF NOT EXISTS `s_mod_payment_methods_records` (
   `special_access` tinyint(3) unsigned NOT NULL DEFAULT 1,
   `created_by` int(10) unsigned DEFAULT 1,
   `owner` int(10) unsigned DEFAULT 1,
-  `co_owners` longtext CHARACTER SET utf8mb4 COLLATE utf8mb4_bin DEFAULT NULL CHECK (json_valid(`co_owners`)),
   `created_at` datetime DEFAULT current_timestamp(),
   `updated_at` datetime DEFAULT current_timestamp() ON UPDATE current_timestamp(),
   `shared_with` JSON DEFAULT NULL,

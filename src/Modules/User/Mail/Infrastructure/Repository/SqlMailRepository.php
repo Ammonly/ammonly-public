@@ -51,6 +51,7 @@ final readonly class SqlMailRepository implements MailRepositoryInterface
         . '`cc_emails`, `bcc_emails`, `subject`, `body_html`, `body_text`, `attachments_json`, '
         . '`status`, `priority`, `dispatch_mode`, `attempts_count`, `max_attempts`, `last_error`, '
         . '`scheduled_at`, `sent_at`, `created_at`';
+    private const array EXTENDED_QUEUE_COLUMNS = ['headers_json'];
     private const SQL_SELECT = 'SELECT ';
     private const string TABLE_MAIL_SERVERS = 'mod_mail_servers_records';
     private const string TABLE_USER_MAILBOXES = 'mod_user_mailboxes_records';
@@ -99,7 +100,7 @@ final readonly class SqlMailRepository implements MailRepositoryInterface
         $available = $driver === 'mysql' ? $extended : SqlTableSchemaHelper::getTableColumns($this->pdo, $rawTable);
         $cols = $alias !== '' ? $alias . str_replace(', ', ', ' . $alias, $baseCols) : $baseCols;
         foreach ($extended as $col) {
-            if ($driver === 'mysql' || in_array($col, $available, true)) {
+            if ($driver === 'mysql' || isset($available[$col]) || in_array($col, $available, true)) {
                 $cols .= ', ' . $alias . '`' . $col . '`';
             }
         }
@@ -241,13 +242,16 @@ final readonly class SqlMailRepository implements MailRepositoryInterface
     public function enqueue(MailQueueItem $item): int
     {
         $table = $this->tablePrefix . self::TABLE_MAIL_QUEUE;
+        $hasHdr = $item->headers !== [] && SqlTableSchemaHelper::hasColumn($this->pdo, $table, 'headers_json');
+        $hdrCol = $hasHdr ? ', `headers_json`' : '';
+        $hdrVal = $hasHdr ? ', :headers_json' : '';
         $sql = "INSERT INTO {$table} (`template_id`, `smtp_id`, `recipient_email`, `recipient_name`, "
-            . '`cc_emails`, `bcc_emails`, `subject`, `body_html`, `body_text`, `attachments_json`, '
+            . "`cc_emails`, `bcc_emails`, `subject`, `body_html`, `body_text`, `attachments_json`{$hdrCol}, "
             . '`status`, `priority`, `dispatch_mode`, `attempts_count`, `max_attempts`, `scheduled_at`, '
             . '`created_by`, `owner`) VALUES (:template_id, :smtp_id, :recipient_email, :recipient_name, '
-            . ':cc_emails, :bcc_emails, :subject, :body_html, :body_text, :attachments_json, '
+            . ":cc_emails, :bcc_emails, :subject, :body_html, :body_text, :attachments_json{$hdrVal}, "
             . ':status, :priority, :dispatch_mode, :attempts_count, :max_attempts, :scheduled_at, 1, 1)';
-        $this->pdo->prepare($sql)->execute([
+        $params = [
             ':template_id'      => $item->templateId,
             ':smtp_id'          => $item->smtpId,
             ':recipient_email'  => $item->recipientEmail,
@@ -264,14 +268,19 @@ final readonly class SqlMailRepository implements MailRepositoryInterface
             ':attempts_count'   => $item->attemptsCount,
             ':max_attempts'     => $item->maxAttempts,
             ':scheduled_at'     => $item->scheduledAt?->format('Y-m-d H:i:s.u'),
-        ]);
+        ];
+        if ($hasHdr) {
+            $params[':headers_json'] = json_encode($item->headers, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE);
+        }
+        $this->pdo->prepare($sql)->execute($params);
         return (int) $this->pdo->lastInsertId();
     }
 
     public function findPendingQueueItems(int $limit = 20): array
     {
         $table = $this->tablePrefix . self::TABLE_MAIL_QUEUE;
-        $sql = self::SQL_SELECT . self::QUEUE_COLUMNS . " FROM {$table}
+        $cols = $this->resolveSelectColumns($table, self::QUEUE_COLUMNS, self::EXTENDED_QUEUE_COLUMNS);
+        $sql = self::SQL_SELECT . $cols . " FROM {$table}
                 WHERE `status` IN ('pending', 'failed') AND `dispatch_mode` = 'automatic'
                   AND `attempts_count` < `max_attempts` AND (`scheduled_at` IS NULL OR `scheduled_at` <= NOW(6))
                 ORDER BY CASE `priority` WHEN 'urgent' THEN 1 WHEN 'high' THEN 2 ELSE 3 END ASC, `id` ASC LIMIT :limit";

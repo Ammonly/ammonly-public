@@ -75,16 +75,18 @@
 
         <div class="{{ mainColCls }}">
             <article class="card shadow-sm border">
-                {% if page.imageUrl is defined and page.imageUrl %}
+                {% if (pres is null or pres.showCover) and page.imageUrl is defined and page.imageUrl %}
                     <img src="{{ page.imageUrl|e('html_attr') }}"
                          alt="{{ (page.imageAlt|default(page.title))|e('html_attr') }}"
                          class="card-img-top object-fit-cover"
                          loading="eager">
                 {% endif %}
 
+                {% set infoPos = pres ? pres.infoBlockPosition : (page.infoBlockPosition|default('above')) %}
+                {% set introMode = pres ? pres.introDisplayMode : (page.introDisplayMode|default('both')) %}
                 <div class="card-body p-4 p-md-5">
                     <header class="mb-4 pb-3 border-bottom">
-                        {% if category is defined and category %}
+                        {% if (pres is null or pres.showCategory) and category is defined and category %}
                             <span class="badge bg-primary-subtle text-primary-emphasis mb-2">
                                 {{ category.categoryTitle()|e('html') }}
                             </span>
@@ -94,32 +96,73 @@
                             <p class="lead text-body-secondary mb-3">{{ page.subtitle|e('html') }}</p>
                         {% endif %}
 
-                        <div class="d-flex flex-wrap align-items-center gap-3 small text-body-secondary">
-                            {% if (pres is null or pres.showPublishDate) and pubDate %}
-                                <span>
-                                    <i class="bi bi-calendar3 me-1" aria-hidden="true"></i>
-                                    {{- pubDate|date('Y-m-d') -}}
-                                </span>
-                            {% endif %}
+                        {% if infoPos in ['above', 'both'] %}
+                            <div class="d-flex flex-wrap align-items-center gap-3 small text-body-secondary">
+                                {% if (pres is null or pres.showPublishDate) and pubDate %}
+                                    <span>
+                                        <i class="bi bi-calendar3 me-1" aria-hidden="true"></i>
+                                        {{- pubDate|date('Y-m-d') -}}
+                                    </span>
+                                {% endif %}
+                                {% if (pres and pres.showModifiedDate) and page.updatedAt|default(null) %}
+                                    <span>
+                                        <i class="bi bi-clock-history me-1" aria-hidden="true"></i>
+                                        {{- page.updatedAt|date('Y-m-d') -}}
+                                    </span>
+                                {% endif %}
+                                {% if (pres is null or pres.showAuthor) and page.authorName %}
+                                    <span>
+                                        <i class="bi bi-person me-1" aria-hidden="true"></i>
+                                        {{- page.authorName|e('html') -}}
+                                    </span>
+                                {% endif %}
+                                {% if (pres is null or pres.showReadingTime) and reading_time_minutes|default(0) > 0 %}
+                                    <span>
+                                        <i class="bi bi-clock me-1" aria-hidden="true"></i>
+                                        {{- reading_time_minutes }}
+                                        {{ 'blog_reading_time'|trans('cms')|default('min read') -}}
+                                    </span>
+                                {% endif %}
+                                {% if (pres and pres.showHits) and page.hits is defined %}
+                                    <span>
+                                        <i class="bi bi-eye me-1" aria-hidden="true"></i>
+                                        {{- page.hits|default(0) -}}
+                                    </span>
+                                {% endif %}
+                            </div>
+                        {% endif %}
+                    </header>
+
+                    {% if page.excerpt|default('') != '' and introMode in ['both', 'article_only'] %}
+                        <p class="lead text-body-secondary mb-4">{{ page.excerpt|e('html') }}</p>
+                    {% endif %}
+
+                    <div class="cms-article-body lh-lg">
+                        {{ contentHtml|raw }}
+                    </div>
+
+                    {% if infoPos in ['below', 'both'] %}
+                        <div class="mt-4 pt-3 border-top d-flex flex-wrap align-items-center
+                                    justify-content-between gap-2 small text-body-secondary">
                             {% if (pres is null or pres.showAuthor) and page.authorName %}
                                 <span>
                                     <i class="bi bi-person me-1" aria-hidden="true"></i>
                                     {{- page.authorName|e('html') -}}
                                 </span>
                             {% endif %}
-                            {% if (pres is null or pres.showReadingTime) and reading_time_minutes|default(0) > 0 %}
+                            {% if (pres and pres.showModifiedDate) and page.updatedAt|default(null) %}
                                 <span>
-                                    <i class="bi bi-clock me-1" aria-hidden="true"></i>
-                                    {{- reading_time_minutes }}
-                                    {{ 'blog_reading_time'|trans('cms')|default('min read') -}}
+                                    <i class="bi bi-clock-history me-1" aria-hidden="true"></i>
+                                    {{- page.updatedAt|date('Y-m-d') -}}
+                                </span>
+                            {% endif %}
+                            {% if (pres is null or pres.showHits) and page.hits is defined %}
+                                <span>
+                                    <i class="bi bi-eye me-1" aria-hidden="true"></i>{{- page.hits|default(0) -}}
                                 </span>
                             {% endif %}
                         </div>
-                    </header>
-
-                    <div class="cms-article-body lh-lg">
-                        {{ contentHtml|raw }}
-                    </div>
+                    {% endif %}
 
                     {% if (pres is null or pres.showTags) and tagsList is not empty %}
                         <div class="mt-4 pt-3 border-top d-flex flex-wrap align-items-center gap-2">

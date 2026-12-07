@@ -7,15 +7,18 @@
 #}
 {% extends "shop/layout.twig" %}
 
-{% set layout_cfg = style_config|default({}) %}
+{% set layout_cfg = (storefront_base_style|default({}))|merge(style_config|default({})) %}
 {% set root_url = base_path is defined and base_path is not null
     ? base_path : (shop_base is defined and shop_base is not null ? shop_base : '/shop') %}
 {% set home_href = root_url != '' ? root_url : '/' %}
 {% set _rawCont = layout_cfg.container_size|default('container-xl') %}
 {% set containerClass = _rawCont in ['standard', 'wide', 'full', ''] ? 'container-xl' : _rawCont %}
-{% set showBreadcrumbs = layout_cfg.show_breadcrumbs|default(true) %}
+{% set raw_bc = layout_cfg.show_breadcrumbs ?? true %}
+{% set showBreadcrumbs = raw_bc and not (raw_bc is same as('false')) %}
 {% set rawSidePos = sidebar_position|default(page.sidebarPosition|default('left')) %}
-{% set sidePos = rawSidePos == 'default' ? (layout_cfg.show_sidebar|default(true) ? 'left' : 'none') : rawSidePos %}
+{% set raw_sb = layout_cfg.show_sidebar ?? true %}
+{% set allowSideCfg = raw_sb and not (raw_sb is same as('false')) %}
+{% set sidePos = rawSidePos == 'default' ? (allowSideCfg ? 'left' : 'none') : rawSidePos %}
 {% set menuLineage = menu_route.effectiveLineageIds()|default(menu_route.menuLineageIds|default([])) %}
 {% set prev_page_ctx = (prev_article|default(null) and prev_article_url|default(null))
     ? {'title': prev_article.pageTitle(), 'url': prev_article_url} : null %}
@@ -24,6 +27,7 @@
 {% set pos_ctx = (pos_ctx|default({}))|merge({
     'menu_item_id': menu_route.menuItemId|default(0),
     'menu_lineage_ids': menuLineage,
+    'page_kind': 'detail',
     'active_menu_category_id': menu_route.targetEntityId|default(page.categoryId|default(0)),
     'active_category_id': page.categoryId|default(0),
     'language_code': page.languageCode|default(current_locale|default('en')),
@@ -39,9 +43,8 @@
     ? breadcrumbs[(breadcrumbs|length) - 2].url
     : home_href %}
 {% set back_href = raw_back_href|safe_storefront_url(home_href) %}
-{% set showCatalogCta = docsTree is empty
-    ? layout_cfg.show_catalog_cta|default(true)
-    : layout_cfg.show_catalog_cta|default(false) %}
+{% set raw_cta = layout_cfg.show_catalog_cta ?? (docsTree is empty) %}
+{% set showCatalogCta = raw_cta and not (raw_cta is same as('false')) %}
 {% set hasLeftPosition = has_position('sidebar-left', 'shop', pos_ctx) %}
 {% set hasLeftContent = (docsTree is not empty) or (nav_pages|default([]) is not empty) or hasLeftPosition %}
 {% set hasRightContent = has_position('sidebar-right', 'shop', pos_ctx) %}
@@ -150,7 +153,9 @@
                 : (sidePos == 'right' ? 'col-12 col-lg-9 order-lg-1' : 'col-12 col-lg-9 order-lg-2')) %}
         <div class="{{ mainColClass }}">
             <article class="shop-surface-card shop-hud-frame p-4 p-md-5 rounded-4">
-                {% set safe_art_img = page.imageUrl|default('')|safe_storefront_url('') %}
+                {% set pres = presentation_params|default(null) %}
+                {% set showCover = pres is null or pres.showCover %}
+                {% set safe_art_img = showCover ? (page.imageUrl|default('')|safe_storefront_url('')) : '' %}
                 {% if safe_art_img != '' %}
                     <figure class="shop-article-cover-wrap rounded-4 overflow-hidden mb-4">
                         <img src="{{ safe_art_img|e('html_attr') }}"
@@ -163,7 +168,7 @@
                 {% set titleTag = rawTitleTag == 'hidden'
                     ? 'hidden'
                     : (rawTitleTag in allowedHeadingTags ? rawTitleTag : 'h1') %}
-                {% set infoPos = page.infoBlockPosition|default('above') %}
+                {% set infoPos = pres ? pres.infoBlockPosition : (page.infoBlockPosition|default('above')) %}
                 {% if titleTag != 'hidden' or page.subtitle or infoPos in ['above', 'both'] %}
                 <header class="border-bottom shop-border-subtle pb-4 mb-4">
                     {% if page.subtitle is defined and page.subtitle %}
@@ -176,30 +181,19 @@
                         </{{ titleTag }}>
                     {% endif %}
 
-                    {% if infoPos in ['above', 'both'] and (page.updatedAt or page.createdAt or page.authorName) %}
-                        <div class="d-flex flex-wrap align-items-center gap-3 small shop-text-muted">
-                            {% if page.updatedAt or page.createdAt %}
-                                <span class="d-inline-flex align-items-center gap-1">
-                                    <i class="bi bi-clock-history text-info" aria-hidden="true"></i>
-                                    <span>{{ 'last_updated_at'|trans('shop')|default('Last updated:') }}</span>
-                                    <time class="fw-semibold tabular-nums"
-                                          datetime="{{ (page.updatedAt|default(page.createdAt))|date('c') }}">
-                                        {{ (page.updatedAt|default(page.createdAt))|date('d.m.Y') }}
-                                    </time>
-                                </span>
-                            {% endif %}
-                            {% if page.authorName is defined and page.authorName %}
-                                <span class="d-inline-flex align-items-center gap-1">
-                                    <i class="bi bi-person text-info" aria-hidden="true"></i>
-                                    {{- page.authorName|e('html') -}}
-                                </span>
-                            {% endif %}
-                        </div>
+                    {% if infoPos in ['above', 'both'] %}
+                        {% include 'shop/cms/_partials/article_info_block.twig' with {
+                            'page': page,
+                            'category': category|default(null),
+                            'pres': pres,
+                            'reading_time_minutes': reading_time_minutes|default(0),
+                            'position': 'above'
+                        } only %}
                     {% endif %}
                 </header>
                 {% endif %}
 
-                {% set introMode = page.introDisplayMode|default('both') %}
+                {% set introMode = pres ? pres.introDisplayMode : (page.introDisplayMode|default('both')) %}
                 {% set introFormat = page.introTag|default('callout') %}
                 {% if page.excerpt and introMode in ['both', 'article_only'] %}
                     {% if introFormat == 'p_lead' %}
@@ -218,7 +212,8 @@
                     {% endif %}
                 {% endif %}
 
-                {% if (page.showToc|default(false)) and (article_headings|default([]) is not empty) %}
+                {% set showToc = pres is not null ? pres.showToc : (page.showToc|default(false)) %}
+                {% if showToc and (article_headings|default([]) is not empty) %}
                     <nav aria-label="{{ 'cms_table_of_contents'|trans('shop')
                              |default('Table of Contents')|e('html_attr') }}"
                          class="cms-article-toc shop-surface-inset rounded-3 p-3 mb-4">
@@ -245,23 +240,26 @@
                     {{ page.content|raw }}
                 </div>
 
+                {% include 'shop/cms/_partials/article_card_meta.twig' with {
+                    'article': page,
+                    'pres': pres,
+                    'mode': 'tags',
+                    'root_url': root_url,
+                    'tags_class': 'mt-4 pt-3 border-top shop-border-subtle'
+                } only %}
+
                 {% if infoPos in ['below', 'both'] %}
-                    <div class="d-flex flex-wrap align-items-center justify-content-between gap-2
-                                small shop-text-muted mt-4 pt-3 border-top shop-border-subtle">
-                        {% if page.authorName is defined and page.authorName %}
-                            <span>
-                                <i class="bi bi-person me-1" aria-hidden="true"></i>{{ page.authorName|e('html') }}
-                            </span>
-                        {% endif %}
-                        {% if page.hits is defined %}
-                            <span class="tabular-nums">
-                                <i class="bi bi-eye me-1" aria-hidden="true"></i>{{ page.hits|default(0) }}
-                            </span>
-                        {% endif %}
-                    </div>
+                    {% include 'shop/cms/_partials/article_info_block.twig' with {
+                        'page': page,
+                        'category': category|default(null),
+                        'pres': pres,
+                        'reading_time_minutes': reading_time_minutes|default(0),
+                        'position': 'below'
+                    } only %}
                 {% endif %}
 
-                {% if layout_cfg.show_prev_next|default(true)
+                {% set raw_pn = layout_cfg.show_prev_next ?? true %}
+                {% if (raw_pn and not (raw_pn is same as('false')))
                     and (prev_page_ctx is not null or next_page_ctx is not null) %}
                     <nav aria-label="{{ 'cms_article_nav'|trans('shop')|default('Article navigation')|e('html_attr') }}"
                          class="cms-article-prev-next border-top shop-border-subtle mt-5 pt-4">
@@ -312,6 +310,7 @@
                     </a>
                     {% if showCatalogCta %}
                         <a href="{{ (root_url ~ '/products')|e('html_attr') }}"
+                           data-cms-catalog-cta="1"
                            class="btn btn-shop-primary btn-sm px-4 d-inline-flex align-items-center gap-1">
                             <i class="bi bi-grid-fill" aria-hidden="true"></i>
                             <span>{{ 'go_to_catalog'|trans('shop')|default('Go to catalog') }}</span>

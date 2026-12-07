@@ -349,12 +349,12 @@
 /* Tab Validation Error Indicators & Badges */
 .engine-section-nav-tabs .nav-link.has-validation-error,
 .engine-section-tab-btn.has-validation-error {
-    color: var(--tblr-danger, #d63939);
+    color: var(--tblr-danger-text, #d63939);
     border-color: var(--tblr-danger, #d63939);
 }
 .engine-section-nav-tabs .nav-link.has-validation-error i,
 .engine-section-tab-btn.has-validation-error i {
-    color: var(--tblr-danger, #d63939);
+    color: var(--tblr-danger-text, #d63939);
 }
 .engine-tab-error-badge {
     font-size: 0.6875rem;

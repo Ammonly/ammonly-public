@@ -151,7 +151,6 @@
 
 .webmail-root-container[data-webmail-skin="elastic"] .webmail-folder-row.active {
     background-color: #dbeafe;
-    border-left-color: #2563eb;
     border-radius: 8px;
 }
 
@@ -199,6 +198,10 @@
 
 .webmail-root-container[data-webmail-skin="breeze"] .webmail-preview-pane {
     background-color: #fcfcfa;
+}
+
+.webmail-root-container[data-webmail-skin="breeze"] .webmail-account-group.is-active-account::before {
+    background-color: #0f766e;
 }
 
 .webmail-root-container[data-webmail-skin="breeze"] .webmail-folder-row.active,
@@ -295,13 +298,18 @@ body.theme-wcag .webmail-message-row {
     border-bottom: 2px solid var(--wcag-border, #000000);
 }
 
+:root[data-theme="wcag"] .webmail-account-group.is-active-account::before,
+body.theme-wcag .webmail-account-group.is-active-account::before {
+    width: 4px;
+    background-color: var(--wcag-primary, #003e8a);
+}
+
 :root[data-theme="wcag"] .webmail-message-row.active,
 body.theme-wcag .webmail-message-row.active,
 :root[data-theme="wcag"] .webmail-folder-row.active,
 body.theme-wcag .webmail-folder-row.active {
     outline: 2px solid var(--wcag-primary, #003e8a);
     outline-offset: -2px;
-    border-left: 4px solid var(--wcag-primary, #003e8a);
 }
 
 :root[data-theme="wcag"] .webmail-root-container :focus-visible,

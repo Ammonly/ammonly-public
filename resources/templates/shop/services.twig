@@ -56,7 +56,10 @@
             "description": "{{ srv.shortDescription|default(srv.serviceName)|striptags|e('js') }}",
             "provider": {
               "@type": "Organization",
-              "name": "{{ storefront_config.company_name|default(app_name|default('Store'))|e('js') }}",
+              {% set srv_provider = storefront_config.brand_name|default(
+            storefront_config.company_name|default(app_name|default('Store'))
+        ) %}
+        "name": "{{ srv_provider|e('js') }}",
               "url": "{{ shop_base|e('js') }}"
             },
             "offers": {

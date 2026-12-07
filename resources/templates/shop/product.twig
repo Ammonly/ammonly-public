@@ -107,6 +107,13 @@
 
                 {# 2. Price Block (Gross incl. VAT + Regular/Discount + Net excl. VAT + Omnibus 30d) #}
                 <div class="pdp-price-panel">
+                    {% set raw_pdp_mode = price_display_mode|default(
+                        storefront_config.price_display_mode|default('gross')
+                    ) %}
+                    {% set is_pdp_locked = price_display_locked|default(raw_pdp_mode in ['gross_only', 'net_only']) %}
+                    {% set is_pdp_net = (effective_price_mode|default(
+                        raw_pdp_mode in ['net', 'net_only'] ? 'net' : 'gross'
+                    )) == 'net' %}
                     {% set omni_tpl = 'shop_price_omnibus_30d'|trans('shop', {'price': '__PRICE__'}) %}
                     {% set pdp_gross_vat_lbl = 'pdp_gross_incl_vat_notice'|trans(
                         'shop', {'taxRate': product.taxRate}
@@ -121,13 +128,13 @@
                               data-price-gross="{{ eff_gross }}"
                               data-price-net="{{ eff_net }}"
                               data-currency="{{ pdp_curr|e('html_attr') }}">
-                            {{- eff_gross|user_currency(pdp_curr) -}}
+                            {{- (is_pdp_net ? eff_net : eff_gross)|user_currency(pdp_curr) -}}
                         </span>
                         <span class="pdp-vat-tag"
                               data-price-mode-tag
                               data-gross-label="{{ pdp_gross_vat_lbl|e('html_attr') }}"
                               data-net-label="{{ pdp_net_vat_lbl|e('html_attr') }}">
-                            {{- pdp_gross_vat_lbl -}}
+                            {{- is_pdp_net ? pdp_net_vat_lbl : pdp_gross_vat_lbl -}}
                         </span>
                         <span class="shop-price__regular {{ has_discount ? '' : 'd-none' }}"
                               id="pdp-regular-price-display">
@@ -137,19 +144,26 @@
                               id="pdp-discount-badge">
                             {%- if has_discount and eff_discount -%}-{{ eff_discount }}%{%- endif -%}
                         </span>
+                        {% if not is_pdp_locked %}
                         <span class="shop-price__net">
                             <strong id="product-price-net-display"
                                     data-price-net-sub="{{ eff_net }}"
                                     data-price-gross-sub="{{ eff_gross }}">
-                                {{- eff_net|user_number(2) }} {{ pdp_curr }}
-                                {{ 'shop_price_net_suffix'|trans('shop')|default('net') -}}
+                                {%- if is_pdp_net -%}
+                                    {{- eff_gross|user_number(2) }} {{ pdp_curr }}
+                                    {{ 'shop_price_gross_suffix'|trans('shop')|default('gross') -}}
+                                {%- else -%}
+                                    {{- eff_net|user_number(2) }} {{ pdp_curr }}
+                                    {{ 'shop_price_net_suffix'|trans('shop')|default('net') -}}
+                                {%- endif -%}
                             </strong>
                             (<span data-price-mode-tag
                                    data-gross-label="{{ pdp_net_vat_lbl|e('html_attr') }}"
                                    data-net-label="{{ pdp_gross_vat_lbl|e('html_attr') }}">
-                                {{- pdp_net_vat_lbl -}}
+                                {{- is_pdp_net ? pdp_gross_vat_lbl : pdp_net_vat_lbl -}}
                             </span>)
                         </span>
+                        {% endif %}
                         {% set has_omni = omnibus is defined and omnibus and omnibus.isDiscounted %}
                         <span class="shop-price__omnibus {{ has_omni ? '' : 'd-none' }}"
                               id="pdp-omnibus-price"
@@ -203,29 +217,36 @@
                                     'id': 'pdp-add-submit-btn', 'icon': 'cart-plus',
                                     'disabled': not eff_avail, 'class': 'flex-grow-1'
                                 }) }}
-                                {% set pdp_in_wl = product.id in (wishlist_product_ids|default([])) %}
-                                {% set pdp_wl_add = 'wishlist_add_btn'|trans('shop')|default('Add to wishlist') %}
-                                {% set pdp_wl_rem = 'wishlist_remove_btn'|trans('shop')
-                                    |default('Remove from wishlist') %}
-                                {% set pdp_wl_err = 'wishlist_toast_error'|trans('shop')
-                                    |default('Could not update wishlist.') %}
-                                {% set pdp_wl_ico = pdp_in_wl ? 'heart-fill' : 'heart' %}
-                                {% set pdp_wl_lbl = pdp_in_wl ? pdp_wl_rem : pdp_wl_add %}
-                                {% set pdp_wl_cls = 'shop-wishlist-btn shop-wishlist-btn--pdp'
-                                    ~ (pdp_in_wl ? ' is-active' : '') %}
-                                {{ ui.icon_button(pdp_wl_ico, pdp_wl_lbl, {
-                                    'variant': 'secondary',
-                                    'size': 'lg',
-                                    'id': 'pdp-wishlist-toggle-btn',
-                                    'pressed': pdp_in_wl,
-                                    'class': pdp_wl_cls,
-                                    'attrs': {
-                                        'data-shop-wishlist-toggle': product.id,
-                                        'data-label-add': pdp_wl_add,
-                                        'data-label-remove': pdp_wl_rem,
-                                        'data-toast-error': pdp_wl_err
-                                    }
-                                }) }}
+                                {% set pdp_cfg = (storefront_base_style|default({}))|merge(style_config|default({})) %}
+                                {% set raw_p_cwl = storefront_config.wishlist_enabled ?? (wishlist_enabled ?? true) %}
+                                {% set raw_p_twl = pdp_cfg.show_wishlist ?? true %}
+                                {% set pdp_wl_on = (raw_p_cwl and not (raw_p_cwl is same as('false')))
+                                    and (raw_p_twl and not (raw_p_twl is same as('false'))) %}
+                                {% if pdp_wl_on %}
+                                    {% set pdp_in_wl = product.id in (wishlist_product_ids|default([])) %}
+                                    {% set pdp_wl_add = 'wishlist_add_btn'|trans('shop')|default('Add to wishlist') %}
+                                    {% set pdp_wl_rem = 'wishlist_remove_btn'|trans('shop')
+                                        |default('Remove from wishlist') %}
+                                    {% set pdp_wl_err = 'wishlist_toast_error'|trans('shop')
+                                        |default('Could not update wishlist.') %}
+                                    {% set pdp_wl_ico = pdp_in_wl ? 'heart-fill' : 'heart' %}
+                                    {% set pdp_wl_lbl = pdp_in_wl ? pdp_wl_rem : pdp_wl_add %}
+                                    {% set pdp_wl_cls = 'shop-wishlist-btn shop-wishlist-btn--pdp'
+                                        ~ (pdp_in_wl ? ' is-active' : '') %}
+                                    {{ ui.icon_button(pdp_wl_ico, pdp_wl_lbl, {
+                                        'variant': 'secondary',
+                                        'size': 'lg',
+                                        'id': 'pdp-wishlist-toggle-btn',
+                                        'pressed': pdp_in_wl,
+                                        'class': pdp_wl_cls,
+                                        'attrs': {
+                                            'data-shop-wishlist-toggle': product.id,
+                                            'data-label-add': pdp_wl_add,
+                                            'data-label-remove': pdp_wl_rem,
+                                            'data-toast-error': pdp_wl_err
+                                        }
+                                    }) }}
+                                {% endif %}
                             </div>
                         {% endif %}
                     </div>

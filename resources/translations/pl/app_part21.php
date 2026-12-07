@@ -79,4 +79,17 @@ return [
     'bext_entity_tickets' => 'Zgłoszenie serwisowe (Helpdesk)',
     'bext_create_company_label' => 'Utwórz i powiąż automatycznie brakującą firmę w CRM',
     'bext_raw_clip_badge' => 'Surowy wycinek / multimedia gotowe dla AI',
+    'Warning:' => 'Uwaga:',
+    'Create record' => 'Utwórz rekord',
+    'Create CRM record from email' => 'Utwórz rekord CRM z wiadomości',
+    'External sender' => 'Nadawca zewnętrzny',
+    'Unknown sender in CRM' => 'Nadawca nieznany w CRM',
+    'be cautious with links and attachments' => 'zachowaj ostrożność przy linkach i załącznikach',
+    'Threat detected:' => 'Wykryto zagrożenie:',
+    'Security warning:' => 'Ostrzeżenie bezpieczeństwa:',
+    'No threats found (SPF/DMARC inconclusive:' => 'Brak zagrożeń (niepełny SPF/DMARC:',
+    'Verified: SPF/DKIM & links safe' => 'Zweryfikowano: SPF/DKIM i linki bezpieczne',
+    'Inconclusive SPF/DMARC verification (missing local MTA header)' =>
+        'Niepełna weryfikacja SPF/DMARC (brak lokalnego nagłówka MTA)',
+    'Domain authorization verified (SPF/DKIM PASS)' => 'Autoryzacja domeny potwierdzona (SPF/DKIM PASS)',
 ];

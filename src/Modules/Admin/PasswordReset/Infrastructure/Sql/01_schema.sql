@@ -20,7 +20,6 @@ CREATE TABLE IF NOT EXISTS `p_mod_user_password_resets_records` (
     `updated_at`     DATETIME(6) NOT NULL DEFAULT CURRENT_TIMESTAMP(6) ON UPDATE CURRENT_TIMESTAMP(6),
     `created_by`     INT(10) UNSIGNED NOT NULL DEFAULT 1,
     `owner`          INT(10) UNSIGNED NOT NULL DEFAULT 1,
-    `co_owners`      LONGTEXT CHARACTER SET utf8mb4 COLLATE utf8mb4_bin DEFAULT NULL CHECK (json_valid(`co_owners`)),
     PRIMARY KEY (`id`),
     UNIQUE KEY `uk_p_pw_reset_token_hash` (`token_hash`),
     KEY `idx_p_pw_reset_actor_tier` (`actor_tier_id`, `created_at` DESC),

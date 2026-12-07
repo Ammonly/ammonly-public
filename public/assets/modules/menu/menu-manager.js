@@ -214,10 +214,7 @@
     function bindToolbarAndFilters(workspace) {
         const tierButtons = workspace.querySelectorAll(".menu-manager-tier-btn");
         tierButtons.forEach((btn) => btn.addEventListener("click", () => {
-            tierButtons.forEach((b) => {
-                b.classList.remove("active");
-                b.setAttribute("aria-selected", "false");
-            });
+            tierButtons.forEach((b) => { b.classList.remove("active"); b.setAttribute("aria-selected", "false"); });
             btn.classList.add("active");
             btn.setAttribute("aria-selected", "true");
             loadTree(Number.parseInt(btn.dataset.tierId, 10));
@@ -338,7 +335,8 @@
             if (moveBtn) {
                 try {
                     await apiFetch(`/api/v1/menu/items/${Number.parseInt(moveBtn.dataset.id, 10)}/move`, {
-                        method: "POST", body: JSON.stringify({ direction: moveBtn.dataset.dir }),
+                        method: "POST",
+                        body: JSON.stringify({ direction: moveBtn.dataset.dir, target_tier_id: currentTierId }),
                     });
                     loadTree(currentTierId);
                     globalThis.AmmonlyMenuRenderers?.notifyToast("success", tr("Order updated."));
@@ -354,7 +352,7 @@
             if (globalThis.confirm(tr('Are you sure you want to delete "{label}"?', { label }))) {
                 try {
                     const delId = Number.parseInt(delBtn.dataset.id, 10);
-                    await apiFetch(`/api/v1/menu/items/${delId}`, { method: "DELETE" });
+                    await apiFetch(`/api/v1/menu/items/${delId}?tier_id=${currentTierId}`, { method: "DELETE" });
                     loadTree(currentTierId);
                     globalThis.AmmonlyMenuRenderers?.notifyToast("success", tr('Deleted: "{label}".', { label }));
                 } catch (err) {
@@ -371,7 +369,7 @@
             sw.closest(".menu-item-row")?.classList.toggle("is-disabled", !sw.checked);
             try {
                 await apiFetch(`/api/v1/menu/items/${id}`, {
-                    method: "PUT", body: JSON.stringify({ is_active: isActive }),
+                    method: "PUT", body: JSON.stringify({ is_active: isActive, target_tier_id: currentTierId }),
                 });
                 globalThis.AmmonlyMenuRenderers?.notifyToast(
                     "success", isActive ? tr("Menu item enabled.") : tr("Menu item disabled.")

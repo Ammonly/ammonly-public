@@ -1,11 +1,7 @@
 -- For full copyright and license information, please see the LICENSE.md file.
 
 SET NAMES utf8mb4;
-
--- ============================================================================
 -- Profile Settings: shop (Target Tier 4: Storefront & eCommerce System Settings)
--- ============================================================================
-
 INSERT INTO `s_core_settings_records`
 (`setting_key`, `setting_value`, `value_type`, `is_system`, `is_readonly`, `description`, `category`, `used_by`,
  `created_by`, `owner`)
@@ -82,18 +78,20 @@ VALUES
 ON DUPLICATE KEY UPDATE
   `setting_value` = VALUES(`setting_value`),
   `description`   = VALUES(`description`);
-
--- ============================================================================
 -- Merchant-Editable Storefront, Logistics & Legal Settings (Preserved on Re-Run)
--- ============================================================================
-
 INSERT IGNORE INTO `s_core_settings_records`
 (`setting_key`, `setting_value`, `value_type`, `is_system`, `is_readonly`, `description`, `category`, `used_by`,
  `created_by`, `owner`)
 VALUES
+('price_display_mode',            'gross',               'select',  0, 0,
+ 'Default or locked Net/Gross price display mode (gross, net, gross_only, net_only)',
+ 'general',    'TierPriceDisplayModeResolver::resolveEffectiveMode()', 1, 1),
 ('shop.company_name',             '',                    'string',  0, 0,
  'Legal merchant or company name displayed in storefront footer, legal pages, and PDF invoices',
  'storefront', 'StorefrontConfigService::companyName()', 1, 1),
+('shop.brand_name',               '',                    'string',  0, 0,
+ 'Public brand name used in storefront page title suffix and Schema.org Organization.name',
+ 'storefront', 'StorefrontConfigService::brandName()', 1, 1),
 ('shop.company_tax_id',           '',                    'string',  0, 0,
  'Merchant tax identification number (EU VAT ID / NIP / Tax ID)',
  'storefront', 'StorefrontConfigService::companyTaxId()', 1, 1),
@@ -336,6 +334,15 @@ VALUES
 ('shop.seo_software_application_category', '',           'string',  0, 0,
  'Optional Schema.org SoftwareApplication category (e.g. BusinessApplication; empty disables node)',
  'storefront', 'StorefrontConfigService::seoSoftwareApplicationCategory()', 1, 1),
+('shop.wishlist_enabled',         '1',                   'boolean', 0, 0,
+ 'Master toggle enabling storefront wishlist links and product heart actions',
+ 'storefront', 'StorefrontConfigService::wishlistEnabled()', 1, 1),
+('shop.newsletter_default_language', 'en',               'string',  0, 0,
+ 'Fallback newsletter email language code when subscriber locale is unknown (e.g. en, pl)',
+ 'newsletter', 'StorefrontConfigService::newsletterDefaultLanguage()', 1, 1),
+('newsletter.unsubscribe_link_ttl_days', '365',          'integer', 0, 0,
+ 'Validity window in days for signed direct email unsubscribe links',
+ 'newsletter', 'StorefrontConfigService::newsletterUnsubscribeLinkTtlDays()', 1, 1),
 ('default_user_profile_id',       '1',                   'integer', 0, 0,
  'Default permission profile ID assigned to newly registered storefront customers',
  'auth',       'DefaultUserRoleAssignmentResolver::resolve()', 1, 1),

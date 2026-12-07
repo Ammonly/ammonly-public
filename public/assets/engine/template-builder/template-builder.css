@@ -205,22 +205,22 @@ body:has(.template-builder.is-fullscreen) .modal-backdrop {
 
 .template-builder__block-icon-wrap.is-success {
     background-color: rgba(47, 179, 68, 0.12);
-    color: var(--tblr-success, #2fb344);
+    color: var(--tblr-success-text, #2fb344);
 }
 
 .template-builder__block-icon-wrap.is-warning {
     background-color: rgba(245, 159, 0, 0.12);
-    color: var(--tblr-warning, #f59f00);
+    color: var(--tblr-warning-text, #f59f00);
 }
 
 .template-builder__block-icon-wrap.is-info {
     background-color: rgba(66, 153, 225, 0.12);
-    color: var(--tblr-info, #4299e1);
+    color: var(--tblr-info-text, #4299e1);
 }
 
 .template-builder__block-icon-wrap.is-danger {
     background-color: rgba(214, 57, 57, 0.12);
-    color: var(--tblr-danger, #d63939);
+    color: var(--tblr-danger-text, #d63939);
 }
 
 .template-builder__block-icon-wrap.is-purple {

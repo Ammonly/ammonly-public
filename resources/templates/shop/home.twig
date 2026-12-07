@@ -7,14 +7,24 @@
 {% extends 'shop/layout.twig' %}
 {% import 'shop/macros/ui.twig' as ui %}
 
+{% set home_meta_title = (menu_route is defined and menu_route and menu_route.metaTitle|default('')|trim != '')
+    ? (menu_route.metaTitle|trim) : '' %}
+{% set home_meta_description = (menu_route is defined and menu_route
+    and menu_route.metaDescription|default('')|trim != '')
+    ? (menu_route.metaDescription|trim) : '' %}
+
 {% block title %}
-    {{- 'home_seo_title'|trans('shop')|default('Online Store B2B & B2C') -}}
+    {{- home_meta_title != ''
+        ? home_meta_title|e('html')
+        : ('home_seo_title'|trans('shop')|default('Online Store B2B & B2C')) -}}
 {% endblock %}
 
 {% block meta_description %}
-{{- 'home_meta_desc'|trans('shop')|default(
-    'Modern B2B and B2C commerce platform integrated with CRM, live inventory, services, and VAT invoices.'
-) -}}
+{{- home_meta_description != ''
+    ? home_meta_description|e('html_attr')
+    : ('home_meta_desc'|trans('shop')|default(
+        'Modern B2B and B2C commerce platform integrated with CRM, services, and VAT invoices.'
+    )|e('html_attr')) -}}
 {% endblock %}
 
 {% block content %}

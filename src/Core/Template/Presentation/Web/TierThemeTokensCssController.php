@@ -27,6 +27,7 @@ final readonly class TierThemeTokensCssController
 {
     private const string IMMUTABLE_CACHE = 'public, max-age=31536000, immutable';
     private const string DEFAULT_CACHE = 'public, max-age=3600, stale-while-revalidate=86400';
+    private const string NO_STORE_CACHE = 'private, no-store';
 
     private StorefrontPreviewTokenService $previewTokenService;
 
@@ -51,13 +52,20 @@ final readonly class TierThemeTokensCssController
         $styleConfig = $this->shellResolver !== null
             ? $this->shellResolver->resolveShellStyleForTokens($templateId, $hasValidPreview)
             : [];
+        $expectedHash = $this->shellResolver !== null
+            ? $this->shellResolver->resolveShellVersionHash($templateId, $hasValidPreview)
+            : '';
+        if (!$hasValidPreview && $this->isMismatchedVersionSlug($versionSlug, $expectedHash)) {
+            return $this->buildCanonicalRedirectOrNotFound($request, $templateId, $versionSlug, $expectedHash);
+        }
+
         $css = StorefrontColorTokenResolver::buildTierShellTokensCss($templateId, $styleConfig);
-        $isPinnedVersion = !$hasValidPreview && $this->hasPinnedVersion($query, $versionSlug);
+        $isPinnedVersion = !$hasValidPreview && $this->hasMatchingPinnedVersion($query, $versionSlug, $expectedHash);
         if ($isPinnedVersion) {
             $this->persistStaticTokenFile($versionSlug, $css);
         }
         $publicCache = $isPinnedVersion ? self::IMMUTABLE_CACHE : self::DEFAULT_CACHE;
-        $cacheControl = $hasValidPreview ? 'private, no-store' : $publicCache;
+        $cacheControl = $hasValidPreview ? self::NO_STORE_CACHE : $publicCache;
 
         $response = $this->responseFactory->createResponse(200)
             ->withHeader('Content-Type', 'text/css; charset=UTF-8')
@@ -68,15 +76,54 @@ final readonly class TierThemeTokensCssController
         return $response;
     }
 
-    /** @param array<string, mixed> $query */
-    private function hasPinnedVersion(array $query, ?string $versionSlug): bool
+    private function isMismatchedVersionSlug(?string $versionSlug, string $expectedHash): bool
     {
-        if ($versionSlug !== null && $versionSlug !== '') {
+        if ($versionSlug === null || $versionSlug === '' || $expectedHash === '') {
+            return false;
+        }
+        if ($expectedHash === '__missing__') {
             return true;
         }
-        $ver = is_string($query['v'] ?? null) ? trim($query['v']) : '';
+        $pos = strrpos($versionSlug, '-');
+        $requestedHash = $pos !== false ? substr($versionSlug, $pos + 1) : '';
 
-        return $ver !== '' && $ver !== '1';
+        return $requestedHash === '' || !hash_equals($expectedHash, $requestedHash);
+    }
+
+    private function buildCanonicalRedirectOrNotFound(
+        ServerRequestInterface $request,
+        int $templateId,
+        ?string $versionSlug,
+        string $expectedHash,
+    ): ResponseInterface {
+        if ($expectedHash === '__missing__') {
+            return $this->responseFactory->createResponse(404)
+                ->withHeader('Cache-Control', self::NO_STORE_CACHE)
+                ->withHeader('X-Content-Type-Options', 'nosniff');
+        }
+        $tierSeg = ($versionSlug !== null && preg_match('/^([a-z]+)-\d+-/', $versionSlug, $m) === 1) ? $m[1] : 'p';
+        $dir = rtrim(str_replace('\\', '/', dirname($request->getUri()->getPath())), '/');
+        $canonicalPath = ($dir !== '' && $dir !== '.' ? $dir : '/assets/theme-tokens')
+            . '/' . $tierSeg . '-' . $templateId . '-' . $expectedHash . '.css';
+
+        return $this->responseFactory->createResponse(302)
+            ->withHeader('Location', $canonicalPath)
+            ->withHeader('Cache-Control', self::NO_STORE_CACHE)
+            ->withHeader('X-Content-Type-Options', 'nosniff');
+    }
+
+    /** @param array<string, mixed> $query */
+    private function hasMatchingPinnedVersion(array $query, ?string $versionSlug, string $expectedHash): bool
+    {
+        if ($versionSlug !== null && $versionSlug !== '') {
+            return $expectedHash !== '__missing__';
+        }
+        $ver = is_string($query['v'] ?? null) ? trim($query['v']) : '';
+        if ($ver === '' || $ver === '1' || $expectedHash === '__missing__') {
+            return false;
+        }
+
+        return $expectedHash === '' || hash_equals($expectedHash, $ver);
     }
 
     private function persistStaticTokenFile(?string $versionSlug, string $css): void

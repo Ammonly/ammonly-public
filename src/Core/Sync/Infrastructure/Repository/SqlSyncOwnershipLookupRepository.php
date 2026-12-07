@@ -9,6 +9,8 @@ namespace App\Core\Sync\Infrastructure\Repository;
 defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
 use App\Core\Engine\Infrastructure\Repository\SqlRecordSharedEmailRepository;
+use App\Core\Database\Security\SqlIdentifierValidator;
+use App\Core\Engine\Application\Persistence\CoOwnerSnapshotColumn;
 use App\Core\Engine\Infrastructure\Schema\SqlTableSchemaHelper;
 use App\Core\Settings\Infrastructure\Service\RuntimeSettingResolver;
 use App\Core\Tier\Domain\Model\AppTier;
@@ -108,9 +110,10 @@ final readonly class SqlSyncOwnershipLookupRepository
         if ($this->pdo === null || !isset($cols['owner'])) {
             return ['owner' => null, 'co_owners' => []];
         }
-        $coCol = isset($cols['co_owners']) ? ', `co_owners`' : '';
+        $quotedTable = SqlIdentifierValidator::quote($table);
+        $coSelect = (new CoOwnerSnapshotColumn())->selectOrNull($this->pdo, $table, $quotedTable);
         try {
-            $stmt = $this->pdo->prepare("SELECT `owner`{$coCol} FROM `{$table}` WHERE `id` = :id LIMIT 1");
+            $stmt = $this->pdo->prepare("SELECT `owner`, {$coSelect} FROM {$quotedTable} WHERE `id` = :id LIMIT 1");
             $stmt->execute([':id' => $entityId]);
             $row = $stmt->fetch(PDO::FETCH_ASSOC);
             $stmt->closeCursor();

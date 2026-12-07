@@ -43,31 +43,38 @@ final class BaselineEngineMethodRegistrar
     {
         $catalog->register(new ApiMethodDefinition(
             'engine.records.list', 'GET', '/api/v1/records/{module}', 'Engine',
-            accessLevel: ApiAccessLevel::Authenticated, allowedTiers: $allTiers, isModuleScoped: true
+            accessLevel: ApiAccessLevel::Authenticated, allowedTiers: $allTiers,
+            isModuleScoped: true, includeInOpenApi: false
         ));
         $catalog->register(new ApiMethodDefinition(
             'engine.records.create', 'POST', '/api/v1/records/{module}', 'Engine',
-            accessLevel: ApiAccessLevel::Authenticated, allowedTiers: $allTiers, isModuleScoped: true
+            accessLevel: ApiAccessLevel::Authenticated, allowedTiers: $allTiers,
+            isModuleScoped: true, includeInOpenApi: false
         ));
         $catalog->register(new ApiMethodDefinition(
             'engine.records.read', 'GET', self::PATH_RECORDS_MODULE_ID, 'Engine',
-            accessLevel: ApiAccessLevel::Authenticated, allowedTiers: $allTiers, isModuleScoped: true
+            accessLevel: ApiAccessLevel::Authenticated, allowedTiers: $allTiers,
+            isModuleScoped: true, includeInOpenApi: false
         ));
         $catalog->register(new ApiMethodDefinition(
             'engine.records.update', 'PUT', self::PATH_RECORDS_MODULE_ID, 'Engine',
-            accessLevel: ApiAccessLevel::Authenticated, allowedTiers: $allTiers, isModuleScoped: true
+            accessLevel: ApiAccessLevel::Authenticated, allowedTiers: $allTiers,
+            isModuleScoped: true, includeInOpenApi: false
         ));
         $catalog->register(new ApiMethodDefinition(
             'engine.records.delete', 'DELETE', self::PATH_RECORDS_MODULE_ID, 'Engine',
-            accessLevel: ApiAccessLevel::Authenticated, allowedTiers: $allTiers, isModuleScoped: true
+            accessLevel: ApiAccessLevel::Authenticated, allowedTiers: $allTiers,
+            isModuleScoped: true, includeInOpenApi: false
         ));
         $catalog->register(new ApiMethodDefinition(
             'engine.modules.list', 'GET', '/api/v1/modules/{module}', 'Engine',
-            accessLevel: ApiAccessLevel::Authenticated, allowedTiers: $allTiers, isModuleScoped: true
+            accessLevel: ApiAccessLevel::Authenticated, allowedTiers: $allTiers,
+            isModuleScoped: true, includeInOpenApi: false
         ));
         $catalog->register(new ApiMethodDefinition(
             'engine.modules.records.list', 'GET', '/api/v1/modules/{module}/records', 'Engine',
-            accessLevel: ApiAccessLevel::Authenticated, allowedTiers: $allTiers, isModuleScoped: true
+            accessLevel: ApiAccessLevel::Authenticated, allowedTiers: $allTiers,
+            isModuleScoped: true, includeInOpenApi: false
         ));
         $catalog->register(new ApiMethodDefinition(
             'engine.universal.list', 'GET', '/api/v1/engine/{module}', 'Engine',
@@ -137,10 +144,6 @@ final class BaselineEngineMethodRegistrar
             accessLevel: ApiAccessLevel::Authenticated, allowedTiers: $allTiers, isModuleScoped: true
         ));
         $catalog->register(new ApiMethodDefinition(
-            'engine.restore_revision', 'POST', '/api/v1/engine/{module}/{id}/restore-revision', 'Engine',
-            accessLevel: ApiAccessLevel::Authenticated, allowedTiers: $allTiers, isModuleScoped: true
-        ));
-        $catalog->register(new ApiMethodDefinition(
             'engine.content_versions', 'GET', '/api/v1/engine/{module}/{id}/content-versions', 'Engine',
             accessLevel: ApiAccessLevel::Authenticated, allowedTiers: $allTiers, isModuleScoped: true
         ));
@@ -152,18 +155,6 @@ final class BaselineEngineMethodRegistrar
             accessLevel: ApiAccessLevel::Authenticated,
             allowedTiers: $allTiers,
             isModuleScoped: true
-        ));
-        $catalog->register(new ApiMethodDefinition(
-            'engine.password.reveal', 'POST', '/api/v1/engine/{module}/{id}/password-reveal', 'Engine',
-            accessLevel: ApiAccessLevel::Authenticated, allowedTiers: $allTiers, isModuleScoped: true
-        ));
-        $catalog->register(new ApiMethodDefinition(
-            'engine.password.generate_record', 'POST', '/api/v1/engine/{module}/{id}/password-generate', 'Engine',
-            accessLevel: ApiAccessLevel::Authenticated, allowedTiers: $allTiers, isModuleScoped: true
-        ));
-        $catalog->register(new ApiMethodDefinition(
-            'engine.password.generate_module', 'POST', '/api/v1/engine/{module}/password-generate', 'Engine',
-            accessLevel: ApiAccessLevel::Authenticated, allowedTiers: $allTiers, isModuleScoped: true
         ));
         $catalog->register(new ApiMethodDefinition(
             'engine.password.change_record', 'POST', '/api/v1/engine/{module}/{id}/change-password', 'Engine',
@@ -183,10 +174,6 @@ final class BaselineEngineMethodRegistrar
         ));
         $catalog->register(new ApiMethodDefinition(
             'engine.bulk_action', 'POST', '/api/v1/engine/{module}/bulk-action', 'Engine',
-            accessLevel: ApiAccessLevel::Authenticated, allowedTiers: $allTiers, isModuleScoped: true
-        ));
-        $catalog->register(new ApiMethodDefinition(
-            'engine.reorder', 'POST', '/api/v1/engine/{module}/reorder', 'Engine',
             accessLevel: ApiAccessLevel::Authenticated, allowedTiers: $allTiers, isModuleScoped: true
         ));
         $catalog->register(new ApiMethodDefinition(

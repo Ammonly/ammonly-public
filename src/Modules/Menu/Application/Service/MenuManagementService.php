@@ -12,6 +12,8 @@ use App\Core\Cms\Domain\Model\MenuPresentationParamsDto;
 use App\Core\Engine\Application\Service\ContextualOrderingService;
 use App\Core\Engine\Application\Service\NestedSetTreeService;
 use App\Core\Engine\Domain\Model\PermissionContext;
+use App\Core\Tier\Application\Service\TierPrefixResolver;
+use App\Core\Tier\Domain\Model\AppTier;
 use App\Modules\Menu\Domain\Repository\MenuManagementRepositoryInterface;
 use App\Modules\Menu\Infrastructure\Repository\SqlMenuManagementRepository;
 use App\Modules\Menu\Infrastructure\Repository\SqlMenuRepository;
@@ -24,14 +26,26 @@ use PDO;
 final readonly class MenuManagementService implements MenuManagementServiceInterface
 {
     private MenuManagementRepositoryInterface $repository;
+    private MenuHierarchyPolicy $policy;
+    private string $menuTable;
 
     public function __construct(
-        PDO|MenuManagementRepositoryInterface $repository,
+        object $repository,
         private ?NestedSetTreeService $treeService = null,
-        private ?ContextualOrderingService $orderingService = null
+        private ?ContextualOrderingService $orderingService = null,
+        ?AppTier $activeTier = null,
     ) {
-        $this->repository = $repository instanceof MenuManagementRepositoryInterface
-            ? $repository : new SqlMenuManagementRepository($repository);
+        if ($repository instanceof MenuManagementRepositoryInterface) {
+            $this->repository = $repository;
+        } elseif ($repository instanceof PDO) {
+            $this->repository = new SqlMenuManagementRepository($repository, $activeTier);
+        } else {
+            throw new InvalidArgumentException('Repository must implement MenuManagementRepositoryInterface or PDO.');
+        }
+        $this->policy = new MenuHierarchyPolicy($this->repository);
+        $this->menuTable = $this->repository instanceof SqlMenuManagementRepository
+            ? $this->repository->getMenuTable()
+            : ($activeTier ?? (new TierPrefixResolver())->resolveTier())->menuTable();
     }
 
     public function getManageTree(int $targetTierId): array
@@ -47,9 +61,9 @@ final readonly class MenuManagementService implements MenuManagementServiceInter
         }
 
         $tierId = (int) ($data['target_tier_id'] ?? 1);
-        $this->assertTierMutationAllowed($tierId, $context);
+        $this->policy->assertTierMutationAllowed($tierId, $context);
         $parentId = isset($data['parent_id']) && (int) $data['parent_id'] > 0 ? (int) $data['parent_id'] : null;
-        $this->assertParentMatchesTier($parentId, $tierId);
+        $this->policy->assertParentMatchesTier($parentId, $tierId);
         $type = (string) ($data['type'] ?? 'view');
         $defaultTarget = in_array($type, ['header', 'group', 'divider'], true) ? $type : 'module_view';
         $sortOrder = isset($data['sort_order'])
@@ -78,12 +92,12 @@ final readonly class MenuManagementService implements MenuManagementServiceInter
         }
 
         $oldTierId = (int) ($existing['target_tier_id'] ?? 1);
-        $this->assertTierMutationAllowed($oldTierId, $context);
+        $this->policy->assertTierMutationAllowed($oldTierId, $context);
         $fields = $this->resolvePersistenceFields($existing, $data);
         $newTierId = (int) $fields[':target_tier_id'];
-        $this->assertTierMutationAllowed($newTierId, $context);
+        $this->policy->assertTierMutationAllowed($newTierId, $context);
         $newParentId = isset($fields[':parent_id']) ? (int) $fields[':parent_id'] : null;
-        $this->assertParentMatchesTier($newParentId, $newTierId, $id);
+        $this->policy->assertParentMatchesTier($newParentId, $newTierId, $id);
 
         $this->repository->updateItem($id, $fields);
         if ($oldTierId !== $newTierId) {
@@ -104,7 +118,7 @@ final readonly class MenuManagementService implements MenuManagementServiceInter
         $parentId = isset($existing['parent_id']) && (int) $existing['parent_id'] > 0
             ? (int) $existing['parent_id'] : null;
         $tierId = (int) ($existing['target_tier_id'] ?? 1);
-        $this->assertTierMutationAllowed($tierId, $context);
+        $this->policy->assertTierMutationAllowed($tierId, $context);
         $deleted = $this->repository->deleteItemAndReassignChildren($id, $parentId);
         $this->rebuildAndSyncTier($tierId, $id);
 
@@ -123,9 +137,9 @@ final readonly class MenuManagementService implements MenuManagementServiceInter
             $this->repository->findTierIdsByItemIds($itemIds)
         )));
         foreach ($affectedTiers as $tierId) {
-            $this->assertTierMutationAllowed($tierId, $context);
+            $this->policy->assertTierMutationAllowed($tierId, $context);
         }
-        $this->validateReorderParentTiers($items, $affectedTiers);
+        $this->policy->validateReorderParentTiers($items, $affectedTiers);
 
         $this->repository->reorderItems($items);
         foreach ($affectedTiers as $tierId) {
@@ -144,7 +158,7 @@ final readonly class MenuManagementService implements MenuManagementServiceInter
         }
 
         $tierId = (int) ($curr['target_tier_id'] ?? 1);
-        $this->assertTierMutationAllowed($tierId, $context);
+        $this->policy->assertTierMutationAllowed($tierId, $context);
         $currSort = (int) ($curr['sort_order'] ?? 0);
         $parentId = isset($curr['parent_id']) && (int) $curr['parent_id'] > 0 ? (int) $curr['parent_id'] : null;
         $other = $this->repository->findNeighbor($tierId, $parentId, $currSort, $direction);
@@ -162,9 +176,7 @@ final readonly class MenuManagementService implements MenuManagementServiceInter
     public function rebuildMenuTree(int $targetTierId): int
     {
         $count = $this->treeService !== null
-            ? $this->treeService->rebuildTree(
-                SqlMenuManagementRepository::TABLE_NAME, ['target_tier_id' => $targetTierId], 'route_url'
-            )
+            ? $this->treeService->rebuildTree($this->menuTable, ['target_tier_id' => $targetTierId], 'route_url')
             : $this->repository->rebuildTierTree($targetTierId);
         $this->repository->syncTierPhysicalTable($targetTierId);
 
@@ -176,7 +188,7 @@ final readonly class MenuManagementService implements MenuManagementServiceInter
     {
         $ids = $this->orderingService !== null
             ? $this->orderingService->compactGroupOrder(
-                SqlMenuManagementRepository::TABLE_NAME,
+                $this->menuTable,
                 ['target_tier_id' => $targetTierId, 'parent_id' => $parentId]
             )
             : $this->repository->compactTierOrdering($targetTierId, $parentId);
@@ -205,36 +217,10 @@ final readonly class MenuManagementService implements MenuManagementServiceInter
         return [$itemIds, $explicitTiers];
     }
 
-    /**
-     * @param array<int, array<string, mixed>> $items
-     * @param list<int>                        $affectedTiers
-     */
-    private function validateReorderParentTiers(array $items, array $affectedTiers): void
-    {
-        (new MenuHierarchyPolicy($this->repository))->validateReorderParentTiers($items, $affectedTiers);
-    }
-
-    private function assertParentMatchesTier(?int $parentId, int $targetTierId, ?int $selfId = null): void
-    {
-        (new MenuHierarchyPolicy($this->repository))->assertParentMatchesTier($parentId, $targetTierId, $selfId);
-    }
-
-    private function assertTierMutationAllowed(int $targetTierId, ?PermissionContext $context): void
-    {
-        (new MenuHierarchyPolicy($this->repository))->assertTierMutationAllowed($targetTierId, $context);
-    }
-
-    private function assertSafeRouteUrl(?string $routeUrl): void
-    {
-        (new MenuHierarchyPolicy($this->repository))->assertSafeRouteUrl($routeUrl);
-    }
-
     private function rebuildAndSyncTier(int $tierId, ?int $deletedId = null): void
     {
         $this->treeService !== null
-            ? $this->treeService->rebuildTree(
-                SqlMenuManagementRepository::TABLE_NAME, ['target_tier_id' => $tierId], 'route_url'
-            )
+            ? $this->treeService->rebuildTree($this->menuTable, ['target_tier_id' => $tierId], 'route_url')
             : $this->repository->rebuildTierTree($tierId);
         $this->repository->syncTierPhysicalTable($tierId, $deletedId);
     }
@@ -271,7 +257,7 @@ final readonly class MenuManagementService implements MenuManagementServiceInter
         $moduleName = $this->resolveStr($d, 'module_name', $ex['module_name'] ?? null);
         $routeUrl = $this->resolveStr($d, 'route_url', $ex['route_url'] ?? null)
             ?? ($moduleName !== null ? $this->repository->resolveModuleRouteUrl($moduleName) : null);
-        $this->assertSafeRouteUrl($routeUrl);
+        $this->policy->assertSafeRouteUrl($routeUrl);
 
         $label = $this->resolveStr($d, 'label', $ex['label'] ?? null, '') ?? '';
         $name = $this->resolveStr($d, 'name', $ex['name'] ?? null, $label);

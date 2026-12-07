@@ -148,7 +148,8 @@ final class MultiDbRouter
             $multiAttr = class_exists(\Pdo\Mysql::class)
                 ? \Pdo\Mysql::ATTR_MULTI_STATEMENTS
                 : PDO::MYSQL_ATTR_MULTI_STATEMENTS;
-            $options[$initAttr] = 'SET NAMES utf8mb4 COLLATE utf8mb4_unicode_ci';
+            $options[$initAttr] = 'SET NAMES utf8mb4 COLLATE utf8mb4_unicode_ci, '
+                . 'SESSION group_concat_max_len = 1048576';
             $options[$multiAttr] = false;
         }
 

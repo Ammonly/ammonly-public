@@ -208,7 +208,7 @@ return [
     'home_articles_eyebrow' => 'Baza wiedzy i poradniki',
     'home_articles_title' => 'Poradniki eksperckie i wdrożenia',
     'home_meta_desc' =>
-        'Platforma zakupowa B2B i B2C na własny serwer zintegrowana z CRM, magazynem, '
+        'Platforma zakupowa B2B i B2C na własny serwer zintegrowana z CRM, '
         . 'usługami i bazą wiedzy. Sprawdź katalog, cenniki hurtowe i dokumentację.',
     'home_newsletter_heading' => 'Bądź na bieżąco z nowościami i promocjami B2B',
     'home_seo_title' => 'Sklep Internetowy B2B i B2C',

@@ -1,0 +1,115 @@
+{# For full copyright and license information, please see the LICENSE.md file. #}
+{#
+  @file resources/templates/shop/account/_newsletter_quick_card.twig
+  @description Authenticated Customer 1-click Newsletter Subscribe / Category Toggle / Unsubscribe card
+               rendered on `/shop/account` and `/shop/account/profile`.
+  @var array<string, mixed>|null newsletter_snapshot Customer newsletter snapshot.
+  @var string|null return_to Safe storefront account return path (`/shop/account#newsletter`).
+#}
+{% if newsletter_snapshot is defined and newsletter_snapshot is iterable %}
+{% set nl = newsletter_snapshot %}
+{% set acc_base = shop_base|default('/shop') %}
+{% set nl_url = acc_base ~ '/account/privacy/newsletter' %}
+{% set safe_return = return_to|default(acc_base ~ '/account#newsletter') %}
+{% set st = nl.status|default('unsubscribed') %}
+{% set badge_cls = st == 'subscribed' ? 'bg-success-lt text-success'
+    : (st in ['pending', 'pending_confirmation'] ? 'bg-warning-lt text-warning' : 'bg-secondary-lt text-secondary') %}
+
+<section id="newsletter" class="shop-surface-card rounded-4 p-4 mb-4" data-shop-newsletter-card>
+    <div class="d-flex flex-wrap align-items-start justify-content-between gap-3 mb-3">
+        <div>
+            <h2 class="h5 fw-bold shop-text-heading mb-1 d-flex align-items-center gap-2">
+                <i class="bi bi-envelope-paper-heart text-primary" aria-hidden="true"></i>
+                <span>
+                    {{- 'account_newsletter_quick_title'|trans('shop')|default('Newsletter Subscription') -}}
+                </span>
+            </h2>
+            <p class="small shop-text-muted mb-0">
+                {{- 'account_newsletter_quick_desc'|trans('shop')|default(
+                    'Subscribe or unsubscribe your account email with one click and choose topics of interest.'
+                ) -}}
+            </p>
+        </div>
+        <span class="badge {{ badge_cls }} rounded-pill px-3 py-1.5 text-uppercase" data-shop-newsletter-status>
+            {{- st|trans('picklist')|default(st) -}}
+        </span>
+    </div>
+
+    {% if nl.pending_categories|default([]) is not empty %}
+        <div class="alert alert-info small rounded-3 py-2 px-3 mb-3" role="status" data-shop-newsletter-pending>
+            <i class="bi bi-envelope-exclamation me-1" aria-hidden="true"></i>
+            <span>
+                {{- 'privacy_newsletter_pending_notice'|trans('shop')|default(
+                    'Check your inbox to confirm newly requested categories within 24 hours.'
+                ) -}}
+            </span>
+        </div>
+    {% endif %}
+
+    <form action="{{ nl_url|e('html_attr') }}"
+          method="POST"
+          data-shop-privacy-newsletter-form
+          data-endpoint="{{ nl_url|e('html_attr') }}">
+        {{ csrf_field() }}
+        <input type="hidden" name="return_to" value="{{ safe_return|e('html_attr') }}">
+
+        <div class="row g-2 mb-3">
+            {% for cat in nl.available_categories|default([]) %}
+                <div class="col-12 col-md-6">
+                    <label class="d-flex align-items-center justify-content-between gap-2 py-2 px-3 rounded-3
+                                  border shop-border-subtle cursor-pointer h-100">
+                        <span class="small d-flex align-items-center gap-2">
+                            <i class="{{ cat.icon_class|default('bi bi-bell')|e('html_attr') }} text-primary"
+                               aria-hidden="true"></i>
+                            <span class="fw-medium shop-text-heading">{{ cat.label|e('html') }}</span>
+                            {% if cat.is_pending|default(false) %}
+                                <span class="badge bg-warning-lt text-warning extra-small">24h DOI</span>
+                            {% endif %}
+                        </span>
+                        <input class="form-check-input m-0"
+                               type="checkbox"
+                               name="categories[]"
+                               value="{{ cat.code|e('html_attr') }}"
+                               data-newsletter-cat="{{ cat.code|e('html_attr') }}"
+                               {% if cat.is_active|default(false) %}checked{% endif %}>
+                    </label>
+                </div>
+            {% endfor %}
+        </div>
+
+        <div class="d-flex flex-wrap align-items-center gap-2">
+            {% if st != 'subscribed' and nl.active_categories|default([]) is empty %}
+                <button type="submit"
+                        name="quick_subscribe_default"
+                        value="1"
+                        data-shop-newsletter-quick-sub="1"
+                        class="btn btn-sm btn-shop-primary rounded-pill px-4">
+                    <i class="bi bi-envelope-plus me-1" aria-hidden="true"></i>
+                    <span>
+                        {{- 'account_newsletter_quick_subscribe_btn'|trans('shop')
+                            |default('Subscribe to Newsletter') -}}
+                    </span>
+                </button>
+            {% endif %}
+            <button type="submit" class="btn btn-sm btn-outline-primary rounded-pill px-3">
+                <i class="bi bi-check2-circle me-1" aria-hidden="true"></i>
+                <span>
+                    {{- 'privacy_newsletter_save_btn'|trans('shop')|default('Save Category Preferences') -}}
+                </span>
+            </button>
+            {% if st == 'subscribed' or nl.active_categories|default([]) is not empty %}
+                <button type="submit"
+                        name="unsubscribe_all"
+                        value="1"
+                        data-shop-newsletter-unsub-all="1"
+                        class="btn btn-sm btn-outline-danger rounded-pill px-3">
+                    <i class="bi bi-envelope-x me-1" aria-hidden="true"></i>
+                    <span>
+                        {{- 'privacy_newsletter_unsub_all_btn'|trans('shop')|default('Unsubscribe from All') -}}
+                    </span>
+                </button>
+            {% endif %}
+        </div>
+    </form>
+</section>
+{% endif %}

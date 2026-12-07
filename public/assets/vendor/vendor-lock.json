@@ -202,16 +202,16 @@
     },
     "tabler": {
       "package": "@tabler/core",
-      "version": "1.7.5",
+      "version": "1.8.1",
       "license": "MIT",
       "files": {
         "tabler.min.css": {
-          "bytes": 659868,
-          "sha256": "15ffc9b4c0d9469abe1ee09b5f1e7a7870d6603f44ab38199757a47ea18ca3db"
+          "bytes": 739410,
+          "sha256": "e0b325e93aa8bb296487708e33209f824ea7ce609aa14a14d35141173c700001"
         },
         "tabler.min.js": {
-          "bytes": 151907,
-          "sha256": "f63744ad8e12180089844d0e550c5b3abd66eda0e52dead2eb31eef017148e93"
+          "bytes": 208152,
+          "sha256": "8fd15a187ffa605a700bb9549725f5de4411ab0c5b6500c48526a2ad7bc10cb6"
         }
       }
     },

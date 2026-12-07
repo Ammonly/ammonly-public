@@ -51,8 +51,11 @@ final readonly class StorefrontPackageTemplateResolver
     public static function normalizeThemeSlug(?string $packageCode, ?string $preset = null): ?string
     {
         $raw = strtolower(trim((string) $packageCode));
-        if (str_starts_with($raw, 'template_')) {
-            $raw = substr($raw, 9);
+        foreach (['template_', 'imported_'] as $prefix) {
+            if (str_starts_with($raw, $prefix)) {
+                $raw = substr($raw, strlen($prefix));
+                break;
+            }
         }
         if ($raw !== '' && $raw !== 'custom' && $raw !== 'layout_tabler'
             && preg_match(self::SAFE_PACKAGE_SLUG_PATTERN, $raw) === 1
@@ -67,10 +70,15 @@ final readonly class StorefrontPackageTemplateResolver
 
     /**
      * Resolves a logical storefront Twig path (e.g. `partials/hero.twig` or `shop/home.twig`) against the active
-     * physical package directory (`shop/themes/{slug}/...`), falling back to the base `shop/...` template.
+     * physical package directory (`shop/themes/{slug}/...`), inheriting unmodified partials from the parent theme
+     * before falling back to the base `shop/...` template.
      */
-    public function resolve(string $logicalTwigPath, ?string $packageCode = null, ?string $preset = null): string
-    {
+    public function resolve(
+        string $logicalTwigPath,
+        ?string $packageCode = null,
+        ?string $preset = null,
+        ?string $parentPackageCode = null,
+    ): string {
         $relative = $this->normalizeShopRelativeTwigPath($logicalTwigPath);
         if ($relative === null) {
             return ltrim(trim($logicalTwigPath), '/');
@@ -78,8 +86,16 @@ final readonly class StorefrontPackageTemplateResolver
 
         $fallback = 'shop/' . $relative;
         $slug = self::normalizeThemeSlug($packageCode, $preset);
+        $resolved = $slug !== null ? $this->findThemeOverridePath($slug . '/' . $relative) : null;
+        if ($resolved === null) {
+            $parentSlug = self::normalizeThemeSlug($parentPackageCode, null)
+                ?? (self::PRESET_THEME_FALLBACK[strtolower(trim((string) $preset))] ?? null);
+            if ($parentSlug !== null && $parentSlug !== $slug) {
+                $resolved = $this->findThemeOverridePath($parentSlug . '/' . $relative);
+            }
+        }
 
-        return $slug !== null ? ($this->findThemeOverridePath($slug . '/' . $relative) ?? $fallback) : $fallback;
+        return $resolved ?? $fallback;
     }
 
     /**

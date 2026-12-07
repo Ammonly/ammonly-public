@@ -169,20 +169,25 @@ final class RecordSnapshotResolver implements ResettableCacheInterface
             }
             $safeColumns = array_values(array_filter(
                 $columns,
-                static fn(string $col): bool => isset($declaredMap[$col])
-                    || !in_array(strtolower($col), self::SENSITIVE_CREDENTIAL_COLUMNS, true)
+                static fn(string $col): bool => $col !== CoOwnerSnapshotColumn::COLUMN
+                    && (isset($declaredMap[$col])
+                        || !in_array(strtolower($col), self::SENSITIVE_CREDENTIAL_COLUMNS, true))
             ));
             if ($safeColumns !== []) {
-                $coOwners = in_array(CoOwnerSnapshotColumn::COLUMN, $safeColumns, true)
-                    ? (new CoOwnerSnapshotColumn())->expression($pdo, $module, self::ROW_REFERENCE)
-                    : null;
-
-                return implode(', ', array_map(
-                    static fn(string $c): string => $c === CoOwnerSnapshotColumn::COLUMN && $coOwners !== null
-                        ? $coOwners
-                        : SqlIdentifierValidator::quote($c),
+                $projections = array_map(
+                    static fn(string $c): string => SqlIdentifierValidator::quote($c),
                     $safeColumns
-                ));
+                );
+                $coOwners = (new CoOwnerSnapshotColumn())->expression($pdo, $module, self::ROW_REFERENCE);
+                if ($coOwners !== null) {
+                    $projections[] = $coOwners;
+                } elseif (isset($declaredMap[CoOwnerSnapshotColumn::COLUMN])
+                    || in_array(CoOwnerSnapshotColumn::COLUMN, $columns, true)
+                ) {
+                    $projections[] = 'NULL AS ' . SqlIdentifierValidator::quote(CoOwnerSnapshotColumn::COLUMN);
+                }
+
+                return implode(', ', $projections);
             }
         }
 
@@ -282,7 +287,7 @@ final class RecordSnapshotResolver implements ResettableCacheInterface
     {
         return in_array(
             $field->fieldKey,
-            ['is_favorite', 'structures', 'is_pinned', 'default_sort', 'default_order'],
+            ['is_favorite', 'structures', 'is_pinned', 'default_sort', 'default_order', CoOwnerSnapshotColumn::COLUMN],
             true
         )
             || in_array($field->uitypeName, ['favorite', 'relation_1m_picklist', 'virtual_composite'], true)

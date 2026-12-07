@@ -5,7 +5,9 @@
   @description Theme-aware Storefront 404 Not Found view adapting to Orbital Pro, Atelier Editorial,
                Pulse Bento, and Storefront WCAG 2.2 AAA presets.
 #}
-{% extends "shop/layout.twig" %}
+{% extends (active_shell_template.error_twig_template|default('') starts with '@tier_templates/')
+    ? active_shell_template.error_twig_template
+    : 'shop/layout.twig' %}
 
 {% block title %}404 - {{ 'page_not_found_title'|trans('shop')|default('Page Not Found') }}{% endblock %}
 

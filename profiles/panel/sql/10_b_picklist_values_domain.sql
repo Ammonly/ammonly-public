@@ -42,6 +42,7 @@ VALUES
 (40615, 6, 'storefront', 'Storefront', 200, 'success', 'bi bi-shop', 0, 1, 1, 1),
 (40616, 6, 'sync', 'Synchronization', 210, 'primary', 'bi bi-arrow-repeat', 0, 1, 1, 1),
 (40617, 6, 'ui', 'User Interface', 220, 'purple', 'bi bi-window', 0, 1, 1, 1),
+(40618, 6, 'newsletter', 'Newsletter', 230, 'teal', 'bi bi-envelope-paper', 0, 1, 1, 1),
 -- Picklist 8: user_locale
 (40801, 8, 'de', 'German (DE)', 30, 'warning', 'bi bi-translate', 0, 1, 1, 1),
 (40802, 8, 'pl-PL', 'Polish (Poland)', 40, 'danger', 'bi bi-translate', 0, 1, 1, 1),

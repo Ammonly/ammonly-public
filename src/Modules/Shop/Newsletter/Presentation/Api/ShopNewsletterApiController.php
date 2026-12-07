@@ -9,6 +9,7 @@ namespace App\Modules\Shop\Newsletter\Presentation\Api;
 defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
 use App\Core\Api\Presentation\Controller\AbstractTierApiController;
+use App\Modules\Shop\Application\Service\StorefrontConfigService;
 use App\Modules\Shop\Newsletter\Application\DTO\ShopNewsletterSubscribeDto;
 use App\Modules\Shop\Newsletter\Application\DTO\ShopNewsletterTokenActionDto;
 use App\Modules\Shop\Newsletter\Application\DTO\ShopNewsletterUnsubscribeRequestDto;
@@ -34,6 +35,7 @@ final readonly class ShopNewsletterApiController extends AbstractTierApiControll
         ResponseFactoryInterface $responseFactory,
         private ShopNewsletterService $newsletterService,
         private ShopNewsletterUnsubscribeService $unsubscribeService,
+        private ?StorefrontConfigService $configService = null,
     ) {
         parent::__construct($responseFactory);
     }
@@ -52,7 +54,7 @@ final readonly class ShopNewsletterApiController extends AbstractTierApiControll
 
         $result = $this->newsletterService->requestSubscription(
             $validation->dto,
-            $this->resolveLocale($request),
+            $this->resolveLocale($request, $validation->dto->languageCode),
             $this->resolveClientIp($request),
             $request->getUri()->getHost()
         );
@@ -128,10 +130,23 @@ final readonly class ShopNewsletterApiController extends AbstractTierApiControll
         return $this->jsonSuccess($this->responseFactory, $result);
     }
 
-    private function resolveLocale(ServerRequestInterface $request): string
+    private function resolveLocale(ServerRequestInterface $request, string $dtoLanguageCode = ''): string
     {
-        $attr = strtolower(substr(trim((string) ($request->getAttribute('storefront_locale') ?? '')), 0, 2));
+        $allowed = $this->configService?->allowedLocales() ?? ['en', 'pl'];
+        foreach ([$dtoLanguageCode, (string) ($request->getAttribute('storefront_locale') ?? '')] as $candidate) {
+            $clean = strtolower(substr(trim($candidate), 0, 2));
+            if ($clean !== '' && in_array($clean, $allowed, true)) {
+                return $clean;
+            }
+        }
+        $accept = trim($request->getHeaderLine('Accept-Language'));
+        if ($accept !== '' && preg_match('/^([a-zA-Z]{2})(?:[-_,;]|$)/', $accept, $m) === 1) {
+            $browserLang = strtolower($m[1]);
+            if (in_array($browserLang, $allowed, true)) {
+                return $browserLang;
+            }
+        }
 
-        return preg_match('/^[a-z]{2}$/', $attr) === 1 ? $attr : 'en';
+        return $this->configService?->newsletterDefaultLanguage() ?? 'en';
     }
 }

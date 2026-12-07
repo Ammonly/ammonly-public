@@ -8,7 +8,6 @@ namespace App\Modules\Automation\Application\Service\Dag;
 
 defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
-use App\Core\Tier\Domain\Model\AppTier;
 use App\Core\Tier\Domain\Service\TierRegistry;
 use App\Core\Process\Infrastructure\Repository\SqlProcessMetadataRepository;
 use App\Core\Tier\Application\Service\TierPrefixResolver;
@@ -38,7 +37,7 @@ final readonly class WorkflowProcessCadenceActionHandler
         ?string $tablePrefix = null,
         ?SqlWorkflowProcessCadenceRepository $repo = null,
     ) {
-        $this->tablePrefix = $this->resolvePrefix($tablePrefix, false);
+        $this->tablePrefix = TierPrefixResolver::explicitOrActive($tablePrefix);
         $this->repo = $repo ?? new SqlWorkflowProcessCadenceRepository($pdo, $this->tablePrefix);
     }
 
@@ -157,17 +156,10 @@ final readonly class WorkflowProcessCadenceActionHandler
         return $expectedStage !== '' && $curVal !== '' && $curVal !== $expectedStage;
     }
 
-    private function resolvePrefix(?string $prefix, bool $useDefault = true): string
+    private function resolvePrefix(?string $prefix): string
     {
         $candidate = $prefix !== null ? trim($prefix) : '';
-        if (TierRegistry::isValidPrefix((string) ($candidate))) {
-            return $candidate;
-        }
-        if ($useDefault && TierRegistry::isValidPrefix((string) ($this->tablePrefix))) {
-            return $this->tablePrefix;
-        }
-        $resolved = trim((new TierPrefixResolver())->resolvePrefix());
 
-        return TierRegistry::isValidPrefix((string) ($resolved)) ? $resolved : AppTier::panel()->prefix();
+        return TierRegistry::isValidPrefix($candidate) ? $candidate : $this->tablePrefix;
     }
 }

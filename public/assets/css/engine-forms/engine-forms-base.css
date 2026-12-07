@@ -162,7 +162,7 @@
 
 .star-rating__clear:hover:not(:disabled) {
     transform: scale(1.15) rotate(90deg);
-    color: var(--tblr-danger, #d63939);
+    color: var(--tblr-danger-text, #d63939);
 }
 
 /* Score Badge and Feedback Text */

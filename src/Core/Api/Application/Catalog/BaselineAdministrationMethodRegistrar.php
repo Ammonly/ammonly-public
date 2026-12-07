@@ -270,7 +270,8 @@ final class BaselineAdministrationMethodRegistrar
         ));
         $catalog->register(new ApiMethodDefinition(
             'system.instance.context', 'GET', '/api/v1/instance/context', 'Instance',
-            accessLevel: ApiAccessLevel::PanelOnly, allowedTiers: $panelOnly, isPanelOnly: true
+            accessLevel: ApiAccessLevel::PanelOnly, allowedTiers: $panelOnly,
+            isPanelOnly: true, includeInOpenApi: false
         ));
         $catalog->register(new ApiMethodDefinition(
             'system.audit.list', 'GET', '/api/v1/audit', 'Audit',
@@ -282,7 +283,8 @@ final class BaselineAdministrationMethodRegistrar
         ));
         $catalog->register(new ApiMethodDefinition(
             'system.cron.trigger', 'POST', '/api/v1/cron/trigger', 'Cron',
-            accessLevel: ApiAccessLevel::PanelOnly, allowedTiers: $panelOnly, isPanelOnly: true
+            accessLevel: ApiAccessLevel::PanelOnly, allowedTiers: $panelOnly,
+            isPanelOnly: true, includeInOpenApi: false
         ));
         $catalog->register(new ApiMethodDefinition(
             'system.cron.activity', 'GET', '/api/v1/cron/{id}/activity', 'Cron',

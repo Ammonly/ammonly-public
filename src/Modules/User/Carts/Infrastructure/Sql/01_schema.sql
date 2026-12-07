@@ -34,8 +34,6 @@ CREATE TABLE IF NOT EXISTS `c_mod_carts_records` (
   `recovery_sent_at` datetime DEFAULT NULL,
   `description` text DEFAULT NULL,
   `tags` text DEFAULT NULL,
-  `co_owners` longtext CHARACTER SET utf8mb4 COLLATE utf8mb4_bin DEFAULT NULL
-    CHECK (`co_owners` IS NULL OR json_valid(`co_owners`)),
   `shared_with` longtext CHARACTER SET utf8mb4 COLLATE utf8mb4_bin DEFAULT NULL
     CHECK (`shared_with` IS NULL OR json_valid(`shared_with`)),
   `is_pinned` tinyint(1) NOT NULL DEFAULT 0,

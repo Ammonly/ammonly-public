@@ -47,7 +47,7 @@ VALUES
 (57, 5702, 'owner', 'cmbox.owner', 'Owner', 7004, 1, 1, 0, 0, 0, 0, 140,
  NULL, 'users', 'p_mod_users_records', 'id', 'username', NULL,
  '{"is_visible_create":false,"is_visible_edit":false}', NULL, NULL, NULL, 1, 1),
-(57, 5702, 'co_owners', 'cmbox.co_owners', 'Co-owners', 7004, 0, 1, 0, 0, 0, 0, 150,
+(57, 5702, 'co_owners', 'cmbox.co_owners', 'Co-owners', 7005, 0, 1, 0, 0, 0, 0, 150,
  NULL, 'users', 'p_mod_users_records', 'id', 'username', NULL,
  '{"is_visible_create":false,"is_visible_edit":false}', NULL, NULL, NULL, 1, 1),
 (57, 5702, 'created_at', 'cmbox.created_at', 'Created At', 4002, 1, 1, 0, 0, 1, 1, 160,

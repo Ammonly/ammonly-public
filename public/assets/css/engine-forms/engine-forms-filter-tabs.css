@@ -295,7 +295,7 @@ html body#wcag-app .engine-filter-tab-item:has(.engine-filter-tab-actions--dots)
     border: none;
     background: transparent;
     box-shadow: none;
-    color: var(--tblr-danger, #d63939);
+    color: var(--tblr-danger-text, #d63939);
     opacity: 0.8;
     cursor: pointer;
     transition: opacity 0.15s ease, transform 0.15s ease, color 0.15s ease;

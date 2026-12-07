@@ -141,6 +141,34 @@
                             </div>
                         </div>
                     </div>
+
+                    {# Signature Toggle & Configuration Dropdown #}
+                    <div class="dropdown d-inline-block">
+                        <button type="button"
+                                class="btn btn-ghost-secondary btn-sm dropdown-toggle dropdown-toggle-no-caret"
+                                id="btn-compose-signature-menu"
+                                data-bs-toggle="dropdown"
+                                title="{{ 'Email signature'|trans }}"
+                                aria-label="{{ 'Email signature'|trans }}">
+                            <i class="bi bi-pen text-primary" aria-hidden="true"></i>
+                        </button>
+                        <div class="dropdown-menu p-1.5 shadow-sm dropdown-menu-end"
+                             id="webmail-compose-signature-menu"
+                             aria-labelledby="btn-compose-signature-menu">
+                            <button type="button"
+                                    class="dropdown-item py-1.5 px-2.5 rounded d-flex align-items-center gap-2 small"
+                                    data-action="toggle-compose-signature">
+                                <i class="bi bi-pen text-primary" aria-hidden="true"></i>
+                                <span>{{ 'Insert / toggle signature'|trans }}</span>
+                            </button>
+                            <button type="button"
+                                    class="dropdown-item py-1.5 px-2.5 rounded d-flex align-items-center gap-2 small"
+                                    data-action="open-compose-signature-settings">
+                                <i class="bi bi-sliders text-body-secondary" aria-hidden="true"></i>
+                                <span>{{ 'Configure signature...'|trans }}</span>
+                            </button>
+                        </div>
+                    </div>
                 </div>
 
                 <div class="vr my-1"></div>

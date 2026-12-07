@@ -13,7 +13,7 @@ use App\Core\Database\Security\SqlParameterSanitizer;
 use App\Core\Engine\Domain\Model\PermissionContext;
 use App\Core\Engine\Infrastructure\Schema\SqlTableSchemaHelper;
 use App\Core\Grid\GridRequest;
-use App\Core\Tier\Domain\Model\AppTier;
+use App\Core\Tier\Application\Service\TierPrefixResolver;
 use PDO;
 use PDOException;
 
@@ -27,13 +27,15 @@ final readonly class MenuRecordsQueryService
         'id', 'target_tier_id', 'parent_id', 'type', 'label', 'route_url', 'sort_order', 'special_access',
     ];
 
+    private ?PDO $pdo;
     private string $tablePrefix;
 
     public function __construct(
-        private ?PDO $pdo,
+        ?object $pdo,
         ?string $tablePrefix = null
     ) {
-        $this->tablePrefix = $tablePrefix ?? AppTier::panel()->prefix();
+        $this->pdo = $pdo instanceof PDO ? $pdo : null;
+        $this->tablePrefix = $tablePrefix ?? (new TierPrefixResolver(pdo: $this->pdo))->resolvePrefix();
     }
 
     /**

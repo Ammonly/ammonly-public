@@ -333,14 +333,15 @@ final readonly class ShopPluginBlockRegistrar
                 $globals = ShopExtendedServicesAssembler::resolveStorefrontGlobals(
                     $menuRouter, $layoutWidgetService, $configService, $activeLang, $isShopContext, $pdo
                 );
+                $existing = $twig->getGlobals();
+                $preserveIfSet = [
+                    'active_shell_template', 'available_shell_templates',
+                    'base_path', 'tier_search_indexable', 'offline_mode_banner',
+                ];
                 foreach ($globals as $name => $value) {
-                    $twig->addGlobal($name, $value);
-                }
-                if ($isShopContext) {
-                    $pos = ShopExtendedServicesAssembler::renderStorefrontPositionsMarkup(
-                        $layoutWidgetService, $activeLang
-                    );
-                    $twig->addGlobal('storefront_positions', $pos);
+                    if (!in_array($name, $preserveIfSet, true) || !array_key_exists($name, $existing)) {
+                        $twig->addGlobal($name, $value);
+                    }
                 }
             } catch (\LogicException $e) {
                 error_log('[ShopPluginBlockRegistrar] Twig globals already locked: ' . $e->getMessage());
@@ -357,8 +358,9 @@ final readonly class ShopPluginBlockRegistrar
             $configService->shippingCourierPrice(),
             $country,
             $activeLang,
-            $configService->displayCompanyName(),
-            $configService->logoUrl()
+            $configService->brandName(),
+            $configService->logoUrl(),
+            $configService->priceDisplayMode()
         );
     }
 }

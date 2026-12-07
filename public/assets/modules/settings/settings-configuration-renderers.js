@@ -39,9 +39,7 @@
     const resolveCategoryTitle = (cat, tr) => translateOrFallback(`cat_${cat.code}`, cat.label || cat.code, tr);
     const resolveCategoryDesc = (cat, tr) => translateOrFallback(`cat_${cat.code}_desc`, cat.description || "", tr);
 
-    /**
-     * Renders the left category navigation buttons with live filtered counts.
-     */
+    /** Renders the left category navigation buttons with live filtered counts. */
     function renderCategoryNav(navEl, categories, countsByCat, activeCat, totalCount, tr, onSelect) {
         if (!navEl) { return; }
         navEl.replaceChildren();
@@ -86,9 +84,7 @@
         return btn;
     }
 
-    /**
-     * Renders a complete category card containing its matching parameter rows.
-     */
+    /** Renders a complete category card containing its matching parameter rows. */
     function createCategoryCard(cat, items, handlers, tr) {
         const section = el("section", "settings-category-card shadow-xs");
         section.dataset.categorySection = cat.code;
@@ -144,11 +140,14 @@
         keyBtn.addEventListener("click", () => onCopyKey(item.key));
         titleRow.appendChild(keyBtn);
 
-        if (item.is_readonly) {
+        if (item.is_readonly || item.consumer_active === false) {
             const roBadge = el("span", "badge bg-secondary-lt text-secondary d-inline-flex align-items-center gap-1");
-            const lockIcon = el("i", "bi bi-lock-fill");
+            const lockIcon = el("i", item.consumer_active === false ? "bi bi-slash-circle" : "bi bi-lock-fill");
             lockIcon.setAttribute("aria-hidden", "true");
-            roBadge.append(lockIcon, el("span", "", tr("badge_readonly")));
+            const lblKey = item.consumer_active === false
+                ? (item.inactive_hint || "badge_unused_tier")
+                : "badge_readonly";
+            roBadge.append(lockIcon, el("span", "", tr(lblKey)));
             titleRow.appendChild(roBadge);
         }
         meta.appendChild(titleRow);

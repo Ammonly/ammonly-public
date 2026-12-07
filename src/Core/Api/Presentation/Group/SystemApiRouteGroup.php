@@ -219,7 +219,7 @@ final readonly class SystemApiRouteGroup
         return match ([$suffix, $method]) {
             ['', 'PUT']       => $this->menuApi?->updateItem($req, $itemId, $context)
                 ?? $this->factory->createResponse(404),
-            ['', 'DELETE']    => $this->menuApi?->deleteItem($itemId, $context)
+            ['', 'DELETE']    => $this->menuApi?->deleteItem($itemId, $context, $req)
                 ?? $this->factory->createResponse(404),
             ['/move', 'POST'] => $this->menuApi?->moveItem($req, $itemId, $context)
                 ?? $this->factory->createResponse(404),

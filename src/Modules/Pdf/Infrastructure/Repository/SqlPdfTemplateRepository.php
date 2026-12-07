@@ -29,7 +29,7 @@ final class SqlPdfTemplateRepository implements PdfTemplateRepositoryInterface
         . '`page_format`, `page_orientation`, `margin_top`, `margin_bottom`, `margin_left`, `margin_right`, '
         . '`header_html`, `footer_html`, `body_html`, `blocks_json`, `css_styles`, `filename_pattern`, '
         . '`watermark_text`, `language_code`, `description`, `status`, `special_access`, '
-        . '`created_at`, `updated_at`, `created_by`, `owner`, `co_owners`';
+        . '`created_at`, `updated_at`, `created_by`, `owner`';
 
     private string $tableName;
     private string $tablePrefix;
@@ -109,8 +109,13 @@ final class SqlPdfTemplateRepository implements PdfTemplateRepositoryInterface
     private function baseSelect(?string $prefixOverride = null): string
     {
         $quotedTable = $this->resolveQuotedTargetTable($prefixOverride);
+        $rawTable = trim($quotedTable, '`');
+        $coSelect = $this->pdo !== null
+            ? (new \App\Core\Engine\Application\Persistence\CoOwnerSnapshotColumn())
+                ->selectOrNull($this->pdo, $rawTable, $quotedTable)
+            : 'NULL AS `co_owners`';
 
-        return 'SELECT ' . self::SELECT_FIELDS . ' FROM ' . $quotedTable . ' ';
+        return 'SELECT ' . self::SELECT_FIELDS . ', ' . $coSelect . ' FROM ' . $quotedTable . ' ';
     }
 
     /**

@@ -8,7 +8,6 @@ namespace App\Core\Process\Application\Service;
 
 defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
-use App\Core\Tier\Domain\Model\AppTier;
 use App\Core\Tier\Domain\Service\TierRegistry;
 use App\Core\Engine\Application\Security\PermissionGuard;
 use App\Core\Engine\Domain\Model\PermissionContext;
@@ -45,7 +44,7 @@ final readonly class ProcessAnalyticsQueryService
         private ?PermissionGuard $guard = null,
         ?ProcessAnalyticsAggregator $aggregator = null,
     ) {
-        $this->defaultPrefix = $this->resolveActivePrefix($defaultPrefix, false);
+        $this->defaultPrefix = TierPrefixResolver::explicitOrActive($defaultPrefix);
         $this->analyticsRepo = $analyticsRepo ?? new SqlProcessAnalyticsRepository($pdo, $this->defaultPrefix);
         $this->aggregator = $aggregator ?? new ProcessAnalyticsAggregator();
     }
@@ -243,17 +242,10 @@ final readonly class ProcessAnalyticsQueryService
         return $results;
     }
 
-    private function resolveActivePrefix(?string $tablePrefix, bool $useDefault = true): string
+    private function resolveActivePrefix(?string $tablePrefix): string
     {
         $candidate = $tablePrefix !== null ? trim($tablePrefix) : '';
-        if (TierRegistry::isValidPrefix((string) ($candidate))) {
-            return $candidate;
-        }
-        if ($useDefault && TierRegistry::isValidPrefix((string) ($this->defaultPrefix))) {
-            return $this->defaultPrefix;
-        }
-        $resolved = trim((new TierPrefixResolver())->resolvePrefix());
 
-        return TierRegistry::isValidPrefix((string) ($resolved)) ? $resolved : AppTier::panel()->prefix();
+        return TierRegistry::isValidPrefix($candidate) ? $candidate : $this->defaultPrefix;
     }
 }

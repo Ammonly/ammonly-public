@@ -162,3 +162,27 @@
     width: 1.15rem;
     height: 1.15rem;
 }
+
+/* Zero-Flicker Sidebar Hydration Guard & Cross-Document Shell Persistence (#121) */
+:root body #sidebar-menu-accordion:not([data-sidebar-ready="true"]) .collapse,
+:root body #sidebar-menu-accordion:not([data-sidebar-ready="true"]) .collapsing,
+:root body #sidebar-menu-accordion:not([data-sidebar-ready="true"]) .nav-category-collapse,
+:root body #sidebar-menu-accordion:not([data-sidebar-ready="true"]) .nav-category-badge__chevron,
+:root body #sidebar-menu-accordion:not([data-sidebar-ready="true"]) .dropdown-toggle:after {
+    transition: none;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+    @view-transition {
+        navigation: auto;
+    }
+
+    #sidebar-menu-offcanvas {
+        view-transition-name: ammonly-sidebar-shell;
+    }
+
+    ::view-transition-old(ammonly-sidebar-shell),
+    ::view-transition-new(ammonly-sidebar-shell) {
+        animation: none;
+    }
+}

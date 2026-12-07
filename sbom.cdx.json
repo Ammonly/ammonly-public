@@ -1,10 +1,10 @@
 {
   "bomFormat": "CycloneDX",
   "specVersion": "1.5",
-  "serialNumber": "urn:uuid:ee75f39c-74ab-53ff-963b-22a1c0d18c71",
+  "serialNumber": "urn:uuid:989ad420-f696-58cd-8f3b-c3e80effd28b",
   "version": 1,
   "metadata": {
-    "timestamp": "2026-12-06T14:18:48.621Z",
+    "timestamp": "2026-12-07T13:39:02.984Z",
     "tools": [
       {
         "vendor": "Ammonly",
@@ -14,9 +14,9 @@
     ],
     "component": {
       "type": "application",
-      "bom-ref": "pkg:generic/ammonly@0.0.9",
+      "bom-ref": "pkg:generic/ammonly@0.0.10",
       "name": "ammonly",
-      "version": "0.0.9",
+      "version": "0.0.10",
       "licenses": [
         {
           "license": {
@@ -36,7 +36,7 @@
       },
       {
         "name": "ammonly:git:commit",
-        "value": "4791e7780c73f7b9c276b52c45ddc5136ab02040"
+        "value": "b1d34798938aa4b77b8769785040fced92de2c33"
       }
     ]
   },
@@ -141,10 +141,10 @@
     },
     {
       "type": "library",
-      "bom-ref": "pkg:composer/league/uri-interfaces@7.10.0",
+      "bom-ref": "pkg:composer/league/uri-interfaces@7.10.1",
       "name": "league/uri-interfaces",
-      "version": "7.10.0",
-      "purl": "pkg:composer/league/uri-interfaces@7.10.0",
+      "version": "7.10.1",
+      "purl": "pkg:composer/league/uri-interfaces@7.10.1",
       "licenses": [
         {
           "license": {
@@ -155,10 +155,10 @@
     },
     {
       "type": "library",
-      "bom-ref": "pkg:composer/league/uri@7.10.0",
+      "bom-ref": "pkg:composer/league/uri@7.10.1",
       "name": "league/uri",
-      "version": "7.10.0",
-      "purl": "pkg:composer/league/uri@7.10.0",
+      "version": "7.10.1",
+      "purl": "pkg:composer/league/uri@7.10.1",
       "licenses": [
         {
           "license": {
@@ -169,10 +169,10 @@
     },
     {
       "type": "library",
-      "bom-ref": "pkg:composer/nikic/fast-route@1.3.1",
+      "bom-ref": "pkg:composer/nikic/fast-route@1.4.0",
       "name": "nikic/fast-route",
-      "version": "1.3.1",
-      "purl": "pkg:composer/nikic/fast-route@1.3.1",
+      "version": "1.4.0",
+      "purl": "pkg:composer/nikic/fast-route@1.4.0",
       "licenses": [
         {
           "license": {
@@ -197,10 +197,10 @@
     },
     {
       "type": "library",
-      "bom-ref": "pkg:composer/nyholm/psr7@1.8.2",
+      "bom-ref": "pkg:composer/nyholm/psr7@1.8.3",
       "name": "nyholm/psr7",
-      "version": "1.8.2",
-      "purl": "pkg:composer/nyholm/psr7@1.8.2",
+      "version": "1.8.3",
+      "purl": "pkg:composer/nyholm/psr7@1.8.3",
       "licenses": [
         {
           "license": {
@@ -365,10 +365,10 @@
     },
     {
       "type": "library",
-      "bom-ref": "pkg:composer/symfony/console@8.1.12",
+      "bom-ref": "pkg:composer/symfony/console@8.2.0",
       "name": "symfony/console",
-      "version": "8.1.12",
-      "purl": "pkg:composer/symfony/console@8.1.12",
+      "version": "8.2.0",
+      "purl": "pkg:composer/symfony/console@8.2.0",
       "licenses": [
         {
           "license": {
@@ -407,10 +407,10 @@
     },
     {
       "type": "library",
-      "bom-ref": "pkg:composer/symfony/event-dispatcher@8.1.5",
+      "bom-ref": "pkg:composer/symfony/event-dispatcher@8.2.0",
       "name": "symfony/event-dispatcher",
-      "version": "8.1.5",
-      "purl": "pkg:composer/symfony/event-dispatcher@8.1.5",
+      "version": "8.2.0",
+      "purl": "pkg:composer/symfony/event-dispatcher@8.2.0",
       "licenses": [
         {
           "license": {
@@ -421,10 +421,10 @@
     },
     {
       "type": "library",
-      "bom-ref": "pkg:composer/symfony/html-sanitizer@8.1.12",
+      "bom-ref": "pkg:composer/symfony/html-sanitizer@8.2.0",
       "name": "symfony/html-sanitizer",
-      "version": "8.1.12",
-      "purl": "pkg:composer/symfony/html-sanitizer@8.1.12",
+      "version": "8.2.0",
+      "purl": "pkg:composer/symfony/html-sanitizer@8.2.0",
       "licenses": [
         {
           "license": {
@@ -435,10 +435,10 @@
     },
     {
       "type": "library",
-      "bom-ref": "pkg:composer/symfony/mailer@8.1.12",
+      "bom-ref": "pkg:composer/symfony/mailer@8.2.0",
       "name": "symfony/mailer",
-      "version": "8.1.12",
-      "purl": "pkg:composer/symfony/mailer@8.1.12",
+      "version": "8.2.0",
+      "purl": "pkg:composer/symfony/mailer@8.2.0",
       "licenses": [
         {
           "license": {
@@ -449,10 +449,10 @@
     },
     {
       "type": "library",
-      "bom-ref": "pkg:composer/symfony/mime@8.1.12",
+      "bom-ref": "pkg:composer/symfony/mime@8.2.0",
       "name": "symfony/mime",
-      "version": "8.1.12",
-      "purl": "pkg:composer/symfony/mime@8.1.12",
+      "version": "8.2.0",
+      "purl": "pkg:composer/symfony/mime@8.2.0",
       "licenses": [
         {
           "license": {
@@ -477,10 +477,10 @@
     },
     {
       "type": "library",
-      "bom-ref": "pkg:composer/symfony/polyfill-intl-grapheme@1.43.3",
+      "bom-ref": "pkg:composer/symfony/polyfill-intl-grapheme@1.44.1",
       "name": "symfony/polyfill-intl-grapheme",
-      "version": "1.43.3",
-      "purl": "pkg:composer/symfony/polyfill-intl-grapheme@1.43.3",
+      "version": "1.44.1",
+      "purl": "pkg:composer/symfony/polyfill-intl-grapheme@1.44.1",
       "licenses": [
         {
           "license": {
@@ -519,10 +519,10 @@
     },
     {
       "type": "library",
-      "bom-ref": "pkg:composer/symfony/polyfill-mbstring@1.43.3",
+      "bom-ref": "pkg:composer/symfony/polyfill-mbstring@1.44.1",
       "name": "symfony/polyfill-mbstring",
-      "version": "1.43.3",
-      "purl": "pkg:composer/symfony/polyfill-mbstring@1.43.3",
+      "version": "1.44.1",
+      "purl": "pkg:composer/symfony/polyfill-mbstring@1.44.1",
       "licenses": [
         {
           "license": {
@@ -561,10 +561,10 @@
     },
     {
       "type": "library",
-      "bom-ref": "pkg:composer/symfony/string@8.1.12",
+      "bom-ref": "pkg:composer/symfony/string@8.2.0",
       "name": "symfony/string",
-      "version": "8.1.12",
-      "purl": "pkg:composer/symfony/string@8.1.12",
+      "version": "8.2.0",
+      "purl": "pkg:composer/symfony/string@8.2.0",
       "licenses": [
         {
           "license": {
@@ -729,10 +729,10 @@
     },
     {
       "type": "library",
-      "bom-ref": "pkg:composer/yiisoft/data@2.0.0",
+      "bom-ref": "pkg:composer/yiisoft/data@2.0.1",
       "name": "yiisoft/data",
-      "version": "2.0.0",
-      "purl": "pkg:composer/yiisoft/data@2.0.0",
+      "version": "2.0.1",
+      "purl": "pkg:composer/yiisoft/data@2.0.1",
       "licenses": [
         {
           "license": {
@@ -841,10 +841,10 @@
     },
     {
       "type": "library",
-      "bom-ref": "pkg:composer/yiisoft/http@1.3.0",
+      "bom-ref": "pkg:composer/yiisoft/http@1.4.0",
       "name": "yiisoft/http",
-      "version": "1.3.0",
-      "purl": "pkg:composer/yiisoft/http@1.3.0",
+      "version": "1.4.0",
+      "purl": "pkg:composer/yiisoft/http@1.4.0",
       "licenses": [
         {
           "license": {
@@ -981,10 +981,10 @@
     },
     {
       "type": "library",
-      "bom-ref": "pkg:composer/yiisoft/network-utilities@1.2.2",
+      "bom-ref": "pkg:composer/yiisoft/network-utilities@1.2.3",
       "name": "yiisoft/network-utilities",
-      "version": "1.2.2",
-      "purl": "pkg:composer/yiisoft/network-utilities@1.2.2",
+      "version": "1.2.3",
+      "purl": "pkg:composer/yiisoft/network-utilities@1.2.3",
       "licenses": [
         {
           "license": {
@@ -1235,14 +1235,14 @@
     },
     {
       "type": "library",
-      "bom-ref": "pkg:npm/%40tabler/core@1.7.5",
+      "bom-ref": "pkg:npm/%40tabler/core@1.8.1",
       "name": "@tabler/core",
-      "version": "1.7.5",
-      "purl": "pkg:npm/%40tabler/core@1.7.5",
+      "version": "1.8.1",
+      "purl": "pkg:npm/%40tabler/core@1.8.1",
       "hashes": [
         {
           "alg": "SHA-256",
-          "content": "f1ffa31c982cae2d337310dd0a3f2eebab9cc3439d3338ca0e2ff8a1797ec733"
+          "content": "7304978c0526b0b301286ff13b31d8455d047d50bd30f72d4aea5e4f5def5a49"
         }
       ],
       "licenses": [
@@ -1496,7 +1496,7 @@
   ],
   "dependencies": [
     {
-      "ref": "pkg:generic/ammonly@0.0.9",
+      "ref": "pkg:generic/ammonly@0.0.10",
       "dependsOn": [
         "pkg:composer/bacon/bacon-qr-code@3.1.1",
         "pkg:composer/brick/math@1.0.0",
@@ -1505,11 +1505,11 @@
         "pkg:composer/doctrine/lexer@3.0.3",
         "pkg:composer/egulias/email-validator@4.0.5",
         "pkg:composer/endroid/qr-code@6.1.3",
-        "pkg:composer/league/uri-interfaces@7.10.0",
-        "pkg:composer/league/uri@7.10.0",
-        "pkg:composer/nikic/fast-route@1.3.1",
+        "pkg:composer/league/uri-interfaces@7.10.1",
+        "pkg:composer/league/uri@7.10.1",
+        "pkg:composer/nikic/fast-route@1.4.0",
         "pkg:composer/nyholm/psr7-server@1.1.0",
-        "pkg:composer/nyholm/psr7@1.8.2",
+        "pkg:composer/nyholm/psr7@1.8.3",
         "pkg:composer/psr/container@2.0.2",
         "pkg:composer/psr/event-dispatcher@1.0.0",
         "pkg:composer/psr/http-factory@1.1.0",
@@ -1521,21 +1521,21 @@
         "pkg:composer/sabre/uri@3.1.0",
         "pkg:composer/sabre/vobject@5.0.0",
         "pkg:composer/sabre/xml@4.1.0",
-        "pkg:composer/symfony/console@8.1.12",
+        "pkg:composer/symfony/console@8.2.0",
         "pkg:composer/symfony/deprecation-contracts@3.8.1",
         "pkg:composer/symfony/event-dispatcher-contracts@3.8.1",
-        "pkg:composer/symfony/event-dispatcher@8.1.5",
-        "pkg:composer/symfony/html-sanitizer@8.1.12",
-        "pkg:composer/symfony/mailer@8.1.12",
-        "pkg:composer/symfony/mime@8.1.12",
+        "pkg:composer/symfony/event-dispatcher@8.2.0",
+        "pkg:composer/symfony/html-sanitizer@8.2.0",
+        "pkg:composer/symfony/mailer@8.2.0",
+        "pkg:composer/symfony/mime@8.2.0",
         "pkg:composer/symfony/polyfill-ctype@1.37.0",
-        "pkg:composer/symfony/polyfill-intl-grapheme@1.43.3",
+        "pkg:composer/symfony/polyfill-intl-grapheme@1.44.1",
         "pkg:composer/symfony/polyfill-intl-idn@1.43.0",
         "pkg:composer/symfony/polyfill-intl-normalizer@1.43.0",
-        "pkg:composer/symfony/polyfill-mbstring@1.43.3",
+        "pkg:composer/symfony/polyfill-mbstring@1.44.1",
         "pkg:composer/symfony/polyfill-php85@1.44.0",
         "pkg:composer/symfony/service-contracts@3.8.1",
-        "pkg:composer/symfony/string@8.1.12",
+        "pkg:composer/symfony/string@8.2.0",
         "pkg:composer/twig/twig@3.31.1",
         "pkg:composer/yiisoft/access@2.0.2",
         "pkg:composer/yiisoft/aliases@3.1.1",
@@ -1547,7 +1547,7 @@
         "pkg:composer/yiisoft/cookies@1.2.4",
         "pkg:composer/yiisoft/csrf@2.2.3",
         "pkg:composer/yiisoft/data-response@2.2.0",
-        "pkg:composer/yiisoft/data@2.0.0",
+        "pkg:composer/yiisoft/data@2.0.1",
         "pkg:composer/yiisoft/db-mysql@2.0.0",
         "pkg:composer/yiisoft/db@2.1.0",
         "pkg:composer/yiisoft/definitions@3.4.2",
@@ -1555,7 +1555,7 @@
         "pkg:composer/yiisoft/event-dispatcher@1.1.1",
         "pkg:composer/yiisoft/files@2.1.1",
         "pkg:composer/yiisoft/friendly-exception@1.2.1",
-        "pkg:composer/yiisoft/http@1.3.0",
+        "pkg:composer/yiisoft/http@1.4.0",
         "pkg:composer/yiisoft/hydrator-validator@2.0.2",
         "pkg:composer/yiisoft/hydrator@1.6.3",
         "pkg:composer/yiisoft/i18n@1.2.3",
@@ -1565,7 +1565,7 @@
         "pkg:composer/yiisoft/mutex-file@1.1.2",
         "pkg:composer/yiisoft/mutex-pdo-mysql@1.1.0",
         "pkg:composer/yiisoft/mutex@1.1.2",
-        "pkg:composer/yiisoft/network-utilities@1.2.2",
+        "pkg:composer/yiisoft/network-utilities@1.2.3",
         "pkg:composer/yiisoft/proxy-middleware@1.0.3",
         "pkg:composer/yiisoft/psr-emitter@1.0.1",
         "pkg:composer/yiisoft/rate-limiter@3.0.0",
@@ -1582,7 +1582,7 @@
         "pkg:npm/%40event-calendar/core@5.22.0",
         "pkg:npm/%40floating-ui/dom@1.8.0",
         "pkg:npm/%40fortawesome/fontawesome-free@6.7.2",
-        "pkg:npm/%40tabler/core@1.7.5",
+        "pkg:npm/%40tabler/core@1.8.1",
         "pkg:npm/bootstrap-icons@1.13.2",
         "pkg:npm/bootstrap@5.3.9",
         "pkg:npm/canvas-confetti@1.9.4",

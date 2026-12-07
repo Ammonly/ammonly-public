@@ -8,6 +8,7 @@ namespace App\Modules\Shop\Checkout\Infrastructure\Repository;
 
 defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
+use App\Core\Database\Security\SqlIdentifierValidator;
 use App\Core\Engine\Infrastructure\Schema\SqlTableSchemaHelper;
 use App\Core\Security\Tier\Policy\StorefrontViewAccessPolicy;
 use App\Core\Tier\Domain\Model\AppTier;
@@ -272,9 +273,13 @@ final readonly class SqlLiveCartCatalogRefresher
         if ($cols !== [] && !isset($cols['view_access'])) {
             return null;
         }
+        $catTable = AppTier::shop()->moduleTable('categories');
+        $quotedCat = SqlIdentifierValidator::quote($catTable);
+        $coSelect = (new \App\Core\Engine\Application\Persistence\CoOwnerSnapshotColumn())
+            ->selectOrNull($pdo, $catTable, $quotedCat);
         $select = '`id`, `parent_id`, `view_access`, `special_access`'
-            . $this->appendOptionalColumns($cols, ['owner', 'co_owners']);
-        $stmt = $pdo->query("SELECT {$select} FROM `{$shopPrefix}mod_categories_records`");
+            . $this->appendOptionalColumns($cols, ['owner']) . ', ' . $coSelect;
+        $stmt = $pdo->query("SELECT {$select} FROM {$quotedCat}");
         if ($stmt === false) {
             return null;
         }

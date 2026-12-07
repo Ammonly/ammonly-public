@@ -12,6 +12,7 @@ use App\Core\Engine\Application\Security\Support\PermissionContextIdentityHydrat
 use App\Core\Api\Application\Service\EngineModuleTierGuard;
 use App\Core\Database\FallbackPdoResolver;
 use App\Core\Database\Security\SqlIdentifierValidator;
+use App\Core\Engine\Application\Persistence\CoOwnerSnapshotColumn;
 use App\Core\Engine\Application\Security\PermissionGuard;
 use App\Core\Engine\Domain\Model\ModuleMetadata;
 use App\Core\Engine\Domain\Model\PermissionContext;
@@ -250,10 +251,9 @@ final readonly class GridTabsQueryService implements GridTabsQueryServiceInterfa
         try {
             $relTable = $this->tablePrefix . 'core_relation_grid_records';
             $hasRelTabId = SqlTableSchemaHelper::hasColumn($this->pdo, $relTable, 'tab_id');
-            $hasCoOwners = SqlTableSchemaHelper::hasColumn($this->pdo, $tabsTable, 'co_owners');
             $qtTabs = SqlIdentifierValidator::quote($tabsTable);
             $qtRel = SqlIdentifierValidator::quote($relTable);
-            $coSelect = $hasCoOwners ? ', t.`co_owners`' : '';
+            $coSelect = ', ' . (new CoOwnerSnapshotColumn())->selectOrNull($this->pdo, $tabsTable, '`t`');
             $countExpr = $hasRelTabId
                 ? "(SELECT COUNT(*) FROM {$qtRel} rg
                     WHERE rg.`tab_id` = t.`id` AND rg.`module_id` = t.`module_id` AND rg.`is_active` = 1)"
@@ -269,7 +269,7 @@ final readonly class GridTabsQueryService implements GridTabsQueryServiceInterfa
             if ($stmt !== false && $stmt->execute([':mid' => $moduleId, ':uid' => $context->actorUserId])) {
                 /** @var list<array<string, mixed>> $fetched */
                 $fetched = $stmt->fetchAll(PDO::FETCH_ASSOC) ?: [];
-                $structIds = $hasCoOwners ? $this->resolveActorStructureIds($context) : [];
+                $structIds = $this->resolveActorStructureIds($context);
                 $rows = array_values(array_filter(
                     $fetched,
                     fn(array $row): bool => $this->isCustomTabVisibleToActor($row, $context, $structIds)

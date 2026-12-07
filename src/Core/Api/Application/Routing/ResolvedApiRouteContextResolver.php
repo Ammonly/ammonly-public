@@ -116,11 +116,16 @@ final readonly class ResolvedApiRouteContextResolver
             return [$isUserPlane ? ApiPlane::User : ApiPlane::Guest, $rawPath, false];
         }
 
-        return [
-            $this->isLegacyGuestRoute($tierStripped) ? ApiPlane::Guest : ApiPlane::User,
-            $tierStripped,
-            false,
-        ];
+        return [$this->resolveFallbackPlane($tierStripped), $tierStripped, false];
+    }
+
+    private function resolveFallbackPlane(string $tierStripped): ApiPlane
+    {
+        if (str_starts_with($tierStripped, '/api/v1/cluster/') && $tierStripped !== '/api/v1/cluster/handshake') {
+            return ApiPlane::System;
+        }
+
+        return $this->isLegacyGuestRoute($tierStripped) ? ApiPlane::Guest : ApiPlane::User;
     }
 
     /**
@@ -216,8 +221,14 @@ final readonly class ResolvedApiRouteContextResolver
 
     private function isLegacyShopPath(string $rawPath): bool
     {
-        return str_starts_with($rawPath, '/api/v1/shop/')
-            && preg_match('#^/api/v1/shop/(?:system|user|guest)(?:/|$)#', $rawPath) !== 1;
+        if (!str_starts_with($rawPath, '/api/v1/shop/')) {
+            return false;
+        }
+        $platformPrefixRx = '#^/api/v1/shop/(?:system|user|guest|cluster|server|engine|structure|about|audit'
+            . '|auth/sso|auth/webauthn|access|profiles|settings|cron|mail|layout|search|openapi\.json|logs/js-error)'
+            . '(?:/|$)#';
+
+        return preg_match($platformPrefixRx, $rawPath) !== 1;
     }
 
     private function isLegacyGuestRoute(string $normPath): bool

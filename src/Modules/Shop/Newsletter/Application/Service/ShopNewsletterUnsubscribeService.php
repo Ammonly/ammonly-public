@@ -43,7 +43,7 @@ final readonly class ShopNewsletterUnsubscribeService
      */
     public function requestUnsubscribeLink(
         ShopNewsletterUnsubscribeRequestDto $dto,
-        string $locale = 'pl',
+        string $locale = 'en',
         ?string $clientIp = null,
         ?string $requestHost = null
     ): array {
@@ -58,6 +58,9 @@ final readonly class ShopNewsletterUnsubscribeService
             $this->tokenService->performDummyAntiEnumerationWork($dto->email);
             return ['accepted' => true];
         }
+        $effectiveLocale = trim($locale) !== ''
+            ? $locale
+            : ((string) ($existing['language_code'] ?? $this->configService->newsletterDefaultLanguage()));
 
         $subId = (int) $existing['id'];
         $now = gmdate(self::TS_FORMAT);
@@ -73,7 +76,8 @@ final readonly class ShopNewsletterUnsubscribeService
         $this->appendLogs($subId, $dto->email, ['*'], 'unsub_requested', 'shop_footer', $catalog, $clientIp);
         $labels = [];
         foreach ($activeCats as $code) {
-            $labels[] = $this->mailerService->translateCategoryLabel($catalog[$code]['label'] ?? $code, $locale);
+            $rawLabel = $catalog[$code]['label'] ?? $code;
+            $labels[] = $this->mailerService->translateCategoryLabel($rawLabel, $effectiveLocale);
         }
 
         $this->mailerService->sendUnsubscribeConfirmationEmail(
@@ -81,7 +85,7 @@ final readonly class ShopNewsletterUnsubscribeService
             (string) ($existing['first_name'] ?? ''),
             $token['raw'],
             $labels,
-            $locale,
+            $effectiveLocale,
             $requestHost
         );
 
@@ -90,16 +94,18 @@ final readonly class ShopNewsletterUnsubscribeService
 
     /**
      * Read-only scanner-safe inspection of an Unsubscribe token (`GET /shop/newsletter/unsubscribe/confirm`).
+     * Supports both 24h single-use DB tokens and 365d stateless HMAC-signed email unsubscribe tokens.
      *
      * @return array{
      *     valid: bool,
      *     masked_email: string,
-     *     active_categories: list<array{code: string, label: string}>
+     *     active_categories: list<array{code: string, label: string}>,
+     *     already_unsubscribed?: bool
      * }
      */
-    public function inspectUnsubscribeToken(string $rawToken, string $locale = 'pl'): array
+    public function inspectUnsubscribeToken(string $rawToken, string $locale = 'en'): array
     {
-        $row = $this->loadValidTokenRow($rawToken);
+        $row = $this->loadValidTokenRow($rawToken) ?? $this->loadSignedUnsubscribeTarget($rawToken);
         if ($row === null) {
             return ['valid' => false, 'masked_email' => '', 'active_categories' => []];
         }
@@ -116,14 +122,15 @@ final readonly class ShopNewsletterUnsubscribeService
         }
 
         return [
-            'valid'             => true,
-            'masked_email'      => $this->maskEmail((string) $row['email']),
-            'active_categories' => $items,
+            'valid'                => true,
+            'masked_email'         => $this->maskEmail((string) $row['email']),
+            'active_categories'    => $items,
+            'already_unsubscribed' => $items === [],
         ];
     }
 
     /**
-     * Consumes an Unsubscribe token and applies either per-category selection or global unsubscribe.
+     * Consumes a 24h DB Unsubscribe token OR verifies a 365d signed email link and applies opt-out.
      *
      * @return array{updated: bool, status: string, remaining_categories: list<string>}
      */
@@ -131,25 +138,32 @@ final readonly class ShopNewsletterUnsubscribeService
         ShopNewsletterTokenActionDto $dto,
         ?string $clientIp = null
     ): array {
-        $row = $this->loadValidTokenRow($dto->token);
         $now = gmdate(self::TS_FORMAT);
-        if ($row === null || !$this->repository->markTokenUsed((int) $row['token_id'], $now)) {
+        [$row, $subId, $source] = $this->resolveConsumableUnsubscribeTarget($dto->token, $now);
+        if ($row === null || $subId <= 0) {
             return ['updated' => false, 'status' => 'invalid', 'remaining_categories' => []];
         }
 
         $currentActive = $this->decodeList($row['categories'] ?? '[]');
+        if ($currentActive === [] && ($dto->unsubscribeAll || $dto->categories === [])) {
+            return [
+                'updated'              => true,
+                'status'               => NewsletterCategoryMergeEngine::STATUS_UNSUBSCRIBED,
+                'remaining_categories' => [],
+            ];
+        }
         $keep = $dto->unsubscribeAll ? [] : array_values(array_intersect($currentActive, $dto->categories));
         $removed = array_values(array_diff($currentActive, $keep));
         $action = $keep === [] ? 'global_unsubscribed' : 'category_unsubscribed';
 
         $newStatus = $this->persistCategoryOptOut(
-            (int) $row['subscription_id'],
+            $subId,
             $row,
             $keep,
             [
                 'logged_codes' => $removed !== [] ? $removed : ['*'],
                 'action'       => $action,
-                'source'       => 'shop_unsub',
+                'source'       => $source,
                 'now'          => $now,
                 'client_ip'    => $clientIp,
             ]
@@ -287,6 +301,37 @@ final readonly class ShopNewsletterUnsubscribeService
         $expTs = strtotime((string) $row['expires_at'] . ' UTC');
 
         return ($expTs !== false && $expTs > time()) ? $row : null;
+    }
+
+    /** @return array{0: ?array<string, mixed>, 1: int, 2: string} */
+    private function resolveConsumableUnsubscribeTarget(string $token, string $now): array
+    {
+        $dbRow = $this->loadValidTokenRow($token);
+        if ($dbRow !== null) {
+            return $this->repository->markTokenUsed((int) $dbRow['token_id'], $now)
+                ? [$dbRow, (int) $dbRow['subscription_id'], 'shop_unsub']
+                : [null, 0, 'shop_unsub'];
+        }
+        $signedRow = $this->loadSignedUnsubscribeTarget($token);
+
+        return $signedRow !== null
+            ? [$signedRow, (int) $signedRow['id'], 'newsletter_email_link']
+            : [null, 0, 'newsletter_email_link'];
+    }
+
+    /** @return array<string, mixed>|null */
+    private function loadSignedUnsubscribeTarget(string $rawToken): ?array
+    {
+        $ttlSeconds = max(1, $this->configService->newsletterUnsubscribeLinkTtlDays()) * 86400;
+        $claims = str_contains($rawToken, '.')
+            ? $this->tokenService->verifyUnsubscribeConfirmToken($rawToken, $ttlSeconds)
+            : null;
+        if ($claims === null) {
+            return null;
+        }
+        $existing = $this->repository->findByEmail($claims['email']);
+
+        return ($existing !== null && (int) ($existing['special_access'] ?? 1) === 1) ? $existing : null;
     }
 
     /**

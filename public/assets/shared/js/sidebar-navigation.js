@@ -12,9 +12,6 @@
 
     /**
      * Resolves the ID of the module dropdown collapse group containing the currently active module link.
-     *
-     * @param {HTMLElement} accordion Root sidebar menu accordion container.
-     * @returns {string|null} ID of active module group collapse element, or null if none.
      */
     function getActiveGroupId(accordion) {
         const activeLink = accordion.querySelector(
@@ -31,11 +28,6 @@
 
     /**
      * Closes any previously opened non-active explorer groups when a new module group is shown.
-     * Guarantees at most 2 groups open: current active group + 1 currently explored group.
-     * Operates exclusively on module sub-groups (.dropdown-menu.collapse), never on top-level categories.
-     *
-     * @param {HTMLElement} accordion Root sidebar menu accordion container.
-     * @param {string} newlyOpenedId ID of the group just opened.
      */
     function collapseOtherExplorerGroups(accordion, newlyOpenedId) {
         const newlyOpenedEl = document.getElementById(newlyOpenedId);
@@ -63,9 +55,6 @@
 
     /**
      * Closes all other top-level categories and their dropdowns when another category is opened.
-     *
-     * @param {HTMLElement} accordion Root sidebar menu accordion container.
-     * @param {string} targetCategoryId ID of the active category to remain expanded.
      */
     function collapseOtherCategories(accordion, targetCategoryId) {
         const categoryCollapses = accordion.querySelectorAll(".nav-category-collapse");
@@ -95,10 +84,6 @@
 
     /**
      * Synchronizes top-level categories (.nav-category-collapse) state based on active link.
-     * Guarantees that only the category containing the active link (or matching the current scope)
-     * is expanded, while all other top-level categories and their sub-groups are collapsed.
-     *
-     * @param {HTMLElement} accordion Root sidebar menu accordion container.
      */
     function syncCategoryStates(accordion) {
         const categoryCollapses = accordion.querySelectorAll(".nav-category-collapse");
@@ -229,12 +214,39 @@
         }
     }
 
-    /**
-     * Captures navigation clicks to track whether user clicked from pinned shortcuts or regular menu.
-     */
+    function resolveScrollStorageKey() {
+        const tier = document.getElementById("sidebar-menu-accordion")?.dataset?.appTier
+            || document.body?.dataset?.appTier || "panel";
+        return `ammonly_sidebar_scroll_${tier}`;
+    }
+
+    function persistSidebarScroll() {
+        try {
+            const scroller = document.getElementById("sidebar-menu");
+            if (scroller && typeof scroller.scrollTop === "number") {
+                globalThis.sessionStorage?.setItem(resolveScrollStorageKey(), String(Math.max(0, scroller.scrollTop)));
+            }
+        } catch (e) {
+            globalThis.AmmonlyDebug?.(e);
+        }
+    }
+
+    function restoreSidebarScroll() {
+        try {
+            const scroller = document.getElementById("sidebar-menu");
+            const raw = globalThis.sessionStorage?.getItem(resolveScrollStorageKey());
+            const saved = raw !== null && raw !== undefined ? Number.parseInt(raw, 10) : Number.NaN;
+            if (scroller && Number.isFinite(saved) && saved > 0) {
+                scroller.scrollTop = saved;
+            }
+        } catch (e) {
+            globalThis.AmmonlyDebug?.(e);
+        }
+    }
+
     function initClickSourceTracking() {
         document.addEventListener("click", (event) => {
-            const link = event.target.closest("a");
+            const link = event.target?.closest?.("a");
             if (!link) {
                 return;
             }
@@ -242,10 +254,13 @@
                 || link.classList.contains("sidebar-pinned-link");
             if (isPinned) {
                 persistNavSource("pinned");
+                persistSidebarScroll();
             } else if (link.closest("#sidebar-menu-accordion")) {
                 persistNavSource("menu");
+                persistSidebarScroll();
             }
         }, true);
+        document.getElementById("sidebar-menu")?.addEventListener?.("scroll", persistSidebarScroll, { passive: true });
     }
 
     /**
@@ -350,10 +365,23 @@
         accordion.addEventListener("shown.bs.collapse", handleCollapse);
     }
 
+    function markSidebarReady() {
+        const accordion = document.getElementById("sidebar-menu-accordion");
+        if (!accordion) return;
+        const activate = () => { accordion.dataset.sidebarReady = "true"; };
+        if (typeof globalThis.requestAnimationFrame === "function") {
+            globalThis.requestAnimationFrame(activate);
+        } else {
+            activate();
+        }
+    }
+
     function init() {
         initClickSourceTracking();
         syncSidebarState();
+        restoreSidebarScroll();
         initCollapseListeners();
+        markSidebarReady();
     }
 
     if (document.readyState === "loading") {

@@ -128,7 +128,7 @@ VALUES
 (60,'owner','ptpl.owner','Owner',7004,1,1,0,0,0,0,910,NULL,'system_users',
  'p_mod_users_records','id','username',NULL,
  '{"is_visible_create":false,"is_visible_edit":false}',NULL,NULL,NULL,1,1),
-(60,'co_owners','ptpl.co_owners','Co-owners',7004,0,1,0,0,0,0,920,NULL,'system_users',
+(60,'co_owners','ptpl.co_owners','Co-owners',7005,0,1,0,0,0,0,920,NULL,'system_users',
  'p_mod_users_records','id','username',NULL,
  '{"is_visible_create":false,"is_visible_edit":false}',NULL,NULL,NULL,1,1),
 (60,'created_at','ptpl.created_at','Created At',4002,1,1,0,0,1,1,940,NULL,NULL,NULL,NULL,NULL,NULL,
@@ -137,7 +137,10 @@ VALUES
  '{"is_visible_create":false,"is_visible_edit":false}',NULL,NULL,NULL,1,1),
 (60,'special_access','ptpl.special_access','Access',6001,1,1,0,0,1,1,960,80,NULL,NULL,NULL,NULL,NULL,
  NULL,NULL,'1',NULL,1,1)
-ON DUPLICATE KEY UPDATE `label` = VALUES(`label`), `sort_order` = VALUES(`sort_order`);
+ON DUPLICATE KEY UPDATE
+    `label` = VALUES(`label`),
+    `uitype_id` = VALUES(`uitype_id`),
+    `sort_order` = VALUES(`sort_order`);
 
 -- 4. Assign Sections for Module 60 Fields
 UPDATE `p_core_field_records` f

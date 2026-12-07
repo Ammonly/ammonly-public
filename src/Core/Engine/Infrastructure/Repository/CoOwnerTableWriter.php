@@ -58,10 +58,31 @@ final class CoOwnerTableWriter
         $prefix = TierRegistry::extractTablePrefix($recordsTable);
         $found = $prefix !== null ? $this->findModuleNames($prefix, $recordsTable) : [];
         if ($found === []) {
-            return $fallbackModules;
+            $inferred = $fallbackModules !== [] ? $fallbackModules : self::inferFallbackModules($recordsTable);
+
+            return array_values(array_unique($inferred));
         }
 
         return array_values(array_unique([...$found, ...$fallbackModules]));
+    }
+
+    /** @return list<string> */
+    public static function inferFallbackModules(string $recordsTable): array
+    {
+        $lower = strtolower($recordsTable);
+        $m = [];
+
+        return match (true) {
+            str_ends_with($lower, '_core_filter_records') => ['system_filters'],
+            str_ends_with($lower, '_core_grid_tab_records') => ['grid_tabs'],
+            str_ends_with($lower, '_core_menu_records') => ['menu', 'shop_menu'],
+            str_ends_with($lower, '_core_widget_records'),
+            str_ends_with($lower, '_core_layout_widgets') => ['widgets', 'layout_widgets'],
+            str_ends_with($lower, '_mod_pages_records') => ['shop_pages', 'pages'],
+            str_ends_with($lower, '_mod_categories_records') => ['shop_categories', 'categories'],
+            preg_match('/^[a-z]+_mod_([a-z0-9_]+)_records$/', $lower, $m) === 1 => [$m[1]],
+            default => [],
+        };
     }
 
     /** @return list<string> */

@@ -65,18 +65,12 @@ final readonly class ProcessRhythmRowQueryService
         $this->appendOwnerSecurityPredicate($modName, $table, $cols, $context, $guard, $whereParts, $params);
 
         $unique = array_values(array_unique($selectCols));
-        $coExpr = (new CoOwnerSnapshotColumn())->expressionForTable($this->pdo, $table, '`t`');
+        $coSelect = (new CoOwnerSnapshotColumn())->selectOrNull($this->pdo, $table, '`t`');
         $selectExprs = [];
         foreach ($unique as $c) {
-            if ($c === CoOwnerSnapshotColumn::COLUMN) {
-                if ($coExpr !== null) {
-                    $selectExprs[] = $coExpr;
-                } elseif (isset($cols[CoOwnerSnapshotColumn::COLUMN])) {
-                    $selectExprs[] = '`t`.' . SqlIdentifierValidator::quote($c);
-                }
-            } else {
-                $selectExprs[] = '`t`.' . SqlIdentifierValidator::quote($c);
-            }
+            $selectExprs[] = $c === CoOwnerSnapshotColumn::COLUMN
+                ? $coSelect
+                : '`t`.' . SqlIdentifierValidator::quote($c);
         }
         $colSql = implode(', ', $selectExprs);
         $whereSql = $whereParts !== [] ? (' WHERE ' . implode(' AND ', $whereParts)) : '';

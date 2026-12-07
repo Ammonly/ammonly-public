@@ -14,8 +14,6 @@
 .webmail-workspace {
     position: relative;
     background-color: var(--tblr-body-bg);
-    container-type: inline-size;
-    container-name: webmailWorkspace;
 }
 
 .webmail-folders-pane {
@@ -23,8 +21,6 @@
     min-width: 184px;
     max-width: 380px;
     transition: width 0.15s ease, min-width 0.15s ease, opacity 0.15s ease, transform 0.2s ease;
-    container-type: inline-size;
-    container-name: foldersPane;
 }
 
 .webmail-folders-pane.is-collapsed {
@@ -53,14 +49,16 @@
     flex: 1 1 0;
     min-width: 0;
     background-color: var(--tblr-card-bg);
-    container-type: inline-size;
-    container-name: previewPane;
 }
 
 .webmail-preview-meta {
     max-height: min(40vh, 320px);
     overflow-y: auto;
     flex-shrink: 0;
+}
+
+.webmail-preview-meta:has(.dropdown-menu.show, .webmail-rel-results-dropdown:not(:empty)) {
+    overflow: visible;
 }
 
 /* Draggable Column Splitters (Resizers) */
@@ -95,13 +93,27 @@
 .webmail-workspace.is-resizing { cursor: col-resize; user-select: none; -webkit-user-select: none; }
 
 /* Compact Multi-Account Headers & Folder Hierarchy Tree */
-.webmail-account-group { margin-bottom: 0.25rem; }
+.webmail-account-group {
+    position: relative;
+    margin-bottom: 0.5rem;
+    padding-inline-start: 0.45rem;
+}
+
+.webmail-account-group.is-active-account::before {
+    content: "";
+    position: absolute;
+    inset-block: 0.125rem;
+    inset-inline-start: 0;
+    width: 3px;
+    border-radius: 999px;
+    background-color: var(--tblr-primary, #206bc4);
+}
 
 .webmail-account-header {
-    padding: 0.22rem 0.3rem;
-    min-height: 28px;
+    padding: 0.24rem 0.35rem;
+    min-height: 29px;
     border-radius: var(--tblr-border-radius, 5px);
-    border-inline-start: 2px solid transparent;
+    border: 1px solid transparent;
     transition: background-color 0.12s ease-in-out, border-color 0.12s ease-in-out;
     min-width: 0;
     gap: 0.2rem;
@@ -110,20 +122,37 @@
 .webmail-account-header:hover { background-color: var(--tblr-border-color-light); }
 
 .webmail-account-header.is-active {
-    background-color: rgba(32, 107, 196, 0.08);
-    border-inline-start-color: var(--tblr-primary, #206bc4);
+    background-color: var(--tblr-bg-surface-secondary, rgba(15, 23, 42, 0.04));
+    border-color: var(--tblr-border-color-translucent, rgba(15, 23, 42, 0.08));
 }
 
-.webmail-account-toggle { min-width: 0; gap: 0.28rem; }
+.webmail-account-toggle { min-width: 0; gap: 0.26rem; }
 .webmail-account-header .account-caret { font-size: 0.7rem; line-height: 1; }
-.webmail-account-label { font-size: 0.8125rem; line-height: 1.25; }
+.webmail-account-header .account-mailbox-icon {
+    font-size: 0.78rem;
+    line-height: 1;
+    color: var(--tblr-secondary);
+}
+.webmail-account-header.is-active .account-mailbox-icon { color: var(--tblr-primary, #206bc4); }
+.webmail-account-label {
+    font-size: 0.8125rem;
+    line-height: 1.25;
+    letter-spacing: 0.01em;
+    color: var(--tblr-emphasis-color, #0f172a);
+}
 .webmail-account-header:not(.collapsed) .webmail-account-unread-badge { display: none; }
 
 .webmail-account-unread-badge,
+.webmail-folder-unread-badge,
 .webmail-folder-row .badge {
+    --tblr-badge-color: #ffffff;
+    background-color: var(--tblr-primary, #206bc4);
+    color: #ffffff;
     font-size: 0.6875rem;
-    padding: 0.1rem 0.32rem;
-    line-height: 1.05;
+    font-weight: 600;
+    min-width: 1.25rem;
+    padding: 0.16rem 0.42rem;
+    line-height: 1.1;
     font-variant-numeric: tabular-nums;
 }
 
@@ -154,24 +183,17 @@
 
 .webmail-folder-row {
     position: relative;
-    padding: 0.125rem 0.25rem 0.125rem 0.35rem;
-    min-height: 26px;
+    padding: 0.15rem 0.28rem 0.15rem 0.42rem;
+    min-height: 27px;
     gap: 0.15rem;
-    border-radius: var(--tblr-border-radius, 4px);
+    border-radius: var(--tblr-border-radius, 6px);
     transition: background-color 0.12s ease-in-out;
-    border-inline-start: 2px solid transparent;
     cursor: pointer;
     user-select: none;
 }
 
-.webmail-folder-row:hover {
-    background-color: var(--tblr-bg-surface-secondary, rgba(0, 0, 0, 0.045));
-}
-
-.webmail-folder-row.active {
-    background-color: rgba(32, 107, 196, 0.12);
-    border-inline-start-color: var(--tblr-primary);
-}
+.webmail-folder-row:hover { background-color: var(--tblr-bg-surface-secondary, rgba(0, 0, 0, 0.045)); }
+.webmail-folder-row.active { background-color: rgba(32, 107, 196, 0.12); }
 
 .webmail-subfolder-toggle {
     width: 0.9rem;
@@ -183,12 +205,7 @@
     color: var(--tblr-secondary);
     cursor: pointer;
 }
-
-.webmail-subfolder-toggle i {
-    display: inline-block;
-    transition: transform 0.15s ease;
-}
-
+.webmail-subfolder-toggle i { display: inline-block; transition: transform 0.15s ease; }
 .webmail-subfolder-toggle[aria-expanded="false"] i { transform: rotate(-90deg); }
 
 .webmail-subfolders-list {
@@ -216,44 +233,18 @@
     transition: color 0.12s ease-in-out;
     cursor: pointer;
 }
-
 .webmail-folder-title-wrap { gap: 0.32rem; }
-
-.webmail-folder-icon {
-    font-size: 0.825rem;
-    width: 0.95rem;
-    text-align: center;
-}
-
-.webmail-folder-meta {
-    gap: 0.125rem;
-    margin-inline-start: 0.15rem;
-}
-
-.webmail-folder-link:focus {
-    outline: none; /* a11y-exempt */
-    box-shadow: none;
-    background: transparent;
-}
-
+.webmail-folder-icon { font-size: 0.825rem; width: 0.95rem; text-align: center; }
+.webmail-folder-meta { gap: 0.125rem; margin-inline-start: 0.15rem; }
+.webmail-folder-link:focus { outline: none; /* a11y-exempt */ box-shadow: none; background: transparent; }
 .webmail-folder-link:focus-visible {
     outline: 2px solid var(--tblr-primary, #206bc4);
     outline-offset: 2px;
     border-radius: var(--tblr-border-radius, 4px);
 }
-
-.webmail-folder-row.active .webmail-folder-link {
-    color: var(--tblr-primary);
-    font-weight: 600;
-}
-
+.webmail-folder-row.active .webmail-folder-link { color: var(--tblr-primary); font-weight: 600; }
 .webmail-folder-row.active .webmail-folder-link i { color: var(--tblr-primary); }
-
-.webmail-folder-actions {
-    position: relative;
-    opacity: 0.55;
-    transition: opacity 0.12s ease-in-out;
-}
+.webmail-folder-actions { position: relative; opacity: 0.55; transition: opacity 0.12s ease-in-out; }
 
 .webmail-folder-row:hover .webmail-folder-actions,
 .webmail-folder-row.active .webmail-folder-actions,
@@ -334,14 +325,30 @@
 #webmail-folder-modal-container .modal-backdrop,
 #webmail-folder-delete-modal-container .modal-backdrop { z-index: 1060; }
 
-/* Dark Mode Theme Support */
-[data-bs-theme="dark"] .webmail-account-header.is-active {
-    background-color: rgba(66, 153, 225, 0.15);
-    border-inline-start-color: #63b3ed;
+.webmail-signature-visual-editor {
+    min-height: 132px;
+    max-height: 260px;
+    overflow-y: auto;
+    font-size: 0.875rem;
+    line-height: 1.45;
+    outline: none; /* a11y-exempt */
 }
+
+.webmail-signature-visual-editor:focus-visible {
+    box-shadow: inset 0 0 0 2px var(--tblr-primary, #206bc4);
+}
+
+/* Dark Mode Theme Support */
+[data-bs-theme="dark"] .webmail-account-group.is-active-account::before {
+    background-color: #60a5fa;
+}
+[data-bs-theme="dark"] .webmail-account-header.is-active {
+    background-color: rgba(255, 255, 255, 0.05);
+    border-color: rgba(255, 255, 255, 0.12);
+}
+[data-bs-theme="dark"] .webmail-account-label { color: #f8fafc; }
 [data-bs-theme="dark"] .webmail-folder-row.active {
-    background-color: rgba(66, 153, 225, 0.18);
-    border-inline-start-color: #63b3ed;
+    background-color: rgba(66, 153, 225, 0.2);
 }
 [data-bs-theme="dark"] .webmail-folder-row.active .webmail-folder-link {
     color: #ffffff;

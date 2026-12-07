@@ -51,6 +51,20 @@ interface PageNodeInterface
 
     public function pageUpdatedAt(): ?string;
 
+    public function pageIconClass(): ?string;
+
+    public function pageIntroDisplayMode(): string;
+
+    public function pageIntroTag(): string;
+
+    public function pageInfoBlockPosition(): string;
+
+    public function pageHits(): int;
+
+    public function pageDisplayOptionsJson(): ?string;
+
+    public function shouldShowIntroInList(): bool;
+
     /** @return list<string> */
     public function pageTags(): array;
 

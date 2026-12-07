@@ -11,12 +11,12 @@ defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 use App\Core\Engine\Application\Security\FieldVisibilityPolicyInterface;
 use App\Core\Engine\Application\Security\PermissionGuard;
 use App\Core\Engine\Application\Security\Support\HelpdeskTenantKeyPolicy;
+use App\Core\Engine\Application\Security\Support\RecordCapabilityEvaluator;
 use App\Core\Engine\Domain\Exception\PermissionDeniedException;
 use App\Core\Engine\Domain\Model\FieldMetadata;
 use App\Core\Engine\Domain\Model\ModuleMetadata;
 use App\Core\Engine\Domain\Model\PermissionContext;
 use App\Core\Engine\Domain\Model\SpecialAccess;
-use App\Shared\Utils\JsonArrayHelper;
 
 /**
  * Enforces ownership scope, system record protection, and profile field-level security policies.
@@ -68,7 +68,7 @@ final readonly class UniversalRecordSecurityPolicy implements FieldVisibilityPol
 
         $ownerId   = (int) ($snapshot['owner'] ?? 0);
         $ownerType = (string) ($snapshot['owner_type'] ?? 'user');
-        $coOwners  = JsonArrayHelper::toIntList($snapshot['co_owners'] ?? null);
+        $coOwners  = $snapshot['co_owners'] ?? null;
 
         $isOwnerOrCoOwner = $this->isOwnerOrCoOwner($context, $ownerId, $ownerType, $coOwners)
             || $this->guard->isRecordOwner($context, $snapshot + ['module_name' => $module->name]);
@@ -242,22 +242,21 @@ final readonly class UniversalRecordSecurityPolicy implements FieldVisibilityPol
     }
 
     /**
-     * Checks if current actor is owner or co-owner of the record.
-     *
-     * @param list<int> $coOwners
+     * Checks if current actor is owner or co-owner (user or `struct_<id>` structure) of the record.
      */
     public function isOwnerOrCoOwner(
         PermissionContext $context,
         int $ownerId,
         string $ownerType,
-        array $coOwners
+        mixed $coOwners
     ): bool {
         $hasDirect = ($ownerType === 'structure')
             ? in_array($ownerId, $context->actorStructureIds, true)
             : ($ownerId === $context->actorUserId);
-        $hasCo = in_array($context->actorUserId, $coOwners, true);
-        if (!$hasCo && !empty($context->actorStructureIds)) {
-            $hasCo = !empty(array_intersect($context->actorStructureIds, $coOwners));
+        $parsed = RecordCapabilityEvaluator::extractCoOwnerNamespaces($coOwners);
+        $hasCo = in_array($context->actorUserId, $parsed['users'], true);
+        if (!$hasCo && $context->actorStructureIds !== [] && $parsed['structures'] !== []) {
+            $hasCo = array_intersect($context->actorStructureIds, $parsed['structures']) !== [];
         }
 
         return $hasDirect || $hasCo;

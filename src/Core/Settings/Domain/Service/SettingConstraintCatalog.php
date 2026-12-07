@@ -94,6 +94,7 @@ final readonly class SettingConstraintCatalog
             'default_theme_guest',
             'default_theme_authenticated',
             'record_sections_display_mode',
+            'price_display_mode',
             'debug.log_driver'                 => $staticSelects[$key] ?? [],
             'default_currency'                 => $this->resolveCurrencyOptions($defaults),
             self::KEY_SHOP_DEFAULT_LOCALE      => $this->resolveLanguageOptions($defaults),

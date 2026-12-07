@@ -71,14 +71,19 @@
 
         <div class="shop-pcard__actions" role="group"
              aria-label="{{ 'quick_actions'|trans('shop')|default('Product quick actions')|e('html_attr') }}">
-            {% set is_in_wishlist = prod.id in (wishlist_product_ids|default([])) %}
-            {% set wl_add_lbl = 'wishlist_add_btn'|trans('shop')|default('Add to wishlist') %}
-            {% set wl_rem_lbl = 'wishlist_remove_btn'|trans('shop')|default('Remove from wishlist') %}
-            {% set wl_err_lbl = 'wishlist_toast_error'|trans('shop')|default('Could not update wishlist.') %}
-            <span class="shop-pcard__wishlist-slot"
-                  data-wishlist-slot="{{ prod.id|e('html_attr') }}"
-                  data-shop-wishlist-slot="{{ prod.id|e('html_attr') }}">
-                {% if wishlist_enabled|default(true) %}
+            {% set card_cfg = (storefront_base_style|default({}))|merge(style_config|default({})) %}
+            {% set raw_c_wl = storefront_config.wishlist_enabled ?? (wishlist_enabled ?? true) %}
+            {% set raw_t_wl = show_wishlist ?? (card_cfg.show_wishlist ?? true) %}
+            {% set eff_card_wl = (raw_c_wl and not (raw_c_wl is same as('false')))
+                and (raw_t_wl and not (raw_t_wl is same as('false'))) %}
+            {% if eff_card_wl %}
+                {% set is_in_wishlist = prod.id in (wishlist_product_ids|default([])) %}
+                {% set wl_add_lbl = 'wishlist_add_btn'|trans('shop')|default('Add to wishlist') %}
+                {% set wl_rem_lbl = 'wishlist_remove_btn'|trans('shop')|default('Remove from wishlist') %}
+                {% set wl_err_lbl = 'wishlist_toast_error'|trans('shop')|default('Could not update wishlist.') %}
+                <span class="shop-pcard__wishlist-slot"
+                      data-wishlist-slot="{{ prod.id|e('html_attr') }}"
+                      data-shop-wishlist-slot="{{ prod.id|e('html_attr') }}">
                     {% set wl_icon = is_in_wishlist ? 'heart-fill' : 'heart' %}
                     {% set wl_lbl = is_in_wishlist ? wl_rem_lbl : wl_add_lbl %}
                     {{ ui.icon_button(wl_icon, wl_lbl, {
@@ -93,8 +98,8 @@
                             'data-toast-error': wl_err_lbl
                         }
                     }) }}
-                {% endif %}
-            </span>
+                </span>
+            {% endif %}
             {{ ui.icon_button('eye', 'quick_view'|trans('shop')|default('Quick view'), {
                 'variant': 'ghost', 'size': 'sm', 'class': 'shop-pcard__act-btn',
                 'attrs': {

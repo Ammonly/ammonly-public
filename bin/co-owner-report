@@ -38,7 +38,7 @@ if (isset($options['help']) || isset($options['h'])) {
     echo "  --tier, -t      Tier to inspect: crm (default), panel, helpdesk or shop\n";
     echo "  --exclude, -e   Comma-separated modules that keep co-owners in the table only\n";
     echo "  --limit, -l     Max rows listed per module (default: 500)\n";
-    echo "  --csv           Print module,table,record_id,user_id rows instead of the summary\n";
+    echo "  --csv           Print module,table,record_id,owner_type,user_id,structure_id rows\n";
     exit(0);
 }
 
@@ -74,9 +74,16 @@ try {
 $candidates = (new CoOwnerStaleRowReport($pdo))->findCandidates($tier->prefix(), $excluded, $limit);
 
 if (isset($options['csv'])) {
-    echo "module,table,record_id,user_id\n";
+    echo "module,table,record_id,owner_type,user_id,structure_id\n";
     foreach ($candidates as $row) {
-        echo implode(',', [$row['module'], $row['table'], $row['record_id'], $row['user_id']]) . "\n";
+        echo implode(',', [
+            $row['module'],
+            $row['table'],
+            $row['record_id'],
+            $row['owner_type'],
+            $row['user_id'] ?? '',
+            $row['structure_id'] ?? '',
+        ]) . "\n";
     }
     exit(0);
 }

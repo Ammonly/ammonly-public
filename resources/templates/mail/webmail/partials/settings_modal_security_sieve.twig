@@ -6,7 +6,7 @@
 #}
 
 {# 5. S/MIME Cryptography Tab #}
-<div class="tab-pane fade"
+<div class="tab-pane fade {{ (activeTab|default('identity')) == 'smime' ? 'show active' : '' }}"
      id="content-settings-smime"
      role="tabpanel"
      aria-labelledby="tab-settings-smime">
@@ -82,7 +82,7 @@
 {% if sieve_enabled|default(false) %}
     {% set vac = sieve_vacation|default({enabled: false, days: 7, subject: '', body: ''}) %}
     {% set rules = sieve_rules|default([]) %}
-    <div class="tab-pane fade"
+    <div class="tab-pane fade {{ (activeTab|default('identity')) == 'sieve' ? 'show active' : '' }}"
          id="content-settings-sieve"
          role="tabpanel"
          aria-labelledby="tab-settings-sieve">

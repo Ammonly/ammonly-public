@@ -8,7 +8,7 @@ namespace App\Core\Template\Presentation\Api;
 
 defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
-use App\Core\Tier\Domain\Service\TierRegistry;
+use App\Core\Bootstrap\Configurator\TwigLoaderPathRegistrar;
 use App\Core\Engine\Application\Security\PermissionGuard;
 use App\Core\Engine\Domain\Model\PermissionContext;
 use App\Core\Security\StepUp\Middleware\SudoModeMiddleware;
@@ -16,9 +16,14 @@ use App\Core\Security\StepUp\Policy\HighRiskAdminSudoGate;
 use App\Core\Security\StepUp\ReAuthenticationService;
 use App\Core\Template\Application\Importer\ShellTemplatePackageImporter;
 use App\Core\Template\Application\Importer\TemplatePackageImportException;
+use App\Core\Template\Application\Service\ClusterTemplatePackageDispatcher;
+use App\Core\Template\Application\Service\ViewTemplateResolverService;
+use App\Core\Template\Presentation\Dto\ClusterImportTemplatePackageRequestDto;
 use App\Core\Template\Presentation\Dto\ImportTemplatePackageRequestDto;
+use App\Core\Tier\Application\Policy\TierAccessPolicy;
 use App\Core\Tier\Application\Service\TierPrefixResolver;
 use App\Core\Tier\Domain\Model\AppTier;
+use App\Core\Tier\Domain\Service\TierRegistry;
 use App\Modules\Profiles\Domain\Repository\ProfileMfaPermissionRepositoryInterface;
 use App\Shared\Infrastructure\Filesystem\SafeDirectory;
 use App\Shared\Infrastructure\Http\ApiResponseTrait;
@@ -43,6 +48,7 @@ final readonly class ViewTemplateImportApiController
     private const int MAX_UPLOAD_BYTES = 26_214_400;
 
     private RequestValidationService $validator;
+    private ClusterTemplatePackageDispatcher $clusterDispatcher;
 
     public function __construct(
         private ShellTemplatePackageImporter $importer,
@@ -52,8 +58,10 @@ final readonly class ViewTemplateImportApiController
         ?RequestValidationService $validator = null,
         private ?ProfileMfaPermissionRepositoryInterface $profileMfaRepo = null,
         private ?SudoModeMiddleware $sudoMiddleware = null,
+        ?ClusterTemplatePackageDispatcher $clusterDispatcher = null,
     ) {
         $this->validator = $validator ?? new RequestValidationService();
+        $this->clusterDispatcher = $clusterDispatcher ?? new ClusterTemplatePackageDispatcher($this->basePath);
     }
 
     public function createCloneController(): ViewTemplateCloneApiController
@@ -91,13 +99,67 @@ final readonly class ViewTemplateImportApiController
             : $this->executeStagedImport($request, $ctx, $dto, $upload);
     }
 
+    /**
+     * POST /api/v1/cluster/view-templates/import (signed inbound Control-Plane call on remote tier node).
+     */
+    public function importFromClusterControlPlane(
+        ServerRequestInterface $request,
+        bool $isAuthorizedPanel,
+    ): ResponseInterface {
+        if (!$isAuthorizedPanel) {
+            return $this->json([
+                'success' => false,
+                'error'   => 'Only the paired Panel control-plane may import view templates on this node.',
+            ], 403);
+        }
+
+        $parsed = $this->parseClusterImportPayload($request);
+        if ($parsed instanceof ResponseInterface) {
+            return $parsed;
+        }
+
+        $localTier = $this->resolveClusterNodeTier($request);
+        $stagedPath = $this->stageRawArchiveBytes($parsed['bytes']);
+
+        return $this->runLocalOrRemoteImport($stagedPath, $localTier, $parsed['slug'], 1, false);
+    }
+
+    /**
+     * @return array{bytes: string, slug: string|null}|ResponseInterface
+     */
+    private function parseClusterImportPayload(ServerRequestInterface $request): array|ResponseInterface
+    {
+        $validation = $this->validator->validateRequest($request, ClusterImportTemplatePackageRequestDto::class);
+        $dto = $validation->getDto();
+        if (!$validation->isValid() || !$dto instanceof ClusterImportTemplatePackageRequestDto) {
+            return $this->json([
+                'success' => false,
+                'error'   => 'Validation failed.',
+                'errors'  => $validation->getErrors(),
+            ], 422);
+        }
+
+        $rawBytes = base64_decode($dto->archiveBase64, true);
+        if (!is_string($rawBytes) || $rawBytes === '' || strlen($rawBytes) > self::MAX_UPLOAD_BYTES) {
+            return $this->json([
+                'success' => false,
+                'error'   => 'Archive must be valid base64, non-empty, and <= 25 MB.',
+            ], 422);
+        }
+
+        return ['bytes' => $rawBytes, 'slug' => $dto->slug];
+    }
+
     private function authorizeImportRequest(ServerRequestInterface $request, PermissionContext $ctx): ?ResponseInterface
     {
         if (!$ctx->isAuthenticated() || $ctx->actorUserId <= 0) {
             return $this->json(['success' => false, 'error' => 'Authentication required.'], 401);
         }
+        $actorTier = AppTier::tryFromTierId($ctx->actorTierId);
         $deniedMsg = match (true) {
-            AppTier::tryFromTierId($ctx->actorTierId) === null => 'Access denied: invalid actor tier.',
+            $actorTier === null => 'Access denied: invalid actor tier.',
+            !TierAccessPolicy::isModuleOperationalOnTier($actorTier, 'view_templates')
+                => 'Access denied: view_templates module is not available on this tier.',
             !$this->permissionGuard->canAction($ctx, 'create', 'view_templates')
                 => 'Access denied: missing create capability.',
             default => null,
@@ -117,8 +179,24 @@ final readonly class ViewTemplateImportApiController
     ): ResponseInterface {
         $tier = $this->resolveTargetTier($request, $ctx, $dto->targetTier);
         $stagedPath = $this->stageUploadedFile($upload);
+
+        return $this->runLocalOrRemoteImport($stagedPath, $tier, $dto->slug, $ctx->actorUserId, true);
+    }
+
+    private function runLocalOrRemoteImport(
+        string $stagedPath,
+        AppTier $tier,
+        ?string $slug,
+        int $actorUserId,
+        bool $allowRemoteDispatch,
+    ): ResponseInterface {
         try {
-            $imported = $this->importer->importZipPackage($stagedPath, $tier, $dto->slug, $ctx->actorUserId);
+            $remote = $allowRemoteDispatch
+                ? $this->clusterDispatcher->dispatchToRemoteTierIfPaired($tier, $stagedPath, $slug)
+                : null;
+            $imported = $remote ?? $this->importer->importZipPackage($stagedPath, $tier, $slug, $actorUserId);
+            ViewTemplateResolverService::resetMemoryState();
+            TwigLoaderPathRegistrar::resetMemoryState();
             $response = $this->json(['success' => true, 'data' => $imported], 201);
         } catch (TemplatePackageImportException $e) {
             error_log('[ViewTemplateImportApiController] Import rejected: ' . $e->getMessage());
@@ -201,16 +279,43 @@ final readonly class ViewTemplateImportApiController
 
     private function stageUploadedFile(UploadedFileInterface $file): string
     {
-        $tempDir = $this->basePath . '/storage/temp';
-        SafeDirectory::ensure($tempDir, 0750);
-        $staged = $tempDir . '/upload_tpl_' . bin2hex(random_bytes(8)) . '.zip';
         $stream = $file->getStream();
         if ($stream->isSeekable()) {
             $stream->rewind();
         }
-        file_put_contents($staged, $stream->getContents());
+
+        return $this->stageRawArchiveBytes($stream->getContents());
+    }
+
+    private function stageRawArchiveBytes(string $rawBytes): string
+    {
+        $tempDir = $this->basePath . '/storage/temp';
+        SafeDirectory::ensure($tempDir, 0750);
+        $staged = $tempDir . '/upload_tpl_' . bin2hex(random_bytes(8)) . '.zip';
+        file_put_contents($staged, $rawBytes);
 
         return $staged;
+    }
+
+    private function resolveClusterNodeTier(ServerRequestInterface $request): AppTier
+    {
+        $attr = $request->getAttribute('app_tier')
+            ?? $request->getAttribute('request_tier')
+            ?? $request->getAttribute('tier');
+        if ($attr instanceof AppTier) {
+            return $attr;
+        }
+        $candidate = is_string($attr) && trim($attr) !== ''
+            ? trim($attr)
+            : trim($request->getHeaderLine('X-App-Tier'));
+        if ($candidate !== '') {
+            $resolved = AppTier::tryFromProfile($candidate);
+            if ($resolved !== null) {
+                return $resolved;
+            }
+        }
+
+        return (new TierPrefixResolver())->resolveTier();
     }
 
     private function resolveTargetTier(
@@ -219,11 +324,8 @@ final readonly class ViewTemplateImportApiController
         ?string $requestedTier,
     ): AppTier {
         $actorTier = AppTier::tryFromTierId($ctx->actorTierId);
-        if ($actorTier === null) {
+        if ($actorTier === null || !TierAccessPolicy::isModuleOperationalOnTier($actorTier, 'view_templates')) {
             throw new TemplatePackageImportException('Invalid actor tier context.', 403);
-        }
-        if (!$actorTier->isPanel()) {
-            return $actorTier;
         }
 
         $explicit = ($requestedTier !== null && trim($requestedTier) !== '')

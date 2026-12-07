@@ -11,6 +11,7 @@ defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 use App\Core\Cms\Application\Service\BlogEditorialEnricher;
 use App\Core\Cms\Application\Service\CategoryHierarchyRouter;
 use App\Core\Cms\Application\Service\CategoryTreeWalker;
+use App\Core\Cms\Application\Service\CmsDisplayOptionsResolver;
 use App\Core\Cms\Application\Service\CmsRichMediaParser;
 use App\Core\Cms\Domain\Contract\CategoryNodeInterface;
 use App\Core\Cms\Domain\Contract\MenuRouteNodeInterface;
@@ -311,6 +312,14 @@ final readonly class TierCmsWebController implements ExtendedCmsRouteActionHandl
     ): ResponseInterface {
         $resolvedTpl = ($this->templateResolver ?? new ViewTemplateResolverService())
             ->resolveViewTemplate($targetType, $tplId);
+        if (($params['presentation_params'] ?? null) instanceof MenuPresentationParamsDto) {
+            $catNode = ($params['category'] ?? null) instanceof CategoryNodeInterface ? $params['category'] : null;
+            $rtNode = ($params['menu_route'] ?? null) instanceof MenuRouteNodeInterface ? $params['menu_route'] : null;
+            $pgNode = ($params['page'] ?? null) instanceof PageNodeInterface ? $params['page'] : null;
+            $params['presentation_params'] = CmsDisplayOptionsResolver::resolve(
+                $resolvedTpl['style_config'], $catNode, $rtNode, $pgNode
+            );
+        }
         $cand = (!$this->tier->isStorefront() && str_starts_with($resolvedTpl['twig_template'], 'shop/'))
             ? $fallbackTwig : $resolvedTpl['twig_template'];
         $loader = $this->twig->getLoader();

@@ -18,7 +18,6 @@ INSERT INTO `c_core_menu_records` (
     (3110, 3100, 3, 'dashboard', 'view', 'Dashboard', '/dashboard', 'bi bi-speedometer2', 10, 1, 1, 1),
     (3120, 3100, 3, 'calendar', 'view', 'Calendar', '/calendar', 'bi bi-calendar3', 20, 1, 1, 1),
     (3130, 3100, 3, 'work_time', 'view', 'Work Time', '/work-time', 'bi bi-stopwatch', 30, 1, 1, 1),
-    (3150, 3100, 3, 'webmail', 'view', 'Mail', '/mail', 'bi bi-inboxes', 40, 1, 1, 1),
     (3140, 3100, 3, 'documents', 'view', 'Documents',
      '/documents', 'bi bi-file-earmark-richtext', 50, 1, 1, 1),
 
@@ -41,6 +40,8 @@ INSERT INTO `c_core_menu_records` (
     (3310, 3300, 3, 'opportunities', 'view', 'Opportunities', '/opportunities', 'bi bi-bullseye', 10, 1, 1, 1),
     (3320, 3300, 3, 'quotes', 'view', 'Quotes', '/quotes', 'bi bi-file-earmark-text', 20, 1, 1, 1),
     (3330, 3300, 3, 'orders', 'view', 'Orders', '/orders', 'bi bi-bag-check', 30, 1, 1, 1),
+    (3340, 3300, 3, 'process_targets', 'view', 'Sales Targets',
+     '/process-targets', 'bi bi-flag-fill', 40, 1, 1, 1),
 
     -- 5. Execution (Realizacja)
     (3400, 3010, 3, 'group_delivery', 'group', 'Execution', NULL, 'bi bi-kanban', 500, 1, 1, 1),
@@ -80,8 +81,7 @@ INSERT INTO `c_core_menu_records` (
     (3175, 3900, 3, 'user_mailboxes', 'view', 'Mailboxes', '/mailboxes', 'bi bi-inboxes', 30, 1, 1, 1),
     (3180, 3900, 3, 'comments', 'view', 'Comments', '/comments', 'bi bi-chat-left-text', 40, 1, 1, 1),
     (3185, 3900, 3, 'emails', 'view', 'Emails', '/emails', 'bi bi-envelope-at', 50, 1, 1, 1),
-    (3340, 3900, 3, 'process_targets', 'view', 'Sales Targets',
-     '/process-targets', 'bi bi-flag-fill', 60, 1, 1, 1)
+    (3150, 3900, 3, 'webmail', 'view', 'Mail', '/mail', 'bi bi-inboxes', 60, 1, 1, 1)
 ON DUPLICATE KEY UPDATE
     `parent_id` = VALUES(`parent_id`),
     `target_tier_id` = VALUES(`target_tier_id`),
@@ -98,4 +98,19 @@ WHERE `id` IN (3155, 3315, 3339, 3800, 3820, 3825)
    OR `module_name` IN (
        'group_shop', 'group_inventory', 'shop_products', 'shop_categories',
        'mail_reputation', 'mail_reputation_events', 'ksef_sync_logs', 'users'
-   );
+   )
+   OR (`id` < 10000 AND (
+       (`module_name` = 'user_mailboxes' AND `id` != 3175)
+       OR (`module_name` = 'comments' AND `id` != 3180)
+       OR (`module_name` = 'emails' AND `id` != 3185)
+       OR (
+           `type` = 'group'
+           AND `module_name` IN ('group_crm', 'group_virtual_desk', 'group_mail')
+           AND `id` != 3100
+           AND `id` NOT IN (
+               SELECT `pid` FROM (
+                   SELECT `parent_id` AS `pid` FROM `c_core_menu_records` WHERE `parent_id` IS NOT NULL
+               ) AS `ch`
+           )
+       )
+   ));

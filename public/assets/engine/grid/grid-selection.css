@@ -248,7 +248,7 @@ html[data-wcag-contrast="high"] tr.engine-row-selected {
 
 .engine-bulk-actions-group .btn-clear-selection:hover {
     background-color: rgba(var(--tblr-danger-rgb, 214, 57, 57), 0.1);
-    color: var(--tblr-danger, #d63939);
+    color: var(--tblr-danger-text, #d63939);
 }
 
 /* Dark Mode */

@@ -15,20 +15,36 @@ defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
  */
 final class ShopNewsletterCustomerPreferencesDto
 {
+    private const array ALLOWED_RETURN_PATHS = [
+        '/shop/account',
+        '/shop/account#newsletter',
+        '/shop/account/profile',
+        '/shop/account/profile#newsletter',
+        '/shop/account/privacy',
+    ];
+
     /** @var list<string> */
     public array $categories = [];
 
     public bool $unsubscribeAll = false;
+
+    public bool $quickSubscribeDefault = false;
+
+    public string $returnTo = '';
 
     /**
      * @param array<int, mixed>|null $categories
      */
     public function __construct(
         ?array $categories = null,
-        mixed $unsubscribeAll = false
+        mixed $unsubscribeAll = false,
+        mixed $quickSubscribeDefault = false,
+        string $returnTo = ''
     ) {
         $this->categories = self::parseCategories($categories ?? []);
         $this->unsubscribeAll = self::parseBool($unsubscribeAll);
+        $this->quickSubscribeDefault = self::parseBool($quickSubscribeDefault);
+        $this->returnTo = trim($returnTo);
     }
 
     public function __set(string $name, mixed $value): void
@@ -36,8 +52,18 @@ final class ShopNewsletterCustomerPreferencesDto
         match ($name) {
             'categories' => $this->categories = self::parseCategories($value),
             'unsubscribe_all', 'unsubscribeAll' => $this->unsubscribeAll = self::parseBool($value),
+            'quick_subscribe_default', 'quickSubscribeDefault' =>
+                $this->quickSubscribeDefault = self::parseBool($value),
+            'return_to', 'returnTo' => $this->returnTo = is_scalar($value) ? trim((string) $value) : '',
             default      => null,
         };
+    }
+
+    public function safeReturnPath(string $fallback = '/shop/account/privacy'): string
+    {
+        $candidate = trim($this->returnTo);
+
+        return in_array($candidate, self::ALLOWED_RETURN_PATHS, true) ? $candidate : $fallback;
     }
 
     /**

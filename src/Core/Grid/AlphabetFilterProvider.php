@@ -8,6 +8,7 @@ namespace App\Core\Grid;
 
 defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
+use App\Core\Engine\Application\Persistence\CoOwnerSnapshotColumn;
 use App\Core\Engine\Domain\Model\FieldMetadata;
 use App\Core\Engine\Domain\Model\FilterMetadata;
 
@@ -141,6 +142,7 @@ final readonly class AlphabetFilterProvider
             || !$field->isVisibleInList()
             || $field->isNumeric()
             || $field->fieldKey === 'id'
+            || $field->fieldKey === CoOwnerSnapshotColumn::COLUMN
             || in_array($field->uitypeName, self::EXCLUDED_UITYPES, true)
         ) {
             return false;

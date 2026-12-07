@@ -32,6 +32,7 @@ final readonly class ControlPlaneSystemApiRouteGroup
     private const string PATH_SYNC_INBOX = '/api/v1/system/sync/inbox';
     private const string PATH_SYNC_ACK = '/api/v1/system/sync/ack';
     private const string PATH_SYNC_MAIL_SERVERS = '/api/v1/system/mail-servers/sync';
+    private const string PATH_SYNC_NEWSLETTER = '/api/v1/system/sync/newsletter';
 
     public function __construct(
         private ResponseFactoryInterface $factory,
@@ -72,6 +73,7 @@ final readonly class ControlPlaneSystemApiRouteGroup
             self::PATH_SYNC_INBOX,
             self::PATH_SYNC_ACK,
             self::PATH_SYNC_MAIL_SERVERS,
+            self::PATH_SYNC_NEWSLETTER,
         ];
         if ($this->syncOutboxInboxApi === null || !in_array($path, $syncPaths, true)) {
             return null;
@@ -93,6 +95,10 @@ final readonly class ControlPlaneSystemApiRouteGroup
                 => $this->syncOutboxInboxApi->acknowledgeOutbox($req),
             $path === self::PATH_SYNC_MAIL_SERVERS && $method === 'PUT'
                 => $this->syncOutboxInboxApi->syncMailServer($req),
+            $path === self::PATH_SYNC_NEWSLETTER && $method === 'GET'
+                => $this->syncOutboxInboxApi->pullNewsletter($req),
+            $path === self::PATH_SYNC_NEWSLETTER && $method === 'PUT'
+                => $this->syncOutboxInboxApi->syncNewsletter($req),
             default => null,
         };
     }

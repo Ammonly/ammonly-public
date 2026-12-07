@@ -13,9 +13,10 @@ use App\Core\Security\{Http\ClientIpResolver, Tier\Policy\StorefrontViewAccessPo
 use App\Core\Template\Application\Service\ViewTemplateResolverService;
 use App\Modules\Shop\Cart\Application\Service\ShopCartService;
 use App\Modules\Shop\Catalog\Application\Service\{
-    SchemaOrgAndHreflangBuilder, ShopCatalogListingEnricher, ShopCatalogQueryFilterService, ShopCatalogService,
-    ShopGpsrComplianceService, ShopOmnibusPriceService, ShopPdpMerchandisingService,
-    ShopProductComparisonService, ShopProductDetailViewBuilder
+    SchemaOrgAndHreflangBuilder, ShopCatalogCategoryFilter, ShopCatalogListingEnricher,
+    ShopCatalogQueryFilterService, ShopCatalogService, ShopGpsrComplianceService,
+    ShopOmnibusPriceService, ShopPdpMerchandisingService, ShopProductComparisonService,
+    ShopProductDetailViewBuilder
 };
 use App\Modules\Shop\Catalog\Domain\Model\Category;
 use App\Modules\Shop\Catalog\Presentation\Service\ShopCatalogLocalizationPresenter;
@@ -83,18 +84,20 @@ final readonly class ShopCatalogWebController
         $articles = $this->pageService !== null ? $this->pageService->filterAccessiblePages(
             $this->pageService->getFeaturedArticles($loc, 3), $this->viewAccessPolicy, $ctx
         ) : [];
+        $baseCtx = $this->buildBaseContext($request, 'shop_home', $templateIdOverride);
+        $homeMenu = $baseCtx['menu_route'] ?? null;
+        $homeTitle = (is_object($homeMenu) && !empty($homeMenu->metaTitle))
+            ? trim((string) $homeMenu->metaTitle) : $this->t('store_online', 'Online Storefront');
+        $homeMeta = (is_object($homeMenu) && !empty($homeMenu->metaDescription))
+            ? ['meta_description' => trim((string) $homeMenu->metaDescription)] : [];
+        $visibleCats = ShopCatalogCategoryFilter::filterTree(
+            $this->catalogService->filterAccessibleCategories($cats, $this->viewAccessPolicy, $ctx)
+        );
         return $this->renderHtml($this->resolveTwigTemplate('shop_home', $templateIdOverride, 'shop/home.twig'),
-            array_merge(
-                $this->buildBaseContext($request, 'shop_home'),
-                $this->localizationPresenter->buildHomeCollections($cats, $ctx, $loc),
-                [
-                    'page_title' => $this->t('store_online', 'Online Storefront'),
-                    'featured_articles' => $articles, 'suppliers' => $this->catalogService->getSuppliers(),
-                    'categories' => $this->catalogService->filterAccessibleCategories(
-                        $cats, $this->viewAccessPolicy, $ctx
-                    ),
-                ]
-            )
+            array_merge($baseCtx, $this->localizationPresenter->buildHomeCollections($cats, $ctx, $loc), $homeMeta, [
+                'page_title' => $homeTitle, 'featured_articles' => $articles,
+                'suppliers' => $this->catalogService->getSuppliers(), 'categories' => $visibleCats,
+            ])
         );
     }
 
@@ -111,18 +114,18 @@ final readonly class ShopCatalogWebController
             $state['page_title'] = $this->t('catalog_title', 'Product Catalog');
         }
         $state['pagination_base_url'] = $productsPath;
+        $catOrTpl = $templateIdOverride ?? $state['current_category']?->templateId;
         $defTpl = StorefrontWebContextHelper::resolveCatalogModeTwig($this->twig, (string) $state['view_mode']);
-        $twigPath = $state['view_mode'] === 'grid' ? $this->resolveTwigTemplate(
-            'shop_catalog', $templateIdOverride ?? $state['current_category']?->templateId, $defTpl
-        ) : $defTpl;
-        return $this->renderHtml($twigPath, array_merge($this->buildBaseContext($request), $state));
+        $twigPath = $state['view_mode'] === 'grid'
+            ? $this->resolveTwigTemplate('shop_catalog', $catOrTpl, $defTpl) : $defTpl;
+        $base = $this->buildBaseContext($request, 'shop_catalog', $catOrTpl);
+        return $this->renderHtml($twigPath, array_merge($base, $state));
     }
-
     public function suppliers(ServerRequestInterface $request): ResponseInterface
     {
-        $cats = $this->catalogService->filterAccessibleCategories(
+        $cats = ShopCatalogCategoryFilter::filterTree($this->catalogService->filterAccessibleCategories(
             $this->catalogService->getAllCategories(), $this->viewAccessPolicy, $this->buildVisitorContext($request)
-        );
+        ));
         return $this->renderHtml('shop/suppliers.twig', array_merge($this->buildBaseContext($request), [
             'page_title' => $this->t('suppliers_page_title', 'Brands'),
             'suppliers' => $this->catalogService->getSuppliers(), 'categories' => $cats,
@@ -141,15 +144,12 @@ final readonly class ShopCatalogWebController
             StorefrontWebContextHelper::resolveCatalogPerPage($this->twig), $baseUrl,
             StorefrontWebContextHelper::resolveShopLocale($request)
         ), $this->buildVisitorContext($request));
-        $state += ['current_supplier' => $sup, 'page_title' => $sup->name, 'pagination_base_url' => $baseUrl];
+        $supMeta = ['current_supplier' => $sup, 'page_title' => $sup->name, 'pagination_base_url' => $baseUrl];
         return $this->renderHtml(
             StorefrontWebContextHelper::resolveCatalogModeTwig($this->twig, (string) $state['view_mode']),
-            array_merge($this->buildBaseContext($request), $state, [
-                'current_supplier' => $sup, 'page_title' => $sup->name, 'pagination_base_url' => $baseUrl,
-            ])
+            array_merge($this->buildBaseContext($request), $state, $supMeta)
         );
     }
-
     public function category(
         ServerRequestInterface $request, string $slug, ?int $entityId = null, ?int $templateIdOverride = null
     ): ResponseInterface {
@@ -178,17 +178,15 @@ final readonly class ShopCatalogWebController
         $twigPath = ($enriched['view_mode'] ?? 'grid') === 'grid'
             ? $this->resolveTwigTemplate('shop_category', $catTplId, 'shop/category.twig')
             : StorefrontWebContextHelper::resolveCatalogModeTwig($this->twig, (string) $enriched['view_mode']);
-        $resp = $this->renderHtml(
-            $twigPath, array_merge($this->buildBaseContext($request, 'shop_category'), $enriched, $st['overrides'])
-        );
+        $base = $this->buildBaseContext($request, 'shop_category', $catTplId);
+        $resp = $this->renderHtml($twigPath, array_merge($base, $enriched, $st['overrides']));
         return StorefrontMultilingualRouteService::attachLocaleCookie($request, $resp, $st['synced_locale']);
     }
-
     public function categories(ServerRequestInterface $request): ResponseInterface
     {
-        $cats = $this->catalogService->filterAccessibleCategories(
+        $cats = ShopCatalogCategoryFilter::filterTree($this->catalogService->filterAccessibleCategories(
             $this->catalogService->getAllCategories(), $this->viewAccessPolicy, $this->buildVisitorContext($request)
-        );
+        ));
         return $this->renderHtml('shop/categories.twig', array_merge($this->buildBaseContext($request), [
             'page_title' => $this->t('categories_page_title', 'Product & Service Categories'), 'categories' => $cats,
         ]));
@@ -204,7 +202,8 @@ final readonly class ShopCatalogWebController
         $tr = $this->catalogService->translations();
         $loc = StorefrontWebContextHelper::resolveShopLocale($request);
         $tpl = $this->resolveTwigTemplate('shop_services', $templateIdOverride, 'shop/services.twig');
-        return $this->renderHtml($tpl, array_merge($this->buildBaseContext($request, 'shop_services'), [
+        $base = $this->buildBaseContext($request, 'shop_services', $templateIdOverride);
+        return $this->renderHtml($tpl, array_merge($base, [
             'page_title' => $this->t('services_page_title', 'Services & Support Packages'),
             'services' => $tr !== null ? $tr->overlayServices($srvs, $loc) : $srvs, 'categories' => $cats,
         ]));
@@ -230,7 +229,7 @@ final readonly class ShopCatalogWebController
         $cur = $service->categoryId !== null
             ? StorefrontWebContextHelper::findCategoryInTree($cats, '', $service->categoryId) : null;
         $resp = $this->renderHtml($this->resolveTwigTemplate('shop_service', $templateIdOverride, 'shop/service.twig'),
-            array_merge($this->buildBaseContext($request, 'shop_service'), $st['overrides'], [
+            array_merge($this->buildBaseContext($request, 'shop_service', $templateIdOverride), $st['overrides'], [
                 'page_title' => $service->serviceName, 'service' => $service, 'category' => $cur,
                 'categories' => $cats, 'canonical_url' => $prefix . '/service/' . rawurlencode($service->slug),
             ])
@@ -343,13 +342,14 @@ final readonly class ShopCatalogWebController
         return StorefrontWebContextHelper::buildVisitorContext($req, $this->sessionManager, $this->session);
     }
     /** @return array<string, mixed> */
-    private function buildBaseContext(ServerRequestInterface $req, string $tplType = 'shop_catalog'): array
-    {
+    private function buildBaseContext(
+        ServerRequestInterface $req, string $tplType = 'shop_catalog', ?int $tplId = null
+    ): array {
         $cart = StorefrontWebContextHelper::resolveActiveCart(
             $req, $this->cartService, $this->sessionManager, $this->session
         );
         $cnt = $cart !== null ? $cart->totalQuantity() : 0;
-        $resolved = $this->templateResolver?->resolveViewTemplate($tplType, null);
+        $resolved = $this->templateResolver?->resolveViewTemplate($tplType, $tplId);
         return StorefrontBaseUrlResolver::buildSeoViewGlobals($req) + [
             'mini_cart' => $cart, 'cart_count' => $cnt, 'cart_items_count' => $cnt, 'view_template' => $resolved,
             'customer' => StorefrontWebContextHelper::resolveCustomer(

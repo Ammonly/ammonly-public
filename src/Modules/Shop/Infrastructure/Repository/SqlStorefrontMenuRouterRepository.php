@@ -27,7 +27,7 @@ final class SqlStorefrontMenuRouterRepository
         . '`module_name`, `type`, `target_type`, `target_entity_id`, `template_id`, `storefront_theme_id`, '
         . '`sidebar_position`, `page_heading`, `show_page_heading`, `page_heading_tag`, `show_in_menu`, '
         . '`open_in_new_tab`, `meta_title`, `meta_description`, `meta_robots`, `label`, `route_url`, '
-        . '`icon_class`, `params_json`, `sort_order`, `is_active`, `owner`, `co_owners`';
+        . '`icon_class`, `params_json`, `sort_order`, `is_active`, `owner`';
 
     /** @var array<string, list<array<string, mixed>>> */
     private array $activeRowsByTableAndLang = [];
@@ -288,9 +288,14 @@ final class SqlStorefrontMenuRouterRepository
         $cols = array_keys(SqlTableSchemaHelper::getTableColumns($this->pdo, $menuTable));
         $safeCols = array_values(array_filter(
             $cols,
-            static fn(string $col): bool => SqlIdentifierValidator::isValid($col)
+            static fn(string $col): bool => $col !== 'co_owners' && SqlIdentifierValidator::isValid($col)
         ));
+        $base = $safeCols !== [] ? '`' . implode('`, `', $safeCols) . '`' : self::SELECT_COLS;
+        $coSelect = SqlIdentifierValidator::isValid($menuTable)
+            ? (new \App\Core\Engine\Application\Persistence\CoOwnerSnapshotColumn())
+                ->selectOrNull($this->pdo, $menuTable, SqlIdentifierValidator::quote($menuTable))
+            : 'NULL AS `co_owners`';
 
-        return $safeCols !== [] ? '`' . implode('`, `', $safeCols) . '`' : self::SELECT_COLS;
+        return $base . ', ' . $coSelect;
     }
 }

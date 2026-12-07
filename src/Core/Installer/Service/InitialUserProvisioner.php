@@ -335,7 +335,7 @@ class InitialUserProvisioner implements ResettableCacheInterface
             'c_cn' => 'System Internal', 'initials' => 'SYS', 'email' => 'system@localhost.localdomain',
             'password_hash' => $dummyHash, 'status' => 'inactive', 'special_access' => 0,
             'profile_id' => 1, 'access_id' => 1, 'is_superuser' => 1, 'color' => 'secondary',
-            'created_by' => 1, 'owner' => 1, 'co_owners' => null, 'created_at' => $now, 'updated_at' => $now,
+            'created_by' => 1, 'owner' => 1, 'created_at' => $now, 'updated_at' => $now,
         ];
 
         $this->tableWriter->writeToTierUserTable($pdo, $profile, $daemonData);

@@ -9,7 +9,10 @@
 {% set toolbar_base = pagination_base_url|default(shop_base ~ '/products') %}
 {% set active_sort = current_sort|default(filters.sort|default('newest')) %}
 {% set active_view = view_mode|default('grid') %}
-{% set show_views = show_view_switcher is defined ? show_view_switcher : true %}
+{% set r_views = show_view_switcher ?? true %}
+{% set r_flts = show_filters ?? true %}
+{% set show_views = r_views and not (r_views is same as('false')) %}
+{% set has_filters_ui = r_flts and not (r_flts is same as('false')) %}
 {% set v_urls = view_urls|default({}) %}
 {% set flt_count = active_filter_count|default(active_filter_pills|default([])|length) %}
 {% set clear_url = clear_all_url|default(toolbar_base) %}
@@ -17,6 +20,7 @@
 
 <div class="shop-mobile-catalog-bar d-lg-none" role="region"
      aria-label="{{ 'catalog_mobile_filter_sort'|trans('shop')|default('Filter & Sort')|e('html_attr') }}">
+    {% if has_filters_ui %}
     <button type="button"
             class="shop-btn shop-btn--secondary shop-mobile-catalog-bar__filter"
             data-bs-toggle="offcanvas" data-bs-target="#shopCatalogFiltersOffcanvas"
@@ -27,6 +31,7 @@
             <span class="shop-badge shop-badge--featured tabular-nums">{{ flt_count }}</span>
         {% endif %}
     </button>
+    {% endif %}
     <div class="shop-mobile-catalog-bar__sort">
         <label class="visually-hidden" for="catalog-mobile-sort">
             {{ 'catalog_sort_label'|trans('shop')|default('Sort by') }}

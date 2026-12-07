@@ -62,12 +62,14 @@ final readonly class ReconcileShopCartsAndInquiriesTask implements CronTaskInter
                 $hub = \App\Core\Sync\Application\Service\OneWayPanelSyncHubService::fromPanelPdo($panelPdo);
                 $s2c = $hub->drainTierOutbox(AppTier::from('shop'), AppTier::from('crm'), null, 100);
                 $c2s = $hub->drainTierOutbox(AppTier::from('crm'), AppTier::from('shop'), null, 100);
+                $newsStats = \App\Core\Sync\Application\Service\WorkflowNewsletterSyncService::createFromPdo($panelPdo)
+                    ->reconcileNewsletterBatch(50);
                 $durationMs = (int) round((microtime(true) - $started) * 1000);
                 return sprintf(
                     'ReconcileShopCartsAndInquiriesTask completed via API in %d ms '
                     . '(outbox_ok=%d, outbox_err=%d, abandoned=0, carts=0, inquiries=%d).',
                     $durationMs,
-                    $s2c['acked'] + $c2s['acked'],
+                    $s2c['acked'] + $c2s['acked'] + $newsStats['shop_to_crm'] + $newsStats['crm_to_shop'],
                     $s2c['failed'] + $c2s['failed'],
                     $s2c['acked']
                 );

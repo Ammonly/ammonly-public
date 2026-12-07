@@ -22,7 +22,9 @@ use Yiisoft\Translator\TranslatorInterface;
 final readonly class ShopNewsletterMailerService
 {
     public const string TEMPLATE_DOI = 'SHOP_NEWSLETTER_DOI';
+    public const string TEMPLATE_WELCOME = 'SHOP_NEWSLETTER_SUBSCRIBED_WELCOME';
     public const string TEMPLATE_UNSUBSCRIBE = 'SHOP_NEWSLETTER_UNSUBSCRIBE_CONFIRM';
+    public const string TEMPLATE_UNSUBSCRIBED_NOTICE = 'SHOP_NEWSLETTER_UNSUBSCRIBED_NOTICE';
 
     private string $translationsDir;
 
@@ -45,14 +47,15 @@ final readonly class ShopNewsletterMailerService
         string $firstName,
         string $rawToken,
         array $categoryLabels,
-        string $locale = 'pl',
+        string $locale = 'en',
         ?string $requestHost = null,
         string $oneClickScope = '*'
     ): bool {
         $normLocale = $this->normalizeLocale($locale);
         $baseUrl = $this->resolveSafeBaseUrl($requestHost);
         $confirmUrl = $baseUrl . '/shop/newsletter/confirm?token=' . rawurlencode($rawToken);
-        $unsubscribeUrl = $baseUrl . '/shop/newsletter/unsubscribe';
+        $signedUnsub = $this->tokenService->createUnsubscribeConfirmToken($email, $oneClickScope);
+        $unsubscribeUrl = $baseUrl . '/shop/newsletter/unsubscribe/confirm?token=' . rawurlencode($signedUnsub);
         $headers = $this->buildRfc8058Headers($baseUrl, $email, $oneClickScope);
         $ttlHours = $this->configService->newsletterDoiTtlHours();
         $appName = $this->configService->appName();
@@ -86,6 +89,7 @@ final readonly class ShopNewsletterMailerService
             'email_footer_unsub_prefix' => $this->tr('newsletter_email_footer_unsub_prefix', $normLocale),
             'email_footer_unsub_label'  => $this->tr('newsletter_email_footer_unsub_label', $normLocale),
             'unsubscribe_url'           => $unsubscribeUrl,
+            'unsubscribe_confirm_url'   => $unsubscribeUrl,
         ];
 
         return $this->mailSender->sendTemplateEmail(
@@ -106,7 +110,7 @@ final readonly class ShopNewsletterMailerService
         string $firstName,
         string $rawToken,
         array $activeCategoryLabels,
-        string $locale = 'pl',
+        string $locale = 'en',
         ?string $requestHost = null
     ): bool {
         $normLocale = $this->normalizeLocale($locale);
@@ -179,7 +183,7 @@ final readonly class ShopNewsletterMailerService
         return 'https://' . strtolower(trim($primaryHost));
     }
 
-    public function translateCategoryLabel(string $rawLabel, string $locale = 'pl'): string
+    public function translateCategoryLabel(string $rawLabel, string $locale = 'en'): string
     {
         $normLocale = $this->normalizeLocale($locale);
         $translated = $this->translator?->translate($rawLabel, [], 'picklist', $normLocale) ?? $rawLabel;
@@ -212,7 +216,13 @@ final readonly class ShopNewsletterMailerService
     {
         $baseDir = rtrim($this->translationsDir, '/\\') . '/' . $locale;
         $merged = [];
-        foreach ([$baseDir . '/shop_part6.php', $baseDir . '/picklist_part2.php'] as $file) {
+        $shards = [
+            $baseDir . '/shop_part2.php',
+            $baseDir . '/shop_part3.php',
+            $baseDir . '/shop_part18.php',
+            $baseDir . '/picklist_part2.php',
+        ];
+        foreach ($shards as $file) {
             if (!is_file($file)) {
                 continue;
             }
@@ -234,6 +244,6 @@ final readonly class ShopNewsletterMailerService
     {
         $clean = strtolower(substr(trim($locale), 0, 2));
 
-        return preg_match('/^[a-z]{2}$/', $clean) === 1 ? $clean : $this->configService->defaultLocale();
+        return preg_match('/^[a-z]{2}$/', $clean) === 1 ? $clean : $this->configService->newsletterDefaultLanguage();
     }
 }

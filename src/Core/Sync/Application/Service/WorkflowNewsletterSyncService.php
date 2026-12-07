@@ -13,9 +13,14 @@ use App\Core\Sync\Domain\Repository\SyncAuditRepositoryInterface;
 use App\Core\Sync\Domain\Repository\SyncIdentityMapRepositoryInterface;
 use App\Core\Sync\Domain\Repository\WorkflowNewsletterSyncRepositoryInterface;
 use App\Core\Sync\Domain\Service\NewsletterCrossTierPayloadBuilder;
+use App\Core\Sync\Infrastructure\Client\ClusterSyncPeerClientFactory;
+use App\Core\Sync\Infrastructure\Repository\HttpWorkflowNewsletterSyncRepository;
+use App\Core\Sync\Infrastructure\Repository\SqlNewsletterSystemSyncRepository;
 use App\Core\Sync\Infrastructure\Repository\SqlSyncAuditRepository;
 use App\Core\Sync\Infrastructure\Repository\SqlSyncIdentityMapRepository;
 use App\Core\Sync\Infrastructure\Repository\SqlWorkflowNewsletterSyncRepository;
+use App\Core\Tier\Domain\Model\AppTier;
+use Exception;
 use PDO;
 use PDOException;
 
@@ -39,8 +44,16 @@ final readonly class WorkflowNewsletterSyncService
 
     public static function createFromPdo(PDO $pdo): self
     {
-        return new self(
+        $peerFactory = new ClusterSyncPeerClientFactory();
+        $repo = new HttpWorkflowNewsletterSyncRepository(
             SqlWorkflowNewsletterSyncRepository::fromPanelEnvironment($pdo),
+            $peerFactory->createOptionalForTier(AppTier::crm()),
+            $peerFactory->createOptionalForTier(AppTier::shop()),
+            new SqlNewsletterSystemSyncRepository($pdo)
+        );
+
+        return new self(
+            $repo,
             new SqlSyncIdentityMapRepository($pdo),
             new SqlSyncAuditRepository($pdo),
             new NewsletterCrossTierPayloadBuilder()
@@ -51,7 +64,7 @@ final readonly class WorkflowNewsletterSyncService
     {
         try {
             return $this->repository->replicateCategoryPicklistToShop();
-        } catch (PDOException $e) {
+        } catch (Exception $e) {
             error_log('[WorkflowNewsletterSyncService] Dictionary sync skipped: ' . $e->getMessage());
             return 0;
         }
@@ -151,7 +164,7 @@ final readonly class WorkflowNewsletterSyncService
             }
 
             return $crmId > 0 ? $crmId : null;
-        } catch (PDOException $e) {
+        } catch (Exception $e) {
             error_log('[WorkflowNewsletterSyncService] Shop -> CRM sync failed: ' . $e->getMessage());
             $this->repository->enqueueRetryJob(
                 'shop',
@@ -197,7 +210,7 @@ final readonly class WorkflowNewsletterSyncService
             }
 
             return $shopSubId > 0;
-        } catch (PDOException $e) {
+        } catch (Exception $e) {
             error_log('[WorkflowNewsletterSyncService] CRM -> Shop sync failed: ' . $e->getMessage());
             $this->repository->enqueueRetryJob('crm', 'shop', 'newsletter', $crmRecordId, $operation, $e->getMessage());
             return false;

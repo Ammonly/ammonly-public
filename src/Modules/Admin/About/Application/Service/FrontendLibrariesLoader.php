@@ -27,7 +27,7 @@ final class FrontendLibrariesLoader
     private const array FRONTEND_LIBRARIES = [
         [
             'name'        => 'tabler/tabler',
-            'version'     => '1.7.5',
+            'version'     => '1.8.1',
             'license'     => 'MIT',
             'type'        => 'frontend-ui',
             'category'    => 'frontend',

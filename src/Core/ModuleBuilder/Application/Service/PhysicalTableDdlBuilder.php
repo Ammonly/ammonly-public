@@ -198,7 +198,6 @@ final readonly class PhysicalTableDdlBuilder
                 'updated_at DATETIME NOT NULL',
                 'created_by INTEGER NOT NULL DEFAULT 1',
                 'owner INTEGER NOT NULL DEFAULT 1',
-                'co_owners TEXT NULL',
                 'is_shared INTEGER NOT NULL DEFAULT ' . $defaultShared,
                 'special_access INTEGER NOT NULL DEFAULT 1',
             ];
@@ -210,7 +209,6 @@ final readonly class PhysicalTableDdlBuilder
             '`updated_at` DATETIME(6) NOT NULL DEFAULT CURRENT_TIMESTAMP(6) ON UPDATE CURRENT_TIMESTAMP(6)',
             '`created_by` INT UNSIGNED NOT NULL DEFAULT 1',
             '`owner` INT UNSIGNED NOT NULL DEFAULT 1',
-            '`co_owners` JSON NULL DEFAULT NULL',
             '`is_shared` TINYINT(1) UNSIGNED NOT NULL DEFAULT ' . $defaultShared,
             '`special_access` TINYINT UNSIGNED NOT NULL DEFAULT 1',
         ];

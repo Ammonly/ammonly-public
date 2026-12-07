@@ -301,14 +301,9 @@ final readonly class SqlFilterMetadataLoader
             ? $desired
             : array_values(array_filter($desired, static fn(string $c): bool => isset($cols[$c])));
         $exprs = array_map(static fn(string $c): string => SqlIdentifierValidator::quote($c), $selected);
-        $coExpr = $cols !== []
-            ? (new CoOwnerSnapshotColumn())->expressionForTable($this->pdo, $filterTable, $safeTable)
-            : null;
-        if ($coExpr !== null) {
-            $exprs[] = $coExpr;
-        } elseif ($cols === [] || isset($cols[CoOwnerSnapshotColumn::COLUMN])) {
-            $exprs[] = SqlIdentifierValidator::quote(CoOwnerSnapshotColumn::COLUMN);
-        }
+        $exprs[] = $cols !== []
+            ? (new CoOwnerSnapshotColumn())->selectOrNull($this->pdo, $filterTable, $safeTable)
+            : 'NULL AS `co_owners`';
 
         return implode(', ', $exprs);
     }

@@ -8,30 +8,27 @@ namespace App\Core\Api\Presentation\Web;
 
 defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
-use App\Core\Tier\Domain\Service\TierRegistry;
+use App\Core\Api\Application\Compiler\OpenApiCatalogSpecBuilder;
 use App\Core\Api\Application\Compiler\OpenApiSpecFilterService;
 use App\Core\Api\Application\Compiler\TierApiCompilerService;
 use App\Core\Api\Application\Security\OpenApiDocAccessGuard;
 use App\Core\Api\Domain\Model\ActorCompiledManifest;
-use App\Core\Api\Domain\Model\TierCompiledManifest;
 use App\Core\Engine\Application\Security\PermissionContextFactory;
 use App\Core\Engine\Application\Security\PermissionGuard;
 use App\Core\Profile\Domain\Model\Profile;
 use App\Core\Tier\Application\Service\AppUrlResolver;
 use App\Core\Tier\Domain\Model\AppTier;
-use App\Shared\Utils\JsonArrayHelper;
+use App\Core\Tier\Domain\Service\TierRegistry;
 use Psr\Http\Message\ResponseFactoryInterface;
 use Psr\Http\Message\ResponseInterface;
 use Psr\Http\Message\ServerRequestInterface;
 use Twig\Environment as TwigEnvironment;
 
 /**
- * Serves Swagger UI and per-tier / per-actor filtered OpenAPI 3.1 JSON specifications.
+ * Serves Swagger UI and per-tier / per-actor compiled OpenAPI 3.1 JSON specifications.
  */
 final readonly class OpenApiDocController
 {
-    private const string SPEC_PATH = __DIR__ . '/../../../../../resources/openapi/openapi.json';
-
     public function __construct(
         private ResponseFactoryInterface  $responseFactory,
         private TwigEnvironment           $twig,
@@ -190,10 +187,20 @@ final readonly class OpenApiDocController
         if ($actorOnly && $actorManifest instanceof ActorCompiledManifest) {
             $serverUrl = AppUrlResolver::resolveTierUrl($actorManifest->tier, $request, true);
             $payload = (new OpenApiSpecFilterService())->buildForActor($actorManifest, 'Active Actor', $serverUrl);
+        } elseif ($tierArg === 'all') {
+            $payload = json_encode(
+                OpenApiCatalogSpecBuilder::buildUnifiedSpec(),
+                JSON_THROW_ON_ERROR | JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES
+            );
         } else {
-            $specJson = (string) file_get_contents(self::SPEC_PATH);
             $tier = $this->resolveTier($tierArg) ?? AppTier::panel();
-            $payload = $tierArg === 'all' ? $specJson : $this->filterTierSpec($specJson, $tier, $request);
+            $folder = $tier->folderName();
+            $serverUrl = AppUrlResolver::resolveTierUrl($tier, $request, true) ?? "/{$folder}";
+            $compiled = $this->tierCompiler?->loadOrCompile($tier);
+            $payload = json_encode(
+                OpenApiCatalogSpecBuilder::buildTierSpec($tier, $compiled, $serverUrl),
+                JSON_THROW_ON_ERROR | JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES
+            );
         }
 
         $response = $this->responseFactory->createResponse(200);
@@ -252,19 +259,37 @@ final readonly class OpenApiDocController
     private function buildTierDefinitions(string $s = '', ?AppTier $restrictToTier = null): array
     {
         $all = [];
-        foreach (AppTier::cases() as $t) {
+        $seen = [];
+        foreach (TierRegistry::names() as $tierName) {
+            $t = AppTier::tryFromProfile($tierName);
+            if ($t === null || isset($seen[$t->value])) {
+                continue;
+            }
+            $seen[$t->value] = true;
             $f = $t->folderName();
             $all[] = [
-                'url' => "/api/v1/{$f}/openapi.json{$s}",
-                'name' => "Tier {$t->tierId()}: {$t->label()} API",
-                'code' => $t->value,
+                'url'         => "/api/v1/{$f}/openapi.json{$s}",
+                'name'        => "Tier {$t->tierId()}: {$t->label()} API",
+                'code'        => $t->value,
+                'description' => $t->description(),
+            ];
+        }
+        foreach (AppTier::cases() as $t) {
+            if (isset($seen[$t->value])) {
+                continue;
+            }
+            $f = $t->folderName();
+            $all[] = [
+                'url'         => "/api/v1/{$f}/openapi.json{$s}",
+                'name'        => "Tier {$t->tierId()}: {$t->label()} API",
+                'code'        => $t->value,
                 'description' => $t->description(),
             ];
         }
         $all[] = [
-            'url' => "/api/v1/all/openapi.json{$s}",
-            'name' => 'Global Complete Specification',
-            'code' => 'all',
+            'url'         => "/api/v1/all/openapi.json{$s}",
+            'name'        => 'Global Complete Specification',
+            'code'        => 'all',
             'description' => 'Unified full specification across all tiers',
         ];
         if ($restrictToTier === null) {
@@ -285,81 +310,5 @@ final readonly class OpenApiDocController
         }
 
         return $this->profile !== null ? AppTier::tryFromProfile($this->profile->name) : null;
-    }
-
-    /** Filters OpenAPI spec removing foreign-tier routes and enriching compiled tier methods. */
-    private function filterTierSpec(
-        string $specJson,
-        AppTier $tier,
-        ?ServerRequestInterface $request = null
-    ): string {
-        /** @var array<string, mixed> $spec */
-        $spec = JsonArrayHelper::decode($specJson);
-        if (isset($spec['info']) && is_array($spec['info'])) {
-            [$spec['info']['title'], $spec['info']['description']] = $this->resolveTierSpecInfo($tier);
-        }
-        $folder = $tier->folderName();
-        $serverUrl = AppUrlResolver::resolveTierUrl($tier, $request, true) ?? "/{$folder}";
-        $spec['servers'] = [['url' => $serverUrl, 'description' => ucfirst($folder) . ' Tier Production Server']];
-        $compiled = $this->tierCompiler?->loadOrCompile($tier);
-
-        if (isset($spec['paths']) && is_array($spec['paths'])) {
-            $filteredPaths = [];
-            foreach ($spec['paths'] as $path => $definition) {
-                if (OpenApiDocAccessGuard::isPathAllowedForTier((string) $path, $tier, $compiled)) {
-                    $filteredPaths[$path] = $definition;
-                }
-            }
-            $spec['paths'] = $filteredPaths;
-        }
-        if ($compiled !== null) {
-            $spec = $this->mergeCompiledTierSpec($spec, $compiled, $serverUrl);
-        }
-
-        return json_encode($spec, JSON_THROW_ON_ERROR | JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES);
-    }
-
-    /** @return array{0: string, 1: string} */
-    private function resolveTierSpecInfo(AppTier $tier): array
-    {
-        return match ($tier->value) {
-            'panel'    => ['Ammonly Panel & Platform API v1',
-                'Administrative control plane, identity, access control, audit and dictionaries.'],
-            'helpdesk' => ['Ammonly Helpdesk API v1',
-                'Customer ticketing, support service, email communication and knowledge base.'],
-            'crm'      => ['Ammonly CRM API v1',
-                'Operational SaaS CRM, quotations, sales pipeline, inventory and invoicing.'],
-            'shop'     => ['Ammonly Storefront & E-commerce API v1',
-                'Public storefront catalog, shopping cart, checkout and customer orders.'],
-            default    => ['Ammonly ' . $tier->displayName() . ' API v1', $tier->description()],
-        };
-    }
-
-    /**
-     * @param array<string, mixed> $spec
-     * @return array<string, mixed>
-     */
-    private function mergeCompiledTierSpec(array $spec, TierCompiledManifest $compiled, string $serverUrl): array
-    {
-        $compiledSpec = JsonArrayHelper::decode((new OpenApiSpecFilterService())->buildForTier($compiled, $serverUrl));
-        $cPaths = is_array($compiledSpec['paths'] ?? null) ? $compiledSpec['paths'] : [];
-        $paths = is_array($spec['paths'] ?? null) ? $spec['paths'] : [];
-        foreach ($cPaths as $cPath => $ops) {
-            if (!is_array($ops)) {
-                continue;
-            }
-            foreach ($ops as $verb => $op) {
-                $paths[$cPath][$verb] ??= $op;
-            }
-        }
-        $spec['paths'] = $paths;
-        $cComp = is_array($compiledSpec['components'] ?? null) ? $compiledSpec['components'] : [];
-        foreach (['securitySchemes', 'schemas'] as $section) {
-            foreach (is_array($cComp[$section] ?? null) ? $cComp[$section] : [] as $k => $v) {
-                $spec['components'][$section][$k] ??= $v;
-            }
-        }
-
-        return $spec;
     }
 }

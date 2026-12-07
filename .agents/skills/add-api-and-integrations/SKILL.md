@@ -42,7 +42,7 @@ When custom domain logic beyond standard CRUD is required:
    Return consistent JSON responses (`{"success": true, "data": ...}` or RFC 9457 error envelope with HTTP `400`/`401`/
    `403`/`404`/`422`). Register custom routes and controllers via `extensions/custom/` (`extension.php` runner
    `getRouteDispatchers` implementing `ModuleRouteDispatcherInterface` + `extensions/custom/Config/di.php`) — never edit
-   core `config/routes/*` or `resources/openapi/openapi.json` directly so platform updates stay conflict-free.
+   core `config/routes/*` or `src/Core/Api/*` directly so platform updates stay conflict-free.
 
 ---
 

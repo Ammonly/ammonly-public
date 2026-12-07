@@ -251,44 +251,7 @@ final class EmailSecurityScanner
      */
     private function buildConsolidatedVerdict(array $results, int $totalItems, int $cachedHits): array
     {
-        $threats = [];
-        $domainResult = $results['domain'] ?? null;
-        $ipResult = $results['ip'] ?? null;
-        $urlResults = (array) ($results['urls'] ?? []);
-
-        if ($domainResult instanceof SecurityCheckResult && !$domainResult->isSafe) {
-            $threats[] = $domainResult->summary;
-        }
-        if ($ipResult instanceof SecurityCheckResult && !$ipResult->isSafe) {
-            $threats[] = $ipResult->summary;
-        }
-        foreach ($urlResults as $uRes) {
-            if ($uRes instanceof SecurityCheckResult && !$uRes->isSafe) {
-                $threats[] = $uRes->summary;
-            }
-        }
-
-        $hasThreat = $threats !== [];
-        $totalUrls = count($urlResults);
-        $urlMsg = $totalUrls > 0 ? "and links ({$totalUrls})" : 'no links';
-        $headline = $hasThreat
-            ? "Threat detected: {$threats[0]}"
-            : "Message verified: Sender, SPF/DKIM {$urlMsg} – secure.";
-
-        return [
-            'is_safe'            => !$hasThreat,
-            'status'             => $hasThreat ? 'danger' : 'safe',
-            'badge_class'        => $hasThreat ? 'danger' : 'success',
-            'icon'               => $hasThreat ? 'bi-shield-fill-exclamation' : 'bi-shield-fill-check',
-            'headline'           => $headline,
-            'threats'            => $threats,
-            'total_items'        => $totalItems,
-            'cached_items_count' => $cachedHits,
-            'from_cache'         => $totalItems > 0 && $cachedHits === $totalItems,
-            'domain_result'      => $domainResult?->toArray(),
-            'ip_result'          => $ipResult?->toArray(),
-            'url_results'        => array_map(static fn($r) => $r->toArray(), $urlResults),
-        ];
+        return (new EmailSecurityVerdictBuilder())->build($results, $totalItems, $cachedHits);
     }
 
     private function extractDomain(string $address): string

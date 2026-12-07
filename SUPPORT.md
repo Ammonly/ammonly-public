@@ -38,8 +38,8 @@ Before opening a thread, check the built-in guides included in every Ammonly dis
   CRON jobs, backups, and `Ed25519`-signed updates.
 - **[`AGENTS.md`](AGENTS.md) & `.agents/skills/*/SKILL.md`** — 10 step-by-step playbooks for adding modules, UIType
   fields, CBAC profiles, cross-tier sync rules, DAG workflows, PDF/email templates, storefront layouts, and APIs.
-- **`resources/openapi/openapi.json`** — Complete OpenAPI 3.1 REST API contract across `/panel`, `/helpdesk`, `/crm`,
-  and `/shop`.
+- **Live Compiled OpenAPI 3.1 (`/api/v1/{tier}/openapi.json`)** — Dynamic per-tier and per-actor REST API contract
+  compiled from active modules, fields, and `ApiMethodCatalog` across `/panel`, `/helpdesk`, `/crm`, and `/shop`.
 
 ---
 

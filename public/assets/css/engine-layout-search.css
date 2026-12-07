@@ -251,7 +251,7 @@ tr:hover .shortcut-reset-btn,
 }
 
 .shortcut-reset-btn:hover {
-    color: var(--tblr-danger, #d63939);
+    color: var(--tblr-danger-text, #d63939);
     background-color: rgba(var(--tblr-danger-rgb, 214, 57, 57), 0.1);
 }
 

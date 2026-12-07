@@ -37,7 +37,11 @@ VALUES
  1, 1, 0, 0, 0, 0, 45, 12201, NULL, NULL,
  NULL, NULL, NULL, NULL, NULL, NULL, '1', '1',
  1, 1, 1),
-(122, 'description', 'scat.description', 'Description / Intro Text', 1019,
+(122, 'intro', 'scat.intro', 'Tile / Listing Intro Text', 1002,
+ 0, 1, 0, 0, 0, 0, 48, 12201, NULL, NULL,
+ NULL, NULL, NULL, NULL, NULL, NULL, NULL, 'Short teaser shown on category tiles and hub cards...',
+ 1, 1, 1),
+(122, 'description', 'scat.description', 'Full Category Description (Rich HTML)', 1019,
  0, 1, 0, 0, 0, 0, 50, 12201, NULL, NULL,
  NULL, NULL, NULL, NULL, NULL, NULL, NULL, 'Category description displayed in the storefront...',
  1, 1, 1),
@@ -88,6 +92,10 @@ VALUES
 (122, 'default_sort_mode', 'scat.default_sort_mode', 'Default Content Ordering', 6001,
  1, 1, 0, 0, 0, 0, 76, 12202, 1282, NULL,
  NULL, NULL, NULL, NULL, NULL, NULL, 'manual_order', NULL,
+ 1, 1, 1),
+(122, 'display_options_json', 'scat.display_options_json', 'Display Options Overrides (JSON)', 1002,
+ 0, 0, 0, 0, 0, 0, 78, 12202, NULL, NULL,
+ NULL, NULL, NULL, NULL, NULL, NULL, NULL, '{"show_author":true,"show_publish_date":true}',
  1, 1, 1),
 
 -- Section 12203: SEO & Language

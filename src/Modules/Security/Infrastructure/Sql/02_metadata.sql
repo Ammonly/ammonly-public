@@ -37,14 +37,18 @@ VALUES
 (55,'owner',       'upr.owner',       'Owner',                  7004,1,1,0,0,0,0,100,
  NULL,'system_users','p_mod_users_records','id','username',NULL,
  '{"is_visible_create":false,"is_visible_edit":false}',NULL,NULL,NULL,1,1),
-(55,'co_owners',   'upr.co_owners',   'Co-owners',              7004,0,1,0,0,0,0,110,
+(55,'co_owners',   'upr.co_owners',   'Co-owners',              7005,0,1,0,0,0,0,110,
  NULL,'system_users','p_mod_users_records','id','username',NULL,
  '{"is_visible_create":false,"is_visible_edit":false}',NULL,NULL,NULL,1,1),
 (55,'created_at',  'upr.created_at',  'Created At',             4002,1,1,0,0,1,1,120,
  NULL,NULL,NULL,NULL,NULL,NULL,'{"is_visible_create":false,"is_visible_edit":false}',NULL,NULL,NULL,1,1),
 (55,'updated_at',  'upr.updated_at',  'Updated At',             4002,1,1,1,0,1,1,130,
  NULL,NULL,NULL,NULL,NULL,NULL,'{"is_visible_create":false,"is_visible_edit":false}',NULL,NULL,NULL,1,1)
-ON DUPLICATE KEY UPDATE label = VALUES(label), is_sortable = VALUES(is_sortable), is_filterable = VALUES(is_filterable);
+ON DUPLICATE KEY UPDATE
+    label = VALUES(label),
+    uitype_id = VALUES(uitype_id),
+    is_sortable = VALUES(is_sortable),
+    is_filterable = VALUES(is_filterable);
 
 
 -- ============================================================================

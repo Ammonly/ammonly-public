@@ -31,8 +31,6 @@ CREATE TABLE IF NOT EXISTS `c_mod_newsletter_records` (
   `updated_at` DATETIME(6) NOT NULL DEFAULT CURRENT_TIMESTAMP(6) ON UPDATE CURRENT_TIMESTAMP(6),
   `created_by` INT UNSIGNED NOT NULL DEFAULT 1,
   `owner` INT UNSIGNED NOT NULL DEFAULT 1,
-  `co_owners` LONGTEXT CHARACTER SET utf8mb4 COLLATE utf8mb4_bin DEFAULT NULL
-    CHECK (`co_owners` IS NULL OR json_valid(`co_owners`)),
   `shared_with` JSON DEFAULT NULL,
   `is_shared` TINYINT(1) UNSIGNED NOT NULL DEFAULT 0,
   PRIMARY KEY (`id`),

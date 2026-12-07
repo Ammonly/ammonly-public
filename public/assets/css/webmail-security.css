@@ -57,9 +57,21 @@
 
 .webmail-security-alert.alert-secondary,
 .webmail-security-alert.alert-secondary-subtle {
-    background-color: #e2e3e5;
-    border-color: #c4c8cb;
-    color: #2b2f32;
+    background-color: #f1f5f9;
+    border-color: #cbd5e1;
+    color: #334155;
+}
+
+.webmail-security-alert.alert-info,
+.webmail-security-alert.alert-info-subtle {
+    background-color: #e0f2fe;
+    border-color: #bae6fd;
+    color: #075985;
+}
+
+.webmail-security-sep {
+    opacity: 0.45;
+    padding: 0 0.15rem;
 }
 
 /* Dark mode alerts (luminous vivid colors, perfectly readable on dark theme) */
@@ -99,6 +111,15 @@
     background-color: #1e293b;
     border-color: #475569;
     color: #f1f5f9;
+}
+
+[data-bs-theme="dark"] .webmail-security-alert.alert-info,
+[data-bs-theme="dark"] .webmail-security-alert.alert-info-subtle,
+.theme-dark .webmail-security-alert.alert-info,
+.theme-dark .webmail-security-alert.alert-info-subtle {
+    background-color: #0c4a6e;
+    border-color: #0284c7;
+    color: #bae6fd;
 }
 
 /* ==========================================================================
@@ -144,42 +165,23 @@
 }
 
 /* Light mode action button colors */
-.webmail-banner-action--success {
-    color: #0f5132;
-}
+.webmail-banner-action--success { color: #0f5132; }
+.webmail-banner-action--warning { color: #854d0e; }
+.webmail-banner-action--danger { color: #842029; }
+.webmail-banner-action--secondary { color: #334155; }
+.webmail-banner-action--info { color: #0369a1; }
 
-.webmail-banner-action--warning {
-    color: #854d0e;
-}
-
-.webmail-banner-action--danger {
-    color: #842029;
-}
-
-.webmail-banner-action--secondary {
-    color: #334155;
-}
-
-/* Dark mode action button colors (vivid, luminous, punchy contrast) */
+/* Dark mode action button colors */
 [data-bs-theme="dark"] .webmail-banner-action--success,
-.theme-dark .webmail-banner-action--success {
-    color: #86efac;
-}
-
+.theme-dark .webmail-banner-action--success { color: #86efac; }
 [data-bs-theme="dark"] .webmail-banner-action--warning,
-.theme-dark .webmail-banner-action--warning {
-    color: #fef08a;
-}
-
+.theme-dark .webmail-banner-action--warning { color: #fef08a; }
 [data-bs-theme="dark"] .webmail-banner-action--danger,
-.theme-dark .webmail-banner-action--danger {
-    color: #fca5a5;
-}
-
+.theme-dark .webmail-banner-action--danger { color: #fca5a5; }
 [data-bs-theme="dark"] .webmail-banner-action--secondary,
-.theme-dark .webmail-banner-action--secondary {
-    color: #f1f5f9;
-}
+.theme-dark .webmail-banner-action--secondary { color: #f1f5f9; }
+[data-bs-theme="dark"] .webmail-banner-action--info,
+.theme-dark .webmail-banner-action--info { color: #7dd3fc; }
 
 /* ==========================================================================
    Webmail Connect / Login Card Styles

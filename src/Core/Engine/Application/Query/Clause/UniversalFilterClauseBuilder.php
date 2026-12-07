@@ -10,6 +10,7 @@ defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
 use App\Core\Database\Security\SqlIdentifierValidator;
 use App\Core\Database\Security\SqlParameterSanitizer;
+use App\Core\Engine\Application\Persistence\CoOwnerSnapshotColumn;
 use App\Core\Engine\Application\Query\Clause\Filter\GridConditionClauseBuilder;
 use App\Core\Engine\Application\Query\Clause\Filter\LetterFilterClauseBuilder;
 use App\Core\Engine\Application\Query\Clause\Filter\RelationalFilterClauseBuilder;
@@ -51,7 +52,7 @@ final readonly class UniversalFilterClauseBuilder implements UniversalFilterClau
     ) {
         $relBuilder = $relationalBuilder ?? new RelationalFilterClauseBuilder();
         $this->securityBuilder = $securityBuilder ?? new SecurityFilterClauseBuilder(null, null, $pdo);
-        $this->conditionBuilder = $conditionBuilder ?? new GridConditionClauseBuilder($relBuilder);
+        $this->conditionBuilder = $conditionBuilder ?? new GridConditionClauseBuilder($relBuilder, pdo: $pdo);
         $this->guard = $guard;
         $this->letterFilterBuilder = $letterFilterBuilder ?? new LetterFilterClauseBuilder(pdo: $pdo);
     }
@@ -191,6 +192,7 @@ final readonly class UniversalFilterClauseBuilder implements UniversalFilterClau
         foreach ($fields as $f) {
             if ($f->isEncrypted()
                 || $f->fieldKey === 'is_favorite'
+                || $f->fieldKey === CoOwnerSnapshotColumn::COLUMN
                 || $f->uitypeName === 'favorite'
                 || str_contains($f->columnExpression, 'rel_')
                 || ($f->isVirtual() && !str_contains($f->columnExpression, 'CONCAT'))

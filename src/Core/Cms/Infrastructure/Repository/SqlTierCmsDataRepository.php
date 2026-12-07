@@ -31,17 +31,18 @@ final class SqlTierCmsDataRepository implements TierCmsDataProviderInterface
     ];
     private const array PAGE_COLS = [
         'id', 'title', 'subtitle', 'slug', 'category_id', 'tags', 'language_code', 'template_id', 'sidebar_position',
-        'view_access', 'show_toc', 'image_url', 'image_alt', 'author_name', 'hits', 'is_featured', 'featured_order',
-        'featured_up', 'featured_down', 'publish_up', 'publish_down', 'schema_type', 'meta_robots', 'canonical_url',
-        'layout_config_json', 'content', 'excerpt', 'meta_title', 'meta_description', 'is_active', 'sort_order',
+        'view_access', 'intro_display_mode', 'intro_tag', 'info_block_position', 'show_toc', 'image_url', 'image_alt',
+        'icon_class', 'author_name', 'hits', 'is_featured', 'featured_order', 'featured_up', 'featured_down',
+        'publish_up', 'publish_down', 'schema_type', 'meta_robots', 'canonical_url', 'layout_config_json',
+        'display_options_json', 'content', 'excerpt', 'meta_title', 'meta_description', 'is_active', 'sort_order',
         'special_access', 'created_at', 'updated_at',
     ];
     private const array CAT_COLS = [
         'id', 'category_name', 'slug', 'parent_id', 'lft', 'rgt', 'category_scope', 'default_sort_mode',
         'language_code', 'template_id', 'sidebar_position', 'view_access', 'heading_tag', 'item_heading_tag',
-        'description_position', 'lead_items_count', 'columns_count', 'show_subcategories', 'description',
-        'image_url', 'icon_class', 'meta_title', 'meta_description', 'meta_robots', 'canonical_url', 'sort_order',
-        'special_access', 'updated_at',
+        'description_position', 'lead_items_count', 'columns_count', 'show_subcategories', 'intro', 'description',
+        'display_options_json', 'image_url', 'icon_class', 'meta_title', 'meta_description', 'meta_robots',
+        'canonical_url', 'sort_order', 'special_access', 'updated_at',
     ];
     private const array MENU_COLS = [
         'id', 'parent_id', 'path', 'language_code', 'is_home', 'view_access', 'sort_mode', 'module_name', 'type',
@@ -117,7 +118,6 @@ final class SqlTierCmsDataRepository implements TierCmsDataProviderInterface
                     ? $cat->withChildren($children, $cat->totalArticlesCount()) : $cat;
             }
         }
-
         return $out;
     }
 

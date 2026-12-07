@@ -61,6 +61,8 @@ use App\Core\Sync\Domain\Service\{
 use App\Core\Sync\Infrastructure\Client\ClusterSyncPeerClientFactory;
 use App\Core\Sync\Infrastructure\Repository\{
     HttpShopOrderSyncRepository,
+    HttpWorkflowNewsletterSyncRepository,
+    SqlNewsletterSystemSyncRepository,
     SqlRecordSyncAuditRepository,
     SqlShopCustomerSyncHelper,
     SqlShopOrderSyncRepository,
@@ -191,9 +193,18 @@ final class SyncModuleServiceProvider implements ServiceProviderInterface
                 },
             SqlWorkflowNewsletterSyncRepository::class => static fn(PDO $pdo): SqlWorkflowNewsletterSyncRepository
                 => SqlWorkflowNewsletterSyncRepository::fromPanelEnvironment($pdo),
+            SqlNewsletterSystemSyncRepository::class => static fn(PDO $pdo): SqlNewsletterSystemSyncRepository
+                => new SqlNewsletterSystemSyncRepository($pdo),
             WorkflowNewsletterSyncRepositoryInterface::class =>
-                static fn(ContainerInterface $c): WorkflowNewsletterSyncRepositoryInterface
-                    => $c->get(SqlWorkflowNewsletterSyncRepository::class),
+                static function (ContainerInterface $c): WorkflowNewsletterSyncRepositoryInterface {
+                    $peerFactory = $c->get(ClusterSyncPeerClientFactory::class);
+                    return new HttpWorkflowNewsletterSyncRepository(
+                        $c->get(SqlWorkflowNewsletterSyncRepository::class),
+                        $peerFactory->createOptionalForTier(AppTier::from('crm')),
+                        $peerFactory->createOptionalForTier(AppTier::from('shop')),
+                        $c->has(PDO::class) ? $c->get(SqlNewsletterSystemSyncRepository::class) : null
+                    );
+                },
         ];
     }
 

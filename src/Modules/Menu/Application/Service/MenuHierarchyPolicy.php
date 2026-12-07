@@ -29,12 +29,22 @@ final readonly class MenuHierarchyPolicy
         if ($targetTierId < 1 || $targetTierId > 4) {
             throw new InvalidArgumentException('Invalid target_tier_id; must be between 1 and 4.');
         }
-        $activeTier = $context !== null
-            ? (AppTier::tryFromTierId($context->actorTierId) ?? (new TierPrefixResolver())->resolveTier())
-            : (new TierPrefixResolver())->resolveTier();
+        $activeTier = $this->resolveActiveTier($context);
         if (!$activeTier->isPanel() && $targetTierId !== $activeTier->tierId()) {
             throw new InvalidArgumentException('Cross-tier menu mutations are restricted to Panel tier.');
         }
+    }
+
+    private function resolveActiveTier(?PermissionContext $context): AppTier
+    {
+        if ($context !== null) {
+            return AppTier::tryFromTierId($context->actorTierId) ?? (new TierPrefixResolver())->resolveTier();
+        }
+        if ($this->repository instanceof \App\Modules\Menu\Infrastructure\Repository\SqlMenuManagementRepository) {
+            return $this->repository->getActiveTier();
+        }
+
+        return (new TierPrefixResolver())->resolveTier();
     }
 
     public function assertSafeRouteUrl(?string $routeUrl): void

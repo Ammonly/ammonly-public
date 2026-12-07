@@ -26,7 +26,6 @@ CREATE TABLE IF NOT EXISTS `p_core_data_mapping_records` (
     `updated_at`                 DATETIME(6)      NOT NULL DEFAULT CURRENT_TIMESTAMP(6) ON UPDATE CURRENT_TIMESTAMP(6),
     `created_by`                 INT UNSIGNED     NOT NULL,
     `owner`                      INT UNSIGNED     NOT NULL,
-    `co_owners` JSON DEFAULT NULL,
     `shared_with` JSON DEFAULT NULL,
     `is_shared` TINYINT(1) UNSIGNED NOT NULL DEFAULT 0,
     PRIMARY KEY (`id`),

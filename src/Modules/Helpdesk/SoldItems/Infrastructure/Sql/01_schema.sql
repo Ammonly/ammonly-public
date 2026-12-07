@@ -23,7 +23,6 @@ CREATE TABLE IF NOT EXISTS `h_mod_sold_items_records` (
   `full_description` mediumtext DEFAULT NULL,
   `created_by` int(10) unsigned NOT NULL DEFAULT 1,
   `owner` int(10) unsigned NOT NULL DEFAULT 1,
-  `co_owners` longtext CHARACTER SET utf8mb4 COLLATE utf8mb4_bin DEFAULT NULL CHECK (json_valid(`co_owners`)),
   `created_at` datetime(6) NOT NULL DEFAULT current_timestamp(6),
   `updated_at` datetime(6) NOT NULL DEFAULT current_timestamp(6) ON UPDATE current_timestamp(6),
   `special_access` tinyint(3) unsigned NOT NULL DEFAULT 1 COMMENT '0=Hidden, 1=Available, 2=Archived, 3=Deleted',

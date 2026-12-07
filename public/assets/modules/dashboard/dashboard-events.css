@@ -60,12 +60,12 @@
 }
 
 .dashboard-calendar-item__action-btn.btn-quick-complete-event {
-    color: var(--tblr-success, #2fb344);
+    color: var(--tblr-success-text, #2fb344);
 }
 
 .dashboard-calendar-item__action-btn.btn-quick-complete-event:hover {
     background-color: rgba(47, 179, 68, 0.15);
-    color: var(--tblr-success, #2fb344);
+    color: var(--tblr-success-text, #2fb344);
 }
 
 .dashboard-calendar-item__action-btn:focus-visible {

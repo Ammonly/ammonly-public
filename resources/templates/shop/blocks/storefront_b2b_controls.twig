@@ -3,20 +3,27 @@
   @file resources/templates/shop/blocks/storefront_b2b_controls.twig
   @description Overrideable Storefront B2B Net/Gross & Multi-Currency plugin template (`header-prefs` / `status`).
 #}
-{% if variant|default('default') != 'compact' %}
+{% set show_toggle = show_price_mode_toggle is defined ? show_price_mode_toggle : true %}
+{% set show_curr = (show_currency_select is defined ? show_currency_select : true) and (currencies is not empty) %}
+{% set net_active = is_net_active|default(false) %}
+{% if variant|default('default') != 'compact' and (show_toggle or show_curr) %}
 <div class="d-inline-flex align-items-center gap-1 ammonly-plugin-shop-b2b">
+    {% if show_toggle %}
     <button type="button"
             class="shop-btn shop-btn--ghost shop-btn--sm shop-b2b-toggle d-none d-md-inline-flex"
             data-shop-price-mode-toggle
-            aria-pressed="false"
+            aria-pressed="{{ net_active ? 'true' : 'false' }}"
             title="{{ toggle_label|e('html_attr') }}"
             aria-label="{{ toggle_label|e('html_attr') }}">
         <i class="bi bi-calculator" aria-hidden="true"></i>
         <span data-price-mode-label
               data-gross-label="{{ gross_label|e('html_attr') }}"
-              data-net-label="{{ net_label|default('NET')|e('html_attr') }}">{{ gross_label }}</span>
+              data-net-label="{{ net_label|default('NET')|e('html_attr') }}">
+            {{- net_active ? net_label|default('NET') : gross_label -}}
+        </span>
     </button>
-    {% if currencies is not empty %}
+    {% endif %}
+    {% if show_curr %}
     <select class="form-select form-select-sm shop-currency-select d-none d-lg-inline-block w-auto"
             data-shop-currency-select
             title="{{ currency_label|e('html_attr') }}"

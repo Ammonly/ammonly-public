@@ -54,6 +54,9 @@ final readonly class ThemeSwitchWebController
     public function switchTheme(ServerRequestInterface $request): ResponseInterface
     {
         $tier = UiPreferencesContract::resolveTier($request, $this->session);
+        if ($this->shellResolver !== null) {
+            UiPreferencesContract::registerTierAllowedThemes($tier, $this->shellResolver->resolveAllowedThemeSlugs());
+        }
         $validation = $this->validator->validateRequest($request, SwitchThemeRequestDto::class);
         $dto = $validation->isValid() ? $validation->getDto() : null;
         $rawTheme = $dto instanceof SwitchThemeRequestDto ? ($dto->theme ?? $dto->uiTheme) : null;
@@ -61,31 +64,38 @@ final readonly class ThemeSwitchWebController
 
         if ($this->session !== null && $this->session->isActive()) {
             $this->session->set(self::SESSION_KEY, $validTheme);
-            $userId = (int) ($this->session->get('user_id') ?? ($this->session->get('shop_customer_id') ?? 0));
-            if ($userId > 0 && $this->shellResolver !== null) {
-                $this->shellResolver->saveUserPreferredTemplate($userId, $validTheme);
+            $staffUserId = (int) ($this->session->get('user_id') ?? 0);
+            $shopCustomerId = (int) ($this->session->get('shop_customer_id') ?? 0);
+            if ($staffUserId > 0 && $this->shellResolver !== null) {
+                $this->shellResolver->saveUserPreferredTemplate($staffUserId, $validTheme);
+            } elseif ($shopCustomerId > 0 && $this->shellResolver !== null) {
+                $this->shellResolver->saveShopCustomerPreferredTemplate($shopCustomerId, $validTheme);
             }
         }
-
-        $cookieHeader = UiPreferencesContract::buildSetCookieHeader(
-            self::COOKIE_KEY,
-            $validTheme,
-            ClientIpResolver::isHttps($request),
-            tier: $tier,
-        );
 
         $explicitReturn = $dto instanceof SwitchThemeRequestDto ? trim((string) ($dto->returnUrl ?? '')) : '';
         $target = ($explicitReturn !== '' && SafeRedirectPathNormalizer::isSafe($explicitReturn))
             ? $explicitReturn
-            : $this->resolveRefererRedirect($request);
+            : $this->resolveRefererRedirect($request, $tier);
+        $response = $this->responseFactory->createResponse(302)->withHeader('Location', $target);
+        if ($request->getAttribute('storefront_deny_pref_cookies') === true) {
+            return $response;
+        }
 
-        return $this->responseFactory->createResponse(302)
-            ->withHeader('Location', $target)
-            ->withAddedHeader('Set-Cookie', $cookieHeader);
+        return $response->withAddedHeader(
+            'Set-Cookie',
+            UiPreferencesContract::buildSetCookieHeader(
+                self::COOKIE_KEY,
+                $validTheme,
+                ClientIpResolver::isHttps($request),
+                tier: $tier,
+            )
+        );
     }
 
-    private function resolveRefererRedirect(ServerRequestInterface $request): string
+    private function resolveRefererRedirect(ServerRequestInterface $request, string $tier = 'panel'): string
     {
+        $fallback = $tier === 'shop' ? '/shop' : self::ROUTE_DASHBOARD;
         $resolvedHost = ClientIpResolver::fromEnvironment()->resolveHost($request);
         $trustedHost = ($resolvedHost !== '' && $this->trustedDomains->isHostTrusted($resolvedHost))
             ? $resolvedHost
@@ -93,9 +103,9 @@ final readonly class ThemeSwitchWebController
         $target = SafeRedirectPathNormalizer::normalizeReferer(
             $request->getHeaderLine('Referer'),
             $trustedHost,
-            self::ROUTE_DASHBOARD
+            $fallback
         );
 
-        return str_contains($target, '/login') ? self::ROUTE_DASHBOARD : $target;
+        return str_contains($target, '/login') ? $fallback : $target;
     }
 }

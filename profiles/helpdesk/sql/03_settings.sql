@@ -259,4 +259,7 @@ VALUES
  'auth', 'DefaultUserRoleAssignmentResolver::resolve()', 1, 1),
 ('default_user_structure_id', '',   'string',  0, 0,
  'Optional default organizational structure node ID assigned to newly created users',
- 'auth', 'DefaultUserRoleAssignmentResolver::resolve()', 1, 1);
+ 'auth', 'DefaultUserRoleAssignmentResolver::resolve()', 1, 1),
+('price_display_mode',        'gross', 'select', 0, 0,
+ 'Default or locked Net/Gross price display mode (gross, net, gross_only, net_only)',
+ 'general', 'TierPriceDisplayModeResolver::resolveEffectiveMode()', 1, 1);

@@ -9,6 +9,7 @@ namespace App\Core\Engine\Application\Query;
 defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
 use App\Core\Database\Security\SqlIdentifierValidator;
+use App\Core\Engine\Application\Persistence\CoOwnerSnapshotColumn;
 use App\Core\Engine\Domain\Model\FieldMetadata;
 use App\Core\Engine\Infrastructure\Schema\SqlTableSchemaHelper;
 use App\Core\Memory\Domain\Contract\ResettableCacheInterface;
@@ -57,7 +58,11 @@ final class RelationResolver implements ResettableCacheInterface
         $joins = [];
 
         foreach ($fields as $field) {
-            if (!$field->hasRelation() || !$this->isRelationTableAccessible($field->relationTable)) {
+            if (
+                !$field->hasRelation()
+                || $field->fieldKey === CoOwnerSnapshotColumn::COLUMN
+                || !$this->isRelationTableAccessible($field->relationTable)
+            ) {
                 continue;
             }
 
@@ -113,7 +118,11 @@ final class RelationResolver implements ResettableCacheInterface
         $expressions = [];
 
         foreach ($fields as $field) {
-            if (!$field->hasRelation() || $field->relationLabel === null) {
+            if (
+                !$field->hasRelation()
+                || $field->fieldKey === CoOwnerSnapshotColumn::COLUMN
+                || $field->relationLabel === null
+            ) {
                 continue;
             }
 

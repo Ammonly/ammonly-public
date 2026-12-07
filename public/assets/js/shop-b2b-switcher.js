@@ -161,14 +161,7 @@
         });
     }
 
-    /**
-     * Translates a `shop` catalog key through the shared `AmmonlyUtils.t()` dictionary.
-     *
-     * @param {string} key Catalog key without the `shop.` prefix.
-     * @param {string} fallback English fallback used when no dictionary is loaded.
-     * @param {Record<string, unknown>} [params] `{name}` placeholder values.
-     * @returns {string} Localized message.
-     */
+    /** Translates a `shop` catalog key through `AmmonlyUtils.t()`. */
     function translateShop(key, fallback, params) {
         const resolver = root.AmmonlyUtils?.t;
         if (typeof resolver === "function") {
@@ -181,12 +174,7 @@
         return msg;
     }
 
-    /**
-     * Collects matrix rows whose quantity input holds a positive integer.
-     *
-     * @param {ParentNode} matrixRoot `[data-b2b-matrix-root]` container.
-     * @returns {HTMLFormElement[]} Row forms to submit.
-     */
+    /** Collects matrix rows whose quantity input holds a positive integer. */
     function collectPositiveRows(matrixRoot) {
         return Array.from(matrixRoot.querySelectorAll("form[data-b2b-matrix-row]")).filter((form) => {
             const raw = String(form.querySelector("[data-b2b-bulk-qty]")?.value || "").trim();
@@ -194,14 +182,7 @@
         });
     }
 
-    /**
-     * Adds every matrix row with quantity > 0 to the cart (one `/shop/cart/add` POST per SKU, no batch API
-     * exists) and reports added / failed rows instead of failing silently.
-     *
-     * @param {Document} doc Active document.
-     * @param {HTMLElement} triggerBtn `[data-b2b-bulk-add-btn]` element.
-     * @returns {Promise<number>} Number of rows added successfully.
-     */
+    /** Submits every matrix row with quantity > 0 to `/shop/cart/add` and reports results. */
     async function submitB2bMatrixBulkAdd(doc, triggerBtn) {
         const matrixRoot = triggerBtn.closest("[data-b2b-matrix-root]") || doc;
         if (typeof root.fetch !== "function" || typeof root.FormData !== "function") {
@@ -281,9 +262,21 @@
         copyBtn.setAttribute("data-copied", "1");
     }
 
-    let activeState = { doc: null, mode: "gross", curr: "EUR", rate: 1 };
+    let activeState = { doc: null, mode: "gross", curr: "EUR", rate: 1, locked: false };
+
+    function resolveTierPricePolicy(doc) {
+        const ds = doc?.body?.dataset || {};
+        const setting = String(ds.priceDisplaySetting || "").trim().toLowerCase();
+        const defRaw = String(ds.priceDisplayDefault || "").trim().toLowerCase();
+        const defaultMode = defRaw === "net" || setting === "net" || setting === "net_only" ? "net" : "gross";
+        const locked = ds.priceDisplayLocked === "1" || setting === "gross_only" || setting === "net_only";
+        return { defaultMode, locked };
+    }
 
     function setPriceMode(nextMode) {
+        if (activeState.locked) {
+            return;
+        }
         const clean = nextMode === "net" ? "net" : "gross";
         activeState.mode = clean;
         writePref(STORAGE_MODE_KEY, "ammonly_price_mode", clean);
@@ -305,12 +298,14 @@
         }
         const baseCurr = resolveBaseCurrency(doc);
         const isCheckoutPage = Boolean(doc.getElementById?.("checkout-summary-card"));
-        const storedMode = readPref(STORAGE_MODE_KEY, "gross");
+        const policy = resolveTierPricePolicy(doc);
+        const storedMode = policy.locked ? policy.defaultMode : readPref(STORAGE_MODE_KEY, policy.defaultMode);
         activeState = {
             doc,
             mode: storedMode === "net" ? "net" : "gross",
             curr: isCheckoutPage ? baseCurr : readPref(STORAGE_CURR_KEY, baseCurr),
             rate: 1,
+            locked: policy.locked,
         };
         activeState.rate = isCheckoutPage ? 1 : resolveSelectedRate(doc, activeState.curr);
         applyPriceDisplayMode(doc, activeState.mode, activeState.rate, activeState.curr);

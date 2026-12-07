@@ -80,8 +80,11 @@
                         {{- catTitle|e('html') -}}
                     </{{ catHeadingTag }}>
                 {% endif %}
-                {% if descPos == 'above' and category.description is defined and category.description %}
-                    <p class="shop-text-muted mb-0 fs-5">{{ category.description|e('html') }}</p>
+                {% set catDescMarkup = category.categoryDescriptionMarkup is defined
+                    ? category.categoryDescriptionMarkup()
+                    : (category.description|default(null)) %}
+                {% if descPos == 'above' and catDescMarkup %}
+                    <div class="shop-text-muted mb-0 fs-5 shop-prose">{{ catDescMarkup }}</div>
                 {% endif %}
             </div>
             {% if tier_search_indexable|default(true) %}
@@ -142,12 +145,14 @@
                 {% for article in displayArticles %}
                     {% set isLead = loop.index <= leadCount %}
                     {% set itemCol = isLead ? 'col-12' : colClass %}
-                    {% set introMode = article.introDisplayMode|default('both') %}
+                    {% set card_pres = (pres is not null and article.pageId is defined)
+                        ? pres.forArticle(article) : pres %}
                     {% set art_href = article_urls[article.id]|default(root_url ~ '/' ~ (article.slug|e('url'))) %}
-                    {% set artTags = article.pageTags is defined ? article.pageTags() : [] %}
+                    {% set show_cov = (card_pres is null or card_pres.showCover)
+                        and (card_pres is null or card_pres.cardStyle != 'compact') %}
                     <div class="{{ itemCol }}">
                         <article class="shop-article-card d-flex flex-column position-relative">
-                            {% if article.imageUrl is defined and article.imageUrl %}
+                            {% if show_cov and article.imageUrl is defined and article.imageUrl %}
                                 <a href="{{ art_href|safe_storefront_url(home_href)|e('html_attr') }}"
                                    class="shop-article-cover-wrap d-block">
                                     <img src="{{ article.imageUrl|e('html_attr') }}"
@@ -157,35 +162,13 @@
                                 </a>
                             {% endif %}
                             <div class="p-4 d-flex flex-column flex-grow-1">
-                                <div class="d-flex flex-wrap align-items-center gap-2 small shop-text-muted mb-2">
-                                    {% if article.isFeatured is defined and article.isFeatured %}
-                                        <span class="shop-telemetry-pill shop-telemetry-pill--warning">
-                                            <i class="bi bi-star-fill" aria-hidden="true"></i>
-                                            <span>
-                                                {{- 'featured_lead_story'|trans('shop')|default('Featured Story') -}}
-                                            </span>
-                                        </span>
-                                    {% endif %}
-                                    {% if article.publishUp or article.createdAt %}
-                                        <span class="tabular-nums">
-                                            <i class="bi bi-calendar3 me-1" aria-hidden="true"></i>
-                                            {{- (article.publishUp|default(article.createdAt))|date('d.m.Y') -}}
-                                        </span>
-                                    {% endif %}
-                                    {% if article.authorName is defined and article.authorName %}
-                                        <span>
-                                            <i class="bi bi-person me-1" aria-hidden="true"></i>
-                                            {{- article.authorName|e('html') -}}
-                                        </span>
-                                    {% endif %}
-                                    {% if readMap[article.id]|default(0) > 0 %}
-                                        <span>
-                                            <i class="bi bi-clock me-1" aria-hidden="true"></i>
-                                            {{- readMap[article.id] }}
-                                            {{ 'blog_reading_time'|trans('cms')|default('min read') -}}
-                                        </span>
-                                    {% endif %}
-                                </div>
+                                {% set showIconBadge = card_pres
+                                    and card_pres.showIcon and article.iconClass|default('') != '' %}
+                                {% include 'shop/cms/_partials/article_card_meta.twig' with {
+                                    'article': article, 'pres': pres, 'mode': 'meta',
+                                    'show_icon_badge': showIconBadge,
+                                    'read_minutes': readMap[article.id]|default(0)
+                                } only %}
 
                                 <{{ itemHeadingTag }} class="h4 fw-bold mb-2">
                                     <a href="{{ art_href|safe_storefront_url(home_href)|e('html_attr') }}"
@@ -194,27 +177,16 @@
                                     </a>
                                 </{{ itemHeadingTag }}>
 
-                                {% if article.excerpt and introMode in ['both', 'list_only'] %}
-                                    <p class="shop-text-muted mb-3 flex-grow-1">{{ article.excerpt|e('html') }}</p>
-                                {% else %}
-                                    <p class="shop-text-muted mb-3 flex-grow-1">
-                                        {{ article.content|striptags|slice(0, 160)|e('html') }}...
-                                    </p>
-                                {% endif %}
+                                {% include 'shop/cms/_partials/article_card_meta.twig' with {
+                                    'article': article, 'pres': pres, 'mode': 'excerpt',
+                                    'excerpt_class': 'shop-text-muted mb-3 flex-grow-1',
+                                    'max_length': card_pres ? card_pres.introLength : 160
+                                } only %}
 
-                                {% if artTags is not empty %}
-                                    <div class="d-flex flex-wrap gap-1 mb-3">
-                                        {% for tag in artTags|slice(0, 5) %}
-                                            {% set cleanTag = tag|lower|replace({' ': '-'})|e('url') %}
-                                            {% set tagHref = root_url ~ '/tag/' ~ cleanTag %}
-                                            <a href="{{ tagHref|e('html_attr') }}"
-                                               class="badge bg-secondary-subtle text-secondary-emphasis
-                                                      text-decoration-none">
-                                                #{{ tag|e('html') }}
-                                            </a>
-                                        {% endfor %}
-                                    </div>
-                                {% endif %}
+                                {% include 'shop/cms/_partials/article_card_meta.twig' with {
+                                    'article': article, 'pres': pres, 'mode': 'tags',
+                                    'root_url': root_url, 'tags_class': 'mb-3'
+                                } only %}
 
                                 <div class="d-flex align-items-center justify-content-between pt-3
                                             border-top shop-border-subtle mt-auto">
@@ -223,7 +195,7 @@
                                         {{ 'blog_read_article'|trans('shop')|default('Read article') }}
                                         <i class="bi bi-arrow-right ms-1" aria-hidden="true"></i>
                                     </a>
-                                    {% if article.hits is defined %}
+                                    {% if (card_pres is null or card_pres.showHits) and article.hits is defined %}
                                         <span class="small shop-text-muted tabular-nums">
                                             <i class="bi bi-eye me-1" aria-hidden="true"></i>
                                             {{- article.hits|default(0) -}}
@@ -275,11 +247,14 @@
                 'base_path': home_href
             } only %}
 
-            {% if descPos == 'below' and category.description is defined and category.description %}
-                <section class="shop-surface-card p-4 rounded-4 mt-4"
+            {% set belowDescMarkup = category.categoryDescriptionMarkup is defined
+                ? category.categoryDescriptionMarkup()
+                : (category.description|default(null)) %}
+            {% if descPos == 'below' and belowDescMarkup %}
+                <section class="shop-surface-card p-4 rounded-4 mt-4 shop-prose"
                          aria-label="{{ 'cms_category_desc'|trans('shop')
                              |default('Category description')|e('html_attr') }}">
-                    <p class="shop-text-muted mb-0">{{ category.description|e('html') }}</p>
+                    {{ belowDescMarkup }}
                 </section>
             {% endif %}
         </div>

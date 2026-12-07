@@ -87,8 +87,8 @@ final readonly class LegacyColumnRenameReconciler
     /**
      * Drops migrated legacy columns on MySQL/MariaDB after target columns and indexes are aligned.
      *
-     * @param list<string>                                        $tableNames
-     * @param array<string, array{indexes: array<string, mixed>}> $expectedTables
+     * @param list<string>                                                                       $tableNames
+     * @param array<string, array{columns?: array<string, mixed>, indexes: array<string, mixed>}> $expectedTables
      */
     public function dropMigratedLegacyColumns(array $tableNames, string $driver, array $expectedTables = []): int
     {
@@ -99,12 +99,13 @@ final readonly class LegacyColumnRenameReconciler
         $liveTables = $this->introspector->fetchLiveTables($driver);
         $dropped = (new LegacyColumnMetadataReconciler($this->pdo, $this->introspector))
             ->reconcileAll($liveTables, $driver);
+        $dropped += (new LegacyCoOwnersColumnDropReconciler($this->pdo, $this->introspector))
+            ->reconcileAndDrop($liveTables, $expectedTables, $driver);
 
         foreach (array_unique($tableNames) as $tableName) {
-            if (!isset($liveTables[$tableName])) {
-                continue;
+            if (isset($liveTables[$tableName])) {
+                $dropped += $this->dropTableLegacyColumns($tableName, $driver);
             }
-            $dropped += $this->dropTableLegacyColumns($tableName, $driver);
         }
 
         return $dropped + $this->reconcileLegacyWorkloadArtifacts($liveTables, $driver, $expectedTables);

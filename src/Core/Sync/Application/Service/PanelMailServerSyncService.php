@@ -50,7 +50,7 @@ final readonly class PanelMailServerSyncService
         $payload = [
             'operation' => $syncOp,
             'record_id' => $recordId,
-            'record'    => $record ?? [],
+            'record'    => $record,
         ];
         $hub = $this->oneWayHub ?? OneWayPanelSyncHubService::fromPanelPdo($this->pdo);
 

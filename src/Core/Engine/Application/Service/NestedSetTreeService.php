@@ -39,8 +39,12 @@ final readonly class NestedSetTreeService
     }
 
     /** @param array<string, mixed> $scope */
-    public function rebuildTree(string $tableName, array $scope = [], string $slugColumn = 'slug'): int
-    {
+    public function rebuildTree(
+        string $tableName,
+        array $scope = [],
+        string $slugColumn = 'slug',
+        bool $preserveSortOrder = false,
+    ): int {
         $safeTable = $this->repository->sanitizeIdentifier($tableName);
         $isMenuTable = str_ends_with($safeTable, '_core_menu_records');
         $preferredSlug = ($isMenuTable && in_array($slugColumn, ['slug', 'path'], true)) ? 'route_url' : $slugColumn;
@@ -56,13 +60,14 @@ final readonly class NestedSetTreeService
                 $total += $this->rebuildSingleScope(
                     $safeTable,
                     array_merge($scope, ['target_tier_id' => $tierId]),
-                    $preferredSlug
+                    $preferredSlug,
+                    $preserveSortOrder
                 );
             }
             return $total;
         }
 
-        return $this->rebuildSingleScope($safeTable, $scope, $preferredSlug);
+        return $this->rebuildSingleScope($safeTable, $scope, $preferredSlug, $preserveSortOrder);
     }
 
     /** @param array<string, mixed> $scope */
@@ -135,8 +140,12 @@ final readonly class NestedSetTreeService
     }
 
     /** @param array<string, mixed> $scope */
-    private function rebuildSingleScope(string $safeTable, array $scope, string $preferredSlug): int
-    {
+    private function rebuildSingleScope(
+        string $safeTable,
+        array $scope,
+        string $preferredSlug,
+        bool $preserveSortOrder = false,
+    ): int {
         $effectiveSlugCol = $this->repository->resolveAvailableSlugColumn($safeTable, $preferredSlug);
         $rows = $this->repository->fetchScopedRows($safeTable, $scope, $effectiveSlugCol);
         if ($rows === []) {
@@ -144,7 +153,7 @@ final readonly class NestedSetTreeService
         }
         $computed = $this->computeNestedSetCoordinates($rows, $effectiveSlugCol);
         unset($rows);
-        $this->repository->persistCoordinates($safeTable, $computed);
+        $this->repository->persistCoordinates($safeTable, $computed, $preserveSortOrder);
         $count = count($computed);
         unset($computed);
 

@@ -10,7 +10,8 @@ defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
 use App\Core\{
     Analytics\Presentation\Block\GoogleTagPluginBlock, Assistant\Presentation\Block\AiCopilotLauncherPluginBlock,
-    Database\Security\SqlIdentifierValidator, Installer\Contract\PostInstallHookInterface,
+    Database\Security\SqlIdentifierValidator, Engine\Infrastructure\Schema\SqlTableSchemaHelper,
+    Installer\Contract\PostInstallHookInterface,
     Search\Presentation\Block\GlobalSearchPluginBlock, Tier\Application\Policy\TierDescriptorCompatHelper,
     Tier\Domain\Model\AppTier, Tier\Domain\Service\TierRegistry, Tier\Presentation\Block\TierSwitcherPluginBlock,
     Translation\Presentation\Block\LanguageSwitcherPluginBlock,
@@ -71,7 +72,7 @@ final readonly class TierUiPluginsBaselineSeeder implements PostInstallHookInter
         [$isStorefront, $isControlPlane] = $this->resolveTierCapabilities($resolvedTier, $tierName, $prefix);
 
         try {
-            if (!$this->layoutWidgetsTableExists($pdo, $prefix . 'core_layout_widgets')) {
+            if (!SqlTableSchemaHelper::tableExists($pdo, $prefix . 'core_layout_widgets')) {
                 return;
             }
             $moduleIds = $this->loadModuleIdMap($pdo, $prefix, $tierName);
@@ -88,16 +89,6 @@ final readonly class TierUiPluginsBaselineSeeder implements PostInstallHookInter
         } catch (PDOException $e) {
             error_log('[TierUiPluginsBaselineSeeder] Skipped for ' . $prefix . ': ' . $e->getMessage());
         }
-    }
-
-    private function layoutWidgetsTableExists(PDO $pdo, string $tableName): bool
-    {
-        $sql = $pdo->getAttribute(PDO::ATTR_DRIVER_NAME) === 'sqlite'
-            ? "SELECT name FROM sqlite_master WHERE type = 'table' AND name = '{$tableName}'"
-            : "SHOW TABLES LIKE '{$tableName}'";
-        $stmt = $pdo->query($sql);
-
-        return $stmt !== false && is_string($found = $stmt->fetchColumn()) && $found !== '';
     }
 
     /** @return array<string, int> */
@@ -221,12 +212,8 @@ final readonly class TierUiPluginsBaselineSeeder implements PostInstallHookInter
         if ($missing === []) {
             return;
         }
-        $insert = $pdo->prepare("INSERT INTO {$table} (`widget_key`, `owner_module_id`, `plugin_type`, `widget_type`, "
-            . '`title`, `show_title`, `module_tag`, `heading_tag`, `position_code`, `theme_name`, `display_variant`, '
-            . '`chrome`, `block_class`, `language_code`, `view_access`, `menu_assignment`, `sort_order`, `is_active`, '
-            . "`special_access`, `owner`, `created_by`) VALUES (:wkey, :mod_id, :ptype, :wtype, :title, 0, "
-            . "'div', 'h3', :pos, :theme, :variant, :chrome, :bclass, '*', :access, 'all', :sort, :active, 1, 1, 1)");
-        if ($insert === false) {
+        $insert = $this->preparePluginInsertStatement($pdo, $prefix, $table);
+        if ($insert === null) {
             return;
         }
         $startedTx = !$pdo->inTransaction() && $pdo->beginTransaction();
@@ -252,10 +239,21 @@ final readonly class TierUiPluginsBaselineSeeder implements PostInstallHookInter
         }
     }
 
-    /**
-     * @param array<int|string, mixed> $spec `[0 => $access, 1 => $sort, ...$extra]`
-     * @return array<string, mixed>
-     */
+    private function preparePluginInsertStatement(PDO $pdo, string $prefix, string $table): ?\PDOStatement
+    {
+        $hasShared = SqlTableSchemaHelper::hasColumn($pdo, $prefix . 'core_layout_widgets', 'is_shared');
+        [$shCol, $shVal] = [$hasShared ? ', `is_shared`' : '', $hasShared ? ', 0' : ''];
+        $stmt = $pdo->prepare("INSERT INTO {$table} (`widget_key`, `owner_module_id`, `plugin_type`, `widget_type`, "
+            . '`title`, `show_title`, `module_tag`, `heading_tag`, `position_code`, `theme_name`, `display_variant`, '
+            . '`chrome`, `block_class`, `language_code`, `view_access`, `menu_assignment`, `sort_order`, `is_active`, '
+            . "`special_access`, `owner`, `created_by`{$shCol}) VALUES (:wkey, :mod_id, :ptype, :wtype, :title, 0, "
+            . "'div', 'h3', :pos, :theme, :variant, :chrome, :bclass, '*', :access, 'all', :sort, :active, 1, 1, 1"
+            . "{$shVal})");
+
+        return $stmt !== false ? $stmt : null;
+    }
+
+    /** @param array<int|string, mixed> $spec @return array<string, mixed> */
     private static function def(
         string $wkey, string $modName, string $wtype, string $title, string $pos, string $bclass, array $spec,
     ): array {
@@ -267,10 +265,7 @@ final readonly class TierUiPluginsBaselineSeeder implements PostInstallHookInter
             'pos' => $pos, 'bclass' => $bclass, 'access' => $access, 'sort' => $sort, ...$spec];
     }
 
-    /**
-     * @param array<string, int> $moduleIds
-     * @return list<array<string, mixed>>
-     */
+    /** @param array<string, int> $moduleIds @return list<array<string, mixed>> */
     private function buildWorkspacePlugins(bool $isControlPlane, array $moduleIds): array
     {
         [$g, $a] = [self::ACCESS_GUEST_ONLY, self::ACCESS_AUTH];
@@ -325,10 +320,7 @@ final readonly class TierUiPluginsBaselineSeeder implements PostInstallHookInter
         ]);
     }
 
-    /**
-     * @param array<string, int> $moduleIds
-     * @return list<array<string, mixed>>
-     */
+    /** @param array<string, int> $moduleIds @return list<array<string, mixed>> */
     private function buildModuleGatedWorkspacePlugins(array $moduleIds): array
     {
         [$a, $gated] = [self::ACCESS_AUTH, []];
@@ -381,6 +373,8 @@ final readonly class TierUiPluginsBaselineSeeder implements PostInstallHookInter
                 'Storefront Language Switcher', 'header-prefs', LanguageSwitcherPluginBlock::class, [$g, 10]),
             self::def('ui_shop_accessibility_controls', 'view_templates', 'a11y_controls',
                 'Storefront Accessibility Controls', 'header-prefs', AccessibilityControlsPluginBlock::class, [$g, 30]),
+            self::def('ui_shop_template_switcher', 'view_templates', 'template_switcher',
+                'Storefront Template Switcher', 'header-prefs', GuestTemplateSwitcherPluginBlock::class, [$g, 35]),
             self::def('ui_shop_b2b_controls', 'layout_widgets', 'b2b_controls',
                 'Storefront B2B Net/Gross & Currencies', 'header-prefs', $b2b, [$g, 20]),
             self::def('ui_shop_ai_copilot', 'layout_widgets', 'ai_copilot_launcher',

@@ -38,7 +38,6 @@ CREATE TABLE IF NOT EXISTS `p_core_layout_widgets` (
     `is_active` TINYINT(1) NOT NULL DEFAULT 1,
     `special_access` TINYINT UNSIGNED NOT NULL DEFAULT 1 COMMENT '0=Hidden, 1=Available, 2=Archived, 3=Deleted',
     `owner` INT DEFAULT 1,
-    `co_owners` VARCHAR(255) DEFAULT NULL,
     `created_by` INT DEFAULT 1,
     `updated_by` INT DEFAULT NULL,
     `created_at` TIMESTAMP DEFAULT CURRENT_TIMESTAMP,

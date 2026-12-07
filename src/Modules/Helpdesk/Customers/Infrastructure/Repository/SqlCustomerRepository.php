@@ -136,14 +136,9 @@ final class SqlCustomerRepository implements CustomerRepositoryInterface
             }
         }
         $exprs = array_map(static fn(string $c): string => SqlIdentifierValidator::quote($c), $selected);
-        $coExpr = $schemaCols !== []
-            ? (new CoOwnerSnapshotColumn())->expressionForTable($this->pdo, $this->tableName, $this->quotedTable)
-            : null;
-        if ($coExpr !== null) {
-            $exprs[] = $coExpr;
-        } elseif ($schemaCols === [] || isset($schemaCols[CoOwnerSnapshotColumn::COLUMN])) {
-            $exprs[] = SqlIdentifierValidator::quote(CoOwnerSnapshotColumn::COLUMN);
-        }
+        $exprs[] = $schemaCols !== []
+            ? (new CoOwnerSnapshotColumn())->selectOrNull($this->pdo, $this->tableName, $this->quotedTable)
+            : 'NULL AS `co_owners`';
 
         return implode(', ', $exprs);
     }
@@ -156,8 +151,8 @@ final class SqlCustomerRepository implements CustomerRepositoryInterface
             $sql = sprintf(
                 'INSERT INTO %s (`username`, `first_name`, `last_name`, `email`, `password_hash`, ' .
                 '`phone`, `avatar_url`, `locale`, `timezone`, `status`, `role`, `special_access`, ' .
-                '`created_by`, `owner`, `co_owners`) VALUES (:u, :fn, :ln, :e, :p, :ph, :av, :loc, :tz, ' .
-                ':st, :r, :sa, :cb, :ow, :co)',
+                '`created_by`, `owner`) VALUES (:u, :fn, :ln, :e, :p, :ph, :av, :loc, :tz, ' .
+                ':st, :r, :sa, :cb, :ow)',
                 $this->quotedTable
             );
             $stmt = $this->pdo->prepare($sql);
@@ -176,7 +171,6 @@ final class SqlCustomerRepository implements CustomerRepositoryInterface
                 ':sa'  => $customer->getSpecialAccess(),
                 ':cb'  => $customer->getCreatedBy(),
                 ':ow'  => $customer->getOwner(),
-                ':co'  => $customer->getCoOwners(),
             ]);
             $this->coOwnerTable()->replaceForRecordsTable(
                 $this->tableName,
@@ -190,7 +184,7 @@ final class SqlCustomerRepository implements CustomerRepositoryInterface
         $sql = sprintf(
             'UPDATE %s SET `username` = :u, `first_name` = :fn, `last_name` = :ln, `email` = :e, ' .
             '`password_hash` = :p, `phone` = :ph, `avatar_url` = :av, `locale` = :loc, `timezone` = :tz, ' .
-            '`status` = :st, `role` = :r, `special_access` = :sa, `co_owners` = :co WHERE `id` = :id',
+            '`status` = :st, `role` = :r, `special_access` = :sa WHERE `id` = :id',
             $this->quotedTable
         );
         $stmt = $this->pdo->prepare($sql);
@@ -208,7 +202,6 @@ final class SqlCustomerRepository implements CustomerRepositoryInterface
             ':st'  => $customer->getStatus(),
             ':r'   => $customer->getRole(),
             ':sa'  => $customer->getSpecialAccess(),
-            ':co'  => $customer->getCoOwners(),
         ]);
         $this->coOwnerTable()->replaceForRecordsTable($this->tableName, $id, $customer->getCoOwners());
     }

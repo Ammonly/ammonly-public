@@ -35,7 +35,8 @@ final class LegacyInMemoryFinalizerBridge
      *     metadata_synced: bool,
      *     tiers_synced: bool,
      *     assets_published: int,
-     *     gateway_config_updated: bool
+     *     gateway_config_updated: bool,
+     *     compose_stack_updated: bool
      * }
      */
     public static function runSubprocess(
@@ -108,6 +109,7 @@ PHP;
             'tiers_synced'           => (bool) ($decoded['tiers_synced'] ?? false),
             'assets_published'       => (int) ($decoded['assets_published'] ?? 0),
             'gateway_config_updated' => (bool) ($decoded['gateway_config_updated'] ?? false),
+            'compose_stack_updated'  => (bool) ($decoded['compose_stack_updated'] ?? false),
         ];
     }
 

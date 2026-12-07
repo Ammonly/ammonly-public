@@ -118,7 +118,7 @@
     align-items: center;
     gap: 3px;
     background-color: rgba(var(--tblr-info-rgb, 66, 153, 225), 0.12);
-    color: var(--tblr-info, #4299e1);
+    color: var(--tblr-info-text, #4299e1);
     font-weight: 500;
     border-radius: 4px;
     padding: 0 5px;
@@ -137,7 +137,7 @@
     padding: 1px 5px;
     font-family: var(--tblr-font-monospace, monospace);
     font-size: 0.86em;
-    color: var(--tblr-danger, #d63939);
+    color: var(--tblr-danger-text, #d63939);
 }
 
 .comment-code-block {

@@ -8,13 +8,23 @@
 #}
 {% extends "shop/layout.twig" %}
 
+{% set pres = presentation_params|default(null) %}
+{% set readMap = blog_pagination.reading_minutes|default({}) %}
 {% set allowed_heading_tags = ['h1', 'h2', 'h3', 'h4', 'h5', 'h6'] %}
 {% set catTitle = category.categoryName|default(category.name|default('Knowledge Base & Documentation')) %}
 {% set rawCatHtag = (category.headingTag|default('h1'))|lower %}
 {% set catHeadingTag = rawCatHtag == 'hidden'
     ? 'hidden'
     : (rawCatHtag in allowed_heading_tags ? rawCatHtag : 'h1') %}
-{% set descPos = category.descriptionPosition|default('above') %}
+{% set descPos = category.categoryDescriptionPosition is defined
+    ? category.categoryDescriptionPosition()
+    : (category.descriptionPosition|default('above')) %}
+{% set catDescMarkup = category.categoryDescriptionMarkup is defined
+    ? category.categoryDescriptionMarkup()
+    : null %}
+{% set showDateCol = pres is null ? true : pres.showPublishDate %}
+{% set showHitsCol = pres is null ? (style_config.show_hits|default(true)) : pres.showHits %}
+{% set tableCols = 1 + (showDateCol ? 1 : 0) + (showHitsCol ? 1 : 0) %}
 {% set _rawCont = style_config.container_size|default('container-xl') %}
 {% set containerClass = _rawCont in ['standard', 'wide', 'full', ''] ? 'container-xl' : _rawCont %}
 {% set root_url = base_path is defined and base_path is not null
@@ -88,13 +98,22 @@
                         {{- catTitle|e('html') -}}
                     </{{ catHeadingTag }}>
                 {% endif %}
-                {% if descPos == 'above' and category.description is defined and category.description %}
-                    <p class="shop-text-muted mb-0 small">{{ category.description|e('html') }}</p>
+                {% set hasCatDesc = catDescMarkup or (category.description is defined and category.description) %}
+                {% if descPos == 'above' and hasCatDesc %}
+                    <div class="shop-text-muted mb-0 small shop-prose">
+                        {% if catDescMarkup %}
+                            {{ catDescMarkup }}
+                        {% else %}
+                            {{ category.description|e('html') }}
+                        {% endif %}
+                    </div>
                 {% endif %}
             </div>
-            <span class="shop-hud-chip tabular-nums">
-                {{ articles|default([])|length }}
-            </span>
+            {% if pres is null or pres.categoryArticlesCount %}
+                <span class="shop-hud-chip tabular-nums">
+                    {{ articles|default([])|length }}
+                </span>
+            {% endif %}
         </header>
 
         <div class="table-responsive">
@@ -104,8 +123,10 @@
                         <th scope="col" class="ps-4">
                             {{ 'cms_title_col'|trans('shop')|default('Article Title') }}
                         </th>
-                        <th scope="col">{{ 'cms_published_at'|trans('shop')|default('Published') }}</th>
-                        {% if style_config.show_hits|default(true) %}
+                        {% if showDateCol %}
+                            <th scope="col">{{ 'cms_published_at'|trans('shop')|default('Published') }}</th>
+                        {% endif %}
+                        {% if showHitsCol %}
                             <th scope="col" class="text-end pe-4">
                                 <i class="bi bi-eye" aria-hidden="true"></i>
                                 <span class="visually-hidden">
@@ -117,29 +138,47 @@
                 </thead>
                 <tbody>
                     {% for article in articles|default([]) %}
+                        {% set artEff = (pres is not null and article.pageId is defined)
+                            ? pres.forArticle(article) : pres %}
                         {% set art_href = article_urls[article.id]
                             |default(root_url ~ '/page/' ~ (article.slug|e('url'))) %}
+                        {% set rawIcon = article.iconClass|default('') %}
+                        {% set artIcon = rawIcon != ''
+                            ? rawIcon : (artEff ? artEff.defaultArticleIcon : '') %}
                         <tr>
                             <td class="ps-4 py-3">
                                 <a href="{{ art_href|safe_storefront_url(home_href)|e('html_attr') }}"
                                    class="fw-bold shop-text-heading text-decoration-none d-block">
-                                    {{ article.title|e('html') }}
+                                    {% if (artEff is null or artEff.showIcon) and artIcon != '' %}
+                                        <i class="{{ artIcon|e('html_attr') }} text-info me-2"
+                                           aria-hidden="true"></i>
+                                    {% endif %}
+                                    {{- article.title|e('html') -}}
                                 </a>
-                                {% set itemIntroMode = article.introDisplayMode|default('both') %}
-                                {% if article.excerpt and itemIntroMode in ['both', 'list_only'] %}
-                                    <span class="small shop-text-muted d-block mt-1">
-                                        {{ article.excerpt|e('html') }}
-                                    </span>
-                                {% endif %}
+                                {% include 'shop/cms/_partials/article_card_meta.twig' with {
+                                    'article': article,
+                                    'pres': artEff,
+                                    'mode': 'excerpt',
+                                    'excerpt_class': 'small shop-text-muted d-block mt-1 mb-0'
+                                } only %}
+                                {% include 'shop/cms/_partials/article_card_meta.twig' with {
+                                    'article': article,
+                                    'pres': artEff,
+                                    'mode': 'tags',
+                                    'root_url': root_url,
+                                    'tags_class': 'mt-1'
+                                } only %}
                             </td>
-                            <td class="shop-text-muted small tabular-nums">
-                                {% if article.publishUp or article.createdAt %}
-                                    {{ (article.publishUp|default(article.createdAt))|date('d.m.Y') }}
-                                {% else %}
-                                    -
-                                {% endif %}
-                            </td>
-                            {% if style_config.show_hits|default(true) %}
+                            {% if showDateCol %}
+                                <td class="shop-text-muted small tabular-nums">
+                                    {% if article.publishUp or article.createdAt %}
+                                        {{ (article.publishUp|default(article.createdAt))|date('d.m.Y') }}
+                                    {% else %}
+                                        -
+                                    {% endif %}
+                                </td>
+                            {% endif %}
+                            {% if showHitsCol %}
                                 <td class="text-end pe-4 small tabular-nums">
                                     <span class="shop-hud-chip">{{ article.hits|default(0) }}</span>
                                 </td>
@@ -147,7 +186,7 @@
                         </tr>
                     {% else %}
                         <tr>
-                            <td colspan="3" class="text-center py-5 shop-text-muted">
+                            <td colspan="{{ tableCols }}" class="text-center py-5 shop-text-muted">
                                 {{ 'blog_empty_title'|trans('shop')|default('No articles in this category yet') }}
                             </td>
                         </tr>
@@ -156,9 +195,15 @@
             </table>
         </div>
 
-        {% if descPos == 'below' and category.description is defined and category.description %}
+        {% if descPos == 'below' and hasCatDesc %}
             <footer class="border-top shop-border-subtle p-4">
-                <p class="shop-text-muted mb-0 small">{{ category.description|e('html') }}</p>
+                <div class="shop-text-muted mb-0 small shop-prose">
+                    {% if catDescMarkup %}
+                        {{ catDescMarkup }}
+                    {% else %}
+                        {{ category.description|e('html') }}
+                    {% endif %}
+                </div>
             </footer>
         {% endif %}
     </section>

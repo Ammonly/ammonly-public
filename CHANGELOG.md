@@ -7,6 +7,90 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ---
 
+## [Unreleased]
+
+---
+
+## [0.0.10] - 2026-12-07 (Early Public Preview — Testing Only, Not for Production)
+
+> [!WARNING]
+> **Early Testing & Architecture Review Release (`v0.0.10`):** Intended strictly for sandbox evaluation and community
+> security/architecture feedback — **not for live production use**. Use `ammonly-v0.0.10.{zip,tar.gz}` for fresh
+> installations and `ammonly-update-0.0.9-to-0.0.10.zip` (+ `.sig`) for upgrading existing `0.0.9` preview instances.
+
+### Security
+- **Docker Image Security Updates & Upgrade Stack Reconciliation**: Pinned `nginx:1.30.8-alpine` (addressing
+  CVE-2026-132779 CPU exhaustion with `ssl_early_data`), `gotenberg/gotenberg:9.12` across both production compose and
+  installer-generated stacks, and Playwright `1.65.2` for E2E verification. Added `DockerComposeStackReconciler` so
+  in-place upgrades automatically update `docker-compose.generated.yml` sidecar images and `tmpfs` mounts while
+  preserving custom operator overrides.
+- **Gotenberg 9 PDF Engine, Read-Only Container Hardening & XMP Conformance Guard**: Updated the PDF driver to
+  Gotenberg 9 form fields (`nativeTaggedPdf` and `remediate` stage for `PDF/A-2b` / `PDF/UA-1`) while preserving
+  `--chromium-disable-javascript` and IP/host pinning flags, verified `pdfaid` / `pdfuaid` XMP conformance markers
+  fail-close on remote PDF/A & PDF/UA responses, and mounted a `64 MB` `noexec,nosuid` `tmpfs` at `/home/gotenberg` so
+  Chromium runs cleanly under `read_only: true` root filesystems.
+- **PHP Dependencies & Timing-Safe Authentication**: Upgraded Symfony components to `^8.2` (supported through July
+  2027), PHPUnit to `13.5`, and PHPStan to `2.4`; unified constructor tier-prefix resolution via
+  `TierPrefixResolver::explicitOrActive()` and unknown-account dummy hash verification via fail-close
+  `PasswordTimingEqualizer`.
+- **Webmail Sandboxed Iframe & Trusted Types Security Strip**: Restored sandboxed e-mail message rendering under strict
+  Trusted Types CSP enforcement and unified the compact severity-aware S/MIME and sender-verification security strip.
+- **Signed One-Click Newsletter Unsubscribe & Shop Guest CSRF**: Enforced cryptographically signed unsubscribe tokens
+  across the cross-tier newsletter bridge and preserved CSRF dispatch on `/api/v1/shop/guest/*` routes in
+  `ShopRouteDispatcher`.
+
+### Added
+- **Per-Tier Price Display Mode (`price_display_mode`)**: Added per-tier configuration for default net/gross display or
+  locked net-only / gross-only pricing across B2B and B2C views.
+- **4-Level CMS Display Options Cascade**: Implemented hierarchical display option inheritance
+  (`global -> category -> menu -> article`), configurable article metadata info blocks (including publish dates),
+  separate category tile intro vs. full category descriptions, per-article `icon_class` for Knowledge Base tiles, and
+  consistent `show_*` presentation flags on article and category cards.
+- **Cross-Tier Newsletter Bridge**: Added unidirectional cross-tier newsletter consent/subscription synchronization,
+  bilingual (`en`/`pl`) transactional templates, signed one-click unsubscribe endpoints, and customer account
+  preference controls.
+- **Central 4-Tier Template Switcher & Storefront Controls**: Unified the template switcher plugin across all 4 tiers
+  (including `shop`), separated public storefront `brand_name` from legal seller identity in `<title>` and Schema.org
+  `Organization.name`, added `show_on` (`all` / `listing` / `detail`) scoping to layout widgets, added configurable
+  `wishlist_enabled` and `show_mobile_bottom_nav` toggles, and added `style_config` flags for category hub and catalog
+  CTA views.
+
+### Changed
+- **Relational Co-Owner Migration Completed (Physical `co_owners` Column Dropped)**: Completed the staged transition to
+  relational `{prefix}core_record_co_owners` / `{table}_co_owners` tables across projections, relation batch enrichers,
+  and indexed `EXISTS` / `NOT EXISTS` DataGrid filters (`CoOwnerFilterConditionBuilder`). Added
+  `LegacyCoOwnersColumnDropReconciler` to backfill any remaining legacy JSON values before dropping physical
+  `co_owners` columns on canonical and dynamic tables during upgrades while normalizing `co_owners` field metadata to
+  UIType `7005`.
+- **Tabler `1.8.1` Adaptive Contrast Shades**: Upgraded Tabler UI from `1.7.5` to `1.8.1` (`vendor-lock.json`) and
+  migrated 28 stylesheet text color rules to adaptive `--tblr-{color}-text` tokens (`>= 6:1` contrast in light and dark
+  modes), keeping `FrontendLibrariesLoader` in sync.
+- **CRM Sidebar Organization & Compiled OpenAPI 3.1**: Moved `Mail` to the `Tools` section and `Sales Targets` to the
+  end of `Sales` in CRM navigation, and retired the static `resources/openapi/openapi.json` snapshot in favor of the
+  runtime-compiled 3-plane `OpenApiCatalogSpecBuilder`.
+
+### Fixed
+- **Sidebar Navigation Stability & Multi-Tier Menu Management**: Eliminated sidebar collapse/re-expand flicker on item
+  navigation, resolved active tier prefixes dynamically in `SqlMenuManagementRepository` with remote cluster menu
+  proxying, and deduplicated shifted pre-`0.0.6` CRM menu entries during upgrades.
+- **Template `.zip` Import, Child Theme Partials & Immutable Token CSS**: Dispatched imported `.zip` template packages
+  with `target_tier` to remote cluster nodes, unified 4-surface imported `.zip` shell resolution (including `shop`),
+  included `theme.css` digests in immutable token CSS URLs with stale-slug redirects, and enabled parent theme partial
+  inheritance for cloned child storefront themes.
+- **Storefront Navigation, Catalog Filters, SEO & CMS Excerpts**: Omitted `show_in_menu = 0` items from storefront
+  headers and mobile drawers, excluded zero-product CMS category trees from product catalog filters, honored
+  `intro_display_mode` on list views, prioritized home menu item `meta_title` and `meta_description` per locale, sorted
+  unfiltered `LatestArticlesWidgetBlock` items by publish date while excluding static pages, preserved angle-bracket
+  words in plain-text article excerpts, and suppressed admin widget titles when `show_title = 0`.
+- **Engine API, Cluster SEO Routing, Webmail UX & Release Packaging**: Exposed `{field}_raw` machine values alongside
+  translated labels for unstyled picklist fields, routed signed remote `/cluster/indexing` requests on the System
+  plane, prevented multi-theme Twig plugin blocks from locking per-request Storefront Twig globals (`hreflang_tags`,
+  localized menus, and menu-scoped positions), synchronized `composer.lock` `content-hash` when stripping
+  `require-dev` in release archives, and fixed Webmail Popper dropdown anchoring, rich HTML signature editing UX, live
+  unread badge synchronization, and active mailbox rail highlighting.
+
+---
+
 ## [0.0.9] - 2026-12-06 (Early Public Preview — Testing Only, Not for Production)
 
 > [!WARNING]
@@ -43,7 +127,6 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
   e-mailed link shows a confirmation button and the event is recorded only on `POST`, so mail security scanners
   and link previewers can no longer trigger the workflow or burn the one-time link. Webhook senders must use
   `POST`.
-
 - **Hotfix Rollback Protection**: A signed hotfix carried no base release and no expiry, so any hotfix ever signed
   stayed valid on every later release and could be replayed to revert files to an older revision. Hotfix manifests
   now sign `from_version` and `valid_until` (default 90 days, at most 180), and the updater applies a hotfix only
@@ -162,8 +245,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
   co-owner kept access to the record; the table is now emptied together with the field.
 - **MFA Device Sync**: The fallback check for registered security keys read a table name that no installation
   has, so on code paths without the dedicated credential repository a user who still had a security key was
-  treated as having no second factor; the check now reads the real credentials table. Mail and PDF template lookups no longer probe table names that do
-  not exist and use one table name on every tier.
+  treated as having no second factor; the check now reads the real credentials table. Mail and PDF template lookups no
+  longer probe table names that do not exist and use one table name on every tier.
 - **SAML Pretty-Printed Assertions**: Signed SAML responses containing whitespace between elements (the default
   output of several identity providers) were rejected with a digest mismatch because blank text nodes were
   dropped before signature verification. The document is now loaded byte-faithfully.

@@ -32,40 +32,16 @@ final readonly class WorkflowActionExecutor
 {
     /** @var list<string> System and security columns forbidden from workflow field mutation. */
     private const array PROTECTED_COLUMNS = [
-        'id',
-        'password_hash',
-        'is_superuser',
-        'profile_id',
-        'access_id',
-        'owner',
-        'co_owners',
-        'created_by',
-        'special_access',
-        'is_locked',
-        'mfa_secret',
-        'mfa_enabled',
-        'is_mfa_enabled',
-        'mfa_recovery_codes',
-        'api_key_hash',
-        'token_hash',
-        'scopes',
-        'company_id',
-        'role',
-        'auth_mode',
-        'is_system',
+        'id', 'password_hash', 'is_superuser', 'profile_id', 'access_id', 'owner', 'co_owners',
+        'created_by', 'special_access', 'is_locked', 'mfa_secret', 'mfa_enabled', 'is_mfa_enabled',
+        'mfa_recovery_codes', 'api_key_hash', 'token_hash', 'scopes', 'company_id', 'role',
+        'auth_mode', 'is_system',
     ];
 
     /** @var list<string> Read-only or in-memory node types permitted to run during dry-run. */
     private const array DRY_RUN_SAFE_NODES = [
-        'action_abort',
-        'action_update_field',
-        'action_set_field',
-        'action_lookup_contact',
-        'node_delay_timer',
-        'action_merge_branches',
-        'node_merge',
-        'action_split_batches',
-        'node_split_in_batches',
+        'action_abort', 'action_update_field', 'action_set_field', 'action_lookup_contact',
+        'node_delay_timer', 'action_merge_branches', 'node_merge', 'action_split_batches', 'node_split_in_batches',
     ];
 
     private string $tablePrefix;
@@ -139,6 +115,11 @@ final readonly class WorkflowActionExecutor
             'action_lookup_contact' => $this->executeActionLookupContact($execContext),
             'action_create_ticket' => $this->executeActionCreateTicket($execContext),
             'action_send_email_template' => $this->executeActionSendEmailTemplate($execContext, $params),
+            'action_send_newsletter' => (new WorkflowNewsletterDispatchActionHandler(
+                $this->pdo,
+                $this->tablePrefix,
+                $this->emailHandler
+            ))->execute($execContext, $params),
             'action_generate_pdf' => $this->executeActionGeneratePdf($execContext, $params),
             'action_send_email_with_pdf' => $this->executeActionSendEmailWithPdf($execContext, $params),
             'action_archive_to_documents' => $this->executeActionArchiveToDocuments($execContext, $params),
@@ -196,19 +177,11 @@ final readonly class WorkflowActionExecutor
         }
         $nodeId = (string) ($node['id'] ?? $scriptKey);
 
-        if (
-            !$execContext->dryRun
-            && $this->pdo instanceof PDO
-            && in_array($this->tablePrefix, [AppTier::panel()->prefix(), AppTier::crm()->prefix()], true)
-            && in_array($scriptKey, ['sync.crm_shop', 'crm_shop_catalog_sync'], true)
-        ) {
-            $stats = (new \App\Core\Sync\Application\Service\WorkflowShopTierReplicator($this->pdo))
-                ->replicateFromCrmToShop(3);
-            return $execContext->withNodeOutput($nodeId, [
-                'script_key' => $scriptKey,
-                'status'     => 'success',
-                'stats'      => $stats,
-            ]);
+        if (!$execContext->dryRun && $this->pdo instanceof PDO) {
+            $liveResult = $this->tryExecuteLiveSyncScript($nodeId, $scriptKey, $params, $execContext);
+            if ($liveResult !== null) {
+                return $liveResult;
+            }
         }
 
         $trace = $this->syncScriptRegistry->executeScript($scriptKey, $execContext->currentData, $params);
@@ -219,6 +192,37 @@ final readonly class WorkflowActionExecutor
         return $execContext
             ->withCurrentData($updatedData)
             ->withNodeOutput($nodeId, $trace);
+    }
+
+    /**
+     * @param array<string, mixed> $params
+     */
+    private function tryExecuteLiveSyncScript(
+        string $nodeId,
+        string $scriptKey,
+        array $params,
+        WorkflowExecutionContext $execContext,
+    ): ?WorkflowExecutionContext {
+        if (!$this->pdo instanceof PDO) {
+            return null;
+        }
+        if (
+            in_array($this->tablePrefix, [AppTier::panel()->prefix(), AppTier::crm()->prefix()], true)
+            && in_array($scriptKey, ['sync.crm_shop', 'crm_shop_catalog_sync'], true)
+        ) {
+            $stats = (new \App\Core\Sync\Application\Service\WorkflowShopTierReplicator($this->pdo))
+                ->replicateFromCrmToShop(3);
+
+            return $execContext->withNodeOutput($nodeId, [
+                'script_key' => $scriptKey,
+                'status'     => 'success',
+                'stats'      => $stats,
+            ]);
+        }
+
+        return in_array($scriptKey, ['NewsletterCrossTierSyncScript', 'sync.newsletter'], true)
+            ? $this->executeLiveNewsletterSyncScript($nodeId, $scriptKey, $params, $execContext)
+            : null;
     }
 
     /**
@@ -353,5 +357,39 @@ final readonly class WorkflowActionExecutor
 
         return (new WorkflowProcessCadenceActionHandler($this->pdo, $this->tablePrefix))
             ->executeUniversalRoundRobin($execContext, $params);
+    }
+
+    /** @param array<string, mixed> $params */
+    private function executeLiveNewsletterSyncScript(
+        string $nodeId,
+        string $scriptKey,
+        array $params,
+        WorkflowExecutionContext $execContext,
+    ): WorkflowExecutionContext {
+        $trace = $this->syncScriptRegistry->executeScript($scriptKey, $execContext->currentData, $params);
+        $service = $this->pdo instanceof PDO
+            ? \App\Core\Sync\Application\Service\WorkflowNewsletterSyncService::createFromPdo($this->pdo)
+            : null;
+        $recordId = (int) ($execContext->recordId ?? ($execContext->currentData['id'] ?? 0));
+
+        $syncStats = ['mode' => 'noop'];
+        if ($service !== null) {
+            if ($recordId > 0 && $execContext->moduleName === 'newsletter') {
+                $ok = $service->syncCrmRecordToShop($recordId);
+                $syncStats = ['mode' => 'crm_to_shop', 'record_id' => $recordId, 'synced' => $ok];
+            } elseif ($recordId > 0 && $execContext->moduleName === 'shop_newsletter') {
+                $crmId = $service->syncShopSubscriptionToCrm($recordId);
+                $syncStats = ['mode' => 'shop_to_crm', 'record_id' => $recordId, 'crm_id' => $crmId];
+            } else {
+                $syncStats = ['mode' => 'batch'] + $service->reconcileNewsletterBatch(100);
+            }
+        }
+
+        $trace['live_sync'] = $syncStats;
+        $updatedData = is_array($trace['target_payload'] ?? null) && $trace['target_payload'] !== []
+            ? array_merge($execContext->currentData, $trace['target_payload'])
+            : $execContext->currentData;
+
+        return $execContext->withCurrentData($updatedData)->withNodeOutput($nodeId, $trace);
     }
 }

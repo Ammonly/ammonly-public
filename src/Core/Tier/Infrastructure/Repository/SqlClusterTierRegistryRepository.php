@@ -98,19 +98,24 @@ final readonly class SqlClusterTierRegistryRepository implements ClusterTierRegi
         if (!$this->pdo instanceof PDO || trim($rawBearerToken) === '') {
             return;
         }
-        $table = SqlIdentifierValidator::quote($storageTier->prefix() . 'core_api_key_records');
+        $rawTable = $storageTier->prefix() . 'core_api_key_records';
+        $table = SqlIdentifierValidator::quote($rawTable);
+        $cols = SqlTableSchemaHelper::getTableColumns($this->pdo, $rawTable);
+        $hasSysCols = isset($cols['api_plane'], $cols['ownership_mode'], $cols['is_system_account']);
         $startedTx = !$this->pdo->inTransaction();
         if ($startedTx) {
             $this->pdo->beginTransaction();
         }
         try {
             $this->pdo->prepare("DELETE FROM {$table} WHERE `name` = :name")->execute([':name' => $keyName]);
-            $insStmt = $this->pdo->prepare(
-                "INSERT INTO {$table} (`name`, `key_prefix`, `key_hash`, `scopes`, `rate_limit`, `is_active`, "
-                . '`tier_id`, `created_by`, `owner`) '
-                . 'VALUES (:name, :prefix, :hash, :scopes, 1000, 1, :tier_id, :created_by, :owner)'
-            );
             $safeOwner = ($ownerId !== null && $ownerId > 0) ? $ownerId : null;
+            $sysCols = $hasSysCols ? '`api_plane`, `ownership_mode`, `is_system_account`, ' : '';
+            $sysVals = $hasSysCols ? "'system', 'user', 1, " : '';
+            $insStmt = $this->pdo->prepare(
+                "INSERT INTO {$table} (`name`, {$sysCols}`key_prefix`, `key_hash`, `scopes`, `rate_limit`, "
+                . '`is_active`, `tier_id`, `created_by`, `owner`) '
+                . "VALUES (:name, {$sysVals}:prefix, :hash, :scopes, 1000, 1, :tier_id, :created_by, :owner)"
+            );
             $insStmt->execute([
                 ':name' => $keyName, ':prefix' => substr($rawBearerToken, 0, 12),
                 ':hash' => hash('sha256', $rawBearerToken),

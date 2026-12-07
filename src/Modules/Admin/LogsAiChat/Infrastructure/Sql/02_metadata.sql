@@ -65,22 +65,22 @@ ON DUPLICATE KEY UPDATE
 
 INSERT INTO `p_core_filter_records`
 (`module_id`, `name`, `label`, `icon_class`, `visible_fields`, `default_sort`, `default_order`,
- `per_page`, `is_default`, `is_system`, `scope`, `conditions`, `co_owners`, `created_by`, `owner`)
+ `per_page`, `is_default`, `is_system`, `scope`, `conditions`, `created_by`, `owner`)
 VALUES
 (143, 'all', 'All AI Interactions', 'bi bi-stars',
  CONCAT('["tier_code","human_user_id","ai_user_id","model_identifier","policy_outcome",',
         '"target_module","prompt_preview","total_tokens","duration_ms","created_at"]'),
- 'id', 'DESC', 20, 1, 1, 'public', NULL, NULL, 1, 1),
+ 'id', 'DESC', 20, 1, 1, 'public', NULL, 1, 1),
 (143, 'mutations', 'Mutations & Proposals', 'bi bi-shield-exclamation',
  CONCAT('["tier_code","human_user_id","ai_user_id","http_method","target_module",',
         '"policy_outcome","prompt_preview","created_at"]'),
  'id', 'DESC', 20, 0, 1, 'public',
- '[{"field":"http_method","operator":"!=","value":"GET"}]', NULL, 1, 1),
+ '[{"field":"http_method","operator":"!=","value":"GET"}]', 1, 1),
 (143, 'blocked', 'Blocked & Errors', 'bi bi-shield-x',
  CONCAT('["tier_code","human_user_id","ai_user_id","policy_outcome","target_module",',
         '"prompt_preview","ip_address","created_at"]'),
  'id', 'DESC', 20, 0, 1, 'public',
- '[{"field":"policy_outcome","operator":"IN","value":["denied_schema","denied_cbac","error"]}]', NULL, 1, 1)
+ '[{"field":"policy_outcome","operator":"IN","value":["denied_schema","denied_cbac","error"]}]', 1, 1)
 ON DUPLICATE KEY UPDATE
   `label` = VALUES(`label`),
   `icon_class` = VALUES(`icon_class`),

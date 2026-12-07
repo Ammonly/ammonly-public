@@ -218,7 +218,12 @@
             handleStagingAfterSwap(target);
             return;
         }
+        if (target.id && String(target.id).startsWith("account-folders-")) {
+            recomputeAccountUnreadFromFolders(String(target.id).slice("account-folders-".length));
+            return;
+        }
         if (target.id === "webmail-messages-container") {
+            syncAuthoritativeFolderUnreadFromWrapper(target);
             const path = evt.detail?.pathInfo?.requestPath
                 || evt.detail?.requestConfig?.path
                 || target.getAttribute?.("hx-get")
@@ -234,34 +239,21 @@
     function initHoverPrefetch() {
         document.addEventListener("mouseover", function (e) {
             const folderRow = e.target?.closest?.(".webmail-folder-row");
-            if (!folderRow) {
-                return;
-            }
-            const link = folderRow.querySelector(".webmail-folder-link");
-            const hxUrl = link?.getAttribute("hx-get") || "";
-            const info = parseMessagesUrl(hxUrl);
-            if (!info || folderDomCache.has(info.key)) {
-                return;
-            }
-            if (hoverPrefetchTimer !== null) {
-                clearTimeout(hoverPrefetchTimer);
-            }
+            const link = folderRow?.querySelector(".webmail-folder-link");
+            const info = parseMessagesUrl(link?.getAttribute("hx-get") || "");
+            if (!info || folderDomCache.has(info.key)) return;
+            if (hoverPrefetchTimer !== null) clearTimeout(hoverPrefetchTimer);
             hoverPrefetchTimer = setTimeout(function () {
                 hoverPrefetchTimer = null;
-                if (!folderDomCache.has(info.key)) {
-                    triggerStagingFetch(info.key, "prefetch");
-                }
+                if (!folderDomCache.has(info.key)) triggerStagingFetch(info.key, "prefetch");
             }, HOVER_PREFETCH_DELAY_MS);
         });
-
         document.addEventListener("mouseout", function (e) {
             const folderRow = e.target?.closest?.(".webmail-folder-row");
-            if (folderRow && hoverPrefetchTimer !== null) {
-                const related = e.relatedTarget;
-                if (!related || !folderRow.contains?.(related)) {
-                    clearTimeout(hoverPrefetchTimer);
-                    hoverPrefetchTimer = null;
-                }
+            const leftRow = !e.relatedTarget || !folderRow?.contains?.(e.relatedTarget);
+            if (folderRow && hoverPrefetchTimer !== null && leftRow) {
+                clearTimeout(hoverPrefetchTimer);
+                hoverPrefetchTimer = null;
             }
         });
     }
@@ -273,9 +265,7 @@
         }
         const targetId = String(mailboxId);
         for (const [key, entry] of folderDomCache.entries()) {
-            if (entry.mailboxId === targetId) {
-                folderDomCache.delete(key);
-            }
+            if (entry.mailboxId === targetId) folderDomCache.delete(key);
         }
     }
 
@@ -283,28 +273,67 @@
         folderDomCache.clear();
     }
 
+    function writeBadgeValue(badge, attrName, nextVal) {
+        if (!badge) return;
+        const safe = Math.max(0, Number.parseInt(String(nextVal), 10) || 0);
+        badge.setAttribute(attrName, String(safe));
+        badge.textContent = safe > 99 ? "99+" : String(safe);
+        badge.classList.toggle("d-none", safe <= 0);
+    }
+
     function adjustBadgeElement(badge, delta) {
-        if (!badge) {
-            return;
+        if (!badge) return;
+        const isFolder = badge.hasAttribute?.("data-unread-count")
+            || badge.getAttribute?.("data-unread-count") !== null;
+        const attr = isFolder ? "data-unread-count" : "data-account-unread";
+        const current = Number.parseInt(badge.getAttribute(attr) || "0", 10) || 0;
+        writeBadgeValue(badge, attr, current + delta);
+    }
+
+    function recomputeAccountUnreadFromFolders(mailboxId) {
+        if (!mailboxId) return;
+        const mboxStr = String(mailboxId);
+        let total = 0;
+        document.querySelectorAll(".webmail-folder-row").forEach(function (row) {
+            if (row.getAttribute("data-mailbox-id") === mboxStr) {
+                const b = row.querySelector(".webmail-folder-unread-badge");
+                total += Number.parseInt(b?.getAttribute("data-unread-count") || "0", 10) || 0;
+            }
+        });
+        const header = document.querySelector('.webmail-account-header[data-mailbox-id="' + mboxStr + '"]');
+        writeBadgeValue(header?.querySelector(".webmail-account-unread-badge"), "data-account-unread", total);
+    }
+
+    function setFolderUnreadCount(mailboxId, folderPath, exactCount) {
+        if (!mailboxId || !folderPath) return;
+        const mboxStr = String(mailboxId);
+        const targetLower = String(folderPath).toLowerCase();
+        document.querySelectorAll(".webmail-folder-row").forEach(function (row) {
+            if (
+                row.getAttribute("data-mailbox-id") === mboxStr &&
+                String(row.getAttribute("data-folder-path") || "").toLowerCase() === targetLower
+            ) {
+                writeBadgeValue(row.querySelector(".webmail-folder-unread-badge"), "data-unread-count", exactCount);
+            }
+        });
+        recomputeAccountUnreadFromFolders(mboxStr);
+    }
+
+    function syncAuthoritativeFolderUnreadFromWrapper(container) {
+        const wrapper = container?.querySelector?.("#webmail-messages-list-wrapper");
+        const rawUnseen = wrapper?.getAttribute?.("data-folder-unseen");
+        if (!wrapper || rawUnseen === null || rawUnseen === "") return;
+        const mboxId = wrapper.getAttribute("data-mailbox-id");
+        const folder = wrapper.getAttribute("data-folder");
+        const parsed = Number.parseInt(rawUnseen, 10);
+        if (mboxId && folder && !Number.isNaN(parsed)) {
+            setFolderUnreadCount(mboxId, folder, parsed);
         }
-        const rawAttr = badge.getAttribute("data-unread-count") || badge.getAttribute("data-account-unread") || "0";
-        const current = Number.parseInt(rawAttr, 10) || 0;
-        const next = Math.max(0, current + delta);
-        if (badge.hasAttribute("data-unread-count")) {
-            badge.setAttribute("data-unread-count", String(next));
-        } else {
-            badge.setAttribute("data-account-unread", String(next));
-        }
-        badge.textContent = next > 99 ? "99+" : String(next);
-        badge.classList.toggle("d-none", next <= 0);
     }
 
     function adjustFolderUnreadCount(mailboxId, folderPath, delta) {
-        if (!mailboxId || !folderPath || !delta) {
-            return;
-        }
-        const rows = document.querySelectorAll(".webmail-folder-row");
-        rows.forEach(function (row) {
+        if (!mailboxId || !folderPath || !delta) return;
+        document.querySelectorAll(".webmail-folder-row").forEach(function (row) {
             if (
                 row.getAttribute("data-mailbox-id") === String(mailboxId) &&
                 row.getAttribute("data-folder-path") === String(folderPath)
@@ -352,6 +381,8 @@
             return info ? folderDomCache.has(info.key) : false;
         },
         adjustFolderUnreadCount: adjustFolderUnreadCount,
+        setFolderUnreadCount: setFolderUnreadCount,
+        recomputeAccountUnreadFromFolders: recomputeAccountUnreadFromFolders,
         refreshSnapshotForActiveContainer: refreshSnapshotForActiveContainer,
         handleBeforeRequest: handleBeforeRequest,
         handleAfterSwap: handleAfterSwap,

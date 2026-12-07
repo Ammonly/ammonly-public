@@ -3,18 +3,36 @@
   @file resources/templates/cms/_partials/article_card.twig
   @description Universal 4-Tier editorial card supporting Leading, Intro, Compact, and Bento modes.
 #}
+{% set eff = (pres is defined and pres is not null and article.pageId is defined)
+    ? pres.forArticle(article)
+    : (pres|default(null)) %}
 {% set rootPath = base_path|default('/shop') %}
 {% set artHref = article_url|default(rootPath ~ '/page/' ~ (article.slug|e('url'))) %}
 {% set leadMode = is_lead|default(false) %}
-{% set styleMode = card_style|default('editorial') %}
+{% set styleMode = eff ? eff.cardStyle : (card_style|default('editorial')) %}
 {% set headingTag = item_heading_tag|default('h2') %}
 {% set pubDate = article.publishUp|default(article.createdAt|default(null)) %}
-{% set tagsList = article.pageTags()|default([]) %}
+{% set modDate = article.updatedAt|default(null) %}
+{% set tagsList = article.pageTags is defined ? article.pageTags() : [] %}
 {% set tagBasePath = (active_tier|default('shop')) == 'shop' ? (rootPath ~ '/tag/') : (rootPath ~ '/cms/tag/') %}
+{% set showCover = (eff is null or eff.showCover)
+    and article.imageUrl is defined and article.imageUrl and styleMode != 'compact' %}
+{% set showDateFlag = eff is not null ? eff.showPublishDate : (show_date|default(true)) %}
+{% set showModFlag = eff is not null ? eff.showModifiedDate : false %}
+{% set showAuthFlag = eff is not null ? eff.showAuthor : (show_author|default(true)) %}
+{% set showReadFlag = eff is not null ? eff.showReadingTime : (show_reading_time|default(true)) %}
+{% set showTagsFlag = eff is not null ? eff.showTags : (show_tags|default(true)) %}
+{% set showHitsFlag = eff is not null ? eff.showHits : true %}
+{% set showIconFlag = eff is null or eff.showIcon %}
+{% set rawIcon = article.pageIconClass is defined ? article.pageIconClass() : (article.iconClass|default('')) %}
+{% set artIcon = rawIcon != '' ? rawIcon : (eff ? eff.defaultArticleIcon : '') %}
+{% set allowExcerpt = (eff is not null ? eff.showExcerpt : (show_excerpt|default(true))) and styleMode != 'compact' %}
+{% set introMode = eff ? eff.introDisplayMode : (article.introDisplayMode|default('both')) %}
+{% set fallbackMode = eff ? eff.excerptFallback : 'none' %}
 
 <article class="card h-100 shadow-sm border {{ leadMode ? 'border-primary-subtle' : '' }}">
-    <div class="{{ leadMode and article.imageUrl ? 'row g-0 h-100' : 'd-flex flex-column h-100' }}">
-        {% if article.imageUrl is defined and article.imageUrl and styleMode != 'compact' %}
+    <div class="{{ leadMode and showCover ? 'row g-0 h-100' : 'd-flex flex-column h-100' }}">
+        {% if showCover %}
             <div class="{{ leadMode ? 'col-12 col-lg-5' : '' }}">
                 <a href="{{ artHref|e('html_attr') }}" class="d-block overflow-hidden rounded-top">
                     <img src="{{ article.imageUrl|e('html_attr') }}"
@@ -25,7 +43,7 @@
             </div>
         {% endif %}
 
-        {% set bodyWrapCls = leadMode and article.imageUrl
+        {% set bodyWrapCls = leadMode and showCover
             ? 'col-12 col-lg-7 d-flex flex-column'
             : 'd-flex flex-column flex-grow-1' %}
         <div class="{{ bodyWrapCls }}">
@@ -37,19 +55,25 @@
                             {{- 'featured_badge'|trans('cms')|default('Featured') -}}
                         </span>
                     {% endif %}
-                    {% if show_date|default(true) and pubDate %}
+                    {% if showDateFlag and pubDate %}
                         <span>
                             <i class="bi bi-calendar3 me-1" aria-hidden="true"></i>
                             {{- pubDate|date('Y-m-d') -}}
                         </span>
                     {% endif %}
-                    {% if show_author|default(true) and article.authorName is defined and article.authorName %}
+                    {% if showModFlag and modDate %}
+                        <span>
+                            <i class="bi bi-clock-history me-1" aria-hidden="true"></i>
+                            {{- modDate|date('Y-m-d') -}}
+                        </span>
+                    {% endif %}
+                    {% if showAuthFlag and article.authorName is defined and article.authorName %}
                         <span>
                             <i class="bi bi-person me-1" aria-hidden="true"></i>
                             {{- article.authorName|e('html') -}}
                         </span>
                     {% endif %}
-                    {% if show_reading_time|default(true) and reading_minutes|default(0) > 0 %}
+                    {% if showReadFlag and reading_minutes|default(0) > 0 %}
                         <span>
                             <i class="bi bi-clock me-1" aria-hidden="true"></i>
                             {{- reading_minutes }} {{ 'blog_reading_time'|trans('cms')|default('min read') -}}
@@ -59,21 +83,28 @@
 
                 <{{ headingTag }} class="{{ leadMode ? 'h3' : 'h4' }} fw-bold mb-2">
                     <a href="{{ artHref|e('html_attr') }}" class="text-reset text-decoration-none">
-                        {{ article.title|e('html') }}
+                        {% if showIconFlag and artIcon != '' %}
+                            <i class="{{ artIcon|e('html_attr') }} text-primary me-2" aria-hidden="true"></i>
+                        {% endif %}
+                        {{- article.title|e('html') -}}
                     </a>
                 </{{ headingTag }}>
 
-                {% if show_excerpt|default(true) and styleMode != 'compact' %}
-                    <p class="text-body-secondary mb-3 flex-grow-1">
-                        {% if article.excerpt is defined and article.excerpt %}
-                            {{ article.excerpt|e('html') }}
-                        {% else %}
-                            {{ article.content|striptags|slice(0, leadMode ? 260 : 150)|e('html') }}...
-                        {% endif %}
-                    </p>
+                {% if allowExcerpt and introMode in ['both', 'list_only'] %}
+                    {% set rawExc = article.excerpt|default('')|trim %}
+                    {% set excText = rawExc != ''
+                        ? rawExc
+                        : (fallbackMode == 'content_slice' ? (article.content|default('')|striptags|trim) : '') %}
+                    {% if excText != '' %}
+                        {% set maxExc = eff ? eff.introLength : (leadMode ? 260 : 150) %}
+                        <p class="text-body-secondary mb-3 flex-grow-1">
+                            {{- excText|slice(0, maxExc)|e('html') -}}
+                            {{- (excText|length) > maxExc and rawExc == '' ? '...' : '' -}}
+                        </p>
+                    {% endif %}
                 {% endif %}
 
-                {% if show_tags|default(true) and tagsList is not empty %}
+                {% if showTagsFlag and tagsList is not empty %}
                     <div class="d-flex flex-wrap gap-1 mb-3">
                         {% for tag in tagsList|slice(0, 5) %}
                             <a href="{{ (tagBasePath ~ (tag|lower|replace({' ': '-'})|e('url')))|e('html_attr') }}"
@@ -89,7 +120,7 @@
                         {{ 'blog_read_more'|trans('cms')|default('Read article') }}
                         <i class="bi bi-arrow-right ms-1" aria-hidden="true"></i>
                     </a>
-                    {% if article.hits is defined and article.hits > 0 %}
+                    {% if showHitsFlag and article.hits is defined and article.hits > 0 %}
                         <span class="small text-body-secondary">
                             <i class="bi bi-eye me-1" aria-hidden="true"></i>{{ article.hits }}
                         </span>

@@ -78,7 +78,7 @@ final readonly class ShopCustomerAccountWebController
                 $defaultAddress = $decodedAddr;
             }
         }
-        $common = $this->loadCommonViewData($request);
+        $common = $this->loadCommonViewData($request, $customer);
 
         $html = $this->twig->render('shop/account/dashboard.twig', array_merge($common, [
             'customer'           => $customer,
@@ -189,7 +189,7 @@ final readonly class ShopCustomerAccountWebController
         }
 
         $customer = $this->customerService->getCustomer($customerId);
-        $common = $this->loadCommonViewData($request);
+        $common = $this->loadCommonViewData($request, $customer);
 
         return $this->renderProfileView($customer, $common, null, null);
     }
@@ -203,7 +203,7 @@ final readonly class ShopCustomerAccountWebController
 
         $customer = $this->customerService->getCustomer($customerId);
         $valResult = $this->validationService->validateRequest($request, ShopCustomerProfileUpdateDto::class);
-        $common = $this->loadCommonViewData($request);
+        $common = $this->loadCommonViewData($request, $customer);
 
         if (!$valResult->isValid) {
             $msg = $valResult->getFirstError() ?? 'Invalid data.';
@@ -240,7 +240,7 @@ final readonly class ShopCustomerAccountWebController
             }
             return $this->renderProfileView(
                 $updated,
-                $common,
+                $this->loadCommonViewData($request, $updated),
                 'Profile details have been updated successfully.',
                 null
             );
@@ -305,19 +305,28 @@ final readonly class ShopCustomerAccountWebController
     /**
      * @return array<string, mixed>
      */
-    private function loadCommonViewData(ServerRequestInterface $request): array
+    private function loadCommonViewData(ServerRequestInterface $request, ?ShopCustomer $customer = null): array
     {
         $sessionToken = (string) (($request->getCookieParams())['ammonly_cart_id'] ?? '');
         $customerId = $this->requireAuth($request);
         $cartCount = $this->cartService->getCartItemCount($sessionToken, $customerId);
         $categories = $this->catalogService->getAllCategories();
+        $rawLoc = strtolower(substr(trim((string) ($request->getAttribute('storefront_locale') ?? '')), 0, 2));
+        $allowed = $this->configService?->allowedLocales() ?? ['en', 'pl'];
+        $locale = in_array($rawLoc, $allowed, true)
+            ? $rawLoc
+            : ($this->configService?->newsletterDefaultLanguage() ?? 'en');
+        $newsletterSnap = ($customer !== null && $this->newsletterPrefService !== null)
+            ? $this->newsletterPrefService->buildCustomerSnapshot($customer->email, $locale)
+            : null;
 
         return [
-            'cart_items_count' => $cartCount,
-            'cart_count'       => $cartCount,
-            'categories'       => $categories,
-            'shop_theme_mode'  => StorefrontThemeModeResolver::resolveThemeMode($request),
-            'current_path'     => $request->getUri()->getPath(),
+            'cart_items_count'    => $cartCount,
+            'cart_count'          => $cartCount,
+            'categories'          => $categories,
+            'shop_theme_mode'     => StorefrontThemeModeResolver::resolveThemeMode($request),
+            'current_path'        => $request->getUri()->getPath(),
+            'newsletter_snapshot' => $newsletterSnap,
         ];
     }
 

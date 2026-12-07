@@ -4,7 +4,7 @@
   @file resources/templates/mail/webmail/partials/folder_item_macro.twig
   @description Reusable folder item row macro for webmail folder tree with maintenance actions.
 #}
-{% macro renderFolderItem(folder, mbox, active_mailbox_id, active_folder, is_first, is_last) %}
+{% macro renderFolderItem(folder, mbox, active_mailbox_id, active_folder, is_first, is_last, base_path = '') %}
     {% set isCurrent = (active_mailbox_id == mbox.id and active_folder == folder.path) %}
     {% set isTrashOrSpam = folder.specialUse in ['trash', 'spam'] %}
     {% set iconClass = 'bi-folder' %}
@@ -48,7 +48,8 @@
                     <i class="bi bi-chevron-down" aria-hidden="true"></i>
                 </button>
             {% endif %}
-            {% set folderUrl = '/htmx/mail/messages?mailbox_id=' ~ mbox.id ~ '&folder=' ~ folder.path|e('url') %}
+            {% set folderUrl = base_path ~ '/htmx/mail/messages?mailbox_id=' ~ mbox.id
+                ~ '&folder=' ~ folder.path|e('url') %}
             <button type="button"
                     class="webmail-folder-link d-flex align-items-center justify-content-start flex-grow-1
                            text-truncate border-0 bg-transparent p-0 shadow-none text-start min-w-0
@@ -67,7 +68,7 @@
 
             <div class="d-flex align-items-center flex-shrink-0 webmail-folder-meta">
                 {% set unseenCount = folder.unseenMessages|default(0) %}
-                <span class="badge bg-primary text-white rounded-pill webmail-folder-unread-badge
+                <span class="badge text-bg-primary bg-primary text-white rounded-pill webmail-folder-unread-badge
                              {{ unseenCount > 0 ? '' : 'd-none' }}"
                       data-unread-count="{{ unseenCount }}">
                     {{ unseenCount > 99 ? '99+' : unseenCount }}
@@ -89,7 +90,7 @@
                     </button>
 
                     <div class="dropdown-menu webmail-folder-menu shadow-lg border rounded-3 p-1">
-                        {% set subfolderUrl = '/htmx/mail/folder/modal?mailbox_id=' ~ mbox.id
+                        {% set subfolderUrl = base_path ~ '/htmx/mail/folder/modal?mailbox_id=' ~ mbox.id
                             ~ '&folder=' ~ folder.path|e('url') ~ '&mode=subfolder' %}
                         <button type="button"
                                 class="dropdown-item d-flex align-items-center gap-2 py-2 px-3 rounded-2"
@@ -109,7 +110,7 @@
                         }|json_encode(15) %}
                         <button type="button"
                                 class="dropdown-item d-flex align-items-center gap-2 py-2 px-3 rounded-2"
-                                hx-post="/htmx/mail/messages/action"
+                                hx-post="{{ base_path }}/htmx/mail/messages/action"
                                 hx-vals="{{ markReadVals|e('html_attr') }}"
                                 hx-swap="none">
                             <i class="bi bi-envelope-open text-info fs-5" aria-hidden="true"></i>
@@ -123,7 +124,7 @@
                         }|json_encode(15) %}
                         <button type="button"
                                 class="dropdown-item d-flex align-items-center gap-2 py-2 px-3 rounded-2"
-                                hx-post="/htmx/mail/messages/action"
+                                hx-post="{{ base_path }}/htmx/mail/messages/action"
                                 hx-vals="{{ compactVals|e('html_attr') }}"
                                 hx-swap="none">
                             <i class="bi bi-arrows-collapse text-secondary fs-5" aria-hidden="true"></i>
@@ -139,7 +140,7 @@
                             <button type="button"
                                     class="dropdown-item d-flex align-items-center gap-2 py-2 px-3
                                            rounded-2 text-danger"
-                                    hx-post="/htmx/mail/messages/action"
+                                    hx-post="{{ base_path }}/htmx/mail/messages/action"
                                     hx-vals="{{ emptyVals|e('html_attr') }}"
                                     hx-confirm="{{ 'Permanently delete all messages in this folder?'|trans }}"
                                     hx-swap="none">
@@ -149,7 +150,7 @@
                         {% endif %}
 
                         {% if not folder.specialUse and not folder.isInbox and folder.path|upper != 'INBOX' %}
-                            {% set renameUrl = '/htmx/mail/folder/modal?mailbox_id=' ~ mbox.id
+                            {% set renameUrl = base_path ~ '/htmx/mail/folder/modal?mailbox_id=' ~ mbox.id
                                 ~ '&folder=' ~ folder.path|e('url') ~ '&mode=rename' %}
                             <button type="button"
                                     class="dropdown-item d-flex align-items-center gap-2 py-2 px-3 rounded-2"
@@ -164,7 +165,7 @@
 
                             <div class="dropdown-divider my-1"></div>
 
-                            {% set deleteModalUrl = '/htmx/mail/folder/delete-modal?mailbox_id=' ~ mbox.id
+                            {% set deleteModalUrl = base_path ~ '/htmx/mail/folder/delete-modal?mailbox_id=' ~ mbox.id
                                 ~ '&folder=' ~ folder.path|e('url') %}
                             <button type="button"
                                     class="dropdown-item d-flex align-items-center gap-2 py-2 px-3
@@ -192,7 +193,8 @@
                         active_mailbox_id,
                         active_folder,
                         loop.first,
-                        loop.last
+                        loop.last,
+                        base_path
                     ) }}
                 {% endfor %}
             </ul>

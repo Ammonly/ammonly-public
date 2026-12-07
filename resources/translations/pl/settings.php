@@ -155,6 +155,7 @@ return [
     'key_label_helpdesk_default_priority' => 'Domyślny priorytet nowego zgłoszenia',
     'key_label_helpdesk_default_channel' => 'Domyślny kanał rejestracji zgłoszeń',
     'key_label_shop.company_name' => 'Pełna nazwa prawna firmy sprzedawcy',
+    'key_label_shop.brand_name' => 'Publiczna nazwa marki sklepu',
     'key_label_shop.company_nip' => 'Numer identyfikacji podatkowej (NIP)',
     'key_label_shop.company_krs' => 'Numer rejestru handlowego (KRS / CEIDG)',
     'key_label_shop.company_street' => 'Ulica i numer budynku siedziby',
@@ -173,4 +174,5 @@ return [
     'key_label_shop.shipping_page_slug' => 'Slug strony Dostawy i płatności',
     'key_label_shop.contact_page_slug' => 'Slug strony Kontakt',
     'key_label_shop.cookie_banner_enabled' => 'Baner zgód na pliki cookies (RODO)',
+    'key_label_shop.wishlist_enabled' => 'Funkcja listy życzeń w sklepie',
 ];

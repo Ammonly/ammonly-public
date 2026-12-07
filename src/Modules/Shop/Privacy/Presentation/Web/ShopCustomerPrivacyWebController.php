@@ -214,7 +214,7 @@ final readonly class ShopCustomerPrivacyWebController
         ) ?? ['status' => 'unsubscribed', 'doi_sent' => false, 'active_categories' => [], 'pending_categories' => []];
 
         if (!$this->responder->wantsJsonOrFragment($request)) {
-            return $this->responder->redirect('/shop/account/privacy', 303);
+            return $this->responder->redirect($dto->safeReturnPath('/shop/account/privacy'), 303);
         }
 
         $snapshot = $this->privacyService->buildDetailedSnapshot($request, $customerId, $customer);

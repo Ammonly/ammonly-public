@@ -190,7 +190,7 @@
 }
 
 .about-license-callout-icon {
-    color: var(--tblr-warning, #f59f00);
+    color: var(--tblr-warning-text, #f59f00);
     font-size: 1.125rem;
     margin-top: 0.125rem;
     flex-shrink: 0;

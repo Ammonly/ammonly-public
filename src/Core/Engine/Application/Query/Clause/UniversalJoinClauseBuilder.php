@@ -9,6 +9,7 @@ namespace App\Core\Engine\Application\Query\Clause;
 defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
 use App\Core\Database\Security\SqlIdentifierValidator;
+use App\Core\Engine\Application\Persistence\CoOwnerSnapshotColumn;
 use App\Core\Engine\Application\Service\CardViewConfigResolver;
 use App\Core\Engine\Domain\Model\FieldMetadata;
 use App\Core\Engine\Domain\Model\FilterMetadata;
@@ -44,7 +45,7 @@ final readonly class UniversalJoinClauseBuilder
         return array_values(array_filter(
             $fields,
             static function (FieldMetadata $f) use ($visibleKeys, $whereSql, $sortColumn): bool {
-                if (!$f->hasRelation()) {
+                if (!$f->hasRelation() || $f->fieldKey === CoOwnerSnapshotColumn::COLUMN) {
                     return false;
                 }
                 $joinAlias = 'rel_' . $f->fieldKey;
@@ -129,7 +130,11 @@ final readonly class UniversalJoinClauseBuilder
     {
         $expressions = [];
         foreach ($fields as $field) {
-            if ($field->fieldKey === 'is_favorite' || $field->uitypeName === 'favorite') {
+            if (
+                $field->fieldKey === 'is_favorite'
+                || $field->uitypeName === 'favorite'
+                || $field->fieldKey === CoOwnerSnapshotColumn::COLUMN
+            ) {
                 continue;
             }
             $safeKey = SqlIdentifierValidator::assertIdentifier($field->fieldKey);
@@ -161,6 +166,9 @@ final readonly class UniversalJoinClauseBuilder
 
         foreach ($fields as $field) {
             if ($field->fieldKey === $requested && $field->isSortable) {
+                if ($field->fieldKey === CoOwnerSnapshotColumn::COLUMN) {
+                    break;
+                }
                 if ($field->fieldKey === 'is_favorite' || $field->uitypeName === 'favorite') {
                     return '`is_favorite`';
                 }

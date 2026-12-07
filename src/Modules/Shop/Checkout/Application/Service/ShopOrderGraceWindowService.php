@@ -8,6 +8,7 @@ namespace App\Modules\Shop\Checkout\Application\Service;
 
 defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
+use App\Core\Database\Security\SqlIdentifierValidator;
 use App\Core\Engine\Infrastructure\Schema\SqlTableSchemaHelper;
 use App\Core\Security\Cryptography\AppSecretKeyResolver;
 use App\Core\Security\Tier\Policy\StorefrontViewAccessPolicy;
@@ -334,19 +335,22 @@ final readonly class ShopOrderGraceWindowService
     /** @param array<string, mixed> $visitorCtx */
     private function isAccessoryCategoryAccessible(int $categoryId, array $visitorCtx): bool
     {
-        $shopPrefix = AppTier::shop()->prefix();
-        $catCols = SqlTableSchemaHelper::getTableColumns($this->pdo, AppTier::shop()->moduleTable('categories'));
+        $catTable = AppTier::shop()->moduleTable('categories');
+        $catCols = SqlTableSchemaHelper::getTableColumns($this->pdo, $catTable);
         if ($categoryId <= 0 || $catCols === []) {
             return true;
         }
         $policy = new StorefrontViewAccessPolicy();
+        $quotedCat = SqlIdentifierValidator::quote($catTable);
+        $coSelect = (new \App\Core\Engine\Application\Persistence\CoOwnerSnapshotColumn())
+            ->selectOrNull($this->pdo, $catTable, $quotedCat);
         $cursorId = $categoryId;
         $visited = [];
         while ($cursorId > 0 && !isset($visited[$cursorId])) {
             $visited[$cursorId] = true;
             $stmt = $this->pdo->prepare(
-                'SELECT `parent_id`, `is_active`, `special_access`, `view_access`, `owner`, `co_owners` '
-                . "FROM `{$shopPrefix}mod_categories_records` WHERE `id` = :id LIMIT 1"
+                "SELECT `parent_id`, `is_active`, `special_access`, `view_access`, `owner`, {$coSelect} "
+                . "FROM {$quotedCat} WHERE `id` = :id LIMIT 1"
             );
             $stmt->execute([':id' => $cursorId]);
             $cat = $stmt->fetch(PDO::FETCH_ASSOC);

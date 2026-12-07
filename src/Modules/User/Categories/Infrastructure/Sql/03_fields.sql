@@ -37,7 +37,11 @@ VALUES
  1, 1, 0, 0, 0, 0, 45, 9401, NULL, NULL,
  NULL, NULL, NULL, NULL, NULL, NULL, '1', '1',
  1, 1, 1),
-(94, 'description', 'cat.description', 'Description / Intro Text', 1019,
+(94, 'intro', 'cat.intro', 'Tile / Listing Intro Text', 1002,
+ 0, 1, 0, 0, 0, 0, 48, 9401, NULL, NULL,
+ NULL, NULL, NULL, NULL, NULL, NULL, NULL, 'Short teaser shown on category tiles and hub cards...',
+ 1, 1, 1),
+(94, 'description', 'cat.description', 'Full Category Description (Rich HTML)', 1019,
  0, 1, 0, 0, 0, 0, 50, 9401, NULL, NULL,
  NULL, NULL, NULL, NULL, NULL, NULL, NULL, 'Describe category usage or storefront intro...',
  1, 1, 1),
@@ -88,6 +92,10 @@ VALUES
 (94, 'default_sort_mode', 'cat.default_sort_mode', 'Default Content Ordering', 6001,
  1, 1, 0, 0, 0, 0, 76, 9402, 1282, NULL,
  NULL, NULL, NULL, NULL, NULL, NULL, 'manual_order', NULL,
+ 1, 1, 1),
+(94, 'display_options_json', 'cat.display_options_json', 'Display Options Overrides (JSON)', 1002,
+ 0, 0, 0, 0, 0, 0, 78, 9402, NULL, NULL,
+ NULL, NULL, NULL, NULL, NULL, NULL, NULL, '{"show_author":true,"show_publish_date":true}',
  1, 1, 1),
 
 -- Section 9403: SEO & Language

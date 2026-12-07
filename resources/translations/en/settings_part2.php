@@ -58,6 +58,8 @@ return [
     'key_desc_helpdesk_default_priority' => 'Initial priority assigned to newly submitted Helpdesk tickets.',
     'key_desc_helpdesk_default_channel' => 'Default intake channel recorded when creating Helpdesk tickets.',
     'key_desc_shop.company_name' => 'Legal merchant name shown in storefront footer, legal pages, and invoices.',
+    'key_desc_shop.brand_name' =>
+        'Public brand name shown in <title> suffix and Schema.org Organization.name (falls back to legal name).',
     'key_desc_shop.company_nip' => 'Merchant tax identification number (NIP or EU VAT ID).',
     'key_desc_shop.company_krs' => 'Commercial register identifier (KRS number or CEIDG registration note).',
     'key_desc_shop.company_street' => 'Registered company street address and building/unit number.',
@@ -77,6 +79,8 @@ return [
     'key_desc_shop.shipping_page_slug' => 'URL slug of the CMS page listing delivery and payment methods.',
     'key_desc_shop.contact_page_slug' => 'URL slug of the CMS page with merchant contact details.',
     'key_desc_shop.cookie_banner_enabled' => 'Show GDPR / ePrivacy cookie consent banner on Storefront pages.',
+    'key_desc_shop.wishlist_enabled' =>
+        'Show wishlist navigation links and product heart toggles across the Storefront.',
     'key_desc_shop.newsletter_doi_ttl_hours' =>
         'Validity window in hours for Double Opt-In newsletter confirmation links.',
     'key_desc_shop.newsletter_unsub_token_ttl_hours' =>
@@ -87,4 +91,13 @@ return [
         'Number of days to retain unsubscribed or unconfirmed newsletter consent records.',
     'key_desc_shop.newsletter_default_category' =>
         'Default Picklist #221 category code pre-assigned to standard storefront sign-ups.',
+    'key_label_price_display_mode' => 'Price Display Mode (Net / Gross)',
+    'key_desc_price_display_mode' =>
+        'Controls whether catalog and plan prices render as Gross or Net by default, or lock out the Net/Gross toggle.',
+    'Default to Gross (incl. VAT, switchable)' => 'Default to Gross (incl. VAT, switchable)',
+    'Default to Net (+ VAT, switchable)' => 'Default to Net (+ VAT, switchable)',
+    'Gross Only (incl. VAT, switcher disabled)' => 'Gross Only (incl. VAT, switcher disabled)',
+    'Net Only (+ VAT, switcher disabled)' => 'Net Only (+ VAT, switcher disabled)',
+    'badge_unused_tier' => 'Unused on this tier',
+    'inactive_no_pricing_module_hint' => 'Inactive (no pricing module enabled on this tier)',
 ];

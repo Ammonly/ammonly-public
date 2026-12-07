@@ -12,6 +12,7 @@ use App\Core\Tier\Domain\Service\TierRegistry;
 use App\Core\Engine\Application\Security\PermissionContextFactory;
 use App\Core\Engine\Domain\Model\PermissionContext;
 use App\Core\Security\Encryption\EncryptionServiceInterface;
+use App\Core\Security\Sanitizer\HtmlSanitizerService;
 use App\Core\Tier\Application\Service\TierPrefixResolver;
 use App\Modules\Mail\Application\Service\Auth\WebmailOAuth2TokenService;
 use App\Modules\Mail\Application\Service\Security\MailboxSecretCipher;
@@ -105,8 +106,12 @@ final readonly class WebmailSettingsHtmxController
     public function settingsModal(ServerRequestInterface $request): ResponseInterface
     {
         $userId = (int) $this->currentUser->getId();
+        $this->unlockSession();
         $params = $request->getQueryParams();
         $mailboxId = (int) ($params['mailbox_id'] ?? 0);
+        $rawTab = strtolower(trim((string) ($params['tab'] ?? 'identity')));
+        $allowedTabs = ['identity', 'folders', 'signature', 'preferences', 'smime', 'sieve'];
+        $activeTab = in_array($rawTab, $allowedTabs, true) ? $rawTab : 'identity';
 
         $mailboxes = $this->authService->getUserMailboxes($userId);
         $targetMailbox = array_find($mailboxes, static fn($mbox): bool => $mbox->id === $mailboxId);
@@ -114,7 +119,7 @@ final readonly class WebmailSettingsHtmxController
             return $this->renderAlert('danger', 'Mailbox not found.', 404, 'm-3');
         }
 
-        $folders = $this->folderService->getMailboxFolders($mailboxId, $userId);
+        $folders = $this->folderService->getMailboxFolders($mailboxId, $userId, true);
         $server = $this->mailRepo?->findMailServerById($targetMailbox->mailServerId);
         $sieveState = $this->loadManageSieveState($targetMailbox, $server);
         $oauthAvailable = $targetMailbox->isOAuth2()
@@ -124,6 +129,7 @@ final readonly class WebmailSettingsHtmxController
         return $this->htmlResponse($this->twig->render('mail/webmail/partials/settings_modal.twig', [
             'mailbox'                  => $targetMailbox,
             'folders'                  => $folders,
+            'active_tab'               => $activeTab,
             'oauth_available'          => $oauthAvailable,
             'sieve_enabled'            => $server !== null && $server->sieveEnabled,
             'sieve_rules'              => $sieveState['rules'],
@@ -136,6 +142,7 @@ final readonly class WebmailSettingsHtmxController
     public function saveSettings(ServerRequestInterface $request): ResponseInterface
     {
         $userId = (int) $this->currentUser->getId();
+        $this->unlockSession();
         $body = (array) $request->getParsedBody();
         $mailboxId = (int) ($body['mailbox_id'] ?? 0);
         $ctx = $this->resolvePermissionContext($request);
@@ -151,9 +158,17 @@ final readonly class WebmailSettingsHtmxController
                     $rcptEmail !== '' ? $rcptEmail : null
                 );
             }
+            $cleanSig = HtmlSanitizerService::sanitizeOutgoingEmail((string) ($body['signature_html'] ?? ''));
+            $triggerJson = json_encode([
+                'mailFoldersChanged' => true,
+                'mailSettingsSaved'  => [
+                    'mailbox_id'     => $mailboxId,
+                    'signature_html' => $cleanSig,
+                ],
+            ], JSON_UNESCAPED_UNICODE | JSON_THROW_ON_ERROR);
             $response = $success
                 ? $this->renderAlert('success', 'Mailbox settings saved successfully!', 200, self::ALERT_CLASS_SMALL)
-                    ->withHeader('HX-Trigger', 'mailFoldersChanged')
+                    ->withHeader('HX-Trigger', $triggerJson)
                 : $this->renderAlert('danger', 'Failed to save mailbox settings.', 400, self::ALERT_CLASS_SMALL);
         } catch (WebmailAuthException $e) {
             error_log('[WebmailSettingsHtmxController] saveSettings denied: ' . $e->getMessage());
@@ -207,45 +222,27 @@ final readonly class WebmailSettingsHtmxController
             $client = $this->openAuthenticatedSieveClient($mailbox, $server);
             try {
                 if (empty($body['force_overwrite_sieve']) && $this->hasForeignActiveSieveScript($client, $builder)) {
-                    $response = $this->renderAlert(
-                        'warning',
-                        'An external Sieve script is active on this server. Confirm overwrite to proceed.',
-                        409,
-                        self::ALERT_CLASS_SMALL
-                    );
+                    $msg = 'An external Sieve script is active on this server. Confirm overwrite to proceed.';
+                    $response = $this->renderAlert('warning', $msg, 409, self::ALERT_CLASS_SMALL);
                 } else {
                     $hasActiveContent = $rules !== [] || !empty($vacation['enabled']);
                     $client->putAndActivateScript(WebmailSieveScriptBuilder::SCRIPT_NAME, $script, $hasActiveContent);
-                    $response = $this->renderAlert(
-                        'success',
-                        'ManageSieve filters and vacation auto-reply synchronized.',
-                        200,
-                        self::ALERT_CLASS_SMALL
-                    );
+                    $msg = 'ManageSieve filters and vacation auto-reply synchronized.';
+                    $response = $this->renderAlert('success', $msg, 200, self::ALERT_CLASS_SMALL);
                 }
             } finally {
                 $client->disconnect();
             }
         } catch (Exception $e) {
             error_log('[WebmailSettingsHtmxController] saveSieveSettings failed: ' . $e->getMessage());
-            $response = $this->renderAlert(
-                'danger',
-                'Failed to synchronize ManageSieve script with server.',
-                400,
-                self::ALERT_CLASS_SMALL
-            );
+            $msg = 'Failed to synchronize ManageSieve script with server.';
+            $response = $this->renderAlert('danger', $msg, 400, self::ALERT_CLASS_SMALL);
         }
 
         return $response;
     }
 
-    /**
-     * @return array{
-     *     rules: list<array<string, mixed>>,
-     *     vacation: array<string, mixed>,
-     *     has_foreign_active: bool
-     * }
-     */
+    /** @return array{rules: list<array<string, mixed>>, vacation: array<string, mixed>, has_foreign_active: bool} */
     private function loadManageSieveState(UserMailbox $mailbox, ?MailServer $server): array
     {
         $builder = new WebmailSieveScriptBuilder();
@@ -378,5 +375,12 @@ final readonly class WebmailSettingsHtmxController
             ->withHeader('Content-Type', 'text/html; charset=utf-8');
         $response->getBody()->write($html);
         return $response;
+    }
+
+    private function unlockSession(): void
+    {
+        if (session_status() === PHP_SESSION_ACTIVE) {
+            session_write_close();
+        }
     }
 }

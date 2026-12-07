@@ -40,7 +40,7 @@ final readonly class RecordMentionNoteService
         private ?PermissionGuard $guard = null,
         ?SecurityFilterClauseBuilder $securityFilterBuilder = null,
     ) {
-        $this->defaultPrefix = $this->resolveActivePrefix($defaultPrefix, false);
+        $this->defaultPrefix = TierPrefixResolver::explicitOrActive($defaultPrefix);
         $this->userScopeQuery = new RecordMentionUserScopeQuery($pdo, $securityFilterBuilder);
     }
 
@@ -329,17 +329,10 @@ final readonly class RecordMentionNoteService
         return SqlTableSchemaHelper::getTableColumns($this->pdo, $tableName) !== [] ? $tableName : null;
     }
 
-    private function resolveActivePrefix(?string $tablePrefix, bool $useDefault = true): string
+    private function resolveActivePrefix(?string $tablePrefix): string
     {
         $candidate = $tablePrefix !== null ? trim($tablePrefix) : '';
-        if (TierRegistry::isValidPrefix((string) ($candidate))) {
-            return $candidate;
-        }
-        if ($useDefault && TierRegistry::isValidPrefix((string) ($this->defaultPrefix))) {
-            return $this->defaultPrefix;
-        }
-        $resolved = trim((new TierPrefixResolver())->resolvePrefix());
 
-        return TierRegistry::isValidPrefix((string) ($resolved)) ? $resolved : AppTier::panel()->prefix();
+        return TierRegistry::isValidPrefix($candidate) ? $candidate : $this->defaultPrefix;
     }
 }

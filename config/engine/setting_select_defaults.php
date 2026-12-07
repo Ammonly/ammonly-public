@@ -31,6 +31,12 @@ return [
             ['value' => 'icons_and_labels', 'label' => 'Icons & Labels'],
             ['value' => 'labels_only', 'label' => 'Labels Only'],
         ],
+        'price_display_mode' => [
+            ['value' => 'gross', 'label' => 'Default to Gross (incl. VAT, switchable)'],
+            ['value' => 'net', 'label' => 'Default to Net (+ VAT, switchable)'],
+            ['value' => 'gross_only', 'label' => 'Gross Only (incl. VAT, switcher disabled)'],
+            ['value' => 'net_only', 'label' => 'Net Only (+ VAT, switcher disabled)'],
+        ],
         'debug.log_driver' => [
             ['value' => 'file', 'label' => 'File Storage'],
             ['value' => 'database', 'label' => 'Database'],

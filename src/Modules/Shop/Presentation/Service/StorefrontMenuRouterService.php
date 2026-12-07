@@ -103,22 +103,37 @@ final readonly class StorefrontMenuRouterService implements MenuRouteLookupInter
     }
 
     /**
-     * Builds a nested navigation tree for a given location (`storefront_header`, `storefront_footer`,
-     * `storefront_user`) filtered by `$languageCode` (`*` or exact language) and `$visitorContext`.
-     *
      * @param array<string, mixed> $visitorContext
      * @return list<array<string, mixed>>
      */
     public function getNavigationTree(
-        string $menuLocation,
-        string $languageCode = 'pl',
-        array $visitorContext = []
+        string $menuLocation, string $languageCode = 'pl', array $visitorContext = []
     ): array {
         $rows = $this->repository->findActiveRowsByLocation($menuLocation, $languageCode, $this->menuTable);
         $deduped = $this->deduplicateByAssociationKey($rows, $languageCode);
         $visibleRows = $this->accessPolicy->filterAccessibleEntities($deduped, $visitorContext);
 
-        return $this->buildNestedNavigationArray($visibleRows);
+        return $this->pruneHiddenNavigationNodes($this->buildNestedNavigationArray($visibleRows));
+    }
+
+    /**
+     * @param list<array<string, mixed>> $nodes
+     * @return list<array<string, mixed>>
+     */
+    private function pruneHiddenNavigationNodes(array $nodes): array
+    {
+        $visible = [];
+        foreach ($nodes as $node) {
+            if ((int) ($node['show_in_menu'] ?? 1) === 0) {
+                continue;
+            }
+            $node['children'] = is_array($node['children'] ?? null)
+                ? $this->pruneHiddenNavigationNodes($node['children'])
+                : [];
+            $visible[] = $node;
+        }
+
+        return $visible;
     }
 
     /**
@@ -167,17 +182,11 @@ final readonly class StorefrontMenuRouterService implements MenuRouteLookupInter
         return $result;
     }
 
-    /**
-     * Returns the ordered breadcrumb trail for a menu item ID using Nested Set boundaries.
-     *
-     * @return list<array<string, mixed>>
-     */
+    /** @return list<array<string, mixed>> */
     public function getBreadcrumbsForMenuItem(int $menuItemId): array
     {
         $rows = $this->treeService->getBreadcrumbs(
-            $this->menuTable,
-            $menuItemId,
-            [],
+            $this->menuTable, $menuItemId, [],
             ['id', 'parent_id', 'level', 'lft', 'rgt', 'sort_order', 'path', 'label', 'route_url']
         );
 
@@ -223,16 +232,12 @@ final readonly class StorefrontMenuRouterService implements MenuRouteLookupInter
     }
 
     /**
-     * Lists accessible active menu routes whose `target_type` matches any of `$targetTypes`.
-     *
      * @param list<string>         $targetTypes
      * @param array<string, mixed> $visitorContext
      * @return list<ResolvedMenuRouteDto>
      */
     public function listRoutesByTargetTypes(
-        array $targetTypes,
-        string $languageCode = '*',
-        array $visitorContext = []
+        array $targetTypes, string $languageCode = '*', array $visitorContext = []
     ): array {
         $allowed = array_map(static fn(string $t): string => strtolower(trim($t)), $targetTypes);
         $rows = $this->repository->findActiveRowsByTargetTypes($allowed, $languageCode, $this->menuTable);

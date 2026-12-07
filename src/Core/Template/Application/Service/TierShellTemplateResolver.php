@@ -71,11 +71,7 @@ final readonly class TierShellTemplateResolver
         return $this->hydrateResolvedShell($row, $context);
     }
 
-    /**
-     * Resolves merged style configuration for external `/assets/theme-tokens/{id}.css` generation.
-     *
-     * @return array<string, mixed>
-     */
+    /** @return array<string, mixed> */
     public function resolveShellStyleForTokens(int $templateId, bool $allowDraftPreview = false): array
     {
         if ($templateId <= 0) {
@@ -86,6 +82,22 @@ final readonly class TierShellTemplateResolver
             : $this->repository->findActiveById($templateId);
 
         return is_array($row) ? $this->buildMergedStyleConfig($row) : [];
+    }
+
+    public function resolveShellVersionHash(int $templateId, bool $allowDraftPreview = false): string
+    {
+        if ($templateId <= 0) {
+            return '__missing__';
+        }
+        $row = $allowDraftPreview
+            ? $this->repository->findByIdForPreview($templateId)
+            : $this->repository->findActiveById($templateId);
+        if (!is_array($row)) {
+            return '__missing__';
+        }
+        $style = $this->buildMergedStyleConfig($row);
+
+        return substr(hash('sha256', (string) ($row['updated_at'] ?? '') . ':' . json_encode($style)), 0, 10);
     }
 
     /**
@@ -123,11 +135,7 @@ final readonly class TierShellTemplateResolver
         return $items;
     }
 
-    /**
-     * Returns allowed theme slugs/codes for `UiPreferencesContract` dynamic validation in the active tier.
-     *
-     * @return list<string>
-     */
+    /** @return list<string> */
     public function resolveAllowedThemeSlugs(): array
     {
         $slugs = ['tabler', 'wcag'];
@@ -149,9 +157,17 @@ final readonly class TierShellTemplateResolver
         UserLoginTemplateSyncService::saveUserTemplate($this->pdo, $this->prefix, $userId, $templateCode);
     }
 
-    /**
-     * @return array<string, mixed>|null
-     */
+    public function loadShopCustomerPreferredTemplate(int $customerId): ?string
+    {
+        return UserLoginTemplateSyncService::loadShopCustomerTemplate($this->pdo, $this->prefix, $customerId);
+    }
+
+    public function saveShopCustomerPreferredTemplate(int $customerId, string $templateCode): void
+    {
+        UserLoginTemplateSyncService::saveShopCustomerTemplate($this->pdo, $this->prefix, $customerId, $templateCode);
+    }
+
+    /** @return array<string, mixed>|null */
     private function findByCascade(?string $userCode, ?int $menuTemplateId): ?array
     {
         if ($userCode !== null && $this->isValidCandidateSlug($userCode)) {
@@ -171,9 +187,7 @@ final readonly class TierShellTemplateResolver
         return $this->repository->findDefaultActiveShell();
     }
 
-    /**
-     * @return array<string, mixed>|null
-     */
+    /** @return array<string, mixed>|null */
     private function findActiveShellByCodeOrSlug(string $candidate): ?array
     {
         $needle = strtolower($candidate);
@@ -232,9 +246,7 @@ final readonly class TierShellTemplateResolver
         ];
     }
 
-    /**
-     * @return ResolvedTierShell
-     */
+    /** @return ResolvedTierShell */
     private function buildBuiltinFallback(?string $userCode, string $context): array
     {
         $isWcag = is_string($userCode) && strtolower(trim($userCode)) === 'wcag';
@@ -305,19 +317,17 @@ final readonly class TierShellTemplateResolver
             || in_array($pkg, ['layout_wcag', 'template_storefront_wcag'], true);
 
         return match (true) {
-            $isWcag                          => 'wcag',
+            $isWcag                            => 'wcag',
             $code === 'tabler',
-            $pkg === 'layout_tabler'         => 'tabler',
+            $pkg === 'layout_tabler'           => 'tabler',
             str_starts_with($pkg, 'imported_') => substr($pkg, 9),
-            $code !== ''                     => $code,
-            default                          => 'tabler',
+            str_starts_with($pkg, 'template_') => substr($pkg, 9),
+            $code !== ''                       => $code,
+            default                            => 'tabler',
         };
     }
 
-    /**
-     * @param array<string, mixed> $row
-     * @return array<string, mixed>
-     */
+    /** @param array<string, mixed> $row @return array<string, mixed> */
     private function buildMergedStyleConfig(array $row): array
     {
         $style = $this->decodeJsonMap($row['style_config_json'] ?? null);

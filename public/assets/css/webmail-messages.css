@@ -176,51 +176,39 @@
     display: inline-flex;
 }
 
-/* Tier 2: Medium Container (< 780px) -> Icons only with tooltips, hide text labels */
-@container previewPane (max-width: 780px) {
-    .webmail-btn-label {
-        display: none;
-    }
-    .webmail-btn-action {
-        padding: 0.28rem 0.45rem;
-        min-width: 32px;
-        justify-content: center;
-    }
-    .webmail-action-secondary {
-        display: inline-flex;
-    }
-    .webmail-action-overflow {
-        display: inline-block;
-    }
+/* Tier 2: Medium Preview Pane (<= 780px) -> Icons only with tooltips, hide text labels */
+.webmail-preview-pane[data-preview-tier="md"] .webmail-btn-label,
+.webmail-preview-pane[data-preview-tier="sm"] .webmail-btn-label,
+.webmail-preview-pane[data-preview-tier="xs"] .webmail-btn-label {
+    display: none;
 }
 
-/* Tier 3: Compact Container (< 540px) -> Primary icons + 3-dots overflow dropdown */
-@container previewPane (max-width: 540px) {
-    .webmail-btn-label {
-        display: none;
-    }
-    .webmail-action-secondary {
-        display: none;
-    }
-    .webmail-action-overflow {
-        display: inline-block;
-    }
-    .webmail-overflow-compact-only {
-        display: block;
-    }
-    .webmail-action-divider {
-        display: none;
-    }
-    .webmail-badge-text {
-        display: none;
-    }
+.webmail-preview-pane[data-preview-tier="md"] .webmail-btn-action,
+.webmail-preview-pane[data-preview-tier="sm"] .webmail-btn-action,
+.webmail-preview-pane[data-preview-tier="xs"] .webmail-btn-action {
+    padding: 0.28rem 0.45rem;
+    min-width: 32px;
+    justify-content: center;
 }
 
-/* Tier 4: Ultra Compact Container (< 380px) -> Hide security badges to save space */
-@container previewPane (max-width: 380px) {
-    .webmail-security-badges {
-        display: none;
-    }
+/* Tier 3: Compact Preview Pane (<= 540px) -> Primary icons + 3-dots overflow dropdown */
+.webmail-preview-pane[data-preview-tier="sm"] .webmail-action-secondary,
+.webmail-preview-pane[data-preview-tier="xs"] .webmail-action-secondary,
+.webmail-preview-pane[data-preview-tier="sm"] .webmail-action-divider,
+.webmail-preview-pane[data-preview-tier="xs"] .webmail-action-divider,
+.webmail-preview-pane[data-preview-tier="sm"] .webmail-badge-text,
+.webmail-preview-pane[data-preview-tier="xs"] .webmail-badge-text {
+    display: none;
+}
+
+.webmail-preview-pane[data-preview-tier="sm"] .webmail-overflow-compact-only,
+.webmail-preview-pane[data-preview-tier="xs"] .webmail-overflow-compact-only {
+    display: block;
+}
+
+/* Tier 4: Ultra Compact Preview Pane (<= 380px) -> Hide security badges to save space */
+.webmail-preview-pane[data-preview-tier="xs"] .webmail-security-badges {
+    display: none;
 }
 
 .webmail-attachment-filename {
@@ -279,10 +267,15 @@
    Isolated Iframe Sandbox
    ========================================================================== */
 
+.webmail-preview-body-container {
+    min-height: 280px;
+}
+
 .webmail-body-iframe {
+    flex: 1 1 auto;
     width: 100%;
     height: 100%;
-    min-height: 220px;
+    min-height: 320px;
     background-color: #ffffff;
 }
 

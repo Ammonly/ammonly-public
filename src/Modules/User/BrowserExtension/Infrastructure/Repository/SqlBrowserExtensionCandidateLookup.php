@@ -51,7 +51,9 @@ final readonly class SqlBrowserExtensionCandidateLookup implements BrowserExtens
             $clauses[] = '`phone` IN (' . $this->bindList($cleanPhones, 'ph', $params) . ')';
         }
 
-        $sql = 'SELECT `id`, `first_name`, `last_name`, `email`, `phone`, `owner`, `co_owners`, '
+        $coSelect = (new \App\Core\Engine\Application\Persistence\CoOwnerSnapshotColumn())
+            ->selectOrNull($this->pdo, trim($table, '`'), $table);
+        $sql = "SELECT `id`, `first_name`, `last_name`, `email`, `phone`, `owner`, {$coSelect}, "
             . "`shared_with`, `special_access` FROM {$table} WHERE `special_access` = :active AND ("
             . implode(' OR ', $clauses) . ') LIMIT 100';
         $stmt = $this->pdo->prepare($sql);
@@ -93,7 +95,9 @@ final readonly class SqlBrowserExtensionCandidateLookup implements BrowserExtens
             $clauses[] = "(`email` LIKE {$keyEm} OR `website` LIKE {$keyWeb})";
         }
 
-        $sql = 'SELECT `id`, `name`, `tax_identifier`, `email`, `website`, `owner`, `co_owners`, '
+        $coSelect = (new \App\Core\Engine\Application\Persistence\CoOwnerSnapshotColumn())
+            ->selectOrNull($this->pdo, trim($table, '`'), $table);
+        $sql = "SELECT `id`, `name`, `tax_identifier`, `email`, `website`, `owner`, {$coSelect}, "
             . "`shared_with`, `special_access` FROM {$table} WHERE `special_access` = :active AND ("
             . implode(' OR ', $clauses) . ') LIMIT 100';
         $stmt = $this->pdo->prepare($sql);

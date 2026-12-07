@@ -58,7 +58,9 @@ final readonly class ShopCatalogQueryFilterService
         $selectedAttrs = ShopCatalogFilterUrlHelper::extractAttributeFilters($queryParams);
 
         $rawCategories = $this->catalogService->getAllCategories();
-        $categories = ShopCategoryHierarchyService::buildLocalizedTree($rawCategories, $locale);
+        $categories = ShopCatalogCategoryFilter::filterTree(
+            ShopCategoryHierarchyService::buildLocalizedTree($rawCategories, $locale)
+        );
         $suppliers = $this->catalogService->getSuppliers();
         $currentCategory = $categorySlug !== null
             ? ($this->findCategoryInList($rawCategories, $categorySlug)

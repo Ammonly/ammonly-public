@@ -66,6 +66,7 @@ final class SafeStorefrontUrlTwigExtension extends AbstractAttributeTwigExtensio
             ? $context['storefront_base_style']
             : [];
         $packageCode = is_string($activeTheme['package_code'] ?? null) ? $activeTheme['package_code'] : null;
+        $parentPkg = is_string($baseStyle['parent_package_code'] ?? null) ? $baseStyle['parent_package_code'] : null;
         $preset = null;
         if (is_string($baseStyle['preset'] ?? null)) {
             $preset = $baseStyle['preset'];
@@ -73,6 +74,6 @@ final class SafeStorefrontUrlTwigExtension extends AbstractAttributeTwigExtensio
             $preset = $context['shop_preset'];
         }
 
-        return $this->packageResolver->resolve($logicalTwigPath, $packageCode, $preset);
+        return $this->packageResolver->resolve($logicalTwigPath, $packageCode, $preset, $parentPkg);
     }
 }

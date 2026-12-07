@@ -83,6 +83,7 @@ final readonly class NewsletterPluginBlock implements BlockInterface
             'show_last_name' => $showLastName,
             'form_variant'   => $variant,
             'shop_base'      => $base,
+            'current_locale' => $locale,
             'form_source'    => (string) ($options['source'] ?? 'shop_plugin'),
             'privacy_href'   => $this->configService?->privacyUrl($locale) ?? ($base . '/privacy-policy'),
             'pow_challenge'  => $this->powChallengeService?->createChallenge(PowChallengeService::DIFFICULTY_EASY),
@@ -173,6 +174,7 @@ final readonly class NewsletterPluginBlock implements BlockInterface
             . '<form action="' . $safeAction . '" method="POST" hx-post="' . $safeAction . '" '
             . 'hx-target="#' . $cid . '" hx-swap="innerHTML">' . $csrfField
             . '<input type="hidden" name="source" value="shop_plugin">'
+            . '<input type="hidden" name="language_code" value="' . $e($locale) . '">'
             . '<div class="d-none" aria-hidden="true">'
             . '<input type="text" name="website_url" value="" tabindex="-1" autocomplete="off"></div>'
             . $nameRow

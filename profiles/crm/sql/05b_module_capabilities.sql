@@ -128,7 +128,8 @@ SET `is_title` = 1
 WHERE `field_key` IN (
     'name', 'subject', 'title', 'username', 'last_name', 'contract_name',
     'project_name', 'stage_name', 'task_name', 'product_name', 'service_name',
-    'digital_name', 'sold_item_name', 'order_number', 'quote_number', 'cart_number', 'category_name'
+    'digital_name', 'sold_item_name', 'order_number', 'quote_number',
+    'cart_number', 'category_name', 'inquiry_number'
 ) AND `is_system` = 0;
 
 UPDATE `c_core_field_records`

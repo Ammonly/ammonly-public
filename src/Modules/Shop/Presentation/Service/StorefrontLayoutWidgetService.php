@@ -210,6 +210,13 @@ final readonly class StorefrontLayoutWidgetService
      */
     private function matchesMenuAssignment(array $row, ?int $activeMenuId, array $visitorContext = []): bool
     {
+        $params = !empty($row['params_json']) && is_string($row['params_json'])
+            ? JsonArrayHelper::decode($row['params_json'])
+            : [];
+        $showOn = (string) ($params['show_on'] ?? 'both');
+        if (!ModuleDisplayConditionEvaluator::matchesPageScope($showOn, $visitorContext)) {
+            return false;
+        }
         $mode = strtolower(trim((string) ($row['menu_assignment'] ?? 'all')));
         if ($mode === 'all' || $mode === '') {
             return true;
@@ -217,9 +224,6 @@ final readonly class StorefrontLayoutWidgetService
         $rawIds = (string) ($row['assigned_menu_ids'] ?? '');
         $ids = preg_match_all('/\d+/', $rawIds, $m) > 0
             ? array_values(array_filter(array_map('intval', $m[0]), static fn(int $id): bool => $id > 0))
-            : [];
-        $params = !empty($row['params_json']) && is_string($row['params_json'])
-            ? JsonArrayHelper::decode($row['params_json'])
             : [];
         $includeChildren = !array_key_exists('include_child_items', $params) || (bool) $params['include_child_items'];
         $candidates = $includeChildren && is_array($visitorContext['menu_lineage_ids'] ?? null)
@@ -260,12 +264,15 @@ final readonly class StorefrontLayoutWidgetService
         }
 
         $showTitle = !isset($row['show_title']) || (int) $row['show_title'] === 1;
+        $explicitTitle = array_key_exists('title', $params) && is_scalar($params['title'])
+            ? (string) $params['title']
+            : null;
         $runtimeHints = array_intersect_key($visitorContext, array_flip([
             'active_menu_category_id', 'active_category_id', 'current_path', 'current_slug', 'base_path',
-            'headings', 'nav_pages', 'prev_page', 'next_page',
+            'headings', 'nav_pages', 'prev_page', 'next_page', 'page_kind',
         ]));
         $options = array_merge($params, $runtimeHints, [
-            'title'           => $showTitle ? (string) ($row['title'] ?? '') : '',
+            'title'           => $explicitTitle ?? ($showTitle ? (string) ($row['title'] ?? '') : ''),
             'show_title'      => $showTitle,
             'display_variant' => (string) ($row['display_variant'] ?? ($params['display_variant'] ?? 'default')),
             'chrome'          => (string) ($row['chrome'] ?? 'card'),
@@ -335,6 +342,11 @@ final readonly class StorefrontLayoutWidgetService
                 $this->catalogService, $this->accessPolicy, $this->twig
             ),
             'LanguageSwitcherWidgetBlock' => new LanguageSwitcherWidgetBlock(),
+            'GuestTemplateSwitcherPluginBlock' =>
+                new \App\Modules\Admin\ViewTemplates\Presentation\Block\GuestTemplateSwitcherPluginBlock(
+                    $this->twig,
+                    $this->translator
+                ),
             'CustomHtmlWidgetBlock' => new CustomHtmlWidgetBlock($this->configService),
             'ContactFormPluginBlock' => new ContactFormPluginBlock(
                 $this->twig,

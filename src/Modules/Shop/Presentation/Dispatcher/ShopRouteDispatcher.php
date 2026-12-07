@@ -95,8 +95,8 @@ final readonly class ShopRouteDispatcher implements ModuleRouteDispatcherInterfa
     public function canDispatch(string $path): bool
     {
         if (str_starts_with($path, '/api/v1/shop/')) {
-            $excluded = '#^/api/v1/shop/(openapi\.json|engine|structure|about|audit|auth/sso|auth/webauthn|user'
-                . '|access|profiles|settings|cron|mail|layout|search)(/|$)#';
+            $excluded = '#^/api/v1/shop/(openapi\.json|system|cluster|server|engine|structure|about|audit'
+                . '|auth/sso|auth/webauthn|user|access|profiles|settings|cron|mail|layout|search)(/|$)#';
 
             return !preg_match($excluded, $path);
         }

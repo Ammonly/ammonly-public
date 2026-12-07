@@ -60,7 +60,11 @@ final readonly class YiiDbConnectionFactory
             $hasMysqlClass = class_exists(\Pdo\Mysql::class);
             $initAttr = $hasMysqlClass ? \Pdo\Mysql::ATTR_INIT_COMMAND : PDO::MYSQL_ATTR_INIT_COMMAND;
             $multiAttr = $hasMysqlClass ? \Pdo\Mysql::ATTR_MULTI_STATEMENTS : PDO::MYSQL_ATTR_MULTI_STATEMENTS;
-            $pdoOptions[$initAttr] = sprintf('SET NAMES %s COLLATE %s_unicode_ci', $safeCharset, $safeCharset);
+            $pdoOptions[$initAttr] = sprintf(
+                'SET NAMES %s COLLATE %s_unicode_ci, SESSION group_concat_max_len = 1048576',
+                $safeCharset,
+                $safeCharset
+            );
             $pdoOptions[$multiAttr] = false;
         }
 

@@ -15,7 +15,7 @@
         <button type="button"
                 class="btn btn-outline-secondary btn-sm d-flex align-items-center gap-1"
                 id="webmail-compose-save-draft-btn"
-                hx-post="/htmx/mail/draft"
+                hx-post="{{ base_path|default('') }}/htmx/mail/draft"
                 hx-include="#webmail-compose-form"
                 hx-encoding="multipart/form-data"
                 hx-target="#compose-autosave-indicator"

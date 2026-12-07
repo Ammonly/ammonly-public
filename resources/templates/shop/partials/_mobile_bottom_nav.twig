@@ -44,7 +44,7 @@
         </span>
     </button>
 
-    {% if show_search|default(true) %}
+    {% if (show_search ?? true) and not ((show_search ?? true) is same as('false')) %}
     <button type="button"
             class="shop-mobile-bottom-nav__item"
             data-shop-mobile-search-focus="1">
@@ -55,7 +55,7 @@
     </button>
     {% endif %}
 
-    {% if show_cart|default(true) %}
+    {% if (show_cart ?? true) and not ((show_cart ?? true) is same as('false')) %}
     <a href="{{ base_url|e('html_attr') }}/cart"
        class="shop-mobile-bottom-nav__item"
        data-bs-toggle="offcanvas"
@@ -75,7 +75,7 @@
     </a>
     {% endif %}
 
-    {% if show_account|default(true) %}
+    {% if (show_account ?? true) and not ((show_account ?? true) is same as('false')) %}
     <a href="{{ base_url|e('html_attr') }}{{ customer ? '/account' : '/login' }}"
        class="shop-mobile-bottom-nav__item{{ is_account ? ' is-active' : '' }}"
        {% if is_account %}aria-current="page"{% endif %}>

@@ -16,7 +16,7 @@ use PDOException;
 use PDOStatement;
 
 /**
- * Idempotently provisions canonical ownership columns (`owner`, `co_owners`, `shared_with`),
+ * Idempotently provisions canonical ownership columns (`owner`, `shared_with`, `created_by`),
  * field metadata (`7004`, `7005`, `7009`), and baseline sharing policy rows across all registered tiers.
  */
 final readonly class SystemOwnershipFieldProvisioner
@@ -52,7 +52,7 @@ final readonly class SystemOwnershipFieldProvisioner
     }
 
     /**
-     * Builds DDL clauses to add missing `owner`, `co_owners`, `shared_with`, and `created_by` columns.
+     * Builds DDL clauses to add missing `owner`, `shared_with`, and `created_by` columns.
      *
      * @param array<string, bool> $existingCols
      * @return list<string>
@@ -77,11 +77,6 @@ final readonly class SystemOwnershipFieldProvisioner
                 $clauses[] = 'ADD COLUMN `created_by` INT(10) UNSIGNED NOT NULL DEFAULT 1';
                 $clauses[] = sprintf('ADD INDEX `idx_%s_created_by` (`created_by`)', $idxSuffix);
             }
-        }
-        if (!isset($existingCols[self::FIELD_CO_OWNERS])) {
-            $clauses[] = $driver === 'sqlite'
-                ? sprintf('ALTER TABLE "%s" ADD COLUMN co_owners TEXT DEFAULT NULL', $safeTable)
-                : 'ADD COLUMN `co_owners` JSON DEFAULT NULL';
         }
         if (!isset($existingCols[self::FIELD_SHARED_WITH])) {
             $clauses[] = $driver === 'sqlite'
@@ -366,7 +361,6 @@ final readonly class SystemOwnershipFieldProvisioner
             }
         }
         $schemaMap[$tableName][self::FIELD_OWNER] = true;
-        $schemaMap[$tableName][self::FIELD_CO_OWNERS] = true;
         $schemaMap[$tableName][self::FIELD_SHARED_WITH] = true;
         $schemaMap[$tableName][self::FIELD_CREATED_BY] = true;
     }

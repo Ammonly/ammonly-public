@@ -28,12 +28,12 @@ final class SqlStorefrontLayoutRepository
         . '`module_name`, `type`, `target_type`, `target_entity_id`, `template_id`, `sidebar_position`, '
         . '`page_heading`, `show_page_heading`, `page_heading_tag`, `show_in_menu`, `open_in_new_tab`, '
         . '`meta_title`, `meta_description`, `meta_robots`, `label`, `route_url`, '
-        . '`icon_class`, `params_json`, `sort_order`, `is_active`, `owner`, `co_owners`';
+        . '`icon_class`, `params_json`, `sort_order`, `is_active`, `owner`';
 
     private const string DEFAULT_WIDGET_COLS = '`id`, `widget_key`, `widget_type`, `title`, `show_title`, '
         . '`position_code`, `block_class`, `language_code`, `association_key`, `view_access`, `menu_assignment`, '
         . '`assigned_menu_ids`, `chrome`, `params_json`, `publish_up`, `publish_down`, `sort_order`, '
-        . '`is_active`, `special_access`, `owner`, `co_owners`';
+        . '`is_active`, `special_access`, `owner`';
     private const string SQL_ORDER_SORT_ID = 'ORDER BY `sort_order` ASC, `id` ASC';
 
     private readonly string $tablePrefix;
@@ -289,9 +289,14 @@ final class SqlStorefrontLayoutRepository
         $cols = array_keys(SqlTableSchemaHelper::getTableColumns($this->pdo, $table));
         $safeCols = array_values(array_filter(
             $cols,
-            static fn(string $col): bool => SqlIdentifierValidator::isValid($col)
+            static fn(string $col): bool => $col !== 'co_owners' && SqlIdentifierValidator::isValid($col)
         ));
+        $base = $safeCols !== [] ? '`' . implode('`, `', $safeCols) . '`' : $fallbackCols;
+        $coSelect = SqlIdentifierValidator::isValid($table)
+            ? (new \App\Core\Engine\Application\Persistence\CoOwnerSnapshotColumn())
+                ->selectOrNull($this->pdo, $table, SqlIdentifierValidator::quote($table))
+            : 'NULL AS `co_owners`';
 
-        return $safeCols !== [] ? '`' . implode('`, `', $safeCols) . '`' : $fallbackCols;
+        return $base . ', ' . $coSelect;
     }
 }

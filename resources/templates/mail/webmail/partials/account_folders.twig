@@ -7,7 +7,8 @@
 {% from 'mail/webmail/partials/folder_item_macro.twig' import renderFolderItem %}
 
 {% set hasFolders = account.folders is defined and account.folders|length > 0 %}
-{% set retryUrl = '/htmx/mail/folders/account?mailbox_id=' ~ account.mailbox.id
+{% set basePrefix = base_path|default('') %}
+{% set retryUrl = basePrefix ~ '/htmx/mail/folders/account?mailbox_id=' ~ account.mailbox.id
     ~ '&active_mailbox_id=' ~ active_mailbox_id
     ~ '&folder=' ~ active_folder|e('url') %}
 
@@ -70,7 +71,8 @@
                 active_mailbox_id,
                 active_folder,
                 loop.first,
-                loop.last
+                loop.last,
+                basePrefix
             ) }}
         {% endfor %}
     </ul>

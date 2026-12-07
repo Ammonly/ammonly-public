@@ -17,6 +17,7 @@ use App\Modules\Shop\Customer\Domain\Repository\ShopCustomerRepositoryInterface;
 use App\Modules\Shop\Domain\Model\StorefrontOperationalPolicy;
 use DateTimeImmutable;
 use InvalidArgumentException;
+use App\Core\Security\Password\PasswordTimingEqualizer;
 
 /**
  * Domain application service orchestrating customer accounts, authentication, and order access.
@@ -25,8 +26,6 @@ use InvalidArgumentException;
  */
 final readonly class ShopCustomerAccountService
 {
-    private const string TIMING_GUARD_BCRYPT_DIGEST = '$2y$10$usesomesillystringfore7hnbRJHxXVLeakoG8K30oukPsA.ztMG';
-
     public function __construct(
         private ShopCustomerRepositoryInterface $customerRepository,
         private ?StorefrontConfigService $configService = null,
@@ -81,7 +80,7 @@ final readonly class ShopCustomerAccountService
     {
         $customer = $this->customerRepository->findByEmail($email);
         if ($customer === null || !$customer->canAuthenticateWithPassword()) {
-            password_verify($password, self::TIMING_GUARD_BCRYPT_DIGEST);
+            PasswordTimingEqualizer::equalize($password, PasswordTimingEqualizer::BCRYPT_DIGEST);
 
             return null;
         }

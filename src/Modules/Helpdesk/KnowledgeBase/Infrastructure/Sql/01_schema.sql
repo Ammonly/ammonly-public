@@ -31,7 +31,6 @@ CREATE TABLE IF NOT EXISTS `h_mod_knowledge_base_records` (
   `is_sync_enabled` tinyint(1) NOT NULL DEFAULT 1,
   `created_by` int(10) unsigned NOT NULL DEFAULT 1,
   `owner` int(10) unsigned NOT NULL DEFAULT 1,
-  `co_owners` longtext CHARACTER SET utf8mb4 COLLATE utf8mb4_bin DEFAULT NULL CHECK (json_valid(`co_owners`)),
   `created_at` datetime(6) NOT NULL DEFAULT current_timestamp(6),
   `updated_at` datetime(6) NOT NULL DEFAULT current_timestamp(6) ON UPDATE current_timestamp(6),
   `special_access` tinyint(3) unsigned NOT NULL DEFAULT 1,

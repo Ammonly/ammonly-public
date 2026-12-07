@@ -8,7 +8,7 @@
 {% set effective_desc = meta_description|default(
     page_description|default(
         'seo_default_desc'|trans('shop')|default(
-            'Modern B2B and B2C online store with live inventory, engineering services, and instant VAT invoices.'
+            'Modern B2B and B2C online store with engineering services and instant VAT invoices.'
         )
     )
 ) %}
@@ -75,7 +75,8 @@
 {% endfor %}
 
 {# OpenGraph / Facebook #}
-<meta property="og:site_name" content="{{ app_name|default('Ammonly Store')|e('html_attr') }}">
+<meta property="og:site_name"
+      content="{{ (storefront_config.brand_name|default(app_name|default('Ammonly Store')))|e('html_attr') }}">
 <meta property="og:type" content="{% block og_type %}{{ page is defined ? 'article' : 'website' }}{% endblock %}">
 <meta property="og:title" content="{% block og_title %}{{
     page_title|default('Ammonly Store - B2B & CMS Platform')|e('html_attr')

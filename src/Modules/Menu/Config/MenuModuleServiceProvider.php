@@ -10,6 +10,7 @@ defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
 use App\Core\Engine\Application\Security\PermissionGuard;
 use App\Core\Engine\Domain\Repository\MetadataRepositoryInterface;
+use App\Core\Tier\Application\Service\TierPrefixResolver;
 use App\Modules\Menu\Application\Service\MenuManagementService;
 use App\Modules\Menu\Application\Service\MenuManagementServiceInterface;
 use App\Modules\Menu\Application\Service\MenuRecordsQueryService;
@@ -119,18 +120,21 @@ final class MenuModuleServiceProvider implements ServiceProviderInterface
         MenuManagementServiceInterface $managementService,
         MenuTreeBuilderInterface $treeBuilder
     ): MenuApiController {
+        $prefix = (new TierPrefixResolver(pdo: $pdo))->resolvePrefix();
+
         return new MenuApiController(
             responseFactory: $psr17,
             menuRepository: $menuRepo,
             pdo: $pdo,
             twig: $twig,
+            tablePrefix: $prefix,
             metadataRepo: self::resolveOptional($c, MetadataRepositoryInterface::class),
             profileRepo: self::resolveOptional($c, ProfilePermissionRepositoryInterface::class),
             treeBuilder: $treeBuilder,
             managementService: $managementService,
             permissionGuard: self::resolveOptional($c, PermissionGuard::class),
             session: self::resolveOptional($c, SessionInterface::class),
-            recordsQueryService: new MenuRecordsQueryService($pdo),
+            recordsQueryService: new MenuRecordsQueryService($pdo, $prefix),
         );
     }
 

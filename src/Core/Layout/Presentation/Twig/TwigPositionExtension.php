@@ -30,7 +30,8 @@ class TwigPositionExtension extends AbstractAttributeTwigExtension
     private const array PASSTHROUGH_CONTEXT_KEYS = [
         'active_tier', 'app_profile', 'base_path', 'active_theme', 'active_theme_mode',
         'active_font_size', 'user_ui_mode', 'current_locale', 'available_languages',
-        'available_shell_templates', 'active_shell_template', 'sso_providers', 'error',
+        'available_shell_templates', 'active_shell_template', 'available_storefront_themes',
+        'active_storefront_theme', 'sso_providers', 'error',
         'success', 'app_name', 'app_logo', 'app_logo_dark', 'app_env', 'app_debug',
         'system_version', 'execution_time_ms', 'storefront_header_menu', 'current_path',
         'active_menu_id', 'current_module', 'view_type', 'view_mode', 'module', 'pageTitle',

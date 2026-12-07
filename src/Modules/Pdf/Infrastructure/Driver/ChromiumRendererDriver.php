@@ -25,6 +25,9 @@ final class ChromiumRendererDriver implements PdfRendererDriverInterface
 {
     public const array SUPPORTED_PDFA_FORMATS = ['PDF/A-1b', 'PDF/A-2b', 'PDF/A-3b'];
 
+    /** @var string Accessibility profile Gotenberg 9 pairs with PDF/A-1, -2 and -3 in one remediate stage. */
+    public const string PDFUA_PROFILE = 'PDF/UA-1';
+
     public const array CANDIDATE_PATHS = [
         // Linux / Unix / Container
         '/usr/bin/chromium',
@@ -218,7 +221,9 @@ final class ChromiumRendererDriver implements PdfRendererDriverInterface
     }
 
     /**
-     * Builds Gotenberg 8 multipart/form-data payload supporting archival PDF/A-2b and accessible PDF/UA.
+     * Builds the Gotenberg 9 multipart/form-data payload. PDF/A and PDF/UA conformance is requested through one
+     * `remediate` stage (Gotenberg 9 moved the former `pdfa` / `pdfua` fields there); every supported PDF/A-1/2/3
+     * profile pairs with PDF/UA-1.
      *
      * @param array<string, mixed> $options
      */
@@ -231,23 +236,22 @@ final class ChromiumRendererDriver implements PdfRendererDriverInterface
             . $assembledHtml . "\r\n",
         ];
 
+        $pdfua = !empty($options['pdfua']);
         $fields = [
-            'printBackground'   => ($options['print_background'] ?? true) === false ? 'false' : 'true',
-            'generateTaggedPdf' => ($options['tagged_pdf'] ?? true) === false ? 'false' : 'true',
+            'printBackground' => ($options['print_background'] ?? true) === false ? 'false' : 'true',
+            'nativeTaggedPdf' => ($options['tagged_pdf'] ?? true) === false && !$pdfua ? 'false' : 'true',
         ];
         if (strtolower((string) ($options['orientation'] ?? 'portrait')) === 'landscape') {
             $fields['landscape'] = 'true';
         }
         $pdfa = trim((string) ($options['pdfa'] ?? ''));
-        if ($pdfa !== '') {
-            if (!in_array($pdfa, self::SUPPORTED_PDFA_FORMATS, true)) {
-                throw new PdfRenderingException(sprintf('Unsupported Gotenberg PDF/A format "%s".', $pdfa));
-            }
-            $fields['pdfa'] = $pdfa;
+        if ($pdfa !== '' && !in_array($pdfa, self::SUPPORTED_PDFA_FORMATS, true)) {
+            throw new PdfRenderingException(sprintf('Unsupported Gotenberg PDF/A format "%s".', $pdfa));
         }
-        if (!empty($options['pdfua'])) {
-            $fields['pdfua'] = 'true';
-            $fields['generateTaggedPdf'] = 'true';
+        $profiles = array_values(array_filter([$pdfa, $pdfua ? self::PDFUA_PROFILE : '']));
+        if ($profiles !== []) {
+            $stage = ['op' => 'remediate', 'profile' => count($profiles) === 1 ? $profiles[0] : $profiles];
+            $fields['stages'] = json_encode([$stage], JSON_UNESCAPED_SLASHES | JSON_THROW_ON_ERROR);
         }
 
         foreach ($fields as $name => $value) {
@@ -278,6 +282,30 @@ final class ChromiumRendererDriver implements PdfRendererDriverInterface
                 'max_redirects'   => 0,
             ],
         ];
+    }
+
+    /**
+     * Verifies that PDF/A and PDF/UA XMP conformance markers are present when archival remediation was requested.
+     *
+     * Gotenberg 8 silently ignores Gotenberg 9 `stages` (`op: remediate`) form fields and returns HTTP 200 with a
+     * non-archival PDF; this fail-close check prevents silent archival compliance degradation.
+     *
+     * @param array<string, mixed> $options
+     */
+    public function assertPdfConformanceMetadata(string $binaryPdf, array $options): void
+    {
+        $pdfa = trim((string) ($options['pdfa'] ?? ''));
+        if ($pdfa !== '' && !str_contains($binaryPdf, 'pdfaid')) {
+            throw new PdfRenderingException(sprintf(
+                'Gotenberg output lacks required PDF/A (%s) XMP conformance metadata; ensure Gotenberg >= 9.',
+                $pdfa
+            ));
+        }
+        if (!empty($options['pdfua']) && !str_contains($binaryPdf, 'pdfuaid')) {
+            throw new PdfRenderingException(
+                'Gotenberg output lacks required PDF/UA XMP conformance metadata; ensure Gotenberg >= 9.'
+            );
+        }
     }
 
     /**
@@ -335,6 +363,7 @@ final class ChromiumRendererDriver implements PdfRendererDriverInterface
         if ($overflow || $ok === false || $httpCode !== 200 || !str_starts_with($response, '%PDF')) {
             throw new PdfRenderingException('Gotenberg remote rendering failed or returned invalid response.');
         }
+        $this->assertPdfConformanceMetadata($response, $options);
 
         return $response;
     }

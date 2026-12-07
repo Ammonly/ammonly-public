@@ -54,7 +54,7 @@ final readonly class SqlProcessAnalyticsRepository
         ?string $defaultPrefix = null,
         ?SecurityFilterClauseBuilder $securityFilterBuilder = null,
     ) {
-        $this->defaultPrefix = $this->resolvePrefix($defaultPrefix, false);
+        $this->defaultPrefix = TierPrefixResolver::explicitOrActive($defaultPrefix);
         $this->securityFilterBuilder = $securityFilterBuilder ?? new SecurityFilterClauseBuilder(null, null, $pdo);
     }
 
@@ -358,17 +358,10 @@ final readonly class SqlProcessAnalyticsRepository
         return $rows;
     }
 
-    private function resolvePrefix(?string $prefix, bool $useDefault = true): string
+    private function resolvePrefix(?string $prefix): string
     {
         $candidate = $prefix !== null ? trim($prefix) : '';
-        if (TierRegistry::isValidPrefix((string) ($candidate))) {
-            return $candidate;
-        }
-        if ($useDefault && TierRegistry::isValidPrefix((string) ($this->defaultPrefix))) {
-            return $this->defaultPrefix;
-        }
-        $resolved = trim((new TierPrefixResolver())->resolvePrefix());
 
-        return TierRegistry::isValidPrefix((string) ($resolved)) ? $resolved : AppTier::panel()->prefix();
+        return TierRegistry::isValidPrefix($candidate) ? $candidate : $this->defaultPrefix;
     }
 }

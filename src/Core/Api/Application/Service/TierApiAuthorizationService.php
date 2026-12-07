@@ -60,7 +60,7 @@ class TierApiAuthorizationService
         }
 
         $accessError = $this->checkTierAndModuleAccess($definition, $tier, $normalizedPath, $issuerTier)
-            ?? $this->checkGrantedScopes($definition, $grantedScopes);
+            ?? $this->checkGrantedScopes($definition, $grantedScopes, $issuerTier);
         if ($accessError !== null) {
             return $accessError;
         }
@@ -71,13 +71,20 @@ class TierApiAuthorizationService
     /**
      * @param array<int, mixed>|null $grantedScopes
      */
-    private function checkGrantedScopes(ApiMethodDefinition $definition, ?array $grantedScopes): ?TierApiAuthResult
-    {
+    private function checkGrantedScopes(
+        ApiMethodDefinition $definition,
+        ?array $grantedScopes,
+        ?AppTier $issuerTier = null,
+    ): ?TierApiAuthResult {
         if ($grantedScopes === null || $definition->accessLevel === ApiAccessLevel::Public) {
             return null;
         }
 
         $acceptedScopes = $definition->acceptedScopes();
+        if ($issuerTier !== null && $issuerTier->isPanel()) {
+            $isRead = in_array(strtoupper($definition->httpMethod), ['GET', 'HEAD', 'OPTIONS'], true);
+            $acceptedScopes[] = $isRead ? 'cluster:read' : 'cluster:write';
+        }
         foreach ($grantedScopes as $granted) {
             if (is_string($granted) && in_array($granted, $acceptedScopes, true)) {
                 return null;

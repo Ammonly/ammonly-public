@@ -14,6 +14,7 @@ use App\Core\Security\StepUp\Middleware\SudoModeMiddleware;
 use App\Core\Template\Application\Importer\TemplatePackageImportException;
 use App\Core\Template\Application\Service\StorefrontThemeCloneService;
 use App\Core\Template\Presentation\Dto\CloneStorefrontThemeRequestDto;
+use App\Core\Tier\Application\Policy\TierAccessPolicy;
 use App\Core\Tier\Domain\Model\AppTier;
 use App\Shared\Infrastructure\Http\ApiResponseTrait;
 use App\Shared\Infrastructure\Validation\RequestValidationService;
@@ -138,8 +139,8 @@ final readonly class ViewTemplateCloneApiController
         if (!$ctx->isAuthenticated() || $ctx->actorUserId <= 0) {
             return $this->jsonError($this->responseFactory, 'Authentication required.', 401);
         }
-        $allowedTiers = [AppTier::panel()->tierId(), AppTier::from('shop')->tierId()];
-        if (!in_array($ctx->actorTierId, $allowedTiers, true)) {
+        $actorTier = AppTier::tryFromTierId($ctx->actorTierId);
+        if ($actorTier === null || !TierAccessPolicy::isModuleOperationalOnTier($actorTier, 'view_templates')) {
             return $this->jsonError($this->responseFactory, 'Control-Plane Panel tier required.', 403);
         }
 

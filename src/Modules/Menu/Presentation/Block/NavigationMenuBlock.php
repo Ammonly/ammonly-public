@@ -16,7 +16,7 @@ use App\Core\Tier\Domain\Model\AppTier;
 use App\Modules\Menu\Domain\Model\MenuItem;
 use App\Modules\Menu\Domain\Repository\MenuRepositoryInterface;
 use App\Modules\Menu\Presentation\Api\MenuApiController;
-use App\Shared\Http\SafeUriParser;
+use App\Modules\Menu\Presentation\Service\SidebarSsrStateResolver;
 use App\Shared\Utils\JsonArrayHelper;
 use Exception;
 use Psr\Http\Message\ServerRequestInterface;
@@ -44,6 +44,7 @@ final readonly class NavigationMenuBlock implements ConfigurableBlockInterface
         private MenuApiController|TierApiClientInterface|ApiClientInterface|MenuRepositoryInterface $menuSource,
         private TwigEnvironment $twig,
         private ?ServerRequestInterface $request = null,
+        private SidebarSsrStateResolver $ssrResolver = new SidebarSsrStateResolver(),
     ) {
     }
 
@@ -76,12 +77,12 @@ final readonly class NavigationMenuBlock implements ConfigurableBlockInterface
      */
     public function render(array $context = []): string
     {
-        $request = $this->resolveRequest($context);
+        $request = $this->ssrResolver->resolveRequest($context, $this->request);
         $menuTree = $this->resolveMenuTree($context, $request);
-        $currentPath = $this->resolveCurrentPath($context, $request);
+        $currentPath = $this->ssrResolver->resolveCurrentPath($context, $request);
         $currentScope = $this->resolveCurrentScope($currentPath, $context);
         $basePath = $this->resolveBasePath($currentPath, $context);
-        $navSource = $this->resolveNavSource($context, $request);
+        $navSource = $this->ssrResolver->resolveNavSource($context, $request);
         $variant = $this->resolveEffectiveVariant($context);
 
         $template = match ($variant) {
@@ -91,16 +92,22 @@ final readonly class NavigationMenuBlock implements ConfigurableBlockInterface
         };
 
         $pinnedCompanionRegistered = false;
+        $pinnedItems = [];
         if ($template === 'blocks/sidebar_menu.twig') {
             $pinnedCompanionRegistered = $this->registerPinnedMenuCompanion($context, $menuTree, $basePath);
+            $cookies = $this->ssrResolver->resolveCookies($context, $request);
+            $tierSlug = $this->resolveActiveTierSlug($currentPath, $context);
+            $pinnedItems = $this->ssrResolver->resolvePinnedItems($cookies, $tierSlug, $currentScope, $basePath);
         }
 
         $renderParams = [
-            'menuTree'     => $menuTree,
-            'currentPath'  => $currentPath,
-            'currentScope' => $currentScope,
-            'base_path'    => $basePath,
-            'navSource'    => $navSource,
+            'menuTree'         => $menuTree,
+            'currentPath'      => $currentPath,
+            'currentScope'     => $currentScope,
+            'base_path'        => $basePath,
+            'navSource'        => $navSource,
+            'best_matched_url' => $this->ssrResolver->resolveBestMatchedUrl($menuTree, $currentPath, $basePath),
+            'pinned_items'     => $pinnedItems,
         ];
         if ($pinnedCompanionRegistered) {
             $renderParams['pinned_modal_companion_registered'] = true;
@@ -153,22 +160,21 @@ final readonly class NavigationMenuBlock implements ConfigurableBlockInterface
     }
 
     /** @param array<string, mixed> $context */
-    private function resolveRequest(array $context): ?ServerRequestInterface
+    private function resolveActiveTierSlug(string $currentPath, array $context): string
     {
-        $ctxRequest = $context['request'] ?? null;
-        return $ctxRequest instanceof ServerRequestInterface ? $ctxRequest : $this->request;
-    }
+        $contextTier = (isset($context['active_tier']) && is_string($context['active_tier'])
+            ? AppTier::tryFromProfile($context['active_tier'])
+            : null)
+            ?? (isset($context['app_profile']) && is_string($context['app_profile'])
+                ? AppTier::tryFromProfile($context['app_profile'])
+                : null)
+            ?? $this->findTierMatchingPath($currentPath)
+            ?? (defined('AMMONLY_APP_PROFILE')
+                ? AppTier::tryFromProfile((string) constant('AMMONLY_APP_PROFILE'))
+                : null)
+            ?? AppTier::panel();
 
-    /** @param array<string, mixed> $context */
-    private function resolveNavSource(array $context, ?ServerRequestInterface $request): string
-    {
-        if (isset($context['nav_source']) && is_string($context['nav_source'])) {
-            return $context['nav_source'];
-        }
-        $contextCookies = isset($context['cookies']) && is_array($context['cookies']) ? $context['cookies'] : [];
-        $cookies = $request !== null ? $request->getCookieParams() : $contextCookies;
-
-        return ($cookies['ammonly_nav_source'] ?? null) === 'pinned' ? 'pinned' : 'menu';
+        return $contextTier->value;
     }
 
     /** @param array<string, mixed> $context */
@@ -221,21 +227,6 @@ final readonly class NavigationMenuBlock implements ConfigurableBlockInterface
         return null;
     }
 
-    /** @param array<string, mixed> $context */
-    private function resolveCurrentPath(array $context, ?ServerRequestInterface $request): string
-    {
-        if (isset($context['currentPath']) && is_string($context['currentPath'])) {
-            return $context['currentPath'];
-        }
-        if (isset($context['current_path']) && is_string($context['current_path']) && $context['current_path'] !== '') {
-            return $context['current_path'];
-        }
-        $fallbackUri = is_string($_SERVER['REQUEST_URI'] ?? null) ? $_SERVER['REQUEST_URI'] : '/';
-        $rawUri = $request !== null ? $request->getUri()->getPath() : $fallbackUri;
-
-        return SafeUriParser::extractPath($rawUri, '/');
-    }
-
     /**
      * @param array<string, mixed> $context
      * @return array<int, MenuItem>
@@ -267,7 +258,7 @@ final readonly class NavigationMenuBlock implements ConfigurableBlockInterface
                 $payload = JsonArrayHelper::decode((string) $response->getBody());
                 $rawItems = (array) ($payload['tree'] ?? $payload['data'] ?? []);
             } elseif ($this->menuSource instanceof TierApiClientInterface) {
-                $path = $this->resolveCurrentPath([], $request);
+                $path = $this->ssrResolver->resolveCurrentPath([], $request);
                 $profTier = defined('AMMONLY_APP_PROFILE')
                     ? AppTier::tryFromProfile((string) constant('AMMONLY_APP_PROFILE'))
                     : null;
@@ -307,7 +298,7 @@ final readonly class NavigationMenuBlock implements ConfigurableBlockInterface
     private function hydrateSingleMenuItem(array $raw): MenuItem
     {
         $children = is_array($raw['children'] ?? null) ? $this->hydrateMenuItems($raw['children']) : [];
-        $item = new MenuItem(
+        $item = (new MenuItem(
             (int) ($raw['id'] ?? 0),
             isset($raw['parent_id']) ? (int) $raw['parent_id'] : null,
             (string) ($raw['type'] ?? 'link'),
@@ -316,6 +307,10 @@ final readonly class NavigationMenuBlock implements ConfigurableBlockInterface
             isset($raw['icon_class']) ? (string) $raw['icon_class'] : null,
             (int) ($raw['sort_order'] ?? 0),
             (bool) ($raw['is_active'] ?? true)
+        ))->withCatalogMeta(
+            isset($raw['module_name']) && is_string($raw['module_name']) ? $raw['module_name'] : null,
+            isset($raw['tier_code']) && is_string($raw['tier_code']) ? $raw['tier_code'] : null,
+            isset($raw['category_type']) && is_string($raw['category_type']) ? $raw['category_type'] : null,
         );
         foreach ($children as $child) {
             $item->addChild($child);

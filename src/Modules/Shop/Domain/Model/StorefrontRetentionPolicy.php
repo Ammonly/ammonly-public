@@ -28,6 +28,7 @@ final readonly class StorefrontRetentionPolicy
     public const int DEFAULT_NEWSLETTER_RETENTION_DAYS = 1095;
     public const int DEFAULT_NEWSLETTER_DOI_TTL_HOURS = 24;
     public const int DEFAULT_NEWSLETTER_UNSUB_TTL_HOURS = 24;
+    public const int DEFAULT_NEWSLETTER_UNSUB_LINK_TTL_DAYS = 365;
 
     public function __construct(
         public int $sessionLifetimeSeconds = self::DEFAULT_SESSION_LIFETIME_SECONDS,
@@ -43,6 +44,7 @@ final readonly class StorefrontRetentionPolicy
         public int $newsletterRetentionDays = self::DEFAULT_NEWSLETTER_RETENTION_DAYS,
         public int $newsletterDoiTtlHours = self::DEFAULT_NEWSLETTER_DOI_TTL_HOURS,
         public int $newsletterUnsubTtlHours = self::DEFAULT_NEWSLETTER_UNSUB_TTL_HOURS,
+        public int $newsletterUnsubLinkTtlDays = self::DEFAULT_NEWSLETTER_UNSUB_LINK_TTL_DAYS,
     ) {
     }
 
@@ -67,6 +69,15 @@ final readonly class StorefrontRetentionPolicy
             newsletterRetentionDays: self::parseInt($settings, 'shop.newsletter_retention_days', 1095, 30, 3650),
             newsletterDoiTtlHours: self::parseInt($settings, 'shop.newsletter_doi_ttl_hours', 24, 1, 168),
             newsletterUnsubTtlHours: self::parseInt($settings, 'shop.newsletter_unsub_token_ttl_hours', 24, 1, 168),
+            newsletterUnsubLinkTtlDays: self::parseInt(
+                $settings,
+                isset($settings['newsletter.unsubscribe_link_ttl_days'])
+                    ? 'newsletter.unsubscribe_link_ttl_days'
+                    : 'shop.newsletter_unsubscribe_link_ttl_days',
+                self::DEFAULT_NEWSLETTER_UNSUB_LINK_TTL_DAYS,
+                1,
+                3650
+            ),
         );
     }
 
@@ -92,6 +103,7 @@ final readonly class StorefrontRetentionPolicy
             'newsletter_retention_days'       => $this->newsletterRetentionDays,
             'newsletter_doi_ttl_hours'        => $this->newsletterDoiTtlHours,
             'newsletter_unsub_token_ttl_hours' => $this->newsletterUnsubTtlHours,
+            'newsletter_unsub_link_ttl_days'  => $this->newsletterUnsubLinkTtlDays,
         ];
     }
 

@@ -89,6 +89,11 @@ final class SqlViewTemplateRepository implements ResettableCacheInterface
         return $this->tableName;
     }
 
+    public function getPdo(): ?PDO
+    {
+        return $this->pdo;
+    }
+
     /**
      * @return array<string, mixed>|null
      */

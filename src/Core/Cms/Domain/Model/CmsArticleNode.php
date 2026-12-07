@@ -16,7 +16,15 @@ use App\Core\Security\Sanitizer\HtmlSanitizerService;
  */
 final readonly class CmsArticleNode implements PageNodeInterface
 {
+    private const array ALLOWED_INTRO_MODES = ['both', 'list_only', 'article_only', 'hidden'];
+    private const array ALLOWED_INTRO_TAGS = ['callout', 'p_lead', 'blockquote', 'h2_lead'];
+    private const array ALLOWED_INFO_POSITIONS = ['above', 'below', 'both', 'hidden'];
+
     public string $content;
+    public string $introDisplayMode;
+    public string $introTag;
+    public string $infoBlockPosition;
+    public ?string $iconClass;
 
     public function __construct(
         public int $id,
@@ -47,8 +55,18 @@ final readonly class CmsArticleNode implements PageNodeInterface
         public ?string $tags = null,
         public ?string $layoutConfigJson = null,
         bool $alreadySanitized = false,
+        string $introDisplayMode = 'both',
+        string $introTag = 'callout',
+        string $infoBlockPosition = 'above',
+        ?string $iconClass = null,
+        public ?string $displayOptionsJson = null,
     ) {
         $this->content = $alreadySanitized ? $content : HtmlSanitizerService::sanitizeRichText($content);
+        $this->introDisplayMode = self::choice($introDisplayMode, self::ALLOWED_INTRO_MODES, 'both');
+        $this->introTag = self::choice($introTag, self::ALLOWED_INTRO_TAGS, 'callout');
+        $this->infoBlockPosition = self::choice($infoBlockPosition, self::ALLOWED_INFO_POSITIONS, 'above');
+        $sanIcon = MenuPresentationParamsDto::sanitizeIconClass($iconClass);
+        $this->iconClass = $sanIcon !== '' ? $sanIcon : null;
     }
 
     /** @param array<string, mixed> $row */
@@ -86,6 +104,11 @@ final readonly class CmsArticleNode implements PageNodeInterface
             tags: self::nullStr($row['tags'] ?? null),
             layoutConfigJson: self::nullStr($row['layout_config_json'] ?? null),
             alreadySanitized: true,
+            introDisplayMode: (string) ($row['intro_display_mode'] ?? 'both'),
+            introTag: (string) ($row['intro_tag'] ?? 'callout'),
+            infoBlockPosition: (string) ($row['info_block_position'] ?? 'above'),
+            iconClass: self::nullStr($row['icon_class'] ?? null),
+            displayOptionsJson: self::nullStr($row['display_options_json'] ?? null),
         );
     }
 
@@ -97,8 +120,16 @@ final readonly class CmsArticleNode implements PageNodeInterface
             $this->metaRobots, $this->canonicalUrl, $this->schemaType, $this->authorName, $this->imageUrl,
             $this->imageAlt, $this->publishUp, $this->createdAt, $this->updatedAt, $this->sidebarPosition,
             $this->subtitle, $this->showToc, $this->isFeatured, $this->hits, $this->tags, $this->layoutConfigJson,
-            true
+            true, $this->introDisplayMode, $this->introTag, $this->infoBlockPosition, $this->iconClass,
+            $this->displayOptionsJson
         );
+    }
+
+    public function shouldShowIntroInList(): bool
+    {
+        return $this->excerpt !== null
+            && $this->excerpt !== ''
+            && in_array($this->introDisplayMode, ['both', 'list_only'], true);
     }
 
     public function pageId(): int { return $this->id; }
@@ -120,6 +151,12 @@ final readonly class CmsArticleNode implements PageNodeInterface
     public function pagePublishUp(): ?string { return $this->publishUp; }
     public function pageCreatedAt(): ?string { return $this->createdAt; }
     public function pageUpdatedAt(): ?string { return $this->updatedAt; }
+    public function pageIconClass(): ?string { return $this->iconClass; }
+    public function pageIntroDisplayMode(): string { return $this->introDisplayMode; }
+    public function pageIntroTag(): string { return $this->introTag; }
+    public function pageInfoBlockPosition(): string { return $this->infoBlockPosition; }
+    public function pageHits(): int { return $this->hits; }
+    public function pageDisplayOptionsJson(): ?string { return $this->displayOptionsJson; }
 
     /** @return list<string> */
     public function pageTags(): array
@@ -128,13 +165,10 @@ final readonly class CmsArticleNode implements PageNodeInterface
             return [];
         }
         $trimmed = trim($this->tags);
-        if (str_starts_with($trimmed, '[') && str_ends_with($trimmed, ']')) {
-            $rawList = json_decode($trimmed, true);
-        } else {
-            $rawList = preg_split('/[,;]+/', $trimmed);
-        }
-        $seen = [];
-        $out = [];
+        $rawList = (str_starts_with($trimmed, '[') && str_ends_with($trimmed, ']'))
+            ? json_decode($trimmed, true)
+            : preg_split('/[,;]+/', $trimmed);
+        [$seen, $out] = [[], []];
         foreach (is_array($rawList) ? $rawList : [] as $item) {
             $clean = is_scalar($item) ? trim(strip_tags((string) $item)) : '';
             $key = mb_strtolower($clean, 'UTF-8');
@@ -156,15 +190,25 @@ final readonly class CmsArticleNode implements PageNodeInterface
     public function toAccessRow(): array
     {
         return [
-            'id'                 => $this->id,
-            'title'              => $this->title,
-            'subtitle'           => $this->subtitle,
-            'slug'               => $this->slug,
-            'category_id'        => $this->categoryId,
-            'view_access'        => $this->viewAccess,
-            'tags'               => $this->tags,
-            'layout_config_json' => $this->layoutConfigJson,
+            'id'                   => $this->id,
+            'title'                => $this->title,
+            'subtitle'             => $this->subtitle,
+            'slug'                 => $this->slug,
+            'category_id'          => $this->categoryId,
+            'view_access'          => $this->viewAccess,
+            'tags'                 => $this->tags,
+            'icon_class'           => $this->iconClass,
+            'layout_config_json'   => $this->layoutConfigJson,
+            'display_options_json' => $this->displayOptionsJson,
         ];
+    }
+
+    /** @param list<string> $allowed */
+    private static function choice(string $val, array $allowed, string $default): string
+    {
+        $clean = strtolower(trim($val));
+
+        return in_array($clean, $allowed, true) ? $clean : $default;
     }
 
     private static function nullStr(mixed $val): ?string

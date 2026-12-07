@@ -37,7 +37,7 @@
                                 </a>
                             </h3>
                             <p class="small shop-text-muted text-truncate-2 mb-3">
-                                {{- art.excerpt|default(art.content)|striptags -}}
+                                {{- art.excerpt|default(art.content|striptags) -}}
                             </p>
                             <a href="{{ art_url }}" class="mt-auto shop-section-head__action">
                                 <span>{{ 'read_article_btn'|trans('shop')|default('Read guide') }}</span>

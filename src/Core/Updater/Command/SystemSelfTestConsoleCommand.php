@@ -88,6 +88,7 @@ final class SystemSelfTestConsoleCommand extends Command
             $paths = [
                 '/api/v1/guest/health',
                 $loginProbePath,
+                $loginProbePath . '?lang=en',
                 '/assets/theme-tokens/' . $probeTokenSlug . '.css',
             ];
             if ($tier->isPanel()) {

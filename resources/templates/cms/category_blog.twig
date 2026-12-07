@@ -8,6 +8,8 @@
 {% set pres = presentation_params|default(null) %}
 {% set rootPath = base_path|default('/shop') %}
 {% set catTitle = category ? category.categoryTitle() : (page_title|default('Blog')) %}
+{% set descPos = category ? category.categoryDescriptionPosition() : 'above' %}
+{% set catDescMarkup = category ? category.categoryDescriptionMarkup() : null %}
 {% set cols = pres ? pres.columns : (style_config.columns|default(2)) %}
 {% set colCls = cols == 1
     ? 'col-12'
@@ -35,8 +37,8 @@
 
     <header class="card shadow-sm border p-4 mb-4">
         <h1 class="h2 fw-bold mb-2">{{ catTitle|e('html') }}</h1>
-        {% if category and category.categoryDescription() %}
-            <p class="text-body-secondary mb-0">{{ category.categoryDescription()|e('html') }}</p>
+        {% if descPos == 'above' and catDescMarkup %}
+            <div class="text-body-secondary mb-0">{{ catDescMarkup }}</div>
         {% endif %}
 
         {% if subcategories|default([]) is not empty %}
@@ -76,11 +78,7 @@
                             'is_lead': true,
                             'card_style': pres ? pres.cardStyle : 'editorial',
                             'reading_minutes': readMap[article.pageId()]|default(1),
-                            'show_author': pres ? pres.showAuthor : true,
-                            'show_date': pres ? pres.showPublishDate : true,
-                            'show_reading_time': pres ? pres.showReadingTime : true,
-                            'show_tags': pres ? pres.showTags : true,
-                            'show_excerpt': pres ? pres.showExcerpt : true
+                            'pres': pres
                         } only %}
                     </div>
                 {% endfor %}
@@ -99,11 +97,7 @@
                             'is_lead': false,
                             'card_style': pres ? pres.cardStyle : 'editorial',
                             'reading_minutes': readMap[article.pageId()]|default(1),
-                            'show_author': pres ? pres.showAuthor : true,
-                            'show_date': pres ? pres.showPublishDate : true,
-                            'show_reading_time': pres ? pres.showReadingTime : true,
-                            'show_tags': pres ? pres.showTags : true,
-                            'show_excerpt': pres ? pres.showExcerpt : true
+                            'pres': pres
                         } only %}
                     </div>
                 {% endfor %}
@@ -141,6 +135,11 @@
             'current_path': current_path|default(''),
             'base_path': rootPath
         } only %}
+    {% endif %}
+    {% if descPos == 'below' and catDescMarkup %}
+        <footer class="card shadow-sm border p-4 mt-4">
+            <div class="text-body-secondary mb-0">{{ catDescMarkup }}</div>
+        </footer>
     {% endif %}
 </div>
 {% endblock %}

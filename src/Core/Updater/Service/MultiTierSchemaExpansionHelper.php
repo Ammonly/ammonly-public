@@ -35,7 +35,8 @@ final class MultiTierSchemaExpansionHelper
         'mod_pdf_template_records', 'mod_pdf_template_versions_records', 'mod_pdf_queue_records',
         'mod_pdf_verification_records', 'mod_workflows_records', 'mod_workflow_runs_records',
         'mod_checklist_records', 'rel_checklist_records', 'core_inventory_field_records',
-        'core_record_shared_emails', 'core_sharing_field_policies', 'core_external_id_map',
+        'core_record_co_owners', 'core_record_shared_emails', 'core_sharing_field_policies',
+        'core_grid_tab_records', 'core_external_id_map',
     ];
 
     private const array MODULE_SCOPED_MULTI_TIER_SUFFIXES = [

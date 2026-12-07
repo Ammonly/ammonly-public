@@ -95,6 +95,14 @@ VALUES
  0, 0, 0, 0, 0, 0, 84, 12802, NULL, NULL,
  NULL, NULL, NULL, NULL, NULL, NULL, NULL, 'Descriptive alternative text for the cover image...',
  1, 1, 1),
+(128, 'icon_class', 'spg.icon_class', 'Article Icon (Tiles & Hub)', 6002,
+ 0, 0, 0, 0, 0, 0, 86, 12802, NULL, NULL,
+ NULL, NULL, NULL, NULL, NULL, NULL, NULL, 'bi-file-earmark-code',
+ 1, 1, 1),
+(128, 'display_options_json', 'spg.display_options_json', 'Display Options Overrides (JSON)', 1002,
+ 0, 0, 0, 0, 0, 0, 88, 12802, NULL, NULL,
+ NULL, NULL, NULL, NULL, NULL, NULL, NULL, '{"show_author":true,"show_publish_date":true}',
+ 1, 1, 1),
 
 -- Section 12803: SEO, Meta & Schema.org
 (128, 'meta_title', 'spg.meta_title', 'SEO Title (Browser Page Title)', 1001,

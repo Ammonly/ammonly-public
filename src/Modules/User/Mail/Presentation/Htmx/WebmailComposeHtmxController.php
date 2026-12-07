@@ -76,8 +76,11 @@ final readonly class WebmailComposeHtmxController
     public function composeModal(ServerRequestInterface $request): ResponseInterface
     {
         $userId = (int) $this->currentUser->getId();
-        $mailboxes = $this->authService->getUserMailboxes($userId);
         $permContext = $this->resolvePermissionContext($request);
+        if (session_status() === PHP_SESSION_ACTIVE) {
+            session_write_close();
+        }
+        $mailboxes = $this->authService->getUserMailboxes($userId);
 
         $params = $request->getQueryParams();
         $module = trim((string) ($params['module'] ?? ''));
@@ -175,24 +178,17 @@ final readonly class WebmailComposeHtmxController
 
     /** @param array<string, mixed> $params */
     private function tryRenderTemplateSelectionModal(
-        string $module,
-        int $recordId,
-        int $templateId,
-        array $params,
-        ?PermissionContext $permContext
+        string $module, int $recordId, int $templateId, array $params, ?PermissionContext $permContext
     ): ?ResponseInterface {
-        $skipTemplateCheck = (bool) ($params['skip_template_check'] ?? false);
-        if ($module === '' || $recordId <= 0 || $templateId > 0 || $skipTemplateCheck) {
+        if ($module === '' || $recordId <= 0 || $templateId > 0 || !empty($params['skip_template_check'])) {
             return null;
         }
-
         $templates = $permContext !== null
             ? $this->templateLookupService->findActiveMailTemplatesForModule($module, $permContext)
             : $this->templateLookupService->findActiveMailTemplatesForModule($module);
         if ($templates === []) {
             return null;
         }
-
         return $this->htmlResponse($this->twig->render('mail/webmail/partials/modal_select_mail_template.twig', [
             'module' => $module, 'record_id' => $recordId,
             'attach_pdf' => (bool) ($params['attach_pdf'] ?? false), 'templates' => $templates,
@@ -200,26 +196,17 @@ final readonly class WebmailComposeHtmxController
     }
 
     private function appendBulkRecipients(
-        string $rawRecordIds,
-        string $module,
-        string &$to,
-        string &$bcc,
-        ?PermissionContext $permContext
+        string $rawRecordIds, string $module, string &$to, string &$bcc, ?PermissionContext $permContext
     ): void {
-        if ($rawRecordIds === '' || $module === '') {
-            return;
-        }
-
-        $recordIds = array_values(array_filter(array_map('intval', explode(',', $rawRecordIds))));
-        if ($recordIds === []) {
-            return;
-        }
-
-        $bulkEmails = $this->stagingService->resolveBulkModuleEmails($module, $recordIds, $permContext);
+        $recordIds = ($rawRecordIds !== '' && $module !== '')
+            ? array_values(array_filter(array_map('intval', explode(',', $rawRecordIds))))
+            : [];
+        $bulkEmails = $recordIds !== []
+            ? $this->stagingService->resolveBulkModuleEmails($module, $recordIds, $permContext)
+            : [];
         if ($bulkEmails === []) {
             return;
         }
-
         if (count($bulkEmails) === 1) {
             $to = $to !== '' ? $to . ', ' . $bulkEmails[0] : $bulkEmails[0];
         } else {

@@ -23,6 +23,9 @@
     const HTMX_WRAPPER_OPEN = '<body><template class="internal-htmx-wrapper">';
     const HTMX_WRAPPER_CLOSE = '</template></body>';
     const HTMX_PARSE_SINKS = new Set(['Document parseHTMLUnsafe', 'DOMParser parseFromString']);
+    const SAFE_IFRAME_SANDBOX_TOKENS = new Set([
+        'allow-popups', 'allow-same-origin', 'allow-modals', 'allow-downloads',
+    ]);
     const HTMX_URL_ATTRS = new Set([
         'hx-get', 'hx-post', 'hx-put', 'hx-patch', 'hx-delete',
         'data-hx-get', 'data-hx-post', 'data-hx-put', 'data-hx-patch', 'data-hx-delete',
@@ -117,12 +120,63 @@
         return SAFE_HTMX_ATTRS.has(lowerName);
     }
 
-    function isForbiddenAttribute(lowerName, rawValue, allowSafeHtmx = false) {
+    function isSafeSandboxedSrcdoc(rawValue) {
+        const str = String(rawValue ?? '');
+        if (str === '' || str.includes('\u0000') || /<\s*(?:script|object|embed|applet|i?frame)\b/i.test(str)) {
+            return false;
+        }
+        const cspMatch = str.match(/<meta\s+[^>]*http-equiv\s*=\s*["']Content-Security-Policy["'][^>]*>/i);
+        if (!cspMatch) {
+            return false;
+        }
+        const contentMatch = cspMatch[0].match(/\bcontent\s*=\s*(?:"([^"]*)"|'([^']*)')/i);
+        const policy = String(contentMatch?.[1] ?? contentMatch?.[2] ?? '').toLowerCase();
+        const hasDefaultNone = /\bdefault-src\s+'none'/.test(policy);
+        const scriptMatch = policy.match(/\bscript-src\s+([^;]+)/);
+        const scriptLocked = !scriptMatch || scriptMatch[1].trim() === "'none'";
+        return hasDefaultNone && scriptLocked;
+    }
+
+    function readElAttr(el, lowerName) {
+        if (typeof el.getAttribute === 'function') {
+            const val = el.getAttribute(lowerName);
+            if (val !== null && val !== undefined) {
+                return val;
+            }
+        }
+        const found = Array.from(el.attributes || []).find((a) => a.name.toLowerCase() === lowerName);
+        return found ? found.value : null;
+    }
+
+    function isSafeHtmxSandboxedIframe(el) {
+        const rawSandbox = readElAttr(el, 'sandbox');
+        if (rawSandbox === null) {
+            return false;
+        }
+        const tokens = String(rawSandbox).trim().toLowerCase().split(/\s+/).filter(Boolean);
+        if (tokens.some((tok) => !SAFE_IFRAME_SANDBOX_TOKENS.has(tok))) {
+            return false;
+        }
+        const rawSrc = readElAttr(el, 'src');
+        const rawSrcdoc = readElAttr(el, 'srcdoc');
+        if (rawSrc !== null && !isSafeSameOriginPath(rawSrc)) {
+            return false;
+        }
+        if (rawSrcdoc !== null && !isSafeSandboxedSrcdoc(rawSrcdoc)) {
+            return false;
+        }
+        return rawSrc !== null || rawSrcdoc !== null;
+    }
+
+    function isForbiddenAttribute(lowerName, rawValue, allowSafeHtmx = false, allowSafeSrcdoc = false) {
         if (lowerName.startsWith('on')) {
             return true;
         }
         if (lowerName.startsWith('hx-') || lowerName.startsWith('data-hx-')) {
             return !(allowSafeHtmx && isAllowedHtmxAttribute(lowerName, rawValue));
+        }
+        if (lowerName === 'srcdoc') {
+            return !(allowSafeSrcdoc && isSafeSandboxedSrcdoc(rawValue));
         }
         if (URL_ATTRS.has(lowerName) && !isSafeAttributeUrl(lowerName, rawValue)) {
             return true;
@@ -130,10 +184,10 @@
         return lowerName === 'style' && BAD_CSS_RE.test(rawValue);
     }
 
-    function sanitizeElementAttributes(el, allowSafeHtmx = false) {
+    function sanitizeElementAttributes(el, allowSafeHtmx = false, allowSafeSrcdoc = false) {
         for (const attr of Array.from(el.attributes)) {
             const lowerName = attr.name.toLowerCase();
-            if (isForbiddenAttribute(lowerName, attr.value, allowSafeHtmx)) {
+            if (isForbiddenAttribute(lowerName, attr.value, allowSafeHtmx, allowSafeSrcdoc)) {
                 el.removeAttribute(attr.name);
             }
         }
@@ -188,10 +242,12 @@
 
         for (const el of Array.from(container.querySelectorAll('*'))) {
             const tag = el.tagName ? el.tagName.toLowerCase() : '';
-            if (DROP_TAGS.has(tag)) {
+            if (tag === 'iframe' && allowSafeHtmx && isSafeHtmxSandboxedIframe(el)) {
+                sanitizeElementAttributes(el, allowSafeHtmx, true);
+            } else if (DROP_TAGS.has(tag)) {
                 el.remove();
             } else {
-                sanitizeElementAttributes(el, allowSafeHtmx);
+                sanitizeElementAttributes(el, allowSafeHtmx, false);
             }
         }
 
@@ -235,6 +291,9 @@
     function sanitizeDefaultHTML(input, _typeName, sinkName) {
         const raw = String(input);
         if (isParsingInertDom) {
+            return raw;
+        }
+        if (sinkName === 'HTMLIFrameElement srcdoc' && isSafeSandboxedSrcdoc(raw)) {
             return raw;
         }
         const isHtmxEnvelope = raw.startsWith(HTMX_WRAPPER_OPEN) && raw.endsWith(HTMX_WRAPPER_CLOSE);

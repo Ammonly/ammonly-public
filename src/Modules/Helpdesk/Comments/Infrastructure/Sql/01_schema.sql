@@ -38,7 +38,6 @@ CREATE TABLE IF NOT EXISTS `h_mod_comments_records` (
   `is_sync_enabled` tinyint(1) NOT NULL DEFAULT 1 COMMENT '1=Synchronize comment to CRM, 0=Helpdesk only',
   `created_by` int(10) unsigned NOT NULL DEFAULT 1,
   `owner` int(10) unsigned NOT NULL DEFAULT 1 COMMENT 'Author of the comment message',
-  `co_owners` longtext CHARACTER SET utf8mb4 COLLATE utf8mb4_bin DEFAULT NULL CHECK (json_valid(`co_owners`)),
   `is_active` tinyint(1) NOT NULL DEFAULT 1,
   `created_at` datetime(6) NOT NULL DEFAULT current_timestamp(6),
   `updated_at` datetime(6) NOT NULL DEFAULT current_timestamp(6) ON UPDATE current_timestamp(6),

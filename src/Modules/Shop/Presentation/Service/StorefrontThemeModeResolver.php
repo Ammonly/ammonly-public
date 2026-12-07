@@ -8,9 +8,15 @@ namespace App\Modules\Shop\Presentation\Service;
 
 defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
+use App\Core\Template\Application\Service\UserLoginTemplateSyncService;
 use App\Core\Theme\Domain\Contract\UiPreferencesContract;
+use App\Core\Theme\Infrastructure\Twig\ThemeAwareFilesystemLoader;
+use App\Core\Tier\Domain\Model\AppTier;
 use App\Modules\Shop\Application\Service\StorefrontConfigService;
+use App\Modules\Shop\Privacy\Application\Service\ShopPrivacyCookieHelper;
+use PDO;
 use Psr\Http\Message\ServerRequestInterface;
+use Twig\Environment as TwigEnvironment;
 use Yiisoft\Session\SessionInterface;
 
 /**
@@ -173,5 +179,67 @@ final readonly class StorefrontThemeModeResolver
         $short = strtolower(substr(trim($raw), 0, 2));
 
         return in_array($short, $allowed, true) ? $short : $default;
+    }
+
+    public static function resolvePreferredThemeCode(
+        ServerRequestInterface $request,
+        ?SessionInterface $session,
+        bool $denyPrefCookies,
+        ?int $customerId,
+        ?PDO $pdo = null,
+    ): ?string {
+        $query = $request->getQueryParams();
+        $queryVal = $query['theme'] ?? ($query['ui_theme'] ?? null);
+        $sessVal = $session?->get(UiPreferencesContract::SESSION_THEME);
+        $cookieVal = !$denyPrefCookies
+            ? UiPreferencesContract::readTierCookie(
+                $request->getCookieParams(),
+                UiPreferencesContract::COOKIE_THEME,
+                'shop'
+            )
+            : null;
+        foreach ([$queryVal, $sessVal, $cookieVal] as $cand) {
+            if (is_string($cand) && trim($cand) !== '' && strtolower(trim($cand)) !== 'tabler') {
+                return strtolower(trim($cand));
+            }
+        }
+
+        return ($customerId !== null && $customerId > 0)
+            ? UserLoginTemplateSyncService::loadShopCustomerTemplate($pdo, AppTier::shop()->prefix(), $customerId)
+            : null;
+    }
+
+    public static function resolveUiTheme(
+        ServerRequestInterface $request,
+        ?SessionInterface $session,
+        bool $denyPrefCookies,
+    ): string {
+        $rawQuery = $request->getQueryParams()['ui_theme'] ?? null;
+        $cleanQuery = is_string($rawQuery) ? strtolower(trim($rawQuery)) : '';
+        $qTheme = in_array($cleanQuery, UiPreferencesContract::ALLOWED_THEMES, true) ? $cleanQuery : null;
+        $sTheme = $session?->get(UiPreferencesContract::SESSION_THEME);
+        $cookies = $request->getCookieParams();
+        $cTheme = !$denyPrefCookies
+            ? (UiPreferencesContract::readTierCookie($cookies, UiPreferencesContract::COOKIE_THEME, 'shop')
+                ?? ($cookies[ShopPrivacyCookieHelper::COOKIE_UI_THEME_TIER] ?? null))
+            : null;
+        $norm = strtolower(trim((string) ($qTheme ?? $sTheme ?? $cTheme ?? UiPreferencesContract::DEFAULT_THEME)));
+
+        return in_array($norm, UiPreferencesContract::ALLOWED_THEMES, true)
+            ? $norm
+            : UiPreferencesContract::DEFAULT_THEME;
+    }
+
+    /**
+     * @param array<string, mixed> $activeTheme
+     */
+    public static function syncShopShellLoader(?TwigEnvironment $twig, array $activeTheme): void
+    {
+        $loader = $twig?->getLoader();
+        if ($loader instanceof ThemeAwareFilesystemLoader) {
+            $pkg = strtolower((string) ($activeTheme['package_code'] ?? ''));
+            $slug = (string) ($activeTheme['theme_slug'] ?? '');
+            $loader->setShellSlugOverride(str_starts_with($pkg, 'imported_') ? $slug : null);
+        }
     }
 }

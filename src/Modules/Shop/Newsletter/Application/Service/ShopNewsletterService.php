@@ -35,14 +35,15 @@ final readonly class ShopNewsletterService
     }
 
     /** @return list<array{code: string, label: string, raw_label: string, is_default: bool, icon_class: string}> */
-    public function getAvailableCategories(string $locale = 'pl'): array
+    public function getAvailableCategories(string $locale = 'en'): array
     {
+        $effectiveLocale = $this->resolveEffectiveLocale('', $locale);
         $out = [];
         foreach ($this->repository->fetchActiveCategories() as $code => $item) {
             $out[] = [
                 'code'       => $code,
                 'raw_label'  => $item['label'],
-                'label'      => $this->mailerService->translateCategoryLabel($item['label'], $locale),
+                'label'      => $this->mailerService->translateCategoryLabel($item['label'], $effectiveLocale),
                 'is_default' => $item['is_default'],
                 'icon_class' => $item['icon_class'],
             ];
@@ -54,10 +55,11 @@ final readonly class ShopNewsletterService
     /** @return array{accepted: bool, status_code: string} */
     public function requestSubscription(
         ShopNewsletterSubscribeDto $dto,
-        string $locale = 'pl',
+        string $locale = '',
         ?string $clientIp = null,
         ?string $requestHost = null
     ): array {
+        $effectiveLocale = $this->resolveEffectiveLocale($dto->languageCode, $locale);
         $catalog = $this->repository->fetchActiveCategories();
         $requested = $this->resolveValidCategories($dto->categories, $catalog);
         $existing = $dto->honeypot === '' ? $this->repository->findByEmail($dto->email) : null;
@@ -79,17 +81,24 @@ final readonly class ShopNewsletterService
             return ['accepted' => true, 'status_code' => 'accepted'];
         }
 
-        $subId = $this->persistPendingSubscription($existing, $dto, $activeCats, $newToConfirm, $locale, $now);
+        $subId = $this->persistPendingSubscription(
+            $existing,
+            $dto,
+            $activeCats,
+            $newToConfirm,
+            $effectiveLocale,
+            $now
+        );
         $token = $this->issueDoiToken($subId, $newToConfirm, $now);
         $this->logCategoriesAction(
             $subId, $dto->email, $newToConfirm, 'doi_requested', $dto->source, $catalog, $clientIp
         );
 
-        $labels = $this->mapCategoryLabels($newToConfirm, $catalog, $locale);
+        $labels = $this->mapCategoryLabels($newToConfirm, $catalog, $effectiveLocale);
         $scope = count($newToConfirm) === 1 ? $newToConfirm[0] : '*';
         $greetingName = $existing !== null ? (string) ($existing['first_name'] ?? '') : $dto->firstName;
         $this->mailerService->sendDoiConfirmationEmail(
-            $dto->email, $greetingName, $token['raw'], $labels, $locale, $requestHost, $scope
+            $dto->email, $greetingName, $token['raw'], $labels, $effectiveLocale, $requestHost, $scope
         );
         $this->outboxService?->enqueueImmediateSync(
             'shop_newsletter',
@@ -101,8 +110,9 @@ final readonly class ShopNewsletterService
     }
 
     /** @return array{valid: bool, reason: string, masked_email: string, categories: list<string>} */
-    public function inspectDoiToken(string $rawToken, string $locale = 'pl'): array
+    public function inspectDoiToken(string $rawToken, string $locale = 'en'): array
     {
+        $effectiveLocale = $this->resolveEffectiveLocale('', $locale);
         $row = $this->loadValidTokenRow($rawToken);
         if ($row === null) {
             return ['valid' => false, 'reason' => 'invalid_or_expired', 'masked_email' => '', 'categories' => []];
@@ -115,7 +125,7 @@ final readonly class ShopNewsletterService
             'valid'        => true,
             'reason'       => 'ok',
             'masked_email' => $this->maskEmail((string) $row['email']),
-            'categories'   => $this->mapCategoryLabels($codes, $catalog, $locale),
+            'categories'   => $this->mapCategoryLabels($codes, $catalog, $effectiveLocale),
         ];
     }
 
@@ -360,5 +370,18 @@ final readonly class ShopNewsletterService
         $visible = substr($parts[0], 0, min(2, strlen($parts[0])));
 
         return $visible . '***@' . $parts[1];
+    }
+
+    private function resolveEffectiveLocale(string $dtoLanguageCode, string $callerLocale): string
+    {
+        $allowed = $this->configService->allowedLocales();
+        foreach ([$dtoLanguageCode, $callerLocale] as $raw) {
+            $clean = strtolower(substr(trim($raw), 0, 2));
+            if ($clean !== '' && in_array($clean, $allowed, true)) {
+                return $clean;
+            }
+        }
+
+        return $this->configService->newsletterDefaultLanguage();
     }
 }

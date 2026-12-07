@@ -71,46 +71,30 @@ readonly class WebmailMessageService implements WebmailMessageServiceInterface
         $this->cacheManager         = $cacheManager ?? new WebmailMessageCacheManager($this->cache);
         $this->circuitBreaker       = $circuitBreaker ?? new WebmailCircuitBreakerService($this->cache);
         $this->connectionManager    = $connManager ?? new WebmailConnectionManager(
-            $this->mailRepo,
-            $this->encryption,
-            $this->driverRegistry,
-            $this->oauthTokenService
+            $this->mailRepo, $this->encryption, $this->driverRegistry, $this->oauthTokenService
         );
         $this->mutationService      = $mutationService ?? new WebmailMessageMutationService(
-            $this->connectionManager,
-            $this->cacheManager,
-            $this->mailRepo,
-            $this->coOwnerRepo
+            $this->connectionManager, $this->cacheManager, $this->mailRepo, $this->coOwnerRepo
         );
         $this->detailReader         = $detailReader ?? new WebmailMessageDetailReader(
-            $this->connectionManager,
-            $this->mutationService,
-            $this->trustedSenderService,
-            $this->sanitizer,
-            $this->dateFormatService,
-            $this->userRepository,
-            $this->cacheManager,
-            $this->encryption,
-            $this->smimeCrypto
+            $this->connectionManager, $this->mutationService, $this->trustedSenderService,
+            $this->sanitizer, $this->dateFormatService, $this->userRepository,
+            $this->cacheManager, $this->encryption, $this->smimeCrypto
         );
         $this->threadGroupingService = $threadGroupingService ?? new WebmailThreadGroupingService();
     }
 
     /** {@inheritdoc} */
     public function fetchMessages(
-        int $mailboxId,
-        int $userId,
-        MailSearchCriteriaDto $criteria,
-        int $page = 1,
-        int $perPage = 25,
-        bool $forceRefresh = false
+        int $mailboxId, int $userId, MailSearchCriteriaDto $criteria,
+        int $page = 1, int $perPage = 25, bool $forceRefresh = false
     ): array {
         $mailbox = $this->assertMailboxAccess($mailboxId, $userId);
         $cacheKey = $this->cacheManager->buildMessagesCacheKey($mailboxId, $criteria, $page, $perPage);
         $cached = $this->cacheManager->getCachedMessages($cacheKey);
         $fastHit = $this->resolveImmediateCachedPayload($mailboxId, $cached, $forceRefresh);
         if ($fastHit !== null) {
-            return $fastHit;
+            return $this->attachResolvedFolderUnseen($mailboxId, $criteria, $page, $perPage, $fastHit, $cached);
         }
 
         try {
@@ -140,30 +124,58 @@ readonly class WebmailMessageService implements WebmailMessageServiceInterface
                 throw $e;
             }
             $payload = $this->cacheManager->finalizeCachedPayload($cached, true);
+            return $this->attachResolvedFolderUnseen($mailboxId, $criteria, $page, $perPage, $payload, $cached);
         }
 
-        return $payload;
+        return $this->attachResolvedFolderUnseen(
+            $mailboxId, $criteria, $page, $perPage, $payload, $cached, $status ?? null
+        );
     }
 
     /**
      * @param array<string, mixed>|null $cached
      * @return array{messages: array<mixed>, total: int, is_cached: bool}|null
      */
-    private function resolveImmediateCachedPayload(
-        int $mailboxId,
-        ?array $cached,
-        bool $forceRefresh
-    ): ?array {
+    private function resolveImmediateCachedPayload(int $mailboxId, ?array $cached, bool $forceRefresh): ?array
+    {
         if ($cached === null) {
             return null;
         }
         if (!$this->circuitBreaker->isAvailable($mailboxId)) {
             return $this->cacheManager->finalizeCachedPayload($cached, true);
         }
-
         return (!$forceRefresh && $this->cacheManager->isWithinFastCacheWindow($cached))
             ? $this->cacheManager->finalizeCachedPayload($cached, false)
             : null;
+    }
+
+    /** @param array<string, mixed> $payload @param array<string, mixed>|null $cached @return array<string, mixed> */
+    private function attachResolvedFolderUnseen(
+        int $mailboxId, MailSearchCriteriaDto $criteria, int $page, int $perPage,
+        array $payload, ?array $cached = null, ?MailFolderStatusDto $status = null,
+    ): array {
+        $hasQuickFilter = $criteria->isUnreadOnly || $criteria->isFlaggedOnly
+            || $criteria->hasAttachmentsOnly || ($criteria->query ?? '') !== '';
+        if ($hasQuickFilter || $criteria->hasAdvancedFilters()) {
+            $payload['folder_unseen'] = null;
+            return $payload;
+        }
+        $unseen = $status?->unseenMessages;
+        if ($unseen === null && strtolower($criteria->listMode) === 'list'
+            && $page === 1 && (int) ($payload['total'] ?? 0) <= $perPage
+        ) {
+            $msgs = is_array($payload['messages'] ?? null) ? $payload['messages'] : [];
+            $unseen = count(array_filter($msgs, static fn($m): bool => is_object($m) && !($m->isSeen ?? true)));
+        }
+        $cachedUnseen = is_array($cached['folder_state'] ?? null)
+            ? ($cached['folder_state']['unseen_messages'] ?? null)
+            : null;
+        $unseen ??= is_int($cachedUnseen) ? $cachedUnseen : null;
+        if ($unseen !== null) {
+            $this->mutationService->syncFolderUnseenCount($mailboxId, $criteria->folder, $unseen);
+        }
+        $payload['folder_unseen'] = $unseen;
+        return $payload;
     }
 
     private function tryProbeFolderStatus(
@@ -180,20 +192,12 @@ readonly class WebmailMessageService implements WebmailMessageServiceInterface
 
     /**
      * @return array{
-     *     messages: array<mixed>,
-     *     total: int,
-     *     is_cached: bool,
-     *     cached_at: int,
-     *     folder_state: array<string, ?int>
+     *     messages: array<mixed>, total: int, is_cached: bool, cached_at: int, folder_state: array<string, ?int>
      * }
      */
     private function fetchLiveMessagesPayload(
-        MailProtocolDriverInterface $driver,
-        int $userId,
-        MailSearchCriteriaDto $criteria,
-        int $page,
-        int $perPage,
-        ?MailFolderStatusDto $status,
+        MailProtocolDriverInterface $driver, int $userId, MailSearchCriteriaDto $criteria,
+        int $page, int $perPage, ?MailFolderStatusDto $status,
     ): array {
         $result = $driver->fetchMessages($criteria->folder, $criteria, $page, $perPage);
         $timezone = $this->detailReader->resolveUserTimezone($userId);
@@ -239,13 +243,8 @@ readonly class WebmailMessageService implements WebmailMessageServiceInterface
     }
 
     public function getMessageDetail(
-        int $mailboxId,
-        int $userId,
-        string $folder,
-        string $messageUid,
-        bool $markAsSeen = true,
-        bool $allowRemoteImages = false,
-        ?string $charsetOverride = null
+        int $mailboxId, int $userId, string $folder, string $messageUid,
+        bool $markAsSeen = true, bool $allowRemoteImages = false, ?string $charsetOverride = null
     ): MailMessageDetailDto {
         return $this->detailReader->getMessageDetail(
             $mailboxId, $userId, $folder, $messageUid, $markAsSeen, $allowRemoteImages, $charsetOverride
@@ -263,21 +262,21 @@ readonly class WebmailMessageService implements WebmailMessageServiceInterface
         return $this->detailReader->getRawMessageSource($mailboxId, $userId, $folder, $messageUid);
     }
 
-    /** {@inheritdoc} */
+    /** @param array<string> $uids @param array<string> $flags */
     public function setFlags(
         int $mailboxId, int $userId, string $folder, array $uids, array $flags, bool $add = true
     ): void {
         $this->mutationService->setFlags($mailboxId, $userId, $folder, $uids, $flags, $add);
     }
 
-    /** {@inheritdoc} */
+    /** @param array<string> $uids */
     public function toggleKeyword(
         int $mailboxId, int $userId, string $folder, array $uids, string $keyword, bool $add = true
     ): void {
         $this->mutationService->toggleKeyword($mailboxId, $userId, $folder, $uids, $keyword, $add);
     }
 
-    /** {@inheritdoc} */
+    /** @param array<string> $uids */
     public function moveMessages(
         int $mailboxId, int $userId, string $sourceFolder, string $targetFolder, array $uids
     ): void {
@@ -353,6 +352,16 @@ readonly class WebmailMessageService implements WebmailMessageServiceInterface
         return $this->trustedSenderService->extractDomainFromEmail($email);
     }
 
+    public function isSenderImagesTrusted(int $userId, string $cleanEmail, ?string $senderIp = null): bool
+    {
+        return $this->trustedSenderService->isSenderImagesTrusted($userId, $cleanEmail, $senderIp);
+    }
+
+    public function forgetTrustedSenderImages(int $userId, string $cleanEmail): void
+    {
+        $this->trustedSenderService->forgetTrustedSenderImages($userId, $cleanEmail);
+    }
+
     public function trustSenderImages(
         int $userId,
         string $cleanEmail,
@@ -366,11 +375,6 @@ readonly class WebmailMessageService implements WebmailMessageServiceInterface
         );
     }
 
-    public function isSenderImagesTrusted(int $userId, string $cleanEmail, ?string $senderIp = null): bool
-    {
-        return $this->trustedSenderService->isSenderImagesTrusted($userId, $cleanEmail, $senderIp);
-    }
-
     /** @param array<string, mixed> $security */
     public function promoteScanThreatsToReputation(
         array $security, string $cleanEmail, ?string $senderIp, int $actorUserId, int $mailboxId, string $messageUid
@@ -378,10 +382,5 @@ readonly class WebmailMessageService implements WebmailMessageServiceInterface
         $this->trustedSenderService->promoteScanThreatsToReputation(
             $security, $cleanEmail, $senderIp, $actorUserId, $mailboxId, $messageUid
         );
-    }
-
-    public function forgetTrustedSenderImages(int $userId, string $cleanEmail): void
-    {
-        $this->trustedSenderService->forgetTrustedSenderImages($userId, $cleanEmail);
     }
 }

@@ -78,7 +78,7 @@
                             </span>
                         </div>
                         <form action="{{ acc_base|e('html_attr') }}/account/verify-email/resend" method="POST">
-                            {{ csrf_field()|raw }}
+                            {{ csrf_field() }}
                             <button type="submit" class="shop-btn shop-btn--secondary shop-btn--sm">
                                 <i class="bi bi-envelope-arrow-up" aria-hidden="true"></i>
                                 <span>{{ 'verify_email_resend_cta'|trans('shop') }}</span>
@@ -211,6 +211,12 @@
                     'icon': 'person-gear'
                 }) }}
             </section>
+
+            {% include 'shop/account/_newsletter_quick_card.twig' with {
+                'newsletter_snapshot': newsletter_snapshot|default(null),
+                'shop_base': acc_base,
+                'return_to': acc_base ~ '/account#newsletter'
+            } only %}
 
             <section class="shop-surface-card overflow-hidden">
                 <div class="p-4 border-bottom shop-border-subtle d-flex align-items-center justify-content-between">

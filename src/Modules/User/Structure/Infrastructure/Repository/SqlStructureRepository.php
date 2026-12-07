@@ -9,6 +9,7 @@ namespace App\Modules\Structure\Infrastructure\Repository;
 defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
 use App\Core\Database\Security\SqlIdentifierValidator;
+use App\Core\Engine\Application\Persistence\CoOwnerSnapshotColumn;
 use App\Core\Engine\Infrastructure\Repository\CoOwnerTableWriter;
 use App\Core\Memory\Domain\Contract\ResettableCacheInterface;
 use App\Core\Tier\Application\Service\TierPrefixResolver;
@@ -23,10 +24,10 @@ use PDO;
  */
 final class SqlStructureRepository implements StructureRepositoryInterface, ResettableCacheInterface
 {
-    private const string SELECT_FROM = 'SELECT id, name, code, parent_id, structure_type, description, logo, '
-        . 'sort_order, status, special_access, created_at, updated_at, created_by, owner, owner_type, co_owners, '
+    private const string SELECT_COLS = 'id, name, code, parent_id, structure_type, description, logo, '
+        . 'sort_order, status, special_access, created_at, updated_at, created_by, owner, owner_type, '
         . 'address_street, address_building_number, address_apartment_number, address_postal_code, '
-        . 'address_city, address_country, address_latitude, address_longitude FROM ';
+        . 'address_city, address_country, address_latitude, address_longitude';
 
     /** @var array<string, bool> */
     private static array $tableExistsCache = [];
@@ -45,9 +46,6 @@ final class SqlStructureRepository implements StructureRepositoryInterface, Rese
     private readonly StructureNodeHydrator $hydrator;
     private readonly SqlStructureHierarchyQuery $hierarchyQuery;
 
-    /**
-     * SqlStructureRepository constructor.
-     */
     public function __construct(
         private readonly PDO $pdo,
         private readonly ?StructureMembershipRepositoryInterface $membershipRepo = null,
@@ -207,8 +205,11 @@ final class SqlStructureRepository implements StructureRepositoryInterface, Rese
      */
     private function fetchSingleRow(string $whereClause, array $params): ?array
     {
-        $tableName = \App\Core\Database\Security\SqlIdentifierValidator::quote($this->getTableName());
-        $sql = self::SELECT_FROM . "{$tableName} WHERE {$whereClause} AND `special_access` = 1 LIMIT 1";
+        $rawTable = $this->getTableName();
+        $tableName = SqlIdentifierValidator::quote($rawTable);
+        $coSelect = (new CoOwnerSnapshotColumn())->selectOrNull($this->pdo, $rawTable, $tableName);
+        $sql = 'SELECT ' . self::SELECT_COLS . ", {$coSelect} FROM {$tableName} "
+            . "WHERE {$whereClause} AND `special_access` = 1 LIMIT 1";
         $stmt = $this->pdo->prepare($sql);
         if ($stmt === false) {
             return null;
@@ -219,14 +220,14 @@ final class SqlStructureRepository implements StructureRepositoryInterface, Rese
         return is_array($row) ? $row : null;
     }
 
-    /**
-     * {@inheritdoc}
-     */
+    /** {@inheritdoc} */
     public function findAllActive(): array
     {
         try {
-            $tableName = $this->getTableName();
-            $sql = self::SELECT_FROM . "{$tableName} "
+            $rawTable = $this->getTableName();
+            $quoted = SqlIdentifierValidator::quote($rawTable);
+            $coSelect = (new CoOwnerSnapshotColumn())->selectOrNull($this->pdo, $rawTable, $quoted);
+            $sql = 'SELECT ' . self::SELECT_COLS . ", {$coSelect} FROM {$quoted} "
                 . "WHERE status = 'active' AND special_access = 1 ORDER BY sort_order ASC, id ASC";
 
             $stmt = $this->pdo->query($sql);
@@ -248,9 +249,7 @@ final class SqlStructureRepository implements StructureRepositoryInterface, Rese
         }
     }
 
-    /**
-     * {@inheritdoc}
-     */
+    /** {@inheritdoc} */
     public function getTree(): array
     {
         if ($this->treeCache !== null) {
@@ -284,9 +283,7 @@ final class SqlStructureRepository implements StructureRepositoryInterface, Rese
         return $this->treeCache;
     }
 
-    /**
-     * {@inheritdoc}
-     */
+    /** {@inheritdoc} */
     public function save(StructureNode $node): int
     {
         self::$nodeByIdCache = [];
@@ -295,14 +292,13 @@ final class SqlStructureRepository implements StructureRepositoryInterface, Rese
 
         $tableName = $this->getTableName();
         $now = date('Y-m-d H:i:s');
-        $coOwnersJson = !empty($node->getCoOwners()) ? (string) json_encode($node->getCoOwners()) : null;
 
         $params = [
             ':name' => $node->getName(), ':code' => $node->getCode(), ':parent_id' => $node->getParentId(),
             ':structure_type' => $node->getStructureType()->value, ':description' => $node->getDescription(),
             ':logo' => $node->getLogo(), ':sort_order' => $node->getSortOrder(), ':status' => $node->getStatus(),
             ':special_access' => $node->getSpecialAccess(), ':updated_at' => $now,
-            ':owner' => $node->getOwner(), ':owner_type' => $node->getOwnerType(), ':co_owners' => $coOwnersJson,
+            ':owner' => $node->getOwner(), ':owner_type' => $node->getOwnerType(),
             ':address_street' => $node->getAddressStreet(),
             ':address_building_number' => $node->getAddressBuildingNumber(),
             ':address_apartment_number' => $node->getAddressApartmentNumber(),
@@ -314,11 +310,11 @@ final class SqlStructureRepository implements StructureRepositoryInterface, Rese
 
         if ($node->getId() === null || $node->getId() <= 0) {
             $sql = "INSERT INTO {$tableName} (name, code, parent_id, structure_type, description, logo, sort_order, "
-                . 'status, special_access, created_at, updated_at, created_by, owner, owner_type, co_owners, '
+                . 'status, special_access, created_at, updated_at, created_by, owner, owner_type, '
                 . 'address_street, address_building_number, address_apartment_number, address_postal_code, '
                 . 'address_city, address_country, address_latitude, address_longitude) VALUES '
                 . '(:name, :code, :parent_id, :structure_type, :description, :logo, :sort_order, :status, '
-                . ':special_access, :created_at, :updated_at, :created_by, :owner, :owner_type, :co_owners, '
+                . ':special_access, :created_at, :updated_at, :created_by, :owner, :owner_type, '
                 . ':address_street, :address_building_number, :address_apartment_number, :address_postal_code, '
                 . ':address_city, :address_country, :address_latitude, :address_longitude)';
 
@@ -333,7 +329,7 @@ final class SqlStructureRepository implements StructureRepositoryInterface, Rese
         $sql = "UPDATE {$tableName} SET name = :name, code = :code, parent_id = :parent_id, "
             . 'structure_type = :structure_type, description = :description, logo = :logo, sort_order = :sort_order, '
             . 'status = :status, special_access = :special_access, updated_at = :updated_at, owner = :owner, '
-            . 'owner_type = :owner_type, co_owners = :co_owners, address_street = :address_street, '
+            . 'owner_type = :owner_type, address_street = :address_street, '
             . 'address_building_number = :address_building_number, '
             . 'address_apartment_number = :address_apartment_number, address_postal_code = :address_postal_code, '
             . 'address_city = :address_city, address_country = :address_country, '
@@ -348,9 +344,7 @@ final class SqlStructureRepository implements StructureRepositoryInterface, Rese
         return $nodeId;
     }
 
-    /**
-     * {@inheritdoc}
-     */
+    /** {@inheritdoc} */
     public function delete(int $id): bool
     {
         self::$nodeByIdCache = [];

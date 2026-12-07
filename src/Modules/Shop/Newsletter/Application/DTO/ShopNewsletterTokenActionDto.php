@@ -19,7 +19,7 @@ use Yiisoft\Validator\Rule\Required;
 final class ShopNewsletterTokenActionDto
 {
     #[Required(message: 'Verification token is required.')]
-    #[Length(min: 16, max: 128, lessThanMinMessage: 'Invalid verification token.')]
+    #[Length(min: 16, max: 512, lessThanMinMessage: 'Invalid verification token.')]
     public string $token = '';
 
     /** @var list<string> */

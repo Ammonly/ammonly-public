@@ -12,6 +12,7 @@ use App\Core\Installer\Dto\DockerTierDescriptor;
 use App\Core\Installer\Dto\InstallBlueprintDto;
 use App\Core\Installer\Service\DockerTierManifestResolver;
 use App\Core\Installer\Service\InstallerFileSystemHelper;
+use App\Core\Updater\Service\DockerComposeStackReconciler;
 
 /**
  * Generates selective Docker Compose stacks (`docker-compose.generated.yml`),
@@ -21,6 +22,10 @@ use App\Core\Installer\Service\InstallerFileSystemHelper;
 final readonly class DockerStackTemplateGenerator
 {
     public const string SCHEMA_ADMIN_ENV_KEY = 'SQL_PASS_SCHEMA_ADMIN';
+    public const string INGRESS_IMAGE = DockerComposeStackReconciler::INGRESS_IMAGE;
+    public const string MARIADB_IMAGE = DockerComposeStackReconciler::MARIADB_IMAGE;
+    public const string GOTENBERG_IMAGE = DockerComposeStackReconciler::GOTENBERG_IMAGE;
+    public const string APP_TMP_TMPFS = DockerComposeStackReconciler::APP_TMP_TMPFS;
     private const string YAML_RESTART_UNLESS_STOPPED = '    restart: unless-stopped';
     private const string YAML_VOLUMES = '    volumes:';
     private const string YAML_NETWORKS = '    networks:';
@@ -177,7 +182,7 @@ final readonly class DockerStackTemplateGenerator
 
         return [
             '  ingress:',
-            '    image: nginx:1.30.7-alpine',
+            '    image: ' . self::INGRESS_IMAGE,
             '    container_name: ammonly_ingress',
             self::YAML_RESTART_UNLESS_STOPPED,
             "    ports:\n      - \"\${AMMONLY_INGRESS_HTTP_BIND:-80}:80\"\n"
@@ -192,7 +197,7 @@ final readonly class DockerStackTemplateGenerator
             '    depends_on:',
             ...$depLines,
             '  db_mysql:',
-            '    image: mariadb:12.3',
+            '    image: ' . self::MARIADB_IMAGE,
             '    container_name: ammonly_mysql',
             self::YAML_RESTART_UNLESS_STOPPED,
             "    security_opt:\n      - no-new-privileges:true",
@@ -236,7 +241,7 @@ final readonly class DockerStackTemplateGenerator
             '    read_only: true',
             "    cap_drop:\n      - ALL",
             "    security_opt:\n      - no-new-privileges:true",
-            "    tmpfs:\n      - /tmp:rw,noexec,nosuid,size=128m\n      - /var/run:rw,noexec,nosuid,size=16m",
+            "    tmpfs:\n      - " . self::APP_TMP_TMPFS . "\n      - /var/run:rw,noexec,nosuid,size=16m",
             ...$this->buildAppTierVolumes($desc, $envVars),
             '    environment:',
             '      AMMONLY_APP_PROFILE: ' . $this->yamlQuote($safeTier),
@@ -370,7 +375,7 @@ final readonly class DockerStackTemplateGenerator
     {
         $out = [
             '  gotenberg:',
-            '    image: gotenberg/gotenberg:8',
+            '    image: ' . self::GOTENBERG_IMAGE,
             '    container_name: ammonly_gotenberg',
             self::YAML_RESTART_UNLESS_STOPPED,
             "    command:\n      - \"gotenberg\"\n      - \"--chromium-disable-javascript=true\"\n"

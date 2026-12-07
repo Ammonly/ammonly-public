@@ -311,7 +311,7 @@ readonly class ApiDispatcher
                 ?? $this->invoicesRouteGroup->route($normPath, $req, $context)
                 ?? $this->systemRouteGroup->route($normPath, $req, $context)
                 ?? ($domainFallback !== null ? $domainFallback($req) : null)
-                ?? $this->factory->createResponse(404),
+                ?? $this->jsonError($this->factory, 'API endpoint not found.', 404),
             $profileRepo
         );
     }

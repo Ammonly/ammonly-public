@@ -24,6 +24,10 @@ final class MenuItem
      */
     private array $children = [];
 
+    private ?string $moduleName = null;
+    private ?string $tierCode = null;
+    private ?string $categoryType = null;
+
     /**
      * MenuItem constructor.
      *
@@ -116,6 +120,34 @@ final class MenuItem
         return $this->owner;
     }
 
+    public function getModuleName(): ?string
+    {
+        return $this->moduleName;
+    }
+
+    public function getTierCode(): ?string
+    {
+        return $this->tierCode;
+    }
+
+    public function getCategoryType(): ?string
+    {
+        return $this->categoryType;
+    }
+
+    public function withCatalogMeta(
+        ?string $moduleName,
+        ?string $tierCode = null,
+        ?string $categoryType = null,
+    ): self {
+        $clone = clone $this;
+        $clone->moduleName = $moduleName !== null && trim($moduleName) !== '' ? trim($moduleName) : null;
+        $clone->tierCode = $tierCode !== null && trim($tierCode) !== '' ? trim($tierCode) : null;
+        $clone->categoryType = $categoryType !== null && trim($categoryType) !== '' ? trim($categoryType) : null;
+
+        return $clone;
+    }
+
     /**
      * Adds a child MenuItem to tree hierarchy.
      *
@@ -177,6 +209,9 @@ final class MenuItem
             'icon_class' => $this->iconClass,
             'sort_order' => $this->sortOrder,
             'is_active'  => $this->isActive,
+            ...($this->moduleName !== null ? ['module_name' => $this->moduleName] : []),
+            ...($this->tierCode !== null ? ['tier_code' => $this->tierCode] : []),
+            ...($this->categoryType !== null ? ['category_type' => $this->categoryType] : []),
             'children'   => array_map(static fn(MenuItem $c): array => $c->toArray(), $this->children),
         ];
     }

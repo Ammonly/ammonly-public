@@ -327,7 +327,13 @@ final readonly class ApiMiddlewarePipelineBuilder
             public function handle(ServerRequestInterface $r): ResponseInterface
             {
                 $res = $this->domainFallback !== null ? ($this->domainFallback)($r) : null;
-                return $res instanceof ResponseInterface ? $res : $this->factory->createResponse(404);
+                if ($res instanceof ResponseInterface) {
+                    return $res;
+                }
+                $notFound = $this->factory->createResponse(404)->withHeader('Content-Type', 'application/json');
+                $notFound->getBody()->write('{"success":false,"error":"API endpoint not found."}');
+
+                return $notFound;
             }
         };
 

@@ -182,7 +182,85 @@ VALUES
    '{{ email_ttl_notice }}\n',
    '{{ email_ignore_notice }}'
  ),
- 'en', 'automatic', '24h verification email for public newsletter unsubscribe & category management', 'active', 1, 1, 1)
+ 'en', 'automatic', '24h verification email for public newsletter unsubscribe & preferences', 'active', 1, 1, 1),
+
+('SHOP_NEWSLETTER_SUBSCRIBED_WELCOME', 'Storefront Newsletter Subscription Confirmed (PL)', 'newsletter',
+ '{{ email_subject }}',
+ CONCAT(
+   '<!DOCTYPE html><html lang="pl"><head><meta charset="utf-8">',
+   '<meta name="viewport" content="width=device-width,initial-scale=1.0"></head>',
+   '<body style="margin:0;padding:24px 12px;background:#f8fafc;font-family:Inter,Arial,sans-serif;color:#0f172a;">',
+   '<table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0"><tr><td align="center">',
+   '<table role="presentation" width="600" cellspacing="0" cellpadding="0" border="0" ',
+   'style="max-width:600px;width:100%;background:#ffffff;border:1px solid #e2e8f0;border-radius:12px;">',
+   '<tr><td style="padding:28px 32px 12px 32px;border-bottom:1px solid #f1f5f9;">',
+   '<div style="font-size:13px;font-weight:700;letter-spacing:0.04em;color:#2563eb;text-transform:uppercase;">',
+   '{{ app_name }}</div>',
+   '<h1 style="margin:8px 0 0 0;font-size:22px;line-height:1.35;color:#0f172a;">{{ email_heading }}</h1>',
+   '</td></tr><tr><td style="padding:24px 32px;">',
+   '<p style="margin:0 0 16px 0;font-size:15px;line-height:1.6;color:#334155;">{{ email_greeting }}</p>',
+   '<p style="margin:0 0 18px 0;font-size:15px;line-height:1.6;color:#334155;">{{ email_intro }}</p>',
+   '</td></tr>',
+   '<tr><td style="padding:18px 32px;background:#f8fafc;border-top:1px solid #e2e8f0;border-radius:0 0 12px 12px;">',
+   '<p style="margin:0;font-size:12px;line-height:1.6;color:#64748b;">{{ email_footer_unsub_prefix }} ',
+   '<a href="{{ unsubscribe_confirm_url }}" style="color:#2563eb;text-decoration:underline;">',
+   '{{ email_footer_unsub_label }}</a>.</p></td></tr></table></td></tr></table></body></html>'
+ ),
+ CONCAT(
+   '{{ app_name }} - {{ email_heading }}\n\n{{ email_greeting }}\n\n',
+   '{{ email_intro }}\n\n---\n',
+   '{{ email_footer_unsub_prefix }} {{ unsubscribe_confirm_url }}'
+ ),
+ 'pl', 'automatic', 'Welcome confirmation email sent after newsletter subscription activation (PL)', 'active', 1, 1, 1),
+
+('SHOP_NEWSLETTER_SUBSCRIBED_WELCOME', 'Storefront Newsletter Subscription Confirmed (EN)', 'newsletter',
+ '{{ email_subject }}',
+ CONCAT(
+   '<!DOCTYPE html><html lang="en"><head><meta charset="utf-8">',
+   '<meta name="viewport" content="width=device-width,initial-scale=1.0"></head>',
+   '<body style="margin:0;padding:24px 12px;background:#f8fafc;font-family:Inter,Arial,sans-serif;color:#0f172a;">',
+   '<table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0"><tr><td align="center">',
+   '<table role="presentation" width="600" cellspacing="0" cellpadding="0" border="0" ',
+   'style="max-width:600px;width:100%;background:#ffffff;border:1px solid #e2e8f0;border-radius:12px;">',
+   '<tr><td style="padding:28px 32px 12px 32px;border-bottom:1px solid #f1f5f9;">',
+   '<div style="font-size:13px;font-weight:700;letter-spacing:0.04em;color:#2563eb;text-transform:uppercase;">',
+   '{{ app_name }}</div>',
+   '<h1 style="margin:8px 0 0 0;font-size:22px;line-height:1.35;color:#0f172a;">{{ email_heading }}</h1>',
+   '</td></tr><tr><td style="padding:24px 32px;">',
+   '<p style="margin:0 0 16px 0;font-size:15px;line-height:1.6;color:#334155;">{{ email_greeting }}</p>',
+   '<p style="margin:0 0 18px 0;font-size:15px;line-height:1.6;color:#334155;">{{ email_intro }}</p>',
+   '</td></tr>',
+   '<tr><td style="padding:18px 32px;background:#f8fafc;border-top:1px solid #e2e8f0;border-radius:0 0 12px 12px;">',
+   '<p style="margin:0;font-size:12px;line-height:1.6;color:#64748b;">{{ email_footer_unsub_prefix }} ',
+   '<a href="{{ unsubscribe_confirm_url }}" style="color:#2563eb;text-decoration:underline;">',
+   '{{ email_footer_unsub_label }}</a>.</p></td></tr></table></td></tr></table></body></html>'
+ ),
+ CONCAT(
+   '{{ app_name }} - {{ email_heading }}\n\n{{ email_greeting }}\n\n',
+   '{{ email_intro }}\n\n---\n',
+   '{{ email_footer_unsub_prefix }} {{ unsubscribe_confirm_url }}'
+ ),
+ 'en', 'automatic', 'Welcome confirmation email sent after newsletter subscription activation (EN)', 'active', 1, 1, 1),
+
+('SHOP_NEWSLETTER_UNSUBSCRIBED_NOTICE', 'Storefront Newsletter Unsubscribed Notice (PL)', 'newsletter',
+ '{{ email_subject }}',
+ CONCAT(
+   '<p>{{ email_greeting }}</p>',
+   '<p>{{ email_intro }}</p>',
+   '<p>{{ email_ignore_notice }}</p>'
+ ),
+ '{{ email_greeting }}\n\n{{ email_intro }}\n\n{{ email_ignore_notice }}',
+ 'pl', 'automatic', 'Confirmation notice sent after newsletter opt-out (PL)', 'active', 1, 1, 1),
+
+('SHOP_NEWSLETTER_UNSUBSCRIBED_NOTICE', 'Storefront Newsletter Unsubscribed Notice (EN)', 'newsletter',
+ '{{ email_subject }}',
+ CONCAT(
+   '<p>{{ email_greeting }}</p>',
+   '<p>{{ email_intro }}</p>',
+   '<p>{{ email_ignore_notice }}</p>'
+ ),
+ '{{ email_greeting }}\n\n{{ email_intro }}\n\n{{ email_ignore_notice }}',
+ 'en', 'automatic', 'Confirmation notice sent after newsletter opt-out (EN)', 'active', 1, 1, 1)
 ON DUPLICATE KEY UPDATE
   `name` = VALUES(`name`),
   `subject` = VALUES(`subject`),

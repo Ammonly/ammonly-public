@@ -12,6 +12,7 @@ use App\Core\Security\Encryption\EncryptionServiceInterface;
 use App\Core\Tier\Application\Service\TierPrefixResolver;
 use App\Modules\Mail\Application\Service\Connection\WebmailConnectionManagerInterface;
 use App\Modules\Mail\Application\Service\Encoding\MailCharsetConverter;
+use App\Modules\Mail\Application\Service\Formatter\PlainTextAndMarkdownMailFormatter;
 use App\Modules\Mail\Application\Service\MailDateFormatService;
 use App\Modules\Mail\Application\Service\MimeDecoderService;
 use App\Modules\Mail\Application\Service\Security\EmailSpoofAndBidiGuard;
@@ -94,6 +95,14 @@ final readonly class WebmailMessageDetailReader
         $effectiveAllowImages = $allowRemoteImages || $isTrusted;
 
         $sanitized = $this->sanitizer->sanitize($rawDetail->htmlBody, $effectiveAllowImages);
+        if (
+            trim(strip_tags($sanitized['html'])) === ''
+            && stripos($sanitized['html'], '<img') === false
+            && trim($rawDetail->textBody) !== ''
+        ) {
+            $fallbackHtml = (new PlainTextAndMarkdownMailFormatter())->formatPlainTextToHtml($rawDetail->textBody);
+            $sanitized = $this->sanitizer->sanitize($fallbackHtml, $effectiveAllowImages);
+        }
         $timezone = $this->resolveUserTimezone($userId);
         $dateFormat = $this->dateFormatService ?? new MailDateFormatService();
         $enrichedSummary = $dateFormat->enrichSummary($rawDetail->summary, $timezone);
@@ -142,11 +151,14 @@ final readonly class WebmailMessageDetailReader
             if ($this->cacheManager !== null && $charsetOverride === null) {
                 if ($markAsSeen) {
                     $this->cacheManager->invalidateMailboxMessagesCache($mailboxId);
+                    $this->mutationService->invalidateFolderCache($mailboxId);
                     $cacheKey = $this->cacheManager->buildMessageDetailCacheKey($mailboxId, $folder, $messageUid);
                 }
                 if ($cacheKey !== null) {
                     $this->cacheManager->saveCachedMessageDetail($cacheKey, $rawDetail);
                 }
+            } elseif ($markAsSeen) {
+                $this->mutationService->invalidateFolderCache($mailboxId);
             }
 
             return $rawDetail;

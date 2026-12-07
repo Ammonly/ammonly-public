@@ -311,10 +311,16 @@ final readonly class ShopExtendedServicesAssembler
                 $shared['policy'] ?? new StorefrontViewAccessPolicy(), $shared['sessionMgr'], $d->session
             ) : null;
 
+        $themeSwitchCtrl = new \App\Core\Theme\Presentation\Web\ThemeSwitchWebController(
+            $d->psr17Factory,
+            $d->session,
+            new \App\Core\Template\Application\Service\TierShellTemplateResolver($pdo, null, AppTier::shop())
+        );
+
         return new ShopExtendedWebRouteDispatcher(
             $d->psr17Factory, $legalWeb, $d->csrfMiddleware, $compareWeb, $pdpActionWeb,
             $cartExtWeb, $trackingWeb, $b2bWeb, $portalErpWeb, $aiFeedWeb,
-            ['themeAsset' => $themeAssetCtrl, 'quickView' => $quickViewCtrl]
+            ['themeAsset' => $themeAssetCtrl, 'quickView' => $quickViewCtrl, 'themeSwitch' => $themeSwitchCtrl]
         );
     }
 
@@ -324,14 +330,24 @@ final readonly class ShopExtendedServicesAssembler
         StorefrontConfigService $configService, string $activeLang, bool $isShopContext, ?PDO $pdo = null
     ): array {
         unset($layoutWidgetService);
+        $priceCtx = \App\Core\Settings\Domain\Service\TierPriceDisplayModeResolver::fromCookies(
+            $isShopContext ? $configService->priceDisplayMode() : 'gross'
+        );
+        $defaultShopPath = '/shop';
         $syncDefaults = [
-            'current_path' => '/shop', 'shop_theme_mode' => 'light', 'active_menu_id' => 0,
-            'menu_route' => null, 'shop_ui_theme' => 'tabler',
+            'current_path' => $defaultShopPath, 'shop_theme_mode' => 'light',
+            'active_menu_id' => 0, 'menu_route' => null, 'shop_ui_theme' => 'tabler',
             'shop_preset' => $isShopContext ? $configService->themePreset() : 'clean-retail',
+            'price_display_mode' => $priceCtx['setting'], 'price_display_default' => $priceCtx['default_mode'],
+            'effective_price_mode' => $priceCtx['effective_mode'], 'price_display_locked' => $priceCtx['is_locked'],
             'active_storefront_theme' => null, 'available_storefront_themes' => [],
             'storefront_theme_preview' => false, 'storefront_preview_pv_token' => null,
             'storefront_tokens_query' => 'v=1', 'storefront_base_style' => [], 'shop_privacy' => [],
-            'language_switcher_urls' => [], 'customer_inquiries_count' => 0, 'customer_tickets_count' => 0,
+            'language_switcher_urls' => [], 'hreflang_tags' => [],
+            'customer_inquiries_count' => 0, 'customer_tickets_count' => 0,
+            'active_currency' => $isShopContext ? $configService->defaultCurrency() : '',
+            'default_country' => $isShopContext ? $configService->defaultCountry() : '',
+            'app_base_url' => '', 'shop_path_prefix' => $defaultShopPath,
         ];
         if (!$isShopContext) {
             return $syncDefaults + [
@@ -341,6 +357,11 @@ final readonly class ShopExtendedServicesAssembler
             ];
         }
         $syncDefaults['current_locale'] = $activeLang;
+        $syncDefaults['active_shell_template'] = null;
+        $syncDefaults['available_shell_templates'] = [];
+        $syncDefaults['tier_search_indexable'] = true;
+        $syncDefaults['base_path'] = $defaultShopPath;
+        $syncDefaults['offline_mode_banner'] = false;
         $syncDefaults['i18n_js_asset_path'] = \App\Core\Translation\Application\Service\JsTranslationCatalogBuilder
             ::ensureStaticBundle($activeLang, false, 'shop')
             ?? \App\Core\Translation\Application\Service\JsTranslationCatalogBuilder::ensureStaticBundle($activeLang);

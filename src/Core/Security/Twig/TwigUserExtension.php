@@ -283,6 +283,27 @@ final class TwigUserExtension extends AbstractAttributeTwigExtension implements
         ];
     }
 
+    public function getExplicitActiveTheme(): ?string
+    {
+        $tier = UiPreferencesContract::resolveTier($this->boundRequest, $this->session);
+        $candidates = [
+            $this->requestQueryParams['theme'] ?? ($this->requestQueryParams['ui_theme'] ?? null),
+            $this->session?->get(UiPreferencesContract::SESSION_THEME),
+            UiPreferencesContract::readTierCookie(
+                $this->requestCookieParams,
+                UiPreferencesContract::COOKIE_THEME,
+                $tier
+            ),
+        ];
+        foreach ($candidates as $raw) {
+            if (is_string($raw) && trim($raw) !== '' && UiPreferencesContract::isValidTheme($raw, $tier)) {
+                return strtolower(trim($raw));
+            }
+        }
+
+        return null;
+    }
+
     public function getActiveTheme(): string
     {
         $tier = UiPreferencesContract::resolveTier();

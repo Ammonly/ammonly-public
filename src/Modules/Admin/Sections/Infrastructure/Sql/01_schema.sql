@@ -21,7 +21,6 @@ CREATE TABLE IF NOT EXISTS `p_core_section_records` (
     `updated_at`        DATETIME(6)   NOT NULL DEFAULT CURRENT_TIMESTAMP(6) ON UPDATE CURRENT_TIMESTAMP(6),
     `created_by`        INT UNSIGNED  NOT NULL,
     `owner`             INT UNSIGNED  NOT NULL,
-    `co_owners`         JSON          NULL DEFAULT NULL,
     `shared_with` JSON DEFAULT NULL,
     `is_shared` TINYINT(1) UNSIGNED NOT NULL DEFAULT 0,
     PRIMARY KEY (`id`),

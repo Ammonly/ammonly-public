@@ -12,11 +12,10 @@ use App\Core\Database\Security\SqlIdentifierValidator;
 use App\Core\Memory\Domain\Contract\ResettableCacheInterface;
 use App\Core\Memory\Domain\Support\BoundedLruMap;
 use App\Core\Tier\Application\Service\TierPrefixResolver;
-use App\Modules\Profiles\Domain\Model\FieldPermissionType;
-use App\Modules\Profiles\Domain\Model\PermissionProfile;
-use App\Modules\Profiles\Domain\Model\ProfileModulePermission;
-use App\Modules\Profiles\Domain\Repository\ProfileMfaPermissionRepositoryInterface;
-use App\Modules\Profiles\Domain\Repository\ProfilePermissionRepositoryInterface;
+use App\Modules\Profiles\Domain\Model\{FieldPermissionType, PermissionProfile, ProfileModulePermission};
+use App\Modules\Profiles\Domain\Repository\{
+    ProfileMfaPermissionRepositoryInterface, ProfilePermissionRepositoryInterface
+};
 use Exception;
 use PDO;
 
@@ -82,9 +81,11 @@ final class SqlProfilePermissionRepository implements
         }
 
         $quotedTbl = SqlIdentifierValidator::quote($tbl);
+        $coSelect = (new \App\Core\Engine\Application\Persistence\CoOwnerSnapshotColumn())
+            ->selectOrNull($this->pdo, $tbl, $quotedTbl);
         $stmt = $this->pdo->prepare(
             'SELECT `id`, `name`, `code`, `description`, `app_profile`, `status`, `special_access`, '
-            . '`created_at`, `updated_at`, `created_by`, `owner`, `co_owners` '
+            . "`created_at`, `updated_at`, `created_by`, `owner`, {$coSelect} "
             . "FROM {$quotedTbl} WHERE `id` = :id LIMIT 1"
         );
         $stmt->execute([':id' => $profileId]);
@@ -100,10 +101,13 @@ final class SqlProfilePermissionRepository implements
     /** @inheritDoc */
     public function getAllProfiles(): array
     {
-        $quotedTbl = SqlIdentifierValidator::quote($this->resolveProfilesTable());
+        $tbl = $this->resolveProfilesTable();
+        $quotedTbl = SqlIdentifierValidator::quote($tbl);
+        $coSelect = (new \App\Core\Engine\Application\Persistence\CoOwnerSnapshotColumn())
+            ->selectOrNull($this->pdo, $tbl, $quotedTbl);
         $stmt = $this->pdo->query(
             'SELECT `id`, `name`, `code`, `description`, `app_profile`, `status`, `special_access`, '
-            . '`created_at`, `updated_at`, `created_by`, `owner`, `co_owners` '
+            . "`created_at`, `updated_at`, `created_by`, `owner`, {$coSelect} "
             . "FROM {$quotedTbl} WHERE `status` = 'active' AND `special_access` = 1 ORDER BY `id` ASC"
         );
         /** @var list<array<string, mixed>> $rows */
@@ -122,18 +126,12 @@ final class SqlProfilePermissionRepository implements
         if (is_array($cached)) {
             return $cached;
         }
-        $result = SqlProfileMfaPermissionHelper::fetchModulePermissions(
-            $this->pdo,
-            $table,
-            $profileId,
-            $this->tierId
-        );
+        $result = SqlProfileMfaPermissionHelper::fetchModulePermissions($this->pdo, $table, $profileId, $this->tierId);
         BoundedLruMap::put(self::$modulePermissionsCache, $cacheKey, $result, self::MAX_CACHE_ENTRIES, self::class);
 
         return $result;
     }
 
-    /** @inheritDoc */
     public function getFieldPermissions(int $profileId, ?string $moduleName = null): array
     {
         return $this->fieldRepo->getFieldPermissions($profileId, $moduleName);
@@ -199,10 +197,10 @@ final class SqlProfilePermissionRepository implements
             "UPDATE {$modulesTable} SET `{$column}` = :val, " . self::SQL_UPDATE_TS . ' WHERE `profile_id` = :pid'
         )->execute([':val' => $intVal, ':pid' => $profileId]);
 
-        $vDef = $column === 'can_view' ? ':val' : '0';
-        $cDef = $column === 'can_create' ? ':val' : '0';
-        $eDef = $column === 'can_edit' ? ':val' : '0';
-        $dDef = $column === 'can_delete' ? ':val' : '0';
+        [$vDef, $cDef, $eDef, $dDef] = [
+            $column === 'can_view' ? ':val' : '0', $column === 'can_create' ? ':val' : '0',
+            $column === 'can_edit' ? ':val' : '0', $column === 'can_delete' ? ':val' : '0',
+        ];
 
         $this->pdo->prepare(
             "INSERT INTO {$modulesTable} " . self::SQL_MODULE_COLS
@@ -391,7 +389,6 @@ final class SqlProfilePermissionRepository implements
     private function resolveProfilesTable(): string
     {
         return ($this->profilesTable !== null && $this->profilesTable !== '')
-            ? $this->profilesTable
-            : $this->tablePrefix . 'mod_profiles_records';
+            ? $this->profilesTable : $this->tablePrefix . 'mod_profiles_records';
     }
 }

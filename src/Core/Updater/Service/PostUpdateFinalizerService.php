@@ -161,7 +161,8 @@ final class PostUpdateFinalizerService
      *     metadata_synced: bool,
      *     tiers_synced: bool,
      *     assets_published: int,
-     *     gateway_config_updated: bool
+     *     gateway_config_updated: bool,
+     *     compose_stack_updated?: bool
      * }
      * @throws UpdaterException If any mandatory database schema migration step fails.
      */
@@ -183,6 +184,7 @@ final class PostUpdateFinalizerService
             ? ModuleAssetPublisher::publishAll($this->projectRoot, $this->profile)
             : 0;
         $gatewayUpdated = DockerGatewayConfigReconciler::reconcile($this->projectRoot);
+        $composeUpdated = DockerComposeStackReconciler::reconcile($this->projectRoot);
 
         return [
             'schema_applied' => $schemaApplied,
@@ -191,6 +193,7 @@ final class PostUpdateFinalizerService
             'tiers_synced' => $tiersSynced,
             'assets_published' => $assetsPublished,
             'gateway_config_updated' => $gatewayUpdated,
+            'compose_stack_updated' => $composeUpdated,
         ];
     }
 
@@ -229,7 +232,8 @@ final class PostUpdateFinalizerService
      *     metadata_synced: bool,
      *     tiers_synced: bool,
      *     assets_published: int,
-     *     gateway_config_updated: bool
+     *     gateway_config_updated: bool,
+     *     compose_stack_updated?: bool
      * }
      */
     private function runIsolatedSubprocessFinalizer(): array

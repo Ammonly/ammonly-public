@@ -81,25 +81,51 @@
         </section>
     {% endif %}
 
-    {% if category_display_mode|default('leaf_plp') != 'department_hub' or products is not empty %}
+    {% set cat_cfg = (storefront_base_style|default({}))|merge(style_config|default({})) %}
+    {% set r_flt = cat_cfg.show_filters ?? true %}
+    {% set r_tbar = cat_cfg.show_toolbar ?? true %}
+    {% set r_grid = cat_cfg.show_product_grid ?? true %}
+    {% set r_views = cat_cfg.show_view_switcher ?? (show_view_switcher ?? true) %}
+    {% set eff_show_filters = r_flt and not (r_flt is same as('false')) %}
+    {% set eff_show_toolbar = r_tbar and not (r_tbar is same as('false')) %}
+    {% set eff_show_grid = r_grid and not (r_grid is same as('false')) %}
+    {% set eff_show_views = r_views and not (r_views is same as('false')) %}
+    {% set has_srv_section = active_tab|default('all') != 'products' and services|default([]) is not empty %}
+    {% set allow_workspace = (category_display_mode|default('leaf_plp') != 'department_hub' or products is not empty)
+        and (eff_show_filters or eff_show_toolbar or eff_show_grid or has_srv_section) %}
+
+    {% if allow_workspace %}
         <div id="catalog-workspace" class="row g-4">
+            {% if eff_show_filters %}
             <aside class="col-12 col-lg-3">
                 {% include 'shop/partials/_catalog_filters.twig' %}
             </aside>
+            {% endif %}
 
-            <section class="col-12 col-lg-9 position-relative" id="catalog-products-container">
-                {% include 'shop/partials/_catalog_toolbar.twig' %}
-                {% include 'shop/partials/_catalog_skeleton.twig' %}
+            {% if eff_show_toolbar or eff_show_grid or has_srv_section %}
+            <section class="col-12{{ eff_show_filters ? ' col-lg-9' : '' }} position-relative"
+                     id="catalog-products-container">
+                {% if eff_show_toolbar %}
+                    {% include 'shop/partials/_catalog_toolbar.twig' with {
+                        'show_view_switcher': eff_show_views,
+                        'show_filters': eff_show_filters
+                    } %}
+                {% endif %}
 
-                {% if active_tab|default('all') != 'services' %}
-                    <div class="row g-3 g-md-4 mb-4 shop-products-grid" id="catalog-grid-items">
-                        {% for prod in products %}
-                            <div class="col-6 col-md-4 col-xl-3 product-card-slot">
-                                {% include shop_theme_template('partials/_product_card.twig') with { 'prod': prod } %}
-                            </div>
-                        {% else %}
-                            <div class="col-12">
-                                <div class="shop-card">
+                {% if eff_show_grid %}
+                    {% include 'shop/partials/_catalog_skeleton.twig' %}
+
+                    {% if active_tab|default('all') != 'services' %}
+                        <div class="row g-3 g-md-4 mb-4 shop-products-grid" id="catalog-grid-items">
+                            {% for prod in products %}
+                                <div class="col-6 col-md-4 col-xl-3 product-card-slot">
+                                    {% include shop_theme_template('partials/_product_card.twig') with {
+                                        'prod': prod
+                                    } %}
+                                </div>
+                            {% else %}
+                                <div class="col-12">
+                                    <div class="shop-card">
                                         {% set cat_reset_url = clear_all_url|default(
                                             shop_base ~ '/category/' ~ (current_category.slug|e('url'))
                                         ) %}
@@ -111,14 +137,15 @@
                                             'cta_label': 'catalog_clear_all_filters'|trans('shop')|default('Clear all'),
                                             'cta_href': cat_reset_url
                                         }) }}
+                                    </div>
                                 </div>
-                            </div>
-                        {% endfor %}
-                    </div>
-                    {% include 'shop/partials/_catalog_pagination.twig' %}
+                            {% endfor %}
+                        </div>
+                        {% include 'shop/partials/_catalog_pagination.twig' %}
+                    {% endif %}
                 {% endif %}
 
-                {% if active_tab|default('all') != 'products' and services|default([]) is not empty %}
+                {% if has_srv_section %}
                     <div class="mt-4 pt-3 border-top">
                         <h2 class="h5 fw-bold shop-text-heading mb-3">
                             {{ 'available_services'|trans('shop')|default('Dedicated Services & Packages') }}
@@ -163,6 +190,7 @@
                     </div>
                 {% endif %}
             </section>
+            {% endif %}
         </div>
     {% endif %}
 

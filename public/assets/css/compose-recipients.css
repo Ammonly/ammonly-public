@@ -69,12 +69,12 @@
 
 .webmail-recipient-avatar.is-user {
     background-color: var(--tblr-teal-lt, rgba(12, 166, 120, 0.12));
-    color: var(--tblr-teal, #0ca678);
+    color: var(--tblr-teal-text, #0ca678);
 }
 
 .webmail-recipient-avatar.is-partner {
     background-color: var(--tblr-orange-lt, rgba(247, 103, 7, 0.12));
-    color: var(--tblr-orange, #f76707);
+    color: var(--tblr-orange-text, #f76707);
 }
 
 .webmail-recipient-badge {

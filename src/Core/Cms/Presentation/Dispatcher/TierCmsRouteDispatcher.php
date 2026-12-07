@@ -171,9 +171,14 @@ final readonly class TierCmsRouteDispatcher implements ModuleRouteDispatcherInte
                     }
 
                     $shell = $this->shellFactory !== null ? ($this->shellFactory)($this->tier) : null;
-                    $shellTwig = $shell !== null
-                        ? $shell->resolveActiveShell(null, null)['main_twig_template']
+                    $userCode = $this->resolveUserShellPreference($req, $ctx->actorUserId, $shell);
+                    $resolvedShell = $shell?->resolveActiveShell($userCode, $route?->templateId());
+                    $shellTwig = is_array($resolvedShell)
+                        ? $resolvedShell['main_twig_template']
                         : 'layouts/admin_main.twig';
+                    if (is_array($resolvedShell)) {
+                        $this->syncLoaderShell($resolvedShell);
+                    }
                     $tplResolver = $this->tplFactory !== null ? ($this->tplFactory)($this->tier) : null;
                     $schemaBuilder = $this->schemaFactory !== null ? ($this->schemaFactory)($this->tier) : null;
                     $identityBuilder = $this->identityFactory !== null ? ($this->identityFactory)($this->tier) : null;
@@ -191,6 +196,43 @@ final readonly class TierCmsRouteDispatcher implements ModuleRouteDispatcherInte
                     return $cmsDispatcher->dispatchDynamicRoute(
                         $this->norm, $this->rawPath, $this->basePrefix, $enrichedReq, '*', ucfirst($this->tier->value)
                     ) ?? $this->psr17->createResponse(404);
+                }
+
+                private function resolveUserShellPreference(
+                    ServerRequestInterface $req,
+                    int $userId,
+                    ?TierShellTemplateResolver $shell,
+                ): ?string {
+                    $tier = $this->tier->value;
+                    $q = $req->getQueryParams();
+                    $queryVal = $q['theme'] ?? ($q['ui_theme'] ?? null);
+                    $cookieVal = \App\Core\Theme\Domain\Contract\UiPreferencesContract::readTierCookie(
+                        $req->getCookieParams(),
+                        \App\Core\Theme\Domain\Contract\UiPreferencesContract::COOKIE_THEME,
+                        $tier
+                    );
+                    foreach ([$queryVal, $cookieVal] as $cand) {
+                        if (
+                            is_string($cand)
+                            && trim($cand) !== ''
+                            && \App\Core\Theme\Domain\Contract\UiPreferencesContract::isValidTheme($cand, $tier)
+                        ) {
+                            return strtolower(trim($cand));
+                        }
+                    }
+
+                    return ($userId > 0 && $shell !== null) ? $shell->loadUserPreferredTemplate($userId) : null;
+                }
+
+                /** @param array<string, mixed> $resolvedShell */
+                private function syncLoaderShell(array $resolvedShell): void
+                {
+                    $loader = $this->twig->getLoader();
+                    if ($loader instanceof \App\Core\Theme\Infrastructure\Twig\ThemeAwareFilesystemLoader) {
+                        $pkg = strtolower((string) ($resolvedShell['package_code'] ?? ''));
+                        $slug = (string) ($resolvedShell['theme_slug'] ?? '');
+                        $loader->setShellSlugOverride(str_starts_with($pkg, 'imported_') ? $slug : null);
+                    }
                 }
             }
         );

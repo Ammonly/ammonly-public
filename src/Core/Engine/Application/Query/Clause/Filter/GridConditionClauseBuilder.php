@@ -11,12 +11,14 @@ defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 use App\Core\Tier\Domain\Service\TierRegistry;
 use App\Core\Database\Security\SqlIdentifierValidator;
 use App\Core\Database\Security\SqlParameterSanitizer;
+use App\Core\Engine\Application\Persistence\CoOwnerSnapshotColumn;
 use App\Core\Engine\Domain\Model\FieldMetadata;
 use App\Core\Engine\Domain\Model\ModuleMetadata;
 use App\Core\Engine\Domain\Model\PermissionContext;
 use App\Core\Grid\DateFilterNormalizer;
 use App\Core\Grid\NumericFilterNormalizer;
 use App\Core\Tier\Application\Service\TierPrefixResolver;
+use PDO;
 
 /** Builds SQL WHERE conditions for advanced filter rules and individual column filters. */
 final readonly class GridConditionClauseBuilder
@@ -48,11 +50,16 @@ final readonly class GridConditionClauseBuilder
         'is_false'     => '%1$s = 0',
     ];
 
+    private CoOwnerFilterConditionBuilder $coOwnerFilterBuilder;
+
     public function __construct(
         private RelationalFilterClauseBuilder $relationalBuilder = new RelationalFilterClauseBuilder(),
         private MultiSelectFilterClauseBuilder $multiSelectBuilder = new MultiSelectFilterClauseBuilder(),
         private RelativeDateFilterClauseBuilder $relativeDateBuilder = new RelativeDateFilterClauseBuilder(),
+        ?PDO $pdo = null,
+        ?CoOwnerFilterConditionBuilder $coOwnerFilterBuilder = null,
     ) {
+        $this->coOwnerFilterBuilder = $coOwnerFilterBuilder ?? new CoOwnerFilterConditionBuilder($pdo);
     }
 
     /**
@@ -62,13 +69,8 @@ final readonly class GridConditionClauseBuilder
      * @param array<string, mixed>      $params
      */
     public function applyAdvancedCondition(
-        array $condRule,
-        int $index,
-        array $fields,
-        array &$conditions,
-        array &$params,
-        PermissionContext $context,
-        ModuleMetadata $module
+        array $condRule, int $index, array $fields, array &$conditions,
+        array &$params, PermissionContext $context, ModuleMetadata $module
     ): void {
         $fieldKey = (string) ($condRule['field'] ?? '');
         $operator = (string) ($condRule['operator'] ?? 'eq');
@@ -78,9 +80,18 @@ final readonly class GridConditionClauseBuilder
         if ($field === null) {
             return;
         }
-
+        if ($fieldKey === CoOwnerSnapshotColumn::COLUMN) {
+            $this->coOwnerFilterBuilder->applyAdvanced(
+                $condRule, $index, $field, $module, $context, $conditions, $params
+            );
+            return;
+        }
         if ($fieldKey === 'is_favorite' || $field->uitypeName === 'favorite') {
-            $this->applyFavoriteAdvancedCondition($value, $index, $conditions, $params, $context, $module);
+            $favSpec = [
+                'value' => $value, 'alias' => '_fav_c' . $index,
+                'mod' => ':actor_fav_mod', 'usr' => ':actor_fav_user',
+            ];
+            $this->appendFavoriteCondition($favSpec, $conditions, $params, $context, $module);
             return;
         }
 
@@ -92,49 +103,31 @@ final readonly class GridConditionClauseBuilder
         ];
         if (in_array($field->uitypeName, ['multi_select', '6015'], true)) {
             $this->multiSelectBuilder->applyAdvanced($operand, $conditions, $params);
-            return;
+        } else {
+            $this->dispatchOperatorCondition($operand, $field, $context, $conditions, $params);
         }
-        $this->dispatchOperatorCondition($operand, $field, $context, $conditions, $params);
     }
 
     /**
-     * @param array<int, string>   $conditions
-     * @param array<string, mixed> $params
+     * @param array{value: mixed, alias: string, mod: string, usr: string} $spec
+     * @param array<int, string>                                           $conditions
+     * @param array<string, mixed>                                         $params
      */
-    private function applyFavoriteAdvancedCondition(
-        mixed $value,
-        int $index,
-        array &$conditions,
-        array &$params,
-        PermissionContext $context,
-        ModuleMetadata $module
+    private function appendFavoriteCondition(
+        array $spec, array &$conditions, array &$params, PermissionContext $context, ModuleMetadata $module,
     ): void {
-        $isFav = in_array(strtolower((string) $value), ['1', 'true', 'yes'], true);
-        $condOp = $isFav ? 'EXISTS' : 'NOT EXISTS';
-        $alias = '_fav_c' . $index;
+        $condOp = in_array(strtolower((string) $spec['value']), ['1', 'true', 'yes'], true) ? 'EXISTS' : 'NOT EXISTS';
         $safeAlias = SqlIdentifierValidator::assertIdentifier($module->tableAlias);
-        $favTable = SqlIdentifierValidator::quote($this->resolveModuleFavoritesTable($module));
-        $conditions[] = sprintf(
-            '%s (SELECT 1 FROM %s AS `%s` WHERE `%s`.`module_name` = :actor_fav_mod '
-            . 'AND `%s`.`record_id` = `%s`.`id` AND `%s`.`user_id` = :actor_fav_user)',
-            $condOp,
-            $favTable,
-            $alias,
-            $alias,
-            $alias,
-            $safeAlias,
-            $alias
-        );
-        $params[':actor_fav_mod'] = $module->name;
-        $params[':actor_fav_user'] = $context->actorUserId;
-    }
-
-    private function resolveModuleFavoritesTable(ModuleMetadata $module): string
-    {
-        $prefix = TierRegistry::extractTablePrefix(strtolower((string) ($module->tableName)))
+        $prefix = TierRegistry::extractTablePrefix(strtolower($module->tableName))
             ?? (new TierPrefixResolver())->resolvePrefix();
-
-        return $prefix . 'core_record_favorites';
+        $favTable = SqlIdentifierValidator::quote($prefix . 'core_record_favorites');
+        $conditions[] = sprintf(
+            '%1$s (SELECT 1 FROM %2$s AS `%3$s` WHERE `%3$s`.`module_name` = %4$s '
+            . 'AND `%3$s`.`record_id` = `%5$s`.`id` AND `%3$s`.`user_id` = %6$s)',
+            $condOp, $favTable, $spec['alias'], $spec['mod'], $safeAlias, $spec['usr']
+        );
+        $params[$spec['mod']] = $module->name;
+        $params[$spec['usr']] = $context->actorUserId;
     }
 
     /**
@@ -143,11 +136,7 @@ final readonly class GridConditionClauseBuilder
      * @param array<string, mixed>                                             $params
      */
     private function dispatchOperatorCondition(
-        array $operand,
-        FieldMetadata $field,
-        PermissionContext $context,
-        array &$conditions,
-        array &$params
+        array $operand, FieldMetadata $field, PermissionContext $context, array &$conditions, array &$params
     ): void {
         $operator = $operand['operator'];
         $col = $operand['col'];
@@ -190,11 +179,7 @@ final readonly class GridConditionClauseBuilder
      * @param array<string, mixed>                                             $params
      */
     private function dispatchRelationalOrActorCondition(
-        array $operand,
-        FieldMetadata $field,
-        PermissionContext $context,
-        array &$conditions,
-        array &$params
+        array $operand, FieldMetadata $field, PermissionContext $context, array &$conditions, array &$params
     ): void {
         $col = $operand['col'];
         $pKey = $operand['pKey'];
@@ -268,6 +253,12 @@ final readonly class GridConditionClauseBuilder
         ModuleMetadata $module,
         PermissionContext $context
     ): bool {
+        if ($columnKey === CoOwnerSnapshotColumn::COLUMN) {
+            $this->coOwnerFilterBuilder->applyColumn(
+                $cleanVal, $matchedField, $module, $context, $conditions, $params
+            );
+            return true;
+        }
         $paramKey = ':filter_' . preg_replace(self::PARAM_SANITIZE_PATTERN, '_', $columnKey);
         if ($this->relativeDateBuilder->applyColumnToken(
             $cleanVal, $matchedField, $paramKey, $context, $conditions, $params
@@ -280,17 +271,11 @@ final readonly class GridConditionClauseBuilder
             $conditions[] = sprintf('(%1$s IS NULL OR %1$s = 0)', $safeCol);
             $handled = true;
         } elseif ($columnKey === 'is_favorite' || $matchedField->uitypeName === 'favorite') {
-            $isFav = in_array(strtolower($cleanVal), ['1', 'true', 'yes'], true);
-            $condOp = $isFav ? 'EXISTS' : 'NOT EXISTS';
-            $safeAlias = SqlIdentifierValidator::assertIdentifier($module->tableAlias);
-            $favTable = SqlIdentifierValidator::quote($this->resolveModuleFavoritesTable($module));
-            $conditions[] = sprintf(
-                '%s (SELECT 1 FROM %s AS `_fav_col` WHERE `_fav_col`.`module_name` = :actor_fav_col_mod '
-                . 'AND `_fav_col`.`record_id` = `%s`.`id` AND `_fav_col`.`user_id` = :actor_fav_col_user)',
-                $condOp, $favTable, $safeAlias
-            );
-            $params[':actor_fav_col_mod'] = $module->name;
-            $params[':actor_fav_col_user'] = $context->actorUserId;
+            $favSpec = [
+                'value' => $cleanVal, 'alias' => '_fav_col',
+                'mod' => ':actor_fav_col_mod', 'usr' => ':actor_fav_col_user',
+            ];
+            $this->appendFavoriteCondition($favSpec, $conditions, $params, $context, $module);
             $handled = true;
         } elseif ($columnKey === 'is_pinned' || $matchedField->uitypeName === 'pin') {
             $isPin = in_array(strtolower($cleanVal), ['1', 'true', 'yes'], true) ? 1 : 0;
@@ -379,13 +364,7 @@ final readonly class GridConditionClauseBuilder
         $params[$paramKey] = '%' . SqlParameterSanitizer::escapeLikeWildcards($cleanVal) . '%';
     }
 
-    /**
-     * Finds a filterable field metadata matching the given column key.
-     *
-     * @param array<int, FieldMetadata> $fields Field definitions.
-     * @param string $columnKey Key to search for.
-     * @return FieldMetadata|null Matched field or null.
-     */
+    /** @param array<int, FieldMetadata> $fields */
     public function findFilterableField(array $fields, string $columnKey): ?FieldMetadata
     {
         return array_find(

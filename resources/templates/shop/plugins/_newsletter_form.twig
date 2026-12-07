@@ -36,6 +36,7 @@
           {% endif %}>
         {{ csrf_field() }}
         <input type="hidden" name="source" value="{{ form_source|default('shop_plugin')|e('html_attr') }}">
+        <input type="hidden" name="language_code" value="{{ (current_locale|default(''))|e('html_attr') }}">
         <input type="hidden" name="pow_payload" value="">
         <div class="d-none" aria-hidden="true">
             <label for="{{ cid|e('html_attr') }}-hp">Website</label>
@@ -50,6 +51,7 @@
                         {{- 'newsletter_first_name_label'|trans('shop')|default('First name') -}}
                     </label>
                     <input type="text" id="{{ cid|e('html_attr') }}-fn" name="first_name" maxlength="64"
+                           value="{{ (customer.firstName|default(''))|e('html_attr') }}"
                            autocomplete="given-name" class="form-control form-control-sm shop-input"
                            placeholder="{{ 'newsletter_first_name_placeholder'|trans('shop')|default('First name') }}">
                 </div>
@@ -60,6 +62,7 @@
                         </label>
                         {% set ln_ph = 'newsletter_last_name_placeholder'|trans('shop')|default('Last name') %}
                         <input type="text" id="{{ cid|e('html_attr') }}-ln" name="last_name" maxlength="64"
+                               value="{{ (customer.lastName|default(''))|e('html_attr') }}"
                                autocomplete="family-name" class="form-control form-control-sm shop-input"
                                placeholder="{{ ln_ph|e('html_attr') }}">
                     </div>
@@ -72,6 +75,7 @@
                 {{- 'newsletter_email_label'|trans('shop')|default('Email address') -}}
             </label>
             <input type="email" id="{{ cid|e('html_attr') }}-em" name="email" required maxlength="191"
+                   value="{{ (customer.email|default(''))|e('html_attr') }}"
                    autocomplete="email" class="form-control shop-input"
                    placeholder="{{ 'newsletter_placeholder'|trans('shop')|default('Enter your email address...') }}">
             <button type="submit"
@@ -97,9 +101,13 @@
                     {{- 'footer_link_privacy'|trans('shop')|default('Privacy Policy') -}}
                 </a>.
             </span>
-            <a href="{{ unsub_url|safe_storefront_url(base ~ '/newsletter/unsubscribe')|e('html_attr') }}"
+            <a href="{{ ((customer is defined and customer is not null) ? (base ~ '/account#newsletter') : unsub_url)
+                |safe_storefront_url(base ~ '/newsletter/unsubscribe')|e('html_attr') }}"
                class="shop-text-muted text-decoration-underline">
-                {{- 'footer_newsletter_unsubscribe'|trans('shop')|default('Unsubscribe from newsletter') -}}
+                {{- (customer is defined and customer is not null)
+                    ? ('newsletter_account_quick_manage_link'|trans('shop')
+                        |default('Manage subscription in My Account'))
+                    : ('footer_newsletter_unsubscribe'|trans('shop')|default('Unsubscribe from newsletter')) -}}
             </a>
         </div>
     </form>

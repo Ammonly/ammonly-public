@@ -12,6 +12,7 @@ use App\Core\Engine\Application\Service\UniversalCrudServiceInterface;
 use App\Core\Engine\Domain\Model\PermissionContext;
 use App\Core\Sync\Infrastructure\Repository\SqlCoreSyncInboxRepository;
 use App\Core\Sync\Infrastructure\Repository\SqlCoreSyncOutboxRepository;
+use App\Core\Sync\Infrastructure\Repository\SqlNewsletterSystemSyncRepository;
 use App\Core\Tier\Domain\Model\AppTier;
 use Exception;
 use PDO;
@@ -167,6 +168,12 @@ final readonly class LocalTierSyncOutboxInboxService
         ?int $targetRecordId,
         array $payload,
     ): ?int {
+        if (
+            in_array($moduleName, ['shop_newsletter', 'newsletter'], true)
+            && ($tier->isStorefront() || $this->crudService === null)
+        ) {
+            return $this->mutateLocalNewsletterRecord($tier, $operation, $targetRecordId, $payload);
+        }
         if ($this->crudService === null) {
             return $targetRecordId;
         }
@@ -176,18 +183,32 @@ final readonly class LocalTierSyncOutboxInboxService
             if ($targetRecordId !== null) {
                 $this->crudService->updateRecordStatus($moduleName, $targetRecordId, 3, $sysCtx, $tier->value);
             }
-
-            return $targetRecordId;
-        }
-
-        $tieredPayload = ['_level' => $tier->value] + $payload;
-        if ($targetRecordId !== null && $operation !== 'create') {
-            $this->crudService->update($moduleName, $targetRecordId, $tieredPayload, $sysCtx);
+            $resultId = $targetRecordId;
+        } elseif ($targetRecordId !== null && $operation !== 'create') {
+            $this->crudService->update($moduleName, $targetRecordId, ['_level' => $tier->value] + $payload, $sysCtx);
             $resultId = $targetRecordId;
         } else {
-            $resultId = $this->crudService->create($moduleName, $tieredPayload, $sysCtx);
+            $resultId = $this->crudService->create($moduleName, ['_level' => $tier->value] + $payload, $sysCtx);
         }
 
         return $resultId;
+    }
+
+    /** @param array<string, mixed> $payload */
+    private function mutateLocalNewsletterRecord(
+        AppTier $tier,
+        string $operation,
+        ?int $targetRecordId,
+        array $payload,
+    ): ?int {
+        $repo = new SqlNewsletterSystemSyncRepository($this->pdo);
+        if ($operation === 'delete') {
+            return $targetRecordId !== null
+                ? $repo->upsertTierSubscription($tier, ['special_access' => 3], $targetRecordId)
+                : null;
+        }
+        $id = $repo->upsertTierSubscription($tier, $payload, $targetRecordId);
+
+        return $id > 0 ? $id : $targetRecordId;
     }
 }

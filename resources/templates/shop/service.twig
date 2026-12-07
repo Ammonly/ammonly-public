@@ -106,6 +106,13 @@
                 {% endif %}
 
                 <div class="pdp-price-panel">
+                    {% set raw_svc_mode = price_display_mode|default(
+                        storefront_config.price_display_mode|default('gross')
+                    ) %}
+                    {% set is_svc_locked = price_display_locked|default(raw_svc_mode in ['gross_only', 'net_only']) %}
+                    {% set is_svc_net = (effective_price_mode|default(
+                        raw_svc_mode in ['net', 'net_only'] ? 'net' : 'gross'
+                    )) == 'net' %}
                     {% set svc_gross_vat_lbl = 'pdp_gross_incl_vat_notice'|trans(
                         'shop', {'taxRate': service.taxRate}
                     ) %}
@@ -113,29 +120,37 @@
                         'shop', {'taxRate': service.taxRate}
                     ) %}
                     <div class="shop-price shop-price--lg">
+                        {% set svc_primary = is_svc_net ? service.salesPriceNet : service.salesPriceGross %}
                         <span class="shop-price__current"
                               data-price-gross="{{ service.salesPriceGross }}"
                               data-price-net="{{ service.salesPriceNet }}">
-                            {{- service.salesPriceGross|user_currency(svc_curr) -}}
+                            {{- svc_primary|user_currency(svc_curr) -}}
                         </span>
                         <span class="pdp-vat-tag"
                               data-price-mode-tag
                               data-gross-label="{{ svc_gross_vat_lbl|e('html_attr') }}"
                               data-net-label="{{ svc_net_vat_lbl|e('html_attr') }}">
-                            {{- svc_gross_vat_lbl -}}
+                            {{- is_svc_net ? svc_net_vat_lbl : svc_gross_vat_lbl -}}
                         </span>
+                        {% if not is_svc_locked %}
                         <span class="shop-price__net">
                             <strong data-price-net-sub="{{ service.salesPriceNet }}"
                                     data-price-gross-sub="{{ service.salesPriceGross }}">
-                                {{- service.salesPriceNet|user_currency(svc_curr) }}
-                                {{ 'shop_price_net_suffix'|trans('shop')|default('net') -}}
+                                {%- if is_svc_net -%}
+                                    {{- service.salesPriceGross|user_currency(svc_curr) }}
+                                    {{ 'shop_price_gross_suffix'|trans('shop')|default('gross') -}}
+                                {%- else -%}
+                                    {{- service.salesPriceNet|user_currency(svc_curr) }}
+                                    {{ 'shop_price_net_suffix'|trans('shop')|default('net') -}}
+                                {%- endif -%}
                             </strong>
                             (<span data-price-mode-tag
                                    data-gross-label="{{ svc_net_vat_lbl|e('html_attr') }}"
                                    data-net-label="{{ svc_gross_vat_lbl|e('html_attr') }}">
-                                {{- svc_net_vat_lbl -}}
+                                {{- is_svc_net ? svc_gross_vat_lbl : svc_net_vat_lbl -}}
                             </span>)
                         </span>
+                        {% endif %}
                     </div>
                 </div>
 

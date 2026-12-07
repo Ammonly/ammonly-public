@@ -26,7 +26,6 @@ CREATE TABLE IF NOT EXISTS `h_mod_work_time_records` (
   `description` text DEFAULT NULL COMMENT 'Detailed technical notes of work performed',
   `created_by` int(10) unsigned NOT NULL DEFAULT 1 COMMENT 'Creator ID',
   `owner` int(10) unsigned NOT NULL DEFAULT 1 COMMENT 'Assigned engineer (resolved via p_core_sync_actors)',
-  `co_owners` longtext CHARACTER SET utf8mb4 COLLATE utf8mb4_bin DEFAULT NULL CHECK (json_valid(`co_owners`)),
   `created_at` datetime(6) NOT NULL DEFAULT current_timestamp(6),
   `updated_at` datetime(6) NOT NULL DEFAULT current_timestamp(6) ON UPDATE current_timestamp(6),
   `special_access` tinyint(3) unsigned NOT NULL DEFAULT 1 COMMENT '0=Hidden, 1=Available, 2=Archived, 3=Deleted',

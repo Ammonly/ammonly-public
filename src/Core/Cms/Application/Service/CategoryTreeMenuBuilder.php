@@ -171,21 +171,16 @@ final readonly class CategoryTreeMenuBuilder
     }
 
     /**
-     * @param array<string, mixed>                $options
-     * @param list<CategoryNodeInterface>         $allCategories
+     * @param array<string, mixed>               $options
+     * @param list<CategoryNodeInterface>        $allCategories
      * @param array<int, list<PageNodeInterface>> $articlesByCat
      * @param array<int, list<PageNodeInterface>> $unfilteredByCat
-     * @param array<string, mixed>                $visitorCtx
+     * @param array<string, mixed>               $visitorCtx
      * @return array<string, mixed>
      */
     private function buildTraversalContext(
-        array $options,
-        array $allCategories,
-        array $articlesByCat,
-        array $unfilteredByCat,
-        bool $isCmsMode,
-        string $locale,
-        array $visitorCtx
+        array $options, array $allCategories, array $articlesByCat, array $unfilteredByCat,
+        bool $isCmsMode, string $locale, array $visitorCtx
     ): array {
         $rawBase = $options['base_prefix'] ?? $options['base_path'] ?? $options['shop_base'] ?? '';
 
@@ -237,10 +232,12 @@ final readonly class CategoryTreeMenuBuilder
                 continue;
             }
             [$isSelfActive, $isOpen] = $this->resolveNodeActiveState($cat, $url, $children, $articles, $ctx);
+            $teaser = self::resolveCategoryTileTeaser($cat);
             $out[] = [
                 'id' => $cat->categoryId(), 'slug' => $cat->categorySlug(),
                 'name' => $cat->categoryTitle(), 'title' => $cat->categoryTitle(),
-                'description' => (string) ($cat->categoryDescription() ?? ''),
+                'intro' => $cat->categoryIntro() ?? '',
+                'description' => $teaser,
                 'icon_class' => self::sanitizeIconClass($cat->categoryIconClass()),
                 'url' => $url, 'count' => $count, 'articles_count' => $count,
                 'show_count' => (bool) $ctx['show_counts'],
@@ -321,10 +318,7 @@ final readonly class CategoryTreeMenuBuilder
         return $base . ($ctx['is_cms'] ? '/blog/' : '/category/') . rawurlencode($cat->categorySlug());
     }
 
-    /**
-     * @param array<string, mixed> $ctx
-     * @return list<array{title: string, slug: string, url: string, is_active: bool}>
-     */
+    /** @param array<string, mixed> $ctx @return list<array<string, mixed>> */
     private function normalizeCategoryArticles(int $categoryId, array $ctx): array
     {
         /** @var array<int, list<PageNodeInterface>> $map */
@@ -346,14 +340,27 @@ final readonly class CategoryTreeMenuBuilder
             $isActive = ($ctx['current_slug'] !== '' && strtolower($page->pageSlug()) === $ctx['current_slug'])
                 || (rtrim($url, '/') === $ctx['current_path']);
             $items[] = [
-                'title'     => $page->pageTitle(),
-                'slug'      => $page->pageSlug(),
-                'url'       => $url,
-                'is_active' => $isActive,
+                'title'      => $page->pageTitle(),
+                'slug'       => $page->pageSlug(),
+                'url'        => $url,
+                'is_active'  => $isActive,
+                'icon_class' => self::sanitizeIconClass($page->pageIconClass()),
+                'publish_up' => $page->pagePublishUp() ?? $page->pageCreatedAt(),
             ];
         }
 
         return $items;
+    }
+
+    private static function resolveCategoryTileTeaser(CategoryNodeInterface $cat): string
+    {
+        $intro = trim((string) ($cat->categoryIntro() ?? ''));
+        if ($intro !== '') {
+            return $intro;
+        }
+        $plain = trim((string) preg_replace('/\s+/u', ' ', strip_tags((string) ($cat->categoryDescription() ?? ''))));
+
+        return mb_strlen($plain, 'UTF-8') > 220 ? mb_substr($plain, 0, 217, 'UTF-8') . '...' : $plain;
     }
 
     private function sanitizeLocalMediaUrl(string $rawUrl, string $fallback): string
@@ -374,12 +381,7 @@ final readonly class CategoryTreeMenuBuilder
 
     public static function sanitizeIconClass(?string $rawIcon): string
     {
-        $clean = trim((string) $rawIcon);
-        if ($clean === '' || preg_match('/^(?:bi\s+)?(bi-[a-z0-9-]+)$/i', $clean, $m) !== 1) {
-            return '';
-        }
-
-        return 'bi ' . strtolower($m[1]);
+        return \App\Core\Cms\Domain\Model\MenuPresentationParamsDto::sanitizeIconClass($rawIcon);
     }
 
     /** @param list<array<string, mixed>> $items */

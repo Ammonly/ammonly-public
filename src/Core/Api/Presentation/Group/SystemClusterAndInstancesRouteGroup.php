@@ -125,6 +125,11 @@ final readonly class SystemClusterAndInstancesRouteGroup
                     $req,
                     $clusterApi->isAuthorizedPanelControlCall($req)
                 ),
+            ['/api/v1/cluster/view-templates/import', 'POST'] =>
+                $this->viewTemplateImportApi?->importFromClusterControlPlane(
+                    $req,
+                    $clusterApi->isAuthorizedPanelControlCall($req)
+                ),
             ['/api/v1/system/cache/purge', 'POST'] => $clusterApi->purgeCache($req),
             default                                => null,
         };

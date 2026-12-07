@@ -102,7 +102,8 @@ final readonly class ShopPrivacySnapshotBuilder
             'browser_chat_storage_prefix' => 'ammonly_chat_token_',
         ];
         if ($isCustomer && $customer !== null && $this->newsletterPrefService !== null) {
-            $locale = (string) ($base['preferences']['locale'] ?? 'pl');
+            $defaultLocale = $this->configService?->newsletterDefaultLanguage() ?? 'en';
+            $locale = (string) ($base['preferences']['locale'] ?? $defaultLocale);
             $base['newsletter'] = $this->newsletterPrefService->buildCustomerSnapshot($customer->email, $locale);
         }
 

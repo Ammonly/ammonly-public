@@ -8,7 +8,6 @@ namespace App\Core\Grid\Widget;
 
 defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
-use App\Core\Tier\Domain\Model\AppTier;
 use App\Core\Tier\Domain\Service\TierRegistry;
 use App\Core\Database\Security\SqlIdentifierValidator;
 use App\Core\Engine\Application\Persistence\CoOwnerSnapshotColumn;
@@ -24,6 +23,7 @@ use App\Core\Process\Infrastructure\Repository\SqlProcessMetadataRepository;
 use App\Core\Tier\Application\Service\TierPrefixResolver;
 use PDO;
 use PDOException;
+use PDOStatement;
 use Psr\Http\Message\ServerRequestInterface;
 
 /**
@@ -45,7 +45,7 @@ final readonly class ProcessRhythmWidgetRenderer implements WidgetRendererInterf
         private ?PermissionGuard $guard = null,
         ?string $defaultPrefix = null,
     ) {
-        $this->defaultPrefix = $this->resolveActivePrefix($defaultPrefix, false);
+        $this->defaultPrefix = TierPrefixResolver::explicitOrActive($defaultPrefix);
     }
 
     /** {@inheritdoc} */
@@ -250,16 +250,18 @@ final readonly class ProcessRhythmWidgetRenderer implements WidgetRendererInterf
         $sql = 'SELECT `name`, `table_name`, `route_url` FROM ' . SqlIdentifierValidator::quote($modTable)
              . ' WHERE `process_config_json` IS NOT NULL AND `process_config_json` != \'\'' . $extra . ' LIMIT 10';
 
+        $rows = [];
         try {
             $stmt = $this->pdo?->prepare($sql);
-            $stmt?->execute(($onlyModule !== null && $onlyModule !== '') ? [':mod' => $onlyModule] : []);
-
-            return $stmt !== null ? $stmt->fetchAll(PDO::FETCH_ASSOC) : [];
+            $params = ($onlyModule !== null && $onlyModule !== '') ? [':mod' => $onlyModule] : [];
+            if ($stmt instanceof PDOStatement && $stmt->execute($params)) {
+                $rows = $stmt->fetchAll(PDO::FETCH_ASSOC);
+            }
         } catch (PDOException $e) {
             error_log('[ProcessRhythmWidgetRenderer::loadProcessEnabledModules] ' . $e->getMessage());
-
-            return [];
         }
+
+        return $rows;
     }
 
     /**
@@ -341,18 +343,11 @@ final readonly class ProcessRhythmWidgetRenderer implements WidgetRendererInterf
         return $cleanBase . $cleanRoute;
     }
 
-    private function resolveActivePrefix(?string $tablePrefix, bool $useDefault = true): string
+    private function resolveActivePrefix(?string $tablePrefix): string
     {
         $candidate = $tablePrefix !== null ? trim($tablePrefix) : '';
-        if (TierRegistry::isValidPrefix((string) ($candidate))) {
-            return $candidate;
-        }
-        if ($useDefault && TierRegistry::isValidPrefix((string) ($this->defaultPrefix))) {
-            return $this->defaultPrefix;
-        }
-        $resolved = trim((new TierPrefixResolver())->resolvePrefix());
 
-        return TierRegistry::isValidPrefix((string) ($resolved)) ? $resolved : AppTier::panel()->prefix();
+        return TierRegistry::isValidPrefix($candidate) ? $candidate : $this->defaultPrefix;
     }
 
     private function esc(string $val): string

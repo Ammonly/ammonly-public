@@ -268,25 +268,19 @@ final readonly class UniversalRecordMergeService
         array $validatedOverrides = [],
     ): void {
         $updates = [];
-        $mergedCoOwners = null;
         $params = [':id' => $masterId];
         foreach ($validatedOverrides as $col => $val) {
             $safeCol = SqlIdentifierValidator::quote($col);
             $updates[] = "{$safeCol} = :ov_{$col}";
             $params[":ov_{$col}"] = $val;
         }
-        if (SqlTableSchemaHelper::hasColumn($this->pdo, $tableName, 'co_owners')) {
-            $co = [];
-            foreach ([$masterRow, ...$sourceRows] as $row) {
-                $owners = RecordCapabilityEvaluator::extractCoOwnerNamespaces($row['co_owners'] ?? null);
-                $structures = array_map(static fn(int $id): string => 'struct_' . $id, $owners['structures']);
-                $co = [...$co, ...$owners['users'], ...$structures];
-            }
-            $uniqueCo = array_values(array_unique($co, SORT_REGULAR));
-            $mergedCoOwners = $uniqueCo;
-            $updates[] = '`co_owners` = :co_owners';
-            $params[':co_owners'] = $uniqueCo !== [] ? json_encode($uniqueCo) : null;
+        $co = [];
+        foreach ([$masterRow, ...$sourceRows] as $row) {
+            $owners = RecordCapabilityEvaluator::extractCoOwnerNamespaces($row['co_owners'] ?? null);
+            $structures = array_map(static fn(int $id): string => 'struct_' . $id, $owners['structures']);
+            $co = [...$co, ...$owners['users'], ...$structures];
         }
+        $mergedCoOwners = array_values(array_unique($co, SORT_REGULAR));
         if (SqlTableSchemaHelper::hasColumn($this->pdo, $tableName, 'tags')) {
             $tags = $this->parseStringArray($masterRow['tags'] ?? null);
             foreach ($sourceRows as $src) {
@@ -301,9 +295,7 @@ final readonly class UniversalRecordMergeService
             $this->pdo->prepare(sprintf('UPDATE %s SET %s WHERE `id` = :id', $safeTable, implode(', ', $updates)))
                 ->execute($params);
         }
-        if ($mergedCoOwners !== null) {
-            (new CoOwnerTableWriter($this->pdo))->replaceForRecordsTable($tableName, $masterId, $mergedCoOwners);
-        }
+        (new CoOwnerTableWriter($this->pdo))->replaceForRecordsTable($tableName, $masterId, $mergedCoOwners);
     }
 
     /** @param array<int, int> $mergedIds */

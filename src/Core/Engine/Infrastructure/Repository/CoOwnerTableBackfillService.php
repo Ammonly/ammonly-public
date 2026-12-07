@@ -41,22 +41,56 @@ final class CoOwnerTableBackfillService
         }
         $stmt = $this->pdo->query(
             'SELECT `name`, `table_name` FROM ' . SqlIdentifierValidator::quote($catalog)
-            . " WHERE `type` = 'crud' AND `table_name` <> '' ORDER BY `id` ASC"
+            . " WHERE `table_name` <> '' ORDER BY `id` ASC"
         );
         $resolver = new CoOwnerTableResolver($this->pdo, $prefix);
         $inserted = 0;
+        $seen = [];
         /** @var array{name: string, table_name: string} $module */
         foreach ($stmt !== false ? $stmt->fetchAll(PDO::FETCH_ASSOC) : [] as $module) {
+            $modName = (string) $module['name'];
             $table = (string) $module['table_name'];
-            $columns = str_starts_with($table, $prefix) && SqlIdentifierValidator::isValid($table)
-                ? SqlTableSchemaHelper::getTableColumns($this->pdo, $table)
-                : [];
-            if (isset($columns['id'], $columns['co_owners'])) {
-                $inserted += $this->backfillModule($resolver, (string) $module['name'], $table);
+            $seen[$modName . '|' . $table] = true;
+            $inserted += $this->backfillIfColumnExists($resolver, $prefix, $modName, $table);
+        }
+        $auxTables = [
+            'system_filters' => $prefix . 'core_filter_records',
+            'grid_tabs'      => $prefix . 'core_grid_tab_records',
+            'layout_widgets' => $prefix . 'core_layout_widgets',
+        ];
+        foreach ($auxTables as $auxMod => $auxTable) {
+            if (!isset($seen[$auxMod . '|' . $auxTable])) {
+                $inserted += $this->backfillIfColumnExists($resolver, $prefix, $auxMod, $auxTable);
             }
         }
 
         return $inserted;
+    }
+
+    /**
+     * Backfills a single table if it still carries the legacy `co_owners` column.
+     */
+    public function backfillTable(string $prefix, string $moduleName, string $table): int
+    {
+        $resolver = new CoOwnerTableResolver($this->pdo, $prefix);
+
+        return $this->backfillIfColumnExists($resolver, $prefix, $moduleName, $table);
+    }
+
+    private function backfillIfColumnExists(
+        CoOwnerTableResolver $resolver,
+        string $prefix,
+        string $moduleName,
+        string $table,
+    ): int {
+        $columns = str_starts_with($table, $prefix) && SqlIdentifierValidator::isValid($table)
+            ? SqlTableSchemaHelper::getTableColumns($this->pdo, $table)
+            : [];
+        if (!isset($columns['id'], $columns['co_owners'])) {
+            return 0;
+        }
+
+        return $this->backfillModule($resolver, $moduleName, $table);
     }
 
     private function backfillModule(CoOwnerTableResolver $resolver, string $moduleName, string $recordsTable): int

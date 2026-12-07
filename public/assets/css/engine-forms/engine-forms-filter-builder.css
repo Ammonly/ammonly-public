@@ -201,7 +201,7 @@
 .btn-unlink-mm,
 .btn-delete-record,
 [id^="btn-delete-"] {
-    color: var(--tblr-danger, #d63939);
+    color: var(--tblr-danger-text, #d63939);
 }
 
 .btn-ghost-danger.btn-icon:hover,

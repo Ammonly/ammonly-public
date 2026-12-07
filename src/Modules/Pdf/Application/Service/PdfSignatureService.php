@@ -150,16 +150,10 @@ final readonly class PdfSignatureService implements PdfSignatureServiceInterface
         }
 
         $rawTable = trim($quotedTable, '`');
-        $cols = SqlTableSchemaHelper::getTableColumns($this->pdo, $rawTable);
-        $companyCol = isset($cols['company_id']) ? ', `company_id`' : '';
-        $stmt = $this->pdo->prepare(
-            "SELECT `id`, `owner`, `co_owners`, `created_by`, `special_access`{$companyCol} "
-            . 'FROM ' . $quotedTable . ' WHERE `id` = :id AND `special_access` = 1 LIMIT 1'
-        );
-        $stmt->execute([':id' => $recordId]);
-        $row = $stmt->fetch(PDO::FETCH_ASSOC);
+        $row = (new \App\Core\Engine\Application\Persistence\RecordSecurityRowReader())
+            ->fetch($this->pdo, $rawTable, $recordId);
 
-        return is_array($row) ? $row : null;
+        return ($row !== null && (int) ($row['special_access'] ?? 1) === 1) ? $row : null;
     }
 
     /**

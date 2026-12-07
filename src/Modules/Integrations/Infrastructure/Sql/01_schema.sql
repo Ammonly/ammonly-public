@@ -24,7 +24,6 @@ CREATE TABLE IF NOT EXISTS `p_mod_integrations_records` (
   `last_test_response` text DEFAULT NULL,
   `created_by` int(10) unsigned NOT NULL DEFAULT 1,
   `owner` int(10) unsigned NOT NULL DEFAULT 1,
-  `co_owners` text DEFAULT NULL,
   `created_at` datetime NOT NULL DEFAULT current_timestamp(),
   `updated_at` datetime NOT NULL DEFAULT current_timestamp() ON UPDATE current_timestamp(),
   `special_access` tinyint(3) unsigned NOT NULL DEFAULT 1 COMMENT '0=Hidden/System, 1=Available, 2=Archived, 3=Deleted',
@@ -72,7 +71,6 @@ CREATE TABLE IF NOT EXISTS `p_mod_import_jobs_records` (
   `updated_at` datetime(6) NOT NULL DEFAULT current_timestamp(6) ON UPDATE current_timestamp(6),
   `created_by` int(10) unsigned NOT NULL DEFAULT 1,
   `owner` int(10) unsigned NOT NULL DEFAULT 1,
-  `co_owners` longtext CHARACTER SET utf8mb4 COLLATE utf8mb4_bin DEFAULT NULL CHECK (json_valid(`co_owners`)),
   PRIMARY KEY (`id`),
   KEY `idx_import_job_module` (`module_name`),
   KEY `idx_import_job_status` (`status`,`created_at` DESC)

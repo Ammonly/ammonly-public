@@ -10,6 +10,7 @@ defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
 use App\Core\Engine\Domain\Repository\RecordCoOwnerRepositoryInterface;
 use App\Modules\Mail\Application\Service\Connection\WebmailConnectionManagerInterface;
+use App\Modules\Mail\Application\Service\Folder\WebmailFolderCacheManagerInterface;
 use App\Modules\Mail\Domain\Contract\MailProtocolDriverInterface;
 use App\Modules\Mail\Domain\Exception\WebmailMessageException;
 use App\Modules\Mail\Domain\Model\MailSearchCriteriaDto;
@@ -36,7 +37,18 @@ final readonly class WebmailMessageMutationService
         private WebmailMessageCacheManager $cacheManager,
         private MailRepositoryInterface $mailRepo,
         private RecordCoOwnerRepositoryInterface $coOwnerRepo,
+        private ?WebmailFolderCacheManagerInterface $folderCache = null,
     ) {
+    }
+
+    public function syncFolderUnseenCount(int $mailboxId, string $folder, int $unseenCount): void
+    {
+        $this->folderCache?->setFolderUnseenCount($mailboxId, $folder, $unseenCount);
+    }
+
+    public function invalidateFolderCache(int $mailboxId): void
+    {
+        $this->folderCache?->invalidateCachedAccountFolders($mailboxId);
     }
 
     /**
@@ -63,6 +75,9 @@ final readonly class WebmailMessageMutationService
         try {
             $driver->setFlags($folder, $uids, $flags, $add);
             $this->cacheManager->invalidateMailboxMessagesCache($mailboxId);
+            if (in_array(self::FLAG_SEEN, $flags, true)) {
+                $this->invalidateFolderCache($mailboxId);
+            }
         } finally {
             $driver->disconnect();
         }
@@ -105,6 +120,7 @@ final readonly class WebmailMessageMutationService
         try {
             $driver->moveMessages($sourceFolder, $targetFolder, $uids);
             $this->cacheManager->invalidateMailboxMessagesCache($mailboxId);
+            $this->invalidateFolderCache($mailboxId);
         } finally {
             $driver->disconnect();
         }
@@ -152,6 +168,7 @@ final readonly class WebmailMessageMutationService
                 $driver->setFlags($folder, $uids, [self::FLAG_SEEN], true);
                 $this->cacheManager->invalidateMailboxMessagesCache($mailboxId);
             }
+            $this->syncFolderUnseenCount($mailboxId, $folder, 0);
 
             return count($uids);
         } finally {
@@ -192,6 +209,7 @@ final readonly class WebmailMessageMutationService
                 $driver->deleteMessages($folder, $uids, true);
                 $this->cacheManager->invalidateMailboxMessagesCache($mailboxId);
             }
+            $this->syncFolderUnseenCount($mailboxId, $folder, 0);
 
             return count($uids);
         } finally {
@@ -229,6 +247,7 @@ final readonly class WebmailMessageMutationService
         try {
             $uid = $driver->appendRawMessage($folder, $rawEml, $flags);
             $this->cacheManager->invalidateMailboxMessagesCache($mailboxId);
+            $this->invalidateFolderCache($mailboxId);
 
             return $uid;
         } finally {
@@ -290,6 +309,8 @@ final readonly class WebmailMessageMutationService
 
         $this->cacheManager->invalidateMailboxMessagesCache($sourceMailboxId);
         $this->cacheManager->invalidateMailboxMessagesCache($targetMailboxId);
+        $this->invalidateFolderCache($sourceMailboxId);
+        $this->invalidateFolderCache($targetMailboxId);
     }
 
     /**
@@ -334,6 +355,7 @@ final readonly class WebmailMessageMutationService
         try {
             $driver->deleteMessages($folder, $uids, true);
             $this->cacheManager->invalidateMailboxMessagesCache($mailboxId);
+            $this->invalidateFolderCache($mailboxId);
         } finally {
             $driver->disconnect();
         }

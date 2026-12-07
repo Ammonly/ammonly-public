@@ -22,7 +22,7 @@ return [
     'uitype_id_fallback_badges' => $badges['uitype_id_fallback_badges'],
     'synchronized_lifecycle_modules' => [
         'companies', 'contacts', 'tickets', 'comments', 'documents',
-        'work_time', 'emails', 'sold_items', 'knowledge_base', 'inquiries', 'carts',
+        'work_time', 'emails', 'sold_items', 'knowledge_base', 'inquiries', 'carts', 'newsletter',
     ],
     'audit_tab_modules' => [
         'tickets', 'companies', 'contacts', 'contracts',
@@ -325,6 +325,17 @@ return [
                         'invoice_number', 'invoice_kind', 'invoice_status', 'issue_date',
                         'payment_due_date', 'payment_status', 'currency', 'subtotal',
                         'tax_total', 'grand_total', 'ksef_number',
+                    ],
+                    'picklist_maps' => [],
+                ],
+                'newsletter' => [
+                    'source_module' => 'newsletter',
+                    'target_module' => 'shop_newsletter',
+                    'direction'     => 'bidirectional',
+                    'copy_fields'   => [
+                        'email', 'first_name', 'last_name', 'categories', 'newsletter_status',
+                        'source', 'language_code', 'consent_version', 'category_states_json',
+                        'subscribed_at', 'confirmed_at', 'unsubscribed_at', 'special_access',
                     ],
                     'picklist_maps' => [],
                 ],

@@ -8,27 +8,28 @@
  */
 (function () {
     const VALID_MODES = new Set(["all", "none", "selected", "except"]);
+    const VALID_SHOW_ON = new Set(["both", "listing", "detail"]);
     const t = (k, fb) => { const o = globalThis.AmmonlyUtils?.t?.(k, fb); return typeof o === "string" && o ? o : fb; };
     const getCsrfToken = () => globalThis.AmmonlyUtils?.getCsrfToken?.()
         || document.querySelector('meta[name="csrf-token"]')?.getAttribute("content") || "";
-    function el(tag, cls, txt) {
+    const el = (tag, cls, txt) => {
         const n = document.createElement(tag);
         if (cls) n.className = cls;
         if (txt !== undefined && txt !== null) n.textContent = String(txt);
         return n;
-    }
+    };
     const iconEl = (cls) => { const i = el("i", cls); i.setAttribute("aria-hidden", "true"); return i; };
-    function parseMenuIds(raw) {
+    const parseMenuIds = (raw) => {
         const out = new Set();
         (Array.isArray(raw) ? raw.map(String) : (String(raw || "").match(/\d+/g) || []))
             .forEach((tok) => { const n = Number.parseInt(tok, 10); if (n > 0) out.add(n); });
         return out;
-    }
-    function serializeMenuIds(mode, idSet) {
+    };
+    const serializeMenuIds = (mode, idSet) => {
         if (mode !== "selected" && mode !== "except") return "";
         const s = Array.from(idSet).filter((n) => Number.isInteger(n) && n > 0).sort((a, b) => a - b);
         return s.length > 0 ? JSON.stringify(s) : "";
-    }
+    };
     function normalizeMenuNode(item, id) {
         return {
             id, parentId: item.parent_id ? Number.parseInt(String(item.parent_id), 10) : null,
@@ -42,17 +43,15 @@
     function collectTreeNodes(items, nodeMap) {
         if (!Array.isArray(items)) return;
         items.forEach((item) => {
-            if (!item || typeof item !== "object") return;
-            const id = Number.parseInt(String(item.id || 0), 10);
+            const id = item && typeof item === "object" ? Number.parseInt(String(item.id || 0), 10) : 0;
             if (id <= 0 || nodeMap.has(id)) return;
-            nodeMap.set(id, normalizeMenuNode(item, id));
-            collectTreeNodes(item.items, nodeMap);
+            nodeMap.set(id, normalizeMenuNode(item, id)); collectTreeNodes(item.items, nodeMap);
         });
     }
-    function sortTreeNodes(list) {
+    const sortTreeNodes = (list) => {
         list.sort((a, b) => (a.sortOrder - b.sortOrder) || (a.id - b.id));
         list.forEach((n) => sortTreeNodes(n.children));
-    }
+    };
     function buildLocationTrees(payload) {
         const data = payload?.data || payload || {};
         const nodeMap = new Map();
@@ -84,13 +83,16 @@
         return acc;
     };
 
-    function mergeChildItemsParam(rawJson, includeChildren) {
+    function mergeMenuAssignmentParams(rawJson, includeChildren, showOn) {
         let obj = {};
         try {
             const p = JSON.parse(String(rawJson || "{}"));
             if (p && typeof p === "object" && !Array.isArray(p)) obj = p;
         } catch { obj = {}; }
         obj.include_child_items = Boolean(includeChildren);
+        const normShow = String(showOn || "both").toLowerCase();
+        if (normShow === "listing" || normShow === "detail") obj.show_on = normShow;
+        else delete obj.show_on;
         return JSON.stringify(obj);
     }
     function syncRecordFormInputs(state) {
@@ -107,23 +109,22 @@
             idsIn.value = serialized; idsIn.dispatchEvent(new Event("input", { bubbles: true }));
         }
         if (paramsIn && "value" in paramsIn) {
-            paramsIn.value = mergeChildItemsParam(paramsIn.value || state.paramsJson, state.includeChildren);
+            paramsIn.value = mergeMenuAssignmentParams(
+                paramsIn.value || state.paramsJson, state.includeChildren, state.showOn
+            );
         }
     }
     function updateSummaryAndForm(root, state) {
         const isPicker = state.mode === "selected" || state.mode === "except";
         root.querySelectorAll(".js-ma-mode-btn").forEach((btn) => {
-            const active = btn.dataset.mode === state.mode;
-            btn.setAttribute("aria-checked", active ? "true" : "false");
-            btn.classList.toggle("is-active", active);
-            btn.classList.toggle("border-primary", active);
-            btn.classList.toggle("bg-primary-lt", active);
-            btn.classList.toggle("bg-body", !active);
+            const act = btn.dataset.mode === state.mode;
+            btn.setAttribute("aria-checked", act ? "true" : "false");
+            btn.classList.toggle("is-active", act); btn.classList.toggle("border-primary", act);
+            btn.classList.toggle("bg-primary-lt", act); btn.classList.toggle("bg-body", !act);
         });
         root.querySelector(".js-ma-static-notice")?.classList.toggle("d-none", isPicker);
         root.querySelector(".js-ma-tree-card")?.classList.toggle("cms-ma-tree-muted", !isPicker);
-        const selCount = state.selectedIds.size;
-        const countEl = root.querySelector(".js-ma-count");
+        const selCount = state.selectedIds.size, countEl = root.querySelector(".js-ma-count");
         if (countEl) countEl.textContent = `${selCount} / ${state.allIds.length}`;
         const badge = root.querySelector(".js-ma-summary-badge");
         if (badge) {
@@ -195,19 +196,15 @@
         const li = el("li", "cms-ma-tree-item");
         li.dataset.searchText = `${node.label} ${node.routeUrl} ${node.id}`.toLowerCase();
         const row = el("div", "d-flex align-items-center gap-2 py-1 px-2 rounded cms-ma-tree-row");
-        const hasChildren = node.children.length > 0;
-        const isContainer = node.type === "header" || node.type === "group";
+        const isContainer = node.type === "header" || node.type === "group", hasChildren = node.children.length > 0;
         const cb = createNodeCheckbox(node, state, isContainer && hasChildren, onChange);
-        row.append(
-            hasChildren ? createBranchToggle(li) : el("span", "cms-ma-chevron-spacer"),
-            cb, createNodeLabel(node, cb.id, isContainer)
-        );
+        row.append(hasChildren ? createBranchToggle(li) : el("span", "cms-ma-chevron-spacer"),
+            cb, createNodeLabel(node, cb.id, isContainer));
         if (node.language && node.language !== "*") {
             row.appendChild(el("span", "badge bg-info-lt text-info extra-small text-uppercase", node.language));
         }
-        if (!node.isActive) {
-            row.appendChild(el("span", "badge bg-secondary-lt text-secondary extra-small", t("Disabled", "Disabled")));
-        }
+        if (!node.isActive) row.appendChild(el("span", "badge bg-secondary-lt text-secondary extra-small",
+            t("Disabled", "Disabled")));
         li.appendChild(row);
         if (hasChildren) {
             const ul = el("ul", "list-unstyled cms-ma-tree-children ms-3 ps-2 border-start");
@@ -219,10 +216,8 @@
     function createGroupActions(group, state, onChange) {
         const groupIds = [];
         group.roots.forEach((r) => collectSubtreeIds(r, groupIds));
-        const selectable = groupIds.filter((id) => state.selectableSet.has(id));
-        const btns = el("div", "d-flex gap-1");
-        const specs = [[t("All", "All"), "primary", true], [t("Clear", "Clear"), "secondary", false]];
-        specs.forEach(([lbl, tone, add]) => {
+        const selectable = groupIds.filter((id) => state.selectableSet.has(id)), btns = el("div", "d-flex gap-1");
+        [[t("All", "All"), "primary", true], [t("Clear", "Clear"), "secondary", false]].forEach(([lbl, tone, add]) => {
             const b = el("button", `btn btn-xs btn-ghost-${tone} py-0 px-1`, lbl);
             b.type = "button";
             b.addEventListener("click", () => {
@@ -250,11 +245,9 @@
             if (state.canEdit) head.appendChild(createGroupActions(group, state, onChange));
             const ul = el("ul", "list-unstyled mb-0 cms-ma-tree");
             group.roots.forEach((r) => ul.appendChild(renderTreeNode(r, state, onChange)));
-            wrapper.append(head, ul);
-            body.appendChild(wrapper);
+            wrapper.append(head, ul); body.appendChild(wrapper);
         });
     }
-
     function applySearchFilter(root, query) {
         const needle = String(query || "").trim().toLowerCase();
         root.querySelectorAll(".js-ma-loc-group").forEach((grp) => {
@@ -263,8 +256,7 @@
                 const sub = Array.from(li.querySelectorAll("li.cms-ma-tree-item"))
                     .some((c) => (c.dataset.searchText || "").includes(needle));
                 const show = needle === "" || (li.dataset.searchText || "").includes(needle) || sub;
-                li.classList.toggle("d-none", !show);
-                if (show) hits++;
+                li.classList.toggle("d-none", !show); if (show) hits++;
             });
             grp.classList.toggle("d-none", needle !== "" && hits === 0);
         });
@@ -274,8 +266,7 @@
         root.querySelectorAll(".js-ma-toggle-branch").forEach((btn) => {
             btn.setAttribute("aria-expanded", expanded ? "true" : "false");
             btn.closest("li")?.querySelector(":scope > ul.cms-ma-tree-children")?.classList.toggle("d-none", !expanded);
-            const ico = btn.querySelector("i");
-            if (ico) ico.className = cls;
+            const ico = btn.querySelector("i"); if (ico) ico.className = cls;
         });
     }
     function syncDetailQuickEditRows(mode, serialized) {
@@ -296,7 +287,7 @@
         try {
             const payload = { menu_assignment: state.mode, assigned_menu_ids: serialized };
             if (state.hasParamsControl) {
-                state.paramsJson = mergeChildItemsParam(state.paramsJson, state.includeChildren);
+                state.paramsJson = mergeMenuAssignmentParams(state.paramsJson, state.includeChildren, state.showOn);
                 payload.params_json = state.paramsJson;
             }
             const headers = {
@@ -317,31 +308,34 @@
         const ensurePicker = () => {
             if (state.mode !== "selected" && state.mode !== "except") state.mode = "selected";
         };
-        const on = (sel, ev, fn) => root.querySelector(sel)?.addEventListener(ev, fn);
+        const bind = (sel, ev, fn) => root.querySelector(sel)?.addEventListener(ev, fn);
         root.querySelectorAll(".js-ma-mode-btn").forEach((btn) => btn.addEventListener("click", () => {
             if (state.canEdit && VALID_MODES.has(btn.dataset.mode)) { state.mode = btn.dataset.mode; refreshUi(); }
         }));
-        on(".js-ma-select-all", "click", () => {
-            if (!state.canEdit) return;
-            ensurePicker(); state.allIds.forEach((id) => state.selectedIds.add(id)); refreshUi();
+        bind(".js-ma-select-all", "click", () => {
+            if (state.canEdit) { ensurePicker(); state.allIds.forEach((id) => state.selectedIds.add(id)); refreshUi(); }
         });
-        on(".js-ma-select-none", "click", () => { if (state.canEdit) { state.selectedIds.clear(); refreshUi(); } });
-        on(".js-ma-invert", "click", () => {
+        bind(".js-ma-select-none", "click", () => { if (state.canEdit) { state.selectedIds.clear(); refreshUi(); } });
+        bind(".js-ma-invert", "click", () => {
             if (!state.canEdit) return;
             ensurePicker();
             state.allIds.forEach((id) => (state.selectedIds.has(id)
                 ? state.selectedIds.delete(id) : state.selectedIds.add(id)));
             refreshUi();
         });
-        on(".js-ma-expand-all", "click", () => setAllBranchesExpanded(root, true));
-        on(".js-ma-collapse-all", "click", () => setAllBranchesExpanded(root, false));
-        on(".js-ma-search", "input", (e) => applySearchFilter(root, e.target.value));
-        on(".js-ma-include-children", "change", (e) => {
+        bind(".js-ma-expand-all", "click", () => setAllBranchesExpanded(root, true));
+        bind(".js-ma-collapse-all", "click", () => setAllBranchesExpanded(root, false));
+        bind(".js-ma-search", "input", (e) => applySearchFilter(root, e.target.value));
+        bind(".js-ma-include-children", "change", (e) => {
             if (state.canEdit) { state.includeChildren = Boolean(e.target.checked); refreshUi(); }
         });
-        on(".js-ma-save-btn", "click", () => saveAssignment(root, state));
-        if (state.viewMode !== "create" && state.viewMode !== "edit") return;
-        const fm = document.querySelector('#record-form [name="menu_assignment"]');
+        bind(".js-ma-show-on", "change", (e) => {
+            const val = String(e.target.value || "both").toLowerCase();
+            if (state.canEdit && VALID_SHOW_ON.has(val)) { state.showOn = val; refreshUi(); }
+        });
+        bind(".js-ma-save-btn", "click", () => saveAssignment(root, state));
+        const fm = (state.viewMode === "create" || state.viewMode === "edit")
+            ? document.querySelector('#record-form [name="menu_assignment"]') : null;
         fm?.addEventListener("change", () => {
             const next = String(fm.value || "").toLowerCase();
             if (VALID_MODES.has(next) && next !== state.mode) { state.mode = next; refreshUi(); }
@@ -368,24 +362,28 @@
                 `${t("Failed to load menu tree", "Failed to load menu tree")}: ${err.message}`));
         }
     }
-    async function initPanel(root) {
-        if (!root || root.dataset.maBound === "1") return;
-        root.dataset.maBound = "1";
-        const d = root.dataset;
-        const initMode = String(d.initialMode || "all").toLowerCase();
-        const state = {
+    function createInitialState(root) {
+        const d = root.dataset, mode = String(d.initialMode || "all").toLowerCase();
+        const show = String(d.showOn || "both").toLowerCase();
+        const hasCtrl = d.initialParams !== undefined
+            || Boolean(root.querySelector(".js-ma-include-children, .js-ma-show-on"));
+        return {
             instanceId: ++instanceSeq, module: d.module || "layout_widgets",
             recordId: Number.parseInt(d.recordId || "0", 10), viewMode: d.viewMode || "detail",
             tier: (d.tier || "panel").trim(), tierId: Number.parseInt(d.tierId || "1", 10) || 1,
             basePath: d.basePath || "", canEdit: d.canEdit === "1",
-            mode: VALID_MODES.has(initMode) ? initMode : "all",
-            includeChildren: d.includeChildren !== "0", paramsJson: d.initialParams || "{}",
-            hasParamsControl: d.initialParams !== undefined || Boolean(root.querySelector(".js-ma-include-children")),
-            selectedIds: parseMenuIds(d.initialIds || ""), groups: [], allIds: [], selectableSet: new Set(),
+            mode: VALID_MODES.has(mode) ? mode : "all", includeChildren: d.includeChildren !== "0",
+            showOn: VALID_SHOW_ON.has(show) ? show : "both", paramsJson: d.initialParams || "{}",
+            hasParamsControl: hasCtrl, selectedIds: parseMenuIds(d.initialIds || ""),
+            groups: [], allIds: [], selectableSet: new Set(),
         };
+    }
+    async function initPanel(root) {
+        if (!root || root.dataset.maBound === "1") return;
+        root.dataset.maBound = "1";
+        const state = createInitialState(root);
         const refreshUi = () => { updateSummaryAndForm(root, state); syncCheckboxStates(root, state); };
-        bindToolbar(root, state, refreshUi);
-        refreshUi();
+        bindToolbar(root, state, refreshUi); refreshUi();
         await loadMenuTreeIntoPanel(root, state, refreshUi);
     }
     const initAll = (scope) => (scope instanceof Element || scope instanceof Document ? scope : document)

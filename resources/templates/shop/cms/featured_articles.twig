@@ -7,6 +7,8 @@
 #}
 {% extends "shop/layout.twig" %}
 
+{% set pres = presentation_params|default(null) %}
+{% set readMap = blog_pagination.reading_minutes|default({}) %}
 {% set _rawCont = style_config.container_size|default('container-xl') %}
 {% set containerClass = _rawCont in ['standard', 'wide', 'full', ''] ? 'container-xl' : _rawCont %}
 {% set root_url = base_path is defined and base_path is not null
@@ -21,9 +23,14 @@
     {% set gridArticles = (articles|default([]))|slice(1) %}
 
     {% if leadArticle %}
+        {% set leadEff = (pres is not null and leadArticle.pageId is defined)
+            ? pres.forArticle(leadArticle) : pres %}
+        {% set showLeadCover = leadEff is null or leadEff.showCover %}
         <section class="shop-surface-card shop-hud-frame rounded-4 overflow-hidden mb-5">
             <div class="row g-0 align-items-center">
-                {% set safe_lead_img = leadArticle.imageUrl|default('')|safe_storefront_url('') %}
+                {% set safe_lead_img = showLeadCover
+                    ? (leadArticle.imageUrl|default('')|safe_storefront_url(''))
+                    : '' %}
                 {% if safe_lead_img != '' %}
                     <div class="col-12 col-lg-6">
                         <div class="shop-article-cover-wrap">
@@ -34,14 +41,28 @@
                     </div>
                 {% endif %}
                 <div class="col-12 {{ safe_lead_img != '' ? 'col-lg-6' : 'col-lg-12' }} p-4 p-md-5">
-                    <span class="shop-telemetry-pill shop-telemetry-pill--warning mb-3">
-                        <i class="bi bi-star-fill" aria-hidden="true"></i>
-                        <span>{{ 'featured_lead_story'|trans('shop')|default('Featured Story') }}</span>
-                    </span>
+                    {% include 'shop/cms/_partials/article_card_meta.twig' with {
+                        'article': leadArticle,
+                        'pres': leadEff,
+                        'mode': 'meta',
+                        'show_icon_badge': true,
+                        'read_minutes': readMap[leadArticle.id]|default(0)
+                    } only %}
                     <h1 class="display-6 fw-extrabold shop-text-heading mb-3">{{ leadArticle.title|e('html') }}</h1>
-                    {% if leadArticle.excerpt %}
-                        <p class="fs-5 shop-text-muted mb-4">{{ leadArticle.excerpt|e('html') }}</p>
-                    {% endif %}
+                    {% include 'shop/cms/_partials/article_card_meta.twig' with {
+                        'article': leadArticle,
+                        'pres': leadEff,
+                        'mode': 'excerpt',
+                        'max_length': 240,
+                        'excerpt_class': 'fs-5 shop-text-muted mb-4'
+                    } only %}
+                    {% include 'shop/cms/_partials/article_card_meta.twig' with {
+                        'article': leadArticle,
+                        'pres': leadEff,
+                        'mode': 'tags',
+                        'root_url': root_url,
+                        'tags_class': 'mb-4'
+                    } only %}
                     {% set leadHref = article_urls[leadArticle.id]
                         |default(root_url ~ '/' ~ (leadArticle.slug|e('url'))) %}
                     <a href="{{ leadHref|e('html_attr') }}"
@@ -63,18 +84,30 @@
             </div>
             <div class="row g-4">
                 {% for item in gridArticles %}
+                    {% set itemEff = (pres is not null and item.pageId is defined) ? pres.forArticle(item) : pres %}
                     <div class="col-12 col-md-6 col-lg-4">
-                        <article class="shop-article-card p-4 d-flex flex-column position-relative">
+                        <article class="shop-article-card p-4 d-flex flex-column position-relative h-100">
                             {% set itemHref = article_urls[item.id]|default(root_url ~ '/' ~ (item.slug|e('url'))) %}
+                            {% include 'shop/cms/_partials/article_card_meta.twig' with {
+                                'article': item,
+                                'pres': itemEff,
+                                'mode': 'meta',
+                                'show_icon_badge': true,
+                                'read_minutes': readMap[item.id]|default(0)
+                            } only %}
                             <h3 class="h5 fw-bold mb-2">
                                 <a href="{{ itemHref|e('html_attr') }}"
                                    class="shop-text-heading text-decoration-none stretched-link">
                                     {{ item.title|e('html') }}
                                 </a>
                             </h3>
-                            <p class="shop-text-muted small flex-grow-1 mb-3">
-                                {{ (item.excerpt|default(item.content|striptags|slice(0, 140)))|e('html') }}
-                            </p>
+                            {% include 'shop/cms/_partials/article_card_meta.twig' with {
+                                'article': item,
+                                'pres': itemEff,
+                                'mode': 'excerpt',
+                                'max_length': 140,
+                                'excerpt_class': 'shop-text-muted small flex-grow-1 mb-3'
+                            } only %}
                             <div class="small shop-price-accent fw-bold mt-auto">
                                 {{ 'read_more'|trans('shop')|default('Read more') }}
                                 <i class="bi bi-chevron-right" aria-hidden="true"></i>

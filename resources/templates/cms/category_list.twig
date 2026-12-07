@@ -8,9 +8,13 @@
 {% set pres = presentation_params|default(null) %}
 {% set rootPath = base_path|default('/shop') %}
 {% set catTitle = category ? category.categoryTitle() : (page_title|default('Documentation')) %}
+{% set descPos = category ? category.categoryDescriptionPosition() : 'above' %}
+{% set catDescMarkup = category ? category.categoryDescriptionMarkup() : null %}
 {% set _rawCont = style_config.container_size|default('container-xl') %}
 {% set containerCls = _rawCont in ['standard', 'wide', 'full', ''] ? 'container-xl' : _rawCont %}
 {% set readMap = blog_pagination.reading_minutes|default({}) %}
+{% set showDateCol = pres is null or pres.showPublishDate %}
+{% set showReadCol = pres is null or pres.showReadingTime %}
 
 {% block title %}{{ (page_title|default(catTitle))|e('html') }}{% endblock %}
 
@@ -29,8 +33,8 @@
         <div class="card-header p-4 d-flex flex-wrap align-items-center justify-content-between gap-3">
             <div>
                 <h1 class="h3 fw-bold mb-1">{{ catTitle|e('html') }}</h1>
-                {% if category and category.categoryDescription() %}
-                    <p class="small text-body-secondary mb-0">{{ category.categoryDescription()|e('html') }}</p>
+                {% if descPos == 'above' and catDescMarkup %}
+                    <div class="small text-body-secondary mb-0">{{ catDescMarkup }}</div>
                 {% endif %}
             </div>
             {% if pres is null or pres.showSearchBar %}
@@ -58,36 +62,57 @@
                     <thead>
                         <tr>
                             <th>{{ 'doc_list_title'|trans('cms')|default('Title') }}</th>
-                            <th class="d-none d-md-table-cell">
-                                {{ 'doc_list_date'|trans('cms')|default('Published') }}
-                            </th>
-                            <th class="d-none d-lg-table-cell text-end">
-                                {{ 'doc_list_reading_time'|trans('cms')|default('Reading time') }}
-                            </th>
+                            {% if showDateCol %}
+                                <th class="d-none d-md-table-cell">
+                                    {{ 'doc_list_date'|trans('cms')|default('Published') }}
+                                </th>
+                            {% endif %}
+                            {% if showReadCol %}
+                                <th class="d-none d-lg-table-cell text-end">
+                                    {{ 'doc_list_reading_time'|trans('cms')|default('Reading time') }}
+                                </th>
+                            {% endif %}
                         </tr>
                     </thead>
                     <tbody>
                         {% for art in articles %}
+                            {% set artEff = (pres is not null and art.pageId is defined)
+                                ? pres.forArticle(art) : pres %}
                             {% set artHref = article_urls[art.pageId()]
                                 |default(rootPath ~ '/cms/page/' ~ (art.pageSlug()|e('url'))) %}
                             {% set pubDate = art.publishUp|default(art.createdAt|default(null)) %}
+                            {% set rawIcon = art.pageIconClass is defined ? art.pageIconClass() : '' %}
+                            {% set artIcon = rawIcon != ''
+                                ? rawIcon
+                                : (artEff ? artEff.defaultArticleIcon : 'bi bi-file-earmark-text') %}
+                            {% set introMode = artEff
+                                ? artEff.introDisplayMode : (art.introDisplayMode|default('both')) %}
                             <tr data-cms-filter-item="1">
                                 <td>
                                     <a href="{{ artHref|e('html_attr') }}" class="fw-semibold text-decoration-none">
-                                        <i class="bi bi-file-earmark-text text-primary me-2" aria-hidden="true"></i>
+                                        {% if artEff is null or artEff.showIcon %}
+                                            <i class="{{ artIcon|e('html_attr') }} text-primary me-2"
+                                               aria-hidden="true"></i>
+                                        {% endif %}
                                         {{- art.title|e('html') -}}
                                     </a>
-                                    {% if art.excerpt is defined and art.excerpt %}
+                                    {% if (artEff is null or artEff.showExcerpt)
+                                        and introMode in ['both', 'list_only']
+                                        and art.excerpt is defined and art.excerpt %}
                                         <div class="small text-body-secondary mt-1">{{ art.excerpt|e('html') }}</div>
                                     {% endif %}
                                 </td>
-                                <td class="d-none d-md-table-cell small text-body-secondary">
-                                    {{ pubDate ? (pubDate|date('Y-m-d')) : '-' }}
-                                </td>
-                                <td class="d-none d-lg-table-cell small text-body-secondary text-end">
-                                    {{ readMap[art.pageId()]|default(1) }}
-                                    {{ 'blog_reading_time'|trans('cms')|default('min read') }}
-                                </td>
+                                {% if showDateCol %}
+                                    <td class="d-none d-md-table-cell small text-body-secondary">
+                                        {{ pubDate ? (pubDate|date('Y-m-d')) : '-' }}
+                                    </td>
+                                {% endif %}
+                                {% if showReadCol %}
+                                    <td class="d-none d-lg-table-cell small text-body-secondary text-end">
+                                        {{ readMap[art.pageId()]|default(1) }}
+                                        {{ 'blog_reading_time'|trans('cms')|default('min read') }}
+                                    </td>
+                                {% endif %}
                             </tr>
                         {% endfor %}
                     </tbody>
@@ -95,6 +120,11 @@
             </div>
             <div class="card-body p-4 text-center text-body-secondary d-none" data-cms-filter-empty="doc-list">
                 {{ 'search_empty'|trans('cms')|default('No matching articles found for your query.') }}
+            </div>
+        {% endif %}
+        {% if descPos == 'below' and catDescMarkup %}
+            <div class="card-footer p-4">
+                <div class="small text-body-secondary mb-0">{{ catDescMarkup }}</div>
             </div>
         {% endif %}
     </div>

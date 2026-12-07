@@ -37,4 +37,6 @@ return [
         'A link was sent a moment ago. Check your inbox and try again in a few minutes.',
     'verify_email_state_resent'        => 'A new confirmation link has been sent to your e-mail address.',
     'verify_email_takeover_cta'        => 'I did not register this account',
+    'published_at'                     => 'Published:',
+    'shop_price_net_plus_vat'          => 'net + VAT',
 ];

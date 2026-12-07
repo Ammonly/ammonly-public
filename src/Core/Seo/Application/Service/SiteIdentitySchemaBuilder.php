@@ -47,6 +47,7 @@ final readonly class SiteIdentitySchemaBuilder
         private string $contactDisplayScope = 'everywhere',
         private array $sameAsUrls = [],
         private string $softwareApplicationCategory = '',
+        private string $publicBrandName = '',
     ) {
         $this->normalizedContextUrl = rtrim(trim($schemaContextUrl), '/');
     }
@@ -86,6 +87,7 @@ final readonly class SiteIdentitySchemaBuilder
         $brandShort = trim(explode(' - ', $appName, 2)[0]);
         $effApp = $appName !== '' ? $appName : $fallbackBrand;
         $effLang = ($locale !== '' && $locale !== '*') ? $locale : 'en';
+        $explicitBrand = trim((string) ($config['brand_name'] ?? ($config['shop.brand_name'] ?? '')));
 
         return new self(
             schemaContextUrl: $ctxUrl,
@@ -97,6 +99,7 @@ final readonly class SiteIdentitySchemaBuilder
             contactDisplayScope: (string) ($config['contact_display_scope'] ?? 'everywhere'),
             sameAsUrls: $sameAs,
             softwareApplicationCategory: trim((string) ($config['seo_software_application_category'] ?? '')),
+            publicBrandName: $explicitBrand,
         );
     }
 
@@ -238,10 +241,16 @@ final readonly class SiteIdentitySchemaBuilder
         array $params,
     ): array {
         $isLicensor = $role === 'licensor';
-        $effBrand = trim($this->brandName) !== '' ? trim($this->brandName) : 'Ammonly';
-        $effOrgName = (!$isLicensor && trim($this->entityLegalName) !== '')
-            ? trim($this->entityLegalName)
-            : $effBrand;
+        $effBrand = 'Ammonly';
+        if (trim($this->publicBrandName) !== '') {
+            $effBrand = trim($this->publicBrandName);
+        } elseif (trim($this->brandName) !== '') {
+            $effBrand = trim($this->brandName);
+        }
+        $effOrgName = $effBrand;
+        if (!$isLicensor && trim($this->publicBrandName) === '' && trim($this->entityLegalName) !== '') {
+            $effOrgName = trim($this->entityLegalName);
+        }
 
         $node = [
             '@type' => $isLicensor ? 'Brand' : 'Organization',

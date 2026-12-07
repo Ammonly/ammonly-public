@@ -8,6 +8,7 @@ namespace App\Core\Api\Application\Security;
 
 defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
+use App\Core\Tier\Domain\Model\AppTier;
 use App\Core\Tier\Domain\Service\TierRegistry;
 use Psr\Http\Message\ServerRequestInterface;
 
@@ -45,12 +46,32 @@ final readonly class ApiTokenScopeAuthorizer
         }
 
         $isReadMethod = in_array(strtoupper($request->getMethod()), ['GET', 'HEAD', 'OPTIONS'], true);
+        if (self::isVerifiedPanelClusterBridgePermitted($normalized, $request, $isReadMethod)) {
+            return true;
+        }
         $targets = self::extractPathResourceTargets($effectivePath);
 
         return array_any(
             $normalized,
             static fn(string $s): bool => self::matchesSingleScope($s, $targets, $isReadMethod)
         );
+    }
+
+    /** @param list<string> $normalized */
+    private static function isVerifiedPanelClusterBridgePermitted(
+        array $normalized,
+        ServerRequestInterface $request,
+        bool $isReadMethod,
+    ): bool {
+        $issuer = $request->getAttribute('issuer_tier');
+        $isPanelSigned = ($issuer === AppTier::panel() || $issuer === AppTier::panel()->value)
+            && $request->getAttribute('tier_signature_verified') === true;
+        if (!$isPanelSigned) {
+            return false;
+        }
+
+        return in_array('cluster:write', $normalized, true)
+            || ($isReadMethod && in_array('cluster:read', $normalized, true));
     }
 
     /**

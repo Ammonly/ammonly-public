@@ -9,30 +9,22 @@ namespace App\Core\Bootstrap\Configurator;
 defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
 use App\Core\Access\Domain\Repository\AccessRepositoryInterface;
-use App\Core\Access\Infrastructure\Cache\CachedAccessRepository;
-use App\Core\Access\Infrastructure\Repository\SqlAccessRepository;
-use App\Core\Audit\Application\Service\AuditDataSanitizer;
-use App\Core\Audit\Application\Service\AuditIntegrityService;
-use App\Core\Audit\Application\Service\AuditRetentionService;
-use App\Core\Audit\Application\Service\SecurityAuditLogger;
-use App\Core\Audit\Infrastructure\Repository\SqlSecurityAuditRepository;
-use App\Core\Audit\Presentation\Api\AuditApiController;
-use App\Core\Engine\Application\Security\PermissionContextFactory;
-use App\Core\Engine\Application\Security\PermissionGuard;
-use App\Core\Memory\Domain\Contract\ResettableCacheInterface;
-use App\Core\Memory\Domain\Support\BoundedLruMap;
-use App\Core\Memory\Domain\Support\RuntimeMemoryRegistry;
-use App\Core\Profile\Application\Service\ProfileManager;
-use App\Core\Profile\Domain\Model\Profile;
-use App\Core\Profile\Infrastructure\Repository\FilesystemProfileRegistry;
-use App\Core\Security\Csrf\CsrfTokenManagerInterface;
-use App\Core\Security\Csrf\TwigCsrfExtension;
-use App\Core\Security\Csrf\YiiSessionCsrfTokenManager;
-use App\Core\Security\Middleware\CsrfMiddleware;
+use App\Core\Access\Infrastructure\{Cache\CachedAccessRepository, Repository\SqlAccessRepository};
+use App\Core\Audit\Application\Service\{
+    AuditDataSanitizer, AuditIntegrityService, AuditRetentionService, SecurityAuditLogger
+};
+use App\Core\Audit\{Infrastructure\Repository\SqlSecurityAuditRepository, Presentation\Api\AuditApiController};
 use App\Core\Database\Security\SqlIdentifierValidator;
-use App\Core\Security\Middleware\InputSanitizerMiddleware;
-use App\Core\Security\Middleware\QueryParameterGuardMiddleware;
-use App\Core\Security\Middleware\SecurityHeadersMiddleware;
+use App\Core\Engine\Application\Security\{PermissionContextFactory, PermissionGuard};
+use App\Core\Memory\Domain\{Contract\ResettableCacheInterface, Support\BoundedLruMap, Support\RuntimeMemoryRegistry};
+use App\Core\Profile\{
+    Application\Service\ProfileManager, Domain\Model\Profile, Infrastructure\Repository\FilesystemProfileRegistry
+};
+use App\Core\Security\Csrf\{CsrfTokenManagerInterface, TwigCsrfExtension, YiiSessionCsrfTokenManager};
+use App\Core\Security\Middleware\{
+    CsrfMiddleware, InputSanitizerMiddleware, QueryParameterGuardMiddleware, SecurityHeadersMiddleware
+};
+use App\Core\Settings\Domain\Service\TierPriceDisplayModeResolver;
 use App\Core\Security\Path\SafeStoragePathResolver;
 use App\Core\Session\Infrastructure\Handler\SqlSessionHandler;
 use App\Core\Sharing\Application\Service\SharingFieldPolicyService;
@@ -49,9 +41,7 @@ use Yiisoft\Aliases\Aliases;
 use Yiisoft\Assets\AssetLoader;
 use Yiisoft\Assets\AssetManager;
 use Yiisoft\Cache\CacheInterface;
-use Yiisoft\Session\Session;
-use Yiisoft\Session\SessionInterface;
-use Yiisoft\Session\SessionMiddleware;
+use Yiisoft\Session\{Session, SessionInterface, SessionMiddleware};
 
 /**
  * Initializes session management, CSRF protection, security headers, audit services, and Twig environment.
@@ -235,7 +225,9 @@ final class SecurityAndTemplateConfigurator implements ResettableCacheInterface
         $this->twig->addGlobal('tier_search_indexable', $isTierIndexable);
         $this->seedLayoutTwigGlobals($pdo, $activeTier, $shellResolver, $publicPath, $isJsonApiUri, $isHtmxPartialUri);
         $this->twig->addGlobal('record_sections_display_mode', $settings['recordSectionsDisplayMode']);
+        $this->twig->addGlobal('price_display_mode', $settings['priceDisplayMode']);
         $this->twig->addGlobal('mail_sync_interval', $settings['mailSyncInterval']);
+        $this->twig->addGlobal('offline_mode_banner', false);
         $this->twig->addGlobal('execution_time_ms', new \App\Core\Template\Presentation\Twig\ExecutionTimeTracker());
     }
 
@@ -262,34 +254,18 @@ final class SecurityAndTemplateConfigurator implements ResettableCacheInterface
         ], $sessionHandler);
     }
 
-    private function resolveAppLogo(
-        SqlStructureRepository $structureRepo,
-        string $publicPath,
-        string $cacheKey
-    ): ?string {
+    private function resolveAppLogo(SqlStructureRepository $repo, string $publicPath, string $cacheKey): ?string
+    {
         if (array_key_exists($cacheKey, self::$logoCache)) {
             return self::$logoCache[$cacheKey];
         }
-
-        $result = $this->computeAppLogoVersion($structureRepo, $publicPath);
+        $logo = $repo->findHighestHierarchyLogo();
+        $rel = ($logo !== null && $logo !== '') ? \App\Shared\Http\SafeUriParser::extractPath($logo, '') : '';
+        $fs = $rel !== '' ? SafeStoragePathResolver::resolve($publicPath, $rel) : null;
+        $result = $fs !== null ? $logo . '?v=' . filemtime($fs) : null;
         BoundedLruMap::put(self::$logoCache, $cacheKey, $result, 16, self::class);
 
         return $result;
-    }
-
-    private function computeAppLogoVersion(SqlStructureRepository $structureRepo, string $publicPath): ?string
-    {
-        $highestLogo = $structureRepo->findHighestHierarchyLogo();
-        if ($highestLogo === null || $highestLogo === '') {
-            return null;
-        }
-        $logoPath = \App\Shared\Http\SafeUriParser::extractPath($highestLogo, '');
-        $logoFsPath = $logoPath !== '' ? SafeStoragePathResolver::resolve($publicPath, $logoPath) : null;
-        if ($logoFsPath === null) {
-            return null;
-        }
-
-        return $highestLogo . '?v=' . filemtime($logoFsPath);
     }
 
     private function loadCoreSettings(PDO $pdo, string $prefix, AppTier $activeTier): array
@@ -307,11 +283,9 @@ final class SecurityAndTemplateConfigurator implements ResettableCacheInterface
             default             => 'Ammonly ' . $activeTier->displayName(),
         };
         $settings = [
-            'appName'                   => $defaultAppName,
-            'recordSectionsDisplayMode' => 'icons_only',
-            'mailSyncInterval'          => 120,
+            'appName' => $defaultAppName, 'recordSectionsDisplayMode' => 'icons_only',
+            'priceDisplayMode' => 'gross', 'mailSyncInterval' => 120,
         ];
-
         try {
             if ($prefix !== '') {
                 SqlIdentifierValidator::assertIdentifier($prefix);
@@ -319,20 +293,23 @@ final class SecurityAndTemplateConfigurator implements ResettableCacheInterface
             $settingsTable = SqlIdentifierValidator::quote($prefix . 'core_settings_records');
             $tierKey = 'app_name_' . $activeTier->value;
             $stmt = $pdo->prepare(
-                "SELECT `setting_key`, `setting_value` FROM {$settingsTable} " .
-                "WHERE `setting_key` IN (:tierKey, 'app_name', 'record_sections_display_mode', 'mail_sync_interval')"
+                "SELECT `setting_key`, `setting_value` FROM {$settingsTable} WHERE `setting_key` IN "
+                . "(:tierKey, 'app_name', 'record_sections_display_mode', 'price_display_mode', 'mail_sync_interval')"
             );
             $stmt->execute([':tierKey' => $tierKey]);
             $rows = $stmt->fetchAll(PDO::FETCH_KEY_PAIR);
             $stmt->closeCursor();
-
-            if (isset($rows[$tierKey]) && is_string($rows[$tierKey]) && $rows[$tierKey] !== '') {
-                $settings['appName'] = $rows[$tierKey];
-            } elseif (isset($rows['app_name']) && is_string($rows['app_name']) && $rows['app_name'] !== '') {
-                $settings['appName'] = $rows['app_name'];
+            $candName = $rows[$tierKey] ?? ($rows['app_name'] ?? null);
+            if (is_string($candName) && $candName !== '') {
+                $settings['appName'] = $candName;
             }
             if (isset($rows['record_sections_display_mode']) && is_string($rows['record_sections_display_mode'])) {
                 $settings['recordSectionsDisplayMode'] = $rows['record_sections_display_mode'];
+            }
+            if (isset($rows['price_display_mode']) && is_string($rows['price_display_mode'])) {
+                $settings['priceDisplayMode'] = TierPriceDisplayModeResolver::normalizeSetting(
+                    $rows['price_display_mode']
+                );
             }
             if (isset($rows['mail_sync_interval']) && is_numeric($rows['mail_sync_interval'])) {
                 $settings['mailSyncInterval'] = max(15, (int) $rows['mail_sync_interval']);
@@ -364,11 +341,7 @@ final class SecurityAndTemplateConfigurator implements ResettableCacheInterface
         $structureRepo = new SqlStructureRepository($pdo, null, $activeTier->prefix());
         $logoKey = spl_object_id($pdo) . ':' . $activeTier->prefix() . ':' . $publicPath;
         $this->twig->addGlobal('app_logo', $this->resolveAppLogo($structureRepo, $publicPath, $logoKey));
-        $activeThemeCode = $this->twigUserExtension->getActiveTheme();
-        $this->twig->addGlobal('active_shell_template', $shellResolver->resolveActiveShell($activeThemeCode));
-        $this->twig->addGlobal(
-            'available_shell_templates', $isHtmxPartialUri ? [] : $shellResolver->listSwitchableTemplates()
-        );
+        $this->syncActiveShellTwigGlobals($shellResolver, $isHtmxPartialUri);
         if (!isset(self::$darkLogoCache[$publicPath])) {
             $darkFsPath = $publicPath . $defaultDarkLogo;
             $darkVer = file_exists($darkFsPath) ? (string) filemtime($darkFsPath) : '1';
@@ -383,6 +356,28 @@ final class SecurityAndTemplateConfigurator implements ResettableCacheInterface
             BoundedLruMap::put(self::$systemVersionCache, $verKey, $verRepo->getCurrentVersion(), 16, self::class);
         }
         $this->twig->addGlobal('system_version', self::$systemVersionCache[$verKey] ?? '0.0.1');
+    }
+
+    private function syncActiveShellTwigGlobals(
+        \App\Core\Template\Application\Service\TierShellTemplateResolver $shellResolver, bool $isHtmxPartialUri,
+    ): void {
+        $explicitTheme = $this->twigUserExtension->getExplicitActiveTheme();
+        if ($explicitTheme === null && $this->session->has('user_id')) {
+            $uid = (int) $this->session->get('user_id');
+            $explicitTheme = $uid > 0 ? $shellResolver->loadUserPreferredTemplate($uid) : null;
+        }
+        $resolvedShell = $shellResolver->resolveActiveShell($explicitTheme);
+        $loader = $this->twig->getLoader();
+        if ($loader instanceof \App\Core\Theme\Infrastructure\Twig\ThemeAwareFilesystemLoader) {
+            $pkg = strtolower((string) ($resolvedShell['package_code'] ?? ''));
+            $slug = (string) ($resolvedShell['theme_slug'] ?? 'tabler');
+            $loader->getThemeContext()->setActiveTheme($slug);
+            $loader->setShellSlugOverride(str_starts_with($pkg, 'imported_') ? $slug : null);
+        }
+        $this->twig->addGlobal('active_shell_template', $resolvedShell);
+        $this->twig->addGlobal(
+            'available_shell_templates', $isHtmxPartialUri ? [] : $shellResolver->listSwitchableTemplates()
+        );
     }
 
     public static function clearRuntimeCache(): void

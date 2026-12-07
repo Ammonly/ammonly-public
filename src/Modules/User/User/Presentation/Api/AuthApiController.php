@@ -28,6 +28,7 @@ use Psr\Http\Message\ResponseFactoryInterface;
 use Psr\Http\Message\ResponseInterface;
 use Psr\Http\Message\ServerRequestInterface;
 use Yiisoft\Session\SessionInterface;
+use App\Core\Security\Password\PasswordTimingEqualizer;
 
 /**
  * Authentication REST API Controller (`/api/v1/auth/*`).
@@ -38,8 +39,6 @@ final readonly class AuthApiController
 
     private const string SYSTEM_USERNAME = 'system';
     private const string ERROR_INVALID_CREDENTIALS = 'Invalid login credentials';
-    private const string TIMING_EQUALIZATION_ARGON2_DIGEST =
-        '$argon2id$v=19$m=65536,t=4,p=1$eGVobENGN3F0anV5WnFHag$aOJMo0mVch2fUc/Mxan0S5T7XCt7CZ64bx0hLimDQkA';
 
     private RequestValidationService $validationService;
     private AuthMfaTicketManager $mfaTicketManager;
@@ -387,10 +386,10 @@ final readonly class AuthApiController
     private function verifyDummyPassword(string $password): void
     {
         if ($this->passwordHasher !== null) {
-            $this->passwordHasher->validate($password, self::TIMING_EQUALIZATION_ARGON2_DIGEST);
+            $this->passwordHasher->validate($password, PasswordTimingEqualizer::ARGON2ID_DIGEST);
             return;
         }
 
-        password_verify($password, self::TIMING_EQUALIZATION_ARGON2_DIGEST);
+        PasswordTimingEqualizer::equalize($password, PasswordTimingEqualizer::ARGON2ID_DIGEST);
     }
 }

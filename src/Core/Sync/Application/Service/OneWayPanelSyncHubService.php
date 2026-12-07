@@ -38,6 +38,7 @@ final readonly class OneWayPanelSyncHubService
         private SyncIdentityMapRepositoryInterface $identityMap,
         private SyncPayloadTransformer $transformer,
         ?AppTier $executingTier = null,
+        private ?WorkflowNewsletterSyncService $newsletterSync = null,
     ) {
         $this->executingTier = $executingTier ?? AppTier::from('panel');
         if (!$this->executingTier->isPanel()) {
@@ -64,7 +65,8 @@ final readonly class OneWayPanelSyncHubService
             new \App\Core\Sync\Infrastructure\Repository\SqlSyncProfileRepository($panelPdo),
             $identityMap,
             new SyncPayloadTransformer($identityMap),
-            $panel
+            $panel,
+            WorkflowNewsletterSyncService::createFromPdo($panelPdo)
         );
     }
 
@@ -112,9 +114,7 @@ final readonly class OneWayPanelSyncHubService
         ?int $profileId = null,
         int $limit = 50,
     ): array {
-        $profile = $profileId !== null
-            ? $this->profileRepo->findById($profileId)
-            : $this->profileRepo->findDefaultProfile();
+        $profile = $this->resolveProfileForPair($sourceTier, $targetTier, $profileId);
         if ($profile === null || !$profile->isActive) {
             return ['pulled' => 0, 'acked' => 0, 'failed' => 0];
         }
@@ -173,6 +173,14 @@ final readonly class OneWayPanelSyncHubService
         $sourceModule = (string) ($item['module_name'] ?? '');
         $sourceRecordId = (int) ($item['record_id'] ?? 0);
         $operation = (string) ($item['operation'] ?? 'upsert');
+        if (
+            $this->newsletterSync !== null
+            && $sourceRecordId > 0
+            && in_array($sourceModule, ['shop_newsletter', 'newsletter'], true)
+        ) {
+            return $this->replicateNewsletterOutboxItem($sourceTier, $sourceRecordId, $operation);
+        }
+
         $rawPayload = is_array($item['payload'] ?? null) ? $item['payload'] : [];
         $targetModule = $profile->resolveTargetModule($sourceModule);
 
@@ -231,5 +239,47 @@ final readonly class OneWayPanelSyncHubService
         }
 
         return null;
+    }
+
+    private function resolveProfileForPair(
+        AppTier $sourceTier,
+        AppTier $targetTier,
+        ?int $profileId,
+    ): ?SyncProfile {
+        if ($profileId !== null) {
+            return $this->profileRepo->findById($profileId);
+        }
+        foreach ($this->profileRepo->findAllActive() as $candidate) {
+            if (!$candidate->isActive) {
+                continue;
+            }
+            $forward = $candidate->sourceTier === $sourceTier->value && $candidate->targetTier === $targetTier->value;
+            $reverse = $candidate->sourceTier === $targetTier->value && $candidate->targetTier === $sourceTier->value;
+            if ($forward || $reverse) {
+                return $candidate;
+            }
+        }
+
+        return $this->profileRepo->findDefaultProfile();
+    }
+
+    private function replicateNewsletterOutboxItem(
+        AppTier $sourceTier,
+        int $sourceRecordId,
+        string $operation,
+    ): ?string {
+        if ($this->newsletterSync === null) {
+            return 'Newsletter sync service unavailable.';
+        }
+        $err = null;
+        if ($sourceTier->isStorefront()) {
+            $crmId = $this->newsletterSync->syncShopSubscriptionToCrm($sourceRecordId);
+            $err = ($crmId !== null || $operation === 'delete') ? null : 'Shop -> CRM newsletter sync deferred.';
+        } elseif ($sourceTier === AppTier::crm()) {
+            $synced = $this->newsletterSync->syncCrmRecordToShop($sourceRecordId, $operation);
+            $err = ($synced || $operation === 'delete') ? null : 'CRM -> Shop newsletter sync deferred.';
+        }
+
+        return $err;
     }
 }

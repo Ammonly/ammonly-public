@@ -69,7 +69,7 @@ final readonly class SystemSharedFieldProvisioner
 
     /**
      * Executes a single combined ALTER TABLE per CRUD/sibling table covering both `is_shared`
-     * and ownership (`owner`, `co_owners`, `shared_with`) columns, updating `$schemaMap` in place.
+     * and ownership (`owner`, `shared_with`, `created_by`) columns, updating `$schemaMap` in place.
      *
      * @param array<string, array<string, bool>> $schemaMap
      */
@@ -135,7 +135,7 @@ final readonly class SystemSharedFieldProvisioner
         if ($allClauses === [] || !self::applyAlterClauses($pdo, $tableName, $allClauses, $driver)) {
             return;
         }
-        foreach ([SharedRecordPolicy::FIELD_KEY, 'owner', 'co_owners', 'shared_with', 'created_by'] as $col) {
+        foreach ([SharedRecordPolicy::FIELD_KEY, 'owner', 'shared_with', 'created_by'] as $col) {
             $schemaMap[$tableName][$col] = true;
         }
     }

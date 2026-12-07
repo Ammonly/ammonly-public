@@ -39,6 +39,7 @@ final readonly class MailQueueItem
      * @param string|null            $lastError       Last delivery error message.
      * @param DateTimeImmutable|null $scheduledAt     Scheduled send time.
      * @param DateTimeImmutable|null $sentAt          Actual sent timestamp.
+     * @param array<string, string>  $headers         Optional custom RFC 5322 / RFC 8058 MIME headers.
      */
     public function __construct(
         public int $id,
@@ -59,7 +60,8 @@ final readonly class MailQueueItem
         public int $maxAttempts = 3,
         public ?string $lastError = null,
         public ?DateTimeImmutable $scheduledAt = null,
-        public ?DateTimeImmutable $sentAt = null
+        public ?DateTimeImmutable $sentAt = null,
+        public array $headers = [],
     ) {
     }
 
@@ -90,7 +92,8 @@ final readonly class MailQueueItem
             maxAttempts: (int)($row['max_attempts'] ?? 3),
             lastError: self::extractNullableString($row, 'last_error'),
             scheduledAt: self::extractNullableDateTime($row, 'scheduled_at'),
-            sentAt: self::extractNullableDateTime($row, 'sent_at')
+            sentAt: self::extractNullableDateTime($row, 'sent_at'),
+            headers: self::extractHeaders($row)
         );
     }
 
@@ -144,5 +147,31 @@ final readonly class MailQueueItem
         $raw = $row['attachments_json'] ?? '[]';
         $decoded = is_string($raw) ? (array)json_decode($raw, true) : [];
         return array_values(array_filter(array_map('strval', $decoded)));
+    }
+
+    /**
+     * @param array<string, mixed> $row
+     * @return array<string, string>
+     */
+    private static function extractHeaders(array $row): array
+    {
+        $raw = $row['headers_json'] ?? null;
+        $decoded = null;
+        if (is_string($raw) && $raw !== '') {
+            $decoded = json_decode($raw, true);
+        } elseif (is_array($raw)) {
+            $decoded = $raw;
+        }
+        if (!is_array($decoded)) {
+            return [];
+        }
+        $headers = [];
+        foreach ($decoded as $k => $v) {
+            if (is_string($k) && trim($k) !== '' && is_scalar($v)) {
+                $headers[trim($k)] = trim((string) $v);
+            }
+        }
+
+        return $headers;
     }
 }

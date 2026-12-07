@@ -78,7 +78,7 @@ final readonly class StorefrontPreviewOverrideSanitizer
         return [
             'preview_id'   => $effectiveId,
             'preview_code' => $previewCode,
-            'is_preview'   => $isQueryPreview,
+            'is_preview'   => $isQueryPreview && $allowDraft,
             'allow_draft'  => $allowDraft,
             'pv_token'     => $allowDraft ? $rawToken : null,
         ];

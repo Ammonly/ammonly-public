@@ -36,6 +36,9 @@ final class ShopNewsletterSubscribeDto
     #[Length(max: 64, skipOnEmpty: true)]
     public string $source = 'shop_footer';
 
+    #[Length(max: 12, skipOnEmpty: true)]
+    public string $languageCode = '';
+
     public string $powPayload = '';
     public string $honeypot = '';
 
@@ -60,6 +63,13 @@ final class ShopNewsletterSubscribeDto
         $this->honeypot = trim($honeypot);
     }
 
+    public function withLanguage(string $languageCode): self
+    {
+        $this->languageCode = self::sanitizeLanguage($languageCode);
+
+        return $this;
+    }
+
     public function __set(string $name, mixed $value): void
     {
         match ($name) {
@@ -72,6 +82,9 @@ final class ShopNewsletterSubscribeDto
             'source'        => $this->source = is_scalar($value)
                 ? self::sanitizeSource((string) $value)
                 : 'shop_footer',
+            'language_code', 'languageCode', 'locale' => $this->languageCode = is_scalar($value)
+                ? self::sanitizeLanguage((string) $value)
+                : '',
             'pow_payload', 'powPayload' => $this->powPayload = is_scalar($value) ? trim((string) $value) : '',
             'website_url', 'honeypot'   => $this->honeypot = is_scalar($value) ? trim((string) $value) : '',
             default         => null,
@@ -136,5 +149,12 @@ final class ShopNewsletterSubscribeDto
         $clean = strtolower(trim($raw));
 
         return preg_match('/^[a-z0-9_\-]{1,64}$/', $clean) === 1 ? $clean : 'shop_footer';
+    }
+
+    private static function sanitizeLanguage(string $raw): string
+    {
+        $clean = strtolower(substr(trim($raw), 0, 2));
+
+        return preg_match('/^[a-z]{2}$/', $clean) === 1 ? $clean : '';
     }
 }

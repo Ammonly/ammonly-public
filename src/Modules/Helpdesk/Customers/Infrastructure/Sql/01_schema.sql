@@ -34,7 +34,6 @@ CREATE TABLE IF NOT EXISTS `h_mod_users_records` (
   `updated_at` datetime(6) NOT NULL DEFAULT current_timestamp(6) ON UPDATE current_timestamp(6),
   `created_by` int(10) unsigned NOT NULL DEFAULT 1,
   `owner` int(10) unsigned NOT NULL DEFAULT 1,
-  `co_owners` longtext CHARACTER SET utf8mb4 COLLATE utf8mb4_bin DEFAULT NULL CHECK (json_valid(`co_owners`)),
   `shared_with` JSON DEFAULT NULL,
   `is_shared` TINYINT(1) UNSIGNED NOT NULL DEFAULT 1,
   `is_ai_agent` TINYINT(1) UNSIGNED NOT NULL DEFAULT 0,
@@ -176,8 +175,6 @@ CREATE TABLE IF NOT EXISTS `h_sys_account_lockouts` (
     `created_by`            INT UNSIGNED NOT NULL DEFAULT 1,
     `owner`                 INT UNSIGNED NOT NULL DEFAULT 1,
     `owner_type`            ENUM('user', 'structure') NOT NULL DEFAULT 'user',
-    `co_owners`             LONGTEXT CHARACTER SET utf8mb4 COLLATE utf8mb4_bin DEFAULT NULL
-                                CHECK (json_valid(`co_owners`)),
     `shared_with` JSON DEFAULT NULL,
     `is_shared` TINYINT(1) UNSIGNED NOT NULL DEFAULT 1,
     PRIMARY KEY (`id`),

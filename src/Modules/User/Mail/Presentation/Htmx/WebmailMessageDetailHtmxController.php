@@ -244,10 +244,19 @@ final readonly class WebmailMessageDetailHtmxController
             $this->messageService->promoteScanThreatsToReputation(
                 $security, $cleanFrom, $senderIp, $userId, $mailboxId, $uid
             );
+            $senderClassification = $this->crmResolver?->classifySender($detail->summary->fromEmail) ?? [
+                'is_internal' => false, 'is_known' => false, 'type' => 'unknown',
+                'type_label' => 'Unknown', 'name' => null,
+            ];
 
             return $this->htmlResponse($this->twig->render(
                 'mail/webmail/partials/security_banner.twig',
-                array_merge($security, ['mailbox_id' => $mailboxId, 'folder' => $folder, 'uid' => $uid])
+                array_merge($security, [
+                    'mailbox_id'            => $mailboxId,
+                    'folder'                => $folder,
+                    'uid'                   => $uid,
+                    'sender_classification' => $senderClassification,
+                ])
             ));
         } catch (Exception $e) {
             error_log('[WebmailMessageDetailHtmxController] messageSecurityCheck failed: ' . $e->getMessage());

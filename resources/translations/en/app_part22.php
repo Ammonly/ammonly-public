@@ -169,6 +169,10 @@ return [
     'No menu items found for this tier.' => 'No menu items found for this tier.',
     'Saving menu assignment...' => 'Saving menu assignment...',
     'Menu assignment saved.' => 'Menu assignment saved.',
+    'Page scope' => 'Page scope',
+    'Listing & detail pages' => 'Listing & detail pages',
+    'Listing pages only' => 'Listing pages only',
+    'Detail / article pages only' => 'Detail / article pages only',
     'Failed to load menu tree' => 'Failed to load menu tree',
     'Control which plugins render when this menu item is active.' =>
         'Control which plugins render when this menu item is active.',

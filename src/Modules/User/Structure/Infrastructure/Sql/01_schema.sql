@@ -46,7 +46,6 @@ CREATE TABLE IF NOT EXISTS `c_mod_structure_records` (
   `created_by` int(10) unsigned NOT NULL,
   `owner` int(10) unsigned NOT NULL,
   `owner_type` enum('user','structure') NOT NULL DEFAULT 'user',
-  `co_owners` longtext DEFAULT NULL,
   `shared_with` JSON DEFAULT NULL,
   PRIMARY KEY (`id`),
   KEY `idx_admin_struct_parent` (`parent_id`),

@@ -161,7 +161,7 @@
     margin-top: 0.35rem;
     font-size: 0.8125rem;
     font-weight: 500;
-    color: var(--tblr-danger, #d63939);
+    color: var(--tblr-danger-text, #d63939);
 }
 
 [data-bs-theme="dark"] .engine-hero-title-input {

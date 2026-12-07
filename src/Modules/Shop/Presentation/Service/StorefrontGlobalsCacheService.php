@@ -171,6 +171,7 @@ final class StorefrontGlobalsCacheService implements ResettableCacheInterface
         $raw = implode('|', [
             $locale,
             (string) ($activeMenuId ?? 0),
+            (string) ($visitorContext['theme_code'] ?? ''),
             (string) ($visitorContext['preset'] ?? ''),
             (string) ($visitorContext['hero_variant'] ?? ''),
             (string) ((int) ($visitorContext['active_menu_category_id'] ?? 0)),

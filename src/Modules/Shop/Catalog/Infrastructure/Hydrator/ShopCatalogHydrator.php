@@ -260,7 +260,9 @@ final class ShopCatalogHydrator
             googleProductCategory: $this->nonEmptyString($row, 'google_product_category'),
             articlesCount: (int) ($row['articles_count'] ?? 0),
             updatedAt: $this->nonEmptyString($row, 'updated_at'),
-            iconClass: $this->nonEmptyString($row, 'icon_class')
+            iconClass: $this->nonEmptyString($row, 'icon_class'),
+            intro: $this->nonEmptyString($row, 'intro'),
+            displayOptionsJson: $this->nonEmptyString($row, 'display_options_json'),
         );
     }
 

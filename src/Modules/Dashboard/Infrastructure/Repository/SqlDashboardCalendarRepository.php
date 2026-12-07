@@ -9,7 +9,10 @@ namespace App\Modules\Dashboard\Infrastructure\Repository;
 defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
 use App\Core\Database\Security\SqlIdentifierValidator;
+use App\Core\Engine\Application\Persistence\CoOwnerSnapshotColumn;
+use App\Core\Engine\Application\Persistence\RecordSecurityRowReader;
 use App\Core\Engine\Domain\Model\PermissionContext;
+use App\Core\Engine\Infrastructure\Repository\CoOwnerTableWriter;
 use App\Core\Engine\Infrastructure\Metadata\SqlPicklistSemanticsRepository;
 use App\Core\Tier\Application\Service\TierPrefixResolver;
 use App\Modules\Dashboard\Application\Service\Query\CalendarEventQueryBuilder;
@@ -128,15 +131,10 @@ final readonly class SqlDashboardCalendarRepository
     /** @return array<string, mixed>|null */
     public function fetchEventOwnershipRow(PDO $pdo, string $quotedTable, int $eventId): ?array
     {
-        $stmt = $pdo->prepare(
-            "SELECT `id`, `owner`, `co_owners`, `created_by`, `company_id`, `special_access`
-             FROM {$quotedTable} WHERE `id` = :id AND `special_access` = 1 LIMIT 1"
-        );
-        $stmt->bindValue(':id', $eventId, PDO::PARAM_INT);
-        $stmt->execute();
-        $row = $stmt->fetch(PDO::FETCH_ASSOC);
+        $rawTable = trim($quotedTable, '`');
+        $row = (new RecordSecurityRowReader())->fetch($pdo, $rawTable, $eventId);
 
-        return is_array($row) ? $row : null;
+        return ($row !== null && (int) ($row['special_access'] ?? 1) === 1) ? $row : null;
     }
 
     public function updateEventStatusById(
@@ -165,11 +163,13 @@ final readonly class SqlDashboardCalendarRepository
     public function fetchSourceEventForPostpone(PDO $pdo, string $quotedTable, int $eventId): ?array
     {
         $lock = ((string) $pdo->getAttribute(PDO::ATTR_DRIVER_NAME)) !== 'sqlite' ? ' FOR UPDATE' : '';
+        $rawTable = trim($quotedTable, '`');
+        $coSelect = (new CoOwnerSnapshotColumn())->selectOrNull($pdo, $rawTable, $quotedTable);
         $selectSql = "SELECT `sequence`, `subject`, `is_all_day`, `location`, `meeting_url`, `event_type`, "
             . "`c_isopaque`, `color`, `company_id`, `contact_id`, `related_party_ref`, `partner_id`, "
             . "`process_ref`, `project_id`, `contract_id`, `subprocess_ref`, `task_id`, `stage_id`, "
             . "`ticket_id`, `priority`, `description`, `reminder_minutes`, `reminders`, `attendees`, "
-            . "`created_by`, `owner`, `co_owners`, `special_access` "
+            . "`created_by`, `owner`, {$coSelect}, `special_access` "
             . "FROM {$quotedTable} WHERE `id` = :id AND `special_access` = 1 LIMIT 1{$lock}";
         $stmt = $pdo->prepare($selectSql);
         $stmt->bindValue(':id', $eventId, PDO::PARAM_INT);
@@ -198,13 +198,13 @@ final readonly class SqlDashboardCalendarRepository
             `event_type`, `status`, `c_isopaque`, `color`, `parent_id`, `company_id`, `contact_id`,
             `related_party_ref`, `partner_id`, `process_ref`, `project_id`, `contract_id`, `subprocess_ref`,
             `task_id`, `stage_id`, `ticket_id`, `priority`, `description`, `reminder_minutes`, `reminders`,
-            `attendees`, `special_access`, `created_by`, `owner`, `co_owners`, `created_at`, `updated_at`
+            `attendees`, `special_access`, `created_by`, `owner`, `created_at`, `updated_at`
         ) VALUES (
             :c_uid, :sequence, :subject, :start_date, :end_date, :is_all_day, :location, :meeting_url,
             :event_type, :status, :c_isopaque, :color, :parent_id, :company_id, :contact_id,
             :related_party_ref, :partner_id, :process_ref, :project_id, :contract_id, :subprocess_ref,
             :task_id, :stage_id, :ticket_id, :priority, :description, :reminder_minutes, :reminders,
-            :attendees, 1, :created_by, :owner, :co_owners, NOW(6), NOW(6)
+            :attendees, 1, :created_by, :owner, NOW(6), NOW(6)
         )";
 
         $ins = $pdo->prepare($insertSql);
@@ -242,9 +242,16 @@ final readonly class SqlDashboardCalendarRepository
         $ins->bindValue(':attendees', $original['attendees'] ?? null, PDO::PARAM_STR);
         $ins->bindValue(':created_by', $actorId, PDO::PARAM_INT);
         $ins->bindValue(':owner', !empty($original['owner']) ? (int) $original['owner'] : $actorId, PDO::PARAM_INT);
-        $ins->bindValue(':co_owners', $original['co_owners'] ?? null, PDO::PARAM_STR);
+        $ok = $ins->execute();
+        if ($ok && !empty($original['co_owners'])) {
+            (new CoOwnerTableWriter($pdo))->replaceForRecordsTable(
+                trim($quotedTable, '`'),
+                (int) $pdo->lastInsertId(),
+                $original['co_owners']
+            );
+        }
 
-        return $ins->execute();
+        return $ok;
     }
 
     /**

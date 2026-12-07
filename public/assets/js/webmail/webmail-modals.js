@@ -215,8 +215,15 @@
     };
 
     function closeModalById(modalId) {
-        document.getElementById(modalId)?.remove();
-        document.querySelector(".modal-backdrop")?.remove();
+        const modal = document.getElementById(modalId);
+        if (!modal) {
+            return;
+        }
+        const nextBackdrop = modal.nextElementSibling;
+        if (nextBackdrop?.classList?.contains("modal-backdrop")) {
+            nextBackdrop.remove();
+        }
+        modal.remove();
     }
 
     root.webmailCloseFolderModal = () => closeModalById("webmail-folder-modal");

@@ -9,7 +9,7 @@
 
 (function (root) {
     const __t = (s) => (globalThis.AmmonlyUtils?.t || globalThis.t)?.(s) ?? s;
-    const AUTO_MARK_AS_READ_DELAY_MS = 3000;
+    const AUTO_MARK_AS_READ_DELAY_MS = 600;
     let autoMarkAsReadTimer = null;
     let pendingAutoAdvanceUid = null;
 

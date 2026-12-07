@@ -54,7 +54,12 @@ final readonly class ReconcileShopNewsletterTask implements CronTaskInterface
                 $hub = \App\Core\Sync\Application\Service\OneWayPanelSyncHubService::fromPanelPdo($pdo);
                 $s2c = $hub->drainTierOutbox(AppTier::from('shop'), AppTier::from('crm'), null, 50);
                 $c2s = $hub->drainTierOutbox(AppTier::from('crm'), AppTier::from('shop'), null, 50);
-                $stats = ['dictionary_values' => 0, 'shop_to_crm' => $s2c['acked'], 'crm_to_shop' => $c2s['acked']];
+                $reconciled = WorkflowNewsletterSyncService::createFromPdo($pdo)->reconcileNewsletterBatch(100);
+                $stats = [
+                    'dictionary_values' => $reconciled['dictionary_values'],
+                    'shop_to_crm'       => $s2c['acked'] + $reconciled['shop_to_crm'],
+                    'crm_to_shop'       => $c2s['acked'] + $reconciled['crm_to_shop'],
+                ];
             } else {
                 $stats = WorkflowNewsletterSyncService::createFromPdo($pdo)->reconcileNewsletterBatch(100);
             }

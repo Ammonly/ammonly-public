@@ -9,8 +9,12 @@ namespace App\Core\Engine\Application\Service;
 defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
 use App\Core\Database\Security\SqlIdentifierValidator;
+use App\Core\Engine\Application\Persistence\CoOwnerSnapshotColumn;
+use App\Core\Engine\Application\Security\Support\RecordCapabilityEvaluator;
 use App\Core\Engine\Domain\Model\FieldMetadata;
 use App\Core\Engine\Domain\Model\PermissionContext;
+use App\Core\Engine\Infrastructure\Schema\SqlTableSchemaHelper;
+use App\Core\Tier\Domain\Service\TierRegistry;
 use PDO;
 
 /**
@@ -39,7 +43,7 @@ final readonly class StandardRelationBatchEnricher
             return $rows;
         }
 
-        [$groups, $fieldGroups] = $this->collectTargets($rows, $relationFields);
+        [$groups, $fieldGroups] = $this->collectTargets($pdo, $rows, $relationFields);
         if ($groups === []) {
             return $rows;
         }
@@ -74,7 +78,7 @@ final readonly class StandardRelationBatchEnricher
      *     1: array<string, string>
      * }
      */
-    private function collectTargets(array $rows, array $relationFields): array
+    private function collectTargets(PDO $pdo, array $rows, array $relationFields): array
     {
         $groups = [];
         $fieldGroups = [];
@@ -84,7 +88,7 @@ final readonly class StandardRelationBatchEnricher
                 continue;
             }
             $fieldGroups[$field->fieldKey] = $spec['groupKey'];
-            $this->collectFieldIds($rows, $field->fieldKey, $spec, $groups);
+            $this->collectFieldIds($pdo, $rows, $field->fieldKey, $spec, $groups);
         }
 
         return [$groups, $fieldGroups];
@@ -120,10 +124,18 @@ final readonly class StandardRelationBatchEnricher
      *     table: string, pk: string, cols: list<string>, module: string, ids: array<string, string>
      * }>                                                                                            $groups
      */
-    private function collectFieldIds(array $rows, string $fieldKey, array $spec, array &$groups): void
-    {
+    private function collectFieldIds(
+        PDO $pdo,
+        array $rows,
+        string $fieldKey,
+        array $spec,
+        array &$groups,
+    ): void {
         $labelKey = $fieldKey . '_label';
         $groupKey = $spec['groupKey'];
+        $structSpec = $fieldKey === CoOwnerSnapshotColumn::COLUMN
+            ? $this->resolveStructureGroupSpec($pdo, $spec['table'])
+            : null;
         foreach ($rows as $row) {
             if (isset($row[$labelKey]) || !array_key_exists($fieldKey, $row)) {
                 continue;
@@ -132,8 +144,37 @@ final readonly class StandardRelationBatchEnricher
             if ($val === null || $val === '' || $val === []) {
                 continue;
             }
+            if ($fieldKey === CoOwnerSnapshotColumn::COLUMN) {
+                $parsed = RecordCapabilityEvaluator::extractCoOwnerNamespaces($val);
+                $this->appendValueIds($parsed['users'], $groupKey, $spec, $groups);
+                if ($structSpec !== null && $parsed['structures'] !== []) {
+                    $this->appendValueIds($parsed['structures'], $structSpec['groupKey'], $structSpec, $groups);
+                }
+                continue;
+            }
             $this->appendValueIds($val, $groupKey, $spec, $groups);
         }
+    }
+
+    /** @return array{groupKey: string, table: string, pk: string, cols: list<string>, module: string}|null */
+    private function resolveStructureGroupSpec(PDO $pdo, string $usersTable): ?array
+    {
+        $prefix = TierRegistry::extractTablePrefix($usersTable);
+        if ($prefix === null) {
+            return null;
+        }
+        $structTable = $prefix . 'mod_structure_records';
+        if (!SqlTableSchemaHelper::hasColumn($pdo, $structTable, 'name')) {
+            return null;
+        }
+
+        return [
+            'groupKey' => $structTable . '|id|name|structure',
+            'table'    => $structTable,
+            'pk'       => 'id',
+            'cols'     => ['name'],
+            'module'   => 'structure',
+        ];
     }
 
     /**
@@ -181,7 +222,7 @@ final readonly class StandardRelationBatchEnricher
                 if ($groupKey === null || isset($row[$labelKey]) || !array_key_exists($key, $row)) {
                     continue;
                 }
-                $label = $this->formatLabel($row[$key], $resolvedByGroup[$groupKey] ?? []);
+                $label = $this->resolveFieldDisplayLabel($row[$key], $field, $groupKey, $resolvedByGroup);
                 if ($label !== null) {
                     $row[$labelKey] = $label;
                 }
@@ -190,6 +231,26 @@ final readonly class StandardRelationBatchEnricher
         unset($row);
 
         return $rows;
+    }
+
+    /** @param array<string, array<string, string>> $resolvedByGroup */
+    private function resolveFieldDisplayLabel(
+        mixed $rawVal,
+        FieldMetadata $field,
+        string $groupKey,
+        array $resolvedByGroup,
+    ): ?string {
+        if ($field->fieldKey !== CoOwnerSnapshotColumn::COLUMN) {
+            return $this->formatLabel($rawVal, $resolvedByGroup[$groupKey] ?? []);
+        }
+        $prefix = TierRegistry::extractTablePrefix(trim($field->relationTable));
+        $structLabels = [];
+        if ($prefix !== null) {
+            $structGroupKey = $prefix . 'mod_structure_records|id|name|structure';
+            $structLabels = $resolvedByGroup[$structGroupKey] ?? [];
+        }
+
+        return $this->formatCoOwnerLabel($rawVal, $resolvedByGroup[$groupKey] ?? [], $structLabels);
     }
 
     /** @param array<string, string> $labelMap */
@@ -209,6 +270,30 @@ final readonly class StandardRelationBatchEnricher
         $idStr = trim((string) $val);
 
         return ($idStr !== '' && isset($labelMap[$idStr])) ? $labelMap[$idStr] : null;
+    }
+
+    /**
+     * @param array<string, string> $userLabels
+     * @param array<string, string> $structLabels
+     */
+    private function formatCoOwnerLabel(mixed $val, array $userLabels, array $structLabels): ?string
+    {
+        $parsed = RecordCapabilityEvaluator::extractCoOwnerNamespaces($val);
+        $labels = [];
+        foreach ($parsed['users'] as $uid) {
+            $k = (string) $uid;
+            if (isset($userLabels[$k])) {
+                $labels[] = $userLabels[$k];
+            }
+        }
+        foreach ($parsed['structures'] as $sid) {
+            $k = (string) $sid;
+            if (isset($structLabels[$k])) {
+                $labels[] = $structLabels[$k];
+            }
+        }
+
+        return $labels !== [] ? implode(', ', $labels) : null;
     }
 
     /**

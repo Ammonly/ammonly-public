@@ -8,7 +8,6 @@ namespace App\Core\RecordWidget\Application\Service;
 
 defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
-use App\Core\Tier\Domain\Model\AppTier;
 use App\Core\Tier\Domain\Service\TierRegistry;
 use App\Core\Database\Security\SqlIdentifierValidator;
 use App\Core\Engine\Application\Security\PermissionGuard;
@@ -47,7 +46,7 @@ final readonly class GtdFollowupCadenceService
         ?RecordMentionNoteService $noteService = null,
         private ?PermissionGuard $guard = null,
     ) {
-        $this->defaultPrefix = $this->resolveActivePrefix($defaultPrefix, false);
+        $this->defaultPrefix = TierPrefixResolver::explicitOrActive($defaultPrefix);
         $this->noteService = $noteService ?? new RecordMentionNoteService($pdo, $this->defaultPrefix, $guard);
     }
 
@@ -354,17 +353,10 @@ final readonly class GtdFollowupCadenceService
         return SqlTableSchemaHelper::getTableColumns($this->pdo, $tbl) !== [] ? $tbl : null;
     }
 
-    private function resolveActivePrefix(?string $tablePrefix, bool $useDefault = true): string
+    private function resolveActivePrefix(?string $tablePrefix): string
     {
         $candidate = $tablePrefix !== null ? trim($tablePrefix) : '';
-        if (TierRegistry::isValidPrefix((string) ($candidate))) {
-            return $candidate;
-        }
-        if ($useDefault && TierRegistry::isValidPrefix((string) ($this->defaultPrefix))) {
-            return $this->defaultPrefix;
-        }
-        $resolved = trim((new TierPrefixResolver())->resolvePrefix());
 
-        return TierRegistry::isValidPrefix((string) ($resolved)) ? $resolved : AppTier::panel()->prefix();
+        return TierRegistry::isValidPrefix($candidate) ? $candidate : $this->defaultPrefix;
     }
 }

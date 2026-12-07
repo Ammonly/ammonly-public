@@ -51,6 +51,24 @@
                         </a>
                     </div>
                 {% elseif not submit_done and inspection.valid|default(false) %}
+                    {% if inspection.already_unsubscribed|default(false) %}
+                        <div class="text-center">
+                            <i class="bi bi-check-circle-fill fs-1 text-success d-block mb-3" aria-hidden="true"></i>
+                            <h1 class="h4 fw-bold shop-text-heading mb-2">
+                                {{ 'newsletter_unsubscribed_all_heading'|trans('shop')|default(
+                                    'You have been unsubscribed'
+                                ) }}
+                            </h1>
+                            <p class="shop-text-muted mb-4">
+                                {{ 'newsletter_unsubscribed_all_body'|trans('shop')|default(
+                                    'All newsletter categories for your email address have been deactivated.'
+                                ) }}
+                            </p>
+                            <a href="/shop" class="btn btn-shop-primary px-4">
+                                {{ 'newsletter_back_to_store'|trans('shop')|default('Back to Store') }}
+                            </a>
+                        </div>
+                    {% else %}
                     <h1 class="h4 fw-bold shop-text-heading mb-2">
                         {{ 'newsletter_manage_categories_heading'|trans('shop')|default(
                             'Manage your newsletter categories'
@@ -97,6 +115,7 @@
                             </button>
                         </div>
                     </form>
+                    {% endif %}
                 {% else %}
                     <div class="text-center">
                         <i class="bi bi-clock-history fs-1 text-warning d-block mb-3" aria-hidden="true"></i>

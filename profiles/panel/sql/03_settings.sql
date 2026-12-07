@@ -315,7 +315,16 @@ VALUES
  'auth', 'DefaultUserRoleAssignmentResolver::resolve()', 1, 1),
 ('default_user_structure_id', '',   'string',  0, 0,
  'Optional default organizational structure node ID assigned to newly created users',
- 'auth', 'DefaultUserRoleAssignmentResolver::resolve()', 1, 1);
+ 'auth', 'DefaultUserRoleAssignmentResolver::resolve()', 1, 1),
+('price_display_mode',        'gross', 'select', 0, 0,
+ 'Default or locked Net/Gross price display mode (gross, net, gross_only, net_only)',
+ 'general', 'TierPriceDisplayModeResolver::resolveEffectiveMode()', 1, 1),
+('newsletter.default_language', 'en', 'string', 0, 0,
+ 'Fallback newsletter email language code when subscriber locale is unknown (e.g. en, pl)',
+ 'newsletter', 'WorkflowNewsletterDispatchActionHandler::execute()', 1, 1),
+('newsletter.unsubscribe_link_ttl_days', '365', 'integer', 0, 0,
+ 'Validity window in days for signed direct email unsubscribe links',
+ 'newsletter', 'CrmNewsletterUnsubscribeLinkGenerator::buildUnsubscribeBundle()', 1, 1);
 
 
 -- Required baseline UiType catalog;

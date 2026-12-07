@@ -33,7 +33,7 @@ Every change must preserve Ammonly's defense-in-depth invariants; PRs that weake
    `1 = Available`, `0 = Blocked`, `2 = Archived`, `3 = Deleted`). Never introduce `is_active` or `is_deleted` columns.
 3. **API-First & Centralized DTO Validation**: Controllers must never inject `PDO`/`Sql*Repository` directly or parse
    raw `php://input` / `json_decode()`. Validate inputs through `final readonly` DTOs (`RequestValidationService`) and
-   keep `resources/openapi/openapi.json` synchronized 1:1 with `/api/v1/*` routes.
+   keep `ApiMethodCatalog` (`Baseline*MethodRegistrar`) synchronized 1:1 with `/api/v1/*` routes.
 4. **Capability-Based Authorization (`PermissionGuard` CBAC + BOLA)**: Enforce `canView`, `canTool`, `canField`,
    `canAction`, and `canRecord()` (including Helpdesk `company_id` isolation and Profile MFA step-up) before any
    mutation. Hardcoded role names or superuser bypasses outside `PermissionGuard` are forbidden.

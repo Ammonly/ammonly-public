@@ -149,7 +149,7 @@
     justify-content: center;
     font-size: 0.86rem;
     background-color: rgba(var(--tblr-info-rgb, 66, 153, 225), 0.15);
-    color: var(--tblr-info, #4299e1);
+    color: var(--tblr-info-text, #4299e1);
     border: 1px solid rgba(var(--tblr-info-rgb, 66, 153, 225), 0.25);
 }
 

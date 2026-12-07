@@ -10,6 +10,7 @@ defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
 use App\Core\Tier\Domain\Service\TierRegistry;
 use App\Core\Database\Security\SqlIdentifierValidator;
+use App\Core\Engine\Application\Persistence\CoOwnerSnapshotColumn;
 use App\Core\Engine\Domain\Model\FieldMetadata;
 use App\Core\Engine\Domain\Model\ModuleMetadata;
 use App\Core\Engine\Domain\Model\PermissionContext;
@@ -89,6 +90,10 @@ final readonly class EssentialProjectionResolver
         }
         if ($features['hasFavorite']) {
             $selectExprs[] = $this->buildFavoriteSelectExpr($module, $safePk, $context->actorUserId);
+        }
+        if (in_array(CoOwnerSnapshotColumn::COLUMN, $visibleKeys, true)) {
+            $coExpr = (new CoOwnerSnapshotColumn())->expression($this->pdo, $module, sprintf('`%s`', $safeAlias));
+            $selectExprs[] = $coExpr ?? 'NULL AS `co_owners`';
         }
         if ($features['hasPinned'] && !in_array('is_pinned', $visibleKeys, true)) {
             $selectExprs[] = sprintf(self::FORMAT_COL_AS, $safeAlias, 'is_pinned', 'is_pinned');

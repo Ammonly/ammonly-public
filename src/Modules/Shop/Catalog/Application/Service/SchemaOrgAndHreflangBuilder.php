@@ -9,6 +9,7 @@ namespace App\Modules\Shop\Catalog\Application\Service;
 defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
 use App\Core\Seo\Application\Service\KnowledgeGraphSchemaBuilder;
+use App\Core\Settings\Domain\Service\TierPriceDisplayModeResolver;
 use App\Modules\Shop\Catalog\Domain\Model\Product;
 use App\Modules\Shop\Pages\Domain\Model\ShopPage;
 
@@ -31,6 +32,7 @@ final readonly class SchemaOrgAndHreflangBuilder
 
     private string $normalizedContextUrl;
     private string $normalizedDefaultCountry;
+    private string $normalizedPriceDisplayMode;
     private KnowledgeGraphSchemaBuilder $graphBuilder;
 
     public function __construct(
@@ -41,9 +43,11 @@ final readonly class SchemaOrgAndHreflangBuilder
         private string $defaultLanguage = 'en',
         string $publisherName = self::DEFAULT_PUBLISHER,
         string $publisherLogoUrl = '',
+        string $priceDisplayMode = 'gross',
     ) {
         $this->normalizedContextUrl = rtrim(trim($schemaContextUrl), '/');
         $this->normalizedDefaultCountry = strtoupper(trim($defaultCountry));
+        $this->normalizedPriceDisplayMode = TierPriceDisplayModeResolver::normalizeSetting($priceDisplayMode);
         $this->graphBuilder = new KnowledgeGraphSchemaBuilder(
             $this->normalizedContextUrl,
             $this->defaultLanguage,
@@ -144,12 +148,52 @@ final readonly class SchemaOrgAndHreflangBuilder
     /**
      * Builds rich Product JSON-LD with OfferShippingDetails, MerchantReturnPolicy, and Variant metadata.
      */
-    public function buildProductJsonLd(Product $product, string $canonicalUrl): string
-    {
+    public function buildProductJsonLd(
+        Product $product,
+        string $canonicalUrl,
+        ?string $priceDisplayMode = null
+    ): string {
         if ($this->normalizedContextUrl === '') {
             return '';
         }
+        $effMode = $priceDisplayMode !== null
+            ? TierPriceDisplayModeResolver::normalizeSetting($priceDisplayMode)
+            : $this->normalizedPriceDisplayMode;
+        $payload = [
+            '@context'    => $this->normalizedContextUrl,
+            '@type'       => 'Product',
+            'name'        => $product->productName,
+            'sku'         => $product->sku ?: ('PROD-' . $product->id),
+            'description' => strip_tags($product->shortDescription ?: $product->productName),
+            'url'         => $canonicalUrl,
+            'offers'      => $this->buildOfferPayload($product, $canonicalUrl, $effMode),
+        ];
 
+        if ($product->barcode !== null && $product->barcode !== '') {
+            $payload['gtin13'] = $product->barcode;
+        }
+        if ($product->thumbnailUrl !== null && $product->thumbnailUrl !== '') {
+            $payload['image'] = [$product->thumbnailUrl];
+        }
+        if ($product->variants !== []) {
+            $payload['productGroupID'] = 'GRP-' . $product->id;
+            $payload['hasVariant'] = array_map(
+                static fn($v): array => [
+                    '@type' => 'Product',
+                    'name'  => $v->variantName,
+                    'sku'   => $v->variantSku !== '' ? $v->variantSku : ('VAR-' . $v->id),
+                ],
+                $product->variants
+            );
+        }
+
+        return (string) json_encode($payload, self::JSON_SAFE_FLAGS);
+    }
+
+    /** @return array<string, mixed> */
+    private function buildOfferPayload(Product $product, string $canonicalUrl, string $effMode): array
+    {
+        $isNetOffer = TierPriceDisplayModeResolver::defaultDisplayMode($effMode) === 'net';
         $availability = $product->isAvailableForSale()
             ? $this->normalizedContextUrl . '/InStock'
             : $this->normalizedContextUrl . '/OutOfStock';
@@ -179,43 +223,26 @@ final readonly class SchemaOrgAndHreflangBuilder
             $returnPolicy['applicableCountry'] = $this->normalizedDefaultCountry;
         }
 
-        $payload = [
-            '@context'    => $this->normalizedContextUrl,
-            '@type'       => 'Product',
-            'name'        => $product->productName,
-            'sku'         => $product->sku ?: ('PROD-' . $product->id),
-            'description' => strip_tags($product->shortDescription ?: $product->productName),
-            'url'         => $canonicalUrl,
-            'offers'      => [
-                '@type'                   => 'Offer',
-                'url'                     => $canonicalUrl,
-                'priceCurrency'           => $product->currency,
-                'price'                   => number_format($product->salesPriceGross, 2, '.', ''),
-                'availability'            => $availability,
-                'shippingDetails'         => $shippingDetails,
-                'hasMerchantReturnPolicy' => $returnPolicy,
-            ],
+        $offerPrice = number_format($isNetOffer ? $product->salesPriceNet : $product->salesPriceGross, 2, '.', '');
+        $offer = [
+            '@type'                   => 'Offer',
+            'url'                     => $canonicalUrl,
+            'priceCurrency'           => $product->currency,
+            'price'                   => $offerPrice,
+            'availability'            => $availability,
+            'shippingDetails'         => $shippingDetails,
+            'hasMerchantReturnPolicy' => $returnPolicy,
         ];
-
-        if ($product->barcode !== null && $product->barcode !== '') {
-            $payload['gtin13'] = $product->barcode;
-        }
-        if ($product->thumbnailUrl !== null && $product->thumbnailUrl !== '') {
-            $payload['image'] = [$product->thumbnailUrl];
-        }
-        if ($product->variants !== []) {
-            $payload['productGroupID'] = 'GRP-' . $product->id;
-            $payload['hasVariant'] = array_map(
-                static fn($v): array => [
-                    '@type' => 'Product',
-                    'name'  => $v->variantName,
-                    'sku'   => $v->variantSku !== '' ? $v->variantSku : ('VAR-' . $v->id),
-                ],
-                $product->variants
-            );
+        if ($isNetOffer) {
+            $offer['priceSpecification'] = [
+                '@type'                 => 'UnitPriceSpecification',
+                'price'                 => $offerPrice,
+                'priceCurrency'         => $product->currency,
+                'valueAddedTaxIncluded' => false,
+            ];
         }
 
-        return (string) json_encode($payload, self::JSON_SAFE_FLAGS);
+        return $offer;
     }
 
     /** @param list<array{label: string, url: string}> $breadcrumbs */

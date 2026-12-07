@@ -220,9 +220,10 @@ class PositionManager
         $decodedRaw = $rawJson !== '' ? json_decode($rawJson, true) : null;
         $dbChrome = trim((string) ($pluginRow['chrome'] ?? 'inherited'));
         $contentHtml = trim((string) ($pluginRow['content_html'] ?? ''));
+        $showTitle = !isset($pluginRow['show_title']) || (int) $pluginRow['show_title'] === 1;
         $baseOpts = [
-            'title' => (string) ($pluginRow['title'] ?? ''),
-            'show_title' => !isset($pluginRow['show_title']) || (int) $pluginRow['show_title'] === 1,
+            'title' => $showTitle ? (string) ($pluginRow['title'] ?? '') : '',
+            'show_title' => $showTitle,
             'module_tag' => (string) ($pluginRow['module_tag'] ?? 'div'),
             'heading_tag' => (string) ($pluginRow['heading_tag'] ?? 'h3'),
             'header_class' => (string) ($pluginRow['header_class'] ?? ''),

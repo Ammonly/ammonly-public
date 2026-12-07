@@ -48,7 +48,7 @@ final readonly class NewsletterRecordLifecycleEnricher
         $data['first_name'] = trim((string) ($data['first_name'] ?? $input['first_name'] ?? ''));
         $data['last_name'] = trim((string) ($data['last_name'] ?? $input['last_name'] ?? ''));
         $data['source'] = trim((string) ($data['source'] ?? $input['source'] ?? '')) ?: 'crm_manual';
-        $data['language_code'] = trim((string) ($data['language_code'] ?? $input['language_code'] ?? '')) ?: 'pl';
+        $data['language_code'] = trim((string) ($data['language_code'] ?? $input['language_code'] ?? '')) ?: 'en';
 
         $this->syncPolymorphicOrganizationColumns($data);
         $this->autoPopulateCrmRelations($data, null, $context, $permissionGuard);

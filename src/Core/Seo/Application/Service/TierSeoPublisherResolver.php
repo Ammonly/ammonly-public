@@ -110,12 +110,17 @@ final readonly class TierSeoPublisherResolver
             $settings['seo_schema_context_url'] ?? '',
             $envContext,
         ]);
+        $brandName = self::firstNonEmpty([
+            $settings[$tier->value . '.brand_name'] ?? '',
+            $settings['brand_name'] ?? '',
+        ]);
         $legalName = self::firstNonEmpty([
             $structure['name'],
             $settings[$tier->value . '.company_name'] ?? '',
             $settings['company_name'] ?? '',
         ]);
         $publisherName = self::firstNonEmpty([
+            $brandName,
             $legalName,
             $settings['app_name'] ?? '',
             $fallbackName,
@@ -130,6 +135,7 @@ final readonly class TierSeoPublisherResolver
         return [
             'schema_context_url'            => $contextUrl,
             'publisher_name'                => $publisherName,
+            'brand_name'                    => $brandName,
             'legal_name'                    => $legalName,
             'publisher_logo_url'            => $publisherLogo,
             'entity_role_type'              => SiteIdentitySchemaBuilder::normalizeEntityRoleType(
@@ -160,7 +166,7 @@ final readonly class TierSeoPublisherResolver
         $safeTable = SqlIdentifierValidator::quote($table);
         $whereAccess = isset($cols['special_access']) ? '`special_access` = 1 AND ' : '';
         $sql = "SELECT `setting_key`, `setting_value` FROM {$safeTable} WHERE {$whereAccess}`setting_key` IN ("
-            . ":k1, 'seo_schema_context_url', :k2, 'logo_url', :k3, 'company_name', 'app_name', "
+            . ":k1, 'seo_schema_context_url', :k2, 'logo_url', :k3, 'company_name', :k8, 'brand_name', 'app_name', "
             . ":k4, 'seo_same_as_urls', :k5, 'seo_software_application_category', "
             . ":k6, 'entity_role_type', :k7, 'contact_display_scope')";
 
@@ -174,6 +180,7 @@ final readonly class TierSeoPublisherResolver
                 ':k5' => $tierSlug . '.seo_software_application_category',
                 ':k6' => $tierSlug . '.entity_role_type',
                 ':k7' => $tierSlug . '.contact_display_scope',
+                ':k8' => $tierSlug . '.brand_name',
             ]);
             /** @var array<string, string> $out */
             $out = [];

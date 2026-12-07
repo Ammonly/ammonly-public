@@ -32,9 +32,7 @@ final class BaselineThreePlaneMethodRegistrar
     private const string ROUTE_ACC_OPENAPI = '/api/v1/system/api-accounts/{id}/openapi.json';
     private const string ROUTE_CERT_PL = '/api/v1/security/threat-feeds/cert-pl/import';
 
-    /**
-     * @param list<AppTier> $allTiers
-     */
+    /** @param list<AppTier> $allTiers */
     public static function register(ApiMethodCatalog $catalog, array $allTiers): void
     {
         self::registerSystemPlaneMethods($catalog, $allTiers);
@@ -48,12 +46,15 @@ final class BaselineThreePlaneMethodRegistrar
     {
         $panel = [AppTier::from('panel')];
         $mailTiers = [AppTier::from('crm'), AppTier::from('helpdesk')];
+        $newsTiers = [AppTier::from('crm'), AppTier::from('shop')];
         $sysSpecs = [
             ['system.plane.health', 'GET', '/api/v1/system/health', $allTiers, false, null],
             ['system.cache.purge', 'POST', '/api/v1/system/cache/purge', $allTiers, false, 'system'],
             ['system.sync.outbox', 'GET', '/api/v1/system/sync/outbox', $allTiers, false, 'system'],
             ['system.sync.inbox', 'POST', '/api/v1/system/sync/inbox', $allTiers, false, 'system'],
             ['system.sync.ack', 'POST', '/api/v1/system/sync/ack', $allTiers, false, 'system'],
+            ['system.sync.newsletter.pull', 'GET', '/api/v1/system/sync/newsletter', $newsTiers, false, 'system'],
+            ['system.sync.newsletter.push', 'PUT', '/api/v1/system/sync/newsletter', $newsTiers, false, 'system'],
             ['system.mail_servers.sync', 'PUT', '/api/v1/system/mail-servers/sync', $mailTiers, false, 'system'],
             ['system.api_compiler.rebuild', 'POST', '/api/v1/system/api-compiler/rebuild', $panel, true, null],
             ['system.api_accounts.list', 'GET', '/api/v1/system/api-accounts', $panel, true, null],
@@ -66,7 +67,6 @@ final class BaselineThreePlaneMethodRegistrar
             ['system.api_accounts.versions', 'GET', '/api/v1/system/api-accounts/{id}/versions', $panel, true, null],
             ['system.api_accounts.rollback', 'POST', '/api/v1/system/api-accounts/{id}/rollback', $panel, true, null],
             ['system.api_accounts.logs', 'GET', '/api/v1/system/api-accounts/{id}/logs', $panel, true, null],
-            ['system.context.root', 'GET', '/api/v1/system/context', $panel, true, null],
             ['system.context.list', 'GET', '/api/v1/system/context/list', $panel, true, null],
             ['system.context.switch', 'POST', '/api/v1/system/context/switch', $panel, true, null],
             ['system.builder.root', 'GET', '/api/v1/system/module-builder', $panel, true, null],
@@ -76,6 +76,7 @@ final class BaselineThreePlaneMethodRegistrar
             ['system.view_templates.clone', 'POST', '/api/v1/system/view-templates/clone', $panel, true, null],
             ['system.cluster.offline', 'POST', '/api/v1/cluster/offline', $allTiers, false, 'system'],
             ['system.cluster.vt_clone', 'POST', '/api/v1/cluster/view-templates/clone', $allTiers, false, 'system'],
+            ['system.cluster.vt_import', 'POST', '/api/v1/cluster/view-templates/import', $allTiers, false, 'system'],
             ['system.updates.overview', 'GET', '/api/v1/system/updates', $panel, true, null],
             ['system.updates.offline.status', 'GET', self::ROUTE_UPDATES_OFFLINE, $panel, true, null],
             ['system.updates.offline.toggle', 'PUT', self::ROUTE_UPDATES_OFFLINE, $panel, true, null],
@@ -117,10 +118,6 @@ final class BaselineThreePlaneMethodRegistrar
             ['system.sharing_policies.bulk', 'POST', '/api/v1/security/sharing-policies/bulk', $panel, true, null],
             ['system.threat_feeds.cert_pl_import', 'POST', self::ROUTE_CERT_PL, $panel, true, null],
             ['system.admin.list', 'GET', '/api/v1/administrators', $panel, true, null],
-            ['system.admin.auth_hist', 'GET', '/api/v1/administrators/{id}/auth-history', $panel, true, null],
-            ['system.admin.login_loc', 'GET', '/api/v1/administrators/{id}/login-locations', $panel, true, null],
-            ['system.admin.pwd_changes', 'GET', '/api/v1/administrators/{id}/password-changes', $panel, true, null],
-            ['system.admin.pwd_resets', 'GET', '/api/v1/administrators/{id}/password-resets', $panel, true, null],
             ['system.debugging.list', 'GET', '/api/v1/debugging', $panel, true, null],
             ['system.profiles.action', 'POST', '/api/v1/profiles/{id}/{action}', $panel, true, null],
             ['system.sync.list', 'GET', '/api/v1/sync', $panel, true, null],
@@ -249,6 +246,8 @@ final class BaselineThreePlaneMethodRegistrar
             ['engine.module.bulk_editable', 'GET', '/api/v1/engine/{module}/bulk-editable-fields'],
             ['engine.module.calendar_users', 'GET', '/api/v1/engine/{module}/calendar-users'],
             ['engine.module.save_column_filter', 'POST', '/api/v1/engine/{module}/filters/save-from-columns'],
+            ['engine.module.registry_lookup', 'GET', '/api/v1/engine/{module}/registry-lookup'],
+            ['engine.module.process_analytics', 'GET', '/api/v1/engine/{module}/process-analytics'],
             ['engine.record.calendar_events', 'GET', '/api/v1/engine/{module}/{id}/calendar-events'],
             ['engine.record.work_time', 'GET', '/api/v1/engine/{module}/{id}/work-time-records'],
         ];
@@ -340,27 +339,17 @@ final class BaselineThreePlaneMethodRegistrar
             ['cron.log.write', 'POST', '/api/v1/cron/log'],
             ['cron.cleanup.logs', 'POST', '/api/v1/cron/tasks/cleanup-logs'],
             ['cron.cleanup.sessions', 'POST', '/api/v1/cron/tasks/cleanup-sessions'],
-            ['cron.cleanup.logs_short', 'POST', '/api/v1/cron/cleanup-logs'],
-            ['cron.cleanup.sessions_short', 'POST', '/api/v1/cron/cleanup-sessions'],
             ['i18n.languages.list', 'GET', '/api/v1/languages'],
             ['i18n.translations.cat', 'GET', '/api/v1/translations/{category}'],
             ['layout.root.list', 'GET', '/api/v1/layout'],
             ['layout.positions.code', 'GET', '/api/v1/layout/positions/{code}'],
-            ['logs.frontend.list', 'GET', '/api/v1/logs/frontend'],
-            ['logs.frontend.clear', 'POST', '/api/v1/logs/frontend/clear'],
             ['logs.js_error.write', 'POST', '/api/v1/logs/js-error'],
             ['mail.webmail.check_new', 'GET', '/api/v1/mail/webmail/check-new'],
             ['mail.webmail.attach_zip', 'GET', '/api/v1/mail/webmail/mailboxes/{id}/messages/{uid}/attachments-zip'],
-            ['meta.bundle', 'GET', '/api/v1/meta/bundle'],
-            ['meta.metadata_bundle', 'GET', '/api/v1/meta/metadata-bundle'],
-            ['meta.modules', 'GET', '/api/v1/meta/modules'],
             ['user.avatar.get', 'GET', '/api/v1/user/avatar'],
             ['user.change_password.get', 'GET', '/api/v1/user/change-password'],
             ['user.mfa.default.get', 'GET', '/api/v1/user/mfa/default'],
             ['user.pinned_menu.get', 'GET', '/api/v1/user/pinned-menu'],
-            ['user.sessions.list', 'GET', '/api/v1/user/sessions'],
-            ['user.sessions.revoke_others', 'POST', '/api/v1/user/sessions/revoke-others'],
-            ['user.sessions.delete', 'DELETE', '/api/v1/user/sessions/{id}'],
             ['workflows.status', 'GET', '/api/v1/workflows/{id}/status'],
             ['workflows.mode', 'PATCH', '/api/v1/workflows/{id}/mode'],
             ['workflows.run', 'POST', '/api/v1/workflows/{id}/run'],

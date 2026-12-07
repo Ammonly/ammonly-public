@@ -13,12 +13,7 @@ use DateTimeImmutable;
 use Exception;
 
 /**
- * Service responsible for evaluating dynamic display conditions for layout blocks, widgets, and modules.
- *
- * Implements CBAC-compliant visibility rules (`view_access`, language, menu item assignment,
- * capabilities/permissions, module restrictions, and publish windows) with zero hardcoded role checks.
- *
- * @package App\Core\Layout\Application\Service
+ * Evaluates CBAC-compliant dynamic display conditions for layout blocks, widgets, and modules.
  */
 final readonly class ModuleDisplayConditionEvaluator
 {
@@ -30,11 +25,8 @@ final readonly class ModuleDisplayConditionEvaluator
     }
 
     /**
-     * Evaluates whether a block should be displayed given conditions and current context.
-     *
-     * @param array<string, mixed> $conditions Declarative display conditions.
-     * @param array<string, mixed> $context    Current runtime context.
-     * @return bool True if all conditions are satisfied, false otherwise.
+     * @param array<string, mixed> $conditions
+     * @param array<string, mixed> $context
      */
     public function shouldDisplay(array $conditions, array $context): bool
     {
@@ -45,6 +37,7 @@ final readonly class ModuleDisplayConditionEvaluator
         return $this->evaluateViewAccess($conditions, $context)
             && $this->evaluateLanguage($conditions, $context)
             && $this->evaluateMenuAssignment($conditions, $context)
+            && self::matchesPageScope((string) ($conditions['show_on'] ?? 'both'), $context)
             && $this->evaluateCapabilities($conditions, $context)
             && $this->evaluateModuleRestrictions($conditions, $context)
             && $this->evaluateViewTypeRestrictions($conditions, $context)
@@ -52,8 +45,6 @@ final readonly class ModuleDisplayConditionEvaluator
     }
 
     /**
-     * Extracts normalized display conditions from a `#1081` layout plugin database row.
-     *
      * @param array<string, mixed> $pluginRow
      * @return array<string, mixed>
      */
@@ -82,12 +73,7 @@ final readonly class ModuleDisplayConditionEvaluator
         if ($rawIds !== '' && preg_match_all('/\d+/', $rawIds, $m) > 0) {
             $ids = array_values(array_filter(array_map('intval', $m[0])));
         }
-        $params = is_string($pluginRow['params_json'] ?? null) && $pluginRow['params_json'] !== ''
-            ? json_decode($pluginRow['params_json'], true)
-            : [];
-        $conditions['include_child_items'] = !is_array($params)
-            || !array_key_exists('include_child_items', $params)
-            || (bool) $params['include_child_items'];
+        $this->appendParamConditions($conditions, $pluginRow['params_json'] ?? null);
         if ($assignment === 'none') {
             $conditions['menu_assignment_mode'] = 'none';
         } elseif ($assignment === 'selected') {
@@ -101,6 +87,18 @@ final readonly class ModuleDisplayConditionEvaluator
         }
 
         return $conditions;
+    }
+
+    /** @param array<string, mixed> $conditions */
+    private function appendParamConditions(array &$conditions, mixed $rawParamsJson): void
+    {
+        $params = is_string($rawParamsJson) && $rawParamsJson !== '' ? json_decode($rawParamsJson, true) : [];
+        $conditions['include_child_items'] = !is_array($params)
+            || !array_key_exists('include_child_items', $params)
+            || (bool) $params['include_child_items'];
+        if (is_array($params) && isset($params['show_on']) && is_scalar($params['show_on'])) {
+            $conditions['show_on'] = strtolower(trim((string) $params['show_on']));
+        }
     }
 
     /**
@@ -298,15 +296,31 @@ final readonly class ModuleDisplayConditionEvaluator
         return $allowedTypes === [] || ($currentViewType !== '' && in_array($currentViewType, $allowedTypes, true));
     }
 
-    /**
-     * @param array<string, mixed> $conditions
-     * @param array<string, mixed> $context
-     */
+    /** @param array<string, mixed> $context */
+    public static function matchesPageScope(string $showOn, array $context): bool
+    {
+        $norm = strtolower(trim($showOn));
+        if ($norm !== 'listing' && $norm !== 'detail') {
+            return true;
+        }
+        $kind = strtolower(trim((string) ($context['page_kind'] ?? '')));
+        if ($kind === '') {
+            $vt = strtolower(trim((string) ($context['view_type'] ?? '')));
+            $detailTypes = ['detail', 'edit', 'create', 'single_article', 'shop_product', 'shop_service'];
+            if (in_array($vt, $detailTypes, true)) {
+                $kind = 'detail';
+            } elseif ($vt !== '') {
+                $kind = 'listing';
+            }
+        }
+
+        return $kind === '' || $norm === $kind;
+    }
+
+    /** @param array<string, mixed> $conditions @param array<string, mixed> $context */
     private function evaluatePublishWindow(array $conditions, array $context): bool
     {
-        $now = ($context['now'] ?? null) instanceof DateTimeImmutable
-            ? $context['now']
-            : new DateTimeImmutable();
+        $now = ($context['now'] ?? null) instanceof DateTimeImmutable ? $context['now'] : new DateTimeImmutable();
 
         return $this->isPublishUpSatisfied($conditions['publish_up'] ?? null, $now)
             && $this->isPublishDownSatisfied($conditions['publish_down'] ?? null, $now);
@@ -317,7 +331,6 @@ final readonly class ModuleDisplayConditionEvaluator
         if (!is_string($publishUpRaw) || trim($publishUpRaw) === '') {
             return true;
         }
-
         try {
             return $now >= new DateTimeImmutable(trim($publishUpRaw));
         } catch (Exception $e) {
@@ -327,9 +340,6 @@ final readonly class ModuleDisplayConditionEvaluator
     }
 
     /**
-     * Prefers localized widget rows (`language_code = $activeLocale`) over wildcard (`*`) fallbacks
-     * when multiple candidate rows share the same `(position_code, association_key)`.
-     *
      * @param list<array<string, mixed>> $plugins
      * @return list<array<string, mixed>>
      */

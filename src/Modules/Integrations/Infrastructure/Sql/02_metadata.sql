@@ -168,11 +168,11 @@ WHERE f.module_id = 80 AND f.field_key IN (
 -- 8. Register Default Filter in p_core_filter_records
 INSERT INTO `p_core_filter_records`
 (`id`, `module_id`, `name`, `label`, `icon_class`, `visible_fields`, `default_sort`, `default_order`,
- `per_page`, `is_default`, `is_system`, `scope`, `conditions`, `co_owners`, `created_by`, `owner`)
+ `per_page`, `is_default`, `is_system`, `scope`, `conditions`, `created_by`, `owner`)
 VALUES
 (180, 80, 'all', 'All Integrations', 'bi bi-puzzle',
  '["name","driver","category","setup_status","status","last_test_status","last_tested_at","special_access"]',
- 'name', 'ASC', 15, 1, 1, 'public', NULL, NULL, 1, 1)
+ 'name', 'ASC', 15, 1, 1, 'public', NULL, 1, 1)
 ON DUPLICATE KEY UPDATE
   `label` = VALUES(`label`),
   `visible_fields` = VALUES(`visible_fields`);

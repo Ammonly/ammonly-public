@@ -199,42 +199,40 @@
    Responsive Multi-Device & Mobile Drill-Down Architecture (Bootstrap 5.3+)
    ========================================================================== */
 
-/* Compact 2-Column Workspace (< 1040px container width on Desktop/Tablet >= 768px) */
-@media (min-width: 768px) {
-    @container webmailWorkspace (max-width: 1040px) {
-        .webmail-folders-pane {
-            position: absolute;
-            top: 0;
-            bottom: 0;
-            inset-inline-start: 0;
-            z-index: 35;
-            width: 264px;
-            min-width: 264px;
-            max-width: 82%;
-            opacity: 1;
-            pointer-events: auto;
-            transform: translateX(-100%);
-            box-shadow: 0 0.5rem 1.5rem rgba(0, 0, 0, 0.28);
-        }
-        :dir(rtl) .webmail-folders-pane { transform: translateX(100%); }
-        .webmail-folders-pane + .webmail-resizer { display: none; }
-        .webmail-workspace.is-mobile-folders-open .webmail-folders-pane { transform: translateX(0); }
-        .webmail-workspace.is-mobile-folders-open::after {
-            content: "";
-            position: absolute;
-            inset: 0;
-            background-color: rgba(0, 0, 0, 0.35);
-            z-index: 30;
-            pointer-events: auto;
-        }
-        .webmail-list-pane {
-            width: clamp(230px, 38%, 320px);
-            min-width: 220px;
-        }
-        .webmail-preview-pane {
-            flex: 1 1 0;
-            min-width: 0;
-        }
+/* Compact 2-Column Workspace (< 1280px viewport width on Desktop/Tablet >= 768px) */
+@media (min-width: 768px) and (max-width: 1279.98px) {
+    .webmail-folders-pane {
+        position: absolute;
+        top: 0;
+        bottom: 0;
+        inset-inline-start: 0;
+        z-index: 35;
+        width: 264px;
+        min-width: 264px;
+        max-width: 82%;
+        opacity: 1;
+        pointer-events: auto;
+        transform: translateX(-100%);
+        box-shadow: 0 0.5rem 1.5rem rgba(0, 0, 0, 0.28);
+    }
+    :dir(rtl) .webmail-folders-pane { transform: translateX(100%); }
+    .webmail-folders-pane + .webmail-resizer { display: none; }
+    .webmail-workspace.is-mobile-folders-open .webmail-folders-pane { transform: translateX(0); }
+    .webmail-workspace.is-mobile-folders-open::after {
+        content: "";
+        position: absolute;
+        inset: 0;
+        background-color: rgba(0, 0, 0, 0.35);
+        z-index: 30;
+        pointer-events: auto;
+    }
+    .webmail-list-pane {
+        width: clamp(230px, 38%, 320px);
+        min-width: 220px;
+    }
+    .webmail-preview-pane {
+        flex: 1 1 0;
+        min-width: 0;
     }
 }
 

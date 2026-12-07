@@ -54,7 +54,7 @@
     padding-left: 0.35rem;
     font-size: 0.75rem;
     font-weight: 500;
-    color: var(--tblr-danger, #d63939);
+    color: var(--tblr-danger-text, #d63939);
 }
 
 .engine-form-field-group .form-control.is-invalid ~ .invalid-feedback,
@@ -85,7 +85,7 @@
 
 .engine-form-field-group:has(.is-invalid) .engine-field-icon-addon,
 .engine-form-field-group.is-invalid .engine-field-icon-addon {
-    color: var(--tblr-danger, #d63939);
+    color: var(--tblr-danger-text, #d63939);
     background-color: rgba(214, 57, 57, 0.06);
 }
 

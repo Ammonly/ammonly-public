@@ -26,13 +26,15 @@ use App\Core\Tier\Domain\Model\AppTier;
 final readonly class OpenApiSpecFilterService
 {
     /**
-     * Builds an OpenAPI 3.1 JSON specification strictly from a TierCompiledManifest.
+     * Builds an OpenAPI 3.1 array strictly from a TierCompiledManifest.
+     *
+     * @return array<string, mixed>
      */
-    public function buildForTier(
+    public function buildTierArray(
         TierCompiledManifest $manifest,
         ?string $serverUrl = null,
-    ): string {
-        $spec = [
+    ): array {
+        return [
             'openapi'    => '3.1.0',
             'info'       => [
                 'title'       => sprintf('Ammonly %s Tier API v1', ucfirst($manifest->tier->value)),
@@ -48,13 +50,23 @@ final readonly class OpenApiSpecFilterService
             ],
             'paths'      => $this->buildPaths($manifest->tier, $manifest->methodsByCode, null),
             'components' => [
-                'securitySchemes' => $this->buildSecuritySchemes(),
-                'schemas'         => $this->buildModuleSchemas(
-                    $manifest->moduleFieldsByModule,
-                    $manifest->moduleFieldsByModule
+                'securitySchemes' => self::canonicalSecuritySchemes(),
+                'schemas'         => array_merge(
+                    self::canonicalEnvelopeSchemas(),
+                    $this->buildModuleSchemas($manifest->moduleFieldsByModule, $manifest->moduleFieldsByModule)
                 ),
             ],
         ];
+    }
+
+    /**
+     * Builds an OpenAPI 3.1 JSON specification strictly from a TierCompiledManifest.
+     */
+    public function buildForTier(
+        TierCompiledManifest $manifest,
+        ?string $serverUrl = null,
+    ): string {
+        $spec = $this->buildTierArray($manifest, $serverUrl);
 
         return (string) json_encode($spec, JSON_THROW_ON_ERROR | JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES);
     }
@@ -87,10 +99,10 @@ final readonly class OpenApiSpecFilterService
             ],
             'paths'      => $this->buildPaths($manifest->tier, $manifest->methodsByCode, $manifest),
             'components' => [
-                'securitySchemes' => $this->buildSecuritySchemes(),
-                'schemas'         => $this->buildModuleSchemas(
-                    $manifest->fieldsReadByModule,
-                    $manifest->fieldsWriteByModule
+                'securitySchemes' => self::canonicalSecuritySchemes(),
+                'schemas'         => array_merge(
+                    self::canonicalEnvelopeSchemas(),
+                    $this->buildModuleSchemas($manifest->fieldsReadByModule, $manifest->fieldsWriteByModule)
                 ),
             ],
         ];
@@ -148,19 +160,25 @@ final readonly class OpenApiSpecFilterService
             ];
         }
 
+        $verb = strtolower($def->httpMethod === '*' ? 'get' : $def->httpMethod);
         $op = [
             'operationId' => $def->methodCode,
             'tags'        => [$def->apiPlane->value . ':' . $def->moduleName],
             'summary'     => $def->description !== '' ? $def->description : $def->methodCode,
             'security'    => $this->resolveOperationSecurity($def->apiPlane),
-            'responses'   => [
-                '200' => ['description' => 'Authorized JSON envelope response.'],
-                '401' => ['description' => 'Unauthenticated or invalid signature/token.'],
-                '403' => ['description' => 'Forbidden by 4-pillar CBAC or actor manifest.'],
-            ],
+            'responses'   => self::canonicalResponses(),
         ];
         if ($parameters !== []) {
             $op['parameters'] = $parameters;
+        }
+        if (in_array($verb, ['post', 'put', 'patch'], true)) {
+            $schemaRef = $def->isModuleScoped && $def->moduleName !== '' && strtolower($def->moduleName) !== 'engine'
+                ? '#/components/schemas/' . $def->moduleName . '_write'
+                : '#/components/schemas/GenericPayload';
+            $op['requestBody'] = [
+                'required' => false,
+                'content'  => ['application/json' => ['schema' => ['$ref' => $schemaRef]]],
+            ];
         }
 
         return $op;
@@ -196,28 +214,71 @@ final readonly class OpenApiSpecFilterService
     }
 
     /** @return array<string, array<string, string>> */
-    private function buildSecuritySchemes(): array
+    public static function canonicalSecuritySchemes(): array
     {
         return [
-            'Ed25519PanelSignature' => [
-                'type' => 'apiKey',
-                'in'   => 'header',
-                'name' => 'X-Signature',
+            'Ed25519PanelSignature' => ['type' => 'apiKey', 'in' => 'header', 'name' => 'X-Signature'],
+            'TierBearerApiKey'      => ['type' => 'http', 'scheme' => 'bearer'],
+            'TierSessionCookie'     => ['type' => 'apiKey', 'in' => 'cookie', 'name' => 'AMMONLY_SID'],
+            'GuestPlanePolicy'      => ['type' => 'apiKey', 'in' => 'header', 'name' => 'X-Ammonly-Tier'],
+        ];
+    }
+
+    /** @return array<string, array<string, mixed>> */
+    public static function canonicalEnvelopeSchemas(): array
+    {
+        return [
+            'ApiResponseSuccess' => [
+                'type'       => 'object',
+                'required'   => ['success'],
+                'properties' => [
+                    'success' => ['type' => 'boolean'],
+                    'data'    => ['type' => 'object'],
+                    'meta'    => ['type' => 'object'],
+                ],
             ],
-            'TierBearerApiKey' => [
-                'type'   => 'http',
-                'scheme' => 'bearer',
+            'ApiResponseError' => [
+                'type'       => 'object',
+                'required'   => ['success'],
+                'properties' => [
+                    'success' => ['type' => 'boolean'],
+                    'error'   => ['type' => ['string', 'object']],
+                ],
             ],
-            'TierSessionCookie' => [
-                'type' => 'apiKey',
-                'in'   => 'cookie',
-                'name' => 'AMMONLY_SID',
+            'GenericPayload' => [
+                'type'                 => 'object',
+                'additionalProperties' => true,
             ],
-            'GuestPlanePolicy' => [
-                'type' => 'apiKey',
-                'in'   => 'header',
-                'name' => 'X-Ammonly-Tier',
+        ];
+    }
+
+    /** @return array<int|string, array<string, mixed>> */
+    public static function canonicalResponses(): array
+    {
+        $ok = [
+            'description' => 'Authorized JSON envelope response.',
+            'content'     => [
+                'application/json' => ['schema' => ['$ref' => '#/components/schemas/ApiResponseSuccess']],
             ],
+        ];
+        $err = [
+            'description' => 'Error JSON envelope response.',
+            'content'     => [
+                'application/json' => ['schema' => ['$ref' => '#/components/schemas/ApiResponseError']],
+            ],
+        ];
+
+        return [
+            '200' => $ok,
+            '201' => $ok,
+            '204' => ['description' => 'No content.'],
+            '400' => $err,
+            '401' => $err,
+            '403' => $err,
+            '404' => $err,
+            '409' => $err,
+            '422' => $err,
+            '429' => $err,
         ];
     }
 

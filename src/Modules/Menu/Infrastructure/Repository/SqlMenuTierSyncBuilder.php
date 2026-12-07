@@ -29,7 +29,7 @@ final readonly class SqlMenuTierSyncBuilder
         'page_heading', 'show_page_heading', 'page_heading_tag', 'show_in_menu', 'open_in_new_tab',
         'meta_title', 'meta_description', 'meta_robots', 'label', 'route_url', 'icon_class',
         'params_json', 'sort_order', 'is_active', 'status', 'description', 'special_access',
-        'created_at', 'updated_at', 'created_by', 'owner', 'co_owners',
+        'created_at', 'updated_at', 'created_by', 'owner',
     ];
 
     public static function resolveTierMenuTable(int $tierId): ?string
@@ -172,7 +172,7 @@ final readonly class SqlMenuTierSyncBuilder
         return match (true) {
             $col === 'owner' =>
                 "{$qCol} = " . $ifExpr("{$newRef($col)} != 1", $newRef($col), $curRef),
-            $col === 'co_owners' || $col === 'path' =>
+            $col === 'path' =>
                 "{$qCol} = COALESCE({$newRef($col)}, {$curRef})",
             $hasBounds && in_array($col, ['level', 'lft', 'rgt'], true) =>
                 "{$qCol} = " . $ifExpr("{$newRef('rgt')} > {$newRef('lft')}", $newRef($col), $curRef),

@@ -17,6 +17,7 @@ use App\Core\Engine\Domain\Repository\{RecordCoOwnerRepositoryInterface, RecordS
 use App\Core\Engine\Infrastructure\Repository\{
     CoOwnerTableResolver, CoOwnerTableWriter, SqlRecordCoOwnerRepository, SqlRecordSharedEmailRepository
 };
+use App\Core\Engine\Infrastructure\Schema\SqlTableSchemaHelper;
 use App\Core\Tier\Application\Service\TierPrefixResolver;
 use App\Core\Tier\Domain\Service\TierRegistry;
 use Exception;
@@ -67,16 +68,14 @@ final class UniversalPersistenceManager
         return $this->pdo;
     }
 
-    /**
-     * Inserts a new record into the module table and returns the new record ID.
-     *
-     * @param array<string, mixed> $data
-     */
+    /** @param array<string, mixed> $data */
     public function insert(ModuleMetadata $module, array $data, PermissionContext $context): int
     {
         $data = $this->diffComparator->normalizeInsertPayload($data, $context);
+        $rowData = $data;
+        unset($rowData[CoOwnerSnapshotColumn::COLUMN]);
         $safeTable = SqlIdentifierValidator::quote($module->tableName);
-        $columns = array_keys($data);
+        $columns = array_keys($rowData);
         $quotedCols = array_map(static fn(string $col): string => SqlIdentifierValidator::quote($col), $columns);
         $placeholders = array_map(static fn(string $col): string => ':' . $col, $columns);
         $sql = sprintf(
@@ -84,9 +83,9 @@ final class UniversalPersistenceManager
             $safeTable, implode(', ', $quotedCols), implode(', ', $placeholders)
         );
 
-        return $this->executeInTransaction(function () use ($sql, $data, $module): int {
+        return $this->executeInTransaction(function () use ($sql, $rowData, $data, $module): int {
             $stmt = $this->pdo->prepare($sql);
-            foreach ($data as $key => $value) {
+            foreach ($rowData as $key => $value) {
                 $boundVal = is_array($value) ? json_encode($value, JSON_UNESCAPED_UNICODE) : $value;
                 $stmt->bindValue(':' . $key, $boundVal);
             }
@@ -99,11 +98,9 @@ final class UniversalPersistenceManager
     }
 
     /**
-     * Updates only the changed fields of an existing record atomically inside a transaction.
-     *
-     * @param array<string, mixed>      $data   Validated changed field values only.
-     * @param array<int, FieldMetadata> $fields Optional field metadata definitions.
-     * @return array<string, array{old: mixed, new: mixed}> Field-level diff for audit.
+     * @param array<string, mixed>      $data
+     * @param array<int, FieldMetadata> $fields
+     * @return array<string, array{old: mixed, new: mixed}>
      */
     public function update(ModuleMetadata $module, int $id, array $data, array $fields = []): array
     {
@@ -131,12 +128,18 @@ final class UniversalPersistenceManager
                     return [];
                 }
 
-                [$sql, $params] = $this->buildUpdateStatement($module, $id, $computedDiff);
-                $stmt = $this->pdo->prepare($sql);
-                $stmt->execute($params);
+                $physicalDiff = $computedDiff;
+                unset($physicalDiff[CoOwnerSnapshotColumn::COLUMN]);
+                if ($physicalDiff !== []) {
+                    [$sql, $params] = $this->buildUpdateStatement($module, $id, $physicalDiff);
+                    $stmt = $this->pdo->prepare($sql);
+                    $stmt->execute($params);
+                    $replicatedSql = $sql;
+                    $replicatedParams = $params;
+                } else {
+                    $this->touchUpdatedAtIfPresent($module, $id);
+                }
                 $this->syncPostWriteRelations($module, $id, $guarded, $snapshot);
-                $replicatedSql = $sql;
-                $replicatedParams = $params;
 
                 return $computedDiff;
             }
@@ -149,12 +152,7 @@ final class UniversalPersistenceManager
         return $diff;
     }
 
-    /**
-     * Deletes a record by primary key and cleans up relational ownership indexes.
-     *
-     * @param array<int, FieldMetadata> $fields
-     * @return array<string, mixed>
-     */
+    /** @param array<int, FieldMetadata> $fields @return array<string, mixed> */
     public function delete(ModuleMetadata $module, int $id, array $fields = []): array
     {
         $safeTable = SqlIdentifierValidator::quote($module->tableName);
@@ -178,12 +176,7 @@ final class UniversalPersistenceManager
         });
     }
 
-    /**
-     * Changes the lifecycle status of a record (0=Hidden, 1=Available, 2=Archived, 3=Deleted).
-     *
-     * @param array<int, FieldMetadata> $fields
-     * @return array<string, mixed>
-     */
+    /** @param array<int, FieldMetadata> $fields @return array<string, mixed> */
     public function updateRecordStatus(ModuleMetadata $module, int $id, int $newStatus, array $fields = []): array
     {
         $col = $this->resolveStatusColumn($fields);
@@ -211,24 +204,28 @@ final class UniversalPersistenceManager
         return $snapshot;
     }
 
-    /**
-     * Updates special access lifecycle code (alias for updateRecordStatus).
-     *
-     * @param array<int, FieldMetadata> $fields
-     * @return array<string, mixed>
-     */
+    /** @param array<int, FieldMetadata> $fields @return array<string, mixed> */
     public function updateSpecialAccess(ModuleMetadata $module, int $id, int $newStatus, array $fields = []): array
     {
         return $this->updateRecordStatus($module, $id, $newStatus, $fields);
     }
 
+    private function touchUpdatedAtIfPresent(ModuleMetadata $module, int $id): void
+    {
+        if (!SqlTableSchemaHelper::hasColumn($this->pdo, $module->tableName, 'updated_at')) {
+            return;
+        }
+        $safeTable = SqlIdentifierValidator::quote($module->tableName);
+        $safePk = SqlIdentifierValidator::quote($module->primaryKey);
+        $stmt = $this->pdo->prepare("UPDATE {$safeTable} SET `updated_at` = CURRENT_TIMESTAMP WHERE {$safePk} = :id");
+        $stmt->bindValue(':id', $id, PDO::PARAM_INT);
+        $stmt->execute();
+    }
+
     /**
-     * Fetches current pre-change snapshot of a record by primary key with optional SQL security constraints.
-     *
      * @param array<int, FieldMetadata> $fields
      * @param array<string, mixed>      $extraParams
      * @return array<string, mixed>
-     * @throws RecordNotFoundException
      */
     public function fetchSnapshot(
         ModuleMetadata $module,

@@ -4,16 +4,21 @@
   @file resources/themes/tabler/blocks/guest_template_switcher.twig
   @description Overrideable Shell Template Switcher UI plugin template (`topbar` pill or `form` layout).
 #}
-{% if is_authenticated %}
+{% if use_post_form|default(is_authenticated|default(false)) %}
 <form action="{{ action_url|e('html_attr') }}"
       method="POST"
       class="d-inline-flex align-items-center gap-1 m-0 ammonly-plugin-template-switcher">
     <input type="hidden" name="_csrf" value="{{ csrf_token|e('html_attr') }}">
     <input type="hidden" name="return_url" value="{{ return_url|e('html_attr') }}">
-    <div class="ammonly-dock-select-pill">
+    {% set sel_cls = is_shop_pill|default(false)
+        ? 'form-select form-select-sm shop-action-pill w-auto py-1 px-2 extra-small fw-bold'
+        : 'form-select form-select-sm' %}
+    <div class="{{ is_shop_pill|default(false) ? 'd-inline-flex align-items-center' : 'ammonly-dock-select-pill' }}">
+        {% if not (is_shop_pill|default(false)) %}
         <i class="bi bi-palette2 text-secondary" aria-hidden="true"></i>
+        {% endif %}
         <select name="theme"
-                class="form-select form-select-sm"
+                class="{{ sel_cls }}"
                 aria-label="{{ label|e('html_attr') }}"
                 data-auto-submit="change">
             {% for tpl in templates %}

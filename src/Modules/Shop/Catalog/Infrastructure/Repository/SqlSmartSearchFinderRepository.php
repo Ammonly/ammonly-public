@@ -50,7 +50,9 @@ final readonly class SqlSmartSearchFinderRepository
 
         $params = [];
         $tokenWhere = $this->buildMultiTokenLikePredicate($query, ['`title`', '`excerpt`', '`content`'], $params, 'a');
-        $sql = 'SELECT `id`, `title`, `slug`, `excerpt`, `view_access`, `language_code`, `owner`, `co_owners`'
+        $coSelect = (new \App\Core\Engine\Application\Persistence\CoOwnerSnapshotColumn())
+            ->selectOrNull($this->pdo, $rawTable, $table);
+        $sql = "SELECT `id`, `title`, `slug`, `excerpt`, `view_access`, `language_code`, `owner`, {$coSelect}"
             . "{$catCol} FROM {$table} WHERE `is_active` = 1 AND `special_access` = 1 AND {$tokenWhere}";
 
         $nowStr = (new DateTimeImmutable())->format(self::SQL_DT_FMT);
@@ -85,8 +87,10 @@ final readonly class SqlSmartSearchFinderRepository
 
         $params = [];
         $tokenWhere = $this->buildMultiTokenLikePredicate($query, ['`category_name`', '`description`'], $params, 'c');
+        $coSelect = (new \App\Core\Engine\Application\Persistence\CoOwnerSnapshotColumn())
+            ->selectOrNull($this->pdo, $rawTable, $table);
         $sql = 'SELECT `id`, `category_name`, `slug`, `description`, `view_access`, `language_code`, '
-            . "`owner`, `co_owners`{$parentCol} FROM {$table} "
+            . "`owner`, {$coSelect}{$parentCol} FROM {$table} "
             . "WHERE `special_access` = 1 AND {$tokenWhere}";
 
         if ($languageCode !== '' && $languageCode !== '*') {
@@ -110,9 +114,11 @@ final readonly class SqlSmartSearchFinderRepository
         $cols = SqlTableSchemaHelper::getTableColumns($this->pdo, $rawTable);
         $parentSelect = ($cols === [] || isset($cols['parent_id'])) ? '`parent_id`' : 'NULL AS `parent_id`';
 
+        $coSelect = (new \App\Core\Engine\Application\Persistence\CoOwnerSnapshotColumn())
+            ->selectOrNull($this->pdo, $rawTable, $table);
         try {
             $stmt = $this->pdo->query(
-                "SELECT `id`, {$parentSelect}, `view_access`, `special_access`, `owner`, `co_owners` "
+                "SELECT `id`, {$parentSelect}, `view_access`, `special_access`, `owner`, {$coSelect} "
                 . "FROM {$table}"
             );
             return $stmt !== false ? $stmt->fetchAll(PDO::FETCH_ASSOC) : [];

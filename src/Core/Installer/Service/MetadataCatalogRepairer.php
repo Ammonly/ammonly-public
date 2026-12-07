@@ -9,6 +9,7 @@ namespace App\Core\Installer\Service;
 defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
 use App\Core\Database\Security\SqlIdentifierValidator;
+use App\Core\Engine\Infrastructure\Schema\SqlTableSchemaHelper;
 use App\Core\Tier\Domain\Model\AppTier;
 use App\Core\Tier\Domain\Service\TierRegistry;
 use PDO;
@@ -69,16 +70,16 @@ final class MetadataCatalogRepairer
 
         return $decollide->repairTier($safePrefix, $driver, $existingTables)
             + $this->repairFieldsAndSections($safePrefix, $driver, $existingTables)
-            + $this->repairModuleCapabilities($safePrefix, $driver, $existingTables)
+            + $this->repairModuleCapabilities($safePrefix, $existingTables)
             + $v006->repairTier($safePrefix, $driver, $existingTables)
             + $iso->repairTier($safePrefix, $driver, $existingTables)
             + $this->repairSalesMenu($safePrefix, $existingTables)
-            + $this->repairLegacyViewTemplatesAndCopilotSlot($safePrefix, $driver, $existingTables)
+            + $this->repairLegacyViewTemplatesAndCopilotSlot($safePrefix, $existingTables)
             + $zero->repairTier($safePrefix, $driver, $existingTables);
     }
 
     /** @param array<string, bool> $existingTables */
-    private function repairLegacyViewTemplatesAndCopilotSlot(string $pfx, string $drv, array $existingTables): int
+    private function repairLegacyViewTemplatesAndCopilotSlot(string $pfx, array $existingTables): int
     {
         $repairs = $this->migrateLegacyViewTemplates($pfx, $existingTables);
         $desc = TierRegistry::findByPrefix($pfx);
@@ -87,7 +88,7 @@ final class MetadataCatalogRepairer
         if ($isShop || !isset($existingTables[$widgetsTable])) {
             return $repairs;
         }
-        $wCols = $this->fetchTableColumns($widgetsTable, $drv);
+        $wCols = SqlTableSchemaHelper::getTableColumns($this->pdo, $widgetsTable);
         $posCol = null;
         if (isset($wCols['position_code'])) {
             $posCol = 'position_code';
@@ -172,9 +173,12 @@ final class MetadataCatalogRepairer
                 . "AND (`uitype_id` = 6001 OR `label` = 'Access')")
                 + $this->execAffected("UPDATE {$qF} SET `label` = 'Status' WHERE `module_id` IN (86, 66, 69) "
                     . "AND `field_key` = 'status' AND `label` = 'Access'")
+                + $this->execAffected("UPDATE {$qF} SET `label` = 'Full Category Description (Rich HTML)' "
+                    . "WHERE `module_id` IN (94, 122) AND `field_key` = 'description' "
+                    . "AND `label` = 'Description / Intro Text'")
                 + $this->execAffected("DELETE FROM {$qF} WHERE (`module_id` = 1083 AND `field_key` = 'is_active') "
                     . "OR (`module_id` = 83 AND `field_key` = 'code')");
-            $fCols = $this->fetchTableColumns($fieldsTable, $driver);
+            $fCols = SqlTableSchemaHelper::getTableColumns($this->pdo, $fieldsTable);
             $repairs += isset($fCols['picklist_id']) ? $this->repairCollidedFieldPicklists($fieldsTable) : 0;
             if (isset($fCols['is_system'], $fCols['is_readonly'])) {
                 $repairs += $this->execAffected("UPDATE {$qF} SET `is_system` = 0, `is_readonly` = 0 WHERE `module_id`"
@@ -234,7 +238,7 @@ final class MetadataCatalogRepairer
     }
 
     /** @param array<string, bool> $existingTables */
-    private function repairModuleCapabilities(string $prefix, string $driver, array $existingTables): int
+    private function repairModuleCapabilities(string $prefix, array $existingTables): int
     {
         $shopPrefix = AppTier::shop()->prefix();
         $modulesTable = $prefix . 'core_module_records';
@@ -242,7 +246,7 @@ final class MetadataCatalogRepairer
             return 0;
         }
         $qModules = SqlIdentifierValidator::quote($modulesTable);
-        $cols = $this->fetchTableColumns($modulesTable, $driver);
+        $cols = SqlTableSchemaHelper::getTableColumns($this->pdo, $modulesTable);
         $repairs = 0;
         $desc = TierRegistry::findByPrefix($prefix);
         if ($prefix === AppTier::panel()->prefix() || ($desc !== null && $desc->hasCapability('control_plane'))) {
@@ -284,7 +288,7 @@ final class MetadataCatalogRepairer
             ['has_cards' => 1, 'cards_config_json' => self::SHOP_CONTACTS_CARDS_CONFIG], "`name` = 'shop_contacts'");
     }
 
-    /** @param array<string, bool> $cols */
+    /** @param array<string, mixed> $cols */
     private function repairCrmModules(string $modulesTable, array $cols): int
     {
         $repairs = $this->updateColumns($modulesTable, $cols,
@@ -323,7 +327,7 @@ final class MetadataCatalogRepairer
             . "OR `module_name` IN ('group_shop', 'group_inventory', 'shop_products', 'shop_categories', "
             . "'mail_reputation', 'mail_reputation_events', 'ksef_sync_logs'))"
         );
-        $cols = $this->fetchTableColumns($menuTable, (string) $this->pdo->getAttribute(PDO::ATTR_DRIVER_NAME));
+        $cols = SqlTableSchemaHelper::getTableColumns($this->pdo, $menuTable);
         $hasParent = isset($cols['parent_id']);
         $stmt = $this->pdo->prepare(
             "UPDATE {$qMenu} SET " . ($hasParent ? '`parent_id` = COALESCE(:pid, `parent_id`), ' : '')
@@ -344,7 +348,7 @@ final class MetadataCatalogRepairer
     }
 
     /**
-     * @param array<string, bool>  $availableCols
+     * @param array<string, mixed> $availableCols
      * @param array<string, mixed> $values
      */
     private function updateColumns(string $tableName, array $availableCols, array $values, string $whereSql): int
@@ -375,24 +379,5 @@ final class MetadataCatalogRepairer
 
             return 0;
         }
-    }
-
-    /** @return array<string, bool> */
-    private function fetchTableColumns(string $tableName, string $driver): array
-    {
-        $qTable = SqlIdentifierValidator::quote($tableName);
-        $sql = $driver === 'sqlite' ? "PRAGMA table_info({$qTable})" : "SHOW COLUMNS FROM {$qTable}";
-        $stmt = $this->pdo->query($sql);
-        if ($stmt === false) {
-            return [];
-        }
-        [$cols, $key] = [[], $driver === 'sqlite' ? 'name' : 'Field'];
-        foreach ($stmt->fetchAll(PDO::FETCH_ASSOC) as $row) {
-            if (is_array($row) && isset($row[$key]) && is_string($row[$key])) {
-                $cols[strtolower($row[$key])] = true;
-            }
-        }
-
-        return $cols;
     }
 }

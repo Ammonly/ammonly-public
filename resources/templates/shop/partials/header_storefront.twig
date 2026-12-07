@@ -23,6 +23,11 @@
 {% set acct_lbl = 'account'|trans('shop')|default('Account') %}
 {% set wishlist_aria = 'wishlist_header_aria'|trans('shop')|default('Open wishlist') %}
 {% set wishlist_cnt = wishlist_count|default(0) %}
+{% set raw_hdr_wl = show_wishlist ?? (sf.wishlist_enabled ?? (wishlist_enabled ?? true)) %}
+{% set eff_wl = raw_hdr_wl and not (raw_hdr_wl is same as('false')) %}
+{% set eff_acct = (show_account ?? true) and not ((show_account ?? true) is same as('false')) %}
+{% set eff_cart = (show_cart ?? true) and not ((show_cart ?? true) is same as('false')) %}
+{% set eff_search = (show_search ?? true) and not ((show_search ?? true) is same as('false')) %}
 {% set cart_aria = 'shop_cart_open_aria'|trans('shop')|default('Open shopping cart') %}
 {% set has_prefs_pos = use_plugins ? (count_position('header-prefs', 'shop', ctx) > 0) : true %}
 {% set contact_only_mode = (sf.contact_display_scope|default('everywhere')) == 'contact_only' %}
@@ -125,6 +130,7 @@
                 </div>
 
                 <div class="shop-hdr-mobile-actions d-flex d-lg-none align-items-center gap-1">
+                    {% if eff_wl %}
                     <a href="{{ (base_url ~ '/account/wishlist')|safe_storefront_url(base_url)|e('html_attr') }}"
                        class="shop-btn shop-btn--icon shop-btn--ghost shop-wishlist-header-link"
                        aria-label="{{ wishlist_aria|e('html_attr') }}"
@@ -136,7 +142,8 @@
                             {{- wishlist_cnt -}}
                         </span>
                     </a>
-                    {% if show_account|default(true) %}
+                    {% endif %}
+                    {% if eff_acct %}
                         <a href="{{ (base_url ~ (customer ? '/account' : '/login'))
                                |safe_storefront_url(base_url)|e('html_attr') }}"
                            class="shop-btn shop-btn--icon shop-btn--ghost shop-hdr-mobile-acct"
@@ -145,7 +152,7 @@
                             <i class="bi {{ customer ? 'bi-person-fill' : 'bi-person' }}" aria-hidden="true"></i>
                         </a>
                     {% endif %}
-                    {% if show_cart|default(true) %}
+                    {% if eff_cart %}
                         <a href="{{ base_url|e('html_attr') }}/cart"
                            class="shop-btn shop-btn--secondary shop-cart-pill shop-hdr-mobile-cart"
                            data-bs-toggle="offcanvas"
@@ -164,7 +171,7 @@
                     {% endif %}
                 </div>
 
-                {% if show_search|default(true) %}
+                {% if eff_search %}
                 <div class="shop-hdr-search">
                     {% if use_plugins %}
                         {{ render_position('search', 'shop', ctx) }}
@@ -180,17 +187,19 @@
 
                 <div class="shop-hdr-status d-none d-lg-flex align-items-center justify-content-end gap-2">
                     <div class="shop-commerce-dock shop-header-status-plugins shop-header-utilities">
+                        {% if eff_wl %}
                         <a href="{{ (base_url ~ '/account/wishlist')|safe_storefront_url(base_url)|e('html_attr') }}"
                            class="shop-btn shop-btn--icon shop-btn--ghost shop-wishlist-header-link"
                            aria-label="{{ wishlist_aria|e('html_attr') }}"
                            title="{{ wishlist_aria|e('html_attr') }}">
                             <i class="bi bi-heart" aria-hidden="true"></i>
                             <span class="shop-wishlist-badge tabular-nums{{ wishlist_cnt == 0 ? ' is-empty' : '' }}"
-                                  data-shop-wishlist-badge="1"
-                                  {% if wishlist_cnt == 0 %}hidden{% endif %}>
+                                   data-shop-wishlist-badge="1"
+                                   {% if wishlist_cnt == 0 %}hidden{% endif %}>
                                 {{- wishlist_cnt -}}
                             </span>
                         </a>
+                        {% endif %}
                         {% if use_plugins %}
                             {{ render_position('status', 'shop', ctx|merge({'chrome': 'raw'})) }}
                         {% else %}

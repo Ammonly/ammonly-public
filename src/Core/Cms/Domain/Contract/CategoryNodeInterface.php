@@ -23,6 +23,18 @@ interface CategoryNodeInterface
 
     public function categoryDescription(): ?string;
 
+    public function categoryDescriptionMarkup(): ?\Twig\Markup;
+
+    public function categoryIntro(): ?string;
+
+    public function categoryDescriptionPosition(): string;
+
+    public function categoryHeadingTag(): string;
+
+    public function categoryItemHeadingTag(): string;
+
+    public function categoryDisplayOptionsJson(): ?string;
+
     public function categoryImageUrl(): ?string;
 
     public function categoryIconClass(): ?string;

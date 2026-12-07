@@ -110,4 +110,68 @@ return array_merge($calendarTemplates, $shopTemplates, [
             'body_text' => "Dzień dobry,\n\nW załączeniu przesyłamy dokument PDF: {{ doc_label }}.\n",
         ],
     ],
+    'NEWSLETTER_WELCOME_SUBSCRIBED' => [
+        'en' => [
+            'subject'   => 'Welcome to the {{ app_name }} newsletter',
+            'body_html' => '<p>Hello {{ first_name }},</p>'
+                . '<p>Thank you for subscribing to the <strong>{{ app_name }}</strong> newsletter. '
+                . 'Your subscription is now active.</p>'
+                . '<hr><p><small>No longer wish to receive updates? '
+                . '<a href="{{ unsubscribe_confirm_url }}">Manage preferences or unsubscribe</a>.</small></p>',
+            'body_text' => "Hello {{ first_name }},\n\nThank you for subscribing to the {{ app_name }} newsletter.\n\n"
+                . "---\nManage preferences or unsubscribe: {{ unsubscribe_confirm_url }}",
+        ],
+        'pl' => [
+            'subject'   => 'Witamy w newsletterze {{ app_name }}',
+            'body_html' => '<p>Cześć {{ first_name }},</p>'
+                . '<p>Dziękujemy za zapis do newslettera <strong>{{ app_name }}</strong>. '
+                . 'Twoja subskrypcja jest już aktywna.</p>'
+                . '<hr><p><small>Chcesz zmienić wybrane kategorie lub zrezygnować? '
+                . '<a href="{{ unsubscribe_confirm_url }}">Zarządzaj subskrypcją lub wypisz się</a>.</small></p>',
+            'body_text' => "Cześć {{ first_name }},\n\nDziękujemy za zapis do newslettera {{ app_name }}.\n\n"
+                . "---\nZarządzaj subskrypcją lub wypisz się: {{ unsubscribe_confirm_url }}",
+        ],
+    ],
+    'NEWSLETTER_UNSUBSCRIBED_CONFIRMATION' => [
+        'en' => [
+            'subject'   => 'Newsletter unsubscribe confirmation - {{ app_name }}',
+            'body_html' => '<p>Hello {{ contact_name }},</p>'
+                . '<p>We confirm that <strong>{{ email }}</strong> has been unsubscribed from the '
+                . '<strong>{{ app_name }}</strong> newsletter.</p>'
+                . '<p>You can subscribe again at any time on our storefront.</p>',
+            'body_text' => "Hello {{ contact_name }},\n\nWe confirm that {{ email }} has been unsubscribed "
+                . 'from the {{ app_name }} newsletter.',
+        ],
+        'pl' => [
+            'subject'   => 'Potwierdzenie wypisania z newslettera - {{ app_name }}',
+            'body_html' => '<p>Cześć {{ contact_name }},</p>'
+                . '<p>Potwierdzamy wypisanie adresu <strong>{{ email }}</strong> z newslettera '
+                . '<strong>{{ app_name }}</strong>.</p>'
+                . '<p>W każdej chwili możesz ponownie zapisać się na stronie sklepu.</p>',
+            'body_text' => "Cześć {{ contact_name }},\n\nPotwierdzamy wypisanie adresu {{ email }} "
+                . 'z newslettera {{ app_name }}.',
+        ],
+    ],
+    'NEWSLETTER_CAMPAIGN_DEFAULT' => [
+        'en' => [
+            'subject'   => 'Latest news and updates from {{ app_name }}',
+            'body_html' => '<p>Hello {{ first_name }},</p>'
+                . '<p>Here are the latest updates, product releases, and offers prepared for you by '
+                . '<strong>{{ app_name }}</strong>.</p>'
+                . '<hr><p><small>You received this message as an active newsletter subscriber. '
+                . '<a href="{{ unsubscribe_confirm_url }}">Manage categories or unsubscribe</a>.</small></p>',
+            'body_text' => "Hello {{ first_name }},\n\nHere are the latest updates from {{ app_name }}.\n\n"
+                . "---\nManage categories or unsubscribe: {{ unsubscribe_confirm_url }}",
+        ],
+        'pl' => [
+            'subject'   => 'Najnowsze aktualności i nowości z {{ app_name }}',
+            'body_html' => '<p>Cześć {{ first_name }},</p>'
+                . '<p>Przesyłamy najnowsze aktualności, nowości produktowe i oferty przygotowane przez '
+                . '<strong>{{ app_name }}</strong>.</p>'
+                . '<hr><p><small>Otrzymujesz tę wiadomość jako subskrybent newslettera. '
+                . '<a href="{{ unsubscribe_confirm_url }}">Zarządzaj kategoriami lub wypisz się</a>.</small></p>',
+            'body_text' => "Cześć {{ first_name }},\n\nPrzesyłamy najnowsze aktualności z {{ app_name }}.\n\n"
+                . "---\nZarządzaj kategoriami lub wypisz się: {{ unsubscribe_confirm_url }}",
+        ],
+    ],
 ]);

@@ -48,6 +48,7 @@ final readonly class ApiMethodDefinition
         public ?array $fieldsWrite = null,
         public bool $requiresIdempotency = false,
         public bool $requiresStepUpSudo = false,
+        public bool $includeInOpenApi = true,
     ) {
         $this->allowedTiers = $allowedTiers ?? [AppTier::from('panel')];
     }

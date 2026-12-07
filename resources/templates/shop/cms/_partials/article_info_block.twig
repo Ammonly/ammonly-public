@@ -1,0 +1,75 @@
+{# For full copyright and license information, please see the LICENSE.md file. #}
+{#
+  @file resources/templates/shop/cms/_partials/article_info_block.twig
+  @description Configurable single-article metadata block (`#119`, `#120`) rendering publish date (`publish_up`
+               with `created_at` fallback), modified date, author, reading time, category, and hits.
+  @var object page
+  @var object|null category
+  @var \App\Core\Cms\Domain\Model\MenuPresentationParamsDto|null pres
+  @var string position ('above'|'below')
+#}
+{% set eff = (pres is defined and pres is not null and page.pageId is defined)
+    ? pres.forArticle(page)
+    : (pres|default(null)) %}
+{% set pos = position|default('above') %}
+{% set pub_date = page.publishUp|default(page.createdAt|default(null)) %}
+{% set mod_date = page.updatedAt|default(null) %}
+{% set show_cat = (eff and eff.showCategory) and category is defined and category %}
+{% set show_pub = (eff is null or eff.showPublishDate) and pub_date %}
+{% set show_mod = eff is not null
+    ? (eff.showModifiedDate and mod_date)
+    : (mod_date and (not pub_date or mod_date != pub_date)) %}
+{% set show_auth = (eff is null or eff.showAuthor) and page.authorName|default('') != '' %}
+{% set show_read = (eff is null or eff.showReadingTime) and reading_time_minutes|default(0) > 0 %}
+{% set show_hits = (eff is null ? (pos == 'below') : eff.showHits) and page.hits is defined %}
+
+{% if show_cat or show_pub or show_mod or show_auth or show_read or show_hits %}
+    {% set wrap_cls = pos == 'below'
+        ? ('d-flex flex-wrap align-items-center justify-content-between gap-2 '
+            ~ 'small shop-text-muted mt-4 pt-3 border-top shop-border-subtle')
+        : 'd-flex flex-wrap align-items-center gap-3 small shop-text-muted' %}
+    <div class="{{ wrap_cls }}">
+        {% if show_cat %}
+            <span class="d-inline-flex align-items-center gap-1">
+                <i class="bi bi-folder2-open text-info" aria-hidden="true"></i>
+                <span>{{ category.categoryTitle()|default(category.name|default(''))|e('html') }}</span>
+            </span>
+        {% endif %}
+        {% if show_pub %}
+            <span class="d-inline-flex align-items-center gap-1">
+                <i class="bi bi-calendar3 text-info" aria-hidden="true"></i>
+                <span>{{ 'published_at'|trans('shop')|default('Published:') }}</span>
+                <time class="fw-semibold tabular-nums" datetime="{{ pub_date|date('c') }}">
+                    {{- pub_date|date('d.m.Y') -}}
+                </time>
+            </span>
+        {% endif %}
+        {% if show_mod %}
+            <span class="d-inline-flex align-items-center gap-1">
+                <i class="bi bi-clock-history text-info" aria-hidden="true"></i>
+                <span>{{ 'last_updated_at'|trans('shop')|default('Last updated:') }}</span>
+                <time class="fw-semibold tabular-nums" datetime="{{ mod_date|date('c') }}">
+                    {{- mod_date|date('d.m.Y') -}}
+                </time>
+            </span>
+        {% endif %}
+        {% if show_auth %}
+            <span class="d-inline-flex align-items-center gap-1">
+                <i class="bi bi-person text-info" aria-hidden="true"></i>
+                {{- page.authorName|e('html') -}}
+            </span>
+        {% endif %}
+        {% if show_read %}
+            <span class="d-inline-flex align-items-center gap-1 tabular-nums">
+                <i class="bi bi-clock text-info" aria-hidden="true"></i>
+                {{- reading_time_minutes }} {{ 'blog_reading_time'|trans('cms')|default('min read') -}}
+            </span>
+        {% endif %}
+        {% if show_hits %}
+            <span class="d-inline-flex align-items-center gap-1 tabular-nums">
+                <i class="bi bi-eye text-info" aria-hidden="true"></i>
+                {{- page.hits|default(0) -}}
+            </span>
+        {% endif %}
+    </div>
+{% endif %}

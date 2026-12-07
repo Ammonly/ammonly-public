@@ -166,4 +166,70 @@ return [
             'Back in stock {{ product_name }}: {{ product_url }}'
         ),
     ],
+    'SHOP_NEWSLETTER_DOI' => [
+        'pl' => $entry(
+            '{{ email_subject }}',
+            '<p>{{ email_greeting }}</p><p>{{ email_intro }}: <strong>{{ category_labels }}</strong></p>'
+            . '<p><a href="{{ confirm_url }}">{{ email_cta_label }}</a></p>'
+            . '<p><small>{{ email_footer_unsub_prefix }} <a href="{{ unsubscribe_url }}">'
+            . '{{ email_footer_unsub_label }}</a>.</small></p>',
+            "{{ email_greeting }}\n\n{{ email_intro }} ({{ category_labels }})\n{{ confirm_url }}\n\n---\n"
+            . '{{ email_footer_unsub_prefix }} {{ unsubscribe_url }}'
+        ),
+        'en' => $entry(
+            '{{ email_subject }}',
+            '<p>{{ email_greeting }}</p><p>{{ email_intro }}: <strong>{{ category_labels }}</strong></p>'
+            . '<p><a href="{{ confirm_url }}">{{ email_cta_label }}</a></p>'
+            . '<p><small>{{ email_footer_unsub_prefix }} <a href="{{ unsubscribe_url }}">'
+            . '{{ email_footer_unsub_label }}</a>.</small></p>',
+            "{{ email_greeting }}\n\n{{ email_intro }} ({{ category_labels }})\n{{ confirm_url }}\n\n---\n"
+            . '{{ email_footer_unsub_prefix }} {{ unsubscribe_url }}'
+        ),
+    ],
+    'SHOP_NEWSLETTER_SUBSCRIBED_WELCOME' => [
+        'pl' => $entry(
+            'Subskrypcja newslettera potwierdzona - {{ app_name }}',
+            '<p>Cześć {{ first_name }},</p><p>Twój zapis do newslettera <strong>{{ app_name }}</strong> '
+            . 'jest aktywny.</p><p><small>Wypisz się: <a href="{{ unsubscribe_confirm_url }}">Zarządzaj '
+            . 'subskrypcją</a>.</small></p>',
+            "Cześć {{ first_name }},\n\nTwój zapis do newslettera {{ app_name }} jest aktywny.\n"
+            . 'Wypisz się: {{ unsubscribe_confirm_url }}'
+        ),
+        'en' => $entry(
+            'Newsletter subscription confirmed - {{ app_name }}',
+            '<p>Hello {{ first_name }},</p><p>Your <strong>{{ app_name }}</strong> newsletter subscription '
+            . 'is now active.</p><p><small>Opt out: <a href="{{ unsubscribe_confirm_url }}">Manage '
+            . 'preferences or unsubscribe</a>.</small></p>',
+            "Hello {{ first_name }},\n\nYour {{ app_name }} newsletter subscription is active.\n"
+            . 'Unsubscribe: {{ unsubscribe_confirm_url }}'
+        ),
+    ],
+    'SHOP_NEWSLETTER_UNSUBSCRIBE_CONFIRM' => [
+        'pl' => $entry(
+            '{{ email_subject }}',
+            '<p>{{ email_greeting }}</p><p>{{ email_intro }} ({{ category_labels }})</p>'
+            . '<p><a href="{{ confirm_url }}">{{ email_cta_label }}</a></p>',
+            "{{ email_greeting }}\n\n{{ email_intro }}\n{{ confirm_url }}"
+        ),
+        'en' => $entry(
+            '{{ email_subject }}',
+            '<p>{{ email_greeting }}</p><p>{{ email_intro }} ({{ category_labels }})</p>'
+            . '<p><a href="{{ confirm_url }}">{{ email_cta_label }}</a></p>',
+            "{{ email_greeting }}\n\n{{ email_intro }}\n{{ confirm_url }}"
+        ),
+    ],
+    'SHOP_NEWSLETTER_UNSUBSCRIBED_NOTICE' => [
+        'pl' => $entry(
+            'Potwierdzenie wypisania z newslettera - {{ app_name }}',
+            '<p>Cześć {{ first_name }},</p><p>Potwierdzamy wypisanie adresu <strong>{{ email }}</strong> '
+            . 'z newslettera {{ app_name }}.</p>',
+            'Potwierdzamy wypisanie adresu {{ email }} z newslettera {{ app_name }}.'
+        ),
+        'en' => $entry(
+            'Newsletter unsubscribe confirmation - {{ app_name }}',
+            '<p>Hello {{ first_name }},</p><p>We confirm that <strong>{{ email }}</strong> has been '
+            . 'unsubscribed from the {{ app_name }} newsletter.</p>',
+            'We confirm that {{ email }} has been unsubscribed from the {{ app_name }} newsletter.'
+        ),
+    ],
 ];

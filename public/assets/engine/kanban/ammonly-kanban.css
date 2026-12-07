@@ -185,7 +185,7 @@
 }
 
 .ammonly-kanban-card__due--overdue {
-    color: var(--tblr-danger, #d63939);
+    color: var(--tblr-danger-text, #d63939);
     animation: kanban-pulse 2s infinite ease-in-out;
 }
 

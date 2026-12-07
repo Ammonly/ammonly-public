@@ -22,6 +22,8 @@
 {% set initial_ids = record.assigned_menu_ids|default('') %}
 {% set ma_params = plugin_params_data(record|default({})) %}
 {% set inc_children = ma_params.include_child_items is defined ? (ma_params.include_child_items ? '1' : '0') : '1' %}
+{% set raw_show_on = ma_params.show_on|default('both')|lower %}
+{% set init_show_on = raw_show_on in ['both', 'listing', 'detail'] ? raw_show_on : 'both' %}
 
 {% set ma_modes = [
     {
@@ -65,6 +67,7 @@
          data-initial-mode="{{ initial_mode|e('html_attr') }}"
          data-initial-ids="{{ initial_ids|e('html_attr') }}"
          data-include-children="{{ inc_children }}"
+         data-show-on="{{ init_show_on }}"
          data-initial-params="{{ ma_params|json_encode(15)|e('html_attr') }}"
          aria-label="{{ 'Menu Assignment'|trans('app')|default('Menu Assignment') }}">
     {# Header Bar #}
@@ -119,8 +122,9 @@
         {% endfor %}
     </div>
 
-    {# Subtree Inheritance Option (Child Items / Subcategories / Articles) #}
-    <div class="d-flex align-items-center justify-content-between px-3 py-2 rounded border bg-body-tertiary">
+    {# Subtree Inheritance & Page Scope Options #}
+    <div class="d-flex align-items-center justify-content-between flex-wrap gap-2 px-3 py-2 rounded border
+                bg-body-tertiary">
         <label class="form-check form-switch mb-0 d-flex align-items-center gap-2">
             <input type="checkbox" class="form-check-input m-0 js-ma-include-children"
                    {{ inc_children == '1' ? 'checked' : '' }}
@@ -130,10 +134,23 @@
                     |default('Include child items, subcategories & articles') }}
             </span>
         </label>
-        <span class="extra-small text-secondary d-none d-md-inline">
-            {{ 'Inherits active plugin across nested Knowledge Base / category trees'|trans('app')
-                |default('Inherits active plugin across nested Knowledge Base / category trees') }}
-        </span>
+        <div class="d-flex align-items-center gap-2">
+            <label class="extra-small fw-semibold text-secondary mb-0" for="maShowOnSelect">
+                {{ 'Page scope'|trans('app')|default('Page scope') }}
+            </label>
+            <select id="maShowOnSelect" class="form-select form-select-sm w-auto js-ma-show-on"
+                    {% if not can_edit_ma %}disabled{% endif %}>
+                <option value="both" {{ init_show_on == 'both' ? 'selected' : '' }}>
+                    {{- 'Listing & detail pages'|trans('app')|default('Listing & detail pages') -}}
+                </option>
+                <option value="listing" {{ init_show_on == 'listing' ? 'selected' : '' }}>
+                    {{- 'Listing pages only'|trans('app')|default('Listing pages only') -}}
+                </option>
+                <option value="detail" {{ init_show_on == 'detail' ? 'selected' : '' }}>
+                    {{- 'Detail / article pages only'|trans('app')|default('Detail / article pages only') -}}
+                </option>
+            </select>
+        </div>
     </div>
 
     {# Static Mode Callout (visible when mode is 'all' or 'none') #}

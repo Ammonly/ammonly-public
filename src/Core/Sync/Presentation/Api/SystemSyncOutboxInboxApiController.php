@@ -12,9 +12,11 @@ use App\Core\Api\Presentation\Controller\AbstractTierApiController;
 use App\Core\Engine\Application\Security\PermissionGuard;
 use App\Core\Engine\Domain\Model\PermissionContext;
 use App\Core\Sync\Application\DTO\MailServerSystemSyncDto;
+use App\Core\Sync\Application\DTO\NewsletterSystemSyncDto;
 use App\Core\Sync\Application\DTO\SyncHubPayloadDto;
 use App\Core\Sync\Application\DTO\SyncOutboxAckDto;
 use App\Core\Sync\Application\Service\LocalTierSyncOutboxInboxService;
+use App\Core\Sync\Application\Service\NewsletterSystemSyncEndpointService;
 use App\Core\Sync\Application\Service\PanelMailServerSyncService;
 use App\Core\Tier\Domain\Model\AppTier;
 use Psr\Http\Message\ResponseFactoryInterface;
@@ -43,6 +45,7 @@ final readonly class SystemSyncOutboxInboxApiController extends AbstractTierApiC
         private LocalTierSyncOutboxInboxService $syncService,
         ?PermissionGuard $permissionGuard = null,
         private ?PanelMailServerSyncService $mailServerSyncService = null,
+        private ?NewsletterSystemSyncEndpointService $newsletterSyncApiService = null,
     ) {
         parent::__construct($responseFactory, $permissionGuard);
     }
@@ -116,6 +119,56 @@ final readonly class SystemSyncOutboxInboxApiController extends AbstractTierApiC
         );
 
         return $this->jsonSuccess($this->responseFactory, $result);
+    }
+
+    public function pullNewsletter(ServerRequestInterface $request): ResponseInterface
+    {
+        $denied = $this->authorizeAndVerifyNewsletterTier($request, $tier);
+        if ($denied !== null || $tier === null || $this->newsletterSyncApiService === null) {
+            return $denied ?? $this->jsonError($this->responseFactory, 'Newsletter sync unavailable.', 503);
+        }
+
+        return $this->jsonSuccess(
+            $this->responseFactory,
+            $this->newsletterSyncApiService->handlePullQuery($tier, $request->getQueryParams())
+        );
+    }
+
+    public function syncNewsletter(ServerRequestInterface $request): ResponseInterface
+    {
+        $denied = $this->authorizeAndVerifyNewsletterTier($request, $tier);
+        if ($denied !== null || $tier === null || $this->newsletterSyncApiService === null) {
+            return $denied ?? $this->jsonError($this->responseFactory, 'Newsletter sync unavailable.', 503);
+        }
+
+        $val = $this->validateDto($request, NewsletterSystemSyncDto::class);
+        if (!$val->isValid || !$val->dto instanceof NewsletterSystemSyncDto || !$val->dto->hasValidPayload()) {
+            return $val->errors !== []
+                ? $this->jsonValidation($this->responseFactory, $val->errors)
+                : $this->jsonError($this->responseFactory, 'Invalid newsletter sync payload.', 422);
+        }
+
+        return $this->jsonSuccess(
+            $this->responseFactory,
+            $this->newsletterSyncApiService->handleInboundMutation($tier, $val->dto)
+        );
+    }
+
+    private function authorizeAndVerifyNewsletterTier(
+        ServerRequestInterface $request,
+        ?AppTier &$tier,
+    ): ?ResponseInterface {
+        $denied = $this->authorizeAndResolveTier($request, $tier);
+        if ($denied !== null || $tier === null) {
+            return $denied ?? $this->jsonError($this->responseFactory, self::ERR_MISSING_TIER, 403);
+        }
+        if ($tier !== AppTier::crm() && !$tier->isStorefront()) {
+            return $this->jsonError($this->responseFactory, 'Forbidden: Invalid target tier for newsletter.', 403);
+        }
+
+        return $this->newsletterSyncApiService === null
+            ? $this->jsonError($this->responseFactory, 'Newsletter sync service unavailable.', 503)
+            : null;
     }
 
     /** @return array{0: ?AppTier, 1: ?MailServerSystemSyncDto, 2: ?ResponseInterface} */

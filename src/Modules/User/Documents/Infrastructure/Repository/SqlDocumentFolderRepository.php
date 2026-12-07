@@ -49,8 +49,10 @@ final readonly class SqlDocumentFolderRepository implements DocumentFolderReposi
             $params[':cid'] = $companyId;
         }
 
+        $coSelect = (new \App\Core\Engine\Application\Persistence\CoOwnerSnapshotColumn())
+            ->selectOrNull($this->pdo, $table, $quoted);
         $sql = "SELECT `id`, `folder_name`, `parent_id`, `color`, `icon_class`, `sort_order`, "
-            . "`company_id`, `owner`, `co_owners`, `created_by`, `created_at`, `updated_at`, `special_access` "
+            . "`company_id`, `owner`, {$coSelect}, `created_by`, `created_at`, `updated_at`, `special_access` "
             . "FROM {$quoted} WHERE {$where} ORDER BY `sort_order` ASC, `folder_name` ASC, `id` ASC";
 
         try {
@@ -70,9 +72,12 @@ final readonly class SqlDocumentFolderRepository implements DocumentFolderReposi
         if ($folderId <= 0) {
             return null;
         }
-        $quoted = SqlIdentifierValidator::quote($this->foldersTable());
+        $table = $this->foldersTable();
+        $quoted = SqlIdentifierValidator::quote($table);
+        $coSelect = (new \App\Core\Engine\Application\Persistence\CoOwnerSnapshotColumn())
+            ->selectOrNull($this->pdo, $table, $quoted);
         $sql = "SELECT `id`, `folder_name`, `parent_id`, `color`, `icon_class`, `sort_order`, "
-            . "`company_id`, `owner`, `co_owners`, `created_by`, `created_at`, `updated_at`, `special_access` "
+            . "`company_id`, `owner`, {$coSelect}, `created_by`, `created_at`, `updated_at`, `special_access` "
             . "FROM {$quoted} WHERE `id` = :id AND `special_access` = 1 LIMIT 1";
 
         try {

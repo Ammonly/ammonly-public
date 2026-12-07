@@ -8,26 +8,31 @@ namespace App\Modules\Shop\Presentation\Service;
 
 defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
-use App\Core\Cms\Application\Service\CategoryHierarchyRouter;
-use App\Core\Template\Application\Service\ViewTemplateResolverService;
-use App\Core\Theme\Domain\Contract\UiPreferencesContract;
-use App\Core\Translation\Application\Service\JsTranslationCatalogBuilder;
-use App\Core\Translation\Domain\Repository\LanguageRepositoryInterface;
-use App\Core\Translation\Presentation\Twig\TwigTranslationExtension;
-use App\Modules\Shop\Application\Service\{
-    StorefrontConfigService,
-    StorefrontCurrencyService,
-    StorefrontVisitorPreferenceResolver
+use App\Core\{
+    Cms\Application\Service\CategoryHierarchyRouter,
+    Settings\Domain\Service\TierPriceDisplayModeResolver,
+    Template\Application\Service\ViewTemplateResolverService,
+    Theme\Domain\Contract\UiPreferencesContract,
+    Tier\Application\Service\TierSearchIndexingPolicy,
+    Translation\Application\Service\JsTranslationCatalogBuilder,
+    Translation\Domain\Repository\LanguageRepositoryInterface,
+    Translation\Presentation\Twig\TwigTranslationExtension
 };
-use App\Modules\Shop\Chat\Application\Service\ShopCustomerInquiriesService;
-use App\Modules\Shop\Customer\Application\Service\ShopCustomerSessionManager;
-use App\Modules\Shop\Presentation\DTO\ResolvedMenuRouteDto;
-use App\Modules\Shop\Privacy\Application\Service\{ShopPrivacyCookieHelper, ShopPrivacyStateService};
+use App\Modules\Shop\{
+    Application\Service\StorefrontConfigService,
+    Application\Service\StorefrontCurrencyService,
+    Application\Service\StorefrontVisitorPreferenceResolver,
+    Chat\Application\Service\ShopCustomerInquiriesService,
+    Customer\Application\Service\ShopCustomerSessionManager,
+    Customer\Application\Service\ShopCustomerTicketsService,
+    Presentation\DTO\ResolvedMenuRouteDto,
+    Privacy\Application\Service\ShopPrivacyCookieHelper,
+    Privacy\Application\Service\ShopPrivacyStateService
+};
 use LogicException;
 use Psr\Http\Message\{ResponseInterface, ServerRequestInterface};
-use Twig\{Environment as TwigEnvironment, Markup};
-use Yiisoft\Session\SessionInterface;
-use Yiisoft\Translator\TranslatorInterface;
+use Twig\Environment as TwigEnvironment;
+use Yiisoft\{Session\SessionInterface, Translator\TranslatorInterface};
 
 /** Per-request storefront context synchronizer for locale, currency, country, theme, and Twig globals. */
 final readonly class StorefrontRequestContextSynchronizer
@@ -45,10 +50,10 @@ final readonly class StorefrontRequestContextSynchronizer
         private ?ShopCustomerInquiriesService $inquiriesService = null,
         private ?ViewTemplateResolverService $templateResolver = null,
         private ?string $publicRoot = null, ?StorefrontPreviewOverrideSanitizer $previewSanitizer = null,
-        private ?\App\Modules\Shop\Customer\Application\Service\ShopCustomerTicketsService $ticketsService = null,
+        private ?ShopCustomerTicketsService $ticketsService = null,
         private ?StorefrontCurrencyService $currencyService = null,
         private ?CategoryHierarchyRouter $hierarchyRouter = null,
-        private ?\App\Core\Tier\Application\Service\TierSearchIndexingPolicy $indexingPolicy = null
+        private ?TierSearchIndexingPolicy $indexingPolicy = null
     ) {
         $this->previewSanitizer = $previewSanitizer ?? new StorefrontPreviewOverrideSanitizer();
     }
@@ -104,10 +109,13 @@ final readonly class StorefrontRequestContextSynchronizer
         $menuRoute = $this->resolveMenuRoute($path, $normPath, $locale, $visitorContext);
 
         $requestForTheme = $request->withAttribute('storefront_deny_pref_cookies', $denyPrefCookies);
-        $ts = $this->resolveThemeAndPresetState($request, $requestForTheme, $menuRoute?->storefrontThemeId);
+        $ts = $this->resolveThemeAndPresetState(
+            $request, $requestForTheme, $menuRoute?->storefrontThemeId, $denyPrefCookies, $customerId
+        );
         $requestForPrivacy = $requestForTheme->withAttribute('storefront_theme_mode', $ts['theme_mode']);
-        $uiTheme = $this->resolveUiTheme($requestForPrivacy, $denyPrefCookies);
+        $uiTheme = StorefrontThemeModeResolver::resolveUiTheme($requestForPrivacy, $this->session, $denyPrefCookies);
         $widgetVisitorContext = array_merge($visitorContext, [
+            'theme_code' => (string) ($ts['active_theme']['code'] ?? ''),
             'preset' => $ts['preset'], 'hero_variant' => (string) ($ts['base_style']['hero_variant'] ?? 'orbital_3d'),
             'menu_lineage_ids' => $menuRoute?->effectiveLineageIds() ?? [],
             'active_menu_category_id' => $menuRoute !== null ? ($menuRoute->targetEntityId ?? 0) : 0,
@@ -115,6 +123,9 @@ final readonly class StorefrontRequestContextSynchronizer
         ]);
 
         $tierIndexable = $this->indexingPolicy !== null ? $this->indexingPolicy->isRequestIndexable($request) : true;
+        $priceCtx = TierPriceDisplayModeResolver::fromCookies(
+            $cfg->priceDisplayMode(), $request->getCookieParams(), $denyPrefCookies
+        );
         $this->publishTwigGlobals($path, $locale, $allowed, $widgetVisitorContext, $menuRoute?->menuItemId, [
             'query' => $request->getQueryParams(), 'theme_mode' => $ts['theme_mode'], 'ui_theme' => $uiTheme,
             'preset' => $ts['preset'], 'privacy' => $privacy->buildLightweightContext($requestForPrivacy, $customerId),
@@ -123,19 +134,16 @@ final readonly class StorefrontRequestContextSynchronizer
             'available_themes' => $this->templateResolver?->listStorefrontThemes() ?? [],
             'menu_route' => $menuRoute, 'active_currency' => $prefs['currency'],
             'base_currency' => $currSvc->resolveBaseCurrencyCode(), 'default_country' => $prefs['country'],
-            'tier_search_indexable' => $tierIndexable, 'seo_globals' => $seoGlobals,
+            'price_ctx' => $priceCtx, 'tier_search_indexable' => $tierIndexable, 'seo_globals' => $seoGlobals,
             'assoc_urls' => $menuLangState['associated_urls'],
         ]);
 
         $enriched = $request
-            ->withAttribute('active_locale', $locale)
-            ->withAttribute('visitor_context', $visitorContext)
-            ->withAttribute('storefront_locale', $locale)
-            ->withAttribute('storefront_currency', $prefs['currency'])
+            ->withAttribute('active_locale', $locale)->withAttribute('visitor_context', $visitorContext)
+            ->withAttribute('storefront_locale', $locale)->withAttribute('storefront_currency', $prefs['currency'])
             ->withAttribute('storefront_country', $prefs['country'])
             ->withAttribute('storefront_theme_mode', $ts['theme_mode'])
-            ->withAttribute('storefront_ui_theme', $uiTheme)
-            ->withAttribute('storefront_preset', $ts['preset'])
+            ->withAttribute('storefront_ui_theme', $uiTheme)->withAttribute('storefront_preset', $ts['preset'])
             ->withAttribute('storefront_base_style', $ts['base_style'])
             ->withAttribute('storefront_theme_preview', $ts['is_preview'])
             ->withAttribute('storefront_theme_override', $ts['is_override'])
@@ -171,69 +179,73 @@ final readonly class StorefrontRequestContextSynchronizer
         }
     }
 
-    /**
-     * @param list<string>         $allowedLocales
-     * @param array<string, mixed> $visitorContext
-     * @param array<string, mixed> $ui
-     */
+    /** @param list<string> $allowedLocales @param array<string, mixed> $visitorCtx @param array<string, mixed> $ui */
     private function publishTwigGlobals(
-        string $path, string $locale, array $allowedLocales, array $visitorContext, ?int $activeMenuId, array $ui
+        string $path, string $locale, array $allowedLocales, array $visitorCtx, ?int $activeMenuId, array $ui
     ): void {
         if ($this->twig === null) {
             return;
         }
+        $customerId = isset($visitorCtx['user_id']) && is_int($visitorCtx['user_id']) ? $visitorCtx['user_id'] : null;
+        $inqCount = ($customerId !== null && $customerId > 0 && $this->inquiriesService !== null)
+            ? $this->inquiriesService->countCustomerInquiries($customerId) : 0;
+        $tckCount = ($customerId !== null && $customerId > 0 && $this->ticketsService !== null)
+            ? $this->ticketsService->countOpenTicketsForCustomer($customerId) : 0;
+        $cfg = $this->configService ?? new StorefrontConfigService();
+        $assocUrls = is_array($ui['assoc_urls'] ?? null) ? $ui['assoc_urls'] : [];
+        $menuRouteObj = $ui['menu_route'] ?? null;
+        $routeRobots = $menuRouteObj instanceof ResolvedMenuRouteDto ? $menuRouteObj->metaRobots : null;
+        foreach ([
+            'current_locale' => $locale, 'current_path' => $path, 'shop_theme_mode' => $ui['theme_mode'],
+            'active_menu_id' => $activeMenuId ?? 0, 'menu_route' => $menuRouteObj,
+            'shop_ui_theme' => $ui['ui_theme'], 'shop_preset' => $ui['preset'] ?? 'clean-retail',
+            'active_storefront_theme' => $ui['storefront_theme'] ?? null,
+            'active_shell_template' => $ui['storefront_theme'] ?? null,
+            'available_storefront_themes' => $ui['available_themes'] ?? [],
+            'available_shell_templates' => $ui['available_themes'] ?? [],
+            'storefront_theme_preview' => (bool) ($ui['is_preview'] ?? false),
+            'storefront_preview_pv_token' => $ui['pv_token'] ?? null,
+            'storefront_tokens_query' => (string) ($ui['tokens_query'] ?? 'v=1'),
+            'storefront_base_style' => $ui['base_style'] ?? [], 'shop_privacy' => $ui['privacy'],
+            'language_switcher_urls' => StorefrontGlobalsCacheService::buildQueryPreservingLanguageUrls(
+                $path, $allowedLocales, $ui['query'], $assocUrls,
+                $this->languageRepository, $this->twig, self::SHOP_PREFIX
+            ),
+            'hreflang_tags' => StorefrontGlobalsCacheService::resolveMenuHreflangTags(
+                $assocUrls, $cfg->defaultLocale(), $routeRobots
+            ),
+            'customer_inquiries_count' => $inqCount, 'customer_tickets_count' => $tckCount,
+            'storefront_config' => $cfg->toTwigArray($locale),
+            'price_display_mode' => $ui['price_ctx']['setting'] ?? $cfg->priceDisplayMode(),
+            'price_display_default' => $ui['price_ctx']['default_mode'] ?? 'gross',
+            'effective_price_mode' => $ui['price_ctx']['effective_mode'] ?? 'gross',
+            'price_display_locked' => (bool) ($ui['price_ctx']['is_locked'] ?? false),
+            'active_currency' => $ui['active_currency'] ?? $cfg->defaultCurrency(),
+            'default_country' => $ui['default_country'] ?? $cfg->defaultCountry(),
+            'tier_search_indexable' => (bool) ($ui['tier_search_indexable'] ?? true),
+            ...(is_array($ui['seo_globals'] ?? null) ? $ui['seo_globals'] : []),
+        ] as $key => $val) {
+            $this->safeAddTwigGlobal((string) $key, $val);
+        }
+        $jsBundle = ($this->publicRoot === null
+            ? JsTranslationCatalogBuilder::ensureStaticBundle($locale, false, 'shop')
+            : JsTranslationCatalogBuilder::ensureStaticBundle($locale, null, $this->publicRoot, 'shop', false)
+        ) ?? JsTranslationCatalogBuilder::ensureStaticBundle($locale, null, $this->publicRoot);
+        if ($jsBundle !== null) {
+            $this->safeAddTwigGlobal('i18n_js_asset_path', $jsBundle);
+        }
+        if (!array_key_exists('base_currency', $this->twig->getGlobals())) {
+            $this->safeAddTwigGlobal('base_currency', $ui['base_currency'] ?? $cfg->defaultCurrency());
+        }
+        $this->publishMenuAndPositionGlobals($locale, $visitorCtx, $activeMenuId, (bool) ($ui['is_preview'] ?? false));
+    }
+
+    private function safeAddTwigGlobal(string $key, mixed $val): void
+    {
         try {
-            $customerId = isset($visitorContext['user_id']) && is_int($visitorContext['user_id'])
-                ? $visitorContext['user_id'] : null;
-            $inqCount = ($customerId !== null && $customerId > 0 && $this->inquiriesService !== null)
-                ? $this->inquiriesService->countCustomerInquiries($customerId) : 0;
-            $tckCount = ($customerId !== null && $customerId > 0 && $this->ticketsService !== null)
-                ? $this->ticketsService->countOpenTicketsForCustomer($customerId) : 0;
-            $cfg = $this->configService ?? new StorefrontConfigService();
-            $assocUrls = is_array($ui['assoc_urls'] ?? null) ? $ui['assoc_urls'] : [];
-            $menuRouteObj = $ui['menu_route'] ?? null;
-            $routeRobots = $menuRouteObj instanceof ResolvedMenuRouteDto ? $menuRouteObj->metaRobots : null;
-            foreach ([
-                'current_locale' => $locale, 'current_path' => $path, 'shop_theme_mode' => $ui['theme_mode'],
-                'active_menu_id' => $activeMenuId ?? 0, 'menu_route' => $menuRouteObj,
-                'shop_ui_theme' => $ui['ui_theme'], 'shop_preset' => $ui['preset'] ?? 'clean-retail',
-                'active_storefront_theme' => $ui['storefront_theme'] ?? null,
-                'available_storefront_themes' => $ui['available_themes'] ?? [],
-                'storefront_theme_preview' => (bool) ($ui['is_preview'] ?? false),
-                'storefront_preview_pv_token' => $ui['pv_token'] ?? null,
-                'storefront_tokens_query' => (string) ($ui['tokens_query'] ?? 'v=1'),
-                'storefront_base_style' => $ui['base_style'] ?? [], 'shop_privacy' => $ui['privacy'],
-                'language_switcher_urls' => StorefrontGlobalsCacheService::buildQueryPreservingLanguageUrls(
-                    $path, $allowedLocales, $ui['query'], $assocUrls,
-                    $this->languageRepository, $this->twig, self::SHOP_PREFIX
-                ),
-                'hreflang_tags' => StorefrontGlobalsCacheService::resolveMenuHreflangTags(
-                    $assocUrls, $cfg->defaultLocale(), $routeRobots
-                ),
-                'customer_inquiries_count' => $inqCount, 'customer_tickets_count' => $tckCount,
-                'storefront_config' => $cfg->toTwigArray($locale),
-                'active_currency' => $ui['active_currency'] ?? $cfg->defaultCurrency(),
-                'default_country' => $ui['default_country'] ?? $cfg->defaultCountry(),
-                'tier_search_indexable' => (bool) ($ui['tier_search_indexable'] ?? true),
-                ...(is_array($ui['seo_globals'] ?? null) ? $ui['seo_globals'] : []),
-            ] as $key => $val) {
-                $this->twig->addGlobal($key, $val);
-            }
-            $jsBundle = ($this->publicRoot === null
-                ? JsTranslationCatalogBuilder::ensureStaticBundle($locale, false, 'shop')
-                : JsTranslationCatalogBuilder::ensureStaticBundle($locale, null, $this->publicRoot, 'shop', false)
-            ) ?? JsTranslationCatalogBuilder::ensureStaticBundle($locale, null, $this->publicRoot);
-            if ($jsBundle !== null) {
-                $this->twig->addGlobal('i18n_js_asset_path', $jsBundle);
-            }
-            if (!array_key_exists('base_currency', $this->twig->getGlobals())) {
-                $this->twig->addGlobal('base_currency', $ui['base_currency'] ?? $cfg->defaultCurrency());
-            }
-            $this->publishMenuAndPositionGlobals(
-                $locale, $visitorContext, $activeMenuId, (bool) ($ui['is_preview'] ?? false)
-            );
+            $this->twig?->addGlobal($key, $val);
         } catch (LogicException $e) {
-            error_log('[StorefrontRequestContextSynchronizer] Twig globals locked: ' . $e->getMessage());
+            error_log('[StorefrontRequestContextSynchronizer] Twig global locked (' . $key . '): ' . $e->getMessage());
         }
     }
 
@@ -245,21 +257,14 @@ final readonly class StorefrontRequestContextSynchronizer
             return;
         }
         $resolved = StorefrontGlobalsCacheService::resolveMenusAndPositions(
-            $this->menuRouter,
-            $this->layoutWidgetService,
-            $locale,
-            $visitorContext,
-            $activeMenuId,
-            [
-                'is_preview'     => $isPreview,
-                'disk_cache_dir' => dirname(__DIR__, 5) . '/storage/cache/storefront_globals',
-            ]
+            $this->menuRouter, $this->layoutWidgetService, $locale, $visitorContext, $activeMenuId,
+            ['is_preview' => $isPreview, 'disk_cache_dir' => dirname(__DIR__, 5) . '/storage/cache/storefront_globals']
         );
         foreach ($resolved['menus'] as $group => $tree) {
-            $this->twig->addGlobal($group . '_menu', $tree);
+            $this->safeAddTwigGlobal($group . '_menu', $tree);
         }
         if ($this->layoutWidgetService !== null) {
-            $this->twig->addGlobal('storefront_positions', $resolved['positions']);
+            $this->safeAddTwigGlobal('storefront_positions', $resolved['positions']);
         }
     }
 
@@ -285,9 +290,12 @@ final readonly class StorefrontRequestContextSynchronizer
 
     /** @return array<string, mixed> */
     private function resolveThemeAndPresetState(
-        ServerRequestInterface $request, ServerRequestInterface $requestForTheme, ?int $menuThemeId = null
+        ServerRequestInterface $request, ServerRequestInterface $requestForTheme, ?int $menuThemeId = null,
+        bool $denyPrefCookies = false, ?int $customerId = null
     ): array {
-        [$activeTheme, $isPreview, $allowDraft, $pvToken] = $this->resolveStorefrontTheme($request, $menuThemeId);
+        [$activeTheme, $isPreview, $allowDraft, $pvToken, $hasExplicitOverride] = $this->resolveStorefrontTheme(
+            $request, $menuThemeId, $denyPrefCookies, $customerId
+        );
         $rawStyle = is_array($activeTheme['style_config'] ?? null) ? $activeTheme['style_config'] : [];
         $themeStyle = $this->previewSanitizer->applyAuthorizedLiveOverrides($request, $rawStyle, $allowDraft);
         $hasDbTheme = ($activeTheme['template_id'] ?? null) !== null;
@@ -303,7 +311,7 @@ final readonly class StorefrontRequestContextSynchronizer
             $defaultTheme = (string) $themeStyle['theme_mode'];
         }
         $hasQueryMode = UiPreferencesContract::isValidThemeMode($request->getQueryParams()['theme_mode'] ?? null);
-        $themeMode = (($isPreview || $menuThemeId !== null) && !$hasQueryMode)
+        $themeMode = (($hasExplicitOverride || $menuThemeId !== null) && !$hasQueryMode)
             ? $defaultTheme
             : StorefrontThemeModeResolver::resolveThemeMode($requestForTheme, $defaultTheme, $this->session);
         $baseStyle = $hasDbTheme ? array_merge($themeStyle, ['preset' => $preset, 'theme_mode' => $themeMode]) : [];
@@ -311,6 +319,7 @@ final readonly class StorefrontRequestContextSynchronizer
             $activeTheme['style_config'] = $baseStyle;
             $this->templateResolver?->setActiveStorefrontTheme($activeTheme);
         }
+        StorefrontThemeModeResolver::syncShopShellLoader($this->twig, $activeTheme);
         $verHash = (string) ($activeTheme['version_hash'] ?? '1');
         $themeCode = (string) ($activeTheme['code'] ?? '');
         $tokensQuery = $this->previewSanitizer->buildTokensCssQuery(
@@ -320,21 +329,38 @@ final readonly class StorefrontRequestContextSynchronizer
         return [
             'preset' => $preset, 'theme_mode' => $themeMode, 'active_theme' => $activeTheme,
             'base_style' => $baseStyle, 'is_preview' => $isPreview, 'pv_token' => $pvToken,
-            'is_override' => $isPreview || $menuThemeId !== null || $allowDraft, 'tokens_query' => $tokensQuery,
+            'is_override' => $hasExplicitOverride || $menuThemeId !== null || $allowDraft,
+            'tokens_query' => $tokensQuery,
         ];
     }
 
-    /** @return array{0: array<string, mixed>, 1: bool, 2: bool, 3: string|null} */
-    private function resolveStorefrontTheme(ServerRequestInterface $request, ?int $menuThemeId): array
-    {
+    /** @return array{0: array<string, mixed>, 1: bool, 2: bool, 3: string|null, 4: bool} */
+    private function resolveStorefrontTheme(
+        ServerRequestInterface $request, ?int $menuThemeId, bool $denyPrefCookies, ?int $customerId
+    ): array {
         if ($this->templateResolver === null) {
-            return [['template_id' => null, 'style_config' => []], false, false, null];
+            return [['template_id' => null, 'style_config' => []], false, false, null, false];
         }
         $target = $this->previewSanitizer->extractPreviewTarget($request, $menuThemeId);
+        $hasQuerySelection = $target['preview_id'] !== null && $target['preview_id'] !== $menuThemeId
+            || $target['preview_code'] !== null;
+        $prefCode = ($target['preview_id'] === null && $target['preview_code'] === null)
+            ? StorefrontThemeModeResolver::resolvePreferredThemeCode(
+                $request, $this->session, $denyPrefCookies, $customerId,
+                $this->templateResolver->getRepository()->getPdo()
+            )
+            : $target['preview_code'];
         $resolved = $this->templateResolver->resolveStorefrontTheme(
-            $target['preview_id'], $target['preview_code'], $target['allow_draft']
+            $target['preview_id'], $prefCode, $target['allow_draft']
         );
-        return [$resolved, $target['is_preview'], $target['allow_draft'], $target['pv_token']];
+        if (!$target['allow_draft'] && $hasQuerySelection && ($resolved['template_id'] ?? null) !== null) {
+            $this->persistSessionPreference(UiPreferencesContract::SESSION_THEME, (string) $resolved['code']);
+        }
+
+        return [
+            $resolved, $target['is_preview'], $target['allow_draft'], $target['pv_token'],
+            $hasQuerySelection || $prefCode !== null,
+        ];
     }
 
     /** @param list<string> $allowed */
@@ -345,27 +371,10 @@ final readonly class StorefrontRequestContextSynchronizer
         return ($clean !== '' && in_array($clean, $allowed, true)) ? $clean : null;
     }
 
-    private function resolveUiTheme(ServerRequestInterface $request, bool $denyPrefCookies): string
-    {
-        $queryTheme = $this->extractAllowedQuery($request, 'ui_theme', UiPreferencesContract::ALLOWED_THEMES);
-        $sessionTheme = $this->session?->get(UiPreferencesContract::SESSION_THEME);
-        $cookieTheme = !$denyPrefCookies
-            ? ($request->getCookieParams()[ShopPrivacyCookieHelper::COOKIE_UI_THEME_TIER] ?? null) : null;
-        $candidate = $queryTheme ?? $sessionTheme ?? $cookieTheme ?? UiPreferencesContract::DEFAULT_THEME;
-        $norm = is_string($candidate) ? strtolower(trim($candidate)) : UiPreferencesContract::DEFAULT_THEME;
-        return in_array($norm, UiPreferencesContract::ALLOWED_THEMES, true)
-            ? $norm : UiPreferencesContract::DEFAULT_THEME;
+    private function persistSessionPreference(string $key, string $value): void {
+        if ($this->session?->isActive()) { $this->session->set($key, $value); }
     }
-
-    private function persistSessionPreference(string $key, string $value): void
-    {
-        if ($this->session?->isActive()) {
-            $this->session->set($key, $value);
-        }
-    }
-
-    private function persistSessionLocale(string $locale): void
-    {
+    private function persistSessionLocale(string $locale): void {
         $this->persistSessionPreference('shop_locale', $locale);
         $this->persistSessionPreference('app_locale', $locale);
     }
@@ -381,13 +390,9 @@ final readonly class StorefrontRequestContextSynchronizer
         if (!is_array($twigLangs)) {
             return UiPreferencesContract::ALLOWED_LOCALES;
         }
-        $codes = [];
-        foreach ($twigLangs as $k => $item) {
-            $code = strtolower(trim(is_array($item) ? (string) ($item['code'] ?? $k) : (string) $k));
-            if ($code !== '') {
-                $codes[] = $code;
-            }
-        }
+        $codes = array_filter(array_map(static fn(mixed $item, int|string $k): string => strtolower(
+            trim(is_array($item) ? (string) ($item['code'] ?? $k) : (string) $k)
+        ), $twigLangs, array_keys($twigLangs)));
         return $codes !== [] ? array_values(array_unique($codes)) : UiPreferencesContract::ALLOWED_LOCALES;
     }
 }

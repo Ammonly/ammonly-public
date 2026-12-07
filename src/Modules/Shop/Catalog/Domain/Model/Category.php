@@ -9,6 +9,7 @@ namespace App\Modules\Shop\Catalog\Domain\Model;
 defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
 use App\Core\Cms\Domain\Contract\CategoryNodeInterface;
+use App\Core\Security\Sanitizer\HtmlSanitizerService;
 
 /**
  * Category entity in the storefront taxonomy tree (CMS & Shop).
@@ -20,6 +21,7 @@ final class Category implements CategoryNodeInterface
     private const ALLOWED_HEADING_TAGS = ['h1', 'h2', 'h3', 'h4', 'h5', 'h6'];
 
     public string $name = '';
+    public ?string $description = null;
     public string $headingTag;
     public string $itemHeadingTag;
 
@@ -31,7 +33,7 @@ final class Category implements CategoryNodeInterface
         public string $categoryName,
         public string $slug,
         public ?int $parentId = null,
-        public ?string $description = null,
+        ?string $description = null,
         public ?string $imageUrl = null,
         public int $sortOrder = 0,
         public bool $isActive = true,
@@ -66,9 +68,12 @@ final class Category implements CategoryNodeInterface
         public ?string $googleProductCategory = null,
         public int $articlesCount = 0,
         public ?string $updatedAt = null,
-        public ?string $iconClass = null
+        public ?string $iconClass = null,
+        public ?string $intro = null,
+        public ?string $displayOptionsJson = null,
     ) {
         $this->name = $this->categoryName;
+        $this->description = self::sanitizeDescriptionPreservingMore($description);
         $cleanHeading = strtolower(trim($headingTag));
         $cleanItemHeading = strtolower(trim($itemHeadingTag));
         $this->headingTag = in_array($cleanHeading, self::ALLOWED_HEADING_TAGS, true) ? $cleanHeading : 'h1';
@@ -115,6 +120,17 @@ final class Category implements CategoryNodeInterface
     public function categorySlug(): string { return $this->slug; }
     public function categoryTitle(): string { return $this->categoryName; }
     public function categoryDescription(): ?string { return $this->description; }
+    public function categoryDescriptionMarkup(): ?\Twig\Markup
+    {
+        return $this->description !== null && $this->description !== ''
+            ? new \Twig\Markup($this->description, 'UTF-8')
+            : null;
+    }
+    public function categoryIntro(): ?string { return $this->intro; }
+    public function categoryDescriptionPosition(): string { return $this->descriptionPosition; }
+    public function categoryHeadingTag(): string { return $this->headingTag; }
+    public function categoryItemHeadingTag(): string { return $this->itemHeadingTag; }
+    public function categoryDisplayOptionsJson(): ?string { return $this->displayOptionsJson; }
     public function categoryImageUrl(): ?string { return $this->imageUrl; }
     public function categoryIconClass(): ?string { return $this->iconClass; }
     public function categoryLanguageCode(): string { return $this->languageCode; }
@@ -134,5 +150,15 @@ final class Category implements CategoryNodeInterface
     public function childCategories(): array
     {
         return $this->children;
+    }
+
+    private static function sanitizeDescriptionPreservingMore(?string $raw): ?string
+    {
+        if ($raw === null || trim($raw) === '') {
+            return null;
+        }
+        $parts = preg_split('/<!--\s*more\s*-->/i', $raw, 2) ?: [$raw];
+
+        return implode('<!-- more -->', array_map(HtmlSanitizerService::sanitizeRichText(...), $parts));
     }
 }

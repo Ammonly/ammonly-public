@@ -334,10 +334,14 @@
     async function handleNewsletterSubmit(form, submitter) {
         const endpoint = form.dataset?.endpoint || "/shop/account/privacy/newsletter";
         const unsubscribeAll = Boolean(submitter?.dataset?.shopNewsletterUnsubAll === "1");
+        const quickSub = Boolean(submitter?.dataset?.shopNewsletterQuickSub === "1");
         const categories = unsubscribeAll
             ? []
             : Array.from(form.querySelectorAll('[name="categories[]"]:checked')).map((el) => String(el.value || ""));
-        const res = await submitAndSync(endpoint, { categories, unsubscribe_all: unsubscribeAll },
+        const payload = quickSub
+            ? { categories, unsubscribe_all: unsubscribeAll, quick_subscribe_default: true }
+            : { categories, unsubscribe_all: unsubscribeAll };
+        const res = await submitAndSync(endpoint, payload,
             "privacy_newsletter_saved", "Newsletter category preferences have been updated.");
         if (res?.newsletter?.doi_sent) {
             showStatus(
@@ -379,14 +383,8 @@
     }
 
     globalThis.AmmonlyShopPrivacy = {
-        loadModalContent,
-        syncFromSnapshot,
-        renderChatTokens,
-        clearChatTokens,
-        listChatTokenEntries,
-        postJson,
-        navigateSameOrigin,
-        readCsrfToken,
+        loadModalContent, syncFromSnapshot, renderChatTokens, clearChatTokens,
+        listChatTokenEntries, postJson, navigateSameOrigin, readCsrfToken,
     };
     if (document.readyState === "loading") {
         document.addEventListener("DOMContentLoaded", bindEvents);

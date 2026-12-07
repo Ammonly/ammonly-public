@@ -4,7 +4,7 @@
   @file resources/themes/wcag/blocks/guest_template_switcher.twig
   @description WCAG 2.2 AAA override for `GuestTemplateSwitcherPluginBlock`.
 #}
-{% if is_authenticated %}
+{% if use_post_form|default(is_authenticated|default(false)) %}
 <form action="{{ action_url|e('html_attr') }}"
       method="POST"
       class="d-inline-flex align-items-center gap-1 m-0 ammonly-plugin-template-switcher wcag-dock-select-wrap">

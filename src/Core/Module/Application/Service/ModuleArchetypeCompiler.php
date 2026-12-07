@@ -65,7 +65,6 @@ final class ModuleArchetypeCompiler
             "  `updated_at` datetime(6) NOT NULL DEFAULT current_timestamp(6) ON UPDATE current_timestamp(6)",
             "  `created_by` int(10) unsigned NOT NULL DEFAULT 1 COMMENT 'Creator user ID'",
             "  `owner` int(10) unsigned NOT NULL DEFAULT 1 COMMENT 'Owner user ID'",
-            '  `co_owners` json DEFAULT NULL',
             '  `shared_with` json DEFAULT NULL',
         ];
 

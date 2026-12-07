@@ -98,6 +98,20 @@
 
     function initFolderTreeToggle() {
         document.addEventListener("click", function (e) {
+            const checkBtn = e.target.closest?.("[data-action='check-account-mail']");
+            if (checkBtn) {
+                const mboxId = checkBtn.getAttribute("data-mailbox-id");
+                root.AmmonlyWebmailCache?.invalidateMailbox?.(mboxId);
+                const activeLink = document.querySelector(
+                    '.webmail-folder-link.active[data-mailbox-id="' + mboxId + '"]'
+                );
+                const hxGet = activeLink?.getAttribute("hx-get");
+                if (hxGet && root.htmx?.ajax) {
+                    const refreshUrl = hxGet + (hxGet.includes("?") ? "&refresh=1" : "?refresh=1");
+                    root.htmx.ajax("GET", refreshUrl, { target: "#webmail-messages-container", swap: "innerHTML" });
+                }
+                return;
+            }
             if (e.target.closest(".webmail-account-actions") || e.target.closest(".dropdown-menu")) {
                 return;
             }
@@ -165,7 +179,8 @@
         if (expandedIds.length > 0) {
             qParams.push("expanded_ids=" + encodeURIComponent(expandedIds.join(",")));
         }
-        const url = "/htmx/mail/folders" + (qParams.length > 0 ? "?" + qParams.join("&") : "");
+        const rawUrl = "/htmx/mail/folders" + (qParams.length > 0 ? "?" + qParams.join("&") : "");
+        const url = globalThis.AmmonlyUtils?.prefixPath?.(rawUrl) || rawUrl;
         root.htmx.ajax("GET", url, { target: "#webmail-folders-container", swap: "innerHTML" });
     };
 
@@ -247,12 +262,12 @@
             const isMatch = header.getAttribute("data-mailbox-id") === activeStr;
             header.classList.toggle("is-active", isMatch);
             header.closest(".webmail-account-group")?.classList.toggle("is-active-account", isMatch);
-            header.querySelector(".webmail-account-label, .webmail-account-toggle span.fw-semibold")
-                ?.classList.toggle("text-primary", isMatch);
+            header.querySelector(".webmail-account-label")?.classList.remove("text-primary");
         });
         const composeBtn = document.getElementById("btn-webmail-compose");
         if (composeBtn) {
-            composeBtn.setAttribute("hx-get", "/htmx/mail/compose?mailbox_id=" + encodeURIComponent(activeStr));
+            const rawCompose = "/htmx/mail/compose?mailbox_id=" + encodeURIComponent(activeStr);
+            composeBtn.setAttribute("hx-get", globalThis.AmmonlyUtils?.prefixPath?.(rawCompose) || rawCompose);
             root.htmx?.process?.(composeBtn);
         }
     }

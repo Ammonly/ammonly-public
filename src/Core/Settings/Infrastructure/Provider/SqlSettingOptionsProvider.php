@@ -84,6 +84,31 @@ final readonly class SqlSettingOptionsProvider implements SettingOptionsProvider
         return $options;
     }
 
+    public function hasActiveModules(array $moduleNames, string $tierCode, string $targetPrefix = ''): bool
+    {
+        $defaultActive = in_array(strtolower(trim($tierCode)), ['panel', 'crm', 'shop'], true);
+        if ($this->pdo === null || $moduleNames === []) {
+            return $defaultActive;
+        }
+        $prefix = $targetPrefix !== '' ? $targetPrefix : $this->tablePrefix;
+        try {
+            $safeTable = SqlIdentifierValidator::assertIdentifier($prefix . 'core_module_records');
+            if (SqlTableSchemaHelper::getTableColumns($this->pdo, $safeTable) !== []) {
+                $placeholders = implode(',', array_fill(0, count($moduleNames), '?'));
+                $stmt = $this->pdo->prepare(
+                    "SELECT 1 FROM `{$safeTable}` WHERE `name` IN ({$placeholders}) AND `special_access` = 1 LIMIT 1"
+                );
+                $stmt->execute(array_values($moduleNames));
+                $defaultActive = $stmt->fetchColumn() !== false;
+                $stmt->closeCursor();
+            }
+        } catch (PDOException $e) {
+            error_log('[SqlSettingOptionsProvider::hasActiveModules] ' . $e->getMessage());
+        }
+
+        return $defaultActive;
+    }
+
     /** @return list<array{value: string, label: string}> */
     private function queryActiveCurrencies(PDO $pdo, string $table): array
     {

@@ -9,6 +9,7 @@ namespace App\Core\Grid\Widget\Application\Service;
 defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
 use App\Core\Database\Security\SqlIdentifierValidator;
+use App\Core\Engine\Application\Persistence\CoOwnerSnapshotColumn;
 use App\Core\Engine\Application\Query\Clause\UniversalFilterClauseBuilderInterface;
 use App\Core\Engine\Application\Security\PermissionGuard;
 use App\Core\Engine\Domain\Exception\PermissionDeniedException;
@@ -92,6 +93,15 @@ final class WidgetAggregationQueryBuilder
         $strippedCol = str_starts_with($rawCol, $alias . '.')
             ? substr($rawCol, strlen($alias) + 1)
             : $rawCol;
+
+        if ($strippedCol === CoOwnerSnapshotColumn::COLUMN) {
+            $aliased = (new CoOwnerSnapshotColumn())->expression($this->pdo, $module, "`{$alias}`");
+            $expr = $aliased !== null
+                ? (string) preg_replace('/\s+AS\s+`co_owners`$/i', '', $aliased)
+                : 'NULL';
+
+            return [$expr, $field];
+        }
 
         if ($field !== null && $this->dimensionResolver->isDateField($field)) {
             $safeCol = SqlIdentifierValidator::assertIdentifier($strippedCol);
@@ -329,6 +339,9 @@ final class WidgetAggregationQueryBuilder
 
         $safeAlias = SqlIdentifierValidator::assertIdentifier($tableAlias);
         $strippedCol = str_starts_with($col, $safeAlias . '.') ? substr($col, strlen($safeAlias) + 1) : $col;
+        if ($strippedCol === CoOwnerSnapshotColumn::COLUMN) {
+            return self::SQL_COUNT;
+        }
         $safeCol = SqlIdentifierValidator::assertIdentifier($strippedCol);
         $qualifiedCol = "`{$safeAlias}`.`{$safeCol}`";
 

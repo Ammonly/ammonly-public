@@ -37,4 +37,6 @@ return [
         'Link został wysłany przed chwilą. Sprawdź skrzynkę i spróbuj ponownie za kilka minut.',
     'verify_email_state_resent'        => 'Nowy link potwierdzający został wysłany na Twój adres e-mail.',
     'verify_email_takeover_cta'        => 'To nie ja zakładałem to konto',
+    'published_at'                     => 'Opublikowano:',
+    'shop_price_net_plus_vat'          => 'netto + VAT',
 ];

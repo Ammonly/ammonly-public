@@ -143,7 +143,7 @@ final readonly class SqlNestedSetTreeRepository
     /**
      * @param list<array{id:int,parent_id:int|null,level:int,lft:int,rgt:int,sort_order:int,path:string}> $computed
      */
-    public function persistCoordinates(string $tableName, array $computed): void
+    public function persistCoordinates(string $tableName, array $computed, bool $preserveSortOrder = false): void
     {
         $safeTable = $this->sanitizeIdentifier($tableName);
         $ownTx = !$this->pdo->inTransaction();
@@ -151,19 +151,19 @@ final readonly class SqlNestedSetTreeRepository
             $this->pdo->beginTransaction();
         }
         try {
+            $sortSql = $preserveSortOrder ? '' : '`sort_order` = :sort_order, ';
             $sql = "UPDATE `{$safeTable}` SET `parent_id` = :parent_id, `level` = :level, "
-                . '`lft` = :lft, `rgt` = :rgt, `sort_order` = :sort_order, `path` = :path WHERE `id` = :id';
+                . "`lft` = :lft, `rgt` = :rgt, {$sortSql}`path` = :path WHERE `id` = :id";
             $stmt = $this->pdo->prepare($sql);
             foreach ($computed as $n) {
-                $stmt->execute([
-                    ':parent_id' => $n['parent_id'],
-                    ':level' => $n['level'],
-                    ':lft' => $n['lft'],
-                    ':rgt' => $n['rgt'],
-                    ':sort_order' => $n['sort_order'],
-                    ':path' => $n['path'],
-                    ':id' => $n['id'],
-                ]);
+                $params = [
+                    ':parent_id' => $n['parent_id'], ':level' => $n['level'],
+                    ':lft' => $n['lft'], ':rgt' => $n['rgt'], ':path' => $n['path'], ':id' => $n['id'],
+                ];
+                if (!$preserveSortOrder) {
+                    $params[':sort_order'] = $n['sort_order'];
+                }
+                $stmt->execute($params);
             }
             if ($ownTx) {
                 $this->pdo->commit();
@@ -269,10 +269,10 @@ final readonly class SqlNestedSetTreeRepository
         $table = SqlIdentifierValidator::quote($this->tablePrefix . 'core_picklist_value_records');
         $cols = '`picklist_id`, `value`, `short_code`, `label`, `sort_order`, `color`, `icon_class`, '
             . '`is_default`, `is_editable`, `is_active`, `is_pending_delete`, `created_at`, `updated_at`, '
-            . '`created_by`, `owner`, `co_owners`';
+            . '`created_by`, `owner`';
         $sql = "INSERT INTO {$table} ({$cols}) SELECT :target_id, `value`, `short_code`, "
             . '`label`, `sort_order`, `color`, `icon_class`, `is_default`, `is_editable`, `is_active`, 0, '
-            . 'CURRENT_TIMESTAMP, CURRENT_TIMESTAMP, :created_by, :owner, `co_owners` '
+            . 'CURRENT_TIMESTAMP, CURRENT_TIMESTAMP, :created_by, :owner '
             . "FROM {$table} WHERE `picklist_id` = :source_id AND `is_pending_delete` = 0";
         $this->pdo->prepare($sql)->execute([
             ':target_id'  => $targetId,

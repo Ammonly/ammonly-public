@@ -12,7 +12,7 @@
 {% endblock %}
 
 {% block content %}
-<div class="webmail-root-container d-flex flex-column flex-grow-1 {{ is_standalone ? 'vh-100' : 'h-100' }}
+<div class="webmail-root-container d-flex flex-column flex-grow-1 {{ is_standalone ? 'vh-100' : '' }}
             overflow-hidden" id="webmail-root-container">
     {% if not has_mailboxes %}
         {# User has no connected mailboxes: show centered login connect card #}

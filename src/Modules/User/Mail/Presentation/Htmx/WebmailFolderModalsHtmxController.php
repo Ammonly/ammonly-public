@@ -41,12 +41,13 @@ final readonly class WebmailFolderModalsHtmxController
     public function folderModal(ServerRequestInterface $request): ResponseInterface
     {
         $userId = (int) $this->currentUser->getId();
+        $this->unlockSession();
         $params = $request->getQueryParams();
         $mailboxId = (int) ($params['mailbox_id'] ?? 0);
         $folderPath = (string) ($params['folder'] ?? '');
         $mode = (string) ($params['mode'] ?? 'create');
 
-        $folders = $this->folderService->getMailboxFolders($mailboxId, $userId);
+        $folders = $this->flattenFolderTree($this->folderService->getMailboxFolders($mailboxId, $userId, true));
 
         $html = $this->twig->render('mail/webmail/partials/folder_modal.twig', [
             'mailbox_id'  => $mailboxId,
@@ -64,12 +65,13 @@ final readonly class WebmailFolderModalsHtmxController
     public function deleteFolderModal(ServerRequestInterface $request): ResponseInterface
     {
         $userId = (int) $this->currentUser->getId();
+        $this->unlockSession();
         $params = $request->getQueryParams();
         $mailboxId = (int) ($params['mailbox_id'] ?? 0);
         $folderPath = (string) ($params['folder'] ?? '');
 
         $mailbox = $this->authService->getMailboxForUser($mailboxId, $userId);
-        $tree = $this->folderService->getMailboxFolders($mailboxId, $userId);
+        $tree = $this->folderService->getMailboxFolders($mailboxId, $userId, true);
         $flat = $this->flattenFolderTree($tree);
 
         // Filter out folder being deleted and its subfolders
@@ -141,5 +143,12 @@ final readonly class WebmailFolderModalsHtmxController
             ->withHeader('Content-Type', 'text/html; charset=utf-8');
         $response->getBody()->write($html);
         return $response;
+    }
+
+    private function unlockSession(): void
+    {
+        if (session_status() === PHP_SESSION_ACTIVE) {
+            session_write_close();
+        }
     }
 }

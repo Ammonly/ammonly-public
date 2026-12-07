@@ -44,7 +44,6 @@ CREATE TABLE IF NOT EXISTS `c_mod_users_records` (
   `comments_read_watermark_at` datetime(6) DEFAULT NULL,
   `created_by` int(10) unsigned NOT NULL DEFAULT 1,
   `owner` int(10) unsigned NOT NULL DEFAULT 1,
-  `co_owners` longtext CHARACTER SET utf8mb4 COLLATE utf8mb4_bin DEFAULT NULL CHECK (json_valid(`co_owners`)),
   `number_format_preset` varchar(32) NOT NULL DEFAULT 'pl_PL',
   `decimal_separator` varchar(4) NOT NULL DEFAULT ',',
   `thousands_separator` varchar(16) NOT NULL DEFAULT 'space',

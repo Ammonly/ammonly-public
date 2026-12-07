@@ -261,6 +261,90 @@ final class WebmailFolderCacheManager implements WebmailFolderCacheManagerInterf
         }
     }
 
+    /**
+     * Updates the cached unseen message counter for a specific folder path in memory and database.
+     */
+    public function setFolderUnseenCount(int $mailboxId, string $folderPath, int $unseenCount): void
+    {
+        $cached = $this->getCachedAccountFolders($mailboxId);
+        if ($cached === null || $cached === []) {
+            return;
+        }
+        $normalizedUnseen = max(0, $unseenCount);
+        $changed = false;
+        $updated = $this->updateNodesUnseenRecursive($cached, $folderPath, $normalizedUnseen, $changed);
+        if ($changed) {
+            $this->saveCachedAccountFolders($mailboxId, $updated);
+        }
+    }
+
+    /**
+     * Invalidates cached folder hierarchy for a mailbox in memory and database.
+     */
+    public function invalidateCachedAccountFolders(int $mailboxId): void
+    {
+        if ($this->cache !== null) {
+            try {
+                $this->cache->psr()->delete($this->folderCacheKey($mailboxId));
+            } catch (Exception $e) {
+                error_log('[WebmailFolderCacheManager] invalidate memory cache notice: ' . $e->getMessage());
+            }
+        }
+        try {
+            $tbl = $this->resolveMailboxesTable();
+            if ($tbl !== null) {
+                $quotedTbl = SqlIdentifierValidator::quote($tbl);
+                $stmt = $this->pdo->prepare("UPDATE {$quotedTbl} SET `cached_folders` = NULL WHERE `id` = :id");
+                if ($stmt !== false) {
+                    $stmt->execute([':id' => $mailboxId]);
+                }
+            }
+        } catch (Exception $e) {
+            error_log('[WebmailFolderCacheManager] invalidate db cache notice: ' . $e->getMessage());
+        }
+    }
+
+    /**
+     * @param array<MailFolderDto> $nodes
+     * @return array<MailFolderDto>
+     */
+    private function updateNodesUnseenRecursive(
+        array $nodes,
+        string $targetPath,
+        int $unseenCount,
+        bool &$changed
+    ): array {
+        $result = [];
+        foreach ($nodes as $node) {
+            $children = $node->hasChildren()
+                ? $this->updateNodesUnseenRecursive($node->children, $targetPath, $unseenCount, $changed)
+                : $node->children;
+            $isMatch = strcasecmp($node->path, $targetPath) === 0;
+            if ($isMatch && $node->unseenMessages !== $unseenCount) {
+                $changed = true;
+            }
+            $nextUnseen = $isMatch ? $unseenCount : $node->unseenMessages;
+            $result[] = ($isMatch || $children !== $node->children)
+                ? new MailFolderDto(
+                    id: $node->id,
+                    name: $node->name,
+                    path: $node->path,
+                    delimiter: $node->delimiter,
+                    attributes: $node->attributes,
+                    specialUse: $node->specialUse,
+                    totalMessages: $node->totalMessages,
+                    unseenMessages: $nextUnseen,
+                    uidNext: $node->uidNext,
+                    uidValidity: $node->uidValidity,
+                    highestModseq: $node->highestModseq,
+                    children: $children
+                )
+                : $node;
+        }
+
+        return $result;
+    }
+
     private function resolveMailboxesTable(): ?string
     {
         $tbl = $this->resolveTierPrefix() . 'mod_user_mailboxes_records';

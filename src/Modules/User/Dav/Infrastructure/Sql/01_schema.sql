@@ -16,7 +16,6 @@ CREATE TABLE IF NOT EXISTS `c_mod_dav_devices` (
   `created_at` datetime(6) NOT NULL DEFAULT current_timestamp(6),
   `updated_at` datetime(6) NOT NULL DEFAULT current_timestamp(6) ON UPDATE current_timestamp(6),
   `owner` INT(11) UNSIGNED DEFAULT NULL,
-  `co_owners` JSON DEFAULT NULL,
   `shared_with` JSON DEFAULT NULL,
   `is_shared` TINYINT(1) UNSIGNED NOT NULL DEFAULT 0,
   PRIMARY KEY (`id`),

@@ -93,6 +93,14 @@
         'badge': 0
     },
     {
+        'key': 'newsletter',
+        'href': acc_base ~ '/account#newsletter',
+        'icon': 'bi-envelope-paper-heart',
+        'label': 'account_newsletter_nav'|trans('shop')|default('Newsletter'),
+        'active': active_item == 'newsletter',
+        'badge': 0
+    },
+    {
         'key': 'privacy',
         'href': acc_base ~ '/account/privacy',
         'icon': 'bi-shield-lock',
@@ -101,6 +109,14 @@
         'badge': 0
     }
 ] %}
+{% set acc_cfg = (storefront_base_style|default({}))|merge(style_config|default({})) %}
+{% set raw_a_cwl = storefront_config.wishlist_enabled ?? (wishlist_enabled ?? true) %}
+{% set raw_a_twl = show_wishlist ?? (acc_cfg.show_wishlist ?? true) %}
+{% set eff_acc_wl = (raw_a_cwl and not (raw_a_cwl is same as('false')))
+    and (raw_a_twl and not (raw_a_twl is same as('false'))) %}
+{% if not eff_acc_wl %}
+    {% set nav_items = nav_items|filter(it => not (it.is_wishlist|default(false))) %}
+{% endif %}
 
 {# Mobile (< 992px): Horizontal scrollable pill tabs bar #}
 <nav class="shop-account-mobile-tabs d-lg-none mb-2"

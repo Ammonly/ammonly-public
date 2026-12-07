@@ -1,0 +1,101 @@
+{# For full copyright and license information, please see the LICENSE.md file. #}
+{#
+  @file resources/templates/shop/cms/_partials/article_card_meta.twig
+  @description Shared CMS card metadata, intro/excerpt, and tag pills partial honoring `presentation_params`
+               and 4-level `Global -> Category -> Menu -> Article` inheritance (`#115`, `#116`, `#118`, `#120`).
+  @var object|array article
+  @var \App\Core\Cms\Domain\Model\MenuPresentationParamsDto|null pres
+  @var string mode ('meta'|'excerpt'|'tags')
+#}
+{% set eff = (pres is defined and pres is not null and article.pageId is defined)
+    ? pres.forArticle(article)
+    : (pres|default(null)) %}
+{% set render_mode = mode|default('meta') %}
+
+{% if render_mode == 'meta' %}
+    {% set pub_date = article.publishUp|default(article.publish_up|default(article.createdAt|default(null))) %}
+    {% set mod_date = article.updatedAt|default(article.updated_at|default(null)) %}
+    {% set art_author = article.authorName|default(article.author_name|default('')) %}
+    {% set read_mins = read_minutes|default(article.read_minutes|default(0)) %}
+    {% set raw_icon = article.iconClass|default(article.icon_class|default('')) %}
+    {% set fallback_icon = eff ? eff.defaultArticleIcon : 'bi bi-file-earmark-code' %}
+    {% set art_icon = raw_icon != '' ? raw_icon : fallback_icon %}
+    {% set show_icon = (eff is null or eff.showIcon) and show_icon_badge|default(false) %}
+    {% set show_pub = (eff is null or eff.showPublishDate) and pub_date %}
+    {% set show_mod = (eff and eff.showModifiedDate) and mod_date %}
+    {% set show_auth = (eff is null or eff.showAuthor) and art_author != '' %}
+    {% set show_read = (eff is null or eff.showReadingTime) and read_mins > 0 %}
+    {% set is_feat = article.isFeatured|default(false) %}
+    {% if is_feat or show_icon or show_pub or show_mod or show_auth or show_read %}
+        <div class="d-flex flex-wrap align-items-center gap-2 small shop-text-muted mb-2">
+            {% if is_feat %}
+                <span class="shop-telemetry-pill shop-telemetry-pill--warning">
+                    <i class="bi bi-star-fill" aria-hidden="true"></i>
+                    <span>{{- 'featured_lead_story'|trans('shop')|default('Featured Story') -}}</span>
+                </span>
+            {% endif %}
+            {% if show_icon %}
+                <span class="d-inline-flex align-items-center text-info">
+                    <i class="{{ art_icon|e('html_attr') }}" aria-hidden="true"></i>
+                </span>
+            {% endif %}
+            {% if show_pub %}
+                <span class="tabular-nums">
+                    <i class="bi bi-calendar3 me-1" aria-hidden="true"></i>
+                    <time datetime="{{ pub_date|date('c') }}">{{- pub_date|date('d.m.Y') -}}</time>
+                </span>
+            {% endif %}
+            {% if show_mod %}
+                <span class="tabular-nums">
+                    <i class="bi bi-clock-history me-1" aria-hidden="true"></i>
+                    <time datetime="{{ mod_date|date('c') }}">{{- mod_date|date('d.m.Y') -}}</time>
+                </span>
+            {% endif %}
+            {% if show_auth %}
+                <span>
+                    <i class="bi bi-person me-1" aria-hidden="true"></i>{{- art_author|e('html') -}}
+                </span>
+            {% endif %}
+            {% if show_read %}
+                <span>
+                    <i class="bi bi-clock me-1" aria-hidden="true"></i>
+                    {{- read_mins }} {{ 'blog_reading_time'|trans('cms')|default('min read') -}}
+                </span>
+            {% endif %}
+        </div>
+    {% endif %}
+{% elseif render_mode == 'excerpt' %}
+    {% set allow_excerpt = eff is null or eff.showExcerpt %}
+    {% set intro_mode = eff ? eff.introDisplayMode : (article.introDisplayMode|default('both')) %}
+    {% set max_chars = max_length|default(eff ? eff.introLength : 160) %}
+    {% if allow_excerpt and intro_mode in ['both', 'list_only'] %}
+        {% set raw_exc = article.excerpt|default('')|trim %}
+        {% set fallback_mode = eff ? eff.excerptFallback : 'none' %}
+        {% set preview_txt = raw_exc != ''
+            ? raw_exc
+            : (fallback_mode == 'content_slice' ? (article.content|default('')|striptags|trim) : '') %}
+        {% if preview_txt != '' %}
+            {% set sliced = preview_txt|slice(0, max_chars) %}
+            {% set ellipsis = (preview_txt|length) > max_chars and raw_exc == '' ? '...' : '' %}
+            <p class="{{ excerpt_class|default('small shop-text-muted mb-0')|e('html_attr') }}">
+                {{- sliced|e('html') }}{{ ellipsis -}}
+            </p>
+        {% endif %}
+    {% endif %}
+{% elseif render_mode == 'tags' %}
+    {% set art_tags = article.pageTags is defined ? article.pageTags() : (article.tags|default([])) %}
+    {% set root_prefix = root_url|default('/shop') %}
+    {% set tag_base = (active_tier|default('shop')) == 'shop' ? (root_prefix ~ '/tag/') : (root_prefix ~ '/cms/tag/') %}
+    {% if (eff is null or eff.showTags) and art_tags is iterable and art_tags is not empty %}
+        <div class="d-flex flex-wrap gap-1 {{ tags_class|default('mt-2')|e('html_attr') }}">
+            {% for tag in art_tags|slice(0, 5) %}
+                {% set clean_tag = tag|lower|replace({' ': '-'})|e('url') %}
+                <a href="{{ (tag_base ~ clean_tag)|e('html_attr') }}"
+                   class="badge bg-secondary-subtle text-secondary-emphasis text-decoration-none"
+                   rel="tag">
+                    #{{ tag|e('html') }}
+                </a>
+            {% endfor %}
+        </div>
+    {% endif %}
+{% endif %}

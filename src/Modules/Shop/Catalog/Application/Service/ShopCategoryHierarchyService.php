@@ -298,10 +298,12 @@ final readonly class ShopCategoryHierarchyService
     ): array {
         $catalogService = $services['catalog'];
         $policy = $services['policy'];
-        $visibleCategories = $catalogService->filterAccessibleCategories(
-            self::buildLocalizedTree($allCategories, $locale),
-            $policy,
-            $visitorCtx
+        $visibleCategories = ShopCatalogCategoryFilter::filterTree(
+            $catalogService->filterAccessibleCategories(
+                self::buildLocalizedTree($allCategories, $locale),
+                $policy,
+                $visitorCtx
+            )
         );
         $filteredCurrent = self::findById($visibleCategories, $currentCategory->id) ?? $currentCategory;
         $router = $services['hierarchy_router'] ?? null;

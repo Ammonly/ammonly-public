@@ -35,6 +35,9 @@ final readonly class ApiPayloadGuardMiddleware implements MiddlewareInterface
     /** @var int Default max multipart payload size in bytes (10 MB). */
     public const int DEFAULT_MAX_MULTIPART_BYTES = 10485760;
 
+    /** @var int Max template package archive body bytes (25 MB raw / ~34 MB base64 envelope). */
+    private const int MAX_TEMPLATE_IMPORT_BYTES = 35_651_584;
+
     /** @var list<string> HTTP methods requiring media-type validation when carrying a body. */
     private const array BODY_ENFORCED_METHODS = ['POST', 'PUT', 'PATCH', 'DELETE'];
 
@@ -136,6 +139,9 @@ final readonly class ApiPayloadGuardMiddleware implements MiddlewareInterface
 
     private function resolveEffectiveByteLimit(ServerRequestInterface $request, bool $isMultipart): int
     {
+        if (str_contains($request->getUri()->getPath(), '/view-templates/import')) {
+            return self::MAX_TEMPLATE_IMPORT_BYTES;
+        }
         $resolved = $request->getAttribute(ResolvedApiRouteContext::ATTRIBUTE_NAME);
         $planeLimit = $resolved instanceof ResolvedApiRouteContext
             ? $resolved->plane->maxPayloadBytes()

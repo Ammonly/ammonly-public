@@ -200,9 +200,12 @@ final readonly class ShellTemplatePackageImporter
      */
     private function stageAndCopyStaticAssets(string $packageDir, AppTier $tier, string $slug, array $assetJson): array
     {
+        $storageAssetsRoot = $this->tierPathResolver->getImportedTemplatesPath($this->basePath, $tier)
+            . '/' . $slug . '/assets';
+        SafeDirectory::ensure($storageAssetsRoot, 0750);
         $publicRoot = rtrim($this->basePath, '/\\') . '/public';
-        $assetsRoot = $this->tierPathResolver->getImportedTemplateAssetsPath($publicRoot, $tier) . '/' . $slug;
-        SafeDirectory::ensure($assetsRoot, 0755);
+        $publicAssetsRoot = $this->tierPathResolver->getImportedTemplateAssetsPath($publicRoot, $tier) . '/' . $slug;
+        $mirrorToPublic = SafeDirectory::ensureIfWritable($publicAssetsRoot, 0755);
         $publicPrefix = '/assets/tiers/' . $tier->value . '/templates/' . $slug . '/';
         $copiedRel = [];
 
@@ -225,9 +228,14 @@ final readonly class ShellTemplatePackageImporter
                 continue;
             }
             $content = $this->sanitizeStaticAssetContent($ext, (string) file_get_contents($file->getPathname()), $rel);
-            $dest = TemplateLayoutSecuritySanitizer::resolveAndPrepareWritablePath($assetsRoot, $rel, 0755);
-            file_put_contents($dest, $content);
-            SafeDirectory::chmodQuietly($dest, 0644);
+            $storageDest = TemplateLayoutSecuritySanitizer::resolveAndPrepareWritablePath($storageAssetsRoot, $rel);
+            file_put_contents($storageDest, $content);
+            SafeDirectory::chmodQuietly($storageDest, 0640);
+            if ($mirrorToPublic) {
+                $dest = TemplateLayoutSecuritySanitizer::resolveAndPrepareWritablePath($publicAssetsRoot, $rel, 0755);
+                file_put_contents($dest, $content);
+                SafeDirectory::chmodQuietly($dest, 0644);
+            }
             $copiedRel[$rel] = $publicPrefix . $rel;
         }
 

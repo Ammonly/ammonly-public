@@ -32,17 +32,44 @@ final readonly class PicklistBadgeMetadataResolver
         mixed $rawValue,
         FieldMetadata $field
     ): void {
-        if ($field->uitypeName === 'multi_select') {
+        if (in_array($field->uitypeName, ['multi_select', '6015'], true)) {
             self::attachMultiBadges($targetRow, $key, $rawValue, $field);
             return;
         }
 
+        $isPicklist = self::isPicklistField($field);
         $rawKey = is_scalar($rawValue) ? trim((string) $rawValue) : '';
         if ($rawKey === '') {
+            self::attachEmptyRawIfPicklist($targetRow, $key, $rawValue, $isPicklist);
             return;
         }
 
         $effectiveKey = self::resolveEffectiveKey($targetRow, $sourceRow, $key, $rawKey, $field);
+        if ($isPicklist) {
+            $targetRow[$key . '_raw'] = $effectiveKey;
+        }
+        self::attachSingleBadgeStyle($targetRow, $key, $effectiveKey, $field);
+    }
+
+    /** @param array<string, mixed> $targetRow */
+    private static function attachEmptyRawIfPicklist(
+        array &$targetRow,
+        string $key,
+        mixed $rawValue,
+        bool $isPicklist
+    ): void {
+        if ($isPicklist && ($rawValue === null || is_scalar($rawValue))) {
+            $targetRow[$key . '_raw'] = $rawValue === null ? null : '';
+        }
+    }
+
+    /** @param array<string, mixed> $targetRow */
+    private static function attachSingleBadgeStyle(
+        array &$targetRow,
+        string $key,
+        string $effectiveKey,
+        FieldMetadata $field
+    ): void {
         $styles = $field->validationRules['picklist_styles'] ?? null;
         $style = is_array($styles) && is_array($styles[$effectiveKey] ?? null) ? $styles[$effectiveKey] : null;
         if ($style === null) {
@@ -60,8 +87,20 @@ final readonly class PicklistBadgeMetadataResolver
         }
     }
 
+    private static function isPicklistField(FieldMetadata $field): bool
+    {
+        return !$field->hasRelation()
+            && (
+                in_array($field->uitypeName, [
+                    'single_select', 'picklist', 'badge_status', 'boolean_toggle', 'tree_select',
+                ], true)
+                || ($field->picklistId ?? 0) > 0
+                || $field->filterOptions !== []
+            );
+    }
+
     /**
-     * Attaches `{field}_badges` array for `multi_select` fields.
+     * Attaches `{field}_badges` array and `{field}_raw` keys for `multi_select` fields.
      *
      * @param array<string, mixed> $targetRow
      */
@@ -72,6 +111,7 @@ final readonly class PicklistBadgeMetadataResolver
         FieldMetadata $field
     ): void {
         $keys = MultiSelectTransformer::parseKeys($rawValue);
+        $targetRow[$key . '_raw'] = $keys;
         if ($keys === []) {
             return;
         }

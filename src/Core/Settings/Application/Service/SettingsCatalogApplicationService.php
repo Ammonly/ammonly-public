@@ -14,11 +14,10 @@ use App\Core\Instance\Domain\Exception\RemoteInstanceApiException;
 use App\Core\Instance\Domain\Model\UserInstance;
 use App\Core\Instance\Infrastructure\Client\RemoteInstanceApiClient;
 use App\Core\Instance\Infrastructure\Client\RemoteInstanceApiClientInterface;
-use App\Core\Settings\Domain\Repository\SettingsCatalogRepositoryInterface;
-use App\Core\Settings\Domain\Repository\SettingsRepositoryInterface;
-use App\Core\Settings\Domain\Service\SettingConstraintCatalog;
-use App\Core\Settings\Domain\Service\SettingsSecretMasker;
-use App\Core\Settings\Domain\Service\SettingValueValidator;
+use App\Core\Settings\Domain\Repository\{SettingsCatalogRepositoryInterface, SettingsRepositoryInterface};
+use App\Core\Settings\Domain\Service\{
+    SettingConstraintCatalog, SettingsSecretMasker, SettingValueValidator, TierPriceDisplayModeResolver
+};
 use App\Core\Settings\Infrastructure\Provider\SqlSettingOptionsProvider;
 use App\Core\Settings\Infrastructure\Repository\SqlSettingsCatalogRepository;
 use App\Core\Settings\Infrastructure\Repository\SqlSettingsRepository;
@@ -81,8 +80,13 @@ final readonly class SettingsCatalogApplicationService
             return $this->fetchRemoteCatalog($remoteInstance, $tierCode, $canEdit);
         }
         [$categoriesMap, $items] = [[], []];
+        $optProvider = new SqlSettingOptionsProvider($this->userPdo, $targetPrefix);
+        $hasPrice = $optProvider->hasActiveModules(
+            TierPriceDisplayModeResolver::PRICE_CONSUMER_MODULES, $tierCode, $targetPrefix
+        );
         foreach ($this->loadRawCatalogRows($targetPrefix) as $row) {
-            $item = $this->hydrateCatalogItem($row, $canEdit);
+            $rawItem = $this->hydrateCatalogItem($row, $canEdit);
+            $item = TierPriceDisplayModeResolver::enrichCatalogItem($rawItem, $hasPrice);
             $catCode = $item['category'];
             $categoriesMap[$catCode] ??= $this->constraintCatalog->describeCategory($catCode) + ['count' => 0];
             $categoriesMap[$catCode]['count']++;
@@ -345,10 +349,7 @@ final readonly class SettingsCatalogApplicationService
         return $rows;
     }
 
-    /**
-     * @param array<string, mixed> $row
-     * @return array<string, mixed>
-     */
+    /** @param array<string, mixed> $row @return array<string, mixed> */
     private function hydrateCatalogItem(array $row, bool $canEdit): array
     {
         [$key, $val] = [(string) ($row['setting_key'] ?? ''), (string) ($row['setting_value'] ?? '')];

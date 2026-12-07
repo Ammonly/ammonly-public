@@ -158,16 +158,17 @@ final readonly class WebmailMessageListHtmxController
         ?int $prevTotal
     ): ResponseInterface {
         $html = $this->twig->render('mail/webmail/partials/messages_list.twig', [
-            'messages'   => $fetched['messages'],
-            'total'      => $fetched['total'],
-            'page'       => $viewVars['page'],
-            'mailbox_id' => $viewVars['mailbox_id'],
-            'folder'     => $viewVars['folder'],
-            'filter'     => $viewVars['filter'],
-            'search'     => $viewVars['search'],
-            'criteria'   => $viewVars['criteria'],
-            'error'      => $fetched['error'],
-            'is_cached'  => $fetched['is_cached'],
+            'messages'      => $fetched['messages'],
+            'total'         => $fetched['total'],
+            'page'          => $viewVars['page'],
+            'mailbox_id'    => $viewVars['mailbox_id'],
+            'folder'        => $viewVars['folder'],
+            'filter'        => $viewVars['filter'],
+            'search'        => $viewVars['search'],
+            'criteria'      => $viewVars['criteria'],
+            'error'         => $fetched['error'],
+            'is_cached'     => $fetched['is_cached'],
+            'folder_unseen' => $fetched['folder_unseen'] ?? null,
         ]);
 
         $response = $this->htmlResponse($html);
@@ -219,10 +220,13 @@ final readonly class WebmailMessageListHtmxController
             $data = $this->messageService->fetchMessages($mailboxId, $userId, $criteria, $page, 25, $isRefresh);
 
             return [
-                'messages'  => $data['messages'],
-                'total'     => $data['total'],
-                'is_cached' => (bool) ($data['is_cached'] ?? false),
-                'error'     => null,
+                'messages'      => $data['messages'],
+                'total'         => $data['total'],
+                'is_cached'     => (bool) ($data['is_cached'] ?? false),
+                'folder_unseen' => isset($data['folder_unseen']) && is_int($data['folder_unseen'])
+                    ? $data['folder_unseen']
+                    : null,
+                'error'         => null,
             ];
         } catch (WebmailAuthException) {
             return $this->htmlResponse('Access to mailbox is forbidden.', 403);

@@ -55,7 +55,7 @@
                 {% endif %}
 
                 <form action="/shop/account/profile" method="POST" novalidate>
-                    {{ csrf_field()|raw }}
+                    {{ csrf_field() }}
 
                     <h2 class="h5 fw-bold shop-text-heading mb-3">
                         {{ 'account_contact_details'|trans('shop')|default('Contact Details') }}
@@ -191,6 +191,14 @@
                     </div>
                 </form>
             </section>
+
+            <div class="mt-4">
+                {% include 'shop/account/_newsletter_quick_card.twig' with {
+                    'newsletter_snapshot': newsletter_snapshot|default(null),
+                    'shop_base': shop_base|default('/shop'),
+                    'return_to': (shop_base|default('/shop')) ~ '/account/profile#newsletter'
+                } only %}
+            </div>
         </div>
     </div>
 </div>

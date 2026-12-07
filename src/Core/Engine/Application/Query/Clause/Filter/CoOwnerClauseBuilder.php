@@ -124,18 +124,6 @@ final class CoOwnerClauseBuilder implements ResettableCacheInterface
         return $prefix . 'core_access_user_owners';
     }
 
-    public function hasCoOwnersColumn(ModuleMetadata $module): bool
-    {
-        if ($this->pdo === null) {
-            return true;
-        }
-        if (!SqlIdentifierValidator::isValid($module->tableName)) {
-            return false;
-        }
-
-        return SqlTableSchemaHelper::hasColumn($this->pdo, $module->tableName, 'co_owners');
-    }
-
     public function isSqliteDriver(): bool
     {
         return $this->pdo !== null && (string) $this->pdo->getAttribute(PDO::ATTR_DRIVER_NAME) === 'sqlite';

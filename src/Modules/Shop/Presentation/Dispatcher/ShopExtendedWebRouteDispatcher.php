@@ -53,8 +53,9 @@ final readonly class ShopExtendedWebRouteDispatcher implements ModuleRouteDispat
 
     private ?StorefrontThemeAssetController $themeAssetController;
     private ?ShopQuickViewHtmxController $quickViewController;
+    private ?\App\Core\Theme\Presentation\Web\ThemeSwitchWebController $themeSwitchController;
 
-    /** @param array{themeAsset?: ?StorefrontThemeAssetController, quickView?: ?ShopQuickViewHtmxController} $extras */
+    /** @param array<string, mixed> $extras */
     public function __construct(
         private ResponseFactoryInterface $responseFactory,
         private ?ShopLegalComplianceWebController $legalController = null,
@@ -68,8 +69,12 @@ final readonly class ShopExtendedWebRouteDispatcher implements ModuleRouteDispat
         private ?ShopAiAndComparisonFeedWebController $aiFeedController = null,
         array $extras = []
     ) {
-        $this->themeAssetController = $extras['themeAsset'] ?? null;
-        $this->quickViewController = $extras['quickView'] ?? null;
+        $this->themeAssetController = ($extras['themeAsset'] ?? null) instanceof StorefrontThemeAssetController
+            ? $extras['themeAsset'] : null;
+        $this->quickViewController = ($extras['quickView'] ?? null) instanceof ShopQuickViewHtmxController
+            ? $extras['quickView'] : null;
+        $this->themeSwitchController = ($extras['themeSwitch'] ?? null)
+            instanceof \App\Core\Theme\Presentation\Web\ThemeSwitchWebController ? $extras['themeSwitch'] : null;
     }
 
     public function canDispatch(string $path): bool
@@ -91,7 +96,7 @@ final readonly class ShopExtendedWebRouteDispatcher implements ModuleRouteDispat
             || in_array($path, [
                 '/accessibility-statement', '/deklaracja-dostepnosci', '/cart/quote-pdf', '/order-tracking',
                 '/account/quotes', '/account/assets', '/account/downloads', '/account/contracts',
-                '/feeds/ceneo.xml', '/feeds/ai-products.jsonl', '/llms.txt',
+                '/feeds/ceneo.xml', '/feeds/ai-products.jsonl', '/llms.txt', '/switch-theme',
                 '/compare', '/compare/toggle', self::ROUTE_STOCK_ALERT, self::ROUTE_CPQ_UPLOAD,
             ], true);
     }
@@ -113,6 +118,15 @@ final readonly class ShopExtendedWebRouteDispatcher implements ModuleRouteDispat
     private function dispatchThemeAndQuickView(
         string $path, string $method, ServerRequestInterface $req
     ): ?ResponseInterface {
+        if ($path === '/switch-theme') {
+            $ctrl = $this->themeSwitchController ?? new \App\Core\Theme\Presentation\Web\ThemeSwitchWebController(
+                $this->responseFactory
+            );
+            $act = static fn(ServerRequestInterface $r): ResponseInterface => $ctrl->switchTheme($r);
+            return $method === 'POST'
+                ? $this->withCsrf($req, $act)
+                : $this->responseFactory->createResponse(405)->withHeader('Allow', 'POST');
+        }
         if ($method !== 'GET') {
             return null;
         }
@@ -121,9 +135,7 @@ final readonly class ShopExtendedWebRouteDispatcher implements ModuleRouteDispat
             && preg_match('#^/assets/theme-tokens/((?:[a-z]+-)?(\d+)(?:-([a-f0-9]{6,32}))?)\.css$#', $path, $m) === 1
         ) {
             $response = $this->themeAssetController->themeTokensCss(
-                $req,
-                (int) $m[2],
-                ($m[3] ?? '') !== '' ? $m[1] : null
+                $req, (int) $m[2], ($m[3] ?? '') !== '' ? $m[1] : null
             );
         } elseif ($this->quickViewController !== null
             && preg_match('#^/p/([A-Za-z0-9_-]+)/quick-view$#', $path, $m) === 1
@@ -378,16 +390,9 @@ final readonly class ShopExtendedWebRouteDispatcher implements ModuleRouteDispat
         if ($this->csrfMiddleware === null) {
             return ($action)($request);
         }
-
         return $this->csrfMiddleware->process($request, new class ($action) implements RequestHandlerInterface {
-            public function __construct(private readonly Closure $act)
-            {
-            }
-
-            public function handle(ServerRequestInterface $req): ResponseInterface
-            {
-                return ($this->act)($req);
-            }
+            public function __construct(private readonly Closure $act) {}
+            public function handle(ServerRequestInterface $req): ResponseInterface { return ($this->act)($req); }
         });
     }
 }

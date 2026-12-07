@@ -141,14 +141,20 @@ final readonly class HostedModulePicklistSqlResolver
             ];
         } elseif ($tier->isShop()) {
             $candidates = [
+                $root . '/src/Modules/Menu/Infrastructure/Sql/02_fields.sql',
                 $root . '/src/Modules/Shop/Customer/Infrastructure/Sql/02_sections.sql',
                 $root . '/src/Modules/Shop/Customer/Infrastructure/Sql/03_fields.sql',
                 $root . '/src/Modules/Shop/Catalog/Infrastructure/Sql/04_sections.sql',
                 $root . '/src/Modules/Shop/Catalog/Infrastructure/Sql/05_fields.sql',
                 $root . '/src/Modules/Shop/Catalog/Infrastructure/Sql/06_view_templates.sql',
+                $root . '/src/Modules/Shop/Categories/Infrastructure/Sql/02_sections.sql',
+                $root . '/src/Modules/Shop/Categories/Infrastructure/Sql/03_fields.sql',
+                $root . '/src/Modules/Shop/Pages/Infrastructure/Sql/02_sections.sql',
+                $root . '/src/Modules/Shop/Pages/Infrastructure/Sql/03_fields.sql',
             ];
         } else {
             $candidates = [
+                $root . '/src/Modules/Menu/Infrastructure/Sql/02_fields.sql',
                 $root . '/src/Modules/Admin/MailReputation/Infrastructure/Sql/02_sections.sql',
                 $root . '/src/Modules/Admin/MailReputation/Infrastructure/Sql/03_fields.sql',
             ];

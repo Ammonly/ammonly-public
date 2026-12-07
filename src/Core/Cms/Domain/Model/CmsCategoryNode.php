@@ -9,12 +9,15 @@ namespace App\Core\Cms\Domain\Model;
 defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
 use App\Core\Cms\Domain\Contract\CategoryNodeInterface;
+use App\Core\Security\Sanitizer\HtmlSanitizerService;
 
 /**
  * Tier-agnostic immutable Category node (`CategoryNodeInterface`) hydrated from `<prefix>mod_categories_records`.
  */
 final readonly class CmsCategoryNode implements CategoryNodeInterface
 {
+    public ?string $description;
+
     /**
      * @param list<CategoryNodeInterface> $children
      */
@@ -23,7 +26,7 @@ final readonly class CmsCategoryNode implements CategoryNodeInterface
         public string $name,
         public string $slug,
         public ?int $parentId = null,
-        public ?string $description = null,
+        ?string $description = null,
         public ?string $imageUrl = null,
         public string $languageCode = '*',
         public string $viewAccess = 'guest',
@@ -47,7 +50,17 @@ final readonly class CmsCategoryNode implements CategoryNodeInterface
         public string $descriptionPosition = 'above',
         public array $children = [],
         public ?string $iconClass = null,
+        public ?string $intro = null,
+        public ?string $displayOptionsJson = null,
+        bool $descriptionSanitized = false,
     ) {
+        if ($description === null) {
+            $this->description = null;
+        } elseif ($descriptionSanitized) {
+            $this->description = $description;
+        } else {
+            $this->description = self::sanitizeDescription($description);
+        }
     }
 
     /**
@@ -58,13 +71,14 @@ final readonly class CmsCategoryNode implements CategoryNodeInterface
     {
         $pid = (int) ($row['parent_id'] ?? 0);
         $tid = (int) ($row['template_id'] ?? 0);
+        $rawDesc = self::nullStr($row['description'] ?? null);
 
         return new self(
             id: (int) ($row['id'] ?? 0),
             name: (string) ($row['category_name'] ?? $row['name'] ?? ''),
             slug: (string) ($row['slug'] ?? ''),
             parentId: $pid > 0 ? $pid : null,
-            description: self::nullStr($row['description'] ?? null),
+            description: $rawDesc !== null ? self::sanitizeDescription($rawDesc) : null,
             imageUrl: self::nullStr($row['image_url'] ?? null),
             languageCode: self::nullStr($row['language_code'] ?? null) ?? '*',
             viewAccess: self::nullStr($row['view_access'] ?? null) ?? 'guest',
@@ -88,6 +102,9 @@ final readonly class CmsCategoryNode implements CategoryNodeInterface
             descriptionPosition: self::nullStr($row['description_position'] ?? null) ?? 'above',
             children: $children,
             iconClass: self::nullStr($row['icon_class'] ?? null),
+            intro: self::nullStr($row['intro'] ?? null),
+            displayOptionsJson: self::nullStr($row['display_options_json'] ?? null),
+            descriptionSanitized: true,
         );
     }
 
@@ -100,7 +117,7 @@ final readonly class CmsCategoryNode implements CategoryNodeInterface
             $this->metaDescription, $this->metaRobots, $this->canonicalUrl, $this->updatedAt, $this->lft, $this->rgt,
             $this->showSubcategories, $this->categoryScope, $articlesCount, $this->sidebarPosition,
             $this->leadItemsCount, $this->columnsCount, $this->headingTag, $this->itemHeadingTag,
-            $this->descriptionPosition, $children, $this->iconClass
+            $this->descriptionPosition, $children, $this->iconClass, $this->intro, $this->displayOptionsJson, true
         );
     }
 
@@ -110,6 +127,17 @@ final readonly class CmsCategoryNode implements CategoryNodeInterface
     public function categoryTitle(): string { return $this->name; }
     public function categoryName(): string { return $this->name; }
     public function categoryDescription(): ?string { return $this->description; }
+    public function categoryDescriptionMarkup(): ?\Twig\Markup
+    {
+        return $this->description !== null && $this->description !== ''
+            ? new \Twig\Markup($this->description, 'UTF-8')
+            : null;
+    }
+    public function categoryIntro(): ?string { return $this->intro; }
+    public function categoryDescriptionPosition(): string { return $this->descriptionPosition; }
+    public function categoryHeadingTag(): string { return $this->headingTag; }
+    public function categoryItemHeadingTag(): string { return $this->itemHeadingTag; }
+    public function categoryDisplayOptionsJson(): ?string { return $this->displayOptionsJson; }
     public function categoryImageUrl(): ?string { return $this->imageUrl; }
     public function categoryIconClass(): ?string { return $this->iconClass; }
     public function categoryLanguageCode(): string { return $this->languageCode; }
@@ -144,6 +172,13 @@ final readonly class CmsCategoryNode implements CategoryNodeInterface
     public function childCategories(): array
     {
         return $this->children;
+    }
+
+    private static function sanitizeDescription(string $raw): string
+    {
+        $parts = preg_split('/<!--\s*more\s*-->/i', $raw, 2) ?: [$raw];
+
+        return implode('<!-- more -->', array_map(HtmlSanitizerService::sanitizeRichText(...), $parts));
     }
 
     private static function nullStr(mixed $val): ?string

@@ -157,6 +157,15 @@ final readonly class ClonedStorefrontThemeDatabasePersister
         bool $setAsDefault,
         int $safeUid,
     ): array {
+        $rawStyle = is_string($sourceRow['style_config_json'] ?? null) ? $sourceRow['style_config_json'] : '{}';
+        $srcPkg = trim((string) ($sourceRow['package_code'] ?? ''));
+        if ($srcPkg !== '' && $srcPkg !== 'custom' && $srcPkg !== $pkg) {
+            $decodedStyle = json_decode($rawStyle, true);
+            $styleMap = is_array($decodedStyle) ? $decodedStyle : [];
+            $styleMap['parent_package_code'] ??= $srcPkg;
+            $rawStyle = (string) json_encode($styleMap, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE);
+        }
+
         return [
             ':code'   => $code,
             ':name'   => $name,
@@ -172,7 +181,7 @@ final readonly class ClonedStorefrontThemeDatabasePersister
             ':twig'   => is_string($sourceRow['twig_template'] ?? null)
                 ? $sourceRow['twig_template']
                 : 'shop/layout.twig',
-            ':style'  => is_string($sourceRow['style_config_json'] ?? null) ? $sourceRow['style_config_json'] : '{}',
+            ':style'  => $rawStyle,
             ':def'    => $setAsDefault ? 1 : 0,
             ':uid_c'  => $safeUid,
             ':uid_o'  => $safeUid,

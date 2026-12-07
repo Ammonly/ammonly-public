@@ -8,7 +8,6 @@ namespace App\Modules\Automation\Infrastructure\Repository;
 
 defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
-use App\Core\Tier\Domain\Model\AppTier;
 use App\Core\Tier\Domain\Service\TierRegistry;
 use App\Core\Database\Security\SqlIdentifierValidator;
 use App\Core\Engine\Infrastructure\Metadata\SqlRelationCatalogReader;
@@ -40,7 +39,7 @@ final readonly class SqlWorkflowProcessCadenceRepository
         private ?PDO $pdo = null,
         ?string $defaultPrefix = null,
     ) {
-        $this->defaultPrefix = $this->resolvePrefix($defaultPrefix, false);
+        $this->defaultPrefix = TierPrefixResolver::explicitOrActive($defaultPrefix);
     }
 
     /**
@@ -382,17 +381,10 @@ final readonly class SqlWorkflowProcessCadenceRepository
             : null;
     }
 
-    private function resolvePrefix(?string $prefix, bool $useDefault = true): string
+    private function resolvePrefix(?string $prefix): string
     {
         $candidate = $prefix !== null ? trim($prefix) : '';
-        if (TierRegistry::isValidPrefix((string) ($candidate))) {
-            return $candidate;
-        }
-        if ($useDefault && TierRegistry::isValidPrefix((string) ($this->defaultPrefix))) {
-            return $this->defaultPrefix;
-        }
-        $resolved = trim((new TierPrefixResolver())->resolvePrefix());
 
-        return TierRegistry::isValidPrefix((string) ($resolved)) ? $resolved : AppTier::panel()->prefix();
+        return TierRegistry::isValidPrefix($candidate) ? $candidate : $this->defaultPrefix;
     }
 }

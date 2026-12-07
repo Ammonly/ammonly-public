@@ -145,7 +145,8 @@
     {%- set all_tier_labels = all_tier_labels|merge([t.label()]) -%}
 {%- endfor -%}
 
-{%- set best_matched_url = '' -%}
+{%- set best_matched_url = best_matched_url|default('') -%}
+{%- if best_matched_url == '' -%}
 {%- set best_match_score = 0 -%}
 {%- for root_item in menuTree -%}
     {%- set scan_items = [root_item] -%}
@@ -181,6 +182,7 @@
         {%- endif -%}
     {%- endfor -%}
 {%- endfor -%}
+{%- endif -%}
 
 {%- set user_profile = current_user_profile() -%}
 {%- set hide_pinned_menu = user_profile.hide_pinned_menu|default(1) == 1 -%}
@@ -225,18 +227,59 @@
             </button>
         </div>
         <div class="collapse show sidebar-pinned-collapse" id="sidebar-category-pinned">
+            {%- set ssr_pinned_empty_txt = 'menu_pin_shortcuts'|trans('menu')|default('Pin shortcuts...') -%}
+            {%- set ssr_pinned_cfg_txt = 'menu_configure_pinned'|trans('menu')|default('Configure pinned items') -%}
             <ul class="navbar-nav sidebar-pinned-items-container"
                 id="sidebar-pinned-items-container"
-                data-empty-text="{{ 'menu_pin_shortcuts'|trans('menu')|default('Pin shortcuts...') }}"
-                data-empty-title="{{ 'menu_configure_pinned'|trans('menu')|default('Configure pinned items') }}">
-                <!-- Pinned links rendered dynamically by sidebar-pinned-menu.js -->
+                data-empty-text="{{ ssr_pinned_empty_txt }}"
+                data-empty-title="{{ ssr_pinned_cfg_txt }}">
+                {%- if pinned_items is defined and pinned_items is iterable -%}
+                    {%- if pinned_items is empty -%}
+                        <li class="nav-item sidebar-pinned-empty">
+                            <button type="button"
+                                    class="sidebar-pinned-empty-btn w-100 d-flex align-items-center
+                                           justify-content-center gap-1 border-0"
+                                    data-bs-toggle="modal"
+                                    data-bs-target="#sidebarPinnedMenuModal"
+                                    title="{{ ssr_pinned_cfg_txt|e('html_attr') }}"
+                                    aria-label="{{ ssr_pinned_cfg_txt|e('html_attr') }}">
+                                <i class="bi bi-plus-circle fs-6" aria-hidden="true"></i>
+                                <span class="sidebar-pinned-empty-text small">{{ ssr_pinned_empty_txt }}</span>
+                            </button>
+                        </li>
+                    {%- else -%}
+                        {%- for p_item in pinned_items -%}
+                            {%- set p_url = p_item.url|default('#') -%}
+                            {%- set p_title = (p_item.title|trans('menu'))|default(p_item.title|default('')) -%}
+                            {%- set p_active = p_url != '#' and (
+                                p_url == active_path
+                                or (p_url != '/' and p_url != '/dashboard' and active_path starts with (p_url ~ '/'))
+                            ) -%}
+                            <li class="nav-item">
+                                <a class="nav-link sidebar-pinned-link {{ p_active ? 'active' : '' }}"
+                                   href="{{ p_url|e('html_attr') }}"
+                                   data-sidebar-title="{{ p_title|e('html_attr') }}"
+                                   aria-label="{{ p_title|e('html_attr') }}"
+                                   data-bs-placement="right">
+                                    <span class="nav-link-icon d-inline-flex align-items-center
+                                                 justify-content-center sidebar-icon-parent">
+                                        <i class="{{ p_item.icon|default('bi bi-circle')|e('html_attr') }} fs-5"
+                                           aria-hidden="true"></i>
+                                    </span>
+                                    <span class="nav-link-title">{{ p_title }}</span>
+                                </a>
+                            </li>
+                        {%- endfor -%}
+                    {%- endif -%}
+                {%- endif -%}
             </ul>
         </div>
     </li>
 
     <!-- Section 2: Regular Navigation Tree (Menu) -->
     {%- for item in menuTree -%}
-        {%- set is_system_root = item.category_type|default('') == 'root'
+        {%- set item_cat_type = item.categoryType|default(item.category_type|default('')) -%}
+        {%- set is_system_root = item_cat_type == 'root'
             or item.label in all_tier_labels -%}
         {%- set item_display_label = is_system_root
             ? ('menu_main'|trans('menu')|default('Menu'))
@@ -251,7 +294,7 @@
         {%- elseif (item.type == 'header' or item.type == 'category')
             and item.children is defined and item.children is not empty -%}
             <!-- Category / Section Header (Menu) -->
-            {%- set cat_tier_code = item.tier_code|default(item.category_type|default('')) -%}
+            {%- set cat_tier_code = item.tierCode|default(item.tier_code|default(item_cat_type)) -%}
             {%- set is_admin_root = cat_tier_code == 'panel' or item.label == 'Panel' -%}
             {%- set is_tenant_root = cat_tier_code == 'helpdesk' or item.label == 'Helpdesk' -%}
             {%- set category_collapse_id = 'sidebar-category-' ~ loop.index -%}

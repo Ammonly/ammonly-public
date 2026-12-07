@@ -11,14 +11,13 @@ defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 use App\Modules\Helpdesk\Customers\Domain\Model\Customer;
 use App\Modules\Helpdesk\Customers\Domain\Repository\CustomerRepositoryInterface;
 use App\Modules\Helpdesk\Customers\Infrastructure\Repository\SqlCustomerRepository;
+use App\Core\Security\Password\PasswordTimingEqualizer;
 
 /**
  * Application service for Helpdesk Customer authentication and account lookup.
  */
 final readonly class HelpdeskAuthService
 {
-    private const string TIMING_GUARD_BCRYPT_DIGEST = '$2y$10$usesomesillystringfore7hnbRJHxXVLeakoG8K30oukPsA.ztMG';
-
     public function __construct(private CustomerRepositoryInterface $repository)
     {
     }
@@ -39,7 +38,7 @@ final readonly class HelpdeskAuthService
             || strtolower($customer->getAuthMode()) === 'sso_only'
             || $this->isLockedOut($customer)
         ) {
-            password_verify($plainPassword, self::TIMING_GUARD_BCRYPT_DIGEST);
+            PasswordTimingEqualizer::equalize($plainPassword, PasswordTimingEqualizer::BCRYPT_DIGEST);
             return null;
         }
 

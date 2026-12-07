@@ -95,7 +95,7 @@
 
 .mentions-comment-content a.hashtag-link,
 .mentions-comment-content span.hashtag-tag {
-    color: var(--tblr-teal, #0ca678);
+    color: var(--tblr-teal-text, #0ca678);
     font-weight: 500;
     text-decoration: none;
 }

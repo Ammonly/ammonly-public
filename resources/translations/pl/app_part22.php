@@ -169,6 +169,10 @@ return [
     'No menu items found for this tier.' => 'Nie znaleziono pozycji menu dla tej warstwy.',
     'Saving menu assignment...' => 'Zapisywanie przydziału menu...',
     'Menu assignment saved.' => 'Przydział do menu zapisany.',
+    'Page scope' => 'Zakres podstron',
+    'Listing & detail pages' => 'Listy oraz strony szczegółów',
+    'Listing pages only' => 'Tylko strony list / hubów',
+    'Detail / article pages only' => 'Tylko artykuły / strony szczegółów',
     'Failed to load menu tree' => 'Nie udało się pobrać drzewa menu',
     'Control which plugins render when this menu item is active.' =>
         'Zarządzaj, które pluginy są widoczne podczas wyświetlania tej pozycji menu.',

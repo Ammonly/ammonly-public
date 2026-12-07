@@ -33,7 +33,6 @@ use App\Core\Memory\Domain\Contract\ResettableCacheInterface;
 use App\Core\Settings\Infrastructure\Service\RuntimeSettingResolver;
 use App\Modules\Profiles\Application\Service\ProfilePermissionService;
 use App\Modules\Profiles\Domain\Repository\ProfilePermissionRepositoryInterface;
-use App\Shared\Utils\JsonArrayHelper;
 use Psr\EventDispatcher\EventDispatcherInterface;
 use UnexpectedValueException;
 
@@ -320,7 +319,8 @@ final readonly class UniversalCrudService implements UniversalCrudServiceInterfa
         $this->components->securityPolicy->assertHelpdeskCompanyIsolation($module, $snapshot, $context);
         $ownerId   = (int) ($snapshot['owner'] ?? 0);
         $ownerType = (string) ($snapshot['owner_type'] ?? 'user');
-        $coOwners  = JsonArrayHelper::toIntList($snapshot['co_owners'] ?? null);
+        $rawCo     = $snapshot['co_owners'] ?? null;
+        $coOwners  = is_array($rawCo) || is_string($rawCo) ? $rawCo : null;
         $recStatus = $this->components->securityPolicy->resolveRecordStatus($snapshot);
         $this->guard->assertWriteAccess($module, $context, $ownerId, $coOwners, $ownerType, $action, $recStatus);
     }

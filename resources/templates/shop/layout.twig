@@ -10,8 +10,8 @@
 {% set sf_cfg = storefront_config|default({}) %}
 {% set raw_theme = shop_theme_mode|default(layout_cfg.theme_mode|default('light')) %}
 {% set theme_mode = raw_theme in ['dark', 'auto'] ? raw_theme : 'light' %}
-{% set ui_theme = 'tabler' %}
 {% set active_preset = layout_cfg.preset|default(shop_preset|default(sf_cfg.theme_preset|default('clean-retail'))) %}
+{% set ui_theme = active_preset == 'wcag-aaa' ? 'wcag' : 'tabler' %}
 {% set raw_font_cfg = layout_cfg.font_family|default('') %}
 {% set font_token = raw_font_cfg in ['serif', 'display', 'mono', 'sans'] ? raw_font_cfg : '' %}
 {% set active_tpl_id = active_storefront_theme.template_id|default(0) %}
@@ -24,50 +24,57 @@
 {% set footer_variant = layout_cfg.footer_variant|default('default') %}
 {% set hero_variant = layout_cfg.hero_variant|default('orbital_3d') %}
 {% set is_min_hdr = header_variant == 'minimal_checkout' %}
-{% set show_topbar = layout_cfg.show_topbar|default(false) %}
-{% set show_header = layout_cfg.show_header|default(true) %}
-{% set show_hero = layout_cfg.show_hero|default(false) %}
-{% set show_footer = layout_cfg.show_footer is defined ? layout_cfg.show_footer : (not is_min_hdr) %}
-{% set show_search = layout_cfg.show_search|default(true) %}
-{% set show_lang = layout_cfg.show_language_switcher|default(true) %}
-{% set show_cart = layout_cfg.show_cart|default(true) %}
-{% set show_account = layout_cfg.show_account|default(true) %}
+{% set raw_tb = layout_cfg.show_topbar ?? false %}
+{% set show_topbar = raw_tb and not (raw_tb is same as('false')) %}
+{% set show_header = (layout_cfg.show_header ?? true) and not ((layout_cfg.show_header ?? true) is same as('false')) %}
+{% set show_hero = (layout_cfg.show_hero ?? false) and not ((layout_cfg.show_hero ?? false) is same as('false')) %}
+{% set raw_ftr = layout_cfg.show_footer ?? (not is_min_hdr) %}
+{% set show_footer = raw_ftr and not (raw_ftr is same as('false')) %}
+{% set show_search = (layout_cfg.show_search ?? true) and not ((layout_cfg.show_search ?? true) is same as('false')) %}
+{% set raw_lng = layout_cfg.show_language_switcher ?? true %}
+{% set show_lang = raw_lng and not (raw_lng is same as('false')) %}
+{% set show_cart = (layout_cfg.show_cart ?? true) and not ((layout_cfg.show_cart ?? true) is same as('false')) %}
+{% set show_account = (layout_cfg.show_account ?? true)
+    and not ((layout_cfg.show_account ?? true) is same as('false')) %}
+{% set raw_cfg_wl = sf_cfg.wishlist_enabled ?? (wishlist_enabled ?? true) %}
+{% set raw_tpl_wl = layout_cfg.show_wishlist ?? true %}
+{% set show_wishlist = (raw_cfg_wl and not (raw_cfg_wl is same as('false')))
+    and (raw_tpl_wl and not (raw_tpl_wl is same as('false'))) %}
+{% set raw_mob_nav = layout_cfg.show_mobile_bottom_nav ?? true %}
+{% set show_mob_nav = (not is_min_hdr) and raw_mob_nav and not (raw_mob_nav is same as('false')) %}
 {% set shop_tier = active_tier|default('shop') %}
 {% set shop_base = base_path is defined and base_path is not null ? base_path : '/shop' %}
 {% set eff_base_curr_ctx = base_currency|default(sf_cfg.currency|default('')) %}
+{% set eff_price_setting = price_display_mode|default(sf_cfg.price_display_mode|default('gross')) %}
+{% set is_price_locked = price_display_locked|default(eff_price_setting in ['gross_only', 'net_only']) %}
+{% set def_price_mode = price_display_default|default(eff_price_setting in ['net', 'net_only'] ? 'net' : 'gross') %}
+{% set act_price_mode = effective_price_mode|default(def_price_mode) %}
+{% set is_detail_view = page is defined or product is defined or service is defined %}
+{% set eff_page_kind = page_kind|default(is_detail_view ? 'detail' : 'listing') %}
+{% set eff_lineage = menu_route is defined and menu_route
+    ? (menu_route.effectiveLineageIds()|default(menu_route.menuLineageIds|default([]))) : [] %}
 {% set pos_ctx = {
-    'menu_item_id': menu_route.menuItemId|default(0),
-    'language_code': current_locale|default('en'),
-    'current_locale': current_locale|default('en'),
-    'active_tier': shop_tier,
-    'theme_name': 'shop',
-    'active_theme': ui_theme,
-    'active_theme_mode': theme_mode,
-    'theme_mode': theme_mode,
-    'ui_theme': ui_theme,
-    'base_path': shop_base,
-    'app_name': app_name|default('Ammonly Store'),
-    'logo_dark': logo_dark,
-    'logo_light': logo_light,
-    'storefront_config': sf_cfg,
-    'base_currency': eff_base_curr_ctx,
-    'storefront_currencies': storefront_currencies|default([]),
-    'cart_count': cart_count|default(cart_items_count|default(0)),
-    'customer': customer|default(null),
+    'menu_item_id': menu_route.menuItemId|default(0), 'menu_lineage_ids': eff_lineage, 'page_kind': eff_page_kind,
+    'language_code': current_locale|default('en'), 'current_locale': current_locale|default('en'),
+    'active_tier': shop_tier, 'theme_name': 'shop', 'active_theme': ui_theme, 'active_theme_mode': theme_mode,
+    'theme_mode': theme_mode, 'ui_theme': ui_theme, 'base_path': shop_base,
+    'app_name': app_name|default('Ammonly Store'), 'logo_dark': logo_dark, 'logo_light': logo_light,
+    'storefront_config': sf_cfg, 'base_currency': eff_base_curr_ctx,
+    'price_display_mode': eff_price_setting, 'effective_price_mode': act_price_mode,
+    'price_display_locked': is_price_locked, 'storefront_currencies': storefront_currencies|default([]),
+    'cart_count': cart_count|default(cart_items_count|default(0)), 'customer': customer|default(null),
     'customer_tickets_count': customer_tickets_count|default(0),
     'customer_inquiries_count': customer_inquiries_count|default(0),
-    'show_cart': show_cart,
-    'show_account': show_account,
-    'show_search': show_search,
-    'show_lang': show_lang,
+    'show_cart': show_cart, 'show_account': show_account, 'show_search': show_search, 'show_lang': show_lang,
+    'show_wishlist': show_wishlist,
     'available_languages': available_languages|default([]),
     'search_query': search_query|default(current_query|default('')),
     'language_switcher_urls': language_switcher_urls|default({}),
-    'storefront_header_menu': storefront_header_menu|default([]),
-    'current_path': current_path|default(''),
-    'visitor_context': visitor_context|default({}),
-    'hero_variant': hero_variant,
-    'preset': active_preset
+    'storefront_header_menu': storefront_header_menu|default([]), 'current_path': current_path|default(''),
+    'available_shell_templates': available_shell_templates|default(available_storefront_themes|default([])),
+    'active_shell_template': active_storefront_theme|default(active_shell_template|default(null)),
+    'visitor_context': (visitor_context|default({}))|merge({'page_kind': eff_page_kind}),
+    'hero_variant': hero_variant, 'preset': active_preset
 } %}
 {% set shop_default_chrome = ui_theme == 'wcag' or active_preset == 'wcag-aaa'
     ? 'wcag_frame'
@@ -94,30 +101,30 @@
     <meta name="theme-color" content="{{ theme_mode == 'dark' ? '#0b0f17' : '#f7f8fa' }}">
     {{ csrf_meta()|raw }}
     {% set probe_title = page_title|default('Online Store') %}
-    {% set brand_short = (sf_cfg.company_name|default((app_name|default('Ammonly Store'))|split(' - ')|first))|trim %}
+    {% set plain_blk_title = (block('title')|trim)|replace({
+        '&amp;': '&', '&quot;': '"', '&#039;': "'", '&lt;': '<', '&gt;': '>'
+    }) %}
+    {% set brand_fb = (app_name|default('Ammonly Store'))|split(' - ')|first %}
+    {% set brand_short = (sf_cfg.brand_name|default(sf_cfg.company_name|default(brand_fb)))|trim %}
     {% set append_brand = brand_short != ''
-        and (brand_short|lower not in probe_title|lower)
-        and ((probe_title|length + brand_short|length + 3) <= 60) %}
+        and (brand_short|lower not in plain_blk_title|lower)
+        and ((plain_blk_title|length + brand_short|length + 3) <= 60) %}
     <title>
         {%- block title -%}{{ probe_title|e('html') }}{%- endblock -%}
         {%- if append_brand %} - {{ brand_short|e('html') }}{% endif -%}
     </title>
     {% if font_token == 'serif' or active_preset == 'atelier-editorial' %}
-    <link rel="preload"
-          href="/assets/fonts/cormorant/cormorant-garamond-latin-600-normal.woff2"
+    <link rel="preload" href="/assets/fonts/cormorant/cormorant-garamond-latin-600-normal.woff2"
           as="font" type="font/woff2" crossorigin>
     {% elseif font_token == 'display' or active_preset == 'pulse-bento' %}
-    <link rel="preload"
-          href="/assets/fonts/jakarta/plus-jakarta-sans-latin-400-normal.woff2"
+    <link rel="preload" href="/assets/fonts/jakarta/plus-jakarta-sans-latin-400-normal.woff2"
           as="font" type="font/woff2" crossorigin>
     {% else %}
-    <link rel="preload"
-          href="/assets/fonts/roboto/roboto-400-normal-latin.woff2"
+    <link rel="preload" href="/assets/fonts/roboto/roboto-400-normal-latin.woff2"
           as="font" type="font/woff2" crossorigin>
     {% endif %}
-    <link rel="preload"
-          href="/assets/vendor/bootstrap-icons/fonts/bootstrap-icons.woff2?e34853135f9e39acf64315236852cd5a"
-          as="font" type="font/woff2" crossorigin>
+    <link rel="preload" as="font" type="font/woff2" crossorigin
+          href="/assets/vendor/bootstrap-icons/fonts/bootstrap-icons.woff2?e34853135f9e39acf64315236852cd5a">
     <link rel="stylesheet" href="{{ asset('/assets/vendor/tabler/tabler.min.css') }}">
     <link rel="stylesheet" href="{{ asset('/assets/vendor/bootstrap-icons/bootstrap-icons.min.css') }}">
     {% if active_shell_template.uses_fontawesome|default(false) %}
@@ -154,19 +161,18 @@
 {% set body_cls = (theme_mode == 'dark' ? 'shop-body-dark'
     : (theme_mode == 'auto' ? 'shop-body-auto' : 'shop-body-light'))
     ~ (ui_theme == 'wcag' ? ' theme-wcag' : '')
-    ~ (not is_min_hdr ? ' shop-has-mobile-bottom-nav' : '') %}
-<body class="d-flex flex-column min-vh-100 {{ body_cls }}"
-      data-shop-preset="{{ active_preset|e('html_attr') }}"
-      data-shop-header="{{ header_variant|e('html_attr') }}"
-      data-shop-cards="{{ card_variant|e('html_attr') }}"
-      data-shop-footer="{{ footer_variant|e('html_attr') }}"
-      data-app-tier="{{ shop_tier|e('html_attr') }}"
-      data-base-path="{{ shop_base|e('html_attr') }}"
-      data-base-currency="{{ eff_base_curr|e('html_attr') }}"
+    ~ (show_mob_nav ? ' shop-has-mobile-bottom-nav' : '') %}
+<body class="d-flex flex-column min-vh-100 {{ body_cls }}" data-shop-preset="{{ active_preset|e('html_attr') }}"
+      data-shop-header="{{ header_variant|e('html_attr') }}" data-shop-cards="{{ card_variant|e('html_attr') }}"
+      data-shop-footer="{{ footer_variant|e('html_attr') }}" data-app-tier="{{ shop_tier|e('html_attr') }}"
+      data-base-path="{{ shop_base|e('html_attr') }}" data-base-currency="{{ eff_base_curr|e('html_attr') }}"
+      data-price-display-setting="{{ eff_price_setting|e('html_attr') }}"
+      data-price-display-default="{{ def_price_mode|e('html_attr') }}"
+      data-price-display="{{ act_price_mode|e('html_attr') }}"
+      data-price-display-locked="{{ is_price_locked ? '1' : '0' }}"
       data-shop-actor-type="{{ (priv_ctx.actor_type|default(is_cust_actor ? 'customer' : 'guest'))|e('html_attr') }}"
       data-shop-consent-decided="{{ (priv_ctx.consent.decided|default(false)) ? '1' : '0' }}"
-      data-shop-privacy-page="{{ ep_page|e('html_attr') }}"
-      data-shop-privacy-modal="{{ ep_modal|e('html_attr') }}"
+      data-shop-privacy-page="{{ ep_page|e('html_attr') }}" data-shop-privacy-modal="{{ ep_modal|e('html_attr') }}"
       data-shop-privacy-consent="{{ ep_consent|e('html_attr') }}"
       data-shop-privacy-preferences="{{ ep_prefs|e('html_attr') }}"
       data-shop-privacy-clear="{{ ep_clear|e('html_attr') }}"
@@ -241,24 +247,18 @@
     {% endif %}
 
     {% if show_header %}
-        {% if header_variant == 'minimal_checkout' %}
-            {% include 'shop/partials/header_minimal_checkout.twig' %}
-        {% else %}
-            {% include 'shop/partials/header_storefront.twig' %}
-        {% endif %}
+        {% if header_variant == 'minimal_checkout' %}{% include 'shop/partials/header_minimal_checkout.twig' %}
+        {% else %}{% include 'shop/partials/header_storefront.twig' %}{% endif %}
     {% endif %}
-
     {% if count_position('below-top', 'shop', pos_ctx) > 0 %}
     <div class="container-xl py-2">{{ render_position('below-top', 'shop', pos_ctx) }}</div>
     {% endif %}
-
     {% if count_position('banner', 'shop', pos_ctx) > 0 %}
     <section class="shop-zone-banner"
              aria-label="{{ 'region_banner'|trans('shop')|default('Banner')|e('html_attr') }}">
         {{ render_position('banner', 'shop', pos_ctx) }}
     </section>
     {% endif %}
-
     {% if show_hero and has_position('hero', 'shop', pos_ctx) %}
         <section class="shop-zone-hero"
                  aria-label="{{ 'region_hero'|trans('shop')|default('Hero banner')|e('html_attr') }}">
@@ -358,7 +358,7 @@
     {% endembed %}
     {% block shop_portal_modals %}{% endblock %}
     {% if show_footer %}{% include shop_theme_template('partials/footer.twig') %}{% endif %}
-    {% if not is_min_hdr %}
+    {% if show_mob_nav %}
         {% set mob_bottom_html = render_position('mobile-bottom', 'shop', pos_ctx) %}
         {% if mob_bottom_html|trim != '' %}
             {{ mob_bottom_html }}
@@ -371,7 +371,7 @@
     <script {{ csp_script_attr() }} src="{{ asset(i18n_js_asset_path) }}" defer></script>
     {% else %}
     <script type="application/json" id="ammonly-i18n-catalog">
-        {{ (i18n_js_dictionary|default({}))|json_encode(15)|raw }}
+        {{- (i18n_js_dictionary|default({}))|json_encode(15)|raw -}}
     </script>
     {% endif %}
     <script {{ csp_script_attr() }} src="{{ asset('/assets/vendor/ammonly/shop-core.min.js') }}" defer></script>

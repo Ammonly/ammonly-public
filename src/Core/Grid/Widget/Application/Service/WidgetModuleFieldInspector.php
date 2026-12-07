@@ -66,7 +66,7 @@ final readonly class WidgetModuleFieldInspector
         $dates = [];
 
         foreach ($fields as $field) {
-            if (!$guard->canField($context, $module->name, $field->fieldKey, 'read')) {
+            if (!$this->isInspectableWidgetField($context, $module->name, $field->fieldKey, $guard)) {
                 continue;
             }
 
@@ -118,6 +118,16 @@ final readonly class WidgetModuleFieldInspector
             'filters'            => $filterList,
             'geo_sources'        => $geoSources,
         ];
+    }
+
+    private function isInspectableWidgetField(
+        PermissionContext $context,
+        string $moduleName,
+        string $fieldKey,
+        PermissionGuard $guard,
+    ): bool {
+        return $fieldKey !== CoOwnerSnapshotColumn::COLUMN
+            && $guard->canField($context, $moduleName, $fieldKey, 'read');
     }
 
     /**
@@ -302,12 +312,7 @@ final readonly class WidgetModuleFieldInspector
         ];
         $present = array_values(array_filter($wanted, static fn(string $c): bool => isset($cols[$c])));
         $exprs = array_map(static fn(string $c): string => SqlIdentifierValidator::quote($c), $present);
-        $coExpr = (new CoOwnerSnapshotColumn())->expressionForTable($pdo, $filterTable, $safeTable);
-        if ($coExpr !== null) {
-            $exprs[] = $coExpr;
-        } elseif (isset($cols[CoOwnerSnapshotColumn::COLUMN])) {
-            $exprs[] = SqlIdentifierValidator::quote(CoOwnerSnapshotColumn::COLUMN);
-        }
+        $exprs[] = (new CoOwnerSnapshotColumn())->selectOrNull($pdo, $filterTable, $safeTable);
 
         return implode(', ', $exprs);
     }

@@ -10,19 +10,14 @@ defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
 use App\Core\Api\Infrastructure\Repository\SqlApiKeyRepository;
 use App\Core\Audit\Presentation\Middleware\GuestActivityAuditMiddleware;
-use App\Core\Bootstrap\Configurator\ApplicationContainerBuilder;
-use App\Core\Bootstrap\Configurator\BootstrapRouteDispatcher;
-use App\Core\Bootstrap\Configurator\CoreEnvironmentInitializer;
-use App\Core\Bootstrap\Configurator\HttpMiddlewarePipelineFactory;
-use App\Core\Bootstrap\Configurator\RouteDispatcherOptionsBuilder;
-use App\Core\Bootstrap\Configurator\SecuritySubsystemInitializer;
-use App\Core\Bootstrap\Configurator\SessionSecurityValidator;
-use App\Core\Bootstrap\Provider\CommerceBootstrapProvider;
-use App\Core\Bootstrap\Provider\DashboardBootstrapProvider;
-use App\Core\Bootstrap\Provider\EngineComponentsBootstrapProvider;
-use App\Core\Bootstrap\Provider\ImpersonationBootstrapProvider;
-use App\Core\Bootstrap\Provider\PlatformFeaturesBootstrapProvider;
-use App\Core\Bootstrap\Provider\PlatformServicesBootstrapProvider;
+use App\Core\Bootstrap\Configurator\{
+    ApplicationContainerBuilder, BootstrapRouteDispatcher, CoreEnvironmentInitializer, HttpMiddlewarePipelineFactory,
+    RouteDispatcherOptionsBuilder, SecuritySubsystemInitializer, SessionSecurityValidator,
+};
+use App\Core\Bootstrap\Provider\{
+    CommerceBootstrapProvider, DashboardBootstrapProvider, EngineComponentsBootstrapProvider,
+    ImpersonationBootstrapProvider, PlatformFeaturesBootstrapProvider, PlatformServicesBootstrapProvider,
+};
 use App\Core\Diagnostics\ServerTimingMiddleware;
 use App\Core\Engine\Application\Security\PermissionContextFactory;
 use App\Core\Engine\Presentation\Api\CentralEngineApiController;
@@ -41,6 +36,7 @@ use App\Core\Updater\Middleware\MaintenanceModeMiddleware;
 use App\Core\Updater\Service\MaintenanceModeLockService;
 use App\Modules\Admin\Debugging\Domain\Service\Contract\TierDebugConfigurationServiceInterface;
 use App\Modules\User\Infrastructure\Repository\SqlUserRepository;
+use App\Shared\Http\ActiveHttpRequestContext;
 use Nyholm\Psr7\Factory\Psr17Factory;
 use PDO;
 use Psr\Container\ContainerInterface;
@@ -356,12 +352,18 @@ final class ApplicationBootstrap
 
     public function dispatch(ServerRequestInterface $request): ResponseInterface
     {
-        $this->sessionSecurityValidator->validate($request);
-        if ($this->session->getName() === AppTier::panel()->sessionCookieName()) {
-            (new \App\Core\Tier\Application\Service\AdminTierContextService($this->session))->getActiveTier($request);
-        }
+        ActiveHttpRequestContext::set($request);
+        try {
+            $this->sessionSecurityValidator->validate($request);
+            if ($this->session->getName() === AppTier::panel()->sessionCookieName()) {
+                (new \App\Core\Tier\Application\Service\AdminTierContextService($this->session))
+                    ->getActiveTier($request);
+            }
 
-        return $this->routeDispatcher->dispatch($request);
+            return $this->routeDispatcher->dispatch($request);
+        } finally {
+            ActiveHttpRequestContext::clear();
+        }
     }
 
     public function getCentralEngineApiController(): CentralEngineApiController
@@ -381,6 +383,7 @@ final class ApplicationBootstrap
 
     public function resetState(): void
     {
+        ActiveHttpRequestContext::clear();
         if ($this->container->has(\Yiisoft\Di\StateResetter::class)) {
             /** @var \Yiisoft\Di\StateResetter $resetter */
             $resetter = $this->container->get(\Yiisoft\Di\StateResetter::class);

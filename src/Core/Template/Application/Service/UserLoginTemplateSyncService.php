@@ -31,6 +31,7 @@ use Yiisoft\Session\SessionInterface;
 final readonly class UserLoginTemplateSyncService
 {
     public const string PREF_KEY_TEMPLATE = 'preferred_template';
+    private const string ENTITY_SHOP_CUSTOMER = 'shop_customer';
     private const string SAFE_SLUG_PATTERN = '/^[a-z0-9_.-]{2,80}$/i';
 
     public static function loadUserTemplate(?PDO $pdo, string $prefix, int $userId): ?string
@@ -67,6 +68,44 @@ final readonly class UserLoginTemplateSyncService
                 $prefRepo->save(UserPreference::create(new PreferenceScope($userId), self::PREF_KEY_TEMPLATE, $clean));
             } catch (Exception $e) {
                 error_log('[UserLoginTemplateSyncService] save preference record error: ' . $e->getMessage());
+            }
+        }
+    }
+
+    public static function loadShopCustomerTemplate(?PDO $pdo, string $prefix, int $customerId): ?string
+    {
+        if ($pdo === null || $customerId <= 0) {
+            return null;
+        }
+        $prefCols = SqlTableSchemaHelper::getTableColumns($pdo, $prefix . 'core_user_preference_records');
+        $scope = new PreferenceScope(userId: $customerId, entityType: self::ENTITY_SHOP_CUSTOMER);
+        $val = isset($prefCols['preference_key'])
+            ? (new SqlUserPreferenceRepository($pdo, $prefix))->findValue($scope, self::PREF_KEY_TEMPLATE)
+            : null;
+
+        return (is_string($val) && preg_match(self::SAFE_SLUG_PATTERN, trim($val)) === 1)
+            ? trim($val)
+            : self::loadUserTemplate($pdo, $prefix, $customerId);
+    }
+
+    public static function saveShopCustomerTemplate(
+        ?PDO $pdo,
+        string $prefix,
+        int $customerId,
+        string $templateCode,
+    ): void {
+        $clean = trim($templateCode);
+        if ($pdo === null || $customerId <= 0 || preg_match(self::SAFE_SLUG_PATTERN, $clean) !== 1) {
+            return;
+        }
+        $prefCols = SqlTableSchemaHelper::getTableColumns($pdo, $prefix . 'core_user_preference_records');
+        if (isset($prefCols['preference_key'])) {
+            try {
+                $scope = new PreferenceScope(userId: $customerId, entityType: self::ENTITY_SHOP_CUSTOMER);
+                (new SqlUserPreferenceRepository($pdo, $prefix))
+                    ->save(UserPreference::create($scope, self::PREF_KEY_TEMPLATE, $clean));
+            } catch (Exception $e) {
+                error_log('[UserLoginTemplateSyncService] save shop customer preference error: ' . $e->getMessage());
             }
         }
     }

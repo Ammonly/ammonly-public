@@ -9,6 +9,7 @@ namespace App\Core\Engine\Application\Service;
 defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
 use App\Core\Database\Security\SqlIdentifierValidator;
+use App\Core\Engine\Application\Persistence\CoOwnerSnapshotColumn;
 use App\Core\Engine\Application\Service\Support\PicklistBadgeMetadataResolver;
 use App\Core\Engine\Infrastructure\Metadata\SqlModuleCatalogReader;
 use App\Core\Engine\Infrastructure\Schema\SqlTableSchemaHelper;
@@ -274,10 +275,12 @@ final readonly class MetadataCompilerService
      */
     private function fetchDefaultFilters(?int $resolvedTier, array $allowedModuleIds): array
     {
+        $rawTable = $this->tablePrefix . self::TABLE_FILTERS;
         $filtersTable = $this->quoteTable(self::TABLE_FILTERS);
+        $coSelect = (new CoOwnerSnapshotColumn())->selectOrNull($this->pdo, $rawTable, $filtersTable);
         $fltStmt = $this->pdo->query(
             'SELECT `id`, `module_id`, `name`, `label`, `icon_class`, `visible_fields`, `default_sort`, '
-            . '`default_order`, `per_page`, `is_default`, `is_system`, `scope`, `owner`, `co_owners`, `conditions` '
+            . "`default_order`, `per_page`, `is_default`, `is_system`, `scope`, `owner`, {$coSelect}, `conditions` "
             . "FROM {$filtersTable} WHERE `is_default` = 1"
         );
         $defaultFilters = [];

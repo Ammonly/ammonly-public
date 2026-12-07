@@ -79,4 +79,17 @@ return [
     'bext_entity_tickets' => 'Support Ticket (Helpdesk)',
     'bext_create_company_label' => 'Auto-create & link missing CRM company',
     'bext_raw_clip_badge' => 'Raw WebClip / Media ready for AI mapping',
+    'Warning:' => 'Warning:',
+    'Create record' => 'Create record',
+    'Create CRM record from email' => 'Create CRM record from email',
+    'External sender' => 'External sender',
+    'Unknown sender in CRM' => 'Unknown sender in CRM',
+    'be cautious with links and attachments' => 'be cautious with links and attachments',
+    'Threat detected:' => 'Threat detected:',
+    'Security warning:' => 'Security warning:',
+    'No threats found (SPF/DMARC inconclusive:' => 'No threats found (SPF/DMARC inconclusive:',
+    'Verified: SPF/DKIM & links safe' => 'Verified: SPF/DKIM & links safe',
+    'Inconclusive SPF/DMARC verification (missing local MTA header)' =>
+        'Inconclusive SPF/DMARC verification (missing local MTA header)',
+    'Domain authorization verified (SPF/DKIM PASS)' => 'Domain authorization verified (SPF/DKIM PASS)',
 ];

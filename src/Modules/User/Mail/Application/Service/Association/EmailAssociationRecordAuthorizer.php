@@ -8,11 +8,10 @@ namespace App\Modules\Mail\Application\Service\Association;
 
 defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
-use App\Core\Database\Security\SqlIdentifierValidator;
+use App\Core\Engine\Application\Persistence\RecordSecurityRowReader;
 use App\Core\Engine\Application\Security\PermissionGuard;
 use App\Core\Engine\Domain\Model\PermissionContext;
 use App\Core\Engine\Domain\Model\Support\ModuleMetadataHydrator;
-use App\Core\Engine\Infrastructure\Schema\SqlTableSchemaHelper;
 use Exception;
 use PDO;
 
@@ -73,15 +72,8 @@ final readonly class EmailAssociationRecordAuthorizer
         $allowed = false;
         $table = $this->tablePrefix . "mod_{$module}_records";
         try {
-            $selectCols = $this->buildTargetSelectColumns($table);
-            $quotedTable = SqlIdentifierValidator::quote($table);
-            $stmt = $this->pdo->prepare(
-                "SELECT {$selectCols} FROM {$quotedTable} "
-                . 'WHERE `id` = :id AND `special_access` = 1 LIMIT 1'
-            );
-            $stmt->execute([':id' => $recordId]);
-            $row = $stmt->fetch(PDO::FETCH_ASSOC);
-            if (is_array($row)) {
+            $row = (new RecordSecurityRowReader())->fetch($this->pdo, $table, $recordId);
+            if ($row !== null && (int) ($row['special_access'] ?? 1) === 1) {
                 $allowed = $this->permissionGuard->canRecord($context, $row + ['module_name' => $module], 'read');
             }
         } catch (Exception $e) {
@@ -89,18 +81,5 @@ final readonly class EmailAssociationRecordAuthorizer
         }
 
         return $allowed;
-    }
-
-    private function buildTargetSelectColumns(string $table): string
-    {
-        $schemaCols = SqlTableSchemaHelper::getTableColumns($this->pdo, $table);
-        $selected = ['id', 'owner', 'special_access'];
-        foreach (['owner_type', 'co_owners', 'company_id'] as $optionalCol) {
-            if (isset($schemaCols[$optionalCol])) {
-                $selected[] = $optionalCol;
-            }
-        }
-
-        return implode(', ', array_map(SqlIdentifierValidator::quote(...), $selected));
     }
 }

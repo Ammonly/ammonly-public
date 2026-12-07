@@ -155,6 +155,7 @@ return [
     'key_label_helpdesk_default_priority' => 'Default New Ticket Priority',
     'key_label_helpdesk_default_channel' => 'Default Ticket Intake Channel',
     'key_label_shop.company_name' => 'Merchant Legal Company Name',
+    'key_label_shop.brand_name' => 'Storefront Public Brand Name',
     'key_label_shop.company_nip' => 'Tax Identification Number (NIP / VAT)',
     'key_label_shop.company_krs' => 'Commercial Register Number (KRS / CEIDG)',
     'key_label_shop.company_street' => 'Registered Street & Building',
@@ -173,4 +174,5 @@ return [
     'key_label_shop.shipping_page_slug' => 'Shipping & Payments Page Slug',
     'key_label_shop.contact_page_slug' => 'Contact Page Slug',
     'key_label_shop.cookie_banner_enabled' => 'GDPR Cookie Consent Banner',
+    'key_label_shop.wishlist_enabled' => 'Storefront Wishlist Feature',
 ];

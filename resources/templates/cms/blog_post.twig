@@ -24,7 +24,7 @@
 
 {% block content %}
 <div class="{{ containerCls|e('html_attr') }} py-4">
-    {% if style_config.show_breadcrumbs|default(true) %}
+    {% if style_config.show_breadcrumbs|flag(true) %}
         {% include 'cms/_partials/breadcrumbs.twig' with {
             'breadcrumbs': breadcrumbs|default([]),
             'base_path': rootPath,
@@ -174,7 +174,7 @@
         </div>
     </article>
 
-    {% if style_config.show_prev_next|default(true) and (prev_article|default(null) or next_article|default(null)) %}
+    {% if style_config.show_prev_next|flag(true) and (prev_article|default(null) or next_article|default(null)) %}
         <nav aria-label="Adjacent blog posts" class="cms-article-prev-next row g-3 mb-4">
             <div class="col-12 col-md-6">
                 {% if prev_article|default(null) and prev_article_url|default(null) %}
@@ -205,7 +205,7 @@
         </nav>
     {% endif %}
 
-    {% if style_config.show_related|default(true) and related_articles|default([]) is not empty %}
+    {% if style_config.show_related|flag(true) and related_articles|default([]) is not empty %}
         <section aria-label="{{ 'blog_related_posts'|trans('cms')|default('Related articles')|e('html_attr') }}"
                  class="mt-4">
             <h2 class="h4 fw-bold mb-3">

@@ -139,13 +139,6 @@
          id="email-viewer-body-container-{{ email_id }}">
         {% if email_html %}
             {% set allowRemoteImages = allow_images|default(false) %}
-            {% set imgAndMediaCsp = allowRemoteImages
-                ? "img-src https: http: data: cid:; media-src https: http: data:; "
-                : "img-src data: cid:; media-src 'none'; " %}
-            {% set cspPolicy = "default-src 'none'; style-src 'unsafe-inline' http: https:; "
-                ~ imgAndMediaCsp ~ "font-src data: http: https:; "
-                ~ "script-src 'none'; object-src 'none'; frame-src 'none'; "
-                ~ "base-uri 'none'; form-action 'none';" %}
             {% set iframeSrcdoc %}
                 <!DOCTYPE html>
                 <html lang="en" dir="auto" data-theme="light">
@@ -153,7 +146,19 @@
                     <meta charset="utf-8">
                     <meta name="viewport" content="width=device-width, initial-scale=1">
                     <title>{{ email_subject|e('html') }}</title>
-                    <meta http-equiv="Content-Security-Policy" content="{{ cspPolicy|e('html_attr') }}">
+                    {% if allowRemoteImages %}
+                    <meta http-equiv="Content-Security-Policy"
+                          content="default-src 'none'; style-src 'unsafe-inline' http: https:;{{- ' ' -}}
+                                   img-src https: http: data: cid:; media-src https: http: data:;{{- ' ' -}}
+                                   font-src data: http: https:; script-src 'none'; object-src 'none';{{- ' ' -}}
+                                   frame-src 'none'; base-uri 'none'; form-action 'none';">
+                    {% else %}
+                    <meta http-equiv="Content-Security-Policy"
+                          content="default-src 'none'; style-src 'unsafe-inline' http: https:;{{- ' ' -}}
+                                   img-src data: cid:; media-src 'none'; font-src data: http: https:;{{- ' ' -}}
+                                   script-src 'none'; object-src 'none'; frame-src 'none';{{- ' ' -}}
+                                   base-uri 'none'; form-action 'none';">
+                    {% endif %}
                     <base target="_blank" rel="noopener noreferrer">
                     <meta name="referrer" content="no-referrer">
                     <link rel="stylesheet" href="{{ base_path|default('') }}/assets/fonts/roboto/roboto.css">

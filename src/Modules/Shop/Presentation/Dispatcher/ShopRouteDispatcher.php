@@ -88,7 +88,7 @@ final readonly class ShopRouteDispatcher implements ModuleRouteDispatcherInterfa
             $catalogAdapter,
             fn(MenuRouteNodeInterface $r, string $s, ServerRequestInterface $req): ?ResponseInterface =>
                 $this->dispatchShopMenuTarget($r, $s, $req),
-            $this->isShopProfile() ? '' : self::ROUTE_SHOP
+            self::ROUTE_SHOP
         );
     }
 

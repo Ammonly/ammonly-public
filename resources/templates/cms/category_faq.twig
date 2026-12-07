@@ -15,7 +15,7 @@
 
 {% block content %}
 <div class="{{ containerCls|e('html_attr') }} py-4">
-    {% if style_config.show_breadcrumbs|default(true) %}
+    {% if style_config.show_breadcrumbs|flag(true) %}
         {% include 'cms/_partials/breadcrumbs.twig' with {
             'breadcrumbs': breadcrumbs|default([]),
             'base_path': rootPath,
@@ -57,7 +57,7 @@
             {% for item in articles %}
                 {% set collapseId = 'cms-faq-ans-' ~ item.pageId() %}
                 {% set headId = 'cms-faq-q-' ~ item.pageId() %}
-                {% set openFirst = loop.first and style_config.expand_first|default(true) %}
+                {% set openFirst = loop.first and style_config.expand_first|flag(true) %}
                 <div class="accordion-item" data-cms-filter-item="1">
                     <h2 class="accordion-header" id="{{ headId|e('html_attr') }}">
                         <button class="accordion-button {{ openFirst ? '' : 'collapsed' }} fw-semibold"

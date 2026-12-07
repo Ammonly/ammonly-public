@@ -22,9 +22,9 @@
 {% set show_currencies = (has_currencies_module is not defined or has_currencies_module)
     and (enable_currencies is not defined or enable_currencies) %}
 
-{% set control_cols = (has_discounts_module|default(true) ? 1 : 0)
-    + (has_taxes_module|default(true) ? 1 : 0)
-    + (has_currencies_module|default(true) ? (show_currencies ? 2 : 1) : 0) %}
+{% set control_cols = (has_discounts_module|flag(true) ? 1 : 0)
+    + (has_taxes_module|flag(true) ? 1 : 0)
+    + (has_currencies_module|flag(true) ? (show_currencies ? 2 : 1) : 0) %}
 {% set control_col_class = control_cols >= 4 ? 'col-12 col-md-3'
     : (control_cols == 3 ? 'col-12 col-md-4' : 'col-12 col-md-6') %}
 

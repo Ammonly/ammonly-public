@@ -23,6 +23,9 @@
     const HTMX_WRAPPER_OPEN = '<body><template class="internal-htmx-wrapper">';
     const HTMX_WRAPPER_CLOSE = '</template></body>';
     const HTMX_PARSE_SINKS = new Set(['Document parseHTMLUnsafe', 'DOMParser parseFromString']);
+    const SRCDOC_SINKS = new Set([
+        'HTMLIFrameElement srcdoc', 'HTMLIFrameElement setAttribute', 'Element setAttribute',
+    ]);
     const SAFE_IFRAME_SANDBOX_TOKENS = new Set([
         'allow-popups', 'allow-same-origin', 'allow-modals', 'allow-downloads',
     ]);
@@ -44,12 +47,7 @@
     ]);
     let isParsingInertDom = false;
 
-    /**
-     * Checks whether an absolute URL matches the current document origin.
-     *
-     * @param {string} rawUrl Candidate absolute URL.
-     * @returns {boolean} True when URL shares the active origin.
-     */
+    /** Checks whether an absolute URL matches the current document origin. */
     function isSameOriginUrl(rawUrl) {
         const origin = globalThis.location?.origin;
         if (!origin) {
@@ -62,14 +60,7 @@
         }
     }
 
-    /**
-     * Checks whether a URL attribute value uses a safe protocol.
-     * Form action attributes are strictly restricted to relative or same-origin URLs.
-     *
-     * @param {string} attrName Lowercase attribute name.
-     * @param {string} rawValue Attribute value.
-     * @returns {boolean} True when safe to retain.
-     */
+    /** Checks whether a URL attribute value uses a safe protocol (same-origin for form actions). */
     function isSafeAttributeUrl(attrName, rawValue) {
         const str = String(rawValue ?? '');
         if (attrName === 'srcdoc' || /[\u0000-\u001F\u007F\\]/.test(str)) {
@@ -120,6 +111,18 @@
         return SAFE_HTMX_ATTRS.has(lowerName);
     }
 
+    function decodeHtmlAttrEntities(raw) {
+        const entityRe = /&#(?:x([0-9a-f]+)|(\d+));|&(quot|apos|amp|lt|gt);/gi;
+        return String(raw ?? '').replace(entityRe, function (m, hex, dec, named) {
+            if (hex || dec) {
+                const cp = Number.parseInt(hex || dec, hex ? 16 : 10);
+                return cp > 0 && cp <= 0x10ffff ? String.fromCodePoint(cp) : m;
+            }
+            const map = { quot: '"', apos: "'", amp: '&', lt: '<', gt: '>' };
+            return map[String(named).toLowerCase()] || m;
+        });
+    }
+
     function isSafeSandboxedSrcdoc(rawValue) {
         const str = String(rawValue ?? '');
         if (str === '' || str.includes('\u0000') || /<\s*(?:script|object|embed|applet|i?frame)\b/i.test(str)) {
@@ -130,7 +133,10 @@
             return false;
         }
         const contentMatch = cspMatch[0].match(/\bcontent\s*=\s*(?:"([^"]*)"|'([^']*)')/i);
-        const policy = String(contentMatch?.[1] ?? contentMatch?.[2] ?? '').toLowerCase();
+        const policy = decodeHtmlAttrEntities(contentMatch?.[1] ?? contentMatch?.[2] ?? '').toLowerCase();
+        if (policy.includes('\u0000') || policy.includes('<') || policy.includes('>')) {
+            return false;
+        }
         const hasDefaultNone = /\bdefault-src\s+'none'/.test(policy);
         const scriptMatch = policy.match(/\bscript-src\s+([^;]+)/);
         const scriptLocked = !scriptMatch || scriptMatch[1].trim() === "'none'";
@@ -254,12 +260,7 @@
         return container.innerHTML;
     }
 
-    /**
-     * Sanitizes HTML content using DOMPurify when available, or DOMParser allowlist fallback.
-     *
-     * @param {string} input Untrusted HTML string.
-     * @returns {string} Sanitized HTML string.
-     */
+    /** Sanitizes HTML content using DOMPurify when available, or DOMParser allowlist fallback. */
     function sanitizeHTML(input) {
         const raw = String(input);
         if (isParsingInertDom) {
@@ -293,7 +294,7 @@
         if (isParsingInertDom) {
             return raw;
         }
-        if (sinkName === 'HTMLIFrameElement srcdoc' && isSafeSandboxedSrcdoc(raw)) {
+        if (SRCDOC_SINKS.has(sinkName) && isSafeSandboxedSrcdoc(raw)) {
             return raw;
         }
         const isHtmxEnvelope = raw.startsWith(HTMX_WRAPPER_OPEN) && raw.endsWith(HTMX_WRAPPER_CLOSE);

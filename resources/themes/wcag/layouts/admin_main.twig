@@ -127,8 +127,8 @@
         ? 'right'
         : (shell_layout_mode == 'top_nav' ? 'none' : fallback_side) %}
     {% set admin_show_sidebar = admin_layout_cfg.show_sidebar|default(admin_side_pos != 'none') %}
-    {% set admin_show_header = admin_layout_cfg.show_header|default(true) %}
-    {% set admin_show_footer = admin_layout_cfg.show_footer|default(true) %}
+    {% set admin_show_header = admin_layout_cfg.show_header|flag(true) %}
+    {% set admin_show_footer = admin_layout_cfg.show_footer|flag(true) %}
     {% set has_left_aside = count_position('workspace-left', 'wcag') > 0 %}
     {% set has_right_aside = count_position('sidebar-right', 'wcag') > 0 %}
     {% set workspace_grid_cls = (has_left_aside and has_right_aside)
@@ -162,7 +162,7 @@
     {% endif %}
 
             {% set main_aria = is_mobile_mode() ? ('Mobile page main content'|trans) : ('Page main content'|trans) %}
-            {% set shell_container_cls = (active_shell_template.fluid_container|default(true))
+            {% set shell_container_cls = (active_shell_template.fluid_container|flag(true))
                 ? 'container-fluid' : 'container-xl' %}
             <main class="{{ is_mobile_mode() ? 'mobile-main-content ' : '' }}p-2 m-0 d-flex flex-column flex-grow-1"
                   id="main-content"

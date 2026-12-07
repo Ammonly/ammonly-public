@@ -34,7 +34,7 @@ final readonly class CliOptionCredentialResolver
             'status', 'json', 'blueprint', 'languages:', 'templates:',
             'cleanup-installer', 'no-cleanup', 'with-optional', 'with-extensions', 'without-extensions',
             'with-test', 'with-demo', 'without-test', 'without-demo', 'sync-cross-tier', 'skip-initial-cron',
-            'force', 'help', 'profile:', 'db:',
+            'force', 'help', 'profile:', 'db:', 'package:', 'allow-unsupported-jump',
             'interactive', 'i', 'verbose', 'v', 'check', 'dry-run', 'tier:', 'table-prefix:',
             'no-drop', 'keep-db', 'host:', 'db-host:', 'port:', 'db-port:', 'db-name:',
             'db-admin-user:', 'db-admin-pass:', 'pass-stdin',
@@ -45,7 +45,19 @@ final readonly class CliOptionCredentialResolver
             array_push($long, $name . '-user:', $name . '-email:', $name . '-pass:');
         }
 
-        return getopt('oftp:d:iv', $long);
+        $restIndex = 0;
+        $parsed = getopt('oftp:d:iv', $long, $restIndex) ?: [];
+        if (!isset($parsed['package'])) {
+            $rawArgv = is_array($_SERVER['argv'] ?? null) ? array_slice($_SERVER['argv'], max(1, $restIndex)) : [];
+            foreach ($rawArgv as $arg) {
+                if (is_string($arg) && !str_starts_with($arg, '-') && str_ends_with(strtolower(trim($arg)), '.zip')) {
+                    $parsed['package'] = trim($arg);
+                    break;
+                }
+            }
+        }
+
+        return $parsed;
     }
 
     /**

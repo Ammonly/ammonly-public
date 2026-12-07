@@ -4,7 +4,7 @@
   @description Storefront header account dropdown menu with Customer vs Guest shortcuts using Design System v2
                `.shop-btn` primitives and `shop_base` routing.
 #}
-{% if show_account|default(true) %}
+{% if show_account|flag(true) %}
 {% set base_url = shop_base is defined and shop_base is not null
     ? shop_base : (base_path is defined and base_path is not null ? base_path : '/shop') %}
 {% set acct_lbl = 'account'|trans('shop')|default('Account') %}

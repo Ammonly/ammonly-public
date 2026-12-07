@@ -23,7 +23,7 @@
     ? category.categoryDescriptionMarkup()
     : null %}
 {% set showDateCol = pres is null ? true : pres.showPublishDate %}
-{% set showHitsCol = pres is null ? (style_config.show_hits|default(true)) : pres.showHits %}
+{% set showHitsCol = pres is null ? (style_config.show_hits|flag(true)) : pres.showHits %}
 {% set tableCols = 1 + (showDateCol ? 1 : 0) + (showHitsCol ? 1 : 0) %}
 {% set _rawCont = style_config.container_size|default('container-xl') %}
 {% set containerClass = _rawCont in ['standard', 'wide', 'full', ''] ? 'container-xl' : _rawCont %}
@@ -50,7 +50,7 @@
 
 {% block content %}
 <div class="{{ containerClass|e('html_attr') }} py-4 py-md-5">
-    {% if style_config.show_breadcrumbs|default(true) %}
+    {% if style_config.show_breadcrumbs|flag(true) %}
         <nav aria-label="Breadcrumb" class="mb-4">
             <ol class="breadcrumb mb-0">
                 {% if breadcrumbs|default([]) is not empty %}

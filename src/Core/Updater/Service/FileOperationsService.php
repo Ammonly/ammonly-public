@@ -132,10 +132,12 @@ final class FileOperationsService
             $applied ? $addedOrUpdated++ : $skippedUnchanged++;
         }
 
-        $filesToDelete = array_values(array_unique($manifest->filesDelete));
+        $orphans = $previousManifest !== null ? $this->computeOrphanedFiles($manifest, $previousManifest) : [];
+        $filesToDelete = array_values(array_unique([...$manifest->filesDelete, ...$orphans]));
         $deleted = $this->deleteObsoleteFiles(
             $filesToDelete, $modGuard, $prevMap, $activeHotfixMap, $preservedModified
         );
+        $this->syncRootReleaseManifest($stagingDir);
         $this->refreshPrecompiledI18nBundleMtimes($manifest);
         sort($preservedModified);
 
@@ -163,7 +165,7 @@ final class FileOperationsService
         array &$preservedModified,
     ): bool {
         $relPath = $fileItem['target_path'];
-        if ($this->isProtectedRuntimeSettingsFile($relPath)) {
+        if ($this->isProtectedRuntimeSettingsFile($relPath) || $this->isIgnoredReleaseBootstrapEntry($relPath)) {
             return false;
         }
         $stagingFile = $this->resolveStagedFilePath($stagingDir, $relPath);
@@ -318,7 +320,9 @@ final class FileOperationsService
         $orphaned = [];
         foreach ($previousManifest->filesAddOrUpdate as $prevItem) {
             $norm = ltrim(str_replace('\\', '/', $prevItem['target_path']), '/');
-            if ($norm !== '' && !isset($currentPaths[$norm]) && !$this->isProtectedRuntimeSettingsFile($norm)) {
+            if ($norm !== '' && !isset($currentPaths[$norm])
+                && !$this->isProtectedRuntimeSettingsFile($norm) && !$this->isIgnoredReleaseBootstrapEntry($norm)
+            ) {
                 $orphaned[] = $norm;
             }
         }
@@ -329,17 +333,18 @@ final class FileOperationsService
 
     private function isIgnoredReleaseBootstrapEntry(string $entryName): bool
     {
-        if (str_contains($entryName, "\0") || str_contains($entryName, '..')) {
-            return false;
-        }
-        $rel = strtolower((string) preg_replace('#/+#', '/', trim(str_replace('\\', '/', $entryName), '/')));
-        if (str_starts_with($rel, 'ammonly/')) {
-            $rel = substr($rel, 8);
-        }
+        return ZipSecurityGuard::isBootstrapSkeletonEntry($entryName);
+    }
 
-        return $rel === 'config/updater/keyring.json'
-            || preg_match('#^storage/(?:logs|cache|uploads|temp|documents)(?:/\.gitkeep)?$#', $rel) === 1
-            || preg_match('#^extensions(?:/(?:custom|release)(?:/\.gitkeep)?)?$#', $rel) === 1;
+    private function syncRootReleaseManifest(string $stagingDir): void
+    {
+        $stagedManifest = $this->resolveStagedFilePath($stagingDir, 'manifest.json');
+        $destManifest = rtrim(str_replace('\\', '/', $this->projectRoot), '/') . '/manifest.json';
+        if (!is_link($stagedManifest) && is_file($stagedManifest) && !is_link($destManifest)
+            && is_writable(dirname($destManifest))
+        ) {
+            $this->atomicSwapFile($stagedManifest, $destManifest, '0644');
+        }
     }
 
     private function resolveStagedFilePath(string $stagingDir, string $relPath): string

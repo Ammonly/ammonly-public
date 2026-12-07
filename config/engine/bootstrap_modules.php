@@ -231,6 +231,8 @@ return [
         'bulk_trip'             => ['companies', 'partners', 'contacts', 'leads'],
         'cms_page'                  => ['shop_pages', 'pages'],
         'menu_navigation'           => ['system_menu', 'menu'],
+        // Other tiers' records are managed only in the module board; there are no generic record pages for them.
+        'board_managed_cross_tier'  => ['system_menu', 'menu'],
         'slug_from_label'           => [
             'system_widgets', 'widgets', 'system_widgets_record', 'widgets_record',
             'system_relations_grid', 'relations_grid', 'system_picklists', 'picklists',

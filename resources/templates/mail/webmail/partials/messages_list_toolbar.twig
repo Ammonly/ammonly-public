@@ -56,13 +56,14 @@
 
     {% include 'mail/webmail/partials/messages_advanced_search.twig' %}
 
-    <div class="d-flex align-items-end justify-content-between">
-        <ul class="nav nav-tabs border-bottom-0 webmail-filter-nav-tabs m-0"
+    <div class="d-flex align-items-center justify-content-between pb-1">
+        <ul class="nav border-bottom-0 webmail-filter-nav-tabs m-0"
             id="webmail-filter-tabs">
             <li class="nav-item">
                 <button type="button"
                         class="nav-link webmail-filter-tab {{ filter == 'all' ? 'active' : '' }}"
                         id="webmail-tab-all"
+                        aria-pressed="{{ filter == 'all' ? 'true' : 'false' }}"
                         hx-get="{{ baseUrl }}&filter=all&q={{ search|e('url') }}{{ stateParams }}"
                         hx-target="#webmail-messages-container"
                         title="{{ 'All messages'|trans }}"
@@ -74,6 +75,7 @@
                 <button type="button"
                         class="nav-link webmail-filter-tab {{ filter == 'unread' ? 'active' : '' }}"
                         id="webmail-tab-unread"
+                        aria-pressed="{{ filter == 'unread' ? 'true' : 'false' }}"
                         hx-get="{{ baseUrl }}&filter=unread&q={{ search|e('url') }}{{ stateParams }}"
                         hx-target="#webmail-messages-container"
                         title="{{ 'Unread'|trans }}"
@@ -85,6 +87,7 @@
                 <button type="button"
                         class="nav-link webmail-filter-tab {{ filter == 'flagged' ? 'active' : '' }}"
                         id="webmail-tab-flagged"
+                        aria-pressed="{{ filter == 'flagged' ? 'true' : 'false' }}"
                         hx-get="{{ baseUrl }}&filter=flagged&q={{ search|e('url') }}{{ stateParams }}"
                         hx-target="#webmail-messages-container"
                         title="{{ 'Starred'|trans }}"
@@ -96,6 +99,7 @@
                 <button type="button"
                         class="nav-link webmail-filter-tab {{ filter == 'attachments' ? 'active' : '' }}"
                         id="webmail-tab-attachments"
+                        aria-pressed="{{ filter == 'attachments' ? 'true' : 'false' }}"
                         hx-get="{{ baseUrl }}&filter=attachments&q={{ search|e('url') }}{{ stateParams }}"
                         hx-target="#webmail-messages-container"
                         title="{{ 'With attachments'|trans }}"
@@ -105,7 +109,7 @@
             </li>
         </ul>
 
-        <div class="d-flex align-items-center gap-0.5 pb-1">
+        <div class="d-flex align-items-center gap-0.5">
             {# Toggle List vs Conversation Threads #}
             {% set nextMode = listMode == 'threads' ? 'list' : 'threads' %}
             {% set modeTitle = listMode == 'threads'

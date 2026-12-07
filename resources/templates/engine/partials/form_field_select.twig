@@ -18,7 +18,7 @@
         and (record[field.fieldKey] is defined
             and (record[field.fieldKey] == '1' or record[field.fieldKey] == 1)) %}
     {% set is_toggle_disabled = is_readonly_mode
-        or not (can_write_field|default(true))
+        or not (can_write_field|flag(true))
         or is_protected_self_toggle %}
     <div class="form-control form-control-sm d-flex align-items-center justify-content-between">
         <div class="form-check form-switch mb-0 d-flex align-items-center gap-2">

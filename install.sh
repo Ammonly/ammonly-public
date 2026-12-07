@@ -10,11 +10,19 @@ SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 cd "$SCRIPT_DIR"
 
 ARGS=("$@")
+WAS_PRE_INSTALLED=0
+if [ -f "$SCRIPT_DIR/config/settings/installed.php" ] || [ -f "$SCRIPT_DIR/storage/installed.lock" ]; then
+    WAS_PRE_INSTALLED=1
+fi
 if [ ${#ARGS[@]} -eq 0 ]; then
     if [ -t 0 ] && [ -z "${CI:-}" ] && [ "${DEBIAN_FRONTEND:-}" != "noninteractive" ]; then
-        ARGS=("--wizard")
+        if [ "$WAS_PRE_INSTALLED" -eq 1 ]; then
+            ARGS=()
+        else
+            ARGS=("--wizard")
+        fi
     else
-        echo "[ERROR] Non-interactive execution requires --config=<file.json> or --default --email=... --pass=..." >&2
+        echo "[ERROR] Non-interactive execution requires --config=<file.json>, --package=<release.zip>, or --default --email=... --pass=..." >&2
         exit 1
     fi
 fi
@@ -64,6 +72,15 @@ while [ "$idx" -lt "${#ARGS[@]}" ]; do
             ;;
         --config=*)
             register_external_file_mount "${arg#--config=}"
+            ;;
+        --package=*)
+            pkg_file="${arg#--package=}"
+            register_external_file_mount "$pkg_file"
+            register_external_file_mount "${pkg_file}.sig"
+            ;;
+        *.zip)
+            register_external_file_mount "$arg"
+            register_external_file_mount "${arg}.sig"
             ;;
         --secrets=*)
             sec_file="${arg#--secrets=}"
@@ -157,6 +174,8 @@ refresh_docker_tier_after_hotfix() {
             docker compose --env-file "$SCRIPT_DIR/.env.docker" -f "$SCRIPT_DIR/docker-compose.generated.yml" \
                 up -d --build "app_${t}" || true
         done
+        docker compose --env-file "$SCRIPT_DIR/.env.docker" -f "$SCRIPT_DIR/docker-compose.generated.yml" \
+            up -d ingress gotenberg >/dev/null 2>&1 || true
     else
         echo "[INFO] Rebuilding read-only container app_${tier} and reloading Nginx ingress..."
         docker compose --env-file "$SCRIPT_DIR/.env.docker" -f "$SCRIPT_DIR/docker-compose.generated.yml" \
@@ -204,7 +223,14 @@ fi
 
 if has_valid_host_php; then
     ensure_composer_vendor
-    exec php "$SCRIPT_DIR/bin/install" "${FORWARD_ARGS[@]}"
+    set +e
+    php "$SCRIPT_DIR/bin/install" "${FORWARD_ARGS[@]}"
+    INSTALL_RC=$?
+    set -e
+    if [ "$INSTALL_RC" -eq 0 ] && [ "$WAS_PRE_INSTALLED" -eq 1 ]; then
+        refresh_docker_tier_after_hotfix "all"
+    fi
+    exit "$INSTALL_RC"
 fi
 
 ensure_docker_for_clean_host
@@ -230,7 +256,8 @@ fi
 
 echo "[INFO] Executing Ammonly Console Installer inside isolated PHP 8.6 container..."
 docker build --pull --target installer -t ammonly/installer-cli:local "$SCRIPT_DIR" >/dev/null
-exec docker run --rm "${TTY_FLAGS[@]}" \
+set +e
+docker run --rm "${TTY_FLAGS[@]}" \
     --user root \
     --network host \
     -v "$SCRIPT_DIR:$SCRIPT_DIR" \
@@ -241,3 +268,9 @@ exec docker run --rm "${TTY_FLAGS[@]}" \
     -w "$SCRIPT_DIR" \
     ammonly/installer-cli:local \
     php "$SCRIPT_DIR/bin/install" "${FORWARD_ARGS[@]}"
+INSTALL_RC=$?
+set -e
+if [ "$INSTALL_RC" -eq 0 ] && [ "$WAS_PRE_INSTALLED" -eq 1 ]; then
+    refresh_docker_tier_after_hotfix "all"
+fi
+exit "$INSTALL_RC"

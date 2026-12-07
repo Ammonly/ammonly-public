@@ -4,7 +4,7 @@
   @file resources/themes/wcag/layouts/_header.twig
   @description Pure position-driven WCAG 2.2 AAA top navigation bar (`brand` in top_nav, `search`, `menu`, `status`).
 #}
-{% set is_sticky_header = active_shell_template.sticky_header|default(true) %}
+{% set is_sticky_header = active_shell_template.sticky_header|flag(true) %}
 {% set is_top_nav = (shell_layout_mode|default('sidebar_left')) == 'top_nav' %}
 <header class="px-3 d-print-none w-100 d-flex align-items-center {{ is_sticky_header ? 'sticky-top' : '' }}"
         id="page-header-topbar"
@@ -12,7 +12,7 @@
         aria-label="{{ 'top_navigation_and_search'|trans('app')|default('Top navigation and search')|e('html_attr') }}">
     <div class="d-flex align-items-center justify-content-between w-100 gap-2">
         <div class="d-flex align-items-center gap-2 flex-grow-1 topbar-search-col min-w-0">
-            {% if not is_top_nav and admin_show_sidebar|default(true) %}
+            {% if not is_top_nav and admin_show_sidebar|flag(true) %}
             <button class="btn wcag-a11y-btn d-lg-none px-2 py-1 flex-shrink-0"
                     type="button"
                     data-bs-toggle="offcanvas"

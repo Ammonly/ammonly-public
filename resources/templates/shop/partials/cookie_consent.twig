@@ -3,7 +3,7 @@
   @file resources/templates/shop/partials/cookie_consent.twig
   @description Compact, non-occluding GDPR / ePrivacy cookie consent banner & preferences modal using Design System v2.
 #}
-{% if storefront_config.cookie_banner_enabled|default(true) %}
+{% if storefront_config.cookie_banner_enabled|flag(true) %}
     {% set base_url = shop_base is defined and shop_base is not null
         ? shop_base : (base_path is defined and base_path is not null ? base_path : '/shop') %}
     {% set home_fb = base_url != '' ? base_url : '/' %}

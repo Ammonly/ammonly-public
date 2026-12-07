@@ -14,6 +14,7 @@ use App\Core\Engine\Domain\Exception\PermissionDeniedException;
 use App\Core\Engine\Domain\Exception\RecordNotFoundException;
 use App\Core\Engine\Domain\Exception\ValidationException;
 use App\Core\Error\CentralErrorHandler;
+use App\Core\Instance\Domain\Exception\RemoteInstanceApiException;
 use App\Core\Security\Sanitizer\GlobalInputSanitizer;
 use App\Core\Tier\Application\Service\AppUrlResolver;
 use App\Modules\Structure\Domain\Exception\StructureReassignRequiredException;
@@ -298,6 +299,9 @@ trait ApiResponseTrait
             $e instanceof ModuleNotFoundException,
             $e instanceof RecordNotFoundException
                 => $this->buildProblemErrorResponse($factory, $e->getMessage(), 404),
+            // The target tier has no such record or does not serve the module: a 404 for the caller, not a crash.
+            $e instanceof RemoteInstanceApiException && $e->getCode() === 404
+                => $this->buildProblemErrorResponse($factory, 'The resource does not exist on the target tier.', 404),
             $e instanceof PermissionDeniedException
                 => $this->buildProblemErrorResponse($factory, $e->getMessage(), 403),
             $e instanceof StructureReassignRequiredException

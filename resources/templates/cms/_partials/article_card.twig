@@ -17,16 +17,16 @@
 {% set tagBasePath = (active_tier|default('shop')) == 'shop' ? (rootPath ~ '/tag/') : (rootPath ~ '/cms/tag/') %}
 {% set showCover = (eff is null or eff.showCover)
     and article.imageUrl is defined and article.imageUrl and styleMode != 'compact' %}
-{% set showDateFlag = eff is not null ? eff.showPublishDate : (show_date|default(true)) %}
+{% set showDateFlag = eff is not null ? eff.showPublishDate : (show_date|flag(true)) %}
 {% set showModFlag = eff is not null ? eff.showModifiedDate : false %}
-{% set showAuthFlag = eff is not null ? eff.showAuthor : (show_author|default(true)) %}
-{% set showReadFlag = eff is not null ? eff.showReadingTime : (show_reading_time|default(true)) %}
-{% set showTagsFlag = eff is not null ? eff.showTags : (show_tags|default(true)) %}
+{% set showAuthFlag = eff is not null ? eff.showAuthor : (show_author|flag(true)) %}
+{% set showReadFlag = eff is not null ? eff.showReadingTime : (show_reading_time|flag(true)) %}
+{% set showTagsFlag = eff is not null ? eff.showTags : (show_tags|flag(true)) %}
 {% set showHitsFlag = eff is not null ? eff.showHits : true %}
 {% set showIconFlag = eff is null or eff.showIcon %}
 {% set rawIcon = article.pageIconClass is defined ? article.pageIconClass() : (article.iconClass|default('')) %}
 {% set artIcon = rawIcon != '' ? rawIcon : (eff ? eff.defaultArticleIcon : '') %}
-{% set allowExcerpt = (eff is not null ? eff.showExcerpt : (show_excerpt|default(true))) and styleMode != 'compact' %}
+{% set allowExcerpt = (eff is not null ? eff.showExcerpt : (show_excerpt|flag(true))) and styleMode != 'compact' %}
 {% set introMode = eff ? eff.introDisplayMode : (article.introDisplayMode|default('both')) %}
 {% set fallbackMode = eff ? eff.excerptFallback : 'none' %}
 

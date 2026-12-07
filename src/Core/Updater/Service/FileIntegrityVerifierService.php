@@ -157,7 +157,9 @@ final readonly class FileIntegrityVerifierService
         if ($status === 'ok') {
             $verified++;
         } elseif ($status === 'missing') {
-            if (!$this->isOptionalUnmountedContainerMetadata($relPath)) {
+            if (!$this->isOptionalUnmountedContainerMetadata($relPath)
+                && !ZipSecurityGuard::isOptionalMutableGitkeepPath($relPath)
+            ) {
                 $missing[] = $relPath;
             }
         } else {

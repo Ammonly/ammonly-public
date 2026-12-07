@@ -95,7 +95,7 @@
 /* Compact Multi-Account Headers & Folder Hierarchy Tree */
 .webmail-account-group {
     position: relative;
-    margin-bottom: 0.5rem;
+    margin-bottom: 0.375rem;
     padding-inline-start: 0.45rem;
 }
 
@@ -151,7 +151,7 @@
     font-size: 0.6875rem;
     font-weight: 600;
     min-width: 1.25rem;
-    padding: 0.16rem 0.42rem;
+    padding: 0.13rem 0.4rem;
     line-height: 1.1;
     font-variant-numeric: tabular-nums;
 }
@@ -161,8 +161,10 @@
 
 .webmail-account-actions .account-action-trigger,
 .webmail-folder-actions .folder-action-trigger {
-    width: 1.25rem;
-    height: 1.25rem;
+    width: 1.2rem;
+    height: 1.2rem;
+    min-width: 1.2rem;
+    min-height: 1.2rem;
     padding: 0;
     font-size: 0.75rem;
     display: inline-flex;
@@ -179,14 +181,14 @@
 
 .webmail-account-group.account-drop-before { border-top: 2px solid var(--tblr-primary, #206bc4); }
 .webmail-account-group.account-drop-after { border-bottom: 2px solid var(--tblr-primary, #206bc4); }
-.webmail-folder-item { margin-bottom: 1px; }
+.webmail-folder-item { margin-bottom: 0; }
 
 .webmail-folder-row {
     position: relative;
-    padding: 0.15rem 0.28rem 0.15rem 0.42rem;
-    min-height: 27px;
+    padding: 0.08rem 0.28rem 0.08rem 0.42rem;
+    min-height: 24px;
     gap: 0.15rem;
-    border-radius: var(--tblr-border-radius, 6px);
+    border-radius: var(--tblr-border-radius, 5px);
     transition: background-color 0.12s ease-in-out;
     cursor: pointer;
     user-select: none;
@@ -264,6 +266,8 @@
     .webmail-folder-actions .folder-action-trigger {
         width: 1.75rem;
         height: 1.75rem;
+        min-width: 1.75rem;
+        min-height: 1.75rem;
     }
     .webmail-folder-actions { opacity: 0.85; }
 }

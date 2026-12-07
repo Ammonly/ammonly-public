@@ -26,7 +26,7 @@
     or (form_data.phone|default('') != '') %}
 {% set sf_cfg = storefront_config|default({}) %}
 {% set pwd_min = sf_cfg.password_min_length|default(12) %}
-{% set req_terms = sf_cfg.require_terms_acceptance|default(true) %}
+{% set req_terms = sf_cfg.require_terms_acceptance|flag(true) %}
 {% set terms_href = sf_cfg.terms_url|default(auth_base ~ '/terms') %}
 {% set privacy_href = sf_cfg.privacy_url|default(auth_base ~ '/privacy-policy') %}
 {% set terms_modal = sf_cfg.terms_modal_url|default(auth_base ~ '/legal/terms') %}

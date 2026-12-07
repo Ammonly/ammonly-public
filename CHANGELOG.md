@@ -7,7 +7,98 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ---
 
-## [Unreleased]
+## [0.0.11] - 2026-12-07 (Early Public Preview — Testing Only, Not for Production)
+
+> [!WARNING]
+> **Early Testing & Architecture Review Release (`v0.0.11`):** Intended strictly for sandbox evaluation and community
+> security/architecture feedback — **not for live production use**. Starting with `0.0.11`, the single universal
+> archive `ammonly-v0.0.11.zip` (+ `.sig`) serves **both** fresh installations and sequential `0.0.10 -> 0.0.11`
+> in-place upgrades (`./install.sh ammonly-v0.0.11.zip`, `php bin/yii system:update`, or `/panel/system/updates`).
+
+### Changed
+
+- **Unified Single-ZIP Release Distribution & Auto-Detected CLI Lifecycle (`ADR 0018`)**: Consolidated standalone fresh
+  installations and sequential `v{A} -> v{B}` in-place upgrades into a single universal `ammonly-v{B}.zip` (`+ .sig`)
+  archive embedding `from_version` and baseline `files.delete` (reducing release assets from 7 to 5), enforced
+  sequential version-by-version upgrade validation by default across Web UI and CLI (with auditable CLI
+  `--allow-unsupported-jump`), and added `InstallationModeDetector` so `./install.sh` and `php bin/install`
+  automatically detect clean-host installation vs. existing-instance upgrade.
+
+### Fixed
+
+- **Webmail Sandboxed Srcdoc CSP, Context Strips & Reader Controls**: Prevented double HTML entity-encoding of CSP
+  tokens (`default-src 'none'`, `script-src 'none'`) inside sandboxed message preview `srcdoc` frames under strict
+  Trusted Types enforcement, separated security and CRM relation context bars above the e-mail message sheet, and
+  synchronized BiDi direction cycling (`Auto -> LTR -> RTL`), quote collapsing, and dark reader paper controls.
+- **PDF Print, Export And Builder Routes**: The route dispatcher passes a URL placeholder to the action
+  parameter of the same name, but eight PDF routes named them differently (`{module}` for `$moduleName`, `{id}`
+  for `$templateId` and `$queueId`). The route matched, the argument stayed empty and the request ended in 404,
+  so the Print and Download PDF buttons on record forms, bulk PDF, record export, the template builder and the
+  queue status did not work. The placeholders now carry the parameter names, and a test checks every routed action
+  so a required parameter without a matching placeholder fails the build.
+- **Mail Reputation And KSeF Logs On CRM And Helpdesk**: Mail reputation, its events and the KSeF sync log are
+  declared as modules of the CRM and helpdesk tiers, but the control plane also lists the same names as its own
+  configuration modules, and that list decided first. Every page of these modules answered 403 on CRM and
+  helpdesk. A module the multi-tier catalog declares for a tier now runs on that tier, while every configuration
+  module not declared there stays limited to the control plane.
+- **Storefront Tables Read From CRM And Helpdesk**: Every tier container also builds the storefront plugin blocks,
+  and that step replaced three core layout blocks (notification banner, AI copilot launcher, Google tag) with
+  copies bound to the storefront tables. On every CRM and helpdesk page the AI copilot then queried
+  `s_core_profile_actions`, which the tier's database user may not read, so the launcher failed to render and the
+  error log filled up. The core blocks are now always the ones built for the active tier, and the storefront
+  shortcode banner reads the notifications of the tier it is rendered on.
+- **Administrator Login History, Login Map And Password Resets**: Actions reached through module route files did
+  not receive the request's permission context, which the other pipelines attach. Controllers that read it,
+  like the administrator security history panels, treated every signed-in user as anonymous and answered 401, so
+  these panels stayed empty on the administrator page. Routed actions now get the context resolved from the
+  session; a request without a signed-in user still gets an anonymous context and is refused.
+- **Another Tier's Menu Items Opened Pages That Could Not Load**: In the panel, the detail and edit pages of a
+  menu item that belongs to another tier (e.g. `/system/menu/4010?tier=shop`) asked that tier for a record page it
+  does not serve, so they ended in an error. Menu items of other tiers are managed only in the menu board, so these
+  pages now open the menu board for that tier. Menu items of the panel itself keep their own record pages. Modules
+  get this behaviour through the new `board_managed_cross_tier` capability in the module catalogue configuration.
+- **Option Labels Translated With Unrelated Words**: Select and grid options were translated by trying the label
+  and the stored value in every catalogue, in any letter case and with the shared UI catalogue as a last resort. So
+  the SMTP mechanism `LOGIN` showed as "Zaloguj się" (Sign in), "Product Return (14 days)" as "Wróć" (Back) and
+  "External / Custom Link" as "Połącz" (Connect). Options now use only an exact match of their own label, or of
+  their stored value in the option's own catalogue, and otherwise show the label unchanged. Labels that had only
+  been translated by such a match now have their own Polish translation. A test covers every seeded option.
+- **On/Off Settings That Could Not Be Switched Off**: About 70 template switches that default to "on" (e.g.
+  breadcrumbs, the cookie banner, the terms checkbox, checkout steps, product tabs, article metadata, admin header
+  and footer, inventory columns) used Twig's `default(true)`, which also replaces an explicit `false`, so turning
+  the setting off had no effect. They now use the new `|flag(true)` filter: a missing, empty or `null` value keeps
+  the default, while `false`, `0`, `'0'`, `'false'`, `'off'` and `'no'` are honoured. A test rejects
+  `default(true)` in any template.
+- **Blog RSS Button On Non-Indexed Storefronts**: The blog category page showed an "RSS Feed" button although the
+  storefront was not indexable, and the feed it linked to answers 404 in that state. The template's check turned
+  an explicit "not indexable" back into "indexable" (Twig's `default` filter also replaces `false`). It now uses
+  the same check as the page head, and a test keeps templates from defaulting this flag to "indexable" again.
+- **Administrator Tier Selector In Grids**: Data grids and other read requests release the session lock early.
+  Afterwards the administrator's selected tier (e.g. Shop) was only seen if some later call happened to reopen the
+  session, so one request could decide for the panel and then query the shop tables, which the panel's database
+  user may not read, and the grid failed with a database error. The selected tier is now read from the released
+  session too, so every step of a request uses the same tier. A target tier that answers 404 (no such record or
+  module there) now gives the caller a 404 instead of a server error, without exposing the remote address.
+- **Accessible (PDF/UA) Documents And PDF Language**: Accessible PDF output failed PDF/UA-1 validation because
+  Chromium draws the "Page X of Y" margin counter and the page background without marking them as artifacts
+  (veraPDF rule 7.1-3). Accessible output now leaves both out and passes veraPDF. PDF documents also always
+  declared English and the title "Document" when the caller passed neither, although the rendered page (e.g. a
+  Polish invoice or return statement) declared its own language and title; those are now taken from the page.
+- **Storefront Links Behind A Shared Host**: A shop node treated itself as served from the host root, so behind
+  a shared host (`example.com/shop`) its pages linked to `/cart`, `/account` and `/login` without the `/shop`
+  folder, the theme stylesheet failed to load and the "Pages" menu entry answered 404. In addition, one storefront
+  value (`hreflang_tags`) was not registered before Twig started rendering, and adding it stopped every value
+  after it from reaching the page (base path, currency, country, menus). The folder is now taken from the request
+  path by one tier-neutral resolver used by the layout, the storefront controllers and the menu routes, and all
+  storefront values are registered at startup, guarded by a test that locks Twig before publishing them.
+- **Record Pages Of Another Tier That Does Not Hold The Record**: When the control panel shows a record of another
+  tier, it asks that tier for it. If the tier answered "not found" (for example a storefront menu item opened
+  through the panel-only menu module), the error escaped and the page ended in a 500 error. A "not found" answer
+  from the other tier is now a missing record and the page answers 404; other remote failures are reported as
+  before.
+- **Menu Item Edit Link Before A Record Is Chosen**: The menu item editor rendered its "Edit" link with `href="#"`
+  until a target record was picked, and kept the old address after the record was cleared. The link now has no
+  address and stays hidden until a record is chosen, and it is hidden again when the choice is cleared.
 
 ---
 

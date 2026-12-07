@@ -111,7 +111,7 @@
                                     {% endif %}
                                 </a>
                                 <div class="shop-search-product__act">
-                                    {% if item.is_available|default(true) and not item.has_variants|default(false) %}
+                                    {% if item.is_available|flag(true) and not item.has_variants|default(false) %}
                                         <form action="{{ base_url|e('html_attr') }}/cart/add"
                                               method="POST"
                                               hx-post="{{ base_url|e('html_attr') }}/cart/add"

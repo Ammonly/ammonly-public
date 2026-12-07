@@ -15,7 +15,7 @@
 {% block content %}
 {% set tier_code = selected_tier|default('panel') %}
 {% set current_tab = active_tab|default('releases') %}
-{% set diag_passed = overview.diagnostics.passed|default(overview.environment_report.passed|default(true)) %}
+{% set diag_passed = overview.diagnostics.passed|flag(overview.environment_report.passed|flag(true)) %}
 {% set active_hotfixes = overview.active_hotfixes_count|default(0) %}
 {% set safe_base = base_path|default('') %}
 <section class="w-100 p-0 m-0 engine-module-section"
@@ -148,7 +148,7 @@
                                     <span class="text-secondary small fw-medium">
                                         {{ 'System Serial Number'|trans('app')|default('System Serial Number') }}
                                     </span>
-                                    {% if overview.serial_valid|default(true) %}
+                                    {% if overview.serial_valid|flag(true) %}
                                         <span class="badge bg-success-lt text-success small">
                                             <i class="bi bi-patch-check me-1" aria-hidden="true"></i>
                                             {{ 'Verified'|trans('app')|default('Verified') }}

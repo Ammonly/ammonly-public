@@ -343,6 +343,7 @@ final readonly class ShopExtendedServicesAssembler
             'active_storefront_theme' => null, 'available_storefront_themes' => [],
             'storefront_theme_preview' => false, 'storefront_preview_pv_token' => null,
             'storefront_tokens_query' => 'v=1', 'storefront_base_style' => [], 'shop_privacy' => [],
+            // Every key StorefrontRequestContextSynchronizer publishes must exist before Twig locks its globals.
             'language_switcher_urls' => [], 'hreflang_tags' => [],
             'customer_inquiries_count' => 0, 'customer_tickets_count' => 0,
             'active_currency' => $isShopContext ? $configService->defaultCurrency() : '',

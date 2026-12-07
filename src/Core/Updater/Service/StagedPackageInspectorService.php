@@ -131,6 +131,16 @@ final readonly class StagedPackageInspectorService
             $stateService->cleanStagingForToken($staged['dir']);
         }
 
+        $effectiveUpdateItems = array_filter(
+            $manifest->filesAddOrUpdate,
+            static fn(array $f): bool => !ZipSecurityGuard::isBootstrapSkeletonEntry($f['target_path'])
+                && !ZipSecurityGuard::isProtectedRuntimePath($f['target_path'])
+        );
+        $orphans = $previousManifest !== null
+            ? (new FileOperationsService($this->projectRoot, $security))
+                ->computeOrphanedFiles($manifest, $previousManifest)
+            : [];
+
         return new StagedUpdatePreviewDto(
             stagingToken: $validationErrors === [] ? $staged['token'] : '',
             activeTier: $effectiveTier->value,
@@ -145,8 +155,8 @@ final readonly class StagedPackageInspectorService
             releaseDate: $manifest->releaseDate,
             phpMin: $manifest->phpMin,
             signingKeyId: $this->resolvePrimarySigningKeyId($manifest),
-            filesToUpdateCount: count($manifest->filesAddOrUpdate),
-            filesToDeleteCount: count(array_unique($manifest->filesDelete)),
+            filesToUpdateCount: count($effectiveUpdateItems),
+            filesToDeleteCount: count(array_unique([...$manifest->filesDelete, ...$orphans])),
             schemaChangesCount: $schemaChanges,
             readyToInstall: $validationErrors === [],
             validationErrors: $validationErrors,

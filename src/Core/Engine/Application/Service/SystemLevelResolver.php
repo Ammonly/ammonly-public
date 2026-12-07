@@ -75,10 +75,13 @@ final readonly class SystemLevelResolver implements SystemLevelResolverInterface
         $prefix = $tablePrefix ?? (new TierPrefixResolver())->resolvePrefix();
         $session = $prefix === AppTier::PREFIX_PANEL
             ? \App\Core\Bootstrap\Configurator\SecurityAndTemplateConfigurator::getActiveSession() : null;
-        if ($session === null || !$session->isActive()) {
+        if ($session === null) {
             return null;
         }
-        $val = $session->get(\App\Core\Tier\Application\Service\Contract\AdminTierContextServiceInterface::SESSION_KEY);
+        $val = ReleasedSessionValueReader::read(
+            $session,
+            \App\Core\Tier\Application\Service\Contract\AdminTierContextServiceInterface::SESSION_KEY
+        );
         if (!is_string($val) || trim($val) === '') {
             return null;
         }

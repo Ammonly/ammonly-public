@@ -1,10 +1,11 @@
 {
   "name": "ammonly/release-package",
-  "version": "0.0.10",
-  "epoch": 1796650756,
+  "version": "0.0.11",
+  "from_version": "0.0.10",
+  "epoch": 1796664917,
   "release_date": "2026-12-07",
-  "signed_at": "2026-12-07T13:39:16.196Z",
-  "valid_until": "2036-12-04T13:39:16.196Z",
+  "signed_at": "2026-12-07T17:35:17.238Z",
+  "valid_until": "2036-12-04T17:35:17.238Z",
   "requirements": {
     "php_min": "8.4.0",
     "extensions": [
@@ -69,7 +70,7 @@
       },
       {
         "target_path": ".agents/skills/deploy-and-cluster-setup/SKILL.md",
-        "sha256": "7b6f9f9315c91ac041c28b584d9671d24d705cd2c2dfd59e2dc78e9980fc90f2",
+        "sha256": "9c870b10f1f1f7462d7291c76796466d71eeb3cf5722af98b3be8f6a3ab97be2",
         "permissions": "0644"
       },
       {
@@ -134,7 +135,7 @@
       },
       {
         "target_path": "CHANGELOG.md",
-        "sha256": "fd84e2249eed6e4694c7730177999a68fea1d40f206097b016f8d1d51b7e5d7e",
+        "sha256": "7036450e4a78f2a8f9faec59c7f0dc6d5e9826df8593a57cf16aa80ae3a4c14c",
         "permissions": "0644"
       },
       {
@@ -209,7 +210,7 @@
       },
       {
         "target_path": "config/engine/bootstrap_modules.php",
-        "sha256": "da5627b77acb275f5728260c02084f147ba7151fe872ce48f4640867946a10a5",
+        "sha256": "5f3bee56d39966349b8275948e82a2dc3c6b6e9c8b66cbc301672efa3f3f98ef",
         "permissions": "0644"
       },
       {
@@ -439,7 +440,7 @@
       },
       {
         "target_path": "install.sh",
-        "sha256": "db035d508f8f2191fad34a87d93a711a594d99088c6cc963368e8bec589d1d27",
+        "sha256": "b0b7d8ea47ec7d623268fbb66b4e65d9f5d11ac4be774002b87776b6ab9eba8a",
         "permissions": "0755"
       },
       {
@@ -1299,27 +1300,27 @@
       },
       {
         "target_path": "public/assets/css/webmail-filters.css",
-        "sha256": "fb4b46f195d40beb962fe363431fa072e5d2fec8ff9d395252ed9686d65812e4",
+        "sha256": "034972d361198ecbe26ca33a084f9d27685489143016e2a9768de5ff2c11272b",
         "permissions": "0644"
       },
       {
         "target_path": "public/assets/css/webmail-iframe.css",
-        "sha256": "ae7d2f4bc7e2b6c8251326e879875e2b8270f896b0a39e08f0acc53f61affa0b",
+        "sha256": "6dd26ec239c1397fa00fcf2b428468ca1ce7fdf3543cc1a7de9fb7b56238f72c",
         "permissions": "0644"
       },
       {
         "target_path": "public/assets/css/webmail-layout.css",
-        "sha256": "a7cc976a48f368e75bf36197030dde18698be3a8c642f5f7adc3ded67396efbe",
+        "sha256": "b4c7adb1a6525d67c6fa5b265c7fc26f65f207fc361ea2f9ae05dd18639e138a",
         "permissions": "0644"
       },
       {
         "target_path": "public/assets/css/webmail-messages.css",
-        "sha256": "885c53d15762a838addce41b1a11900b3fa76f46904477851643acec1ab5b1ad",
+        "sha256": "8e32f1e0419ba9bf43fe145135d080aaaa98a2bbc86edd508cf0da27873fd241",
         "permissions": "0644"
       },
       {
         "target_path": "public/assets/css/webmail-relations.css",
-        "sha256": "7afd23166c80d9d7afc4ae7d3f6c35de7578f3d880670deca49b6b0b22ec2039",
+        "sha256": "df157e84552af942770a9b628befe7fc52f79cff1377c1515564172dca5f42a4",
         "permissions": "0644"
       },
       {
@@ -1329,7 +1330,7 @@
       },
       {
         "target_path": "public/assets/css/webmail-skins-and-layouts.css",
-        "sha256": "e0954ae4e1e78566a7b4e9dd3ab3a7f7554b7aec7261f9ec4e02a0cc3738843e",
+        "sha256": "7bda8a5dbc7764e40dcde8461e7b70bf364f42dc4750d8be09fcbd8df4825d94",
         "permissions": "0644"
       },
       {
@@ -2959,7 +2960,7 @@
       },
       {
         "target_path": "public/assets/images/badges/status-preview.svg",
-        "sha256": "23d391c0725b59bafea46a8028f0a0c191f7346e9e359a4b4584f1c02f980ff5",
+        "sha256": "03d0d02b3c032eb170a9eb8e391d2aa361e8fac7c9a0fb90ac860c109705b0ed",
         "permissions": "0644"
       },
       {
@@ -3274,7 +3275,7 @@
       },
       {
         "target_path": "public/assets/js/trusted-types-policy.js",
-        "sha256": "81a6a8bc8784d746e8f0ca54c8d7de7a011e70bff93a8279a28b79756ffb9919",
+        "sha256": "981b6ba06e1aba7f95f1de4d26974a7519c3e997349e686e92a60bac3009870c",
         "permissions": "0644"
       },
       {
@@ -3349,7 +3350,7 @@
       },
       {
         "target_path": "public/assets/js/webmail/webmail-modals.js",
-        "sha256": "d9ace32fefe86da95e925ea8b7a7319fb7a5d2553323d4a59ca7224475b9177f",
+        "sha256": "47858fe1cec41baddb18d9d0caacf73de272159482e3c7eea4302fbccb139afc",
         "permissions": "0644"
       },
       {
@@ -3674,7 +3675,7 @@
       },
       {
         "target_path": "public/assets/modules/menu/menu-target-picker.js",
-        "sha256": "86195bf2c8315757d118a6f9d99871705a97b6e752927ae81949862a6a299b10",
+        "sha256": "9d08906a420026f3a6843b3406d0c2725a524697a39f2f558d227ea572825b48",
         "permissions": "0644"
       },
       {
@@ -4144,12 +4145,12 @@
       },
       {
         "target_path": "public/assets/vendor/ammonly/i18n-en.min.js",
-        "sha256": "1a0d18b1558ec84270d0996c5e83fd2cf6e1edf76b73356137028253ef6aa376",
+        "sha256": "a331876f21c9f5f019f58d54ecbbf2165f465acedae59b8f627a5c2eec9a0499",
         "permissions": "0644"
       },
       {
         "target_path": "public/assets/vendor/ammonly/i18n-pl.min.js",
-        "sha256": "014e26ea7cedc35569eb2e7faaa4c0e12fddbabe53cb4720a40a563d77ede593",
+        "sha256": "83e21eabe243ae13898b811787c347a5659eb5071356b3b63da0421bc822a7ce",
         "permissions": "0644"
       },
       {
@@ -4174,7 +4175,7 @@
       },
       {
         "target_path": "public/assets/vendor/ammonly/webmail.min.css",
-        "sha256": "06da88468b1b78874ab0867ac892effe352918fe535c5b3e9bbcba0abd425538",
+        "sha256": "e4e45941ff90efa4eeb27d139914a084f327a8085140acaba0a5084803e8a186",
         "permissions": "0644"
       },
       {
@@ -4374,7 +4375,7 @@
       },
       {
         "target_path": "README.md",
-        "sha256": "8a101e3908e69c3311ffb6cf9127668c5e45d0ec2f49bbfb8c76f21bda025c38",
+        "sha256": "17c8ff682088ca07a87857fb5ae320c9d278be3bf7e44a6163ce26acba83555d",
         "permissions": "0644"
       },
       {
@@ -4549,7 +4550,7 @@
       },
       {
         "target_path": "resources/templates/cms/_partials/article_card.twig",
-        "sha256": "27b8283e025923e4b65f3a56e88319963ec746a9e7c291655d3cc1a1c406b6d4",
+        "sha256": "1999c09f0530caaa6defc1a0716657bad9a994ff1d022feddc09253487258543",
         "permissions": "0644"
       },
       {
@@ -4569,27 +4570,27 @@
       },
       {
         "target_path": "resources/templates/cms/blog_post.twig",
-        "sha256": "c5d854c8a83c5131e7d843f7e2ee2b079ca42610e7b0400243574f4db8dff531",
+        "sha256": "0045a948aeca504d8d5075ddf5d116151e0e0cba95e24b57b446a661088eea25",
         "permissions": "0644"
       },
       {
         "target_path": "resources/templates/cms/category_blog.twig",
-        "sha256": "8e029e100e31dfa3d702abc5276d3424fbd97e9354b59f2e3fbe8078dc299c14",
+        "sha256": "455cfa4ae4116f0a5a1ffb88d94e32687fd3869ceaf4b507309e34ce9fa90e8d",
         "permissions": "0644"
       },
       {
         "target_path": "resources/templates/cms/category_faq.twig",
-        "sha256": "7cbb9d526748d42aac2c81cdc850ab83ed96f12e38d4c55da801ae20ef21e578",
+        "sha256": "a0991092dcb184322f77e4ecc5552acb8952f6b37809460ed658afa2fdf7b7d5",
         "permissions": "0644"
       },
       {
         "target_path": "resources/templates/cms/category_list.twig",
-        "sha256": "6442e400337340a0e647c7bec15c1a76c370d8e24e145f444ed5c8e9ea8eab12",
+        "sha256": "62fb2232b0be4bce8d168f5ddc3fabbf678bea04708072405b19b2712b22c781",
         "permissions": "0644"
       },
       {
         "target_path": "resources/templates/cms/category_tree_hub.twig",
-        "sha256": "2029d49b14ab1ecaf0e24d27277dddcb9bb2786c95b0a86bbf557b1aed68ca8a",
+        "sha256": "c79c365d5e6e0391fe5638b60b11c2988becfb6400a9eea6b0954b6d8bb7009b",
         "permissions": "0644"
       },
       {
@@ -4614,7 +4615,7 @@
       },
       {
         "target_path": "resources/templates/cms/single_article.twig",
-        "sha256": "b81d4195e4cc6a66f27a1bd2e629a6eb8d1e475157774279aaa82a1270254170",
+        "sha256": "22ffb5fede84d8b2b1efbcf0281d237aee3080bedf51cbdc1ab71e0036df03cb",
         "permissions": "0644"
       },
       {
@@ -4704,7 +4705,7 @@
       },
       {
         "target_path": "resources/templates/engine/partials/_menu_item_dest_picker.twig",
-        "sha256": "9bab166623b6191598cfd0e0782b6c573e53c0e196b2626a902e06d0511d4c28",
+        "sha256": "26981c9681e807d6750a79569e24bbcf8370f3a78eabb06589c35efef9caad44",
         "permissions": "0644"
       },
       {
@@ -4839,7 +4840,7 @@
       },
       {
         "target_path": "resources/templates/engine/partials/email_viewer_detail_preview.twig",
-        "sha256": "c2403101840404e57bd12acf2071bff3d0651899e3c9db306b063b33ddd8303b",
+        "sha256": "74d263865c966d01a5cd052a9f521b30ad810a9585349fbcddd33659fb256ea9",
         "permissions": "0644"
       },
       {
@@ -4904,7 +4905,7 @@
       },
       {
         "target_path": "resources/templates/engine/partials/form_field_select.twig",
-        "sha256": "352e3791cf8e03a08b83c980128c5a94e6893641c4a734f15a68dda7422860f7",
+        "sha256": "cbd1654c1fccb07b85c134ebf30a4b283fb4a83126e9077b062f3a3794d0dcec",
         "permissions": "0644"
       },
       {
@@ -5364,7 +5365,7 @@
       },
       {
         "target_path": "resources/templates/engine/partials/widget_entrance_effect_menu.twig",
-        "sha256": "324c10309440877f8e4be39c2bd42d4ffed28813c16796e42e47feea37930405",
+        "sha256": "00c89355d1676a8fb4caa39c081292854e46290f824c82c93fee2acf45c4f13c",
         "permissions": "0644"
       },
       {
@@ -5589,12 +5590,12 @@
       },
       {
         "target_path": "resources/templates/mail/webmail/partials/message_preview.twig",
-        "sha256": "6c4455dec1f6274a740d5d0cf310e7b93ecdd0f3b2b955cc8ef25574b32b9e3e",
+        "sha256": "97c1b7926224e974949d08314fff55f0e0f3aa950b90910c91a84e7ff3071635",
         "permissions": "0644"
       },
       {
         "target_path": "resources/templates/mail/webmail/partials/message_relations_bar.twig",
-        "sha256": "dd24d46c394078fcf301311efb66c6ff2331bfd088444d4d7c0d83a654093f65",
+        "sha256": "d92821dc1bc62b2aedc2f67fb90bd5671ea7d65c96e68845c84365377444c036",
         "permissions": "0644"
       },
       {
@@ -5629,7 +5630,7 @@
       },
       {
         "target_path": "resources/templates/mail/webmail/partials/messages_list_toolbar.twig",
-        "sha256": "a3022436522cb33aae17df551c7a9ce699c95f7809359a2ec301567b9cf8d573",
+        "sha256": "250fa6c34dd8776542df6f8813835dc50de3cf3b6f7cca9f82fbc7272c9cd9e0",
         "permissions": "0644"
       },
       {
@@ -5664,7 +5665,7 @@
       },
       {
         "target_path": "resources/templates/mail/webmail/partials/security_banner.twig",
-        "sha256": "10729450b50f35e5c52315af180be035462c97cd73028649010817bb83609436",
+        "sha256": "cbdef87bf8bb6b9ed6474d1f6f4787452016f65657b1d505ed6b7a7a7938d9a8",
         "permissions": "0644"
       },
       {
@@ -5849,7 +5850,7 @@
       },
       {
         "target_path": "resources/templates/modules/sync_profiles/partials/widget_step_ownership.twig",
-        "sha256": "af1116d348f356f671a0e52885447a4bcda0b4febd666e6daac943f7eca6d46d",
+        "sha256": "918881e614826c3f62a64be8e2cbdb1b4f3d4b0a960c7ea50d4e0c6ad77fbe72",
         "permissions": "0644"
       },
       {
@@ -6034,7 +6035,7 @@
       },
       {
         "target_path": "resources/templates/shop/account/register.twig",
-        "sha256": "88dd3510f850b26253ae9a5b70c0e6e7112b002334ae7eac2fcabedae2d0f6fb",
+        "sha256": "ba914306980b901f3f1582cb18c9865940c5343802494f17e4db335371e6634b",
         "permissions": "0644"
       },
       {
@@ -6099,7 +6100,7 @@
       },
       {
         "target_path": "resources/templates/shop/cart.twig",
-        "sha256": "44525ec0f0d5f9234c55e35ab8a44ba2fcb6872c16fc87084732c94ccaf82e17",
+        "sha256": "f1446f6134d3ef2e5b83839eaa8675842332a5c54da4fa4b69112a17f3af60ac",
         "permissions": "0644"
       },
       {
@@ -6129,7 +6130,7 @@
       },
       {
         "target_path": "resources/templates/shop/checkout.twig",
-        "sha256": "c7eda9adf55fb59e0657f462cd51d0e36853569222fac9daf5542fe6cf9e937a",
+        "sha256": "cfcb4d4b66b1f97d91602e53570d9e03b38a1f49c7034b7de52a36ba2a4a4823",
         "permissions": "0644"
       },
       {
@@ -6169,17 +6170,17 @@
       },
       {
         "target_path": "resources/templates/shop/cms/category_blog.twig",
-        "sha256": "cec5e37b22f0e610361b65f890be5a7eba465a69fbd8ec221cd331d9dcd26be6",
+        "sha256": "59861a7ef74eefc027eca66701426448ea38d7f2180e6dc140b31a610114eb25",
         "permissions": "0644"
       },
       {
         "target_path": "resources/templates/shop/cms/category_list.twig",
-        "sha256": "98804ed678bdb406dd6df6f1c79656b5874c7169a05f5a9c08fec2e8ccb5d877",
+        "sha256": "ff70c53c2695a60e217ac5509d6cddf1835267157b53cd1b26cdb2fcd99c62ae",
         "permissions": "0644"
       },
       {
         "target_path": "resources/templates/shop/cms/category_tree_hub.twig",
-        "sha256": "c44d532c1bf7b136fbe17dddc68313c3d9ea51cd1cbcbdf17d10fcd82b6bbf89",
+        "sha256": "efde14081ecb85d285a2ea6a5b1bfdfb95c332250eda2453c527c8c7e63a71b1",
         "permissions": "0644"
       },
       {
@@ -6239,7 +6240,7 @@
       },
       {
         "target_path": "resources/templates/shop/order_confirmation.twig",
-        "sha256": "d33b54f276f8f66db5ff7c635130caf72a51a1992d6514566c89e90c0c52c51f",
+        "sha256": "aefb42255ce9dd84edb5304176a414880d604aaf9a64edf9004f8713159e69f7",
         "permissions": "0644"
       },
       {
@@ -6264,7 +6265,7 @@
       },
       {
         "target_path": "resources/templates/shop/partials/_cart_main.twig",
-        "sha256": "4c8edfa12284721cd544625f498c100990280a7b8cbef8e662df2462f5ad26c6",
+        "sha256": "fa09e163d524566291564fa5e70bdd4bbf74974df314acdd68590faa057eac3b",
         "permissions": "0644"
       },
       {
@@ -6274,7 +6275,7 @@
       },
       {
         "target_path": "resources/templates/shop/partials/_cart_tools.twig",
-        "sha256": "0d756001a73e64bb27c7c592386009eb4bd1fc0f15109d2fc49f3213a7b1e1ef",
+        "sha256": "4e06fe65a9c6cc30004ab27073bcae17f4325f177a8db194efd008319ca1e7e6",
         "permissions": "0644"
       },
       {
@@ -6409,7 +6410,7 @@
       },
       {
         "target_path": "resources/templates/shop/partials/account_dropdown.twig",
-        "sha256": "d7e2fdd84f7cb1f0e293a1092f1be6c30b0a8e7659630a779fb1ed67a0bc80ea",
+        "sha256": "ab622be578854f7748426efae641f972ceb6138880a765d7963969e13b06fb85",
         "permissions": "0644"
       },
       {
@@ -6449,7 +6450,7 @@
       },
       {
         "target_path": "resources/templates/shop/partials/checkout_summary.twig",
-        "sha256": "5ed15687430a4927ad6a0560bd60352f3421704ab8fef3bb9a4df91978a9ae6b",
+        "sha256": "f1e50763464740e09853343c8fc71a20d20f780dfaf3facb27e6f1d3da684f15",
         "permissions": "0644"
       },
       {
@@ -6459,7 +6460,7 @@
       },
       {
         "target_path": "resources/templates/shop/partials/cookie_consent.twig",
-        "sha256": "60616266fab997b3e2f5cb4a396ab299f9ff4838a9d4c25e37022cd0359f624b",
+        "sha256": "b7f123e4c7dba0453cdc84ec9e9a0e2e2b70b841787b935107f94c2105a27f6e",
         "permissions": "0644"
       },
       {
@@ -6524,12 +6525,12 @@
       },
       {
         "target_path": "resources/templates/shop/partials/product_tabs.twig",
-        "sha256": "4cc1220762cc9bbb51f11618031196201afd3fdbc8b6cd263a2d2297d1a4015b",
+        "sha256": "948e0c3df1fba86c84edd19f00de7d6879624d8fc225a0ad1ccde89cfd246ea4",
         "permissions": "0644"
       },
       {
         "target_path": "resources/templates/shop/partials/search_suggestions.twig",
-        "sha256": "042d2bffd7188758e6aa7d6d31ef8bfbc44550341d7a55a23f39635c72b09a85",
+        "sha256": "5e1b805da94921b882ac7c0b68905b975cd550869a72ce4e9d7d1379100ba7fd",
         "permissions": "0644"
       },
       {
@@ -6629,7 +6630,7 @@
       },
       {
         "target_path": "resources/templates/shop/plugins/latest_articles.twig",
-        "sha256": "767d5cbac4a326ecc65ee594a83cd9b7c16f8bc2224464685c998c9e9c6ae453",
+        "sha256": "2175b15064995afea50337f8e3921d646703bf0c1e9b4034053b67a6d775d33f",
         "permissions": "0644"
       },
       {
@@ -7149,7 +7150,7 @@
       },
       {
         "target_path": "resources/themes/tabler/layouts/_header.twig",
-        "sha256": "1a1a69cfa6649b3894198323a36ba65ffe02c5daedc17232acc2ce52cab3adf5",
+        "sha256": "e24ad4dae82ffece7876b09b0a2433530173f17cc4038e16f87b8e6ab644e944",
         "permissions": "0644"
       },
       {
@@ -7194,7 +7195,7 @@
       },
       {
         "target_path": "resources/themes/tabler/layouts/admin_main.twig",
-        "sha256": "aecb20ead87ba50f39a47c45eaf845496e73a34e021544245b4b8b377328dd51",
+        "sha256": "57e3da4975178aced1019c179f05fce1f7513ad95212010773ed0a144ef0d19e",
         "permissions": "0644"
       },
       {
@@ -7419,7 +7420,7 @@
       },
       {
         "target_path": "resources/themes/tabler/views/inventory/partials/items_controls_card.twig",
-        "sha256": "e9533bb5ff35fbd91f80c0d3375abb32a4549bfd934672fe3d5e588c9bf6718c",
+        "sha256": "3c1b3a27ee792259037a468e793a3af3cbc8dc42b09f537ac4e0ee0e0f42d3b5",
         "permissions": "0644"
       },
       {
@@ -7439,12 +7440,12 @@
       },
       {
         "target_path": "resources/themes/tabler/views/inventory/partials/items_table_body.twig",
-        "sha256": "c2209e4cda001f44b397fe0392ae647c5079f7c1653fad2a19b85ec3e1ddcad7",
+        "sha256": "7372c057282c19fef26516dce1b76022ecff2a8744dbd241312798a0ecf9f94d",
         "permissions": "0644"
       },
       {
         "target_path": "resources/themes/tabler/views/inventory/partials/items_table.twig",
-        "sha256": "8253117655e41614fa90736989e3dd3e22aed27d60c098a68965da628b7e68e1",
+        "sha256": "844d3b3648204cd42b46eeb51bfb75c2888ec3f504229fd55b8ca8dd227274a0",
         "permissions": "0644"
       },
       {
@@ -7509,12 +7510,12 @@
       },
       {
         "target_path": "resources/themes/tabler/views/updates/index.twig",
-        "sha256": "1a755fc924799787cd9f87cc0f2942625a3a5b184e3e1dd5362814dbe7f0d41b",
+        "sha256": "71eeb86be5694ae0959b9a37eefd9d1a023c04e78a59b49715011392938b2d66",
         "permissions": "0644"
       },
       {
         "target_path": "resources/themes/tabler/views/updates/partials/diagnostics_card.twig",
-        "sha256": "d75a4b878ed700fab582e254dbcabf962068b9644084b1f40579984b2885a1f0",
+        "sha256": "4f9efd5eb5b41d1ae183366fa33c622a05f014d78d193c8f3c7c661b17fdb9e6",
         "permissions": "0644"
       },
       {
@@ -7639,7 +7640,7 @@
       },
       {
         "target_path": "resources/themes/wcag/layouts/_header.twig",
-        "sha256": "63b732fca9a6d2883b16afbe351da7bf421de25574cf28bf8b9000ec00c6cb69",
+        "sha256": "8c0d824eb11bf9d6676171dd2ec955f74e4a36bf5978a231fda58a0faffd7b5a",
         "permissions": "0644"
       },
       {
@@ -7649,7 +7650,7 @@
       },
       {
         "target_path": "resources/themes/wcag/layouts/admin_main.twig",
-        "sha256": "ec9ef5d99345238a541f9f7a4a1767b124af0ee813382d6baef48ef6ca08b1c2",
+        "sha256": "fa0dc634b08afc1e5787c4897ed2ad1dd4e2e4e032ba4a83f8b81f1b2b932245",
         "permissions": "0644"
       },
       {
@@ -7769,7 +7770,7 @@
       },
       {
         "target_path": "resources/translations/en/app_part21.php",
-        "sha256": "d1ac862e437f4225dde1a7fe228f0e22084f8fb9501eb4b22f9ea680851fc8b7",
+        "sha256": "8f07a8ac5d1c31fe1df12a4523c366b3012b3b33a2f160c5bb2fed7c2671de6b",
         "permissions": "0644"
       },
       {
@@ -7949,7 +7950,7 @@
       },
       {
         "target_path": "resources/translations/en/picklist_part2.php",
-        "sha256": "c5149caa1a1979aa0523464ac571919f535b7142d01d7bb04f7285b92da7aa46",
+        "sha256": "a2ac1e27818d470f2e7a9a2868973ad6e50214c8e698b83319bccae0260f9beb",
         "permissions": "0644"
       },
       {
@@ -8149,7 +8150,7 @@
       },
       {
         "target_path": "resources/translations/pl/app_part21.php",
-        "sha256": "ad55b31eeac8222f822e2f889a4281e8e0ed7d4fc5d5d8b10085483582430413",
+        "sha256": "452f3eb9e819f762b1ea1e2e599f2a2f1fe30eba6eda20bf87861bd0bb571249",
         "permissions": "0644"
       },
       {
@@ -8329,7 +8330,7 @@
       },
       {
         "target_path": "resources/translations/pl/picklist_part2.php",
-        "sha256": "b4c1ce7c7569bfabc91e273b6695cc0e8f4494b400c9c3606cbab70c12eca48d",
+        "sha256": "6b8da198e0de2babb6da8230d28250e0ae49dec81faa437d5015bd4d9554e927",
         "permissions": "0644"
       },
       {
@@ -8469,7 +8470,7 @@
       },
       {
         "target_path": "sbom.cdx.json",
-        "sha256": "bc373d48cba9abdba4611f91b4e14edb2e8f31c3e52110d1a11ae1bb5bb9f453",
+        "sha256": "a8a7fd1980c57004d31639fb74ce08278b6f4fcf5d8b8f1e28791397a91a5a64",
         "permissions": "0644"
       },
       {
@@ -9799,7 +9800,7 @@
       },
       {
         "target_path": "src/Core/Bootstrap/Configurator/SecurityAndTemplateConfigurator.php",
-        "sha256": "479d708c7ac4c5ff71aa5f729092b551b67d6256604da4b14b9e2c36946c3ed7",
+        "sha256": "5ac56acfdee3c811353a5d7aa5d2a26da97820993303ee56ab84a30a27ed2f76",
         "permissions": "0644"
       },
       {
@@ -9819,12 +9820,12 @@
       },
       {
         "target_path": "src/Core/Bootstrap/Configurator/TranslationAndMenuConfigurator.php",
-        "sha256": "bfad7102a1e67eb81da9e924c79a77919a9957913315fc80db0d65ce308ac63e",
+        "sha256": "bda2a3379d3ea69937e1e21385dbfe3a587ef2ab3d01a32701444c4002a94102",
         "permissions": "0644"
       },
       {
         "target_path": "src/Core/Bootstrap/Configurator/TwigLoaderPathRegistrar.php",
-        "sha256": "b7172007dd5eba31e83c62efe569ea86bbe4cde7bb4570b0b7099cba58b3f4d3",
+        "sha256": "1bf7915152ae04d58b9bc7ecad905ea5bd3fd5f09a7d8db466270930c38b7af9",
         "permissions": "0644"
       },
       {
@@ -9889,7 +9890,7 @@
       },
       {
         "target_path": "src/Core/Bootstrap/Dispatcher/FastRouteActionInvoker.php",
-        "sha256": "362c9a6ec607b55e6fcf74af65ae5f9c0a20c9ba02fb58fd4dba90ed9dfdeea3",
+        "sha256": "657819b9d9a4e3a93add9cf5106d180f347d93df27e68bab5847b500bd964f5c",
         "permissions": "0644"
       },
       {
@@ -11363,6 +11364,11 @@
         "permissions": "0644"
       },
       {
+        "target_path": "src/Core/Engine/Application/Service/ReleasedSessionValueReader.php",
+        "sha256": "cd8b0a7c5faabbff6423be9f4b1e15216a318a8d1d5433bbb595f5ecf43020d9",
+        "permissions": "0644"
+      },
+      {
         "target_path": "src/Core/Engine/Application/Service/SalesConversionExecutor.php",
         "sha256": "b3918eb93dd9436c30f788687d2bc4341580da91cb9be55d8bfe8f42cfba0df5",
         "permissions": "0644"
@@ -11414,7 +11420,7 @@
       },
       {
         "target_path": "src/Core/Engine/Application/Service/SystemLevelResolver.php",
-        "sha256": "fcec146bf73f8d1f6175c395b9e7f17a59fcdff04c80c9d70d4bc9043169616f",
+        "sha256": "03d7d76a4d5cbc9ce26f00f1c9c5752e95c27e3d19cc49000f48e7512c882c57",
         "permissions": "0644"
       },
       {
@@ -12499,7 +12505,7 @@
       },
       {
         "target_path": "src/Core/Engine/Presentation/Api/CentralEngineContextResolver.php",
-        "sha256": "61f24f57361364653bf9b03344a2bcd771d7aa07080c10154de172080bd48ae6",
+        "sha256": "50b95eef728b4b7ecb953bf5f4831c766d141474290de23f10bbe015f0e6901d",
         "permissions": "0644"
       },
       {
@@ -12749,7 +12755,7 @@
       },
       {
         "target_path": "src/Core/Engine/Presentation/Web/CentralEngineWebController.php",
-        "sha256": "d5662d0ff022410ad18f88f7a8db811d633cc67b990a586b9024ad4bdd0e1d33",
+        "sha256": "aa7081b3f094c7c42b181d694ff848acaa359e6f06e2d30eb04a5203583dc20b",
         "permissions": "0644"
       },
       {
@@ -12835,6 +12841,11 @@
       {
         "target_path": "src/Core/Engine/Presentation/Web/HtmxTicketExtendedActionsDispatcher.php",
         "sha256": "f48b6868b7bcb95b288a1768bdd33655babd3167e0376057c35a8f431bd237ad",
+        "permissions": "0644"
+      },
+      {
+        "target_path": "src/Core/Engine/Presentation/Web/Support/CrossTierBoardRedirectResolver.php",
+        "sha256": "b922facace2095a4409fdb0d0df58a73e863ce9c4394cf48d36804a73af2db76",
         "permissions": "0644"
       },
       {
@@ -13439,12 +13450,12 @@
       },
       {
         "target_path": "src/Core/Installer/Service/CliInstallerRunner.php",
-        "sha256": "b36954982f02cc746629b4c242deccb74b323f53dd1197cecc20b96550b9fa67",
+        "sha256": "6f104762fa9443eba21f1091166d363c6024006b96bf30f53a1d69175e85af05",
         "permissions": "0644"
       },
       {
         "target_path": "src/Core/Installer/Service/CliOptionCredentialResolver.php",
-        "sha256": "3d48438f880e04259ee12fab4f40db874bbd5d354efa5092ea8472b543010081",
+        "sha256": "01dd30e7cbc5a2a079d5a53d35a4b7566ca9b72fe4c5d27894589e4e315ab801",
         "permissions": "0644"
       },
       {
@@ -13485,6 +13496,11 @@
       {
         "target_path": "src/Core/Installer/Service/InitialUserTableWriter.php",
         "sha256": "02752d78d43dd51428decc0861a93e67cd3c4735dd64264b9a98c161472816f5",
+        "permissions": "0644"
+      },
+      {
+        "target_path": "src/Core/Installer/Service/InstallationModeDetector.php",
+        "sha256": "1fb2a8ee7e26ba5bd04203fad75ccfca8d395edde466f2d6b077a8113c0c70ff",
         "permissions": "0644"
       },
       {
@@ -13659,7 +13675,7 @@
       },
       {
         "target_path": "src/Core/Installer/Service/TierInstallCatalog.php",
-        "sha256": "293ce9b4117f102999eddc771a0623b61e14a04666af8948687469bdf30da40a",
+        "sha256": "88ec1cf369f0660f1507118fbd4af77a87d794bba293d58607d518dbd0d6ac27",
         "permissions": "0644"
       },
       {
@@ -16543,6 +16559,11 @@
         "permissions": "0644"
       },
       {
+        "target_path": "src/Core/Template/Infrastructure/Twig/FlagTwigExtension.php",
+        "sha256": "57d9588875d21f9cabb882fa0988a0f0284772757862b6fbebb571a41936321f",
+        "permissions": "0644"
+      },
+      {
         "target_path": "src/Core/Template/Infrastructure/Twig/LazyTwigRuntimeLoader.php",
         "sha256": "26678fbfff9a2d37b42900c120d85020fa460ffbb83b847f980d08f38767ea78",
         "permissions": "0644"
@@ -16654,7 +16675,7 @@
       },
       {
         "target_path": "src/Core/Tier/Application/Policy/TierAccessPolicy.php",
-        "sha256": "83198c16396494f446ee4ad5e077683e757deaf24670cf55454036eb875efce1",
+        "sha256": "7e48ffca4ef977ab6db6d21aa36ec6bc5bd8b102fa397be07a75d46b3ec7c963",
         "permissions": "0644"
       },
       {
@@ -16715,6 +16736,11 @@
       {
         "target_path": "src/Core/Tier/Application/Service/RequestTierResolver.php",
         "sha256": "6769d4eaa3680dcb9b374ae9a056acdb0c5909c2f8c66996227396d255d17172",
+        "permissions": "0644"
+      },
+      {
+        "target_path": "src/Core/Tier/Application/Service/TierMountPrefixResolver.php",
+        "sha256": "ebbe501a40290f1ae27a5ed6d331e654cc8997778dd7d5a6ed96ab90b31cd3e4",
         "permissions": "0644"
       },
       {
@@ -16883,6 +16909,11 @@
         "permissions": "0644"
       },
       {
+        "target_path": "src/Core/Translation/Domain/Contract/ExactMessageLookupInterface.php",
+        "sha256": "92bd9fd7c7adf4d71b43bd9f57b7954f5c3bea138353024facc1d66a3c5c1a23",
+        "permissions": "0644"
+      },
+      {
         "target_path": "src/Core/Translation/Domain/Contract/LocaleContextInterface.php",
         "sha256": "7ad2a8d315d40c81b60c5f678c218dc74dfc7b606271f539232abcb01feed215",
         "permissions": "0644"
@@ -16913,8 +16944,13 @@
         "permissions": "0644"
       },
       {
+        "target_path": "src/Core/Translation/Infrastructure/Source/ExactCatalogMessageLookup.php",
+        "sha256": "af2c9879786a6d000ae0e387dafd9c779e017f5abd4adf2756f3523731bdb676",
+        "permissions": "0644"
+      },
+      {
         "target_path": "src/Core/Translation/Infrastructure/Source/ModularPhpMessageSource.php",
-        "sha256": "5cc9d0ace844bfc631b94f6c8f2391f49225d3080c32dbb2df2139d574dc9884",
+        "sha256": "0bc0cf16e2dd3fc12070af426eefcc085e72cb47e7178ddadabe3ffde0aa1215",
         "permissions": "0644"
       },
       {
@@ -16954,7 +16990,7 @@
       },
       {
         "target_path": "src/Core/Translation/Presentation/Twig/TwigTranslationExtension.php",
-        "sha256": "fe89dff9e4b533725a01e8bf2a46cc3251a74662407064acac99e633e4bea965",
+        "sha256": "89169f744c051e5ebf89f2a17590a9dc18e3690315a06f913f19e01325934e07",
         "permissions": "0644"
       },
       {
@@ -16974,7 +17010,7 @@
       },
       {
         "target_path": "src/Core/Updater/Command/SystemUpdateConsoleCommand.php",
-        "sha256": "09aeb3628a95da852dcfa10876e3300e3214c87d91e4e6e961ff30a8d975dd9a",
+        "sha256": "f004e20e926a51a076b8f580682ae11684d43093a41fef938d4606c7f9d44a81",
         "permissions": "0644"
       },
       {
@@ -17119,7 +17155,7 @@
       },
       {
         "target_path": "src/Core/Updater/Security/ZipSecurityGuard.php",
-        "sha256": "a748ac522b5c9a50797b277d7db4266813c03cb49d1542570d0cd1084993f18a",
+        "sha256": "39d5844f7820df657315c85a54a3793a2a7f8981151db2d4fc4420cfcc0774ce",
         "permissions": "0644"
       },
       {
@@ -17154,12 +17190,12 @@
       },
       {
         "target_path": "src/Core/Updater/Service/FileIntegrityVerifierService.php",
-        "sha256": "9991a5ac340f10ddeb44d5a989558ebf12f4821f4f2f3b87bca79354b22b6123",
+        "sha256": "5bfca79fb5b4c67e8004e91150ed6d7531904b1bb5bd9930e36b2cff4576ce61",
         "permissions": "0644"
       },
       {
         "target_path": "src/Core/Updater/Service/FileOperationsService.php",
-        "sha256": "bd72ba99ecadc3ddc0fb8291c3868957d6ac5284c12ac7ccc6368709e8a06a64",
+        "sha256": "da23e980262ca58be9c71491e98ee881bb07a7ef07bfa7357bf07f2f68a6538a",
         "permissions": "0644"
       },
       {
@@ -17264,7 +17300,7 @@
       },
       {
         "target_path": "src/Core/Updater/Service/StagedPackageInspectorService.php",
-        "sha256": "15481f58efa711e241eeefcebefdcf669c756a8c6655ac7f016ae6e4e09338f5",
+        "sha256": "e6c3bf36717ca90d6de5d0cdeb82c16273bc171576065e83a26c92f0f2e7a746",
         "permissions": "0644"
       },
       {
@@ -17284,7 +17320,7 @@
       },
       {
         "target_path": "src/Core/Updater/Service/UpdateManagerService.php",
-        "sha256": "460642211658f71934dd1e9fd051e9da0f4af2530e6deb6b058b7a1518908090",
+        "sha256": "58d56963795261c8f7d2abc9236f2ca68d0d0836becec0a185b70a11a1efed9b",
         "permissions": "0644"
       },
       {
@@ -17304,7 +17340,7 @@
       },
       {
         "target_path": "src/Core/Updater/Validator/ManifestValidator.php",
-        "sha256": "b12384d6957663cec1640632a2dc303753ed1f383511ef9376fd9cf23e19ac50",
+        "sha256": "cede94f87448f2e9d8a2214cd537bc919245e20b919b318c2eff74e26b913e13",
         "permissions": "0644"
       },
       {
@@ -20099,7 +20135,7 @@
       },
       {
         "target_path": "src/Modules/Pdf/Config/routes.php",
-        "sha256": "e53bed05c731346227dca81b9d4d6fd7200c9c5f06270b3b488505b739c83679",
+        "sha256": "88f3ffe5c3b43de02414cd3fb00e209b0711b5c7d33a938bac54ab258a8921aa",
         "permissions": "0644"
       },
       {
@@ -20144,7 +20180,7 @@
       },
       {
         "target_path": "src/Modules/Pdf/Infrastructure/Driver/ChromiumDocumentAssembler.php",
-        "sha256": "67c2df1d9888ce24ab377ea120ecd17a86a1c36bdc76d6ee32b08be38dfa07f7",
+        "sha256": "9a04e4d5b041d41020d2778af372b5691fd7e516cfdd96ac4657bc8e206e94d8",
         "permissions": "0644"
       },
       {
@@ -20170,6 +20206,11 @@
       {
         "target_path": "src/Modules/Pdf/Infrastructure/Driver/PdfRendererDriverInterface.php",
         "sha256": "3f692427510b5d304089a7e2b1e2379e9ec4469871a5635278659e8c8ad493bd",
+        "permissions": "0644"
+      },
+      {
+        "target_path": "src/Modules/Pdf/Infrastructure/Driver/PdfSourceDocumentMeta.php",
+        "sha256": "af7739d5010df65e4276a4f31223f96d087beac5e1ffabcf94f1a34fe0618e1c",
         "permissions": "0644"
       },
       {
@@ -22464,7 +22505,7 @@
       },
       {
         "target_path": "src/Modules/Shop/Pages/Presentation/Web/ShopPageWebController.php",
-        "sha256": "37c55fbb2f3261a108a72897992045ab02dc8fe5e49c650e2c52cb70e8111b1e",
+        "sha256": "60c5a41db1f11c1763eb120052289b3d72cf1eba373b142f48af865af814e2ed",
         "permissions": "0644"
       },
       {
@@ -22739,7 +22780,7 @@
       },
       {
         "target_path": "src/Modules/Shop/Presentation/Dispatcher/ShopExtendedServicesAssembler.php",
-        "sha256": "6b16b578d1c24caeb2c5492722d022db5cc3bef144a27814c75e443b585435b9",
+        "sha256": "342b1afb86091361208b57faf9a4c48e6687af7b03ec219202e86db4e11e12ae",
         "permissions": "0644"
       },
       {
@@ -22764,7 +22805,7 @@
       },
       {
         "target_path": "src/Modules/Shop/Presentation/Dispatcher/ShopPluginBlockRegistrar.php",
-        "sha256": "dea2f9c205302066c2bd33fc5e0647305a6dde05c6acad5b375acd3474a10f96",
+        "sha256": "365421673b3ee84c280bb15c13eb16edefa1a55330d49ee0af2b4126c78cde17",
         "permissions": "0644"
       },
       {
@@ -22779,7 +22820,7 @@
       },
       {
         "target_path": "src/Modules/Shop/Presentation/Dispatcher/ShopRouteDispatcher.php",
-        "sha256": "02a9b217ec7c739e37133f120ecdbb7818e30e6974fbcb844c9faebbab442ac6",
+        "sha256": "2d74eeaad2eb870687dd51ac9c40e4daf4c6ec05d5f77431a2a94ac946a3ab7d",
         "permissions": "0644"
       },
       {
@@ -22799,7 +22840,7 @@
       },
       {
         "target_path": "src/Modules/Shop/Presentation/Service/StorefrontBaseUrlResolver.php",
-        "sha256": "9f47caaa5faff40ae842110fc3add99f88822456c67d79c8d7ee387dc51329b7",
+        "sha256": "71c09ec1f65edf23b9513a8eb91ed304066cb676bba7533e98dacdd154a7092e",
         "permissions": "0644"
       },
       {
@@ -27039,7 +27080,7 @@
       },
       {
         "target_path": "src/Shared/Infrastructure/Http/ApiResponseTrait.php",
-        "sha256": "f58b41c409d6a7c4f1217b7775fcb080045a559df8f1b0bb27587fec0fdb4431",
+        "sha256": "aa951550fa6d15ba54e56c92eab62794e93f5894bb9ae658f4bd2c54b639673b",
         "permissions": "0644"
       },
       {
@@ -40540,12 +40581,12 @@
     ],
     "delete": []
   },
-  "signature": "rdKpjL1lGOCXak2UjMXIp3RPLJWz3ZOgduEuhimBJhVFZb0T4o45NOdsbxn7GYUbkB4+KYpCUhE+NrHCVVbbDw==",
+  "signature": "t23Acyd5sJWFUk9pjrod1BcMrPFGXK41bzC5+PGLT1Ak3YSY6M2AI+Swyh9ZtBKHyz3pSvZBcpHNBzG86RP5Ag==",
   "signatures": [
     {
       "key_id": "release-primary-v1",
       "algorithm": "ed25519",
-      "signature": "rdKpjL1lGOCXak2UjMXIp3RPLJWz3ZOgduEuhimBJhVFZb0T4o45NOdsbxn7GYUbkB4+KYpCUhE+NrHCVVbbDw=="
+      "signature": "t23Acyd5sJWFUk9pjrod1BcMrPFGXK41bzC5+PGLT1Ak3YSY6M2AI+Swyh9ZtBKHyz3pSvZBcpHNBzG86RP5Ag=="
     }
   ]
 }

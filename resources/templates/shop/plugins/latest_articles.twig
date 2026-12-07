@@ -23,7 +23,7 @@
             {% for art in articles %}
                 {% set art_url = art.url|default(base ~ '/page/' ~ (art.slug|e('url'))) %}
                 <article class="shop-card shop-article-v2-card">
-                    {% if (show_cover|default(true)) and art.image_url|default('') != '' %}
+                    {% if (show_cover|flag(true)) and art.image_url|default('') != '' %}
                         <a href="{{ art_url }}" class="shop-article-v2-card__media">
                             <img src="{{ art.image_url|e('html_attr') }}"
                                  alt="{{ art.image_alt|default(art.title)|e('html_attr') }}"
@@ -34,10 +34,10 @@
                     {% endif %}
                     <div class="shop-article-v2-card__body">
                         <div class="shop-article-v2-card__meta tabular-nums">
-                            {% if (show_publish_date|default(true)) and art.date|default('') != '' %}
+                            {% if (show_publish_date|flag(true)) and art.date|default('') != '' %}
                                 <span><i class="bi bi-calendar3" aria-hidden="true"></i> {{ art.date }}</span>
                             {% endif %}
-                            {% if (show_reading_time|default(true)) and art.read_minutes|default(0) > 0 %}
+                            {% if (show_reading_time|flag(true)) and art.read_minutes|default(0) > 0 %}
                                 <span>
                                     <i class="bi bi-clock" aria-hidden="true"></i>
                                     {{ 'articles_read_time'|trans('shop', {'minutes': art.read_minutes}) }}
@@ -46,13 +46,13 @@
                         </div>
                         <{{ card_htag }} class="shop-article-v2-card__title">
                             <a href="{{ art_url }}">
-                                {% if (show_icon|default(true)) and art.icon_class|default('') != '' %}
+                                {% if (show_icon|flag(true)) and art.icon_class|default('') != '' %}
                                     <i class="{{ art.icon_class|e('html_attr') }} me-1" aria-hidden="true"></i>
                                 {% endif %}
                                 {{- art.title -}}
                             </a>
                         </{{ card_htag }}>
-                        {% if (show_excerpt|default(true)) and art.excerpt|default('') != '' %}
+                        {% if (show_excerpt|flag(true)) and art.excerpt|default('') != '' %}
                             <p class="shop-article-v2-card__excerpt">{{ art.excerpt }}</p>
                         {% endif %}
                         <a href="{{ art_url }}" class="shop-section-head__action mt-auto">

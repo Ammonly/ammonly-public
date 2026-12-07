@@ -14,6 +14,7 @@ use App\Core\Engine\Application\Service\CardViewConfigResolver;
 use App\Core\Engine\Application\Service\RecordModuleContextBuilder;
 use App\Core\Engine\Application\Service\SystemLevelResolver;
 use App\Core\Engine\Application\Service\UniversalCrudService;
+use App\Core\Engine\Domain\Exception\RecordNotFoundException;
 use App\Core\Engine\Domain\Model\FieldMetadata;
 use App\Core\Engine\Domain\Model\PermissionContext;
 use App\Core\Engine\Domain\Model\RecordNavigationResult;
@@ -24,6 +25,7 @@ use App\Core\Grid\Widget\Application\Service\GridTabsQueryServiceInterface;
 use App\Core\Instance\Application\Service\InstanceContextManagerInterface;
 use App\Core\Instance\Application\Service\RemoteInstanceEngineGateway;
 use App\Core\Instance\Application\Service\RemoteInstanceEngineGatewayInterface;
+use App\Core\Instance\Domain\Exception\RemoteInstanceApiException;
 use App\Core\Instance\Domain\Model\UserInstance;
 use App\Core\Instance\Infrastructure\Client\RemoteInstanceApiClient;
 use App\Core\Security\Sanitizer\HtmlSanitizerService;
@@ -164,7 +166,7 @@ final readonly class CentralEngineContextResolver
         $activeInstance = $this->resolveRemoteInstance($safeLevel);
         if ($activeInstance !== null) {
             Support\RemoteCrudAccessGuard::authorizeOperation($this->crudService, $moduleName, $context, 'read');
-            $remoteRes = $this->resolveGateway()->fetchRecord($activeInstance, $moduleName, $id);
+            $remoteRes = $this->fetchRemoteRecord($activeInstance, $moduleName, $id);
             $rawRecord = $remoteRes['data']['record'] ?? $remoteRes['record'] ?? $remoteRes['data'] ?? $remoteRes;
 
             return is_array($rawRecord)
@@ -173,6 +175,21 @@ final readonly class CentralEngineContextResolver
         }
 
         return $this->crudService->read($moduleName, $id, $context, $safeLevel);
+    }
+
+    /**
+     * A target tier that answers 404 has no such record (or does not serve the module), which is a missing record
+     * for the caller, not a server error.
+     *
+     * @return array<mixed>
+     */
+    private function fetchRemoteRecord(UserInstance $instance, string $moduleName, int $id): array
+    {
+        try {
+            return $this->resolveGateway()->fetchRecord($instance, $moduleName, $id);
+        } catch (RemoteInstanceApiException $e) {
+            throw $e->getCode() === 404 ? RecordNotFoundException::forId($moduleName, $id) : $e;
+        }
     }
 
     /**

@@ -73,7 +73,10 @@ php bin/backup-db
 # Verify cluster and tier health:
 php bin/install --status
 
-# Apply an official Ed25519-signed Ammonly release archive via CLI or upload via /panel/system/updates:
+# Apply an official Ed25519-signed universal Ammonly release archive (auto-detected by ./install.sh or system:update,
+# or upload the same ammonly-vX.Y.Z.zip via /panel/system/updates; upgrade sequentially version-by-version):
+sudo ./install.sh ammonly-v0.0.2.zip --force
+# or explicitly per tier:
 php bin/yii system:update ammonly-v0.0.2.zip --profile=panel --force
 ```
 During updates, `ZipSecurityGuard` and `FileOperationsService` automatically protect `config/settings/*.php`,

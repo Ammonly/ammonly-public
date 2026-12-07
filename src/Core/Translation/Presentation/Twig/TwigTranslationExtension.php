@@ -13,6 +13,7 @@ use App\Core\Memory\Domain\Support\BoundedLruMap;
 use App\Core\Memory\Domain\Support\RuntimeMemoryRegistry;
 use App\Core\Template\Infrastructure\Twig\AbstractAttributeTwigExtension;
 use App\Core\Translation\Application\Service\JsTranslationCatalogBuilder;
+use App\Core\Translation\Domain\Contract\ExactMessageLookupInterface;
 use App\Core\Translation\Domain\Contract\LocaleContextInterface;
 use App\Shared\Utils\JsonArrayHelper;
 use Twig\Attribute\AsTwigFilter;
@@ -53,7 +54,8 @@ class TwigTranslationExtension extends AbstractAttributeTwigExtension implements
 
     public function __construct(
         private readonly TranslatorInterface $translator,
-        private readonly LocaleContextInterface $localeContext
+        private readonly LocaleContextInterface $localeContext,
+        private readonly ExactMessageLookupInterface $exactLookup,
     ) {
         RuntimeMemoryRegistry::register(self::class);
     }
@@ -178,27 +180,24 @@ class TwigTranslationExtension extends AbstractAttributeTwigExtension implements
     }
 
     /**
+     * The label is looked up exactly in each category; the stored value only in the option's own (first) category.
+     * Generic UI words must not translate stored values (the SMTP mechanism `LOGIN` is not the "Sign in" button).
+     *
      * @param list<string> $categories
      */
     private function resolveOptionCascade(string $label, string $value, array $categories, string $locale): string
     {
-        $candidates = array_values(array_filter(
-            array_unique([$label, $value]),
-            static fn(string $s): bool => $s !== ''
-        ));
-        foreach ($categories as $category) {
-            foreach ($candidates as $candidate) {
-                $translated = $this->translator->translate($candidate, [], $category, $locale);
-                if ($translated !== $candidate) {
-                    return $translated;
-                }
-                if (!$this->isUntranslatedMachineKey($translated, $candidate) && $category === 'app') {
-                    return $translated;
-                }
+        foreach ($label !== '' ? $categories : [] as $category) {
+            $found = $this->exactLookup->findExactMessage($label, $category, $locale);
+            if ($found !== null) {
+                return $found;
             }
         }
+        $own = ($value !== '' && $categories !== [])
+            ? $this->exactLookup->findExactMessage($value, $categories[0], $locale)
+            : null;
 
-        return $label !== '' ? $label : $value;
+        return $own ?? ($label !== '' ? $label : $value);
     }
 
     private function resolveMemoizedStaticBundle(string $locale): ?string

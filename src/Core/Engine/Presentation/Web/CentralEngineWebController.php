@@ -16,6 +16,7 @@ use App\Core\Engine\Domain\Model\ModuleMetadata;
 use App\Core\Engine\Domain\Model\PermissionContext;
 use App\Core\Engine\Presentation\Api\CentralEngineApiController;
 use App\Core\Engine\Presentation\Service\RecordQuickTransitionContextBuilder;
+use App\Core\Engine\Presentation\Web\Support\CrossTierBoardRedirectResolver;
 use App\Core\Engine\Presentation\Web\Support\RecordCreationPrefillResolver;
 use App\Core\Engine\Presentation\Web\Support\RecordEditPermissionGuard;
 use App\Core\Engine\Presentation\Web\Support\RecordTitleResolver;
@@ -42,6 +43,7 @@ final readonly class CentralEngineWebController
     private RecordWidgetModuleConfigService $widgetsConfigService;
     private CronActivityQueryService $cronActivityService;
     private RecordQuickTransitionContextBuilder $quickTransitionBuilder;
+    private CrossTierBoardRedirectResolver $boardRedirect;
 
     public function __construct(
         private TwigEnvironment                $twig,
@@ -54,6 +56,7 @@ final readonly class CentralEngineWebController
     ) {
         $this->prefillResolver = new RecordCreationPrefillResolver($engineApi);
         $this->titleResolver   = new RecordTitleResolver();
+        $this->boardRedirect   = new CrossTierBoardRedirectResolver($engineApi->getCrudService(), $psr17);
         $conn = $engineApi->getPdo();
         $prefix = (new \App\Core\Tier\Application\Service\TierPrefixResolver(pdo: $conn))->resolvePrefix();
         $this->editGuard = new RecordEditPermissionGuard(
@@ -162,6 +165,16 @@ final readonly class CentralEngineWebController
         int                    $id,
         PermissionContext      $context
     ): ResponseInterface {
+        return $this->boardRedirect->redirectFor($request, $moduleName, $context, $this->resolveBasePath($request))
+            ?? $this->renderDetailPage($request, $moduleName, $id, $context);
+    }
+
+    private function renderDetailPage(
+        ServerRequestInterface $request,
+        string                 $moduleName,
+        int                    $id,
+        PermissionContext      $context
+    ): ResponseInterface {
         try {
             $queryParams   = $request->getQueryParams();
             $returnUrl     = $this->resolveReturnUrl($queryParams);
@@ -232,6 +245,16 @@ final readonly class CentralEngineWebController
 
     /** Renders the universal record edit form page. */
     public function actionEdit(
+        ServerRequestInterface $request,
+        string                 $moduleName,
+        int                    $id,
+        PermissionContext      $context
+    ): ResponseInterface {
+        return $this->boardRedirect->redirectFor($request, $moduleName, $context, $this->resolveBasePath($request))
+            ?? $this->renderEditPage($request, $moduleName, $id, $context);
+    }
+
+    private function renderEditPage(
         ServerRequestInterface $request,
         string                 $moduleName,
         int                    $id,

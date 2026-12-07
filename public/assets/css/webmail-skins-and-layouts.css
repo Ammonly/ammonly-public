@@ -214,6 +214,19 @@
     color: #0f766e;
 }
 
+.webmail-root-container[data-webmail-skin="breeze"] .webmail-filter-nav-tabs .nav-link.webmail-filter-tab.active {
+    background-color: #d9f2ef;
+    color: #0b534d;
+    border-color: #99d5cf;
+}
+
+[data-bs-theme="dark"] .webmail-root-container[data-webmail-skin="breeze"]
+    .webmail-filter-nav-tabs .nav-link.webmail-filter-tab.active {
+    background-color: #134e4a;
+    color: #ccfbf1;
+    border-color: #2dd4bf;
+}
+
 [data-bs-theme="dark"] .webmail-root-container[data-webmail-skin="breeze"] .webmail-folders-pane {
     background-color: #1c1917;
 }
@@ -310,6 +323,14 @@ body.theme-wcag .webmail-message-row.active,
 body.theme-wcag .webmail-folder-row.active {
     outline: 2px solid var(--wcag-primary, #003e8a);
     outline-offset: -2px;
+}
+
+:root[data-theme="wcag"] .webmail-filter-nav-tabs .nav-link.webmail-filter-tab.active,
+body.theme-wcag .webmail-filter-nav-tabs .nav-link.webmail-filter-tab.active {
+    background-color: #dbeafe;
+    color: #002b66;
+    border: 2px solid #003e8a;
+    box-shadow: none;
 }
 
 :root[data-theme="wcag"] .webmail-root-container :focus-visible,

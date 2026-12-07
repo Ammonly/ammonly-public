@@ -5,7 +5,7 @@
   @description Reusable dropdown items for selecting widget entrance animation effect.
   @var string widget_id The unique ID or key of the widget.
 #}
-{% if show_divider|default(true) %}
+{% if show_divider|flag(true) %}
     <li><hr class="dropdown-divider my-1"></li>
 {% endif %}
 <li>

@@ -48,7 +48,7 @@
 
 {% block content %}
 <div class="{{ containerCls|e('html_attr') }} py-4">
-    {% if style_config.show_breadcrumbs|default(true) %}
+    {% if style_config.show_breadcrumbs|flag(true) %}
         {% include 'cms/_partials/breadcrumbs.twig' with {
             'breadcrumbs': breadcrumbs|default([]),
             'base_path': rootPath,
@@ -180,7 +180,7 @@
                         </div>
                     {% endif %}
 
-                    {% if style_config.show_prev_next|default(true)
+                    {% if style_config.show_prev_next|flag(true)
                         and (prevPageCtx is not null or nextPageCtx is not null) %}
                         <nav aria-label="{{ 'blog_more_links'|trans('cms')
                                  |default('More articles in this category')|e('html_attr') }}"

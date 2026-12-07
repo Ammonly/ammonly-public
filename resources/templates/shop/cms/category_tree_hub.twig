@@ -64,7 +64,7 @@
 
 {% block content %}
 <div class="{{ containerClass|e('html_attr') }} py-4 py-md-5">
-    {% if style_config.show_breadcrumbs|default(true) %}
+    {% if style_config.show_breadcrumbs|flag(true) %}
         <nav aria-label="Breadcrumb" class="mb-4">
             <ol class="breadcrumb mb-0">
                 {% if breadcrumbs|default([]) is not empty %}

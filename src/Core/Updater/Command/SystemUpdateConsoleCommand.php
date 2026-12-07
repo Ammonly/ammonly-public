@@ -57,6 +57,10 @@ final class SystemUpdateConsoleCommand extends Command
             ->addOption(
                 'db-admin-pass', null, InputOption::VALUE_REQUIRED,
                 'Deprecated: privileged DB password (prefer AMMONLY_DB_ADMIN_PASS env var)', ''
+            )
+            ->addOption(
+                'allow-unsupported-jump', null, InputOption::VALUE_NONE,
+                'Bypass from_version baseline check for multi-version jumps at operator risk'
             );
     }
 
@@ -82,16 +86,23 @@ final class SystemUpdateConsoleCommand extends Command
 
         $profile = (string) $input->getOption('profile');
         $force = (bool) $input->getOption('force');
+        $allowJump = (bool) $input->getOption('allow-unsupported-jump');
         $adminUser = trim((string) $input->getOption('db-admin-user'));
         $adminPass = $this->resolveDbAdminPassword($input, $io, $adminUser, $force);
         $packagePath = $this->resolvePackagePath($packageArg);
+        if ($allowJump) {
+            $io->warning(
+                'Multi-version jump override (--allow-unsupported-jump) enabled: bypassing sequential from_version '
+                . 'baseline guard without upstream compatibility guarantee.'
+            );
+        }
         $checkResult = $this->validateAndConfirm($io, $packagePath, $profile, $force);
         if ($checkResult !== null) {
             return $checkResult;
         }
 
         return $this->performUpdate(
-            $packagePath, $profile, $io, $adminUser !== '' ? $adminUser : null, $adminPass
+            $packagePath, $profile, $io, $adminUser !== '' ? $adminUser : null, $adminPass, $allowJump
         );
     }
 
@@ -132,9 +143,7 @@ final class SystemUpdateConsoleCommand extends Command
         $adminUser = trim((string) $input->getOption('db-admin-user'));
         $adminPass = (string) $input->getOption('db-admin-pass');
         $pdo = FallbackPdoResolver::resolveSchemaAdminConnection(
-            $this->pdo,
-            $adminUser !== '' ? $adminUser : null,
-            $adminPass !== '' ? $adminPass : null
+            $this->pdo, $adminUser !== '' ? $adminUser : null, $adminPass !== '' ? $adminPass : null
         ) ?? FallbackPdoResolver::resolveDefaultConnection();
 
         return $pdo !== null ? new DeclarativeSchemaSynchronizer($pdo, $this->projectRoot) : null;
@@ -145,21 +154,17 @@ final class SystemUpdateConsoleCommand extends Command
         $synchronizer = $this->resolveSchemaSynchronizer($input);
         if ($synchronizer === null) {
             $io->error('DeclarativeSchemaSynchronizer is not configured with a database connection.');
-
             return Command::FAILURE;
         }
-
         $driftItems = $synchronizer->check();
         if ($driftItems === []) {
             $io->success('Database schema is 100% in sync with canonical base SQL files.');
-
             return Command::SUCCESS;
         }
-
-        $rows = [];
-        foreach ($driftItems as $item) {
-            $rows[] = [$item->operation, $item->tableName, $item->targetName, $item->fixSql];
-        }
+        $rows = array_map(
+            static fn($i): array => [$i->operation, $i->tableName, $i->targetName, $i->fixSql],
+            $driftItems
+        );
         $io->table(['Operation', 'Table', 'Target', 'Fix SQL'], $rows);
         $io->warning(sprintf('Detected %d schema drift item(s). Run with --fix-schema to heal.', count($driftItems)));
 
@@ -171,21 +176,16 @@ final class SystemUpdateConsoleCommand extends Command
         $synchronizer = $this->resolveSchemaSynchronizer($input);
         if ($synchronizer === null) {
             $io->error('DeclarativeSchemaSynchronizer is not configured with a database connection.');
-
             return Command::FAILURE;
         }
-
         $result = $synchronizer->fix();
         if ($result['failed'] > 0) {
             $io->error(sprintf(
                 'Schema self-healing finished with %d applied and %d failed statement(s).',
-                $result['applied'],
-                $result['failed']
+                $result['applied'], $result['failed']
             ));
-
             return Command::FAILURE;
         }
-
         $io->success(sprintf('Successfully applied %d schema self-healing statement(s).', $result['applied']));
 
         return Command::SUCCESS;
@@ -196,27 +196,18 @@ final class SystemUpdateConsoleCommand extends Command
         $adminUser = trim((string) $input->getOption('db-admin-user'));
         $adminPass = $this->resolveDbAdminPassword($input, $io, $adminUser, (bool) $input->getOption('force'));
         $pdo = FallbackPdoResolver::resolveSchemaAdminConnection(
-            $this->pdo,
-            $adminUser !== '' ? $adminUser : null,
-            $adminPass
+            $this->pdo, $adminUser !== '' ? $adminUser : null, $adminPass
         ) ?? FallbackPdoResolver::resolveDefaultConnection();
-
         if ($pdo === null) {
             $io->error('MetadataCatalogSyncService requires an active database connection.');
-
             return Command::FAILURE;
         }
-
         $profile = trim((string) $input->getOption('profile'));
-        $service = new MetadataCatalogSyncService($pdo, $this->projectRoot);
-        $report = $service->sync($profile !== '' ? $profile : null, purgeCache: true);
-
+        $report = (new MetadataCatalogSyncService($pdo, $this->projectRoot))
+            ->sync($profile !== '' ? $profile : null, purgeCache: true);
         $io->success(sprintf(
             'Metadata sync completed: %d tier(s), %d insert(s), %d repair(s), %d cache file(s) cleared.',
-            $report['tiers_synced'],
-            $report['statements_applied'],
-            $report['repairs_applied'],
-            $report['cache_cleared']
+            $report['tiers_synced'], $report['statements_applied'], $report['repairs_applied'], $report['cache_cleared']
         ));
 
         return Command::SUCCESS;
@@ -299,15 +290,19 @@ final class SystemUpdateConsoleCommand extends Command
         string $profile,
         SymfonyStyle $io,
         ?string $adminUser = null,
-        ?string $adminPass = null
+        ?string $adminPass = null,
+        bool $allowUnsupportedJump = false,
     ): int {
         try {
             $manager = $this->updateManager ?? $this->createDefaultUpdateManager($profile, $adminUser, $adminPass);
+            $auditCtx = $allowUnsupportedJump ? ['allow_unsupported_jump' => true] : [];
             $result = $manager->update(
                 $packagePath,
                 static function (string $step, string $msg) use ($io): void {
                     $io->writeln(sprintf('  <comment>[%s]</comment> %s', $step, $msg));
-                }
+                },
+                null,
+                $auditCtx
             );
             $io->newLine();
             $summary = [

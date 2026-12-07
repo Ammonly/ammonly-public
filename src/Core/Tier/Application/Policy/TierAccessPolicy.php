@@ -8,6 +8,7 @@ namespace App\Core\Tier\Application\Policy;
 
 defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
+use App\Core\Engine\Infrastructure\Metadata\BootstrapModuleCatalogConfig;
 use App\Core\Engine\Infrastructure\Metadata\SqlModuleCatalogReader;
 use App\Core\Module\Domain\Contract\CrudModuleManifestInterface;
 use App\Core\Tier\Application\Service\TierPrefixResolver;
@@ -196,7 +197,8 @@ final readonly class TierAccessPolicy
             || ($issuerTier !== null && self::canManageSystemMetadata($issuerTier));
         if (
             (!$isControlPlane && self::isStrictlyControlPlaneOnly($raw, $canonical, $pdo))
-            || (!$effectiveControlPlane && self::isRestrictedToControlPlane($raw, $canonical, $pdo))
+            || (!$effectiveControlPlane && self::isRestrictedToControlPlane($raw, $canonical, $pdo)
+                && !self::isDeclaredForTier($tier, $raw, $canonical))
         ) {
             return false;
         }
@@ -221,6 +223,15 @@ final readonly class TierAccessPolicy
         $explicitTier = AppTier::tryFromProfile($tierPrefix);
 
         return $explicitTier !== null && $explicitTier !== $tier && !self::canManageSystemMetadata($tier);
+    }
+
+    /** A catalog-declared multi-tier module runs on its tier even if the panel also lists it as configuration. */
+    private static function isDeclaredForTier(AppTier $tier, string $raw, string $canonical): bool
+    {
+        $declared = static fn(string $name): bool
+            => in_array($tier->tierId(), BootstrapModuleCatalogConfig::resolveMultiTierIds($name), true);
+
+        return $declared($canonical) || ($raw !== $canonical && $declared($raw));
     }
 
     private static function isRestrictedToControlPlane(string $raw, string $canonical, ?PDO $pdo): bool

@@ -17,7 +17,7 @@ use Yiisoft\Router\Route;
 
 return [
     // Web PDF Generation & Builder
-    Route::get('/pdf/export/{module:[a-zA-Z0-9_-]+}/{recordId:\d+}')
+    Route::get('/pdf/export/{moduleName:[a-zA-Z0-9_-]+}/{recordId:\d+}')
         ->middleware(AuthenticatedOnlyMiddleware::class)
         ->action([PdfWebController::class, 'exportRecord']),
 
@@ -29,19 +29,19 @@ return [
         ->middleware(AuthenticatedOnlyMiddleware::class)
         ->action([PdfWebController::class, 'bulkDownload']),
 
-    Route::get('/pdf/builder/{id:\d+}')
+    Route::get('/pdf/builder/{templateId:\d+}')
         ->middleware(AuthenticatedOnlyMiddleware::class)
         ->action([PdfWebController::class, 'builder']),
 
-    Route::get('/pdf/templates/builder/{id:\d+}')
+    Route::get('/pdf/templates/builder/{templateId:\d+}')
         ->middleware(AuthenticatedOnlyMiddleware::class)
         ->action([PdfWebController::class, 'builder']),
 
-    Route::post('/pdf/save-blocks/{id:\d+}')
+    Route::post('/pdf/save-blocks/{templateId:\d+}')
         ->middleware(AuthenticatedOnlyMiddleware::class)
         ->action([PdfWebController::class, 'saveBlocks']),
 
-    Route::post('/pdf/templates/save-blocks/{id:\d+}')
+    Route::post('/pdf/templates/save-blocks/{templateId:\d+}')
         ->middleware(AuthenticatedOnlyMiddleware::class)
         ->action([PdfWebController::class, 'saveBlocks']),
 
@@ -58,15 +58,15 @@ return [
         ->middleware(AuthenticatedOnlyMiddleware::class)
         ->action([PdfQueueHtmxController::class, 'createQueue']),
 
-    Route::get('/htmx/pdf/queue/status/{id:\d+}')
+    Route::get('/htmx/pdf/queue/status/{queueId:\d+}')
         ->middleware(AuthenticatedOnlyMiddleware::class)
         ->action([PdfQueueHtmxController::class, 'status']),
 
-    Route::get('/htmx/pdf/{module:[a-zA-Z0-9_-]+}/print-modal/{recordId:\d+}')
+    Route::get('/htmx/pdf/{moduleName:[a-zA-Z0-9_-]+}/print-modal/{recordId:\d+}')
         ->middleware(AuthenticatedOnlyMiddleware::class)
         ->action([PdfHtmxController::class, 'modalPrintRecord']),
 
-    Route::get('/htmx/pdf/{module:[a-zA-Z0-9_-]+}/bulk-modal')
+    Route::get('/htmx/pdf/{moduleName:[a-zA-Z0-9_-]+}/bulk-modal')
         ->middleware(AuthenticatedOnlyMiddleware::class)
         ->action([PdfHtmxController::class, 'modalBulkPdf']),
 

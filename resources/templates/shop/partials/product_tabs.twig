@@ -4,9 +4,9 @@
   @description PDP v2 content sections: pill tabs on desktop (>=992px), accessible accordions on mobile (<992px).
 #}
 {% set pdp_cfg = style_config|default({}) %}
-{% set show_specs = pdp_cfg.show_specs|default(true) %}
-{% set show_reviews = pdp_cfg.show_reviews|default(true) %}
-{% set show_faq = pdp_cfg.show_faq|default(true) %}
+{% set show_specs = pdp_cfg.show_specs|flag(true) %}
+{% set show_reviews = pdp_cfg.show_reviews|flag(true) %}
+{% set show_faq = pdp_cfg.show_faq|flag(true) %}
 {% set has_matrix = product.hasVariants and product.variants|length > 1 %}
 {% set has_manuals = kb_manuals|default([]) is not empty %}
 

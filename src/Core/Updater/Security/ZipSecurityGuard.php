@@ -22,6 +22,7 @@ final class ZipSecurityGuard
     private const int UNIX_SYMLINK_MODE = 0120000;
     private const int UNIX_REGULAR_FILE_MODE = 0100000;
     private const int UNIX_DIRECTORY_MODE = 0040000;
+    private const string RELEASE_KEYRING_PATH = 'config/updater/keyring.json';
 
     public function __construct(
         private readonly int $maxEntries = 25_000,
@@ -213,6 +214,43 @@ final class ZipSecurityGuard
             && !str_ends_with($base, '.example.php');
     }
 
+    /**
+     * Checks whether an archive entry is a fresh-install bootstrap skeleton marker (`.gitkeep` or `keyring.json`)
+     * shipped in universal release ZIPs and safely ignored during in-place updates.
+     */
+    public static function isBootstrapSkeletonEntry(string $rawPath): bool
+    {
+        if (str_contains($rawPath, "\0") || str_contains($rawPath, '..')) {
+            return false;
+        }
+        $rel = self::stripReleasePrefix($rawPath);
+
+        return $rel === self::RELEASE_KEYRING_PATH
+            || self::isOptionalMutableGitkeepPath($rel)
+            || preg_match('#^storage/(?:logs|cache|uploads|temp|documents)$#', $rel) === 1
+            || $rel === 'runtime'
+            || preg_match('#^extensions(?:/(?:custom|release))?$#', $rel) === 1;
+    }
+
+    /**
+     * Checks whether a path is an empty `.gitkeep` directory placeholder inside mutable runtime directories.
+     */
+    public static function isOptionalMutableGitkeepPath(string $rawPath): bool
+    {
+        $rel = self::stripReleasePrefix($rawPath);
+
+        return preg_match('#^storage/(?:logs|cache|uploads|temp|documents)/\.gitkeep$#', $rel) === 1
+            || $rel === 'runtime/.gitkeep'
+            || preg_match('#^extensions/(?:custom|release)/\.gitkeep$#', $rel) === 1;
+    }
+
+    private static function stripReleasePrefix(string $rawPath): string
+    {
+        $rel = strtolower((string) preg_replace('#/+#', '/', trim(str_replace('\\', '/', $rawPath), '/')));
+
+        return str_starts_with($rel, 'ammonly/') ? substr($rel, 8) : $rel;
+    }
+
     private function normalizeEntryKey(string $entryName): string
     {
         $normalized = str_replace('\\', '/', $entryName);
@@ -230,14 +268,11 @@ final class ZipSecurityGuard
         string $originalName,
         bool $allowIgnoredReleaseKeyring = false,
     ): void {
-        $rel = strtolower((string) preg_replace('#/+#', '/', trim($normalized, '/')));
-        if (str_starts_with($rel, 'ammonly/')) {
-            $rel = substr($rel, 8);
-        }
-
-        $isSkeleton = preg_match('#^storage/(?:logs|cache|uploads|temp|documents)(?:/\.gitkeep)?$#', $rel) === 1
-            || preg_match('#^extensions(?:/(?:custom|release)(?:/\.gitkeep)?)?$#', $rel) === 1;
-        if ($rel === '' || $isSkeleton || ($allowIgnoredReleaseKeyring && $rel === 'config/updater/keyring.json')) {
+        $rel = self::stripReleasePrefix($normalized);
+        $isIgnoredKeyring = $allowIgnoredReleaseKeyring && $rel === self::RELEASE_KEYRING_PATH;
+        $isAllowedSkeleton = ($rel !== self::RELEASE_KEYRING_PATH && self::isBootstrapSkeletonEntry($rel))
+            || $isIgnoredKeyring;
+        if ($rel === '' || $isAllowedSkeleton) {
             return;
         }
 

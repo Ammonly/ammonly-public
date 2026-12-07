@@ -41,7 +41,7 @@
 
 {% block content %}
 <div class="{{ containerClass|e('html_attr') }} py-4 py-md-5">
-    {% if style_config.show_breadcrumbs|default(true) %}
+    {% if style_config.show_breadcrumbs|flag(true) %}
         <nav aria-label="Breadcrumb" class="mb-4">
             <ol class="breadcrumb mb-0">
                 {% if breadcrumbs|default([]) is not empty %}
@@ -87,7 +87,7 @@
                     <div class="shop-text-muted mb-0 fs-5 shop-prose">{{ catDescMarkup }}</div>
                 {% endif %}
             </div>
-            {% if tier_search_indexable|default(true) %}
+            {% if tier_search_indexable is not defined or tier_search_indexable %}
                 <div class="d-flex align-items-center gap-2">
                     <a href="{{ (root_url ~ '/blog/rss.xml')|safe_storefront_url(home_href)|e('html_attr') }}"
                        class="btn btn-shop-ghost btn-sm px-3"

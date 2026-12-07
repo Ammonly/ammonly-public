@@ -11,6 +11,7 @@ defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 use App\Core\Engine\Application\Security\PermissionContextFactory;
 use App\Core\Engine\Application\Security\PermissionGuard;
 use App\Core\Engine\Domain\Model\PermissionContext;
+use App\Core\Security\Middleware\PermissionContextMiddleware;
 use App\Modules\User\Presentation\Middleware\AuthenticatedOnlyMiddleware;
 use Closure;
 use Nyholm\Psr7\Factory\Psr17Factory;
@@ -59,10 +60,29 @@ final readonly class FastRouteActionInvoker
             return null;
         }
 
-        $runner = fn(ServerRequestInterface $req): ?ResponseInterface => $this->executeCallable($callable, $req);
+        $runner = fn(ServerRequestInterface $req): ?ResponseInterface
+            => $this->executeCallable($callable, $this->withPermissionContext($req));
         $requiresAuth = in_array(AuthenticatedOnlyMiddleware::class, $middlewares, true);
 
         return $requiresAuth ? $this->processWithAuth($request, $runner) : $runner($request);
+    }
+
+    /**
+     * Gives routed actions the same `permission_context` attribute `PermissionContextMiddleware` sets on the other
+     * pipelines. Without it, controllers that read the attribute fail closed with 401 for a signed-in user. An
+     * already authenticated context is kept; a missing or anonymous one is resolved from the session.
+     */
+    private function withPermissionContext(ServerRequestInterface $request): ServerRequestInterface
+    {
+        $current = $request->getAttribute(PermissionContextMiddleware::REQUEST_ATTRIBUTE);
+        if ($this->contextFactory === null || ($current instanceof PermissionContext && $current->isAuthenticated())) {
+            return $request;
+        }
+
+        return $request->withAttribute(
+            PermissionContextMiddleware::REQUEST_ATTRIBUTE,
+            $this->contextFactory->createFromRequest($request)
+        );
     }
 
     /**

@@ -8,8 +8,8 @@
 {% set cm_base = shop_base|default('/shop') %}
 {% set cart_cfg = style_config|default({}) %}
 {% set sub_layout = cart_cfg.sub_layout|default('standard') %}
-{% set show_free_shipping = cart_cfg.show_free_shipping_bar|default(true) %}
-{% set show_trust_badges = cart_cfg.show_trust_badges|default(true) %}
+{% set show_free_shipping = cart_cfg.show_free_shipping_bar|flag(true) %}
+{% set show_trust_badges = cart_cfg.show_trust_badges|flag(true) %}
 {% set summary_side = sidebar_position|default(cart_cfg.sidebar_position|default('right')) %}
 {% set cart_curr = cart.currency|default(base_currency|default(storefront_config.currency|default(''))) %}
 {% set payable_gross = cart_payable_gross|default(cart.totalGross) %}

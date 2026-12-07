@@ -147,7 +147,11 @@ final readonly class TranslationAndMenuConfigurator
         $this->translator = new Translator('en', 'en', 'app', null, new IntlMessageFormatter());
         $this->translator->addCategorySources(...$categories);
 
-        $twig->addExtension(new TwigTranslationExtension($this->translator, $this->localeContext));
+        $twig->addExtension(new TwigTranslationExtension(
+            $this->translator,
+            $this->localeContext,
+            new \App\Core\Translation\Infrastructure\Source\ExactCatalogMessageLookup($messageSource)
+        ));
         $tierContextService = new \App\Core\Tier\Application\Service\AdminTierContextService(
             $session,
             null,

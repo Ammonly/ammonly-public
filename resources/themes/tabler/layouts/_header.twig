@@ -4,14 +4,14 @@
   @file resources/themes/tabler/layouts/_header.twig
   @description Pure position-driven workspace topbar (`brand` in top_nav, `search`, `menu`, `status`).
 #}
-{% set is_sticky_header = active_shell_template.sticky_header|default(true) %}
+{% set is_sticky_header = active_shell_template.sticky_header|flag(true) %}
 {% set is_top_nav = (shell_layout_mode|default('sidebar_left')) == 'top_nav' %}
 <header class="page-header-topbar {{ is_sticky_header ? 'sticky-top' : '' }} d-print-none w-100"
         id="page-header-topbar"
         aria-label="{{ 'ui_panel_console'|trans('app')|default('Application Header')|e('html_attr') }}">
     <div class="d-flex align-items-center justify-content-between w-100 h-100 gap-2">
         <div class="d-flex align-items-center gap-2 min-w-0">
-            {% if not is_top_nav and admin_show_sidebar|default(true) %}
+            {% if not is_top_nav and admin_show_sidebar|flag(true) %}
             <button class="btn btn-icon btn-ghost-secondary rounded-circle d-lg-none"
                     type="button"
                     data-bs-toggle="offcanvas"

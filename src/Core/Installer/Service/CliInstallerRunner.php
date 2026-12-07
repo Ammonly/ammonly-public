@@ -17,7 +17,7 @@ use App\Core\Tier\Domain\Model\AppTier;
 use App\Core\Tier\Domain\Service\TierRegistry;
 use App\Core\Tier\Infrastructure\Repository\SqlClusterTierRegistryRepository;
 use App\Core\Tier\Presentation\Cli\ClusterStatusConsoleCommand;
-use App\Shared\Infrastructure\Config\{ApiAuthConfigLoader, InstallerConfigLoader, InstanceConfigPaths};
+use App\Shared\Infrastructure\Config\{ApiAuthConfigLoader, InstallerConfigLoader};
 use Exception;
 use PDO;
 
@@ -68,19 +68,32 @@ final class CliInstallerRunner
         if (($utilityExit = $this->dispatchUtilityCommand($options, $availableTierNames, $allTierDefs)) !== null) {
             return $utilityExit;
         }
-        if (isset($options['wizard']) || isset($options['config'])) {
-            $cb = fn(array $o): int => $this->runDirectInstallation(
-                $o, $config, $dbConfig, $allTierDefs, $availableTierNames
-            );
-            return $this->blueprintCoordinator->executeBlueprintFlow($options, $cb, null, $this->usesDefaultExecutor);
+        $modeDetector = new InstallationModeDetector($this->rootDir);
+        if (($modeExit = $this->resolvePreInstallModeExit($modeDetector, $options)) !== null) {
+            return $modeExit;
         }
-        return $this->runDirectInstallation($options, $config, $dbConfig, $allTierDefs, $availableTierNames);
+        $cb = fn(array $o): int => $this->runDirectInstallation(
+            $o, $config, $dbConfig, $allTierDefs, $availableTierNames
+        );
+        return (isset($options['wizard']) || isset($options['config']))
+            ? $this->blueprintCoordinator->executeBlueprintFlow($options, $cb, null, $this->usesDefaultExecutor)
+            : $cb($options);
     }
 
-    /**
-     * @param array<string, mixed> $options @param list<string> $availableTierNames
-     * @param array<string, TierInstallDefinition> $allTierDefs
-     */
+    /** @param array<string, mixed> $options */
+    private function resolvePreInstallModeExit(InstallationModeDetector $modeDetector, array $options): ?int
+    {
+        $detection = $modeDetector->detect($options);
+        if ($detection['mode'] === InstallationModeDetector::MODE_FRESH_INSTALL) {
+            $unpackFailed = $detection['package_path'] !== null
+                && !$modeDetector->unpackFreshPackage($detection['package_path']);
+            return $unpackFailed ? 1 : null;
+        }
+        return isset($options['config']) ? null : $modeDetector->handleInstalledInstanceAction($detection, $options);
+    }
+
+    /** @param array<string, mixed> $options
+     *  @param list<string> $availableTierNames @param array<string, TierInstallDefinition> $allTierDefs */
     private function dispatchUtilityCommand(array $options, array $availableTierNames, array $allTierDefs): ?int
     {
         $exitCode = null;
@@ -101,22 +114,16 @@ final class CliInstallerRunner
         return $exitCode;
     }
 
-    /**
-     * @param array<string, mixed> $options @param array<string, mixed> $config @param array<string, mixed> $dbConfig
-     * @param array<string, TierInstallDefinition> $allTierDefs @param list<string> $availableTierNames
-     */
+    /** @param array<string, mixed> $options @param array<string, mixed> $config @param array<string, mixed> $dbConfig
+     *  @param array<string, TierInstallDefinition> $allTierDefs @param list<string> $availableTierNames */
     private function runDirectInstallation(
         array $options, array $config, array $dbConfig, array $allTierDefs, array $availableTierNames,
     ): int {
         $isAgent = isset($options['agent']) || isset($options['agent_mode']);
-        $isForce = isset($options['force']) || isset($options['f']);
-        $isBlueprint = !empty($options['_blueprint_override']) || isset($options['blueprint']);
-        $installed = InstanceConfigPaths::isInstalled($this->rootDir)
-            || is_file($this->rootDir . '/storage/installed.lock');
-        if ($installed && !(($isAgent || $isBlueprint) && $isForce)) {
-            fwrite(STDERR, "Error: System is already installed (config/settings/installed.php exists)."
-                . " Re-installation blocked.\n");
-            return 1;
+        $detector = new InstallationModeDetector($this->rootDir);
+        $detection = $detector->detect($options);
+        if ($detection['mode'] !== InstallationModeDetector::MODE_FRESH_INSTALL) {
+            return $detector->handleInstalledInstanceAction($detection, $options);
         }
         $tiersToRun = $this->resolveTiersToRun($options, $allTierDefs, $availableTierNames);
         $normalized = $tiersToRun !== null
@@ -131,10 +138,8 @@ final class CliInstallerRunner
         return $this->executeInstallation($normalized, $config, $resolvedDb, $allTierDefs, $tiersToRun);
     }
 
-    /**
-     * @param array<string, mixed> $options @param array<string, mixed> $config @param array<string, mixed> $dbConfig
-     * @param array<string, TierInstallDefinition> $allTierDefs @param list<TierInstallDefinition> $tiersToRun
-     */
+    /** @param array<string, mixed> $options @param array<string, mixed> $config @param array<string, mixed> $dbConfig
+     *  @param array<string, TierInstallDefinition> $allTierDefs @param list<TierInstallDefinition> $tiersToRun */
     private function executeInstallation(
         array $options, array $config, array $dbConfig, array $allTierDefs, array $tiersToRun,
     ): int {
@@ -168,7 +173,6 @@ final class CliInstallerRunner
             echo $this->tierCatalog->formatSummaryBanner($tiersToRun, microtime(true) - $totalTimerStart);
         }
         $this->runCleanupIfRequested($options);
-
         return 0;
     }
 
@@ -294,7 +298,6 @@ final class CliInstallerRunner
         if (!$isFullMode && $rawSingle !== '' && !in_array($rawSingle, ['default', 'agent'], true)) {
             return array_values(array_map(static fn(TierInstallDefinition $d): string => $d->name, $tiersToRun));
         }
-
         return null;
     }
 
@@ -328,14 +331,11 @@ final class CliInstallerRunner
                 RuntimeCachePurgerService::purgeTier($this->rootDir, AppTier::fromProfile($tierName), true, false);
             }
         }
-
         return true;
     }
 
-    /**
-     * @param array<string, mixed> $dbConfig @param array<string, mixed> $config
-     * @param list<string>|null $selectiveTiers
-     */
+    /** @param array<string, mixed> $dbConfig @param array<string, mixed> $config
+     *  @param list<string>|null $selectiveTiers */
     private function applyPostInstallDatabasePrivileges(
         ?PDO $pdo, ?string $dbname, array $dbConfig, array $config, ?array $selectiveTiers = null,
     ): bool {
@@ -369,10 +369,8 @@ final class CliInstallerRunner
         return $this->credentialResolver->parseCliOptions($availableTierNames);
     }
 
-    /**
-     * @param array<string, mixed> $options @param array<string, TierInstallDefinition> $allTierDefs
-     * @param list<string> $availableTierNames @return list<TierInstallDefinition>|null
-     */
+    /** @param array<string, mixed> $options @param array<string, TierInstallDefinition> $allTierDefs
+     *  @param list<string> $availableTierNames @return list<TierInstallDefinition>|null */
     private function resolveTiersToRun(array $options, array $allTierDefs, array $availableTierNames): ?array
     {
         if (array_intersect_key($options, ['all' => 1, 'both' => 1, 'a' => 1, 'b' => 1]) !== []) {

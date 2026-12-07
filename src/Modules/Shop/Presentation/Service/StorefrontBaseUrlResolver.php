@@ -9,6 +9,8 @@ namespace App\Modules\Shop\Presentation\Service;
 defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
 use App\Core\Security\Http\ClientIpResolver;
+use App\Core\Tier\Application\Service\TierMountPrefixResolver;
+use App\Core\Tier\Domain\Model\AppTier;
 use App\Shared\Http\Psr7HostHeaderNormalizer;
 use App\Shared\Infrastructure\Config\InstallerConfigLoader;
 use App\Shared\Infrastructure\Security\TrustedDomainService;
@@ -61,15 +63,15 @@ final readonly class StorefrontBaseUrlResolver
         $envProfile = (string) (
             $_SERVER['AMMONLY_APP_PROFILE'] ?? $_ENV['AMMONLY_APP_PROFILE'] ?? getenv('AMMONLY_APP_PROFILE') ?: ''
         );
-        if (
-            $activeProfile === 'shop'
+        $isShopNode = $activeProfile === 'shop'
             || (defined('AMMONLY_APP_PROFILE') && constant('AMMONLY_APP_PROFILE') === 'shop')
-            || $envProfile === 'shop'
-        ) {
-            return '';
-        }
+            || $envProfile === 'shop';
 
-        return '/shop';
+        return TierMountPrefixResolver::resolve(
+            AppTier::shop(),
+            $request !== null ? $request->getUri()->getPath() : '',
+            $isShopNode
+        );
     }
 
     public static function qualifyUrl(string $pathOrUrl, string $baseUrl): string

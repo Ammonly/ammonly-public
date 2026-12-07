@@ -1,6 +1,6 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="230" height="20" role="img"
-     aria-label="Status: v0.0.5 Preview (Not for Prod)">
-  <title>Status: v0.0.5 Preview (Not for Production)</title>
+     aria-label="Status: v0.0.11 Preview (Not for Prod)">
+  <title>Status: v0.0.11 Preview (Not for Production)</title>
   <linearGradient id="s" x2="0" y2="100%">
     <stop offset="0" stop-color="#bbb" stop-opacity=".1"/>
     <stop offset="1" stop-opacity=".1"/>
@@ -18,7 +18,7 @@
     <text aria-hidden="true" x="23.5" y="15" fill="#010101" fill-opacity=".3">Status</text>
     <text x="23.5" y="14">Status</text>
     <text x="138.5" y="15" fill="#010101" fill-opacity=".3"
-          aria-hidden="true">v0.0.5 Preview &#183; Not for Prod</text>
-    <text x="138.5" y="14">v0.0.5 Preview &#183; Not for Prod</text>
+          aria-hidden="true">v0.0.11 Preview &#183; Not for Prod</text>
+    <text x="138.5" y="14">v0.0.11 Preview &#183; Not for Prod</text>
   </g>
 </svg>

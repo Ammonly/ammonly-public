@@ -174,8 +174,10 @@ code {
     color: #e2e8f0;
 }
 
-/* Collapsible quoted replies (Roundcube hide_blockquote equivalent) */
-[data-collapse-quotes="1"] blockquote {
+/* Collapsible quoted replies (Roundcube hide_blockquote + Gmail/Outlook wrappers) */
+[data-collapse-quotes="1"] blockquote:not(.mail-quote),
+[data-collapse-quotes="1"] .gmail_quote,
+[data-collapse-quotes="1"] .yahoo_quoted {
     max-height: 28px;
     overflow: hidden;
     position: relative;
@@ -184,7 +186,9 @@ code {
     padding: 4px 12px;
 }
 
-[data-collapse-quotes="1"] blockquote::after {
+[data-collapse-quotes="1"] blockquote:not(.mail-quote)::after,
+[data-collapse-quotes="1"] .gmail_quote::after,
+[data-collapse-quotes="1"] .yahoo_quoted::after {
     content: "⋯ Quoted history collapsed";
     position: absolute;
     inset: 0;
@@ -197,7 +201,9 @@ code {
     color: #475569;
 }
 
-[data-theme="dark"][data-collapse-quotes="1"] blockquote::after {
+[data-theme="dark"][data-collapse-quotes="1"] blockquote:not(.mail-quote)::after,
+[data-theme="dark"][data-collapse-quotes="1"] .gmail_quote::after,
+[data-theme="dark"][data-collapse-quotes="1"] .yahoo_quoted::after {
     background-color: #1e293b;
     color: #cbd5e1;
 }

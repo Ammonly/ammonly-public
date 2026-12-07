@@ -11,34 +11,30 @@
     display: flex;
 }
 
-/* Webmail Filter Tabs (styled like engine 8/12 extension-nav-tabs) */
+/* Webmail Quick Filter Pills (harmonized with toolbar & active blue row) */
 .webmail-filter-nav-tabs {
     border-bottom: none;
     gap: 4px;
     position: relative;
-    bottom: -1px;
     z-index: 10;
     display: flex;
-    align-items: flex-end;
-}
-
-.webmail-filter-nav-tabs .nav-item {
-    display: inline-flex;
     align-items: center;
 }
+
+.webmail-filter-nav-tabs .nav-item { display: inline-flex; align-items: center; }
 
 .webmail-filter-nav-tabs .nav-link.webmail-filter-tab {
     display: inline-flex;
     align-items: center;
     justify-content: center;
-    width: 38px;
-    height: 32px;
+    width: 34px;
+    height: 28px;
     padding: 0;
+    margin: 0;
     border: 1px solid transparent;
-    border-top-left-radius: 6px;
-    border-top-right-radius: 6px;
+    border-radius: 6px;
     color: var(--tblr-secondary-color, #64748b);
-    background: transparent;
+    background-color: transparent;
     text-decoration: none;
     cursor: pointer;
     user-select: none;
@@ -46,31 +42,30 @@
 }
 
 .webmail-filter-nav-tabs .nav-link.webmail-filter-tab:hover {
-    color: var(--tblr-body-color, #1e293b);
-    border-color: var(--tblr-border-color-translucent, rgba(0, 0, 0, 0.15))
-                 var(--tblr-border-color-translucent, rgba(0, 0, 0, 0.15)) transparent;
+    color: #1e293b;
+    background-color: #e9eff7;
+    border-color: #cbd5e1;
 }
 
 .webmail-filter-nav-tabs .nav-link.webmail-filter-tab.active {
-    color: var(--tblr-primary, #206bc4);
+    color: #185299;
     font-weight: 600;
-    background-color: var(--tblr-card-bg, #ffffff);
-    border-color: var(--tblr-border-color-translucent, rgba(0, 0, 0, 0.175))
-                 var(--tblr-border-color-translucent, rgba(0, 0, 0, 0.175)) transparent;
-    border-bottom: 1px solid var(--tblr-card-bg, #ffffff);
-    position: relative;
-    z-index: 11;
-}
-
-[data-bs-theme="dark"] .webmail-filter-nav-tabs .nav-link.webmail-filter-tab.active {
-    background-color: #1a2234;
-    border-color: rgba(255, 255, 255, 0.14) rgba(255, 255, 255, 0.14) transparent;
-    border-bottom: 1px solid #1a2234;
+    background-color: #e1ecf9;
+    border-color: #b4cff0;
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.45);
 }
 
 [data-bs-theme="dark"] .webmail-filter-nav-tabs .nav-link.webmail-filter-tab:hover {
     color: #f8fafc;
-    border-color: rgba(255, 255, 255, 0.1) rgba(255, 255, 255, 0.1) transparent;
+    background-color: #1e293b;
+    border-color: #334155;
+}
+
+[data-bs-theme="dark"] .webmail-filter-nav-tabs .nav-link.webmail-filter-tab.active {
+    color: #e0f2fe;
+    background-color: #1e3a5f;
+    border-color: #3b82f6;
+    box-shadow: none;
 }
 
 /* Compact Tooltip for Filter Tabs */
@@ -174,12 +169,8 @@
 }
 
 @keyframes webmail-spin {
-    from {
-        transform: rotate(0deg);
-    }
-    to {
-        transform: rotate(360deg);
-    }
+    from { transform: rotate(0deg); }
+    to { transform: rotate(360deg); }
 }
 
 /* Raw RFC 822 Message Source Preview Box */

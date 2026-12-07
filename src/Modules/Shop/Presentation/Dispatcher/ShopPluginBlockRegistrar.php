@@ -8,17 +8,8 @@ namespace App\Modules\Shop\Presentation\Dispatcher;
 
 defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
-use App\Core\Analytics\Application\Service\GoogleTagConfigResolver;
-use App\Core\Analytics\Presentation\Block\GoogleTagPluginBlock;
-use App\Core\Assistant\Application\Security\AiChatAvailabilityGate;
-use App\Core\Assistant\Application\Service\AiRuntimeLimitsConfig;
-use App\Core\Assistant\Infrastructure\Repository\SqlAiIntegrationRepository;
-use App\Core\Assistant\Presentation\Block\AiCopilotLauncherPluginBlock;
-use App\Core\Bootstrap\Configurator\SecurityAndTemplateConfigurator;
-use App\Core\Engine\Application\Security\PermissionContextFactory;
-use App\Core\Engine\Application\Security\PermissionGuard;
 use App\Core\Layout\Domain\Contract\BlockInterface;
-use App\Core\Tier\Domain\Model\AppTier;
+use App\Core\Tier\Application\Service\TierPrefixResolver;
 use App\Core\Layout\Presentation\Twig\TwigPositionExtension;
 use App\Core\Security\Captcha\PowChallengeService;
 use App\Core\Security\Tier\Policy\StorefrontViewAccessPolicy;
@@ -133,7 +124,6 @@ final readonly class ShopPluginBlockRegistrar
             $pageService, $catalogService, $policy, $twig, $hierarchyRouter
         );
         $releaseFeed = self::createReleaseFeedBlock($pdo, $twig, $translator);
-        $googleTag = self::createGoogleTagBlock($pdo, $configService, $twig);
         $featuredProducts = new FeaturedProductsWidgetBlock($catalogService, $policy, $twig);
         $customHtml = new CustomHtmlWidgetBlock($configService);
         $uspBar = new UspBarWidgetBlock($twig);
@@ -146,13 +136,12 @@ final readonly class ShopPluginBlockRegistrar
         $lookbookHotspots = new LookbookHotspotsWidgetBlock($catalogService, $policy, $twig, $translator);
         $homeMerchTabs = new HomeMerchandisingTabsWidgetBlock($catalogService, $policy, $twig, $translator);
         $notificationBanner = self::createNotificationBannerBlock($pdo, $twig, $translator);
-        $aiCopilotLauncher = self::createShopAiCopilotLauncher($pdo, $twig, $translator);
 
         if ($twig->hasExtension(TwigPositionExtension::class)) {
             $pm = $twig->getExtension(TwigPositionExtension::class)->getPositionManager();
+            // Core blocks (notification banner, AI copilot, Google tag) come from the core container, built for the
+            // active tier; registering them here would bind every tier to the storefront tables.
             $blocks = [
-                NotificationBannerPluginBlock::class        => $notificationBanner,
-                AiCopilotLauncherPluginBlock::class         => $aiCopilotLauncher,
                 AnnouncementBarWidgetBlock::class           => new AnnouncementBarWidgetBlock($twig, $translator),
                 HeroBannerWidgetBlock::class                => new HeroBannerWidgetBlock(
                     $catalogService, $policy, null, $twig, $translator
@@ -174,7 +163,6 @@ final readonly class ShopPluginBlockRegistrar
                 ),
                 LatestArticlesWidgetBlock::class            => $latestArticles,
                 ReleaseFeedWidgetBlock::class               => $releaseFeed,
-                GoogleTagPluginBlock::class                 => $googleTag,
                 FeaturedProductsWidgetBlock::class          => $featuredProducts,
                 LanguageSwitcherWidgetBlock::class          => new LanguageSwitcherWidgetBlock(),
                 CustomHtmlWidgetBlock::class                => $customHtml,
@@ -249,25 +237,12 @@ final readonly class ShopPluginBlockRegistrar
         ?TranslatorInterface $translator,
     ): NotificationBannerPluginBlock {
         $feed = $pdo !== null
-            ? new ActiveNotificationFeedService(new SqlNotificationFeedRepository($pdo, AppTier::shop()->prefix()))
+            ? new ActiveNotificationFeedService(
+                new SqlNotificationFeedRepository($pdo, TierPrefixResolver::explicitOrActive(null))
+            )
             : null;
 
         return new NotificationBannerPluginBlock($feed, $twig, $translator);
-    }
-
-    private static function createGoogleTagBlock(
-        ?\PDO $pdo,
-        StorefrontConfigService $configService,
-        TwigEnvironment $twig,
-    ): GoogleTagPluginBlock {
-        $repo = $pdo !== null
-            ? new \App\Modules\Shop\Infrastructure\Repository\SqlShopIntegrationConfigRepository($pdo)
-            : null;
-
-        return new GoogleTagPluginBlock(
-            new GoogleTagConfigResolver($configService, $repo),
-            $twig
-        );
     }
 
     private static function createReleaseFeedBlock(
@@ -284,36 +259,6 @@ final readonly class ShopPluginBlockRegistrar
             $twig,
             $translator
         );
-    }
-
-    private static function createShopAiCopilotLauncher(
-        ?\PDO $pdo,
-        TwigEnvironment $twig,
-        ?TranslatorInterface $translator,
-    ): AiCopilotLauncherPluginBlock {
-        if ($pdo === null) {
-            return new AiCopilotLauncherPluginBlock(twig: $twig, translator: $translator);
-        }
-        $shopPrefix = AppTier::shop()->prefix();
-        $guard = new PermissionGuard(
-            accessRepo: new \App\Core\Access\Infrastructure\Repository\SqlAccessRepository(
-                $pdo,
-                tablePrefix: $shopPrefix
-            ),
-            profileRepo: new \App\Modules\Profiles\Infrastructure\Repository\SqlProfilePermissionRepository(
-                $pdo,
-                tablePrefix: $shopPrefix
-            ),
-        );
-        $limits = new AiRuntimeLimitsConfig($pdo);
-        $gate = new AiChatAvailabilityGate($pdo, new SqlAiIntegrationRepository($pdo), $guard, $limits);
-        $ctxFactory = new PermissionContextFactory(
-            SecurityAndTemplateConfigurator::getActiveSession(),
-            $pdo,
-            AppTier::shop()->value
-        );
-
-        return new AiCopilotLauncherPluginBlock($gate, $ctxFactory, AppTier::shop(), $limits, $twig, $translator);
     }
 
     public static function seedInitialStorefrontContext(

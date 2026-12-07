@@ -32,7 +32,7 @@
                     </span>
                     <label class="form-check form-switch m-0">
                         <input type="checkbox" class="form-check-input" name="{{ pfx }}shared_enabled" value="1"
-                               {% if sw.enabled|default(true) %}checked{% endif %}>
+                               {% if sw.enabled|flag(true) %}checked{% endif %}>
                         <span class="visually-hidden">{{ 'sync_enable_shared_with'|trans }}</span>
                     </label>
                 </div>
@@ -110,7 +110,7 @@
                     </label>
                     <label class="form-check m-0">
                         <input type="checkbox" class="form-check-input" name="{{ pfx }}preserve_owner" value="1"
-                               {% if own.preserve_owner_on_update|default(true) %}checked{% endif %}>
+                               {% if own.preserve_owner_on_update|flag(true) %}checked{% endif %}>
                         <span class="form-check-label">{{ 'sync_preserve_owner_label'|trans }}</span>
                     </label>
                 </div>
@@ -201,12 +201,12 @@
             <div class="d-flex flex-wrap align-items-center gap-3 small">
                 <label class="form-check form-check-inline m-0">
                     <input type="checkbox" name="sync_linked_emails" value="1" class="form-check-input"
-                           {% if ownership_policy.sync_linked_emails|default(true) %}checked{% endif %}>
+                           {% if ownership_policy.sync_linked_emails|flag(true) %}checked{% endif %}>
                     <span class="form-check-label">{{ 'Linked Emails'|trans }}</span>
                 </label>
                 <label class="form-check form-check-inline m-0">
                     <input type="checkbox" name="require_sync_flag" value="1" class="form-check-input"
-                           {% if ownership_policy.require_sync_flag|default(true) %}checked{% endif %}>
+                           {% if ownership_policy.require_sync_flag|flag(true) %}checked{% endif %}>
                     <span class="form-check-label">{{ 'Require Synchronization flag'|trans }}</span>
                 </label>
             </div>

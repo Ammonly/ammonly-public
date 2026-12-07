@@ -151,8 +151,10 @@ final class UpdateManagerService
             $manifest = $stateService->readManifestFromZip($immutableZip);
             $report('validate', sprintf('Validating target %s on tier "%s"...', $manifest->version, $activeTierName));
             $currentVersion = $stateService->resolveCurrentVersion();
+            $allowJump = !empty($auditContext['allow_unsupported_jump']);
             $this->assertManifestValid(
-                $manifest, $currentVersion, $stateService->resolveCurrentEpoch(), $activeTierName, $effectiveRing
+                $manifest, $currentVersion, $stateService->resolveCurrentEpoch(),
+                $activeTierName, $effectiveRing, $allowJump
             );
             PostUpdateFinalizerService::verifyArchivePackageBindings($manifest, $immutableZip);
             KeyRingRotationService::persistRotatedRing(
@@ -306,6 +308,7 @@ final class UpdateManagerService
         int $currentEpoch,
         ?string $activeTier,
         ?KeyRingInterface $effectiveRing,
+        bool $allowUnsupportedJump = false,
     ): void {
         if ($manifest->isHotfix()) {
             throw new UpdaterException('Hotfix packages must be installed via HotfixManagerService.');
@@ -313,9 +316,10 @@ final class UpdateManagerService
         $validator = $this->validator ?? new ManifestValidator(
             keyRing: $effectiveRing,
             policy: $this->policy,
-            requireSignature: $this->requireSignature
+            requireSignature: $this->requireSignature,
+            allowUnsupportedJump: $allowUnsupportedJump
         );
-        $errors = $validator->validate($manifest, $currentVersion, $currentEpoch, $activeTier);
+        $errors = $validator->validate($manifest, $currentVersion, $currentEpoch, $activeTier, $allowUnsupportedJump);
         if ($errors !== []) {
             throw new UpdaterException('Manifest validation failed: ' . implode('; ', $errors));
         }
@@ -340,6 +344,10 @@ final class UpdateManagerService
             }
         }
 
+        $isJump = $manifest->fromVersion !== null && $currentVersion !== null
+            && trim($currentVersion) !== trim($manifest->fromVersion)
+            && trim($currentVersion) !== trim($manifest->version);
+
         return [
             'from_version'       => $currentVersion,
             'operation_type'     => (string) ($auditContext['operation_type'] ?? 'cli_zip'),
@@ -349,6 +357,7 @@ final class UpdateManagerService
             'backup_reference'   => basename($backupPath),
             'actor_id'           => $auditContext['actor_id'] ?? null,
             'applied_by'         => (string) ($auditContext['applied_by'] ?? 'system:update'),
+            ...($isJump ? ['unsupported_version_jump' => true] : []),
         ];
     }
 

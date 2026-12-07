@@ -134,7 +134,7 @@
                         {% set sm_cnt = sm.allowed_countries|default([])|json_encode(15) %}
                         <option value="{{ sm.code|e('html_attr') }}"
                                 data-rate="{{ sm.price_gross|default(sm.base_price_gross|default(0)) }}"
-                                data-free-eligible="{{ sm.free_shipping_eligible|default(true) ? '1' : '0' }}"
+                                data-free-eligible="{{ sm.free_shipping_eligible|flag(true) ? '1' : '0' }}"
                                 data-allowed-countries="{{ sm_cnt|e('html_attr') }}">
                             {{- (sm_tr != sm_key ? sm_tr : sm.name)|e('html') -}}
                         </option>

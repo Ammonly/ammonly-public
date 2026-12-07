@@ -157,9 +157,15 @@
             select.appendChild(opt);
         });
         if (preselectId) select.value = String(preselectId);
-        const editUrl = select.selectedOptions?.[0]?.dataset?.editUrl || "";
-        openBtn?.classList.toggle("d-none", editUrl === "");
-        if (openBtn && editUrl) openBtn.href = editUrl;
+        syncOpenTargetButton(openBtn, select.selectedOptions?.[0]?.dataset?.editUrl || "");
+    }
+
+    /** Shows the edit link only with a real record URL; without one it has no href, so it is never a dead "#". */
+    function syncOpenTargetButton(openBtn, editUrl) {
+        if (!openBtn) return;
+        openBtn.classList.toggle("d-none", editUrl === "");
+        if (editUrl) openBtn.setAttribute("href", editUrl);
+        else openBtn.removeAttribute("href");
     }
 
     function applySubtypeTarget(targetType, preselectEntityId = "") {
@@ -366,7 +372,7 @@
             if (el.id === "item-editor-target-type") return syncParamsVisibility(el.value);
             if (el.id !== "item-editor-entity-picker") return;
             const opt = el.selectedOptions?.[0];
-            if (!opt?.value) return;
+            if (!opt?.value) return syncOpenTargetButton(document.getElementById("btn-menu-open-target"), "");
             setVal("item-editor-target-entity-id", opt.value);
             const curTarget = getVal("item-editor-target-type", "single_article");
             const nextUrl = opt.dataset.slug
@@ -376,11 +382,7 @@
             if (getVal("item-editor-label").trim() === "" && opt.dataset.label) {
                 setVal("item-editor-label", opt.dataset.label);
             }
-            const openBtn = document.getElementById("btn-menu-open-target");
-            if (openBtn && opt.dataset.editUrl) {
-                openBtn.href = opt.dataset.editUrl;
-                openBtn.classList.remove("d-none");
-            }
+            syncOpenTargetButton(document.getElementById("btn-menu-open-target"), opt.dataset.editUrl || "");
         });
     }
 

@@ -126,6 +126,7 @@ final class TierInstallCatalog implements ResettableCacheInterface
         $prefixes = implode(', ', array_map(static fn($d): string => "'{$d->prefix}'", array_values($allTierDefs)));
 
         return "Usage: php bin/install [options]\n"
+            . "  --package=<ammonly-vX.Y.Z.zip>: auto-detect fresh install vs signed in-place upgrade\n"
             . "  --wizard: launch interactive console wizard (single-server, distributed-ssh, standalone-node)\n"
             . "  --config=<file.json> [--secrets=<file.env>] [--non-interactive]: automated blueprint install\n"
             . "  --join-token --tier=<crm|helpdesk|shop> --url=https://<host>: issue Panel pairing token\n"

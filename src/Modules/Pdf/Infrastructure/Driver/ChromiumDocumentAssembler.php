@@ -54,11 +54,18 @@ final readonly class ChromiumDocumentAssembler
     public function assembleHtmlDocument(string $html, array $options): string
     {
         $defaults = SqlPdfMetadataLookupRepository::loadDefaults();
-        $rawLang = trim((string) ($options['language_code'] ?? $options['lang'] ?? $defaults['default_lang'] ?? 'en'));
+        $source = PdfSourceDocumentMeta::fromHtml($html);
+        $rawLang = PdfSourceDocumentMeta::firstFilled(
+            $options['language_code'] ?? null,
+            $options['lang'] ?? null,
+            $source['lang'],
+            $defaults['default_lang'] ?? null
+        ) ?? 'en';
         $safeLang = preg_match('/^[a-zA-Z]{2,3}(?:-[a-zA-Z0-9]{2,8})?$/', $rawLang) === 1
             ? strtolower($rawLang)
             : 'en';
-        $title = htmlspecialchars((string) ($options['title'] ?? 'Document'), ENT_QUOTES, 'UTF-8');
+        $rawTitle = PdfSourceDocumentMeta::firstFilled($options['title'] ?? null, $source['title']) ?? 'Document';
+        $title = htmlspecialchars($rawTitle, ENT_QUOTES, 'UTF-8');
         $printCss = $this->buildPrintCss($options);
         $watermark = $this->buildWatermarkHtml((string) ($options['watermark_text'] ?? ''));
         $header = $this->sanitizeDocumentHtml($this->buildRunningHeader((string) ($options['header_html'] ?? '')));
@@ -149,6 +156,17 @@ HTML;
             ? trim($options['css_styles'])
             : '';
         $customCss = $this->sanitizeCssText($rawCustomCss);
+        // Chromium draws @page margin boxes and the page background outside the structure tree without Artifact
+        // marking, which PDF/UA-1 rejects (veraPDF 7.1-3), so accessible output leaves both out.
+        $isPdfUa = !empty($options['pdfua']);
+        $pageCounter = $isPdfUa ? '' : '
+    @bottom-right {
+        content: "Page " counter(page) " of " counter(pages);
+        font-size: 8pt;
+        font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Arial, sans-serif;
+        color: #64748b;
+    }';
+        $bodyBackground = $isPdfUa ? '' : 'background-color: #ffffff; ';
 
         return <<<CSS
 @page {
@@ -156,17 +174,11 @@ HTML;
     margin-top: {$top}mm;
     margin-bottom: {$bottom}mm;
     margin-left: {$left}mm;
-    margin-right: {$right}mm;
-    @bottom-right {
-        content: "Page " counter(page) " of " counter(pages);
-        font-size: 8pt;
-        font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Arial, sans-serif;
-        color: #64748b;
-    }
+    margin-right: {$right}mm;{$pageCounter}
 }
 *, *::before, *::after { box-sizing: border-box; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
 body {
-    margin: 0; padding: 0; background-color: #ffffff; color: #1e293b;
+    margin: 0; padding: 0; {$bodyBackground}color: #1e293b;
     font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
     font-size: 9pt; line-height: 1.45;
 }

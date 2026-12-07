@@ -15,8 +15,8 @@
 {% block content %}
 {% set oc_base = shop_base|default('/shop') %}
 {% set cnf_cfg = style_config|default({}) %}
-{% set show_stepper = cnf_cfg.show_stepper|default(true) %}
-{% set show_print = cnf_cfg.show_print_button|default(true) %}
+{% set show_stepper = cnf_cfg.show_stepper|flag(true) %}
+{% set show_print = cnf_cfg.show_print_button|flag(true) %}
 {% set sf_cfg = storefront_config|default({}) %}
 {% set pm_meta = payment_method_meta|default({}) %}
 {% set sm_meta = shipping_method_meta|default({}) %}

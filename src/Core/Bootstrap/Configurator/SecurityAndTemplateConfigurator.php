@@ -184,6 +184,9 @@ final class SecurityAndTemplateConfigurator implements ResettableCacheInterface
         if (!$this->twig->hasExtension(\App\Core\Translation\Presentation\Twig\LocaleCollateTwigExtension::class)) {
             $this->twig->addExtension(new \App\Core\Translation\Presentation\Twig\LocaleCollateTwigExtension());
         }
+        if (!$this->twig->hasExtension(\App\Core\Template\Infrastructure\Twig\FlagTwigExtension::class)) {
+            $this->twig->addExtension(new \App\Core\Template\Infrastructure\Twig\FlagTwigExtension());
+        }
         $this->userRepository = new \App\Modules\User\Infrastructure\Repository\SqlUserRepository($pdo, $userPrefix);
         $impersonationRepo = new \App\Modules\User\Infrastructure\Repository\SqlUserImpersonationRepository(
             $pdo, $userPrefix
@@ -220,7 +223,10 @@ final class SecurityAndTemplateConfigurator implements ResettableCacheInterface
             || ($_SERVER['AMMONLY_APP_PROFILE'] ?? '') === 'shop'
         );
         $this->twig->addGlobal('active_tier', $activeTier->value);
-        $this->twig->addGlobal('base_path', $isRootShop ? '' : $activeTier->baseUri());
+        $this->twig->addGlobal(
+            'base_path',
+            \App\Core\Tier\Application\Service\TierMountPrefixResolver::resolve($activeTier, $reqUri, $isRootShop)
+        );
         $isTierIndexable = !$isJsonApiUri && $indexingPolicy->isTierIndexable($activeTier);
         $this->twig->addGlobal('tier_search_indexable', $isTierIndexable);
         $this->seedLayoutTwigGlobals($pdo, $activeTier, $shellResolver, $publicPath, $isJsonApiUri, $isHtmxPartialUri);
@@ -375,9 +381,8 @@ final class SecurityAndTemplateConfigurator implements ResettableCacheInterface
             $loader->setShellSlugOverride(str_starts_with($pkg, 'imported_') ? $slug : null);
         }
         $this->twig->addGlobal('active_shell_template', $resolvedShell);
-        $this->twig->addGlobal(
-            'available_shell_templates', $isHtmxPartialUri ? [] : $shellResolver->listSwitchableTemplates()
-        );
+        $switchableShells = $isHtmxPartialUri ? [] : $shellResolver->listSwitchableTemplates();
+        $this->twig->addGlobal('available_shell_templates', $switchableShells);
     }
 
     public static function clearRuntimeCache(): void
@@ -389,5 +394,6 @@ final class SecurityAndTemplateConfigurator implements ResettableCacheInterface
         self::$systemVersionCache = [];
         self::$coreSettingsCache = [];
         self::$activeSession = null;
+        \App\Core\Engine\Application\Service\ReleasedSessionValueReader::reset();
     }
 }

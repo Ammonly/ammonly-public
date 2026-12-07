@@ -151,14 +151,14 @@
                 {% set base_ship_cost = sm.delivery_type|default('') == 'locker'
                     ? logistics.locker_price_gross|default(sm.price_gross|default(sm.base_price_gross|default(0)))
                     : sm.price_gross|default(sm.base_price_gross|default(0)) %}
-                {% set ship_free_ok = sm.free_shipping_eligible|default(true) %}
+                {% set ship_free_ok = sm.free_shipping_eligible|flag(true) %}
             {% endif %}
         {% endfor %}
         {% set init_pay_fee = 0 %}
         {% for pm in payment_methods|default([]) %}
             {% if pm.code == sel_pay_code %}{% set init_pay_fee = pm.surcharge_fee_gross|default(0) %}{% endif %}
         {% endfor %}
-        {% set init_ship = (not requires_physical_shipping|default(true)
+        {% set init_ship = (not requires_physical_shipping|flag(true)
             or (ship_free_ok and free_thresh > 0 and cart.totalGross >= free_thresh)) ? 0.00 : base_ship_cost %}
 
         <div class="shop-summary-row small">
@@ -195,7 +195,7 @@
             </span>
         </div>
 
-        {% if sf_cfg.require_terms_acceptance|default(true) %}
+        {% if sf_cfg.require_terms_acceptance|flag(true) %}
             {% set terms_href = sf_cfg.terms_url|default(chk_base ~ '/terms') %}
             {% set privacy_href = sf_cfg.privacy_url|default(chk_base ~ '/privacy-policy') %}
             {% set terms_modal = sf_cfg.terms_modal_url|default(chk_base ~ '/legal/terms') %}

@@ -123,6 +123,7 @@ final class TwigLoaderPathRegistrar implements ResettableCacheInterface
             'auto_reload' => $appDebug,
         ]);
         $twig->addExtension(new \App\Core\Translation\Presentation\Twig\LocaleCollateTwigExtension());
+        $twig->addExtension(new \App\Core\Template\Infrastructure\Twig\FlagTwigExtension());
 
         return $twig;
     }

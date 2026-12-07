@@ -31,6 +31,7 @@ final class ManifestValidator
         ?SignatureAlgorithmRegistry $registry = null,
         private readonly bool $requireSignature = true,
         private readonly HotfixApplicabilityPolicy $hotfixPolicy = new HotfixApplicabilityPolicy(),
+        private readonly bool $allowUnsupportedJump = false,
     ) {
         $this->registry = $registry ?? new SignatureAlgorithmRegistry();
     }
@@ -45,15 +46,17 @@ final class ManifestValidator
         ?string $currentSystemVersion = null,
         int $currentSystemEpoch = 1,
         ?string $activeTier = null,
+        ?bool $allowUnsupportedJump = null,
     ): array {
         if (!in_array($manifest->packageType, self::ALLOWED_PACKAGE_TYPES, true)) {
             return [sprintf('Unsupported package_type "%s" in update manifest.', $manifest->packageType)];
         }
 
         $effectiveEpoch = $manifest->isHotfix() ? 0 : $currentSystemEpoch;
+        $allowJump = $allowUnsupportedJump ?? $this->allowUnsupportedJump;
 
         return [
-            ...$this->validateEnvironmentAndIdentity($manifest, $currentSystemVersion, $activeTier),
+            ...$this->validateEnvironmentAndIdentity($manifest, $currentSystemVersion, $activeTier, $allowJump),
             ...$this->evaluateManifestSecurity($manifest, $effectiveEpoch),
         ];
     }
@@ -82,6 +85,7 @@ final class ManifestValidator
         UpdateManifestDto $manifest,
         ?string $currentSystemVersion,
         ?string $activeTier = null,
+        bool $allowUnsupportedJump = false,
     ): array {
         $errors = $this->validateTargetTierAlignment($manifest->targetTier, $activeTier);
         if (version_compare(PHP_VERSION, $manifest->phpMin, '<')) {
@@ -107,7 +111,11 @@ final class ManifestValidator
 
         return $manifest->isHotfix()
             ? [...$errors, ...$this->validateHotfixIdentity($manifest, $currentSystemVersion)]
-            : [...$errors, ...$this->validateReleaseIdentityAndVersion($manifest, $currentSystemVersion)];
+            : [...$errors, ...$this->validateReleaseIdentityAndVersion(
+                $manifest,
+                $currentSystemVersion,
+                $allowUnsupportedJump
+            )];
     }
 
     /** @return list<string> */
@@ -129,12 +137,13 @@ final class ManifestValidator
     private function validateReleaseIdentityAndVersion(
         UpdateManifestDto $manifest,
         ?string $currentSystemVersion,
+        bool $allowUnsupportedJump = false,
     ): array {
         if (!$manifest->hasExplicitVersion || trim($manifest->version) === '') {
             return ['Target release version cannot be empty and must be explicitly declared in manifest.json.'];
         }
 
-        return $this->validateVersionProgression($manifest, $currentSystemVersion);
+        return $this->validateVersionProgression($manifest, $currentSystemVersion, $allowUnsupportedJump);
     }
 
     /** @return list<string> */
@@ -166,31 +175,38 @@ final class ManifestValidator
     private function validateVersionProgression(
         UpdateManifestDto $manifest,
         ?string $currentSystemVersion,
+        bool $allowUnsupportedJump = false,
     ): array {
         $errors = [];
+        $curr = $currentSystemVersion !== null ? trim($currentSystemVersion) : '';
 
-        if (
-            $currentSystemVersion !== null
-            && trim($currentSystemVersion) !== ''
-            && version_compare($manifest->version, $currentSystemVersion, '<')
-        ) {
+        if ($curr !== '' && version_compare($manifest->version, $curr, '<')) {
             $errors[] = sprintf(
                 'Target release version %s cannot be lower than installed system version %s.',
                 $manifest->version,
-                $currentSystemVersion
+                $curr
             );
+            return $errors;
         }
 
-        if (
-            $manifest->fromVersion !== null
-            && $currentSystemVersion !== null
-            && version_compare($currentSystemVersion, $manifest->fromVersion, '<')
-        ) {
-            $errors[] = sprintf(
-                'Installed system version %s is lower than required upgrade baseline %s.',
-                $currentSystemVersion,
-                $manifest->fromVersion
-            );
+        $from = $manifest->fromVersion !== null ? trim($manifest->fromVersion) : '';
+        $matchesBaselineOrReapply = $from === '' || $curr === ''
+            || $curr === $from || $curr === trim($manifest->version);
+        if (!$matchesBaselineOrReapply && !$allowUnsupportedJump) {
+            $errors[] = version_compare($curr, $from, '<')
+                ? sprintf(
+                    'Installed system version %s is lower than required upgrade baseline %s. '
+                    . 'Upgrade sequentially version-by-version to %s first.',
+                    $curr,
+                    $from,
+                    $from
+                )
+                : sprintf(
+                    'Installed system version %s does not match required upgrade baseline %s. '
+                    . 'Sequential version-by-version upgrade is required.',
+                    $curr,
+                    $from
+                );
         }
 
         return $errors;

@@ -377,11 +377,7 @@ final readonly class ShopPageWebController implements ExtendedCmsRouteActionHand
     }
     private function resolveShopPrefix(ServerRequestInterface $request): string
     {
-        $path = $request->getUri()->getPath();
-        $isShopProfile = (defined('AMMONLY_APP_PROFILE') && constant('AMMONLY_APP_PROFILE') === 'shop')
-            || ($_SERVER['AMMONLY_APP_PROFILE'] ?? ($_ENV['AMMONLY_APP_PROFILE'] ?? '')) === 'shop';
-
-        return ($path === '/shop' || str_starts_with($path, '/shop/') || !$isShopProfile) ? '/shop' : '';
+        return StorefrontBaseUrlResolver::resolveShopPathPrefix($request);
     }
     private function resolveSafeTwigPath(string $preferred, string $fallback): string
     {

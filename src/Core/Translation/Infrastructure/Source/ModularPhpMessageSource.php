@@ -29,7 +29,7 @@ final class ModularPhpMessageSource implements MessageReaderInterface
     private readonly SafeTranslationFileStorage $fileStorage;
 
     /** @var array<string, string> Category alias mappings. */
-    private const array CATEGORY_ALIASES = [
+    public const array CATEGORY_ALIASES = [
         'message' => 'msg',
         'messages' => 'msg',
         'engine' => 'app',

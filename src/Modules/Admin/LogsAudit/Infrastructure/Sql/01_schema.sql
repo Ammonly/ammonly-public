@@ -158,3 +158,17 @@ CREATE TABLE IF NOT EXISTS `p_logs_audit_actions_records` (
 CREATE TABLE IF NOT EXISTS `h_logs_audit_actions_records` LIKE `p_logs_audit_actions_records`;
 CREATE TABLE IF NOT EXISTS `c_logs_audit_actions_records` LIKE `p_logs_audit_actions_records`;
 CREATE TABLE IF NOT EXISTS `s_logs_audit_actions_records` LIKE `p_logs_audit_actions_records`;
+
+-- Table Structure: p_core_audit_chain_checkpoints
+CREATE TABLE IF NOT EXISTS `p_core_audit_chain_checkpoints` (
+    `table_name`       VARCHAR(64)     NOT NULL,
+    `last_pruned_id`   BIGINT UNSIGNED NOT NULL,
+    `last_pruned_hash` VARCHAR(64)     NOT NULL,
+    `checkpoint_hmac`  VARCHAR(64)     NOT NULL,
+    `updated_at`       DATETIME(6)     NOT NULL DEFAULT CURRENT_TIMESTAMP(6) ON UPDATE CURRENT_TIMESTAMP(6),
+    PRIMARY KEY (`table_name`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE IF NOT EXISTS `h_core_audit_chain_checkpoints` LIKE `p_core_audit_chain_checkpoints`;
+CREATE TABLE IF NOT EXISTS `c_core_audit_chain_checkpoints` LIKE `p_core_audit_chain_checkpoints`;
+CREATE TABLE IF NOT EXISTS `s_core_audit_chain_checkpoints` LIKE `p_core_audit_chain_checkpoints`;

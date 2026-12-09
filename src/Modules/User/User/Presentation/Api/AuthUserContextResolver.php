@@ -75,9 +75,15 @@ final readonly class AuthUserContextResolver
      */
     public function resolveTier(ServerRequestInterface $request): AppTier
     {
-        $attr = $request->getAttribute('tier') ?? $request->getAttribute('request_tier');
-        if ($attr instanceof AppTier) {
-            return $attr;
+        $attr = $request->getAttribute('app_tier')
+            ?? $request->getAttribute('tier')
+            ?? $request->getAttribute('request_tier');
+        $resolved = $attr instanceof AppTier ? $attr : null;
+        if ($resolved === null && is_string($attr) && $attr !== '') {
+            $resolved = AppTier::tryFromProfile($attr);
+        }
+        if ($resolved !== null) {
+            return $resolved;
         }
         if (defined('AMMONLY_APP_PROFILE')) {
             return AppTier::fromProfile((string) AMMONLY_APP_PROFILE);

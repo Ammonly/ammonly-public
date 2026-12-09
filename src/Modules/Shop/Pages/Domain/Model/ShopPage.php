@@ -265,6 +265,32 @@ final readonly class ShopPage implements PageNodeInterface
     }
 
     /**
+     * Public detail projection stripping internal ownership (`owner`, `co_owners`) and `view_access`.
+     *
+     * @return array<string, mixed>
+     */
+    public function toPublicDetailArray(): array
+    {
+        $row = $this->toArray();
+        unset($row['owner'], $row['co_owners'], $row['view_access']);
+
+        return $row;
+    }
+
+    /**
+     * Public list summary projection stripping full HTML `content` as well as `owner`, `co_owners`, and `view_access`.
+     *
+     * @return array<string, mixed>
+     */
+    public function toPublicSummaryArray(): array
+    {
+        $row = $this->toPublicDetailArray();
+        unset($row['content']);
+
+        return $row;
+    }
+
+    /**
      * @return array<string, mixed>
      */
     public function toArray(): array

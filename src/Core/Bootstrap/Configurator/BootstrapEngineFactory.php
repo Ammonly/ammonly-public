@@ -39,6 +39,9 @@ use App\Core\Engine\Infrastructure\Repository\SqlFilterUserColumnsRepository;
 use App\Core\Translation\Presentation\Api\LanguageTranslationsApiController;
 use App\Core\Engine\Presentation\Web\CentralEngineWebController;
 use App\Modules\About\Presentation\Web\AboutRequirementsWebController;
+use App\Modules\Admin\SystemApi\Application\Hook\SystemApiCrudLifecycleHook;
+use App\Modules\Admin\SystemApi\Infrastructure\Repository\SqlApiAccountAdminRepository;
+use App\Modules\Admin\SystemApi\Infrastructure\Repository\SqlSecurityConfigVersionRepository;
 use App\Modules\Automation\Application\Service\WorkflowDagEngine;
 use App\Modules\Automation\Presentation\Api\WorkflowApiController;
 use App\Modules\Comments\Application\Service\CommentMentionsQueryService;
@@ -179,7 +182,7 @@ final readonly class BootstrapEngineFactory
             $context->userPdo,
             $context->prefix
         );
-        $validationEngine = new UniversalValidationEngine($context->pdo);
+        $validationEngine = new UniversalValidationEngine($context->pdo, guard: $permissionGuard);
 
         $transformerPipeline = new UiTypeTransformerPipeline(
             DefaultTransformersFactory::createDefaultTransformers($context->formatService)
@@ -206,14 +209,22 @@ final readonly class BootstrapEngineFactory
             new \App\Core\Api\Application\Security\BusinessRecordStateLockGuard($context->pdo, $context->prefix),
             new \App\Core\Api\Application\Compiler\ApiManifestInvalidationService($tierCompiler, $actorCompiler),
             $context->metadataRepo,
-            $workflowEngine
+            $workflowEngine,
+            $permissionGuard
         );
-        $lifecycleHooks->register(new \App\Modules\Admin\SystemApi\Application\Hook\SystemApiCrudLifecycleHook(
-            new \App\Modules\Admin\SystemApi\Infrastructure\Repository\SqlApiAccountAdminRepository($context->pdo),
-            new \App\Modules\Admin\SystemApi\Infrastructure\Repository\SqlSecurityConfigVersionRepository($context->pdo)
+        $lifecycleHooks->register(new SystemApiCrudLifecycleHook(
+            new SqlApiAccountAdminRepository($context->pdo),
+            new SqlSecurityConfigVersionRepository($context->pdo),
+            $permissionGuard
         ));
+        $lifecycleHooks->register(new \App\Core\Settings\Application\Hook\SettingsParametersCrudLifecycleHook());
         $lifecycleHooks->register(new \App\Modules\Shop\Pages\Application\Hook\CmsContentVersionLifecycleHook(
             $context->pdo
+        ));
+        $lifecycleHooks->register(new \App\Modules\Automation\Application\Hook\WorkflowCrudLifecycleHook(
+            $context->pdo,
+            $permissionGuard,
+            $workflowRepo
         ));
         $lifecycleHooks->register(new \App\Core\Engine\Application\Hook\MetadataCatalogCacheInvalidationHook());
         foreach (

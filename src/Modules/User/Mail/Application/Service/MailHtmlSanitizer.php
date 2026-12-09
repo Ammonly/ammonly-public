@@ -199,7 +199,7 @@ final readonly class MailHtmlSanitizer implements MailHtmlSanitizerInterface
     ): void {
         if ($lower === 'background' || $lower === 'srcset') {
             $decodedVal = html_entity_decode($val, ENT_QUOTES | ENT_HTML5, 'UTF-8');
-            if (!$allowRemoteImages && preg_match('#(?:https?:)?//#i', $decodedVal) === 1) {
+            if (!$allowRemoteImages && $this->containsRemoteUrlCandidate($decodedVal)) {
                 $hasBlockedImages = true;
             }
             $removeList[] = $rawName;
@@ -234,7 +234,7 @@ final readonly class MailHtmlSanitizer implements MailHtmlSanitizerInterface
         array &$updates
     ): void {
         $cleanUrl = $this->sanitizeUrlValue($val, true);
-        if (!$allowRemoteImages && preg_match('#^(?:https?:)?//#i', trim($cleanUrl)) === 1) {
+        if (!$allowRemoteImages && $this->isRemoteImageTarget($cleanUrl)) {
             $hasBlockedImages = true;
             $updates['data-blocked-src'] = trim($cleanUrl);
             $updates['src'] = self::BLOCKED_IMAGE_PLACEHOLDER;
@@ -242,6 +242,26 @@ final readonly class MailHtmlSanitizer implements MailHtmlSanitizerInterface
         }
 
         $updates['src'] = $cleanUrl;
+    }
+
+    private function isRemoteImageTarget(string $cleanUrl): bool
+    {
+        $trimmed = trim($cleanUrl);
+        if ($trimmed === '' || str_starts_with($trimmed, 'about:blank#blocked')) {
+            return false;
+        }
+
+        return !str_starts_with(strtolower($trimmed), 'cid:')
+            && preg_match(self::SAFE_DATA_IMAGE_REGEX, $trimmed) !== 1;
+    }
+
+    private function containsRemoteUrlCandidate(string $rawText): bool
+    {
+        if (preg_match('#(?:https?:|//)#i', $rawText) === 1) {
+            return true;
+        }
+
+        return preg_match('/\b(?!cid:|data:)[a-z][a-z0-9+.-]*:[^\s"\'()<>]+/i', $rawText) === 1;
     }
 
     private function sanitizeUrlValue(string $rawVal, bool $forImage = false): string
@@ -308,7 +328,7 @@ final readonly class MailHtmlSanitizer implements MailHtmlSanitizerInterface
         }
 
         if (preg_match('/(?:-webkit-)?image-set\s*\(/i', $decl) === 1) {
-            if (!$allowRemoteImages && preg_match('#(?:https?:)?//#i', $decl) === 1) {
+            if (!$allowRemoteImages && $this->containsRemoteUrlCandidate($decl)) {
                 $hasBlockedImages = true;
             }
             $decl = (string) preg_replace('/(?:-webkit-)?image-set\s*\([^;]*\)/i', 'none', $decl);
@@ -328,7 +348,7 @@ final readonly class MailHtmlSanitizer implements MailHtmlSanitizerInterface
                 if ($cleanTarget === '' || str_starts_with($cleanTarget, 'about:blank#blocked')) {
                     return 'none';
                 }
-                if (!$allowRemoteImages && preg_match('#^(?:https?:)?//#i', $cleanTarget) === 1) {
+                if (!$allowRemoteImages && $this->isRemoteImageTarget($cleanTarget)) {
                     $hasBlockedImages = true;
                     return 'none';
                 }

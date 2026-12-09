@@ -53,8 +53,6 @@ final readonly class ShopCartPresentationHelper
             'is_restored'       => !empty($params['restored']),
             'is_reordered'      => !empty($params['reordered']),
             'recovery_error'    => ($params['error'] ?? '') === 'recovery_expired',
-            'coupon_error'      => !empty($params['coupon_error']),
-            'coupon_applied'    => !empty($params['coupon_applied']),
             'gift_card_applied' => !empty($params['gift_card_applied']),
             'gift_card_error'   => !empty($params['gift_card_error']),
             'customer'          => $customer,

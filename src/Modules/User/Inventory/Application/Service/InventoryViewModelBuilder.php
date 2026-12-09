@@ -11,6 +11,8 @@ defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 use App\Core\Database\Security\SqlIdentifierValidator;
 use App\Core\Engine\Application\Security\PermissionGuard;
 use App\Core\Engine\Application\Service\InventoryCalculationService;
+use App\Core\Engine\Application\Service\UniversalCrudServiceInterface;
+use App\Core\Engine\Domain\Model\PermissionContext;
 use App\Core\Engine\Domain\Repository\MetadataRepositoryInterface;
 use App\Core\Settings\Infrastructure\Service\RuntimeSettingResolver;
 use App\Modules\Inventory\Infrastructure\Repository\SqlInventoryCatalogRepository;
@@ -46,10 +48,15 @@ final readonly class InventoryViewModelBuilder
         $contextMgr = $options['instanceContextManager'] ?? null;
         $remoteGateway = $options['remoteGateway'] ?? null;
         $pdo = ($options['pdo'] ?? null) instanceof PDO ? $options['pdo'] : null;
+        $crudService = ($options['crudService'] ?? null) instanceof UniversalCrudServiceInterface
+            ? $options['crudService']
+            : null;
 
         $catalogProvider = ($options['catalogProvider'] ?? null) instanceof InventoryCatalogProvider
             ? $options['catalogProvider']
-            : new InventoryCatalogProvider($contextMgr, $remoteGateway, $pdo);
+            : new InventoryCatalogProvider(
+                $contextMgr, $remoteGateway, $pdo, null, null, null, $permissionGuard
+            );
         $synchronizer = ($options['recordSynchronizer'] ?? null) instanceof InventoryRecordSynchronizer
             ? $options['recordSynchronizer']
             : new InventoryRecordSynchronizer(
@@ -58,7 +65,8 @@ final readonly class InventoryViewModelBuilder
                 $pdo,
                 $contextMgr,
                 null,
-                $permissionGuard
+                $permissionGuard,
+                $crudService
             );
         $builder = ($options['viewModelBuilder'] ?? null) instanceof self
             ? $options['viewModelBuilder']
@@ -192,8 +200,15 @@ final readonly class InventoryViewModelBuilder
         mixed $fields,
         array $calculated,
         array $inventoryContext,
-        array $extraOptions = []
+        array $extraOptions = [],
     ): array {
+        $actorContext = ($extraOptions['actor_context'] ?? null) instanceof PermissionContext
+            ? $extraOptions['actor_context']
+            : null;
+        $guard = ($extraOptions['permission_guard'] ?? null) instanceof PermissionGuard
+            ? $extraOptions['permission_guard']
+            : null;
+        unset($extraOptions['actor_context'], $extraOptions['permission_guard']);
         $modes = (array) ($inventoryContext['modes'] ?? []);
         $currencyContext = (array) ($inventoryContext['currency'] ?? []);
         $features = (array) ($inventoryContext['features'] ?? []);
@@ -232,9 +247,52 @@ final readonly class InventoryViewModelBuilder
             'catalog_items'         => $this->catalogProvider->getCatalogItems(
                 $features['products'] ?? false,
                 $features['services'] ?? false,
-                $features['digitals'] ?? false
+                $features['digitals'] ?? false,
+                $actorContext,
+                $guard
             ),
         ], $extraOptions);
+    }
+
+    /**
+     * @param array<int, array<string, mixed>> $items
+     * @param array<string, bool>              $features
+     * @return array<int, array<string, mixed>>
+     */
+    public function hydrateMissingCatalogNames(
+        array $items,
+        array $features,
+        ?PermissionContext $actorContext = null,
+        ?PermissionGuard $guard = null,
+    ): array {
+        if ($items === []) {
+            return [];
+        }
+        $catalog = $this->catalogProvider->getCatalogItems(
+            $features['products'] ?? false,
+            $features['services'] ?? false,
+            $features['digitals'] ?? false,
+            $actorContext,
+            $guard
+        );
+        $byId = [];
+        foreach ($catalog as $cat) {
+            $cid = (int) ($cat['id'] ?? 0);
+            if ($cid > 0) {
+                $byId[((string) ($cat['type'] ?? 'product')) . ':' . $cid] = (string) ($cat['name'] ?? '');
+                $byId[$cid] = (string) ($cat['name'] ?? '');
+            }
+        }
+        foreach ($items as &$row) {
+            $iid = (int) ($row['item_id'] ?? 0);
+            if (trim((string) ($row['item_name'] ?? '')) === '' && $iid > 0) {
+                $itype = (string) ($row['item_type'] ?? 'product');
+                $row['item_name'] = $byId["{$itype}:{$iid}"] ?? $byId[$iid] ?? '';
+            }
+        }
+        unset($row);
+
+        return $items;
     }
 
     /**

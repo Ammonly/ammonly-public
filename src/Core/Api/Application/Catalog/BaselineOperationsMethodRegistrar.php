@@ -170,6 +170,10 @@ final class BaselineOperationsMethodRegistrar
             'ops.maps.providers', 'GET', '/api/v1/maps/providers', 'Maps',
             accessLevel: ApiAccessLevel::Authenticated, allowedTiers: $allTiers
         ));
+        $catalog->register(new ApiMethodDefinition(
+            'ops.maps.tiles', 'GET', '/api/v1/maps/tiles/{provider}/{theme}/{z}/{x}/{y}.png', 'Maps',
+            accessLevel: ApiAccessLevel::Authenticated, allowedTiers: $allTiers
+        ));
     }
 
     /**
@@ -231,54 +235,31 @@ final class BaselineOperationsMethodRegistrar
      */
     private static function registerWorkflowMethods(ApiMethodCatalog $catalog, array $allTiers): void
     {
-        $catalog->register(new ApiMethodDefinition(
-            'ops.workflows.import', 'POST', '/api/v1/workflows/import', 'Workflows',
-            accessLevel: ApiAccessLevel::Authenticated, allowedTiers: $allTiers
-        ));
-        $catalog->register(new ApiMethodDefinition(
-            'ops.workflows.wizard_save', 'POST', '/api/v1/workflows/wizard-save', 'Workflows',
-            accessLevel: ApiAccessLevel::Authenticated, allowedTiers: $allTiers
-        ));
-        $catalog->register(new ApiMethodDefinition(
-            'ops.workflows.blueprints', 'GET', '/api/v1/workflows/blueprints', 'Workflows',
-            accessLevel: ApiAccessLevel::Authenticated, allowedTiers: $allTiers
-        ));
-        $catalog->register(new ApiMethodDefinition(
-            'ops.workflows.blueprints.apply', 'POST', '/api/v1/workflows/blueprints/apply', 'Workflows',
-            accessLevel: ApiAccessLevel::Authenticated, allowedTiers: $allTiers
-        ));
-        $catalog->register(new ApiMethodDefinition(
-            'ops.workflows.pin_data', 'POST', '/api/v1/workflows/{id}/pin-data', 'Workflows',
-            accessLevel: ApiAccessLevel::Authenticated, allowedTiers: $allTiers
-        ));
-        $catalog->register(new ApiMethodDefinition(
-            'ops.workflows.graph.get', 'GET', '/api/v1/workflows/{id}/graph', 'Workflows',
-            accessLevel: ApiAccessLevel::Authenticated, allowedTiers: $allTiers
-        ));
-        $catalog->register(new ApiMethodDefinition(
-            'ops.workflows.graph.save', 'PUT', '/api/v1/workflows/{id}/graph', 'Workflows',
-            accessLevel: ApiAccessLevel::Authenticated, allowedTiers: $allTiers
-        ));
-        $catalog->register(new ApiMethodDefinition(
-            'ops.workflows.summary', 'GET', '/api/v1/workflows/{id}/summary', 'Workflows',
-            accessLevel: ApiAccessLevel::Authenticated, allowedTiers: $allTiers
-        ));
-        $catalog->register(new ApiMethodDefinition(
-            'ops.workflows.export', 'GET', '/api/v1/workflows/{id}/export', 'Workflows',
-            accessLevel: ApiAccessLevel::Authenticated, allowedTiers: $allTiers
-        ));
-        $catalog->register(new ApiMethodDefinition(
-            'ops.workflows.monitor', 'GET', '/api/v1/workflows/{id}/monitor', 'Workflows',
-            accessLevel: ApiAccessLevel::Authenticated, allowedTiers: $allTiers
-        ));
-        $catalog->register(new ApiMethodDefinition(
-            'ops.workflows.replay', 'POST', '/api/v1/workflows/{id}/replay/{runId}', 'Workflows',
-            accessLevel: ApiAccessLevel::Authenticated, allowedTiers: $allTiers
-        ));
-        $catalog->register(new ApiMethodDefinition(
-            'ops.workflows.execute_manual', 'POST', '/api/v1/workflows/{id}/execute-manual', 'Workflows',
-            accessLevel: ApiAccessLevel::Authenticated, allowedTiers: $allTiers
-        ));
+        $specs = [
+            ['ops.workflows.import', 'POST', '/api/v1/workflows/import'],
+            ['ops.workflows.wizard_save', 'POST', '/api/v1/workflows/wizard-save'],
+            ['ops.workflows.blueprints', 'GET', '/api/v1/workflows/blueprints'],
+            ['ops.workflows.blueprints.apply', 'POST', '/api/v1/workflows/blueprints/apply'],
+            ['ops.workflows.pin_data', 'POST', '/api/v1/workflows/{id}/pin-data'],
+            ['ops.workflows.graph.get', 'GET', '/api/v1/workflows/{id}/graph'],
+            ['ops.workflows.graph.save', 'PUT', '/api/v1/workflows/{id}/graph'],
+            ['ops.workflows.summary', 'GET', '/api/v1/workflows/{id}/summary'],
+            ['ops.workflows.export', 'GET', '/api/v1/workflows/{id}/export'],
+            ['ops.workflows.monitor', 'GET', '/api/v1/workflows/{id}/monitor'],
+            ['ops.workflows.replay', 'POST', '/api/v1/workflows/{id}/replay/{runId}'],
+            ['ops.workflows.execute_manual', 'POST', '/api/v1/workflows/{id}/execute-manual'],
+        ];
+        foreach ($specs as [$code, $verb, $path]) {
+            $catalog->register(new ApiMethodDefinition(
+                $code,
+                $verb,
+                $path,
+                'Workflows',
+                accessLevel: ApiAccessLevel::Authenticated,
+                allowedTiers: $allTiers,
+                isModuleScoped: true
+            ));
+        }
     }
 
     /**

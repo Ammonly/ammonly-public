@@ -123,6 +123,14 @@ final readonly class ShopNewsletterCustomerPreferenceService
                 source: 'account_privacy'
             );
             $this->newsletterService->requestSubscription($subDto, $locale, $clientIp, $requestHost);
+            if ($existing !== null) {
+                $validCodes = array_column($this->newsletterService->getAvailableCategories($locale), 'code');
+                $mergedPending = array_values(array_unique(array_merge(
+                    $this->decodeList($existing['pending_categories'] ?? '[]'),
+                    array_values(array_intersect($newlyRequested, $validCodes))
+                )));
+                $this->repository->updateSubscription((int) $existing['id'], ['pending_categories' => $mergedPending]);
+            }
             $doiSent = true;
         }
 

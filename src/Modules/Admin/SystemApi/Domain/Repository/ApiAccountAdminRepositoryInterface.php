@@ -55,6 +55,7 @@ interface ApiAccountAdminRepositoryInterface
         string $keyPrefix,
         string $keyHash,
         ?string $secretHash,
+        bool $preserveExistingSecret = false,
     ): void;
 
     /**

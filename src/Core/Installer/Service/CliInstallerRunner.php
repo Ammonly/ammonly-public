@@ -9,14 +9,14 @@ namespace App\Core\Installer\Service;
 defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
 use App\Core\Cache\Service\RuntimeCachePurgerService;
-use App\Core\Installer\Contract\ShellCommandRunnerInterface;
-use App\Core\Installer\Dto\{TierInstallContext, TierInstallDefinition};
-use App\Core\Installer\Infrastructure\NativeShellCommandRunner;
-use App\Core\Installer\Orchestrator\BlueprintInstallationCoordinator;
-use App\Core\Tier\Domain\Model\AppTier;
-use App\Core\Tier\Domain\Service\TierRegistry;
-use App\Core\Tier\Infrastructure\Repository\SqlClusterTierRegistryRepository;
-use App\Core\Tier\Presentation\Cli\ClusterStatusConsoleCommand;
+use App\Core\Installer\{
+    Contract\ShellCommandRunnerInterface, Dto\TierInstallContext, Dto\TierInstallDefinition,
+    Infrastructure\NativeShellCommandRunner, Orchestrator\BlueprintInstallationCoordinator,
+};
+use App\Core\Tier\{
+    Domain\Model\AppTier, Domain\Service\TierRegistry,
+    Infrastructure\Repository\SqlClusterTierRegistryRepository, Presentation\Cli\ClusterStatusConsoleCommand,
+};
 use App\Shared\Infrastructure\Config\{ApiAuthConfigLoader, InstallerConfigLoader};
 use Exception;
 use PDO;
@@ -50,10 +50,7 @@ final class CliInstallerRunner
         $this->purgeFinalizer = $purgeFinalizer ?? new TierDatabasePurgeFinalizer($this->rootDir);
         $this->commandRunner = new NativeShellCommandRunner();
     }
-    public function setCommandRunner(ShellCommandRunnerInterface $commandRunner): void
-    {
-        $this->commandRunner = $commandRunner;
-    }
+    public function setCommandRunner(ShellCommandRunnerInterface $runner): void { $this->commandRunner = $runner; }
 
     /** @param array<string, mixed>|null $options */
     public function run(?array $options = null): int
@@ -65,12 +62,10 @@ final class CliInstallerRunner
         $allTierDefs = $this->tierCatalog->discover($this->rootDir);
         $availableTierNames = array_keys($allTierDefs);
         $options ??= $this->parseCliOptions($availableTierNames);
-        if (($utilityExit = $this->dispatchUtilityCommand($options, $availableTierNames, $allTierDefs)) !== null) {
-            return $utilityExit;
-        }
-        $modeDetector = new InstallationModeDetector($this->rootDir);
-        if (($modeExit = $this->resolvePreInstallModeExit($modeDetector, $options)) !== null) {
-            return $modeExit;
+        $preExit = $this->dispatchUtilityCommand($options, $availableTierNames, $allTierDefs)
+            ?? $this->checkCliSecretsAndModeExit($options, $availableTierNames);
+        if ($preExit !== null) {
+            return $preExit;
         }
         $cb = fn(array $o): int => $this->runDirectInstallation(
             $o, $config, $dbConfig, $allTierDefs, $availableTierNames
@@ -80,13 +75,21 @@ final class CliInstallerRunner
             : $cb($options);
     }
 
-    /** @param array<string, mixed> $options */
-    private function resolvePreInstallModeExit(InstallationModeDetector $modeDetector, array $options): ?int
+    /** @param array<string, mixed> $options @param list<string> $availableTierNames */
+    private function checkCliSecretsAndModeExit(array $options, array $availableTierNames): ?int
     {
+        $forbidden = $this->credentialResolver->findForbiddenCliSecretFlags($options, $availableTierNames);
+        if ($forbidden !== []) {
+            $msg = 'Error: Refusing CLI password flags (%s). Use --pass-stdin, AMMONLY_ADMIN_PASS / '
+                . "AMMONLY_DB_ADMIN_PASS, or pass --insecure-cli-secrets.\n";
+            fwrite(STDERR, sprintf($msg, implode(', ', $forbidden)));
+            return 1;
+        }
+        $modeDetector = new InstallationModeDetector($this->rootDir);
         $detection = $modeDetector->detect($options);
         if ($detection['mode'] === InstallationModeDetector::MODE_FRESH_INSTALL) {
             $unpackFailed = $detection['package_path'] !== null
-                && !$modeDetector->unpackFreshPackage($detection['package_path']);
+                && !$modeDetector->unpackFreshPackage($detection['package_path'], isset($options['allow-unsigned']));
             return $unpackFailed ? 1 : null;
         }
         return isset($options['config']) ? null : $modeDetector->handleInstalledInstanceAction($detection, $options);
@@ -362,13 +365,8 @@ final class CliInstallerRunner
             return false;
         }
     }
-
-    /** @param list<string> $availableTierNames @return array<string, mixed> */
-    private function parseCliOptions(array $availableTierNames): array
-    {
-        return $this->credentialResolver->parseCliOptions($availableTierNames);
-    }
-
+    /** @param list<string> $names @return array<string, mixed> */
+    private function parseCliOptions(array $names): array { return $this->credentialResolver->parseCliOptions($names); }
     /** @param array<string, mixed> $options @param array<string, TierInstallDefinition> $allTierDefs
      *  @param list<string> $availableTierNames @return list<TierInstallDefinition>|null */
     private function resolveTiersToRun(array $options, array $allTierDefs, array $availableTierNames): ?array

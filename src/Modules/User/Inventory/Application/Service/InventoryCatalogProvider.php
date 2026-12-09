@@ -8,6 +8,8 @@ namespace App\Modules\Inventory\Application\Service;
 
 defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
+use App\Core\Engine\Application\Security\PermissionGuard;
+use App\Core\Engine\Domain\Model\PermissionContext;
 use App\Core\Grid\GridRequest;
 use App\Core\Instance\Application\Service\InstanceContextManagerInterface;
 use App\Core\Instance\Application\Service\RemoteInstanceEngineGatewayInterface;
@@ -52,6 +54,7 @@ final class InventoryCatalogProvider implements ResettableCacheInterface
         ?object $fallbackProvider = null,
         ?InventoryTaxRateResolver $taxRateResolver = null,
         ?SqlInventoryCatalogRepository $catalogRepository = null,
+        private readonly ?PermissionGuard $permissionGuard = null,
     ) {
         $this->fallbackProvider = $fallbackProvider;
         $this->catalogRepository = $catalogRepository ?? new SqlInventoryCatalogRepository($this->pdo);
@@ -74,7 +77,9 @@ final class InventoryCatalogProvider implements ResettableCacheInterface
     public function getCatalogItems(
         bool $hasProducts = true,
         bool $hasServices = true,
-        bool $hasDigitals = true
+        bool $hasDigitals = true,
+        ?PermissionContext $context = null,
+        ?PermissionGuard $guard = null,
     ): array {
         $activeInstance = $this->instanceContextManager?->isRemote() === true
             ? $this->instanceContextManager->getActiveInstance()
@@ -83,20 +88,53 @@ final class InventoryCatalogProvider implements ResettableCacheInterface
         $cacheKey = $remoteId . '_' . ($hasProducts ? '1' : '0')
             . '_' . ($hasServices ? '1' : '0')
             . '_' . ($hasDigitals ? '1' : '0');
-        if (isset(self::$catalogCache[$cacheKey])) {
-            return self::$catalogCache[$cacheKey];
+        if (!isset(self::$catalogCache[$cacheKey])) {
+            $fallbackItems = (
+                $this->fallbackProvider !== null && method_exists($this->fallbackProvider, 'getCatalogItems')
+            )
+                ? $this->fallbackProvider->getCatalogItems($hasProducts, $hasServices, $hasDigitals)
+                : [];
+            self::$catalogCache[$cacheKey] = $this->fetchRemoteCatalogItems($hasProducts, $hasServices, $hasDigitals)
+                ?? $this->fetchLocalCatalogItems($hasProducts, $hasServices, $hasDigitals)
+                ?? $fallbackItems;
         }
 
-        $fallbackItems = ($this->fallbackProvider !== null && method_exists($this->fallbackProvider, 'getCatalogItems'))
-            ? $this->fallbackProvider->getCatalogItems($hasProducts, $hasServices, $hasDigitals)
-            : [];
-        $items = $this->fetchRemoteCatalogItems($hasProducts, $hasServices, $hasDigitals)
-            ?? $this->fetchLocalCatalogItems($hasProducts, $hasServices, $hasDigitals)
-            ?? $fallbackItems;
+        return $this->filterItemsForContext(self::$catalogCache[$cacheKey], $context, $guard ?? $this->permissionGuard);
+    }
 
-        self::$catalogCache[$cacheKey] = $items;
+    /**
+     * @param list<CatalogItem> $items
+     * @return list<CatalogItem>
+     */
+    private function filterItemsForContext(
+        array $items,
+        ?PermissionContext $context,
+        ?PermissionGuard $guard
+    ): array {
+        if ($context === null && $guard === null) {
+            return $items;
+        }
+        if ($context === null || !$context->isAuthenticated() || $guard === null) {
+            return [];
+        }
+        $moduleByType = ['product' => 'products', 'service' => 'services', 'digital' => 'digitals'];
+        $canViewMap = [];
+        $canPurchaseMap = [];
+        $filtered = [];
+        foreach ($items as $item) {
+            $srcMod = $moduleByType[(string) ($item['type'] ?? 'product')] ?? 'products';
+            $canViewMap[$srcMod] ??= $guard->canView($context, 'module', $srcMod);
+            if (!$canViewMap[$srcMod]) {
+                continue;
+            }
+            $canPurchaseMap[$srcMod] ??= $guard->canField($context, $srcMod, 'purchase_price', 'read');
+            if (!$canPurchaseMap[$srcMod]) {
+                unset($item['purchase_price']);
+            }
+            $filtered[] = $item;
+        }
 
-        return $items;
+        return $filtered;
     }
 
     /**

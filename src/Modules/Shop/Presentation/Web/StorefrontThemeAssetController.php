@@ -8,10 +8,11 @@ namespace App\Modules\Shop\Presentation\Web;
 
 defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
-use App\Core\Security\Path\SafeStoragePathResolver;
+use App\Core\Template\Application\Security\ThemeStylesheetSecurityValidator;
 use App\Core\Template\Application\Service\StorefrontColorTokenResolver;
 use App\Core\Template\Application\Service\StorefrontPreviewTokenService;
 use App\Core\Template\Application\Service\StorefrontStyleTokenCompiler;
+use App\Core\Template\Application\Service\ThemeTokensStaticFilePersister;
 use App\Core\Template\Application\Service\ViewTemplateResolverService;
 use App\Shared\Infrastructure\Filesystem\SafeDirectory;
 use Psr\Http\Message\ResponseFactoryInterface;
@@ -26,10 +27,6 @@ use Psr\Http\Message\ServerRequestInterface;
  */
 final readonly class StorefrontThemeAssetController
 {
-    private const string UNSAFE_CSS_RX = '/(?:@import\s+(?:url\s*\(\s*)?[\'"]?(?:https?:|\/\/|data:)|'
-        . 'url\s*\(\s*[\'"]?\s*(?:https?:|\/\/|javascript:|vbscript:|data\s*:\s*text\/html)|'
-        . 'expression\s*\(|-moz-binding\s*:|behavior\s*:)/i';
-
     private const string IMMUTABLE_CACHE = 'public, max-age=31536000, immutable';
     private const string DEFAULT_CACHE = 'public, max-age=3600, stale-while-revalidate=86400';
     private const string NO_STORE_CACHE = 'private, no-store';
@@ -66,15 +63,20 @@ final readonly class StorefrontThemeAssetController
             . $this->loadSafeCustomThemeCss($resolved, $styleConfig);
         $isPrivate = $hasValidToken || $hasPreviewQuery;
         $expectedHash = $this->resolveExpectedHash($resolved, $themeId);
-        if (!$isPrivate && $this->isMismatchedVersionSlug($versionSlug, $expectedHash)) {
-            return $this->buildCanonicalSlugRedirectOrNotFound(
-                $request, $resolved, $themeId, $versionSlug, $expectedHash
-            );
+        $mismatched = !$isPrivate && ThemeTokensStaticFilePersister::isMismatchedVersionSlug(
+            $versionSlug, 's', $themeId, $expectedHash
+        );
+        if ($mismatched) {
+            return $this->buildCanonicalSlugRedirectOrNotFound($request, $resolved, $themeId, $expectedHash);
         }
 
-        $isPinned = !$isPrivate && $this->hasMatchingPinnedVersion($query, $versionSlug, $expectedHash);
+        $isPinned = !$isPrivate && ThemeTokensStaticFilePersister::hasMatchingPinnedVersion(
+            $query, $versionSlug, 's', $themeId, $expectedHash
+        );
         if ($isPinned) {
-            $this->persistStaticTokenFile($versionSlug, $css);
+            ThemeTokensStaticFilePersister::persistAndPrune(
+                $this->publicCacheDir, $versionSlug, 's', $themeId, $expectedHash, $css
+            );
         }
         $publicCache = $isPinned ? self::IMMUTABLE_CACHE : self::DEFAULT_CACHE;
         $cacheControl = $isPrivate ? self::NO_STORE_CACHE : $publicCache;
@@ -102,75 +104,26 @@ final readonly class StorefrontThemeAssetController
         return ($hash !== '' && $hash !== 'default') ? $hash : '';
     }
 
-    private function isMismatchedVersionSlug(?string $versionSlug, string $expectedHash): bool
-    {
-        if ($versionSlug === null || $versionSlug === '' || $expectedHash === '') {
-            return false;
-        }
-        if ($expectedHash === '__missing__') {
-            return true;
-        }
-        $pos = strrpos($versionSlug, '-');
-        $requestedHash = $pos !== false ? substr($versionSlug, $pos + 1) : '';
-
-        return $requestedHash === '' || !hash_equals($expectedHash, $requestedHash);
-    }
-
     /** @param array<string, mixed> $resolved */
     private function buildCanonicalSlugRedirectOrNotFound(
         ServerRequestInterface $request,
         array $resolved,
         int $themeId,
-        ?string $versionSlug,
         string $expectedHash,
     ): ResponseInterface {
-        if ($expectedHash === '__missing__' || ($resolved['template_id'] ?? null) !== $themeId) {
+        $canonical = ThemeTokensStaticFilePersister::computeCanonicalSlug('s', $themeId, $expectedHash);
+        if ($canonical === null || ($resolved['template_id'] ?? null) !== $themeId) {
             return $this->responseFactory->createResponse(404)
                 ->withHeader('Cache-Control', self::NO_STORE_CACHE)
                 ->withHeader('X-Content-Type-Options', 'nosniff');
         }
-        $tierSeg = ($versionSlug !== null && preg_match('/^([a-z]+)-\d+-/', $versionSlug, $m) === 1) ? $m[1] : 's';
         $dir = rtrim(str_replace('\\', '/', dirname($request->getUri()->getPath())), '/');
-        $canonicalPath = ($dir !== '' && $dir !== '.' ? $dir : '/assets/theme-tokens')
-            . '/' . $tierSeg . '-' . $themeId . '-' . $expectedHash . '.css';
+        $canonicalPath = ($dir !== '' && $dir !== '.' ? $dir : '/assets/theme-tokens') . '/' . $canonical . '.css';
 
         return $this->responseFactory->createResponse(302)
             ->withHeader('Location', $canonicalPath)
             ->withHeader('Cache-Control', self::NO_STORE_CACHE)
             ->withHeader('X-Content-Type-Options', 'nosniff');
-    }
-
-    /** @param array<string, mixed> $query */
-    private function hasMatchingPinnedVersion(array $query, ?string $versionSlug, string $expectedHash): bool
-    {
-        if ($versionSlug !== null && $versionSlug !== '') {
-            return $expectedHash !== '__missing__';
-        }
-        $ver = is_string($query['v'] ?? null) ? trim($query['v']) : '';
-        if ($ver === '' || $ver === '1' || $expectedHash === '__missing__') {
-            return false;
-        }
-
-        return $expectedHash === '' || hash_equals($expectedHash, $ver);
-    }
-
-    private function persistStaticTokenFile(?string $versionSlug, string $css): void
-    {
-        if (
-            $this->publicCacheDir === null
-            || $versionSlug === null
-            || preg_match('/^[a-z]+-\d+-[a-f0-9]{6,32}$/', $versionSlug) !== 1
-        ) {
-            return;
-        }
-        $dir = rtrim($this->publicCacheDir, '/\\');
-        if (!SafeDirectory::ensureIfWritable($dir, 0755)) {
-            return;
-        }
-        $target = SafeStoragePathResolver::resolveWritable($dir, $versionSlug . '.css');
-        if ($target !== null) {
-            SafeDirectory::writeFileAtomically($target, $css, 0644, 0755);
-        }
     }
 
     /**
@@ -186,8 +139,10 @@ final readonly class StorefrontThemeAssetController
             return '';
         }
 
-        $rawCss = @file_get_contents($cssPath);
-        $isSafe = $rawCss !== false && trim($rawCss) !== '' && preg_match(self::UNSAFE_CSS_RX, $rawCss) !== 1;
+        $rawCss = is_file($cssPath) && is_readable($cssPath) ? file_get_contents($cssPath) : false;
+        $isSafe = $rawCss !== false
+            && trim($rawCss) !== ''
+            && ThemeStylesheetSecurityValidator::isSafeStylesheet($rawCss);
 
         return $isSafe ? "\n" . $rawCss : '';
     }

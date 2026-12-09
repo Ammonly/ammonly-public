@@ -60,6 +60,10 @@ SET `kanban_config_json` = '{"status_col":"cart_status","name_col":"cart_number"
 WHERE `name` = 'carts';
 
 UPDATE `c_core_module_records`
+SET `kanban_config_json` = '{"status_col":"review_status","name_col":"title","picklist_id":246}'
+WHERE `name` = 'reviews';
+
+UPDATE `c_core_module_records`
 SET `calendar_config_json` = CONCAT(
     '{"title_col":"subject","start_col":"start_date","end_col":"end_date",',
     '"all_day_col":"is_all_day","supports_invite":true}'
@@ -129,7 +133,7 @@ WHERE `field_key` IN (
     'name', 'subject', 'title', 'username', 'last_name', 'contract_name',
     'project_name', 'stage_name', 'task_name', 'product_name', 'service_name',
     'digital_name', 'sold_item_name', 'order_number', 'quote_number',
-    'cart_number', 'category_name', 'inquiry_number'
+    'cart_number', 'category_name', 'inquiry_number', 'review_number'
 ) AND `is_system` = 0;
 
 UPDATE `c_core_field_records`

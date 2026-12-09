@@ -10,14 +10,13 @@ defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
 use App\Modules\Shop\Application\Service\StorefrontCurrencyService;
 use App\Modules\Shop\Cart\Domain\Model\Cart;
-use App\Modules\Shop\Coupons\Application\DTO\ShopCouponCalculationDto;
 use App\Modules\Shop\Tax\Application\DTO\ShopTaxCalculationRequestDto;
 use App\Modules\Shop\Tax\Application\DTO\ShopTaxCalculationResultDto;
 use App\Modules\Shop\Tax\Application\Service\ShopTaxDeterminationService;
 
 /**
  * Deep checkout currency projector converting base-catalog Cart, shipping/payment catalogs,
- * coupons, and order tax settlements into the visitor's selected active currency while
+ * and order tax settlements into the visitor's selected active currency while
  * preserving exact snapshot metadata (`exchange_rate`, `rate_table_no`, `effective_date`).
  */
 final readonly class StorefrontCheckoutCurrencyProjector
@@ -28,35 +27,31 @@ final readonly class StorefrontCheckoutCurrencyProjector
     }
 
     /**
-     * @param ShopCouponCalculationDto|object|null $coupon
-     * @param ?array<string, mixed>                $auto
-     * @return array{0: Cart, 1: float, 2: float, 3: ?object, 4: ?array<string, mixed>, 5: string}
+     * @param ?array<string, mixed> $auto
+     * @return array{0: Cart, 1: float, 2: float, 3: ?array<string, mixed>, 4: string}
      */
     public function projectCalculationInputs(
         Cart $cart,
         string $rawCurrency,
         float $ship,
         float $surcharge,
-        ?object $coupon,
         ?array $auto
     ): array {
         if (trim($rawCurrency) === '') {
-            return [$cart, $ship, $surcharge, $coupon, $auto, $cart->currency];
+            return [$cart, $ship, $surcharge, $auto, $cart->currency];
         }
         $snap = $this->currencyService->resolveCurrencySnapshot($rawCurrency);
         if ($snap['is_base']) {
-            return [$cart, $ship, $surcharge, $coupon, $auto, $snap['code']];
+            return [$cart, $ship, $surcharge, $auto, $snap['code']];
         }
         $target = $snap['code'];
         $convCart = $this->currencyService->projectCartToCurrency($cart, $target);
-        $convCoupon = $this->convertCouponObject($coupon, $target);
         $convAuto = $this->convertAutoPromo($auto, $target);
 
         return [
             $convCart,
             $this->currencyService->convertFromBase($ship, $target),
             $this->currencyService->convertFromBase($surcharge, $target),
-            $convCoupon,
             $convAuto,
             $target,
         ];
@@ -69,7 +64,6 @@ final readonly class StorefrontCheckoutCurrencyProjector
      *     order_type: string,
      *     vat_id: string,
      *     base_shipping_total: float,
-     *     coupon_code: string,
      *     promos: array<string, mixed>,
      *     base_disc: array<string, mixed>
      * } $ctx
@@ -119,23 +113,12 @@ final readonly class StorefrontCheckoutCurrencyProjector
             items: $priceCalc->mapCartItemsToTaxPayload($orderCart),
             shippingCostGross: $convShip
         ));
-        $rawCoupon = $ctx['promos']['coupon_calc'] ?? null;
-        $convCoupon = $rawCoupon instanceof ShopCouponCalculationDto && $rawCoupon->isValid
-            ? ShopCouponCalculationDto::valid(
-                code: (string) ($rawCoupon->code ?? ''),
-                discountType: $rawCoupon->discountType,
-                discountAmountGross: $this->currencyService->convertFromBase($rawCoupon->discountAmountGross, $target),
-                isFreeShipping: $rawCoupon->isFreeShipping,
-                successMessage: $rawCoupon->successMessage,
-                couponId: $rawCoupon->couponId
-            )
-            : $rawCoupon;
         $defaultAuto = [
             'discount_gross' => 0.0, 'applied_label' => null, 'applied_code' => null, 'is_free_shipping' => false,
         ];
         $rawAuto = is_array($ctx['promos']['auto_promo'] ?? null) ? $ctx['promos']['auto_promo'] : [];
         $convAuto = array_merge($defaultAuto, $this->convertAutoPromo($rawAuto, $target) ?? []);
-        $convDisc = $settlement->applyBestDiscountToTax($convTax, $convCoupon, $ctx['coupon_code'], $convAuto);
+        $convDisc = $settlement->applyBestDiscountToTax($convTax, $convAuto);
 
         return [
             'cart'            => $orderCart,
@@ -199,33 +182,6 @@ final readonly class StorefrontCheckoutCurrencyProjector
         }
 
         return $row;
-    }
-
-    private function convertCouponObject(?object $coupon, string $targetCode): ?object
-    {
-        if ($coupon === null || empty($coupon->isValid) || !isset($coupon->discountAmountGross)) {
-            return $coupon;
-        }
-        $convertedAmount = $this->currencyService->convertFromBase((float) $coupon->discountAmountGross, $targetCode);
-        if ($coupon instanceof ShopCouponCalculationDto) {
-            return ShopCouponCalculationDto::valid(
-                code: (string) ($coupon->code ?? ''),
-                discountType: $coupon->discountType,
-                discountAmountGross: $convertedAmount,
-                isFreeShipping: $coupon->isFreeShipping,
-                successMessage: $coupon->successMessage,
-                couponId: $coupon->couponId
-            );
-        }
-
-        return (object) [
-            'isValid'             => true,
-            'isFreeShipping'      => !empty($coupon->isFreeShipping),
-            'discountAmountGross' => $convertedAmount,
-            'code'                => $coupon->code ?? null,
-            'successMessage'      => $coupon->successMessage ?? null,
-            'errorMessage'        => $coupon->errorMessage ?? null,
-        ];
     }
 
     /**

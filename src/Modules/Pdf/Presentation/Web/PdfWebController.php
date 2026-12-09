@@ -11,6 +11,7 @@ defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 use App\Core\Engine\Application\Security\PermissionContextFactory;
 use App\Core\Engine\Application\Security\PermissionGuard;
 use App\Core\Engine\Application\Service\UniversalCrudService;
+use App\Core\Engine\Application\Service\UniversalCrudServiceInterface;
 use App\Core\Engine\Domain\Model\PermissionContext;
 use App\Core\Security\Http\SafeRedirectPathNormalizer;
 use App\Core\Security\Sanitizer\HtmlSanitizerService;
@@ -18,6 +19,7 @@ use App\Core\Template\Application\Service\TemplateCompilerService;
 use App\Core\Tier\Application\Service\Contract\AdminTierContextServiceInterface;
 use App\Modules\Pdf\Application\Service\PdfGeneratorServiceInterface;
 use App\Modules\Pdf\Domain\Repository\PdfTemplateRepositoryInterface;
+use App\Modules\Pdf\Infrastructure\Security\PdfCssAndUriSanitizer;
 use Exception;
 use Psr\Http\Message\ResponseFactoryInterface;
 use Psr\Http\Message\ResponseInterface;
@@ -42,13 +44,14 @@ readonly class PdfWebController
         private PdfGeneratorServiceInterface $generator,
         private ?TwigEnvironment $twig = null,
         private ?PdfTemplateRepositoryInterface $repository = null,
-        ?UniversalCrudService $crudService = null,
+        ?UniversalCrudServiceInterface $crudService = null,
         private ?PermissionContextFactory $contextFactory = null,
         ?PermissionGuard $permissionGuard = null,
         ?AdminTierContextServiceInterface $tierContext = null,
         ?TranslatorInterface $translator = null,
     ) {
-        $this->effectiveGuard = $permissionGuard ?? $crudService?->getGuard();
+        $this->effectiveGuard = $permissionGuard
+            ?? ($crudService instanceof UniversalCrudService ? $crudService->getGuard() : null);
         $this->accessGuard = new PdfWebAccessGuard(
             $this->responseFactory,
             $this->repository,
@@ -330,12 +333,6 @@ readonly class PdfWebController
 
     private function sanitizeCss(string $css): string
     {
-        $noComments = (string) preg_replace('#/\*.*?\*/#s', '', $css);
-        $noEscapes = (string) preg_replace('/\\\\[0-9a-fA-F]{1,6}\s?/', '', $noComments);
-        $noImports = (string) preg_replace('#@import\s+[^;]+;?#is', '', $noEscapes);
-        $noUrls = (string) preg_replace('#(?:url|expression)\s*\([^)]*\)#is', 'none', $noImports);
-        $noBindings = (string) preg_replace('#-moz-binding\s*:[^;]+;?#is', '', $noUrls);
-
-        return trim((string) preg_replace('#</?\s*(?:style|script)[^>]*>#i', '', strip_tags($noBindings)));
+        return PdfCssAndUriSanitizer::sanitizeCss($css);
     }
 }

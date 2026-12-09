@@ -230,7 +230,12 @@ final readonly class PicklistValuesApiController
             || $dto->defaultProbability !== null
             || $dto->slaMaxHours !== null
             || $dto->requiresReasonPicklistId !== null
-            || $dto->stageHint !== null;
+            || $dto->stageHint !== null
+            || $dto->locksRecordEdit === 1
+            || $dto->isLockIrreversible === 1
+            || $dto->requiredTransitionAction !== null
+            || $dto->unlockAction !== null
+            || $dto->lockExemptFields !== null;
     }
 
     /** @return array<string, int|string|null> */
@@ -242,6 +247,11 @@ final readonly class PicklistValuesApiController
             'sla_max_hours'               => $dto->slaMaxHours,
             'requires_reason_picklist_id' => $dto->requiresReasonPicklistId,
             'stage_hint'                  => $dto->stageHint,
+            'locks_record_edit'           => $dto->locksRecordEdit,
+            'is_lock_irreversible'        => $dto->isLockIrreversible,
+            'required_transition_action'  => $dto->requiredTransitionAction,
+            'unlock_action'               => $dto->unlockAction,
+            'lock_exempt_fields_json'     => $dto->encodeLockExemptFieldsJson(),
         ];
     }
 

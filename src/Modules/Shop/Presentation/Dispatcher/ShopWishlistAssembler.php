@@ -52,7 +52,8 @@ final readonly class ShopWishlistAssembler
             throw new LogicException('TwigEnvironment is required to instantiate ShopWishlistWebController.');
         }
 
-        $service = new ShopWishlistService(new SqlShopWishlistRepository($pdo));
+        $policy = $shared['policy'] ?? new \App\Core\Security\Tier\Policy\StorefrontViewAccessPolicy();
+        $service = new ShopWishlistService(new SqlShopWishlistRepository($pdo), $shared['catalog'], $policy);
         $api = self::createApiController($pdo, $d->psr17Factory, $shared['sessionMgr'], $d->session, $service);
         $web = new ShopWishlistWebController(
             $service,

@@ -9,6 +9,7 @@ namespace App\Modules\Shop\Newsletter\Infrastructure\Repository;
 defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
 use App\Core\Database\Security\SqlIdentifierValidator;
+use App\Core\Engine\Infrastructure\Schema\SqlTableSchemaHelper;
 use App\Core\Tier\Domain\Model\AppTier;
 use App\Modules\Shop\Newsletter\Domain\Repository\ShopNewsletterRepositoryInterface;
 use PDO;
@@ -195,31 +196,55 @@ final readonly class SqlShopNewsletterRepository implements ShopNewsletterReposi
         string $purpose,
         string $tokenHash,
         array $categories,
-        string $expiresAt
+        string $expiresAt,
+        array $metadata = []
     ): int {
         $table = $this->prefix . 'mod_newsletter_tokens';
-        $sql = "INSERT INTO `{$table}` "
-            . '(`subscription_id`, `purpose`, `token_hash`, `categories_json`, `expires_at`, `created_at`) '
-            . 'VALUES (:sub_id, :purpose, :token_hash, :categories_json, :expires_at, :created_at)';
-        $stmt = $this->pdo->prepare($sql);
-        $stmt->execute([
+        $cols = SqlTableSchemaHelper::getTableColumns($this->pdo, $table);
+        $hasMeta = isset($cols['metadata_json']);
+        $sql = $hasMeta
+            ? "INSERT INTO `{$table}` (`subscription_id`, `purpose`, `token_hash`, `categories_json`, "
+                . '`metadata_json`, `expires_at`, `created_at`) '
+                . 'VALUES (:sub_id, :purpose, :token_hash, :categories_json, :meta, :expires_at, :created_at)'
+            : "INSERT INTO `{$table}` (`subscription_id`, `purpose`, `token_hash`, `categories_json`, "
+                . '`expires_at`, `created_at`) '
+                . 'VALUES (:sub_id, :purpose, :token_hash, :categories_json, :expires_at, :created_at)';
+        $params = [
             ':sub_id'          => $subscriptionId,
             ':purpose'         => $purpose,
             ':token_hash'      => $tokenHash,
             ':categories_json' => $this->encodeJson(array_values($categories)),
             ':expires_at'      => $expiresAt,
             ':created_at'      => gmdate(self::TS_FORMAT),
-        ]);
+        ];
+        if ($hasMeta) {
+            $params[':meta'] = $metadata !== [] ? $this->encodeJson($metadata) : null;
+        }
+        $this->pdo->prepare($sql)->execute($params);
 
         return (int) $this->pdo->lastInsertId();
+    }
+
+    public function countOpenTokens(int $subscriptionId, string $purpose, string $now): int
+    {
+        $table = $this->prefix . 'mod_newsletter_tokens';
+        $stmt = $this->pdo->prepare(
+            "SELECT COUNT(*) FROM `{$table}` WHERE `subscription_id` = :sub_id AND `purpose` = :purpose "
+            . 'AND `used_at` IS NULL AND `revoked_at` IS NULL AND `expires_at` > :now'
+        );
+        $stmt->execute([':sub_id' => $subscriptionId, ':purpose' => $purpose, ':now' => $now]);
+
+        return (int) $stmt->fetchColumn();
     }
 
     public function findTokenByHash(string $tokenHash, string $purpose): ?array
     {
         $tokTable = $this->prefix . 'mod_newsletter_tokens';
         $subTable = $this->prefix . 'mod_newsletter_subscriptions';
+        $tokCols = SqlTableSchemaHelper::getTableColumns($this->pdo, $tokTable);
+        $metaSel = isset($tokCols['metadata_json']) ? 't.`metadata_json`, ' : 'NULL AS `metadata_json`, ';
         $sql = 'SELECT t.`id` AS `token_id`, t.`subscription_id`, t.`purpose`, t.`token_hash`, '
-            . 't.`categories_json`, t.`expires_at`, t.`used_at`, t.`revoked_at`, '
+            . 't.`categories_json`, ' . $metaSel . 't.`expires_at`, t.`used_at`, t.`revoked_at`, '
             . 's.`email`, s.`first_name`, s.`last_name`, s.`categories`, s.`pending_categories`, '
             . 's.`category_states_json`, s.`status`, s.`language_code`, s.`consent_version` '
             . "FROM `{$tokTable}` t "

@@ -290,10 +290,16 @@ final readonly class SyncRecordLifecycleListener
         string $operation,
         array $data,
     ): void {
-        if ($sourceTier !== 'crm' || $module !== 'newsletter' || !$this->pdo instanceof PDO || $recordId <= 0) {
+        if (
+            $sourceTier !== 'crm'
+            || !in_array($module, ['newsletter', 'reviews'], true)
+            || !$this->pdo instanceof PDO
+            || $recordId <= 0
+        ) {
             return;
         }
-        if (LocalHostingTierResolver::isLocallyHosted(AppTier::shop(), $this->pdo, 'mod_newsletter_subscriptions')) {
+        $probeSuffix = $module === 'reviews' ? 'mod_reviews_records' : 'mod_newsletter_subscriptions';
+        if (LocalHostingTierResolver::isLocallyHosted(AppTier::shop(), $this->pdo, $probeSuffix)) {
             return;
         }
         $outboxTable = AppTier::crm()->coreTable('sync_outbox');
@@ -303,9 +309,9 @@ final readonly class SyncRecordLifecycleListener
         try {
             $op = $operation === 'delete' ? 'delete' : 'upsert';
             (new SqlCoreSyncOutboxRepository($this->pdo, AppTier::crm()))
-                ->enqueue('newsletter', $recordId, $op, $data);
+                ->enqueue($module, $recordId, $op, $data);
         } catch (Exception $e) {
-            error_log('[SyncRecordLifecycleListener] CRM newsletter outbox enqueue skipped: ' . $e->getMessage());
+            error_log('[SyncRecordLifecycleListener] CRM outbox enqueue skipped: ' . $e->getMessage());
         }
     }
 }

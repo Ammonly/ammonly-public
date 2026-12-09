@@ -41,10 +41,14 @@
     ],
     "templates": []
   },
+  "docker": {
+    "panel_writable_code": false
+  },
   "ssh_defaults": {
     "user": "deploy",
     "port": 22,
     "key_path": "/root/.ssh/id_ed25519",
+    "known_hosts_path": null,
     "password_env": "AMMONLY_SSH_PASS",
     "sudo": true,
     "install_dir": "/opt/ammonly"

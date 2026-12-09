@@ -115,6 +115,9 @@ final readonly class SqlShopStockAlertCronRepository
         if (isset($alertCols['is_notified'])) {
             $conds[] = 'a.`is_notified` = 0';
         }
+        if (isset($alertCols['confirmed_at'])) {
+            $conds[] = 'a.`confirmed_at` IS NOT NULL';
+        }
         if (isset($alertCols['special_access'])) {
             $conds[] = 'a.`special_access` = 1';
         }

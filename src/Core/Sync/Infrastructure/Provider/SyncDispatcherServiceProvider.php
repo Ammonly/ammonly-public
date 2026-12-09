@@ -12,10 +12,12 @@ use App\Core\Bootstrap\Configurator\BootstrapRouteDispatcher;
 use App\Core\Sync\Application\Handler\ShopCartSyncTargetHandler;
 use App\Core\Sync\Application\Handler\ShopErpMirrorSyncTargetHandler;
 use App\Core\Sync\Application\Handler\ShopInquirySyncTargetHandler;
+use App\Core\Sync\Application\Handler\ShopReviewSyncTargetHandler;
 use App\Core\Sync\Application\Service\ShopCartCrmSyncService;
 use App\Core\Sync\Application\Service\ShopErpMirrorSyncService;
 use App\Core\Sync\Application\Service\ShopInquiryCrmSyncService;
 use App\Core\Sync\Application\Service\ShopOrderCrmSyncService;
+use App\Core\Sync\Application\Service\ShopReviewCrmSyncService;
 use App\Core\Sync\Application\Service\SyncEligibilityGuard;
 use App\Core\Sync\Application\Service\SyncHandlerRegistry;
 use App\Core\Sync\Application\Service\SyncIdentityOwnershipBridgeService;
@@ -92,6 +94,7 @@ final readonly class SyncDispatcherServiceProvider
             [
                 new ShopInquirySyncTargetHandler(ShopInquiryCrmSyncService::createFromPdo($pdo)),
                 new ShopCartSyncTargetHandler(ShopCartCrmSyncService::createFromPdo($pdo)),
+                new ShopReviewSyncTargetHandler(ShopReviewCrmSyncService::createFromPdo($pdo)),
                 new ShopErpMirrorSyncTargetHandler(ShopErpMirrorSyncService::createFromPdo($pdo)),
             ],
             $orchestrator

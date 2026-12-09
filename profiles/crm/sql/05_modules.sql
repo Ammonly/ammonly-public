@@ -115,6 +115,10 @@ VALUES
  '/htmx/engine/carts/list',             'bi bi-cart3',           '1.0.0',1,1,1,'list', 3, 'crm',
  'Storefront shopping carts with inventory line items and quote/order conversion',
  'c_mod_carts_records','crt','id','[]',1,1),
+(104,'crud','reviews',           'Product Reviews', '/reviews',
+ '/htmx/engine/reviews/list',           'bi bi-star-half',       '1.0.0',1,1,1,'list', 3, 'crm',
+ 'Storefront customer product reviews, star ratings, moderation, and seller replies',
+ 'c_mod_reviews_records','crev','id','[]',1,1),
 (109,'crud','process_targets',   'Process Targets', '/process-targets',
  '/htmx/engine/process_targets/list',   'bi bi-flag-fill',       '1.0.0',1,1,1,'list', 3, 'crm',
  'Declarative quotas and KPI targets for any process-enabled module',
@@ -157,6 +161,10 @@ SET `has_kanban` = 1, `kanban_field_name` = 'inquiry_status'
 WHERE `name` = 'inquiries';
 
 UPDATE `c_core_module_records`
+SET `has_kanban` = 1, `kanban_field_name` = 'review_status'
+WHERE `name` = 'reviews';
+
+UPDATE `c_core_module_records`
 SET `has_inventory` = 1, `has_kanban` = 1, `kanban_field_name` = 'cart_status'
 WHERE `name` = 'carts';
 
@@ -182,3 +190,7 @@ SET `assets_json` = JSON_COMPACT(
     JSON_MERGE_PATCH(COALESCE(NULLIF(`assets_json`, ''), '{}'), '{"disable_engine_create":true}')
 )
 WHERE `name` IN ('dav', 'inventory');
+
+UPDATE `c_core_module_records`
+SET `system_key` = 'crm.reviews'
+WHERE `id` = 104 AND `name` = 'reviews' AND (`system_key` IS NULL OR `system_key` = '');

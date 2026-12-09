@@ -20,9 +20,8 @@
 {% set acc_base = shop_base|default('/shop') %}
 {% set normalized_status = order.status|default('placed')|lower|trim %}
 {% set is_cancelled = normalized_status in ['cancelled', 'refunded'] %}
-{% set is_verified_b2b = (order.order_type|default('b2c') == 'b2b' and billing.vat_id|default('')) %}
-{% set can_cancel_unpaid = normalized_status in ['new', 'pending', 'placed', 'confirmed']
-    and order.payment_status == 'pending' %}
+{% set returns_contact_email = (storefront_config.returns_email|default(storefront_config.contact_email|default('')))
+    |trim %}
 
 <div class="container-xl py-4 py-md-5">
     <div class="d-flex flex-column flex-lg-row justify-content-between align-items-lg-center gap-3 mb-4">
@@ -84,25 +83,6 @@
                     <span>{{ 'account_more_actions_btn'|trans('shop')|default('More actions') }}</span>
                 </button>
                 <ul class="dropdown-menu dropdown-menu-end shop-actions-dropdown">
-                    {% if not is_verified_b2b %}
-                        {% set ret_url = acc_base ~ '/account/tickets/create?category=return&order_id=' ~ order.id %}
-                        <li>
-                            <a href="{{ ret_url|e('html_attr') }}"
-                               class="dropdown-item d-flex align-items-center gap-2">
-                                <i class="bi bi-arrow-return-left" aria-hidden="true"></i>
-                                <span>{{ 'ticket_cat_return'|trans('shop')|default('Product Return (14 days)') }}</span>
-                            </a>
-                        </li>
-                        <li>
-                            <a href="{{ acc_base|e('html_attr') }}/withdrawal?order={{ order.order_number|e('url') }}"
-                               class="dropdown-item d-flex align-items-center gap-2">
-                                <i class="bi bi-file-earmark-check" aria-hidden="true"></i>
-                                <span>
-                                    {{- 'footer_withdraw_contract'|trans('shop')|default('Withdraw from contract') -}}
-                                </span>
-                            </a>
-                        </li>
-                    {% endif %}
                     {% set cmp_url = acc_base ~ '/account/tickets/create?category=complaint&order_id=' ~ order.id %}
                     <li>
                         <a href="{{ cmp_url|e('html_attr') }}"
@@ -118,21 +98,6 @@
                                 <i class="bi bi-filetype-xml" aria-hidden="true"></i>
                                 <span>KSeF FA(3) XML</span>
                             </a>
-                        </li>
-                    {% endif %}
-                    {% if can_cancel_unpaid %}
-                        <li><hr class="dropdown-divider"></li>
-                        <li>
-                            <form action="{{ acc_base|e('html_attr') }}/account/orders/{{ order.id }}/cancel"
-                                  method="POST"
-                                  class="m-0">
-                                {{ csrf_field() }}
-                                <button type="submit"
-                                        class="dropdown-item text-danger d-flex align-items-center gap-2">
-                                    <i class="bi bi-x-circle" aria-hidden="true"></i>
-                                    <span>{{ 'cancel_unpaid_order_btn'|trans('shop')|default('Cancel order') }}</span>
-                                </button>
-                            </form>
                         </li>
                     {% endif %}
                 </ul>
@@ -196,6 +161,23 @@
                 {% endif %}
 
                 {% include 'shop/partials/_order_timeline.twig' with {'status': order.status} only %}
+
+                {% if not is_cancelled %}
+                    <div class="mt-3 pt-3 border-top shop-border-subtle small shop-text-muted d-flex flex-wrap gap-2"
+                         data-shop-email-return-notice="1">
+                        <i class="bi bi-envelope" aria-hidden="true"></i>
+                        <span>
+                            {{- 'order_cancel_or_return_email_only'|trans('shop')|default(
+                                'To cancel a placed order or submit a contract withdrawal, please contact us by e-mail'
+                            ) -}}
+                            {% if returns_contact_email != '' %}:
+                                <a href="mailto:{{ returns_contact_email|e('html_attr') }}" class="fw-semibold">
+                                    {{- returns_contact_email|e('html') -}}
+                                </a>
+                            {% endif %}.
+                        </span>
+                    </div>
+                {% endif %}
             </section>
 
             <div class="row g-4">

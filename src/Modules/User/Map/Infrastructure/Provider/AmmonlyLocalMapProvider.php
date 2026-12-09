@@ -11,6 +11,7 @@ defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 use App\Modules\Map\Domain\Model\GeoPoint;
 use App\Modules\Map\Domain\Repository\MapApiClientInterface;
 use App\Modules\Map\Domain\Repository\MapProviderInterface;
+use App\Modules\Map\Infrastructure\Client\AmmonlyMapApiClient;
 
 /**
  * Dedicated provider adapter for the self-hosted Ammonly Maps Engine (Poland coverage).
@@ -77,5 +78,12 @@ final class AmmonlyLocalMapProvider implements MapProviderInterface
     public function getLatencyMs(): float
     {
         return $this->lastLatencyMs;
+    }
+
+    public function fetchTilePng(int $z, int $x, int $y, bool $darkMode = false): ?string
+    {
+        return $this->client instanceof AmmonlyMapApiClient
+            ? $this->client->fetchTilePng($z, $x, $y, $darkMode)
+            : null;
     }
 }

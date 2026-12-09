@@ -109,3 +109,29 @@ ON DUPLICATE KEY UPDATE
     `color` = VALUES(`color`),
     `icon_class` = VALUES(`icon_class`),
     `is_default` = VALUES(`is_default`);
+
+UPDATE `p_core_picklist_value_records`
+SET `stage_category` = CASE `value`
+        WHEN 'accepted' THEN 'won'
+        WHEN 'cancelled' THEN 'cancelled'
+        ELSE 'open'
+    END,
+    `locks_record_edit` = CASE
+        WHEN `value` IN ('accepted', 'cancelled') THEN 1
+        ELSE 0
+    END,
+    `is_lock_irreversible` = CASE
+        WHEN `value` = 'cancelled' THEN 1
+        ELSE 0
+    END,
+    `required_transition_action` = CASE
+        WHEN `value` = 'accepted' THEN 'approve_invoice'
+        ELSE NULL
+    END,
+    `lock_exempt_fields_json` = CASE
+        WHEN `value` = 'accepted' THEN
+            '["payment_status","paid_amount","remaining_amount","paid_date","is_shared","owner","co_owners"]'
+        ELSE NULL
+    END
+WHERE `picklist_id` = 371
+  AND `value` IN ('draft', 'verification', 'pending_approval', 'accepted', 'cancelled');

@@ -13,6 +13,21 @@
     const THROTTLE_MS = 5000;
 
     /**
+     * Strips query string and fragment so one-time tokens from e-mail links never leave the browser in a report.
+     *
+     * @param {string} url Absolute or relative URL.
+     * @returns {string} URL without `?…` and `#…`.
+     */
+    function withoutQuery(url) {
+        return String(url || "").split(/[?#]/, 1)[0];
+    }
+
+    /** @returns {string} Current page URL without query string and fragment. */
+    function currentPageUrl() {
+        return withoutQuery(globalThis.location.href);
+    }
+
+    /**
      * Determines whether client debug telemetry is enabled based on DOM metadata.
      *
      * @returns {boolean} True if debug mode is active.
@@ -205,14 +220,14 @@
             const tagName = String(target.tagName).toLowerCase();
             let sourceUrl = "Unknown Resource";
             if (target instanceof HTMLImageElement || target instanceof HTMLScriptElement) {
-                sourceUrl = target.src;
+                sourceUrl = withoutQuery(target.src);
             } else if (target instanceof HTMLLinkElement) {
-                sourceUrl = target.href;
+                sourceUrl = withoutQuery(target.href);
             }
             const stackMsg = `Failed Element: <${tagName} src="${sourceUrl}">`;
             sendPayload("/api/v1/logs/js-error", {
                 message: `Resource Load Failure: <${tagName}> failed to load [${sourceUrl}]`,
-                url: globalThis.location.href,
+                url: currentPageUrl(),
                 line: 0,
                 column: 0,
                 stack: stackMsg
@@ -220,7 +235,7 @@
             showDebugToast(
                 "JS_ERROR",
                 `Resource failed to load: ${sourceUrl}`,
-                globalThis.location.href,
+                currentPageUrl(),
                 0,
                 stackMsg
             );
@@ -228,7 +243,7 @@
         }
 
         const msg = event.message || "JavaScript Error";
-        const url = event.filename || globalThis.location.href;
+        const url = withoutQuery(event.filename) || currentPageUrl();
         const line = event.lineno || 0;
         const stack = event.error?.stack ?? "";
 
@@ -246,7 +261,7 @@
     globalThis.addEventListener("unhandledrejection", function (event) {
         const reason = event.reason;
         const msg = reason?.message ?? "Unhandled Promise Rejection";
-        const url = globalThis.location.href;
+        const url = currentPageUrl();
         const stack = reason?.stack ?? String(reason);
 
         sendPayload("/api/v1/logs/js-error", {
@@ -262,12 +277,12 @@
     // 3. Content Security Policy (CSP) Violations
     document.addEventListener("securitypolicyviolation", function (event) {
         const payload = {
-            "document-uri": event.documentURI || globalThis.location.href,
-            "blocked-uri": event.blockedURI || "eval/inline",
+            "document-uri": withoutQuery(event.documentURI) || currentPageUrl(),
+            "blocked-uri": withoutQuery(event.blockedURI) || "eval/inline",
             "violated-directive": event.violatedDirective || "unknown-directive",
             "effective-directive": event.effectiveDirective || "",
             "original-policy": event.originalPolicy || "",
-            "source-file": event.sourceFile || "",
+            "source-file": withoutQuery(event.sourceFile),
             "line-number": event.lineNumber || 0,
             "column-number": event.columnNumber || 0,
             "status-code": event.statusCode || 200

@@ -31,6 +31,7 @@ final class SystemApiAccountInputDto
     public string $description = '';
     public int $specialAccess = 1;
     public bool $rotateClientSecret = false;
+    public ?string $secretMode = null;
 
     /** @return array<string, mixed> */
     public function toBodyArray(): array

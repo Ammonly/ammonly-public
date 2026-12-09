@@ -39,17 +39,6 @@
                 <a href="{{ safe_flat_href|e('html_attr') }}" class="shop-footer-link">{{ flat_label|e('html') }}</a>
             {% endif %}
         {% endfor %}
-        {% set f_is_b2b_buyer = (corporate_status is defined and corporate_status.company_id|default(0) > 0)
-            or (customer is defined and customer and customer.vatId|default('') != '') %}
-        {% set f_withdraw_raw = sf_cfg.withdrawal_url|default('') %}
-        {% if not f_is_b2b_buyer and f_withdraw_raw != '' %}
-            {% set f_withdraw_url = f_withdraw_raw|safe_storefront_url('/shop/withdrawal') %}
-            <a href="{{ f_withdraw_url|e('html_attr') }}" class="shop-footer-link small fw-semibold"
-               data-shop-withdrawal-link="1">
-                <i class="bi bi-arrow-return-left me-1" aria-hidden="true"></i>
-                <span>{{- 'footer_withdraw_contract'|trans('shop')|default('Withdraw from contract here') -}}</span>
-            </a>
-        {% endif %}
         {% set f_a11y_raw = sf_cfg.accessibility_url|default('') %}
         {% if f_a11y_raw != '' %}
             {% set f_a11y_url = f_a11y_raw|safe_storefront_url('/shop/accessibility-statement') %}

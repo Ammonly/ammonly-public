@@ -209,10 +209,14 @@ final readonly class AccountSelfUnlockController
         if (is_string($baseAttr)) {
             return rtrim($baseAttr, '/');
         }
-        $attr = $request->getAttribute('tier') ?? $request->getAttribute('request_tier');
-        $tier = $attr instanceof AppTier
-            ? $attr
-            : (new TierPrefixResolver())->resolveTier($request->getUri()->getPath());
+        $attr = $request->getAttribute('app_tier')
+            ?? $request->getAttribute('tier')
+            ?? $request->getAttribute('request_tier');
+        $parsedAttr = $attr instanceof AppTier ? $attr : null;
+        if ($parsedAttr === null && is_string($attr) && $attr !== '') {
+            $parsedAttr = AppTier::tryFromProfile($attr);
+        }
+        $tier = $parsedAttr ?? (new TierPrefixResolver())->resolveTier($request->getUri()->getPath());
 
         return rtrim($tier->baseUri($request->getUri()->getHost()), '/');
     }

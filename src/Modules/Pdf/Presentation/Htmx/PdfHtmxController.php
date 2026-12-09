@@ -10,7 +10,7 @@ defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
 use App\Core\Engine\Application\Security\PermissionContextFactory;
 use App\Core\Engine\Application\Security\PermissionGuard;
-use App\Core\Engine\Application\Service\UniversalCrudService;
+use App\Core\Engine\Application\Service\UniversalCrudServiceInterface;
 use App\Core\Engine\Domain\Model\PermissionContext;
 use App\Core\Template\Application\Service\TemplateVariableResolver;
 use App\Core\Template\Application\Service\TemplateVariableResolverInterface;
@@ -18,15 +18,15 @@ use App\Modules\Pdf\Application\Service\PdfFilenameGenerator;
 use App\Modules\Pdf\Application\Service\PdfGeneratorService;
 use App\Modules\Pdf\Application\Service\PdfGeneratorServiceInterface;
 use App\Modules\Pdf\Domain\Repository\PdfTemplateRepositoryInterface;
+use App\Modules\Pdf\Presentation\Web\PdfWebAccessGuard;
 use Psr\Http\Message\ResponseFactoryInterface;
 use Psr\Http\Message\ResponseInterface;
 use Psr\Http\Message\ServerRequestInterface;
 use Twig\Environment as TwigEnvironment;
 
 /**
- * HTMX Controller for Interactive PDF Modals and Live Previews.
- *
- * @package App\Modules\Pdf\Presentation\Htmx
+ * HTMX Controller for Interactive PDF Modals and Live Previews,
+ * sharing `PdfWebAccessGuard` enforcement (`export_pdf` / `bulk_pdf` actions, template affinity & `canRecord`).
  */
 final readonly class PdfHtmxController
 {
@@ -35,6 +35,7 @@ final readonly class PdfHtmxController
         = "sandbox; default-src 'none'; img-src 'self' data:; style-src 'unsafe-inline'; font-src 'self' data:";
 
     private PdfFilenameGenerator $filenameGenerator;
+    private PdfWebAccessGuard $accessGuard;
 
     public function __construct(
         private TwigEnvironment $twig,
@@ -45,9 +46,16 @@ final readonly class PdfHtmxController
         ?PdfFilenameGenerator $filenameGenerator = null,
         private ?PermissionContextFactory $contextFactory = null,
         private ?PermissionGuard $permissionGuard = null,
-        private ?UniversalCrudService $crudService = null,
+        private ?UniversalCrudServiceInterface $crudService = null,
     ) {
         $this->filenameGenerator = $filenameGenerator ?? new PdfFilenameGenerator();
+        $this->accessGuard = new PdfWebAccessGuard(
+            $this->responseFactory,
+            $this->repository,
+            $this->crudService,
+            $this->contextFactory,
+            $this->permissionGuard
+        );
     }
 
     /**
@@ -58,24 +66,27 @@ final readonly class PdfHtmxController
         int $recordId,
         ?ServerRequestInterface $request = null
     ): ResponseInterface {
-        $ctx = $this->authenticateContext($request);
-        if ($ctx === null) {
+        $cleanModule = strtolower(trim($moduleName));
+        [$ctx, $permErr] = $this->authorizePdfExport($request, $cleanModule, [$recordId], ['export_pdf']);
+        if ($permErr !== null || $ctx === null || $request === null) {
+            return $permErr ?? $this->responseFactory->createResponse(403);
+        }
+        $recordData = $this->resolveAuthorizedRecordData($ctx, $cleanModule, $recordId);
+        if ($this->resolver !== null && $recordData === []) {
             return $this->responseFactory->createResponse(403);
         }
 
-        $recordData = $this->resolveAuthorizedRecordData($ctx, $moduleName, $recordId);
-        if (!$this->isRecordAuthorized($ctx, $moduleName, $recordId, $recordData)) {
-            return $this->responseFactory->createResponse(403);
-        }
-
-        $templates = $this->repository->findAllActiveByModule($moduleName);
+        $templates = $this->accessGuard->filterReadableTemplates(
+            $request,
+            $cleanModule,
+            $this->repository->findAllActiveByModule($cleanModule)
+        );
         $selectedTemplate = $templates !== [] ? $templates[0] : null;
-        $queryParams = $request !== null ? $request->getQueryParams() : [];
-        $action = (string) ($queryParams['action'] ?? 'print');
-        $suggestedFilename = $this->filenameGenerator->generate($moduleName, $recordId, $recordData);
+        $action = (string) ($request->getQueryParams()['action'] ?? 'print');
+        $suggestedFilename = $this->filenameGenerator->generate($cleanModule, $recordId, $recordData);
 
         $html = $this->twig->render('modules/pdf_templates/partials/modal_print_record.twig', [
-            'module_name'        => $moduleName,
+            'module_name'        => $cleanModule,
             'record_id'          => $recordId,
             'templates'          => $templates,
             'selected_template'  => $selectedTemplate,
@@ -84,11 +95,7 @@ final readonly class PdfHtmxController
             'base_path'          => $this->resolveBasePath($request),
         ]);
 
-        $response = $this->responseFactory->createResponse(200)
-            ->withHeader('Content-Type', self::CONTENT_TYPE_HTML);
-        $response->getBody()->write($html);
-
-        return $response;
+        return $this->htmlResponse($html);
     }
 
     /**
@@ -96,36 +103,33 @@ final readonly class PdfHtmxController
      */
     public function modalBulkPdf(ServerRequestInterface $request, string $moduleName): ResponseInterface
     {
-        $ctx = $this->authenticateContext($request);
-        if ($ctx === null) {
-            return $this->responseFactory->createResponse(403);
-        }
-
-        $queryParams = $request->getQueryParams();
-        $recordIdsParam = (string) ($queryParams['record_ids'] ?? '');
+        $cleanModule = strtolower(trim($moduleName));
+        $recordIdsParam = (string) ($request->getQueryParams()['record_ids'] ?? '');
         $recordIds = array_values(array_filter(array_map('intval', explode(',', $recordIdsParam))));
-
-        foreach ($recordIds as $rid) {
-            $itemRecord = $this->resolveAuthorizedRecordData($ctx, $moduleName, $rid);
-            if (!$this->isRecordAuthorized($ctx, $moduleName, $rid, $itemRecord)) {
-                return $this->responseFactory->createResponse(403);
-            }
+        [$ctx, $permErr] = $this->authorizePdfExport(
+            $request,
+            $cleanModule,
+            $recordIds,
+            ['export_pdf', 'bulk_pdf']
+        );
+        if ($permErr !== null || $ctx === null || !$this->areAllRecordsResolvable($ctx, $cleanModule, $recordIds)) {
+            return $permErr ?? $this->responseFactory->createResponse(403);
         }
 
-        $templates = $this->repository->findAllActiveByModule($moduleName);
+        $templates = $this->accessGuard->filterReadableTemplates(
+            $request,
+            $cleanModule,
+            $this->repository->findAllActiveByModule($cleanModule)
+        );
         $html = $this->twig->render('modules/pdf_templates/partials/modal_bulk_pdf.twig', [
-            'module_name' => $moduleName,
+            'module_name' => $cleanModule,
             'record_ids'  => implode(',', $recordIds),
             'count'       => count($recordIds),
             'templates'   => $templates,
             'base_path'   => $this->resolveBasePath($request),
         ]);
 
-        $response = $this->responseFactory->createResponse(200)
-            ->withHeader('Content-Type', self::CONTENT_TYPE_HTML);
-        $response->getBody()->write($html);
-
-        return $response;
+        return $this->htmlResponse($html);
     }
 
     /**
@@ -133,20 +137,16 @@ final readonly class PdfHtmxController
      */
     public function preview(ServerRequestInterface $request, int $templateId, int $recordId): ResponseInterface
     {
-        $ctx = $this->authenticateContext($request);
-        if ($ctx === null) {
-            return $this->responseFactory->createResponse(403);
-        }
-
-        $queryParams = $request->getQueryParams();
         $template = $this->repository->findById($templateId);
-        $module = ($template !== null && $template->targetModule !== '')
-            ? $template->targetModule
-            : (string) ($queryParams['module'] ?? 'tickets');
-
-        $itemRecord = $this->resolveAuthorizedRecordData($ctx, $module, $recordId);
-        if (!$this->isRecordAuthorized($ctx, $module, $recordId, $itemRecord)) {
-            return $this->responseFactory->createResponse(403);
+        $requestedModule = strtolower(trim((string) ($request->getQueryParams()['module'] ?? '')));
+        $tplModule = $template !== null ? strtolower(trim($template->targetModule)) : '';
+        $fallbackModule = ($tplModule !== '' && $tplModule !== 'global') ? $tplModule : '';
+        $module = $requestedModule !== '' ? $requestedModule : $fallbackModule;
+        [$ctx, $permErr] = $module === ''
+            ? [null, $this->responseFactory->createResponse(403)]
+            : $this->authorizePdfExport($request, $module, [$recordId], ['export_pdf'], $templateId);
+        if ($permErr !== null || $ctx === null || !$this->areAllRecordsResolvable($ctx, $module, [$recordId])) {
+            return $permErr ?? $this->responseFactory->createResponse(403);
         }
 
         $previewHtml = $this->generator instanceof PdfGeneratorService
@@ -155,11 +155,53 @@ final readonly class PdfHtmxController
                 'permission_guard'   => $this->permissionGuard,
             ])
             : $this->generator->renderHtmlPreview($templateId, $module, $recordId);
-        $response = $this->responseFactory->createResponse(200)
-            ->withHeader('Content-Type', self::CONTENT_TYPE_HTML)
+
+        return $this->htmlResponse($previewHtml)
             ->withHeader('Content-Security-Policy', self::PREVIEW_CSP)
             ->withHeader('X-Content-Type-Options', 'nosniff');
-        $response->getBody()->write($previewHtml);
+    }
+
+    /**
+     * @param list<int>    $recordIds
+     * @param list<string> $actions
+     * @return array{0: ?PermissionContext, 1: ?ResponseInterface}
+     */
+    private function authorizePdfExport(
+        ?ServerRequestInterface $request,
+        string $module,
+        array $recordIds,
+        array $actions,
+        ?int $templateId = null,
+    ): array {
+        $ctx = $this->authenticateContext($request);
+        if ($request === null || $ctx === null) {
+            return [null, $this->responseFactory->createResponse(403)];
+        }
+        $err = $this->accessGuard->checkExportPermission($request, $module, $recordIds, $actions, $templateId);
+
+        return $err !== null ? [null, $err] : [$ctx, null];
+    }
+
+    /** @param list<int> $recordIds */
+    private function areAllRecordsResolvable(PermissionContext $ctx, string $module, array $recordIds): bool
+    {
+        if ($this->resolver === null) {
+            return true;
+        }
+        foreach ($recordIds as $rid) {
+            if ($this->resolveAuthorizedRecordData($ctx, $module, $rid) === []) {
+                return false;
+            }
+        }
+
+        return true;
+    }
+
+    private function htmlResponse(string $html): ResponseInterface
+    {
+        $response = $this->responseFactory->createResponse(200)
+            ->withHeader('Content-Type', self::CONTENT_TYPE_HTML);
+        $response->getBody()->write($html);
 
         return $response;
     }
@@ -180,36 +222,14 @@ final readonly class PdfHtmxController
     /** @return array<string, mixed> */
     private function resolveAuthorizedRecordData(PermissionContext $ctx, string $moduleName, int $recordId): array
     {
-        if ($this->resolver === null) {
+        if ($this->resolver === null || $this->permissionGuard === null) {
             return [];
         }
-        $guard = $this->permissionGuard ?? new PermissionGuard();
         $resolved = $this->resolver instanceof TemplateVariableResolver
-            ? $this->resolver->resolveContext($moduleName, $recordId, [], null, $ctx, $guard)
+            ? $this->resolver->resolveContext($moduleName, $recordId, [], null, $ctx, $this->permissionGuard)
             : $this->resolver->resolveContext($moduleName, $recordId);
 
         return (array) ($resolved['record'] ?? []);
-    }
-
-    /** @param array<string, mixed> $recordData */
-    private function isRecordAuthorized(
-        PermissionContext $ctx,
-        string $moduleName,
-        int $recordId,
-        array $recordData
-    ): bool {
-        if ($this->resolver !== null && $recordData === []) {
-            return false;
-        }
-        if ($this->crudService !== null && !$this->crudService->canAccessRecord($moduleName, $recordId, $ctx, 'read')) {
-            return false;
-        }
-        $guard = $this->permissionGuard ?? new PermissionGuard();
-        $effective = $recordData !== [] ? $recordData : ['id' => $recordId];
-        $effective['module'] = $moduleName;
-        $effective['module_name'] = $moduleName;
-
-        return $guard->canRecord($ctx, $effective, 'read');
     }
 
     private function resolveBasePath(?ServerRequestInterface $request): string

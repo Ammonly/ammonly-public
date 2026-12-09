@@ -22,7 +22,9 @@ use PDOException;
  */
 final readonly class WorkloadDictionarySqlApplier
 {
-    private const array DICTIONARY_SUFFIXES = ['core_picklist_records', 'core_picklist_value_records'];
+    private const array DICTIONARY_SUFFIXES = [
+        'core_picklist_records', 'core_picklist_value_records', 'core_action_records',
+    ];
 
     public function __construct(
         private PDO $pdo,
@@ -168,6 +170,16 @@ final readonly class WorkloadDictionarySqlApplier
     private function toMissingOnlyInsert(string $statement, string $driver): ?array
     {
         $trimmed = trim($statement);
+        if (
+            preg_match('/^UPDATE\s+`?(\w+_core_picklist_value_records)`?\s+SET\b/i', $trimmed, $um) === 1
+            && stripos($trimmed, 'locks_record_edit') !== false
+            && preg_match('/`?(?:label|color|icon_class)`?\s*=/i', $trimmed) !== 1
+        ) {
+            return [
+                'table' => strtolower($um[1]),
+                'sql'   => $driver === 'sqlite' ? str_replace("\\'", "''", $trimmed) : $trimmed,
+            ];
+        }
         if (preg_match('/^INSERT\s+(?:IGNORE\s+)?INTO\s+`?(\w+)`?/i', $trimmed, $m) !== 1) {
             return null;
         }

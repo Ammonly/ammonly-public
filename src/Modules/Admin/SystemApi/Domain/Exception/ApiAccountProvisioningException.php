@@ -37,4 +37,14 @@ final class ApiAccountProvisioningException extends DomainException
     {
         return new self(sprintf('API account #%d was not found on the target tier.', $accountId));
     }
+
+    public static function reservedSystemAccountName(string $name): self
+    {
+        return new self(sprintf('Account name [%s] uses a reserved cluster/system prefix.', $name));
+    }
+
+    public static function privilegeCeilingExceeded(string $reason): self
+    {
+        return new self('Privilege ceiling exceeded: ' . $reason);
+    }
 }

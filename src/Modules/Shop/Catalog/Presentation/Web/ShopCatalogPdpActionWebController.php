@@ -8,13 +8,17 @@ namespace App\Modules\Shop\Catalog\Presentation\Web;
 
 defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
+use App\Core\Security\Http\ClientIpResolver;
 use App\Core\Security\Tier\Policy\StorefrontViewAccessPolicy;
 use App\Modules\Shop\Application\Security\StorefrontCapabilityGateService;
 use App\Modules\Shop\Catalog\Application\DTO\ShopCpqUploadRequestDto;
+use App\Modules\Shop\Catalog\Application\DTO\ShopStockAlertConfirmDto;
 use App\Modules\Shop\Catalog\Application\DTO\ShopStockAlertDto;
+use App\Modules\Shop\Catalog\Application\Security\ShopCpqUploadQuotaGuard;
 use App\Modules\Shop\Catalog\Application\Service\ShopCatalogService;
 use App\Modules\Shop\Catalog\Application\Service\ShopPdpMerchandisingService;
 use App\Modules\Shop\Catalog\Domain\Model\Product;
+use App\Modules\Shop\Customer\Application\Service\ShopCustomerAccountService;
 use App\Modules\Shop\Customer\Application\Service\ShopCustomerSessionManager;
 use App\Modules\Shop\Presentation\Service\StorefrontWebContextHelper;
 use App\Modules\Shop\Shared\Application\Service\ShopMagicByteUploadValidator;
@@ -25,6 +29,7 @@ use Psr\Http\Message\ResponseFactoryInterface;
 use Psr\Http\Message\ResponseInterface;
 use Psr\Http\Message\ServerRequestInterface;
 use Psr\Http\Message\UploadedFileInterface;
+use Twig\Environment as TwigEnvironment;
 use Yiisoft\Session\SessionInterface;
 
 /**
@@ -41,6 +46,12 @@ final readonly class ShopCatalogPdpActionWebController
     private const string SESSION_CPQ_COUNT_KEY = 'shop_cpq_upload_count';
     private const string SESSION_CPQ_BYTES_KEY = 'shop_cpq_upload_bytes';
 
+    private ?ShopCustomerSessionManager $sessionManager;
+    private ?SessionInterface $session;
+    private ?StorefrontCapabilityGateService $capabilityGate;
+    private ?ShopCustomerAccountService $customerService;
+    private ?TwigEnvironment $twig;
+
     public function __construct(
         private ShopPdpMerchandisingService $pdpService,
         private ResponseFactoryInterface $responseFactory,
@@ -48,10 +59,18 @@ final readonly class ShopCatalogPdpActionWebController
         private RequestValidationService $validationService = new RequestValidationService(),
         private ?ShopCatalogService $catalogService = null,
         private ?StorefrontViewAccessPolicy $viewAccessPolicy = null,
-        private ?ShopCustomerSessionManager $sessionManager = null,
-        private ?SessionInterface $session = null,
-        private ?StorefrontCapabilityGateService $capabilityGate = null
+        mixed ...$extraDeps
     ) {
+        $sessMgr = $extraDeps['sessionManager'] ?? ($extraDeps[0] ?? null);
+        $this->sessionManager = $sessMgr instanceof ShopCustomerSessionManager ? $sessMgr : null;
+        $sess = $extraDeps['session'] ?? ($extraDeps[1] ?? null);
+        $this->session = $sess instanceof SessionInterface ? $sess : null;
+        $gate = $extraDeps['capabilityGate'] ?? ($extraDeps[2] ?? null);
+        $this->capabilityGate = $gate instanceof StorefrontCapabilityGateService ? $gate : null;
+        $custSvc = $extraDeps['customerService'] ?? ($extraDeps[3] ?? null);
+        $this->customerService = $custSvc instanceof ShopCustomerAccountService ? $custSvc : null;
+        $twigEnv = $extraDeps['twig'] ?? ($extraDeps[4] ?? null);
+        $this->twig = $twigEnv instanceof TwigEnvironment ? $twigEnv : null;
     }
 
     public function subscribeStockAlert(ServerRequestInterface $request): ResponseInterface
@@ -72,17 +91,45 @@ final readonly class ShopCatalogPdpActionWebController
         }
 
         try {
-            $ok = $this->pdpService->subscribeBackInStockAlert($dto->productId, $dto->email, $dto->variantId);
-            $response = $this->jsonSuccess($this->responseFactory, [
-                'subscribed' => $ok,
-                'message'    => 'You will be notified as soon as this product becomes available.',
-            ]);
+            $locale = StorefrontWebContextHelper::resolveShopLocale($request);
+            $isVerifiedOwner = $this->isVerifiedAuthenticatedEmail($request, $dto->email);
+            $ok = $this->pdpService->subscribeBackInStockAlert(
+                $dto->productId,
+                $dto->email,
+                $dto->variantId,
+                $locale,
+                $isVerifiedOwner
+            );
+            $response = $ok
+                ? $this->jsonSuccess($this->responseFactory, [
+                    'subscribed' => true,
+                    'message'    => 'You will be notified as soon as this product becomes available.',
+                ])
+                : $this->jsonError($this->responseFactory, 'Product is already in stock or unavailable.', 422);
         } catch (InvalidArgumentException $e) {
             error_log('[ShopCatalogPdpActionWebController] stockAlert validation: ' . $e->getMessage());
             $response = $this->jsonError($this->responseFactory, 'Unable to register stock notification alert.', 422);
         }
 
         return $response;
+    }
+
+    public function confirmStockAlertForm(ServerRequestInterface $request): ResponseInterface
+    {
+        $rawToken = trim((string) ($request->getQueryParams()['token'] ?? ''));
+        $validToken = preg_match('/^[a-fA-F0-9]{64}$/', $rawToken) === 1 ? $rawToken : '';
+
+        return $this->renderStockAlertConfirmation($validToken, false, false, $validToken !== '' ? 200 : 400);
+    }
+
+    public function confirmStockAlertSubmit(ServerRequestInterface $request): ResponseInterface
+    {
+        $val = $this->validationService->validateRequest($request, ShopStockAlertConfirmDto::class);
+        $confirmed = $val->isValid
+            && $val->dto instanceof ShopStockAlertConfirmDto
+            && $this->pdpService->confirmBackInStockAlert($val->dto->token);
+
+        return $this->renderStockAlertConfirmation('', true, $confirmed, $confirmed ? 200 : 422);
     }
 
     public function uploadCpqFile(ServerRequestInterface $request): ResponseInterface
@@ -92,16 +139,17 @@ final readonly class ShopCatalogPdpActionWebController
         if ($preError === null && !$uploaded instanceof UploadedFileInterface) {
             $preError = $this->jsonError($this->responseFactory, 'No CPQ specification file provided.', 422);
         }
-        if ($preError === null && $uploaded instanceof UploadedFileInterface) {
-            $preError = $this->checkSessionUploadQuota($uploaded);
-        }
         $cpqVal = $this->validationService->validateRequest($request, ShopCpqUploadRequestDto::class);
-        if ($preError === null && (!$cpqVal->isValid || !$cpqVal->dto instanceof ShopCpqUploadRequestDto)) {
+        $productId = $cpqVal->dto instanceof ShopCpqUploadRequestDto ? $cpqVal->dto->productId : 0;
+        if ($preError === null && (!$cpqVal->isValid || $productId <= 0)) {
             $preError = $this->jsonError($this->responseFactory, 'Invalid CPQ product reference.', 422);
         }
-        $productId = $cpqVal->dto instanceof ShopCpqUploadRequestDto ? $cpqVal->dto->productId : 0;
-        if ($preError === null && $productId > 0) {
+        if ($preError === null) {
             $preError = $this->verifyCpqProductAccess($request, $productId);
+        }
+        $clientIp = ClientIpResolver::fromEnvironment()->resolve($request) ?: '127.0.0.1';
+        if ($preError === null && $uploaded instanceof UploadedFileInterface) {
+            $preError = $this->checkUploadQuotas($uploaded, $clientIp);
         }
         if ($preError !== null) {
             return $preError;
@@ -111,6 +159,7 @@ final readonly class ShopCatalogPdpActionWebController
         try {
             $stored = $this->uploadValidator->validateAndStore($uploaded, ['pdf', 'image', 'dxf'], 'shop_cpq');
             $this->recordSessionUploadQuota((int) $stored['size']);
+            ShopCpqUploadQuotaGuard::recordStoredUpload($clientIp, (int) $stored['size']);
             $response = $this->jsonSuccess($this->responseFactory, $stored);
         } catch (InvalidArgumentException $e) {
             error_log('[ShopCatalogPdpActionWebController] cpqUpload validation: ' . $e->getMessage());
@@ -132,6 +181,8 @@ final readonly class ShopCatalogPdpActionWebController
                 $error = $this->jsonError($this->responseFactory, 'Selected product is not available.', 404);
             } elseif ($variantId !== null && $variantId > 0 && !$this->hasMatchingVariant($product, $variantId)) {
                 $error = $this->jsonError($this->responseFactory, 'Selected product variant is invalid.', 422);
+            } elseif ($this->isCatalogItemInStock($product, $variantId)) {
+                $error = $this->jsonError($this->responseFactory, 'Selected product is currently in stock.', 422);
             }
         }
 
@@ -140,17 +191,30 @@ final readonly class ShopCatalogPdpActionWebController
 
     private function verifyCpqProductAccess(ServerRequestInterface $request, int $productId): ?ResponseInterface
     {
-        $error = null;
-        if ($this->catalogService !== null) {
-            $product = $this->catalogService->getProduct($productId);
-            if ($product === null || !$this->isProductAccessible($request, $product)) {
-                $error = $this->jsonError($this->responseFactory, 'Selected product is not available.', 404);
-            } elseif ($this->pdpService->loadCpqFields($productId) === []) {
-                $error = $this->jsonError($this->responseFactory, 'Product does not support CPQ file uploads.', 422);
+        if ($productId <= 0) {
+            return $this->jsonError($this->responseFactory, 'Invalid CPQ product reference.', 422);
+        }
+        $product = $this->catalogService?->getProduct($productId);
+        if ($this->catalogService !== null && ($product === null || !$this->isProductAccessible($request, $product))) {
+            return $this->jsonError($this->responseFactory, 'Selected product is not available.', 404);
+        }
+
+        return $this->hasFileCpqField($this->pdpService->loadCpqFields($productId))
+            ? null
+            : $this->jsonError($this->responseFactory, 'Product does not support CPQ file uploads.', 422);
+    }
+
+    /** @param list<array<string, mixed>> $cpqFields */
+    private function hasFileCpqField(array $cpqFields): bool
+    {
+        foreach ($cpqFields as $field) {
+            $type = strtolower(trim((string) ($field['type'] ?? '')));
+            if ($type === 'file' || $type === 'upload') {
+                return true;
             }
         }
 
-        return $error;
+        return false;
     }
 
     private function isProductAccessible(ServerRequestInterface $request, Product $product): bool
@@ -180,14 +244,65 @@ final readonly class ShopCatalogPdpActionWebController
         return false;
     }
 
+    private function isCatalogItemInStock(Product $product, ?int $variantId): bool
+    {
+        if (!$product->isForSale) {
+            return false;
+        }
+        if ($variantId !== null && $variantId > 0) {
+            foreach ($product->variants as $variant) {
+                if ($variant->id === $variantId && $variant->isActive) {
+                    return $variant->stockQuantity > 0;
+                }
+            }
+        }
+
+        return $product->stockQuantity > 0;
+    }
+
+    private function isVerifiedAuthenticatedEmail(ServerRequestInterface $request, string $email): bool
+    {
+        $customerId = $this->sessionManager?->getAuthenticatedCustomerId($request, $this->session);
+        if ($customerId === null || $this->customerService === null) {
+            return false;
+        }
+        $customer = $this->customerService->getCustomer($customerId);
+
+        return $customer !== null
+            && $customer->canAccessAuthenticatedAccount()
+            && $customer->emailVerified
+            && strcasecmp(trim($customer->email), trim($email)) === 0;
+    }
+
+    private function renderStockAlertConfirmation(
+        string $token,
+        bool $submitDone,
+        bool $confirmed,
+        int $status
+    ): ResponseInterface {
+        if ($this->twig !== null) {
+            $html = $this->twig->render('shop/catalog/stock_alert_confirm.twig', [
+                'token'       => $token,
+                'submit_done' => $submitDone,
+                'confirmed'   => $confirmed,
+            ]);
+            return StorefrontWebContextHelper::createHtmlResponse($this->responseFactory, $html, $status);
+        }
+
+        $msg = 'Confirm availability alert via POST.';
+        if ($submitDone) {
+            $msg = $confirmed ? 'Availability alert confirmed.' : 'Confirmation link invalid or already used.';
+        }
+
+        return StorefrontWebContextHelper::createHtmlResponse($this->responseFactory, $msg, $status);
+    }
+
     private function guardCpqUploadSessionAndCapability(ServerRequestInterface $request): ?ResponseInterface
     {
         $customerId = $this->sessionManager?->getAuthenticatedCustomerId($request, $this->session);
         $hasActiveSession = $this->session !== null && $this->session->isActive();
-        $cartCookie = trim((string) ($request->getCookieParams()['ammonly_cart_id'] ?? ''));
-        $hasCartToken = preg_match('/^[a-f0-9]{16,128}$/i', $cartCookie) === 1;
 
-        if ($customerId === null && !$hasActiveSession && !$hasCartToken) {
+        if ($customerId === null && !$hasActiveSession) {
             return $this->jsonError(
                 $this->responseFactory,
                 'An active storefront session is required to upload CPQ files.',
@@ -204,19 +319,21 @@ final readonly class ShopCatalogPdpActionWebController
         return null;
     }
 
-    private function checkSessionUploadQuota(UploadedFileInterface $uploaded): ?ResponseInterface
+    private function checkUploadQuotas(UploadedFileInterface $uploaded, string $clientIp): ?ResponseInterface
     {
-        if ($this->session === null || !$this->session->isActive()) {
-            return null;
+        $incomingSize = max(1, (int) ($uploaded->getSize() ?? 0));
+        if (!ShopCpqUploadQuotaGuard::canAcceptUpload($clientIp, $incomingSize)) {
+            return $this->jsonError($this->responseFactory, 'Upload quota exceeded.', 429);
         }
-        $count = (int) $this->session->get(self::SESSION_CPQ_COUNT_KEY, 0);
-        $bytes = (int) $this->session->get(self::SESSION_CPQ_BYTES_KEY, 0);
-        $incomingSize = max(0, (int) ($uploaded->getSize() ?? 0));
-        if ($count >= self::MAX_CPQ_UPLOADS_PER_SESSION || ($bytes + $incomingSize) > self::MAX_CPQ_BYTES_PER_SESSION) {
-            return $this->jsonError($this->responseFactory, 'Upload quota exceeded for current session.', 429);
-        }
+        $exceedsSession = $this->session !== null
+            && $this->session->isActive()
+            && ((int) $this->session->get(self::SESSION_CPQ_COUNT_KEY, 0) >= self::MAX_CPQ_UPLOADS_PER_SESSION
+                || ((int) $this->session->get(self::SESSION_CPQ_BYTES_KEY, 0) + $incomingSize)
+                    > self::MAX_CPQ_BYTES_PER_SESSION);
 
-        return null;
+        return $exceedsSession
+            ? $this->jsonError($this->responseFactory, 'Upload quota exceeded for current session.', 429)
+            : null;
     }
 
     private function recordSessionUploadQuota(int $storedBytes): void

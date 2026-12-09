@@ -8,12 +8,11 @@ namespace App\Core\Installer\Orchestrator;
 
 defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
-use App\Core\Installer\Contract\ShellCommandRunnerInterface;
-use App\Core\Installer\Dto\InstallBlueprintDto;
-use App\Core\Installer\Infrastructure\NativeShellCommandRunner;
-use App\Core\Installer\InstallerException;
-use App\Core\Installer\Service\DockerTierManifestResolver;
-use App\Core\Installer\Service\InstallerFileSystemHelper;
+use App\Core\Installer\{
+    Contract\ShellCommandRunnerInterface, Dto\InstallBlueprintDto, Infrastructure\NativeShellCommandRunner,
+    InstallerException, Service\DockerTierManifestResolver, Service\InstallerFileSystemHelper,
+};
+use App\Core\Updater\Service\DockerComposeStackReconciler;
 use Closure;
 
 /**
@@ -200,7 +199,7 @@ final readonly class DockerRuntimeVolumeSynchronizer
             $this->assignContainerWwwDataOwnerIfRoot($storageDir . '/topology.php');
         }
         foreach ($blueprint->enabledTiers as $tier) {
-            $this->syncTierContainerStorage($tier, $storageDir);
+            $this->syncTierContainerStorage($tier, $storageDir, $blueprint->dockerPanelWritableCode);
         }
 
         $this->runDockerOrFail(
@@ -213,14 +212,14 @@ final readonly class DockerRuntimeVolumeSynchronizer
     /** Runs a post-startup HTTP smoke probe against `ammonly_ingress` to confirm live readiness. */
     public function verifyIngressSmokeHealth(): void
     {
-        $probe = 'wget -q --spider --no-check-certificate https://127.0.0.1/ || exit 1';
+        $probe = 'wget -q --spider --no-check-certificate --header="Host: ingress" https://127.0.0.1/ || exit 1';
         $this->runDockerOrFail(
             ['docker', 'exec', 'ammonly_ingress', 'sh', '-c', $probe],
             'Post-install HTTPS smoke check on ammonly_ingress failed'
         );
     }
 
-    private function syncTierContainerStorage(string $tier, string $storageDir): void
+    private function syncTierContainerStorage(string $tier, string $storageDir, bool $panelWritableCode): void
     {
         $desc = $this->tierResolver->resolve($tier);
         if ($desc === null) {
@@ -228,7 +227,7 @@ final readonly class DockerRuntimeVolumeSynchronizer
         }
         $safeTier = $desc->name;
         $container = 'ammonly_' . $safeTier;
-        $this->repairTierVolumeOwnership($safeTier);
+        $this->repairTierVolumeOwnership($safeTier, $panelWritableCode);
         $scopedFiles = $this->configScoper->renderScopedConfigs($this->rootDir, $safeTier);
 
         $stagingDir = InstallerFileSystemHelper::createPrivateTempDir('ammonly_cfg_stage_' . $safeTier . '_');
@@ -247,7 +246,9 @@ final readonly class DockerRuntimeVolumeSynchronizer
             InstallerFileSystemHelper::removeDirectoryRecursive($stagingDir);
         }
 
-        $sharedReset = $safeTier === 'panel' ? '&& touch /var/www/html/runtime/.opcache_reset ' : '';
+        $sharedReset = ($safeTier === 'panel' && $panelWritableCode)
+            ? '&& touch /var/www/html/runtime/.opcache_reset '
+            : '';
         $fixAndReload = 'mkdir -p /var/www/html/storage/cluster /var/www/html/storage/runtime '
             . '/var/www/html/storage/cache /var/www/html/storage/logs '
             . '/var/www/html/storage/uploads /var/www/html/storage/temp /var/www/html/config/settings '
@@ -262,7 +263,7 @@ final readonly class DockerRuntimeVolumeSynchronizer
         );
     }
 
-    private function repairTierVolumeOwnership(string $safeTier): void
+    private function repairTierVolumeOwnership(string $safeTier, bool $panelWritableCode): void
     {
         $root = rtrim($this->rootDir, '/\\');
         $mounts = [
@@ -271,7 +272,7 @@ final readonly class DockerRuntimeVolumeSynchronizer
             '-v', "ammonly_vol_{$safeTier}_settings:/mnt/settings",
         ];
         $targets = ['/mnt/storage', '/mnt/cluster', '/mnt/settings'];
-        if ($safeTier === 'panel') {
+        if ($safeTier === 'panel' && $panelWritableCode) {
             foreach (self::PANEL_CODE_DIRS as $dir) {
                 if (is_dir($root . '/' . $dir)) {
                     array_push($mounts, '-v', "{$root}/{$dir}:/mnt/{$dir}");
@@ -346,8 +347,9 @@ final readonly class DockerRuntimeVolumeSynchronizer
         }
         if ($blueprint->tlsMode === InstallBlueprintDto::TLS_LETSENCRYPT) {
             $mountArg = escapeshellarg(rtrim($this->rootDir, '/\\') . '/storage/certbot:/var/www/certbot');
+            $certbotImage = $blueprint->resolveDockerImage('certbot', DockerComposeStackReconciler::CERTBOT_IMAGE);
             $cronLines[] = '15 3 * * * docker run --rm -v /etc/letsencrypt:/etc/letsencrypt '
-                . '-v ' . $mountArg . ' certbot/certbot renew --quiet '
+                . '-v ' . $mountArg . ' ' . $certbotImage . ' renew --quiet '
                 . '&& docker exec ammonly_ingress nginx -s reload >/dev/null 2>&1';
         }
         $readRes = $this->commandRunner->run(['crontab', '-l'], [], $this->rootDir);

@@ -11,10 +11,15 @@ defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 use App\Core\Engine\Application\Security\Support\PermissionContextIdentityHydrator;
 use App\Core\Engine\Domain\Model\ModuleMetadata;
 use App\Core\Engine\Domain\Model\PermissionContext;
+use App\Core\Engine\Domain\Model\SessionStepUpState;
 use App\Core\Memory\Domain\Contract\ResettableCacheInterface;
 use App\Core\Security\Http\ClientIpResolver;
 use App\Core\Security\Middleware\ScopeResolverMiddleware;
+use App\Core\Security\StepUp\Policy\HighRiskAdminSudoGate;
+use App\Core\Security\StepUp\Policy\ProfileMfaStepUpEnforcer;
+use App\Core\Security\StepUp\ReAuthenticationService;
 use App\Core\Tier\Domain\Model\AppTier;
+use App\Modules\User\Infrastructure\Repository\SqlUserMfaDeviceRepository;
 use Psr\Http\Message\ServerRequestInterface;
 use Yiisoft\Session\SessionInterface;
 
@@ -92,6 +97,48 @@ final readonly class PermissionContextFactory implements ResettableCacheInterfac
             $structIds,
             $impersonatorUser,
             $actorTierId
+        )->withStepUpState($this->resolveSessionStepUpState($request, $tier, $actorTierId));
+    }
+
+    private function resolveSessionStepUpState(
+        ServerRequestInterface $request,
+        AppTier $tier,
+        int $actorTierId,
+    ): ?SessionStepUpState {
+        if (!ProfileMfaStepUpEnforcer::isInteractiveSessionRequest($request)) {
+            return null;
+        }
+        $attrSession = $request->getAttribute('session');
+        $session = $this->session ?? ($attrSession instanceof SessionInterface ? $attrSession : null);
+        $hasSessionBackedAuth = $request->getAttribute('auth_type') === 'session'
+            || ($session !== null && ($session->has('user') || $session->has('user_id')));
+        if (!$hasSessionBackedAuth) {
+            return null;
+        }
+
+        $mfaTs = $session !== null
+            ? (int) ($session->get(ReAuthenticationService::SESSION_MFA_STEPUP_TIME_KEY) ?? 0)
+            : 0;
+        $hasFreshMfa = $mfaTs > 0 && (time() - $mfaTs) <= HighRiskAdminSudoGate::MFA_STEP_UP_WINDOW_SECONDS;
+        $pdo = $this->pdo;
+        $actorPrefix = (AppTier::tryFromTierId($actorTierId) ?? $tier)->prefix();
+
+        return new SessionStepUpState(
+            isInteractiveSession: true,
+            hasFreshMfa: $hasFreshMfa,
+            hasEnrolledMfa: null,
+            enrollmentResolver: static function (int $uid) use ($pdo, $actorPrefix): bool {
+                if ($pdo === null || $uid <= 0) {
+                    return false;
+                }
+                try {
+                    return (new SqlUserMfaDeviceRepository($pdo, $actorPrefix))->hasAnyActiveMfaFactor($uid);
+                } catch (\PDOException $e) {
+                    error_log('[PermissionContextFactory] MFA factor lookup failed closed: ' . $e->getMessage());
+                    return false;
+                }
+            },
+            enabledResolver: static fn(): bool => HighRiskAdminSudoGate::isOperationStepUpEnabled($pdo, $actorPrefix),
         );
     }
 
@@ -155,24 +202,33 @@ final readonly class PermissionContextFactory implements ResettableCacheInterfac
         }
 
         $dbData = $this->hydrator->loadUserIdentity($this->pdo, $tier, $userId);
-        if (isset($dbData['special_access']) && (int) $dbData['special_access'] !== 1) {
+        if (
+            ($dbData['user_missing'] ?? false) === true
+            || (isset($dbData['special_access']) && (int) $dbData['special_access'] !== 1)
+        ) {
             return null;
         }
-
-        $hasChanges = $this->applyAuthoritativeDbFields($sessionUser, $dbData);
-        if ((bool) ($sessionUser['is_superuser'] ?? false)) {
-            $sessionUser['profile_id'] = null;
-            $sessionUser['access_id'] = 1;
+        if (($dbData['query_failed'] ?? false) === true) {
+            $sessionUser['is_superuser'] = false;
+            $sessionUser['profile_id'] = 0;
+            $sessionUser['access_id'] = 0;
             $structIds = [];
         } else {
-            $structIds = $this->hydrator->loadUserStructureIds($this->pdo, $tier, $userId);
-            if (($sessionUser['structure_ids'] ?? null) !== $structIds) {
-                $sessionUser['structure_ids'] = $structIds;
-                $hasChanges = true;
+            $hasChanges = $this->applyAuthoritativeDbFields($sessionUser, $dbData);
+            if ((bool) ($sessionUser['is_superuser'] ?? false)) {
+                $sessionUser['profile_id'] = null;
+                $sessionUser['access_id'] = 1;
+                $structIds = [];
+            } else {
+                $structIds = $this->hydrator->loadUserStructureIds($this->pdo, $tier, $userId);
+                if (($sessionUser['structure_ids'] ?? null) !== $structIds) {
+                    $sessionUser['structure_ids'] = $structIds;
+                    $hasChanges = true;
+                }
             }
-        }
-        if ($hasChanges) {
-            $this->persistSessionUser($sessionUser);
+            if ($hasChanges) {
+                $this->persistSessionUser($sessionUser);
+            }
         }
 
         return $structIds;

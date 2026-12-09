@@ -33,7 +33,7 @@ final readonly class DefaultUserRoleAssignmentResolver
         PDO $pdo,
         string|AppTier $tierOrPrefix,
         ?int $fallbackProfileId = null,
-        ?int $fallbackAccessId = 2
+        ?int $fallbackAccessId = null
     ): array {
         $tier = $tierOrPrefix instanceof AppTier
             ? $tierOrPrefix
@@ -42,24 +42,23 @@ final readonly class DefaultUserRoleAssignmentResolver
             return ['profile_id' => null, 'access_id' => null, 'structure_id' => null];
         }
         $prefix = SqlIdentifierValidator::assertIdentifier($tier->prefix(), 'table_prefix');
-        $defaultProf = $fallbackProfileId ?? ($tier === AppTier::shop() ? 1 : 2);
         $repo = new SqlDefaultUserRoleAssignmentRepository($pdo);
         $configured = $repo->readConfiguredSettings($prefix);
 
-        $rawProf = array_key_exists(self::KEY_PROFILE_ID, $configured)
-            ? self::parsePositiveInt($configured[self::KEY_PROFILE_ID])
-            : $defaultProf;
-        $rawAcc = array_key_exists(self::KEY_ACCESS_ID, $configured)
-            ? self::parsePositiveInt($configured[self::KEY_ACCESS_ID])
-            : $fallbackAccessId;
-        $rawStr = array_key_exists(self::KEY_STRUCTURE_ID, $configured)
-            ? self::parsePositiveInt($configured[self::KEY_STRUCTURE_ID])
-            : null;
+        $profSetting = isset($configured[self::KEY_PROFILE_ID]) ? trim($configured[self::KEY_PROFILE_ID]) : '';
+        $accSetting = isset($configured[self::KEY_ACCESS_ID]) ? trim($configured[self::KEY_ACCESS_ID]) : '';
+        $strSetting = isset($configured[self::KEY_STRUCTURE_ID]) ? trim($configured[self::KEY_STRUCTURE_ID]) : '';
 
         return [
-            'profile_id'   => $repo->validateTargetId($prefix . 'mod_profiles_records', $rawProf),
-            'access_id'    => $repo->validateTargetId($prefix . 'mod_access_records', $rawAcc),
-            'structure_id' => $repo->validateTargetId($prefix . 'mod_structure_records', $rawStr),
+            'profile_id'   => $profSetting !== ''
+                ? $repo->validateTargetId($prefix . 'mod_profiles_records', self::parsePositiveInt($profSetting))
+                : $repo->resolveDefaultTargetId($prefix . 'mod_profiles_records', $fallbackProfileId),
+            'access_id'    => $accSetting !== ''
+                ? $repo->validateTargetId($prefix . 'mod_access_records', self::parsePositiveInt($accSetting))
+                : $repo->resolveDefaultTargetId($prefix . 'mod_access_records', $fallbackAccessId),
+            'structure_id' => $strSetting !== ''
+                ? $repo->validateTargetId($prefix . 'mod_structure_records', self::parsePositiveInt($strSetting))
+                : null,
         ];
     }
 

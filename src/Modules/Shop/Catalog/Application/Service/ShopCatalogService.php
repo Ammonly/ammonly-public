@@ -84,135 +84,90 @@ final class ShopCatalogService
         ];
     }
 
-    /**
-     * Resolves product details by ID or URL slug.
-     */
+    /** Resolves product details by ID or URL slug. */
     public function getProduct(string|int $identifier): ?Product
     {
-        if (is_numeric($identifier)) {
-            return $this->catalogRepo->findProductById((int) $identifier);
-        }
-
-        return $this->catalogRepo->findProductBySlug((string) $identifier);
+        return is_numeric($identifier)
+            ? $this->catalogRepo->findProductById((int) $identifier)
+            : $this->catalogRepo->findProductBySlug((string) $identifier);
     }
 
     /**
-     * @return list<Category>
+     * Resolves an active, within-sale-window product ONLY when its category chain is visible to `$visitorContext`.
+     *
+     * @param array<string, mixed> $visitorContext
      */
+    public function getVisibleProduct(
+        string|int $identifier,
+        ?StorefrontViewAccessPolicy $policy = null,
+        array $visitorContext = []
+    ): ?Product {
+        $prod = $this->getProduct($identifier);
+        if ($prod === null) {
+            return null;
+        }
+        $effPolicy = $policy ?? new StorefrontViewAccessPolicy();
+
+        return $this->isCategoryIdAccessible($prod->categoryId, $this->getAllCategories(), $effPolicy, $visitorContext)
+            ? $prod
+            : null;
+    }
+
+    /** @param array<string, mixed> $visitorContext */
+    public function isProductVisibleToVisitor(
+        int $productId,
+        ?StorefrontViewAccessPolicy $policy = null,
+        array $visitorContext = []
+    ): bool {
+        return $productId > 0 && $this->getVisibleProduct($productId, $policy, $visitorContext) !== null;
+    }
+
+    /** @return list<Category> */
     public function getCategories(): array
     {
-        if ($this->categoriesCache === null) {
-            $this->categoriesCache = $this->catalogRepo->findCategories();
-        }
-
-        return $this->categoriesCache;
+        return $this->categoriesCache ??= $this->catalogRepo->findCategories();
     }
 
-    public function getCategory(string $slug): ?Category
-    {
-        return $this->catalogRepo->findCategoryBySlug($slug);
-    }
+    public function getCategory(string $slug): ?Category { return $this->catalogRepo->findCategoryBySlug($slug); }
 
-    /**
-     * @param int $limit
-     * @return list<Product>
-     */
+    /** @return list<Product> */
     public function getFeaturedProducts(int $limit = 8): array
     {
-        if (!isset($this->featuredCache[$limit])) {
-            $this->featuredCache[$limit] = $this->catalogRepo->findFeaturedProducts($limit);
-        }
-
-        return $this->featuredCache[$limit];
+        return $this->featuredCache[$limit] ??= $this->catalogRepo->findFeaturedProducts($limit);
     }
 
-    /**
-     * @param ?int $categoryId
-     * @param ?string $searchQuery
-     * @param string $sortBy
-     * @param int $limit
-     * @param int $offset
-     * @param ?int $supplierId
-     * @return list<Product>
-     */
+    /** @return list<Product> */
     public function getActiveProducts(
-        ?int $categoryId = null,
-        ?string $searchQuery = null,
-        string $sortBy = 'newest',
-        int $limit = 24,
-        int $offset = 0,
-        ?int $supplierId = null
+        ?int $categoryId = null, ?string $searchQuery = null, string $sortBy = 'newest',
+        int $limit = 24, int $offset = 0, ?int $supplierId = null
     ): array {
         $filters = [];
-        if ($categoryId !== null) {
-            $filters['category_id'] = $categoryId;
-        }
-        if ($supplierId !== null) {
-            $filters['supplier_id'] = $supplierId;
-        }
-        if ($searchQuery !== null && $searchQuery !== '') {
-            $filters['query'] = $searchQuery;
-        }
-        if ($sortBy !== '') {
-            $filters['sort'] = $sortBy;
-        }
+        if ($categoryId !== null) { $filters['category_id'] = $categoryId; }
+        if ($supplierId !== null) { $filters['supplier_id'] = $supplierId; }
+        if ($searchQuery !== null && $searchQuery !== '') { $filters['query'] = $searchQuery; }
+        if ($sortBy !== '') { $filters['sort'] = $sortBy; }
 
         return $this->catalogRepo->findProducts($filters, $limit, $offset);
     }
 
-    /**
-     * @return list<ShopSupplier>
-     */
+    /** @return list<ShopSupplier> */
     public function getSuppliers(): array
     {
-        if ($this->suppliersCache === null) {
-            $this->suppliersCache = $this->catalogRepo->findSuppliers();
-        }
-
-        return $this->suppliersCache;
+        return $this->suppliersCache ??= $this->catalogRepo->findSuppliers();
     }
 
-    public function getSupplier(string $slug): ?ShopSupplier
-    {
-        return $this->catalogRepo->findSupplierBySlug($slug);
-    }
-
-    /**
-     * @return list<Category>
-     */
-    public function getAllCategories(): array
-    {
-        return $this->getCategories();
-    }
-
-    public function getCategoryBySlug(string $slug): ?Category
-    {
-        return $this->getCategory($slug);
-    }
-
-    public function getProductBySlug(string $slug): ?Product
-    {
-        return $this->getProduct($slug);
-    }
-
-    /**
-     * @param int $categoryId
-     * @param int $limit
-     * @return list<ShopService>
-     */
+    public function getSupplier(string $slug): ?ShopSupplier { return $this->catalogRepo->findSupplierBySlug($slug); }
+    /** @return list<Category> */
+    public function getAllCategories(): array { return $this->getCategories(); }
+    public function getCategoryBySlug(string $slug): ?Category { return $this->getCategory($slug); }
+    public function getProductBySlug(string $slug): ?Product { return $this->getProduct($slug); }
+    /** @return list<ShopService> */
     public function getCategoryServices(int $categoryId, int $limit = 24): array
     {
         return $this->catalogRepo->findServicesByCategoryId($categoryId, $limit);
     }
-
-    /**
-     * @param int $limit
-     * @return list<ShopService>
-     */
-    public function getAllServices(int $limit = 24): array
-    {
-        return $this->catalogRepo->findServices([], $limit);
-    }
+    /** @return list<ShopService> */
+    public function getAllServices(int $limit = 24): array { return $this->catalogRepo->findServices([], $limit); }
 
     public function getService(string|int $identifier): ?ShopService
     {

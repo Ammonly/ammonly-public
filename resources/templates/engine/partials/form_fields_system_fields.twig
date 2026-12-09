@@ -274,7 +274,7 @@
                             {% set prop_keys = [
                                 'is_mandatory', 'is_unique', 'is_quick_create',
                                 'is_global_search', 'is_sortable', 'is_filterable',
-                                'is_summary', 'sort_order'
+                                'is_summary', 'is_editable_when_locked', 'sort_order'
                             ] %}
                             {% for pk in prop_keys %}
                                 {% if field_by_key[pk] is defined %}

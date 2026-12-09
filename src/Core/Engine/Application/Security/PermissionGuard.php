@@ -15,6 +15,7 @@ use App\Core\Engine\Domain\Exception\PermissionDeniedException;
 use App\Core\Engine\Domain\Model\ModuleMetadata;
 use App\Core\Engine\Domain\Model\PermissionContext;
 use App\Core\Engine\Domain\Model\RecordStatus;
+use App\Core\Security\StepUp\Policy\ProfileMfaStepUpEnforcer;
 use App\Core\Sharing\Application\Service\SharingFieldPolicyService;
 use App\Modules\Profiles\Domain\Repository\ProfilePermissionRepositoryInterface;
 
@@ -33,19 +34,20 @@ readonly class PermissionGuard
     ) {
         $this->tierSuperuserGuard = $tierSuperuserGuard ?? new TierScopedSuperuserGuard();
         $this->evaluator = $evaluator ?? new CapabilityEvaluator(
-            $this->accessRepo,
-            $this->profileRepo,
-            $this->tierSuperuserGuard,
-            null,
-            $this->sharingPolicyService
+            $this->accessRepo, $this->profileRepo, $this->tierSuperuserGuard, null, $this->sharingPolicyService
         );
     }
 
     private function getTierSuperuserGuard(): TierScopedSuperuserGuard
     {
-        $vars = get_object_vars($this);
+        return isset(get_object_vars($this)['tierSuperuserGuard'])
+            ? $this->tierSuperuserGuard
+            : new TierScopedSuperuserGuard();
+    }
 
-        return isset($vars['tierSuperuserGuard']) ? $this->tierSuperuserGuard : new TierScopedSuperuserGuard();
+    public static function hasSuperuserCapability(PermissionContext $context): bool
+    {
+        return $context->isAuthenticated() && $context->isSuperuser;
     }
 
     public function assertReadAccess(ModuleMetadata $module, PermissionContext $context): void
@@ -100,9 +102,7 @@ readonly class PermissionGuard
     }
 
     private function assertRepositoryReadLevel(
-        ModuleMetadata $module,
-        PermissionContext $context,
-        ?bool $readPerm
+        ModuleMetadata $module, PermissionContext $context, ?bool $readPerm
     ): void {
         if ($this->accessRepo === null) {
             if ($module->requiresSuperuserAccess()) {
@@ -111,7 +111,7 @@ readonly class PermissionGuard
 
             return;
         }
-        $level = $this->accessRepo->getModuleLevel($module->name);
+        $level = $this->resolveModuleAccessLevel($module->name, $context->actorAccessId);
         if ($level->isPublic() || $readPerm === true || $module->hasOwnerScope()) {
             return;
         }
@@ -134,13 +134,8 @@ readonly class PermissionGuard
     }
 
     public function assertWriteAccess(
-        ModuleMetadata $module,
-        PermissionContext $context,
-        ?int $ownerId = null,
-        array|string|null $coOwners = [],
-        string $ownerType = 'user',
-        string $action = 'update',
-        mixed ...$extra,
+        ModuleMetadata $module, PermissionContext $context, ?int $ownerId = null,
+        array|string|null $coOwners = [], string $ownerType = 'user', string $action = 'update', mixed ...$extra,
     ): void {
         /** @var int|null $recordStatus */
         $recordStatus = array_key_exists(0, $extra) ? $extra[0] : ($extra['recordStatus'] ?? null);
@@ -164,7 +159,10 @@ readonly class PermissionGuard
         if ($recordStatus === RecordStatus::HIDDEN) {
             throw PermissionDeniedException::superuserRequired($module->name);
         }
-        if ($action === 'create' || $this->isPublicLevelPermitted($module->name, $action, $recordStatus)) {
+        if (
+            $action === 'create'
+            || $this->isPublicLevelPermitted($module->name, $action, $recordStatus, $context->actorAccessId)
+        ) {
             return;
         }
         $this->assertRecordOwnershipOrSharedAccess(
@@ -174,9 +172,7 @@ readonly class PermissionGuard
 
     /** Blocks non-superusers from mutating records belonging to superuser accounts. */
     public function assertTargetRecordNotSuperuser(
-        ModuleMetadata|string $module,
-        PermissionContext $context,
-        object|array $record
+        ModuleMetadata|string $module, PermissionContext $context, object|array $record
     ): void {
         $moduleName = $module instanceof ModuleMetadata ? $module->name : $module;
         if (
@@ -189,10 +185,7 @@ readonly class PermissionGuard
 
     /** @param array<string, mixed> $payload @param array<string, mixed>|null $snapshot */
     public function assertIdentityPrivilegeCeiling(
-        ModuleMetadata $module,
-        PermissionContext $context,
-        array $payload,
-        ?array $snapshot = null
+        ModuleMetadata $module, PermissionContext $context, array $payload, ?array $snapshot = null
     ): void {
         $isIdentity = $module->isIdentityModule()
             || ModuleMetadata::matchesBootstrapCapability($module->name, 'identity');
@@ -213,6 +206,19 @@ readonly class PermissionGuard
         }
     }
 
+    /** @param list<string> $requestedScopes */
+    public function assertDelegatedIdentityCeiling(
+        string $moduleName, PermissionContext $context, int $targetTierId, int $targetProfileId,
+        ?int $targetAccessId = null, array $requestedScopes = [], bool $mutatesProfileGrants = false,
+    ): void {
+        if (!$this->getTierSuperuserGuard()->isSuperuserForModule($moduleName, $context)) {
+            (new Support\DelegatedIdentityCeilingValidator($this))->assertAllowed(
+                $moduleName, $context, $targetTierId, $targetProfileId,
+                $targetAccessId, $requestedScopes, $mutatesProfileGrants
+            );
+        }
+    }
+
     /** @param array<string, mixed> $payload @param array<string, mixed>|null $snapshot */
     private function isPrivilegeAssignmentMutated(array $payload, ?array $snapshot, string $key): bool
     {
@@ -223,29 +229,33 @@ readonly class PermissionGuard
         return $snapshot === null || (int) $payload[$key] !== (int) ($snapshot[$key] ?? 0);
     }
 
-    private function isPublicLevelPermitted(string $moduleName, string $action, ?int $recordStatus): bool
-    {
+    private function isPublicLevelPermitted(
+        string $moduleName, string $action, ?int $recordStatus, ?int $actorAccessId = null
+    ): bool {
         if (in_array($recordStatus, [RecordStatus::HIDDEN, RecordStatus::ALL_WRITE, RecordStatus::ALL_DELETE], true)) {
             return false;
         }
-        $level = $this->accessRepo?->getModuleLevel($moduleName) ?? ModuleAccessLevel::PRIVATE;
+        $level = $this->resolveModuleAccessLevel($moduleName, $actorAccessId);
 
         return ($level === ModuleAccessLevel::PUBLIC_DELETE)
             || ($level === ModuleAccessLevel::PUBLIC_EDIT && $action !== 'delete');
     }
 
-    /**
-     * @param array<int|string, mixed>|string|null $coOwners
-     * @param array<int|string, mixed>|string|null $sharedWith
-     */
+    private function resolveModuleAccessLevel(string $moduleName, ?int $actorAccessId): ModuleAccessLevel
+    {
+        if ($this->accessRepo === null) {
+            return ModuleAccessLevel::PRIVATE;
+        }
+
+        return $actorAccessId !== null
+            ? $this->accessRepo->getModuleLevel($moduleName, $actorAccessId)
+            : $this->accessRepo->getModuleLevel($moduleName);
+    }
+
+    /** @param array<int|string, mixed>|string|null $coOwners @param array<int|string, mixed>|string|null $sharedWith */
     private function assertRecordOwnershipOrSharedAccess(
-        ModuleMetadata $module,
-        PermissionContext $context,
-        ?int $ownerId,
-        string $ownerType,
-        array|string|null $coOwners,
-        string $action,
-        array|string|null $sharedWith = null,
+        ModuleMetadata $module, PermissionContext $context, ?int $ownerId, string $ownerType,
+        array|string|null $coOwners, string $action, array|string|null $sharedWith = null,
     ): void {
         if ($action === 'create' || !$module->hasOwnerScope()) {
             return;
@@ -268,18 +278,11 @@ readonly class PermissionGuard
         }
     }
 
-    /**
-     * @param array<int|string, mixed>|string|null $coOwners
-     * @param array<int|string, mixed>|string|null $sharedWith
-     */
+    /** @param array<int|string, mixed>|string|null $coOwners @param array<int|string, mixed>|string|null $sharedWith */
     public function assertDeleteAccess(
-        ModuleMetadata $module,
-        PermissionContext $context,
-        ?int $ownerId = null,
-        array|string|null $coOwners = [],
-        string $ownerType = 'user',
-        ?int $recordStatus = null,
-        array|string|null $sharedWith = null,
+        ModuleMetadata $module, PermissionContext $context, ?int $ownerId = null,
+        array|string|null $coOwners = [], string $ownerType = 'user',
+        ?int $recordStatus = null, array|string|null $sharedWith = null,
     ): void {
         $this->assertWriteAccess(
             $module, $context, $ownerId, $coOwners, $ownerType, 'delete', $recordStatus, $sharedWith
@@ -287,11 +290,7 @@ readonly class PermissionGuard
     }
 
     public function hasSharedRecordAccess(
-        string $moduleName,
-        PermissionContext $context,
-        string $ownerType,
-        int $ownerId,
-        string $action = 'read'
+        string $moduleName, PermissionContext $context, string $ownerType, int $ownerId, string $action = 'read'
     ): bool {
         if (!$context->isAuthenticated()) {
             return false;
@@ -312,31 +311,32 @@ readonly class PermissionGuard
         }
 
         return $this->accessRepo === null
-            || $this->accessRepo->getModuleLevel($module->name) === ModuleAccessLevel::PRIVATE;
+            || $this->resolveModuleAccessLevel($module->name, $context->actorAccessId) === ModuleAccessLevel::PRIVATE;
     }
 
-    public function getProfileRepository(): ?ProfilePermissionRepositoryInterface
-    {
-        return $this->profileRepo;
+    public function getProfileRepository(): ?ProfilePermissionRepositoryInterface { return $this->profileRepo; }
+    public function assertOperationMfaStepUp(
+        PermissionContext $context, string $moduleName, string $operation, ?string $resolvedModuleName = null,
+    ): void {
+        ProfileMfaStepUpEnforcer::assertModuleOperation(
+            $this->profileRepo, $context, $moduleName, $operation, $resolvedModuleName
+        );
     }
-
-    public function canView(PermissionContext $context, string $view, ?string $module = null): bool
-    {
+    public function assertActionMfaStepUp(
+        PermissionContext $context, string $actionName, ?string $moduleName = null,
+    ): void {
+        ProfileMfaStepUpEnforcer::assertDomainAction($this->profileRepo, $context, $actionName, $moduleName);
+    }
+    public function canView(PermissionContext $context, string $view, ?string $module = null): bool {
         return $this->evaluator->canView($context, $view, $module);
     }
-
-    public function canTool(PermissionContext $context, string $tool): bool
-    {
+    public function canTool(PermissionContext $context, string $tool): bool {
         return $this->evaluator->canTool($context, $tool);
     }
-
-    public function canField(PermissionContext $context, string $module, string $field, string $mode = 'read'): bool
-    {
+    public function canField(PermissionContext $context, string $module, string $field, string $mode = 'read'): bool {
         return $this->evaluator->canField($context, $module, $field, $mode);
     }
-
-    public function canAction(PermissionContext $context, string $action, ?string $module = null): bool
-    {
+    public function canAction(PermissionContext $context, string $action, ?string $module = null): bool {
         return $this->evaluator->canAction($context, $action, $module);
     }
 

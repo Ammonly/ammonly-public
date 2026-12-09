@@ -23,13 +23,14 @@ use App\Core\Grid\GridRequest;
 final readonly class NavigationScope
 {
     /**
-     * @param ModuleMetadata            $module      Module metadata.
-     * @param array<int, FieldMetadata> $fields      Field metadata list.
-     * @param FilterMetadata            $filter      Filter metadata.
-     * @param GridRequest               $request     Grid request.
-     * @param PermissionContext         $context     Security context.
-     * @param bool                      $applyOwner  Whether to apply owner scope.
-     * @param string                    $contextHash Unique query hash.
+     * @param ModuleMetadata            $module         Module metadata.
+     * @param array<int, FieldMetadata> $fields         Profile-visible field metadata list.
+     * @param FilterMetadata            $filter         Filter metadata.
+     * @param GridRequest               $request        Grid request.
+     * @param PermissionContext         $context        Security context.
+     * @param bool                      $applyOwner     Whether to apply owner scope.
+     * @param string                    $contextHash    Unique query hash.
+     * @param array<int, FieldMetadata> $securityFields Full unfiltered module fields for security predicates.
      */
     public function __construct(
         public ModuleMetadata    $module,
@@ -39,6 +40,7 @@ final readonly class NavigationScope
         public PermissionContext $context,
         public bool              $applyOwner,
         public string            $contextHash,
+        public array             $securityFields = [],
     ) {
     }
 }

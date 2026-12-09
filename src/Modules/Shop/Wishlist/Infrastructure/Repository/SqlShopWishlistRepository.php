@@ -27,7 +27,9 @@ final readonly class SqlShopWishlistRepository implements ShopWishlistRepository
     private const string SQL_SELECT_ID_FROM = 'SELECT `id` FROM `';
     private const string ACTIVE_WHERE_CLAUSE =
         'WHERE w.`customer_id` = :cid AND w.`special_access` = 1 '
-        . 'AND p.`is_for_sale` = 1 AND p.`special_access` = 1 ';
+        . 'AND p.`is_for_sale` = 1 AND p.`special_access` = 1 '
+        . 'AND (p.`sale_start_date` IS NULL OR p.`sale_start_date` <= :p_today_end) '
+        . 'AND (p.`sale_end_date` IS NULL OR p.`sale_end_date` >= :p_today_start) ';
 
     private const string PRODUCT_COLS =
         'p.`id`, p.`crm_product_id`, p.`supplier_id`, p.`product_name`, p.`slug`, p.`category_id`, '
@@ -68,7 +70,7 @@ final readonly class SqlShopWishlistRepository implements ShopWishlistRepository
             . 'LIMIT ' . $safeLimit . ' OFFSET ' . $safeOffset;
 
         $stmt = $this->pdo->prepare($sql);
-        $stmt->execute([':cid' => $customerId]);
+        $stmt->execute([':cid' => $customerId] + $this->saleWindowBounds());
         $rows = $stmt->fetchAll(PDO::FETCH_ASSOC);
         if ($rows === []) {
             return [];
@@ -109,7 +111,7 @@ final readonly class SqlShopWishlistRepository implements ShopWishlistRepository
             . 'ORDER BY w.`created_at` DESC, w.`id` DESC';
 
         $stmt = $this->pdo->prepare($sql);
-        $stmt->execute([':cid' => $customerId]);
+        $stmt->execute([':cid' => $customerId] + $this->saleWindowBounds());
 
         $ids = [];
         foreach ($stmt->fetchAll(PDO::FETCH_COLUMN) as $rawId) {
@@ -132,7 +134,7 @@ final readonly class SqlShopWishlistRepository implements ShopWishlistRepository
         $sql = 'SELECT COUNT(DISTINCT w.`id`) ' . $this->activeFromJoinSql() . self::ACTIVE_WHERE_CLAUSE;
 
         $stmt = $this->pdo->prepare($sql);
-        $stmt->execute([':cid' => $customerId]);
+        $stmt->execute([':cid' => $customerId] + $this->saleWindowBounds());
 
         return (int) $stmt->fetchColumn();
     }
@@ -230,9 +232,11 @@ final readonly class SqlShopWishlistRepository implements ShopWishlistRepository
         }
 
         $sql = self::SQL_SELECT_ID_FROM . $this->productsTable() . '` '
-            . 'WHERE `id` = :pid AND `is_for_sale` = 1 AND `special_access` = 1 LIMIT 1';
+            . 'WHERE `id` = :pid AND `is_for_sale` = 1 AND `special_access` = 1 '
+            . 'AND (`sale_start_date` IS NULL OR `sale_start_date` <= :p_today_end) '
+            . 'AND (`sale_end_date` IS NULL OR `sale_end_date` >= :p_today_start) LIMIT 1';
         $stmt = $this->pdo->prepare($sql);
-        $stmt->execute([':pid' => $productId]);
+        $stmt->execute([':pid' => $productId] + $this->saleWindowBounds());
         $eligible = $stmt->fetchColumn() !== false;
 
         if ($eligible && $variantId > 0) {
@@ -269,10 +273,12 @@ final readonly class SqlShopWishlistRepository implements ShopWishlistRepository
 
         $sql = self::SQL_SELECT_ID_FROM . $this->productsTable() . '` '
             . 'WHERE `id` IN (' . implode(', ', $placeholders) . ') '
-            . 'AND `is_for_sale` = 1 AND `special_access` = 1';
+            . 'AND `is_for_sale` = 1 AND `special_access` = 1 '
+            . 'AND (`sale_start_date` IS NULL OR `sale_start_date` <= :p_today_end) '
+            . 'AND (`sale_end_date` IS NULL OR `sale_end_date` >= :p_today_start)';
 
         $stmt = $this->pdo->prepare($sql);
-        $stmt->execute($params);
+        $stmt->execute($params + $this->saleWindowBounds());
 
         return array_values(array_map('intval', $stmt->fetchAll(PDO::FETCH_COLUMN)));
     }
@@ -291,5 +297,12 @@ final readonly class SqlShopWishlistRepository implements ShopWishlistRepository
     private function productsTable(): string
     {
         return $this->tablePrefix . 'mod_products_records';
+    }
+
+    /** @return array{':p_today_start': string, ':p_today_end': string} */
+    private function saleWindowBounds(): array
+    {
+        $today = gmdate('Y-m-d');
+        return [':p_today_start' => $today . ' 00:00:00', ':p_today_end' => $today . ' 23:59:59'];
     }
 }

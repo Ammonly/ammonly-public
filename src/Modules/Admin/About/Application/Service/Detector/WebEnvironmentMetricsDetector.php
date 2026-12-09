@@ -8,6 +8,7 @@ namespace App\Modules\About\Application\Service\Detector;
 
 defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
+use App\Core\Security\Tier\Service\TierOriginIsolationPolicyEvaluator;
 use App\Modules\About\Domain\Model\RequirementCheckResult;
 use App\Modules\About\Domain\Model\SystemRequirement;
 
@@ -84,9 +85,10 @@ final readonly class WebEnvironmentMetricsDetector
             'sec_xframe'            => $this->evaluateXFrameOptions($req),
             'sec_cookie_security'   => $this->evaluateCookieSecurity($req),
             'sec_display_errors'    => $this->evaluateDisplayErrors($req),
-            'sec_php_cve_patch'     => $this->evaluatePhpSecurityPatchLevel($req),
-            'sec_php_ini_hardening' => $this->evaluatePhpIniHardening($req),
-            default                 => new RequirementCheckResult(
+            'sec_php_cve_patch'        => $this->evaluatePhpSecurityPatchLevel($req),
+            'sec_php_ini_hardening'    => $this->evaluatePhpIniHardening($req),
+            'sec_tier_origin_isolation' => $this->evaluateTierOriginIsolation($req, $srv),
+            default                    => new RequirementCheckResult(
                 $req,
                 'Inspected',
                 'pass',
@@ -320,6 +322,14 @@ final readonly class WebEnvironmentMetricsDetector
             $hardened ? 'pass' : 'warning',
             'PHP runtime defense-in-depth directives.'
         );
+    }
+
+    /** @param array<string, mixed> $srv */
+    private function evaluateTierOriginIsolation(SystemRequirement $req, array $srv): RequirementCheckResult
+    {
+        $res = (new TierOriginIsolationPolicyEvaluator())->evaluate(null, $this->isHttpsRequest($srv));
+
+        return new RequirementCheckResult($req, $res['actual'], $res['status'], $res['details']);
     }
 
     /** @return array<string, mixed> */

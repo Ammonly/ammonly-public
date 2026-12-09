@@ -114,7 +114,7 @@ final readonly class DocumentFolderService
         }
 
         $scopedCompanyId = $this->resolveScopedCompanyId($ctx);
-        $parentId = $this->validateParentFolder($dto->parentId, null, $scopedCompanyId);
+        $parentId = $this->validateParentFolder($dto->parentId, null, $scopedCompanyId, $ctx);
         $actorId = max(1, $ctx->actorUserId);
 
         $newId = $this->repository->create([
@@ -144,7 +144,7 @@ final readonly class DocumentFolderService
 
         $scopedCompanyId = $this->resolveScopedCompanyId($ctx);
         $existing = $this->requireAccessibleFolder($folderId, $ctx, 'edit', $scopedCompanyId);
-        $parentId = $this->validateParentFolder($dto->parentId, (int) $existing['id'], $scopedCompanyId);
+        $parentId = $this->validateParentFolder($dto->parentId, (int) $existing['id'], $scopedCompanyId, $ctx);
 
         $this->repository->update($folderId, [
             'folder_name' => trim($dto->folderName),
@@ -206,16 +206,17 @@ final readonly class DocumentFolderService
 
     private function assertDocumentWriteAccess(int $docId, PermissionContext $ctx): void
     {
-        if ($this->crudService === null) {
-            if (!$this->guard->canRecord($ctx, ['id' => $docId, 'module_name' => self::MODULE_DOCUMENTS], 'edit')) {
-                throw new PermissionDeniedException('Access denied to document record.');
+        if ($this->crudService !== null) {
+            try {
+                $record = $this->crudService->read(self::MODULE_DOCUMENTS, $docId, $ctx);
+            } catch (RecordNotFoundException) {
+                throw new DocumentNotFoundException("Document #{$docId} not found.");
             }
-            return;
-        }
-        try {
-            $record = $this->crudService->read(self::MODULE_DOCUMENTS, $docId, $ctx);
-        } catch (RecordNotFoundException) {
-            throw new DocumentNotFoundException("Document #{$docId} not found.");
+        } else {
+            $record = $this->repository->findDocumentSecurityRow($docId);
+            if ($record === null || (int) ($record['special_access'] ?? 1) !== 1) {
+                throw new DocumentNotFoundException("Document #{$docId} not found.");
+            }
         }
         if (!$this->guard->canRecord($ctx, $record + ['module_name' => self::MODULE_DOCUMENTS], 'edit')) {
             throw new PermissionDeniedException('Access denied to document record.');
@@ -235,10 +236,7 @@ final readonly class DocumentFolderService
         if (!$this->isScopedFolderRow($folder, $scopedCompanyId) || $folder === null) {
             throw new DocumentNotFoundException(self::ERR_FOLDER_NOT_FOUND);
         }
-        if (
-            $operation !== 'read'
-            && !$this->guard->canRecord($ctx, $folder + ['module_name' => self::MODULE_DOCUMENTS], $operation)
-        ) {
+        if (!$this->guard->canRecord($ctx, $folder + ['module_name' => self::MODULE_DOCUMENTS], $operation)) {
             throw new PermissionDeniedException('Access denied to folder record.');
         }
 
@@ -253,12 +251,16 @@ final readonly class DocumentFolderService
         }
 
         return $scopedCompanyId === null
-            || !isset($row['company_id'])
-            || (int) $row['company_id'] === $scopedCompanyId;
+            ? true
+            : (isset($row['company_id']) && (int) $row['company_id'] === $scopedCompanyId);
     }
 
-    private function validateParentFolder(?int $parentId, ?int $selfId, ?int $scopedCompanyId): ?int
-    {
+    private function validateParentFolder(
+        ?int $parentId,
+        ?int $selfId,
+        ?int $scopedCompanyId,
+        ?PermissionContext $ctx = null,
+    ): ?int {
         if ($parentId === null || $parentId <= 0) {
             return null;
         }
@@ -269,24 +271,41 @@ final readonly class DocumentFolderService
         $cursor = $parentId;
         $depth = 1;
         $seen = $selfId !== null ? [$selfId => true] : [];
-
         while ($cursor > 0) {
-            if (isset($seen[$cursor])) {
-                throw new ValidationException(['parent_id' => 'Circular folder hierarchy is not allowed.']);
-            }
-            if ($depth >= self::MAX_TREE_DEPTH) {
-                throw new ValidationException(['parent_id' => 'Maximum folder nesting depth exceeded.']);
-            }
-            $seen[$cursor] = true;
-            $parentRow = $this->repository->findById($cursor);
-            if (!$this->isScopedFolderRow($parentRow, $scopedCompanyId) || $parentRow === null) {
-                throw new ValidationException(['parent_id' => 'Selected parent folder does not exist.']);
-            }
-            $cursor = isset($parentRow['parent_id']) ? (int) $parentRow['parent_id'] : 0;
+            $cursor = $this->resolveNextParentCursor($cursor, $depth, $seen, $scopedCompanyId, $ctx);
             ++$depth;
         }
 
         return $parentId;
+    }
+
+    /** @param array<int, bool> $seen */
+    private function resolveNextParentCursor(
+        int $cursor,
+        int $depth,
+        array &$seen,
+        ?int $scopedCompanyId,
+        ?PermissionContext $ctx,
+    ): int {
+        if (isset($seen[$cursor])) {
+            throw new ValidationException(['parent_id' => 'Circular folder hierarchy is not allowed.']);
+        }
+        if ($depth >= self::MAX_TREE_DEPTH) {
+            throw new ValidationException(['parent_id' => 'Maximum folder nesting depth exceeded.']);
+        }
+        $seen[$cursor] = true;
+        $parentRow = $this->repository->findById($cursor);
+        if (!$this->isScopedFolderRow($parentRow, $scopedCompanyId) || $parentRow === null) {
+            throw new ValidationException(['parent_id' => 'Selected parent folder does not exist.']);
+        }
+        if (
+            $ctx !== null
+            && !$this->guard->canRecord($ctx, $parentRow + ['module_name' => self::MODULE_DOCUMENTS], 'read')
+        ) {
+            throw new PermissionDeniedException('Access denied to parent folder record.');
+        }
+
+        return isset($parentRow['parent_id']) ? (int) $parentRow['parent_id'] : 0;
     }
 
     private function resolveScopedCompanyId(PermissionContext $ctx): ?int

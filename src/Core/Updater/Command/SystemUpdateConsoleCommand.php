@@ -56,7 +56,11 @@ final class SystemUpdateConsoleCommand extends Command
             ->addOption('db-admin-user', null, InputOption::VALUE_REQUIRED, 'Optional privileged DB username', '')
             ->addOption(
                 'db-admin-pass', null, InputOption::VALUE_REQUIRED,
-                'Deprecated: privileged DB password (prefer AMMONLY_DB_ADMIN_PASS env var)', ''
+                'Refused unless --insecure-cli-secrets is set (use AMMONLY_DB_ADMIN_PASS env var)', ''
+            )
+            ->addOption(
+                'insecure-cli-secrets', null, InputOption::VALUE_NONE,
+                'Allow deprecated --db-admin-pass CLI flag at operator risk'
             )
             ->addOption(
                 'allow-unsupported-jump', null, InputOption::VALUE_NONE,
@@ -67,6 +71,17 @@ final class SystemUpdateConsoleCommand extends Command
     protected function execute(InputInterface $input, OutputInterface $output): int
     {
         $io = new SymfonyStyle($input, $output);
+        if (trim((string) $input->getOption('db-admin-pass')) !== ''
+            && !(bool) $input->getOption('insecure-cli-secrets')
+        ) {
+            $io->error(
+                'Passing --db-admin-pass on the command line is refused because CLI arguments are visible in '
+                . 'process lists. Set AMMONLY_DB_ADMIN_PASS, use the interactive hidden prompt, or pass '
+                . '--insecure-cli-secrets.'
+            );
+
+            return Command::FAILURE;
+        }
         $specialActionResult = $this->handleDiagnosticOptions($input, $io);
         if ($specialActionResult !== null) {
             return $specialActionResult;

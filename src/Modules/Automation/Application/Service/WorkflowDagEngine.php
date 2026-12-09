@@ -8,20 +8,21 @@ namespace App\Modules\Automation\Application\Service;
 
 defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
+use App\Core\Engine\Domain\{
+    Exception\WorkflowValidationException, Model\PermissionContext, Service\WorkflowEngineInterface
+};
 use App\Core\Tier\Application\Service\TierPrefixResolver;
-use App\Core\Engine\Domain\Exception\WorkflowValidationException;
-use App\Core\Engine\Domain\Model\PermissionContext;
-use App\Core\Engine\Domain\Service\WorkflowEngineInterface;
-use App\Modules\Automation\Application\Service\Dag\WorkflowActionExecutor;
-use App\Modules\Automation\Application\Service\Dag\WorkflowConditionEvaluator;
-use App\Modules\Automation\Application\Service\Dag\WorkflowDagParser;
-use App\Modules\Automation\Domain\Exception\WorkflowAbortedException;
-use App\Modules\Automation\Domain\Model\Workflow;
-use App\Modules\Automation\Domain\Model\WorkflowExecutionContext;
-use App\Modules\Automation\Domain\Repository\WorkflowRepositoryInterface;
+use App\Modules\Automation\Application\Security\{WorkflowGraphDefinitionGuard, WorkflowOwnerContextResolver};
+use App\Modules\Automation\Application\Service\Dag\{
+    WorkflowActionExecutor, WorkflowConditionEvaluator, WorkflowDagParser
+};
+use App\Modules\Automation\Domain\{
+    Exception\WorkflowAbortedException, Model\Workflow,
+    Model\WorkflowExecutionContext, Repository\WorkflowRepositoryInterface
+};
 use Closure;
-use PDO;
 use Exception;
+use PDO;
 
 /** Workflow Directed Acyclic Graph (DAG) Execution Engine (n8n-Inspired v2.0). */
 final readonly class WorkflowDagEngine implements WorkflowEngineInterface
@@ -44,6 +45,7 @@ final readonly class WorkflowDagEngine implements WorkflowEngineInterface
     private WorkflowDagParser $parser;
     private WorkflowConditionEvaluator $conditionEvaluator;
     private WorkflowActionExecutor $actionExecutor;
+    private WorkflowOwnerContextResolver $ownerResolver;
 
     public function __construct(
         private WorkflowRepositoryInterface $workflowRepo,
@@ -51,13 +53,15 @@ final readonly class WorkflowDagEngine implements WorkflowEngineInterface
         ?string $tablePrefix = null,
         ?WorkflowDagParser $parser = null,
         ?WorkflowConditionEvaluator $conditionEvaluator = null,
-        ?WorkflowActionExecutor $actionExecutor = null
+        ?WorkflowActionExecutor $actionExecutor = null,
+        ?WorkflowOwnerContextResolver $ownerResolver = null,
     ) {
         $this->tablePrefix = $tablePrefix ?? (new TierPrefixResolver())->resolvePrefix();
         $this->parser = $parser ?? new WorkflowDagParser();
         $this->conditionEvaluator = $conditionEvaluator
             ?? new WorkflowConditionEvaluator($this->pdo, $this->tablePrefix);
         $this->actionExecutor = $actionExecutor ?? new WorkflowActionExecutor($this->pdo, $this->tablePrefix);
+        $this->ownerResolver = $ownerResolver ?? new WorkflowOwnerContextResolver($this->pdo, $this->tablePrefix);
     }
 
     /** {@inheritdoc} */
@@ -79,10 +83,7 @@ final readonly class WorkflowDagEngine implements WorkflowEngineInterface
         return $currentData;
     }
 
-    /**
-     * @param array<string, mixed>      $data
-     * @param array<string, mixed>|null $snapshot
-     */
+    /** @param array<string, mixed> $data @param array<string, mixed>|null $snapshot */
     public function executeAfterHook(
         string $moduleName, string $triggerType, int $recordId,
         array $data, ?array $snapshot, PermissionContext $context
@@ -100,26 +101,26 @@ final readonly class WorkflowDagEngine implements WorkflowEngineInterface
     ): bool {
         $isRunnable = $workflow->isActive && $workflow->triggerType === 'manual'
             && !$this->shouldSkipExecution($workflow, $recordId);
-        if ($isRunnable) {
-            $this->runSingleWorkflow($workflow, 'manual', $recordId, $data, null, $context);
-        }
-
+        if ($isRunnable) { $this->runSingleWorkflow($workflow, 'manual', $recordId, $data, null, $context); }
         return $isRunnable;
     }
 
-    /**
-     * @param array<string, mixed> $inputData
-     * @param (Closure(string, string): void)|null $stepObserver
-     * @return array<string, mixed>
-     */
+    /** @param array<string, mixed> $inputData @param (Closure(string, string): void)|null $stepObserver */
     public function executeOnDemand(
         Workflow $workflow, ?int $recordId, array $inputData,
         PermissionContext $context, ?Closure $stepObserver = null, bool $dryRun = false
     ): array {
+        if ($this->ownerResolver->resolveOwnerContext($workflow) === null) {
+            return [
+                'record_id' => $recordId, 'status' => self::STATUS_BLOCKED,
+                'input_data' => $this->redactSnapshot($inputData), 'final_data' => $this->redactSnapshot($inputData),
+                'node_executions' => [], 'health_check' => $this->parser->validateGraph($workflow),
+            ];
+        }
         $wfId = (int) $workflow->id;
         $execContext = new WorkflowExecutionContext(
             bin2hex(random_bytes(8)), $wfId, $dryRun ? 'dry_run' : 'manual_run', $workflow->targetModule,
-            $recordId, $inputData, null, $context->actorUserId, [], $dryRun
+            $recordId, $inputData, null, $workflow->owner, [], $dryRun
         );
         $nodes = $this->parser->parseGraphNodes($workflow);
         if ($nodes !== []) {
@@ -127,7 +128,6 @@ final readonly class WorkflowDagEngine implements WorkflowEngineInterface
                 $nodes, $execContext, $workflow, $wfId > 0 ? [$wfId => true] : [], 0, $stepObserver
             );
         }
-
         return [
             'record_id' => $recordId, 'input_data' => $this->redactSnapshot($inputData),
             'final_data' => $this->redactSnapshot($execContext->currentData),
@@ -161,21 +161,25 @@ final readonly class WorkflowDagEngine implements WorkflowEngineInterface
     }
 
     /**
-     * @param array<string, mixed>      $data
+     * @param array<string, mixed> $data
      * @param array<string, mixed>|null $snapshot
-     * @param array<int, bool>          $errorAncestors
-     * @return array<string, mixed>
+     * @param array<int, bool> $errorAncestors
      */
     private function runSingleWorkflow(
         Workflow $workflow, string $triggerType, ?int $recordId,
         array $data, ?array $snapshot, PermissionContext $context, array $errorAncestors = []
     ): array {
-        $startTime = microtime(true);
         $wfId = (int) $workflow->id;
-        $moduleName = $workflow->targetModule;
+        if ($this->ownerResolver->resolveOwnerContext($workflow) === null) {
+            $this->workflowRepo->recordRun(
+                $wfId, $recordId, $triggerType, self::STATUS_BLOCKED, 0, 'Workflow owner is missing or inactive.'
+            );
+            return $data;
+        }
+        $startTime = microtime(true);
         $execContext = new WorkflowExecutionContext(
-            bin2hex(random_bytes(8)), $wfId, $triggerType, $moduleName,
-            $recordId, $data, $snapshot, $context->actorUserId
+            bin2hex(random_bytes(8)), $wfId, $triggerType, $workflow->targetModule,
+            $recordId, $data, $snapshot, $workflow->owner
         );
         $nodes = $this->parser->parseGraphNodes($workflow);
         if ($nodes === []) { return $data; }
@@ -190,7 +194,6 @@ final readonly class WorkflowDagEngine implements WorkflowEngineInterface
             ];
             $this->workflowRepo->recordRun($wfId, $recordId, $triggerType, self::STATUS_SUCCESS, $ms, null, $snap);
             $this->workflowRepo->incrementRuns($wfId);
-
             return $execContext->currentData;
         } catch (WorkflowValidationException $e) {
             $ms = (int) round((microtime(true) - $startTime) * 1000);
@@ -208,11 +211,7 @@ final readonly class WorkflowDagEngine implements WorkflowEngineInterface
         }
     }
 
-    /**
-     * @param array<string, array<string, mixed>> $nodes
-     * @param array<int, bool>                    $ancestors
-     * @param (Closure(string, string): void)|null $stepObserver
-     */
+    /** @param array<string, array<string, mixed>> $nodes @param array<int, bool> $ancestors */
     private function traverseDag(
         array $nodes, WorkflowExecutionContext $execContext, Workflow $workflow,
         array $ancestors = [], int $depth = 0, ?Closure $stepObserver = null
@@ -234,9 +233,10 @@ final readonly class WorkflowDagEngine implements WorkflowEngineInterface
             $inputSnapshot = $this->redactSnapshot($execContext->currentData);
             $branchToFollow = self::OUTPUT_1;
             if (isset($pinData[$nodeId]) && is_array($pinData[$nodeId]) && $pinData[$nodeId] !== []) {
-                $execContext = $execContext->withCurrentData(array_merge($execContext->currentData, $pinData[$nodeId]))
+                $safePin = WorkflowGraphDefinitionGuard::sanitizePinPayload($pinData[$nodeId]) ?? [];
+                $execContext = $execContext->withCurrentData(array_merge($execContext->currentData, $safePin))
                     ->withNodeOutput($nodeId, [
-                        'status' => 'pinned', 'pinned_data_used' => true, 'target_payload' => $pinData[$nodeId],
+                        'status' => 'pinned', 'pinned_data_used' => true, 'target_payload' => $safePin,
                     ]);
             } else {
                 $execContext = $this->executeNodeWithResilience(
@@ -264,10 +264,7 @@ final readonly class WorkflowDagEngine implements WorkflowEngineInterface
         return is_array($decoded) ? $decoded : [];
     }
 
-    /**
-     * @param array<string, mixed> $node
-     * @param array<int, bool>     $ancestors
-     */
+    /** @param array<string, mixed> $node @param array<int, bool> $ancestors */
     private function executeNodeWithResilience(
         string $nodeType, array $node, WorkflowExecutionContext $execContext,
         Workflow $workflow, string &$branchToFollow, array $ancestors = [], int $depth = 0
@@ -338,14 +335,19 @@ final readonly class WorkflowDagEngine implements WorkflowEngineInterface
             return $execContext->withNodeOutput($nodeId, ['status' => 'skipped', 'sub_workflow_id' => $subId]);
         }
         $subWf = $this->workflowRepo->findById($subId);
-        if ($subWf === null || !$subWf->isActive || $subWf->specialAccess !== 1) {
+        if (
+            $subWf === null
+            || !$subWf->isActive
+            || $subWf->specialAccess !== 1
+            || $this->ownerResolver->resolveOwnerContext($subWf) === null
+        ) {
             return $execContext->withNodeOutput($nodeId, ['status' => 'skipped', 'sub_workflow_id' => $subId]);
         }
         $subNodes = $this->parser->parseGraphNodes($subWf);
         $subCtx = new WorkflowExecutionContext(
             $execContext->runId . '_sub_' . $subId, $subId, 'sub_workflow', $subWf->targetModule,
             $execContext->recordId, $execContext->currentData, $execContext->previousSnapshot,
-            $execContext->actorUserId, [], $execContext->dryRun
+            $subWf->owner, [], $execContext->dryRun
         );
         if ($subNodes !== []) {
             $subCtx = $this->traverseDag($subNodes, $subCtx, $subWf, $ancestors + [$subId => true], $depth + 1);

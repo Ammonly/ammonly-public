@@ -79,7 +79,9 @@ final class PermissionContextIdentityHydrator implements ResettableCacheInterfac
         }
 
         $userData = $this->queryUserIdentity($pdo, $tier, $userId);
-        BoundedLruMap::put(self::$profileCache, $cacheKey, $userData, self::MAX_CACHE_ENTRIES, self::class);
+        if (($userData['query_failed'] ?? false) !== true) {
+            BoundedLruMap::put(self::$profileCache, $cacheKey, $userData, self::MAX_CACHE_ENTRIES, self::class);
+        }
 
         return $userData;
     }
@@ -110,8 +112,15 @@ final class PermissionContextIdentityHydrator implements ResettableCacheInterfac
     private function queryUserIdentity(PDO $pdo, AppTier $tier, int $userId): array
     {
         $row = $this->fetchUserRecordRow($pdo, $tier->usersTable(), $userId);
-        if (!is_array($row)) {
-            return $this->defaultUserData();
+        if ($row === false) {
+            return $this->defaultUserData(true);
+        }
+        if ($row === null) {
+            return [
+                ...$this->defaultUserData(false),
+                'user_missing'   => true,
+                'special_access' => 0,
+            ];
         }
 
         return $this->normalizeRow($row);
@@ -154,8 +163,8 @@ final class PermissionContextIdentityHydrator implements ResettableCacheInterfac
         return ($raw !== null && is_numeric($raw) && (int) $raw > 0) ? (int) $raw : 0;
     }
 
-    /** @return array<string, mixed>|null */
-    private function fetchUserRecordRow(PDO $pdo, string $tableName, int $userId): ?array
+    /** @return array<string, mixed>|null|false */
+    private function fetchUserRecordRow(PDO $pdo, string $tableName, int $userId): array|null|false
     {
         $quotedTable = SqlIdentifierValidator::quote($tableName);
         $withCompany = "SELECT `is_superuser`, `special_access`, `profile_id`, `access_id`, `company_id`, "
@@ -177,7 +186,7 @@ final class PermissionContextIdentityHydrator implements ResettableCacheInterfac
             }
         }
 
-        return null;
+        return false;
     }
 
     /**
@@ -212,10 +221,12 @@ final class PermissionContextIdentityHydrator implements ResettableCacheInterfac
     }
 
     /** @return array<string, int|bool|string|null> */
-    private function defaultUserData(): array
+    private function defaultUserData(bool $queryFailed = false): array
     {
         return [
             'found'        => false,
+            'query_failed' => $queryFailed,
+            'is_superuser' => false,
             'profile_id'   => 0,
             'access_id'    => 0,
             'structure_id' => null,

@@ -15,6 +15,8 @@ use App\Core\Engine\Application\Security\PermissionGuard;
 use App\Core\Engine\Domain\Contract\DomainActionHandlerInterface;
 use App\Core\Engine\Domain\Exception\PermissionDeniedException;
 use App\Core\Engine\Domain\Model\PermissionContext;
+use App\Core\Security\StepUp\Exception\MfaStepUpRequiredException;
+use App\Core\Security\StepUp\Http\MfaStepUpResponseBuilder;
 use Psr\Http\Message\ResponseFactoryInterface;
 use Psr\Http\Message\ResponseInterface;
 use Psr\Http\Message\ServerRequestInterface;
@@ -103,7 +105,7 @@ final readonly class CentralEngineActionApiController extends AbstractTierApiCon
         array $recordIds,
         PermissionContext $context,
     ): ResponseInterface {
-        $denied = $this->authorizeActionDispatch($context, $moduleName, $actionName);
+        $denied = $this->authorizeActionDispatch($request, $context, $moduleName, $actionName);
         if ($denied !== null) {
             return $denied;
         }
@@ -120,6 +122,7 @@ final readonly class CentralEngineActionApiController extends AbstractTierApiCon
     }
 
     private function authorizeActionDispatch(
+        ServerRequestInterface $request,
         PermissionContext $context,
         string $moduleName,
         string $actionName
@@ -127,14 +130,22 @@ final readonly class CentralEngineActionApiController extends AbstractTierApiCon
         if (!$context->isAuthenticated()) {
             return $this->jsonError($this->responseFactory, 'Authentication required.', 401);
         }
+        $denied = null;
         try {
             CrossTierBoundaryGuard::assertModuleTierBoundary($moduleName, $context);
+            $denied = $this->guardView($context, $moduleName)
+                ?? $this->guardAction($context, $actionName, $moduleName);
+            if ($denied === null) {
+                $this->permissionGuard?->assertActionMfaStepUp($context, $actionName, $moduleName);
+            }
+        } catch (MfaStepUpRequiredException $e) {
+            $denied = MfaStepUpResponseBuilder::buildFromException($this->responseFactory, $e, $request);
         } catch (PermissionDeniedException $e) {
             error_log('[CentralEngineActionApiController] Tier boundary denied: ' . $e->getMessage());
-            return $this->jsonError($this->responseFactory, 'Forbidden.', 403);
+            $denied = $this->jsonError($this->responseFactory, 'Forbidden.', 403);
         }
 
-        return $this->guardView($context, $moduleName) ?? $this->guardAction($context, $actionName, $moduleName);
+        return $denied;
     }
 
     /** @param list<int> $recordIds */
@@ -156,12 +167,15 @@ final readonly class CentralEngineActionApiController extends AbstractTierApiCon
         $payload = $val->dto->toActionPayload();
         try {
             $result = $handler->execute($moduleName, $actionName, $recordIds, $payload, $context);
+            $response = $this->jsonSuccess($this->responseFactory, $result);
+        } catch (MfaStepUpRequiredException $e) {
+            $response = MfaStepUpResponseBuilder::buildFromException($this->responseFactory, $e, $request);
         } catch (PermissionDeniedException $e) {
             error_log('[CentralEngineActionApiController] Handler denied: ' . $e->getMessage());
-            return $this->jsonError($this->responseFactory, 'Forbidden.', 403);
+            $response = $this->jsonError($this->responseFactory, 'Forbidden.', 403);
         }
 
-        return $this->jsonSuccess($this->responseFactory, $result);
+        return $response;
     }
 
     private function findHandler(

@@ -47,14 +47,14 @@ final class CsvTabularStreamWriter implements TabularStreamWriterInterface
     public function writeHeaders(array $headers): void
     {
         $sanitized = array_map([$this, 'sanitizeCell'], $headers);
-        fputcsv($this->stream, $sanitized, $this->delimiter, '"', '\\');
+        fputcsv($this->stream, $sanitized, $this->delimiter, '"', '');
     }
 
     /** {@inheritdoc} */
     public function writeRow(array $row): void
     {
         $sanitized = array_map([$this, 'sanitizeCell'], $row);
-        fputcsv($this->stream, $sanitized, $this->delimiter, '"', '\\');
+        fputcsv($this->stream, $sanitized, $this->delimiter, '"', '');
     }
 
     /** {@inheritdoc} */

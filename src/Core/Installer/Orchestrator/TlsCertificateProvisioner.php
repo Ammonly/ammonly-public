@@ -148,8 +148,12 @@ final readonly class TlsCertificateProvisioner
                 array_push($dockerCmd, '-p', '80:80');
             }
             $modeArgs = $useWebroot ? ['--webroot', '-w', '/var/www/certbot'] : ['--standalone'];
+            $certbotImg = $blueprint->resolveDockerImage(
+                'certbot',
+                \App\Core\Updater\Service\DockerComposeStackReconciler::CERTBOT_IMAGE
+            );
             $result = $this->commandRunner->run(
-                array_merge($dockerCmd, ['certbot/certbot', 'certonly'], $modeArgs, $baseArgs)
+                array_merge($dockerCmd, [$certbotImg, 'certonly'], $modeArgs, $baseArgs)
             );
         }
 

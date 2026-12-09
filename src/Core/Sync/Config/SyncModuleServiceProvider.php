@@ -16,6 +16,7 @@ use App\Core\Sync\Application\Handler\{
     ShopInquirySyncTargetHandler,
     ShopNewsletterSyncTargetHandler,
     ShopOrderSyncTargetHandler,
+    ShopReviewSyncTargetHandler,
 };
 use App\Core\Sync\Application\Listener\SyncRecordLifecycleListener;
 use App\Core\Sync\Application\Service\{
@@ -304,6 +305,7 @@ final class SyncModuleServiceProvider implements ServiceProviderInterface
                         $c->get(ShopNewsletterSyncTargetHandler::class),
                         $c->get(ShopInquirySyncTargetHandler::class),
                         $c->get(ShopCartSyncTargetHandler::class),
+                        $c->get(ShopReviewSyncTargetHandler::class),
                         $c->get(ShopErpMirrorSyncTargetHandler::class),
                     ]
                     : [];

@@ -336,36 +336,17 @@ final readonly class ShopCustomerRouteDispatcher
             return null;
         }
 
-        if (preg_match('#^/account/orders/(\d+)/(return|complaint)$#', $norm, $m)) {
-            return $this->dispatchOrderAftersalesAction($m[2], (int) $m[1], $method, $request);
+        if (preg_match('#^/account/orders/(\d+)/complaint$#', $norm, $m) === 1) {
+            $orderId = (int) $m[1];
+            return $method === 'POST'
+                ? $this->withCsrf(
+                    $request,
+                    static fn(ServerRequestInterface $r) => $ctrl->submitComplaint($r, $orderId)
+                )
+                : $ctrl->complaintForm($request, $orderId);
         }
 
-        return match (true) {
-            preg_match('#^/account/returns/(\d+)/pdf$#', $norm, $m) === 1 =>
-                $ctrl->downloadReturnPdf($request, (int) $m[1]),
-            $norm === '/account/returns'    => $ctrl->returnsList($request),
-            $norm === '/account/complaints' => $ctrl->complaintsList($request),
-            default                         => null,
-        };
-    }
-
-    private function dispatchOrderAftersalesAction(
-        string $type,
-        int $orderId,
-        string $method,
-        ServerRequestInterface $request
-    ): ResponseInterface {
-        $ctrl = $this->aftersalesWebController;
-        $isPost = $method === 'POST';
-        if ($type === 'return') {
-            return $isPost
-                ? $this->withCsrf($request, static fn(ServerRequestInterface $r) => $ctrl->submitReturn($r, $orderId))
-                : $ctrl->returnForm($request, $orderId);
-        }
-
-        return $isPost
-            ? $this->withCsrf($request, static fn(ServerRequestInterface $r) => $ctrl->submitComplaint($r, $orderId))
-            : $ctrl->complaintForm($request, $orderId);
+        return $norm === '/account/complaints' ? $ctrl->complaintsList($request) : null;
     }
 
     /**

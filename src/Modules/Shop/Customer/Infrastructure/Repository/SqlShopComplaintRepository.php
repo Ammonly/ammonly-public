@@ -33,7 +33,11 @@ final readonly class SqlShopComplaintRepository
     /** @return array<string, mixed>|null */
     public function findCustomerOrder(int $orderId, int $customerId): ?array
     {
-        if (!SqlShopCustomerEmailVerificationRepository::isCustomerEmailVerified(
+        $usersTable = $this->tablePrefix . 'mod_users_records';
+        $verTable = SqlShopCustomerEmailVerificationRepository::tableName($this->tablePrefix);
+        $hasIdentitySchema = SqlTableSchemaHelper::getTableColumns($this->pdo, $usersTable) !== []
+            || SqlTableSchemaHelper::getTableColumns($this->pdo, $verTable) !== [];
+        if ($hasIdentitySchema && !SqlShopCustomerEmailVerificationRepository::isCustomerEmailVerified(
             $this->pdo,
             $customerId,
             $this->tablePrefix

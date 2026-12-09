@@ -93,13 +93,11 @@ final readonly class ApiTokenMiddleware implements MiddlewareInterface
         return $handler->handle($authResult);
     }
 
-    /** Authenticates request against system master token or scoped ApiKey repository. */
+    /** Authenticates request against Panel system master token hash or scoped ApiKey repository. */
     private function authenticateRequest(ServerRequestInterface $request, string $token): ?ServerRequestInterface
     {
-        $expectedSystemToken = $this->getSystemApiToken();
-        if ($expectedSystemToken !== '' && hash_equals($expectedSystemToken, $token)) {
-            $activeTier = $this->sessionAuthenticator->resolveActiveTier($request);
-
+        $activeTier = $this->sessionAuthenticator->resolveActiveTier($request);
+        if ($this->isPanelSystemTokenPermitted($request, $activeTier) && $this->matchesPanelSystemApiToken($token)) {
             return $request
                 ->withAttribute('auth_type', 'token')
                 ->withAttribute('user_id', 1)
@@ -124,7 +122,12 @@ final readonly class ApiTokenMiddleware implements MiddlewareInterface
     private function authenticateWithApiKey(ServerRequestInterface $request, string $token): ?ServerRequestInterface
     {
         $apiKey = $this->apiKeyRepository?->findByToken($token);
-        if ($apiKey === null || !$apiKey->isUsable() || !$this->isApiKeyPermittedOnPlane($request, $apiKey)) {
+        if (
+            $apiKey === null
+            || !$apiKey->isUsable()
+            || !$apiKey->verifyClientSecret($request->getHeaderLine('X-API-Secret'))
+            || !$this->isApiKeyPermittedOnPlane($request, $apiKey)
+        ) {
             return null;
         }
 
@@ -275,13 +278,34 @@ final readonly class ApiTokenMiddleware implements MiddlewareInterface
             ->withAttribute('scopes', $issuer->isPanel() ? ['system', '*'] : ['*']);
     }
 
-    private function getSystemApiToken(): string
+    private function isPanelSystemTokenPermitted(ServerRequestInterface $request, AppTier $activeTier): bool
     {
-        $dbToken = $this->settingsRepository->get('system_api_token', '');
-        if ($dbToken !== '') {
-            return $dbToken;
+        if (!$activeTier->isPanel()) {
+            return false;
+        }
+        $resolved = $request->getAttribute(ResolvedApiRouteContext::ATTRIBUTE_NAME);
+        $path = $request->getUri()->getPath();
+        if (!$resolved instanceof ResolvedApiRouteContext && str_starts_with($path, '/api/v1/')) {
+            $resolved = (new ResolvedApiRouteContextResolver())->resolve($request);
+        }
+        if ($resolved instanceof ResolvedApiRouteContext) {
+            return $resolved->tier->isPanel()
+                && (!$resolved->isExplicitThreePlaneRoute || $resolved->plane === ApiPlane::System);
         }
 
-        return ApiAuthConfigLoader::getSystemApiToken();
+        return true;
+    }
+
+    private function matchesPanelSystemApiToken(string $token): bool
+    {
+        $candidateHash = hash('sha256', $token);
+        $storedHash = strtolower(trim($this->settingsRepository->get('system_api_token_hash', '')));
+        if ($storedHash !== '' && strlen($storedHash) === 64) {
+            return hash_equals($storedHash, $candidateHash);
+        }
+
+        $configToken = ApiAuthConfigLoader::getSystemApiToken();
+
+        return $configToken !== '' && hash_equals(hash('sha256', $configToken), $candidateHash);
     }
 }

@@ -27,10 +27,7 @@ use Yiisoft\Session\SessionInterface;
 
 /**
  * Atomically confirms or rejects pending AI mutation proposals (`SELECT ... FOR UPDATE`),
- * enforcing `snapshot_hash` optimistic locking, `single_confirm` / `double_confirm`,
- * declarative Profile MFA (`300s` window), and `created_by = AI` / `owner = Human` attribution.
- *
- * @package App\Core\Assistant\Application\Service
+ * enforcing `snapshot_hash` optimistic locking, two-request `double_confirm`, and Profile MFA.
  */
 final readonly class AiProposalConfirmationService
 {
@@ -125,7 +122,11 @@ final readonly class AiProposalConfirmationService
         if ($proposal === null) {
             throw AiCopilotException::proposalExpired();
         }
-        if ((string) $proposal['status'] !== 'pending' || strtotime((string) $proposal['expires_at']) < time()) {
+        if ((string) $proposal['status'] !== 'pending') {
+            $this->commitIfOwned($ownTx);
+            throw AiCopilotException::proposalExpired();
+        }
+        if (strtotime((string) $proposal['expires_at']) < time()) {
             $this->proposalRepo->markProposalResolved($currentTier, (int) $proposal['id'], 'expired');
             $this->commitIfOwned($ownTx);
             throw AiCopilotException::proposalExpired();
@@ -134,39 +135,35 @@ final readonly class AiProposalConfirmationService
         return $proposal;
     }
 
-    /**
-     * @param array<string, mixed> $proposal
-     * @return array<string, mixed>|null
-     */
+    /** @param array<string, mixed> $proposal @return array<string, mixed>|null */
     private function checkDoubleConfirmGate(
         AppTier $currentTier,
         array $proposal,
         bool $secondStepConfirmed,
         bool $ownTx,
     ): ?array {
-        $needsStep1 = (string) $proposal['confirmation_mode'] === 'double_confirm'
-            && (int) $proposal['confirmation_step'] === 0
-            && !$secondStepConfirmed;
-        if (!$needsStep1) {
+        $isDouble = (string) $proposal['confirmation_mode'] === 'double_confirm'
+            || strtoupper((string) $proposal['http_method']) === 'DELETE';
+        $step = (int) ($proposal['confirmation_step'] ?? 0);
+        if (!$isDouble || ($step > 0 && $secondStepConfirmed)) {
             return null;
         }
-
-        $this->proposalRepo->advanceDoubleConfirmStep($currentTier, (int) $proposal['id']);
+        if ($step === 0) {
+            $this->proposalRepo->advanceDoubleConfirmStep($currentTier, (int) $proposal['id']);
+        }
         $this->commitIfOwned($ownTx);
 
         return [
             'status'                  => 'awaiting_second_confirm',
             'requires_second_confirm' => true,
             'proposal_token'          => (string) $proposal['proposal_token'],
-            'message'                 => 'Step 1 acknowledged. Please confirm final execution.',
+            'message'                 => $step === 0
+                ? 'Step 1 acknowledged. Please confirm final execution.'
+                : 'Final confirmation flag is required to execute this proposal.',
         ];
     }
 
-    /**
-     * @param array<string, mixed> $proposal
-     * @param list<string>         $selectedFollowUps
-     * @return array<string, mixed>
-     */
+    /** @param array<string, mixed> $proposal @param list<string> $selectedFollowUps @return array<string, mixed> */
     private function executeLockedProposal(
         AppTier $currentTier,
         PermissionContext $humanContext,
@@ -287,10 +284,7 @@ final readonly class AiProposalConfirmationService
         );
     }
 
-    /**
-     * @param array<string, mixed> $proposal
-     * @param array<string, mixed> $extra
-     */
+    /** @param array<string, mixed> $proposal @param array<string, mixed> $extra */
     private function recordProposalAudit(
         AppTier $currentTier,
         PermissionContext $humanContext,

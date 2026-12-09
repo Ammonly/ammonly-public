@@ -128,70 +128,56 @@ final class BootstrapRouteDispatcher
         public readonly ?FilterColumnsApiController $filterColumnsApiController = null,
         public readonly ?ContainerInterface $container = null,
     ) {}
-
-    public static function fromContainer(ContainerInterface $container, ?string $appProfile = 'admin'): self
-    {
-        return BootstrapRouteDispatcherFactory::fromContainer($container, $appProfile ?? 'admin');
-    }
-
+    public static function fromContainer(ContainerInterface $c, ?string $appProfile = 'admin'): self
+    { return BootstrapRouteDispatcherFactory::fromContainer($c, $appProfile ?? 'admin'); }
     public function resolvePermissionGuard(): ?PermissionGuard
     {
         $vars = get_object_vars($this);
         if (isset($vars['container']) && $this->container?->has(PermissionGuard::class)) {
-            $guard = $this->container->get(PermissionGuard::class);
-            return $guard instanceof PermissionGuard ? $guard : null;
+            $g = $this->container->get(PermissionGuard::class);
+            return $g instanceof PermissionGuard ? $g : null;
         }
         try {
             return isset($vars['centralEngineApiController'])
                 ? $this->centralEngineApiController->getCrudService()->getPermissionGuard() : null;
-        } catch (\Exception $e) {
-            error_log($e->getMessage());
-            return null;
-        }
+        } catch (\Exception $e) { error_log($e->getMessage()); return null; }
     }
-
     public function resolvePdo(): ?\PDO
     {
         try {
             return isset(get_object_vars($this)['centralEngineApiController'])
                 ? $this->centralEngineApiController->getCrudService()->getPersistenceManager()->getPdo() : null;
-        } catch (\Exception $e) {
-            error_log($e->getMessage());
-            return null;
-        }
+        } catch (\Exception $e) { error_log($e->getMessage()); return null; }
     }
 
     /** @return list<ModuleRouteDispatcherInterface> */
     private function getDomainDispatchers(): array
     {
-        return $this->cachedDomainDispatchers ??= DomainDispatcherRegistry::createDispatchersFromRouteDispatcher($this);
+        return $this->cachedDomainDispatchers
+            ??= DomainDispatcherRegistry::createDispatchersFromRouteDispatcher($this);
     }
 
     public function getUrlMatcher(): UrlMatcherInterface
     {
         return $this->urlMatcher ?? AppRouterFactory::createMatcher(null, $this->appProfile);
     }
-    public function getDashboardApiController(): ?DashboardApiController
-    {
-        return $this->dashboardApiController;
-    }
+
+    public function getDashboardApiController(): ?DashboardApiController { return $this->dashboardApiController; }
 
     public function dispatch(ServerRequestInterface $request): ResponseInterface
     {
         $apiPrefix = '/api/v' . '1/';
         $path = SafeUriParser::extractPath($request->getUri()->getPath(), '/');
-        if (str_starts_with($path, $apiPrefix) && !$this->isOpenApiSelfEndpoint($path)) {
-            return $this->findExtensionApiResponse($path, $request) ?? $this->apiDispatcher->dispatch(
-                $path,
-                $request,
-                function (ServerRequestInterface $r) use ($path): ?ResponseInterface {
-                    $ctx = $r->getAttribute(ResolvedApiRouteContext::ATTRIBUTE_NAME);
-                    $eff = $ctx instanceof ResolvedApiRouteContext ? $ctx->normalizedHandlerPath : $path;
-                    return $this->dispatchFastAndStatic($eff, $r);
-                }
-            );
-        }
         [$stripped, $strippedReq] = $this->stripActiveTierWebPrefix($path, $request);
+        $apiTarget = str_starts_with($path, $apiPrefix) ? $path : null;
+        $apiReq = $request;
+        if ($apiTarget === null && $stripped !== null && str_starts_with($stripped, $apiPrefix)) {
+            $apiTarget = $stripped;
+            $apiReq = $strippedReq;
+        }
+        if ($apiTarget !== null && !$this->isOpenApiSelfEndpoint($apiTarget)) {
+            return $this->dispatchVersionedApi($apiTarget, $apiReq);
+        }
         if (($stripped ?? $path) === '/.well-known/mcp.json' && strtoupper($request->getMethod()) === 'GET') {
             $mcpReq = ($strippedReq ?? $request)->withUri($request->getUri()->withPath('/api/v1/mcp/manifest'));
 
@@ -205,6 +191,19 @@ final class BootstrapRouteDispatcher
                 new TierSearchIndexingPolicy($this->resolvePdo()), $this->appProfile
             )
             ?? $this->dispatchDynamicRoutes($stripped ?? $path, $strippedReq);
+    }
+
+    private function dispatchVersionedApi(string $apiPath, ServerRequestInterface $request): ResponseInterface
+    {
+        return $this->findExtensionApiResponse($apiPath, $request) ?? $this->apiDispatcher->dispatch(
+            $apiPath,
+            $request,
+            function (ServerRequestInterface $r) use ($apiPath): ?ResponseInterface {
+                $ctx = $r->getAttribute(ResolvedApiRouteContext::ATTRIBUTE_NAME);
+                $eff = $ctx instanceof ResolvedApiRouteContext ? $ctx->normalizedHandlerPath : $apiPath;
+                return $this->dispatchFastAndStatic($eff, $r);
+            }
+        );
     }
 
     /** @return array{0: ?string, 1: ServerRequestInterface} */
@@ -288,10 +287,10 @@ final class BootstrapRouteDispatcher
             authMiddleware: $this->authMiddleware, psr17Factory: $this->psr17Factory,
             documentVerificationWebController: $this->documentVerificationWebController,
             calendarRsvpWebController: $this->calendarRsvpWebController,
-            aboutRequirementsWebController: $this->aboutRequirementsWebController,
-            twig: $this->twig, pdo: $this->resolvePdo(), contextFactory: $this->contextFactory,
+            aboutRequirementsWebController: $this->aboutRequirementsWebController, twig: $this->twig,
+            pdo: $this->resolvePdo(), contextFactory: $this->contextFactory,
             permissionGuard: $this->resolvePermissionGuard(), appProfile: $this->appProfile,
-            container: $this->container,
+            container: $this->container, csrfMiddleware: $this->csrfMiddleware,
         );
         $targetReq = $request->getUri()->getPath() === $path
             ? $request : $request->withUri($request->getUri()->withPath($path));
@@ -340,18 +339,15 @@ final class BootstrapRouteDispatcher
         if ($fb !== null && $fb !== $path && ($res = $this->findDomainResponse($fb, $request)) !== null) {
             return $res;
         }
-        $mbResponse = DomainDispatcherRegistry::dispatchModuleBuilderRoutes(
+        if (($mb = DomainDispatcherRegistry::dispatchModuleBuilderRoutes(
             $path, $request, $this->contextFactory, $this->psr17Factory,
             $this->buildersHubWebController, $this->moduleBuilderWebController, $this->resolvePermissionGuard()
-        );
-        if ($mbResponse !== null) {
-            return $mbResponse;
+        )) !== null) {
+            return $mb;
         }
-        $targetPath = DomainDispatcherRegistry::resolveAliasedPath($path) ?? $path;
+        $t = DomainDispatcherRegistry::resolveAliasedPath($path) ?? $path;
 
-        return $this->dispatchCentralEngineWebRoute(
-            ($targetPath === '/' || $targetPath === '') ? self::PATH_DASHBOARD : $targetPath, $request
-        );
+        return $this->dispatchCentralEngineWebRoute(($t === '/' || $t === '') ? self::PATH_DASHBOARD : $t, $request);
     }
 
     private function resolveDomainFallbackPath(string $path): ?string
@@ -362,19 +358,19 @@ final class BootstrapRouteDispatcher
 
     private function findDomainResponse(string $path, ServerRequestInterface $request): ?ResponseInterface
     {
-        foreach ($this->getDomainDispatchers() as $dispatcher) {
-            if (!$dispatcher->canDispatch($path)) {
+        foreach ($this->getDomainDispatchers() as $d) {
+            if (!$d->canDispatch($path)) {
                 continue;
             }
-            $activeTier = ActiveTierRequestResolver::resolve($request, $this->appProfile);
-            if ($dispatcher instanceof TierRestrictedRouteDispatcherInterface
-                && ($reqSpec = $dispatcher->resolveTierRequirement($path)) !== null
-                && !$reqSpec->isSatisfiedBy($activeTier, $this->resolvePdo())
+            $tier = ActiveTierRequestResolver::resolve($request, $this->appProfile);
+            if ($d instanceof TierRestrictedRouteDispatcherInterface
+                && ($spec = $d->resolveTierRequirement($path)) !== null
+                && !$spec->isSatisfiedBy($tier, $this->resolvePdo())
             ) {
                 return $this->psr17Factory->createResponse(403);
             }
-            if (($subResponse = $dispatcher->dispatch($path, $request)) !== null) {
-                return $subResponse;
+            if (($sub = $d->dispatch($path, $request)) !== null) {
+                return $sub;
             }
         }
         return null;
@@ -383,15 +379,14 @@ final class BootstrapRouteDispatcher
     private function dispatchCentralEngineWebRoute(string $path, ServerRequestInterface $request): ResponseInterface
     {
         $matcher = new CentralEngineRouteMatcher();
-        $activeModules = $this->metadataRepo->findAllActiveModules();
-        [$matchedModule, $action, $recordId] = $matcher->matchModuleRoute('/' . trim($path, '/'), $activeModules);
-        if ($matchedModule === null) {
+        $mods = $this->metadataRepo->findAllActiveModules();
+        [$mod, $act, $id] = $matcher->matchModuleRoute('/' . trim($path, '/'), $mods);
+        if ($mod === null) {
             return $this->psr17Factory->createResponse(404);
         }
-        return $matcher->resolveRemoteRedirect(
-            $matchedModule, $activeModules, $this->instanceContextManager, $this->psr17Factory
-        ) ?? (new CentralEngineRouteDispatcher(
-            $this->centralEngineWebController, $this->contextFactory, $this->authMiddleware, $this->resolvePdo()
-        ))->executeAction($request, $matchedModule->name, $action, $recordId);
+        return $matcher->resolveRemoteRedirect($mod, $mods, $this->instanceContextManager, $this->psr17Factory)
+            ?? (new CentralEngineRouteDispatcher(
+                $this->centralEngineWebController, $this->contextFactory, $this->authMiddleware, $this->resolvePdo()
+            ))->executeAction($request, $mod->name, $act, $id);
     }
 }

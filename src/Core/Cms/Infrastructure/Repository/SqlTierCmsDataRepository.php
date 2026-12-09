@@ -13,7 +13,8 @@ use App\Core\Cms\Domain\Contract\{
 };
 use App\Core\Cms\Domain\Model\{CmsArticleNode, CmsCategoryNode, CmsMenuRouteNode, DirectoryCardItemDto};
 use App\Core\{
-    Database\Security\SqlIdentifierValidator, Engine\Infrastructure\Schema\SqlTableSchemaHelper,
+    Database\Security\SqlIdentifierValidator, Engine\Application\Security\PermissionGuard,
+    Engine\Domain\Model\PermissionContext, Engine\Infrastructure\Schema\SqlTableSchemaHelper,
     Security\Tier\Policy\StorefrontViewAccessPolicy, Tier\Domain\Model\AppTier,
 };
 use DateTimeImmutable;
@@ -67,11 +68,12 @@ final class SqlTierCmsDataRepository implements TierCmsDataProviderInterface
         private readonly PDO $pdo,
         AppTier $tier,
         ?StorefrontViewAccessPolicy $accessPolicy = null,
+        ?PermissionGuard $permissionGuard = null,
     ) {
         $this->prefix = $tier->prefix();
         $this->tierFolder = '/' . $tier->folderName();
         $this->accessPolicy = $accessPolicy ?? new StorefrontViewAccessPolicy();
-        $this->cardLoader = new SqlTierDirectoryCardLoader($pdo, $tier);
+        $this->cardLoader = new SqlTierDirectoryCardLoader($pdo, $tier, $permissionGuard);
     }
 
     /** @return list<CategoryNodeInterface> */
@@ -98,16 +100,10 @@ final class SqlTierCmsDataRepository implements TierCmsDataProviderInterface
     }
 
     /** @param list<CategoryNodeInterface> $categories @return list<CategoryNodeInterface> */
-    public function buildLocalizedCategoryTree(array $categories, string $locale = '*'): array
-    {
-        return $categories;
-    }
+    public function buildLocalizedCategoryTree(array $categories, string $locale = '*'): array { return $categories; }
 
-    /**
-     * @param list<CategoryNodeInterface> $categories
-     * @param array<string, mixed>        $visitorContext
-     * @return list<CategoryNodeInterface>
-     */
+    /** @param list<CategoryNodeInterface> $categories @param array<string, mixed> $visitorContext
+     *  @return list<CategoryNodeInterface> */
     public function filterAccessibleCategories(array $categories, array $visitorContext = []): array
     {
         $out = [];
@@ -320,7 +316,9 @@ final class SqlTierCmsDataRepository implements TierCmsDataProviderInterface
     public function loadModuleDirectoryCards(
         string $moduleName, array $visitorContext = [], ?int $actorCompanyId = null
     ): array {
-        return $this->cardLoader->loadCards($moduleName, $actorCompanyId);
+        $perm = ($visitorContext['permission_context'] ?? null) instanceof PermissionContext
+            ? $visitorContext['permission_context'] : null;
+        return $this->cardLoader->loadCards($moduleName, $actorCompanyId, $perm);
     }
 
     /** @param array<string, mixed> $visitorContext @return list<CmsMenuRouteNode> */

@@ -35,8 +35,13 @@ final readonly class SmimeRecipientCertificateStore
     /**
      * Validates and stores an X.509 public certificate PEM for `$ownerUserId`.
      */
-    public function storeCertificate(int $ownerUserId, string $rawPem, ?string $emailOverride = null): bool
-    {
+    public function storeCertificate(
+        int $ownerUserId,
+        string $rawPem,
+        ?string $emailOverride = null,
+        bool $allowOverwrite = true,
+        bool $requireCertEmailMatch = false,
+    ): bool {
         if ($this->pdo === null || $ownerUserId <= 0 || trim($rawPem) === '' || !function_exists('openssl_x509_read')) {
             return false;
         }
@@ -46,22 +51,26 @@ final readonly class SmimeRecipientCertificateStore
             return false;
         }
         $fingerprint = (string) (@openssl_x509_fingerprint($certRes, 'sha256') ?: hash('sha256', $cleanPem));
-        [$certEmail, $cn] = $this->extractCertificateSubject($cleanPem);
+        [$certEmail, $cn, $authorizedEmails] = $this->extractCertificateSubject($cleanPem);
         $rawTargetEmail = ($emailOverride !== null && trim($emailOverride) !== '') ? $emailOverride : $certEmail;
         $email = $this->normalizeEmail($rawTargetEmail);
+        $emailAllowed = $email !== '' && (!$requireCertEmailMatch || in_array($email, $authorizedEmails, true));
 
-        return $email !== '' && $this->upsertCertificateRow($ownerUserId, $email, $fingerprint, $cn, $cleanPem);
+        return $emailAllowed
+            && $this->upsertCertificateRow($ownerUserId, $email, $fingerprint, $cn, $cleanPem, $allowOverwrite);
     }
 
-    /** @return array{0: string, 1: ?string} */
+    /** @return array{0: string, 1: ?string, 2: list<string>} */
     private function extractCertificateSubject(string $cleanPem): array
     {
         $parsed = @openssl_x509_parse($cleanPem);
-        $subject = is_array($parsed) && is_array($parsed['subject'] ?? null) ? $parsed['subject'] : [];
-        $email = is_string($subject['emailAddress'] ?? null) ? $subject['emailAddress'] : '';
+        $parsedArr = is_array($parsed) ? $parsed : [];
+        $subject = is_array($parsedArr['subject'] ?? null) ? $parsedArr['subject'] : [];
+        $authorized = SmimeCryptoService::extractAuthorizedEmailsFromParsedCert($parsedArr);
+        $email = $authorized[0] ?? (is_string($subject['emailAddress'] ?? null) ? $subject['emailAddress'] : '');
         $cn = is_string($subject['CN'] ?? null) ? mb_substr(trim($subject['CN']), 0, 190) : null;
 
-        return [$email, $cn];
+        return [$email, $cn, $authorized];
     }
 
     /**
@@ -120,6 +129,7 @@ final readonly class SmimeRecipientCertificateStore
         string $fingerprint,
         ?string $cn,
         string $cleanPem,
+        bool $allowOverwrite = true,
     ): bool {
         if ($this->pdo === null) {
             return false;
@@ -128,13 +138,24 @@ final readonly class SmimeRecipientCertificateStore
         try {
             $table = SqlIdentifierValidator::quote($this->resolveTableName());
             $chk = $this->pdo->prepare(
-                "SELECT `id` FROM {$table} WHERE `owner` = :owner AND `email` = :email LIMIT 1"
+                "SELECT `id`, `fingerprint`, `special_access` FROM {$table} "
+                . 'WHERE `owner` = :owner AND `email` = :email LIMIT 1'
             );
             $hasExisting = $chk instanceof PDOStatement
                 && $chk->execute([':owner' => $ownerUserId, ':email' => $email]);
-            $existingId = $hasExisting ? (int) $chk->fetchColumn() : 0;
+            $existingRow = $hasExisting ? $chk->fetch(PDO::FETCH_ASSOC) : false;
+            $existingId = is_array($existingRow) ? (int) ($existingRow['id'] ?? 0) : 0;
 
             if ($existingId > 0) {
+                $existingFp = is_array($existingRow) ? trim((string) ($existingRow['fingerprint'] ?? '')) : '';
+                $existingActive = is_array($existingRow) && (int) ($existingRow['special_access'] ?? 0) === 1;
+                $overwriteBlocked = !$allowOverwrite
+                    && $existingActive
+                    && $existingFp !== ''
+                    && !hash_equals($existingFp, $fingerprint);
+                if ($overwriteBlocked) {
+                    return false;
+                }
                 $upd = $this->pdo->prepare(
                     "UPDATE {$table} SET `fingerprint` = :fp, `subject_cn` = :cn, `cert_pem` = :pem, "
                     . '`special_access` = 1 WHERE `id` = :id AND `owner` = :owner'

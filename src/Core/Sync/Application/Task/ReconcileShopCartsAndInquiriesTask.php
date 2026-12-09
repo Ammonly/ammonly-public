@@ -15,6 +15,7 @@ use App\Core\Settings\Infrastructure\Service\RuntimeSettingResolver;
 use App\Core\Sync\Application\Service\ShopCartCrmSyncService;
 use App\Core\Sync\Application\Service\ShopErpMirrorSyncService;
 use App\Core\Sync\Application\Service\ShopInquiryCrmSyncService;
+use App\Core\Sync\Application\Service\ShopReviewCrmSyncService;
 use App\Core\Sync\Application\Service\ShopToCrmSyncOutboxWorker;
 use App\Core\Sync\Infrastructure\Repository\PanelShopTierConnectionPool;
 use App\Core\Sync\Infrastructure\Repository\SqlShopSyncOutboxRepository;
@@ -88,6 +89,7 @@ final readonly class ReconcileShopCartsAndInquiriesTask implements CronTaskInter
         $inquiryStats = $inquiryService->reconcileBatch(50);
         $mirrorService?->reconcileErpMirrorsBatch(100);
         if ($resolvedPdo instanceof PDO) {
+            ShopReviewCrmSyncService::createFromPdo($resolvedPdo)->reconcileBatch(50);
             (new \App\Core\Sync\Application\Service\WorkflowShopTierReplicator($resolvedPdo))
                 ->replicateCatalogOnly(2);
         }

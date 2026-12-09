@@ -13,6 +13,7 @@ use App\Core\Api\Client\TierApiClientInterface;
 use App\Core\Api\Client\TierApiResponse;
 use App\Core\Api\Domain\Model\ApiPlane;
 use App\Core\Cron\Application\Contract\CronExecutionGatewayInterface;
+use App\Core\Engine\Domain\Model\PermissionContext;
 use App\Core\Tier\Domain\Model\AppTier;
 use DomainException;
 use Nyholm\Psr7\Factory\Psr17Factory;
@@ -33,6 +34,7 @@ final readonly class CronLocalSubRequestApiClient implements TierApiClientInterf
         private CronExecutionGatewayInterface $cronGateway,
         private Psr17Factory $psr17Factory,
         private AppTier $activeTier,
+        private ?PermissionContext $actorContext = null,
     ) {
     }
 
@@ -95,8 +97,13 @@ final readonly class CronLocalSubRequestApiClient implements TierApiClientInterf
         $this->assertOneWayTopology($targetTier, $plane);
         $cleanPath = $this->normalizeCronSubPath($endpoint);
         $request = $this->psr17Factory->createServerRequest($method, '/api/v1' . $cleanPath)
+            ->withAttribute('internal_subrequest', true)
+            ->withAttribute('cron_local_subrequest', true)
             ->withQueryParams($queryParams)
             ->withParsedBody($payload);
+        if ($this->actorContext !== null) {
+            $request = $request->withAttribute('permission_context', $this->actorContext);
+        }
 
         $response = $this->dispatchCronEndpoint($method, $cleanPath, $request);
 

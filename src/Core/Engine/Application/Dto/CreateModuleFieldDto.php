@@ -155,6 +155,7 @@ final class CreateModuleFieldDto
      */
     public function toArray(): array
     {
+        $isSecret = \App\Core\Engine\Domain\Policy\SecretUiTypePolicy::isSecretUiTypeId($this->uitype_id);
         $result = [
             'label'            => $this->label,
             'field_key'        => $this->field_key ?? '',
@@ -170,11 +171,11 @@ final class CreateModuleFieldDto
             'is_mandatory'     => !empty($this->is_mandatory) ? 1 : 0,
             'is_unique'        => !empty($this->is_unique) ? 1 : 0,
             'is_quick_create'  => !empty($this->is_quick_create) ? 1 : 0,
-            'is_global_search' => !empty($this->is_global_search) ? 1 : 0,
+            'is_global_search' => (!$isSecret && !empty($this->is_global_search)) ? 1 : 0,
             'composite_fields' => $this->composite_fields,
             'hide_subfields'   => !empty($this->hide_subfields) ? 1 : 0,
-            'is_sortable'      => !empty($this->is_sortable) ? 1 : 0,
-            'is_filterable'    => !empty($this->is_filterable) ? 1 : 0,
+            'is_sortable'      => (!$isSecret && !empty($this->is_sortable)) ? 1 : 0,
+            'is_filterable'    => (!$isSecret && !empty($this->is_filterable)) ? 1 : 0,
             'is_readonly'      => !empty($this->is_readonly) ? 1 : 0,
             'is_summary'       => !empty($this->is_summary) ? 1 : 0,
             'sort_order'       => $this->sort_order,

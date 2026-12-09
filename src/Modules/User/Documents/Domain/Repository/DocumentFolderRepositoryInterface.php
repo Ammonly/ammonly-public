@@ -60,4 +60,11 @@ interface DocumentFolderRepositoryInterface
      * @param list<int> $documentIds
      */
     public function assignDocumentsToFolder(array $documentIds, ?int $folderId): int;
+
+    /**
+     * Loads full security/ownership columns for a single document record by primary key.
+     *
+     * @return array<string, mixed>|null
+     */
+    public function findDocumentSecurityRow(int $documentId): ?array;
 }

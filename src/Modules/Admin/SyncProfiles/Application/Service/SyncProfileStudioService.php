@@ -8,6 +8,8 @@ namespace App\Modules\Admin\SyncProfiles\Application\Service;
 
 defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
+use App\Core\Engine\Application\Security\PermissionGuard;
+use App\Core\Engine\Domain\Model\PermissionContext;
 use App\Core\Sync\Domain\Repository\SyncProfileRepositoryInterface;
 use App\Core\Sync\Infrastructure\Repository\SqlDeclarativeSyncProfileReader;
 use App\Core\Tier\Domain\Model\AppTier;
@@ -208,9 +210,17 @@ final readonly class SyncProfileStudioService
     public function simulateDryRun(
         ?array $moduleRow,
         int $sourceRecordId,
-        string $directionMode = 'source_to_target'
+        string $directionMode = 'source_to_target',
+        ?PermissionContext $actorContext = null,
+        ?PermissionGuard $permissionGuard = null,
     ): ?array {
-        return $this->policyHelper->simulateDryRun($moduleRow, $sourceRecordId, $directionMode);
+        return $this->policyHelper->simulateDryRun(
+            $moduleRow,
+            $sourceRecordId,
+            $directionMode,
+            $actorContext,
+            $permissionGuard
+        );
     }
 
     public function autoMapFields(int $profileId, int $moduleId): void

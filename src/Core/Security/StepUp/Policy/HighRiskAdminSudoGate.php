@@ -10,8 +10,10 @@ defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
 use App\Core\Engine\Domain\Model\PermissionContext;
 use App\Core\Security\StepUp\Middleware\SudoModeMiddleware;
+use App\Core\Settings\Infrastructure\Service\RuntimeSettingResolver;
 use App\Modules\Profiles\Domain\Repository\ProfileMfaPermissionRepositoryInterface;
 use Closure;
+use PDO;
 use Psr\Http\Message\ResponseInterface;
 use Psr\Http\Message\ServerRequestInterface;
 
@@ -19,23 +21,21 @@ use Psr\Http\Message\ServerRequestInterface;
  * Declarative Profile-Driven MFA Step-Up Gate.
  *
  * Evaluates per-module (`mfa_create`, `mfa_edit`, `mfa_delete`) and per-action (`require_mfa`)
- * flags configured in the actor's Permission Profile (`/system/profiles`) without hardcoded URL lists.
- * Enforces a strict 5-minute (`300s`) MFA-only freshness window and blocks unenrolled accounts.
+ * flags configured in the actor's Permission Profile (`/system/profiles`) without hardcoded URL lists,
+ * gated globally by `security.enable_operation_mfa_step_up` in `/settings/parameters`.
  */
 final readonly class HighRiskAdminSudoGate
 {
     public const int MFA_STEP_UP_WINDOW_SECONDS = 300;
+    public const string SETTING_ENABLE_OPERATION_STEP_UP = 'security.enable_operation_mfa_step_up';
 
-    /** @var array<string, string> */
-    private const array DEDICATED_PREFIX_MODULES = [
-        '/api/v1/access'                => 'system_access',
-        '/api/v1/system/sso-providers'  => 'sso_providers',
-        '/api/v1/system/module-builder' => 'system_modules',
-        '/api/v1/system/updates'        => 'system_updates',
-    ];
+    public static function isOperationStepUpEnabled(?PDO $pdo = null, ?string $prefix = null): bool
+    {
+        return RuntimeSettingResolver::getBool(self::SETTING_ENABLE_OPERATION_STEP_UP, $pdo, $prefix, true);
+    }
 
     /**
-     * Returns false when no declarative profile MFA policy is provided (zero hardcoded URL lists).
+     * Returns false when operational step-up is disabled or no declarative profile MFA policy is provided.
      */
     public static function requiresSudo(
         string $normalizedPath,
@@ -43,7 +43,7 @@ final readonly class HighRiskAdminSudoGate
         ?ProfileMfaPermissionRepositoryInterface $mfaRepo = null,
         ?int $profileId = null,
     ): bool {
-        if ($mfaRepo === null || $profileId === null || $profileId <= 0) {
+        if ($mfaRepo === null || $profileId === null || $profileId <= 0 || !self::isOperationStepUpEnabled()) {
             return false;
         }
 
@@ -75,7 +75,12 @@ final readonly class HighRiskAdminSudoGate
         string $normalizedPath,
         ServerRequestInterface $request,
     ): bool {
-        if ($sudoMiddleware === null || $mfaRepo === null || $request->getAttribute('auth_type') !== 'session') {
+        if (
+            $sudoMiddleware === null
+            || $mfaRepo === null
+            || $request->getAttribute('auth_type') !== 'session'
+            || !self::isOperationStepUpEnabled()
+        ) {
             return false;
         }
         $ctx = $request->getAttribute('permission_context');
@@ -135,108 +140,6 @@ final readonly class HighRiskAdminSudoGate
         string $method,
         ?ServerRequestInterface $request = null,
     ): ?array {
-        $normalizedPath = self::normalizePath($path);
-        $upperMethod = strtoupper($method);
-        $enginePattern = '#^/api/v1/engine/([a-z0-9_]+)(?:/(\d+))?(?:/([a-z0-9_-]+))?(?:/([a-z0-9_-]+))?$#i';
-        if (preg_match($enginePattern, $normalizedPath, $m)) {
-            return self::resolveEngineTarget($m, $upperMethod, $request);
-        }
-
-        return self::resolveDedicatedModuleTarget($normalizedPath, $upperMethod);
-    }
-
-    private static function normalizePath(string $path): string
-    {
-        $trimmed = trim($path);
-        if ($trimmed === '' || $trimmed === '/') {
-            return $trimmed;
-        }
-
-        return rtrim($trimmed, '/');
-    }
-
-    /**
-     * @return array{kind: 'crud', module: string, op: string}|null
-     */
-    private static function resolveDedicatedModuleTarget(string $path, string $method): ?array
-    {
-        if ($path === '/api/v1/profiles' || str_starts_with($path, '/api/v1/profiles/')) {
-            $isProfileSubEdit = $method === 'POST' && preg_match('#^/api/v1/profiles/\d+/#', $path) === 1;
-            $op = $isProfileSubEdit ? 'edit' : self::mapMethodToCrudOp($method);
-
-            return ['kind' => 'crud', 'module' => 'system_profiles', 'op' => $op];
-        }
-        if (
-            str_starts_with($path, '/api/v1/server/instances')
-            || $path === '/api/v1/cluster/unpair'
-            || $path === '/api/v1/cluster/indexing'
-        ) {
-            $op = ($method === 'DELETE' || $path === '/api/v1/cluster/unpair') ? 'delete' : 'edit';
-            return ['kind' => 'crud', 'module' => 'server_instances', 'op' => $op];
-        }
-
-        $matched = null;
-        foreach (self::DEDICATED_PREFIX_MODULES as $prefix => $modName) {
-            if (str_starts_with($path, $prefix)) {
-                $matched = ['kind' => 'crud', 'module' => $modName, 'op' => self::mapMethodToCrudOp($method)];
-                break;
-            }
-        }
-
-        return $matched;
-    }
-
-    private static function mapMethodToCrudOp(string $method): string
-    {
-        if ($method === 'DELETE') {
-            return 'delete';
-        }
-
-        return $method === 'POST' ? 'create' : 'edit';
-    }
-
-    /**
-     * @param array<int, string> $m
-     * @return array{kind: 'crud', module: string, op: string}
-     *     |array{kind: 'action', module: ?string, action: string}
-     *     |null
-     */
-    private static function resolveEngineTarget(
-        array $m,
-        string $method,
-        ?ServerRequestInterface $request,
-    ): ?array {
-        $module = strtolower($m[1]);
-        $idPart = $m[2] ?? '';
-        $seg3 = strtolower($m[3] ?? '');
-        $seg4 = strtolower($m[4] ?? '');
-
-        if ($seg3 === 'actions' && $seg4 !== '') {
-            return ['kind' => 'action', 'module' => $module, 'action' => $seg4];
-        }
-
-        $crudOp = self::resolveEngineCrudOp($idPart, $seg3, $method, $request);
-
-        return $crudOp !== null ? ['kind' => 'crud', 'module' => $module, 'op' => $crudOp] : null;
-    }
-
-    private static function resolveEngineCrudOp(
-        string $idPart,
-        string $seg3,
-        string $method,
-        ?ServerRequestInterface $request,
-    ): ?string {
-        $resolved = null;
-        if ($idPart === '' && $seg3 === '' && $method === 'POST') {
-            $resolved = 'create';
-        } elseif ($idPart === '' && $seg3 === 'bulk' && $method === 'POST') {
-            $body = $request?->getParsedBody();
-            $bulkAct = is_array($body) ? strtolower((string) ($body['action'] ?? '')) : '';
-            $resolved = $bulkAct === 'delete' ? 'delete' : 'edit';
-        } elseif ($idPart !== '' && ($seg3 === '' || $seg3 === 'status')) {
-            $resolved = ($seg3 === '' && $method === 'DELETE') ? 'delete' : 'edit';
-        }
-
-        return $resolved;
+        return StateChangingRouteStepUpClassifier::resolveOperationTarget($path, $method, $request);
     }
 }

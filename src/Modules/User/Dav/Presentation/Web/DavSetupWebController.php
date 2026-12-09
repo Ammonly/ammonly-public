@@ -9,6 +9,7 @@ namespace App\Modules\Dav\Presentation\Web;
 defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
 use App\Core\Tier\Application\Service\TierPrefixResolver;
+use App\Modules\Dav\Application\Service\DavAccountResolver;
 use App\Modules\Dav\Domain\Model\DavDevice;
 use App\Modules\Dav\Domain\Repository\DavDeviceRepositoryInterface;
 use App\Modules\Dav\Infrastructure\Config\AppleMobileConfigGenerator;
@@ -35,6 +36,7 @@ final readonly class DavSetupWebController
         private AppleMobileConfigGenerator $configGenerator,
         private Psr17Factory $psr17Factory,
         private string $davHost = '',
+        private ?DavAccountResolver $accountResolver = null,
     ) {
     }
 
@@ -97,18 +99,12 @@ final readonly class DavSetupWebController
 
     private function resolveDavHost(): string
     {
-        if (trim($this->davHost) !== '') {
-            return trim($this->davHost);
-        }
-        $envUrl = getenv('DAV_BASE_URL');
-        if (is_string($envUrl) && trim($envUrl) !== '') {
-            $parsedHost = parse_url(trim($envUrl), PHP_URL_HOST);
-            if (is_string($parsedHost) && $parsedHost !== '') {
-                return $parsedHost;
-            }
+        $configured = trim($this->davHost);
+        if ($configured !== '') {
+            return $configured;
         }
 
-        return '';
+        return $this->accountResolver?->resolveConfiguredHost() ?? '';
     }
 
     /**
@@ -175,11 +171,12 @@ final readonly class DavSetupWebController
     private function renderSetupHtml(string $deviceName, string $email, string $token): string
     {
         $safeName = htmlspecialchars($deviceName, ENT_QUOTES, self::ENCODING_UTF8);
-        $safeEmail = htmlspecialchars($email, ENT_QUOTES, self::ENCODING_UTF8);
+        $maskedEmail = $this->maskEmailForPublicDisplay($email);
+        $safeEmail = htmlspecialchars($maskedEmail, ENT_QUOTES, self::ENCODING_UTF8);
         $safeToken = htmlspecialchars($token, ENT_QUOTES, self::ENCODING_UTF8);
 
         $profileUrl = '/dav/profile/' . $safeToken . '.mobileconfig';
-        $davx5Url = 'davx5://login?user=' . urlencode($email);
+        $davx5Url = 'davx5://login';
 
         return <<<HTML
 <!DOCTYPE html>
@@ -252,6 +249,20 @@ final readonly class DavSetupWebController
 </body>
 </html>
 HTML;
+    }
+
+    private function maskEmailForPublicDisplay(string $email): string
+    {
+        $parts = explode('@', trim($email), 2);
+        if (count($parts) !== 2 || $parts[0] === '' || $parts[1] === '') {
+            return '***';
+        }
+        [$local, $domain] = $parts;
+        if (strlen($local) <= 2) {
+            return substr($local, 0, 1) . '***@' . $domain;
+        }
+
+        return substr($local, 0, 1) . '***' . substr($local, -1) . '@' . $domain;
     }
 
     private function renderError(string $message, int $status): ResponseInterface

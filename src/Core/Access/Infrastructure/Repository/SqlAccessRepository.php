@@ -59,27 +59,35 @@ final readonly class SqlAccessRepository implements AccessRepositoryInterface
         $this->moduleLevelRepo = $moduleLevelRepo ?? new SqlModuleAccessLevelRepository($this->pdo, $this->tablePrefix);
     }
 
-    public function getModuleLevel(string $moduleName): ModuleAccessLevel
+    public function getModuleLevel(string $moduleName, ?int $accessId = null): ModuleAccessLevel
     {
-        return $this->moduleLevelRepo->getModuleLevel($moduleName);
+        return $this->moduleLevelRepo->getModuleLevel($moduleName, $accessId);
     }
 
-    public function getAllModuleLevels(): array
+    public function getAllModuleLevels(?int $accessId = null): array
     {
-        return $this->moduleLevelRepo->getAllModuleLevels();
+        return $this->moduleLevelRepo->getAllModuleLevels($accessId);
     }
 
-    public function setModuleLevel(string $moduleName, ModuleAccessLevel $level, ?int $updatedBy = null): void
-    {
-        $this->moduleLevelRepo->setModuleLevel($moduleName, $level, $updatedBy);
+    public function setModuleLevel(
+        string $moduleName,
+        ModuleAccessLevel $level,
+        ?int $updatedBy = null,
+        ?int $accessId = null
+    ): void {
+        $this->moduleLevelRepo->setModuleLevel($moduleName, $level, $updatedBy, $accessId);
         if ($level === ModuleAccessLevel::PRIVATE) {
             $this->recompileModule($moduleName);
         }
     }
 
-    public function setModuleLevelsBatch(array $moduleNames, ModuleAccessLevel $level, ?int $updatedBy = null): void
-    {
-        $this->moduleLevelRepo->setModuleLevelsBatch($moduleNames, $level, $updatedBy);
+    public function setModuleLevelsBatch(
+        array $moduleNames,
+        ModuleAccessLevel $level,
+        ?int $updatedBy = null,
+        ?int $accessId = null
+    ): void {
+        $this->moduleLevelRepo->setModuleLevelsBatch($moduleNames, $level, $updatedBy, $accessId);
         if ($level === ModuleAccessLevel::PRIVATE) {
             $this->recompileModulesBatch($moduleNames);
         }
@@ -264,7 +272,7 @@ final readonly class SqlAccessRepository implements AccessRepositoryInterface
         if ($actorAccessId !== null && $actorAccessId <= 0) {
             return false;
         }
-        $level = $this->moduleLevelRepo->getModuleLevel($moduleName, $actorAccessId ?? 1);
+        $level = $this->moduleLevelRepo->getModuleLevel($moduleName, $actorAccessId);
         $rules = $this->findMatchingRules($moduleName, $actorUserId, $actorStructureIds, $actorAccessId);
 
         return $level->isPublic()

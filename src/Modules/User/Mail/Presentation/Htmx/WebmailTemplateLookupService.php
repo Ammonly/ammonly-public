@@ -46,14 +46,17 @@ final readonly class WebmailTemplateLookupService
             return [];
         }
 
-        if ($permContext !== null && $module !== '') {
-            $guard = $this->permissionGuard ?? new PermissionGuard();
-            if (!$guard->canView($permContext, $module, $module)) {
-                return [];
-            }
+        if (
+            $permContext !== null
+            && $module !== ''
+            && ($this->permissionGuard === null || !$this->permissionGuard->canView($permContext, $module, $module))
+        ) {
+            return [];
         }
 
-        return $this->templateRepository->findActiveByCategory($module);
+        return $permContext !== null
+            ? $this->templateRepository->findActiveByCategory($module, $permContext)
+            : $this->templateRepository->findActiveByCategory($module);
     }
 
     /**
@@ -102,22 +105,38 @@ final readonly class WebmailTemplateLookupService
     }
 
     /**
-     * Finds single mail template by its ID.
+     * Finds single mail template by its ID enforcing the same owner scope as list queries.
      *
      * @return array<string, mixed>|null
      */
-    public function findMailTemplateById(int $templateId): ?array
+    public function findMailTemplateById(int $templateId, ?PermissionContext $permContext = null): ?array
     {
         if ($this->templateRepository === null) {
             return null;
         }
 
-        $tpl = $this->templateRepository->findById($templateId);
-        if ($tpl !== null && isset($tpl['special_access']) && (int) $tpl['special_access'] !== 1) {
-            return null;
+        $tpl = $permContext !== null
+            ? $this->templateRepository->findById($templateId, null, $permContext)
+            : $this->templateRepository->findById($templateId);
+        $isActive = $tpl !== null && (!isset($tpl['special_access']) || (int) $tpl['special_access'] === 1);
+        $isReadable = $isActive && ($permContext === null || $this->isTemplateReadableByActor($tpl, $permContext));
+
+        return $isReadable ? $tpl : null;
+    }
+
+    /** @param array<string, mixed> $tpl */
+    private function isTemplateReadableByActor(array $tpl, PermissionContext $permContext): bool
+    {
+        $owner = isset($tpl['owner']) ? (int) $tpl['owner'] : 0;
+        $isPrivateQuick = strtolower(trim((string) ($tpl['category'] ?? ''))) === 'quick_response';
+        if ($owner <= 0 || (!$permContext->ownerScopeEnabled && !$isPrivateQuick)) {
+            return true;
+        }
+        if ($this->permissionGuard !== null) {
+            return $this->permissionGuard->canRecord($permContext, $tpl + ['module_name' => 'mail_templates'], 'read');
         }
 
-        return $tpl;
+        return $permContext->actorUserId > 0 && $owner === $permContext->actorUserId;
     }
 
     /**
@@ -138,7 +157,7 @@ final readonly class WebmailTemplateLookupService
             return [$subject, $replyBody !== '' ? HtmlSanitizerService::sanitizeOutgoingEmail($replyBody) : ''];
         }
 
-        $tplData = $this->findMailTemplateById($templateId);
+        $tplData = $this->findMailTemplateById($templateId, $permContext);
         if ($tplData === null) {
             return [$subject, $replyBody !== '' ? HtmlSanitizerService::sanitizeOutgoingEmail($replyBody) : ''];
         }

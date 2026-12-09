@@ -41,9 +41,6 @@ final readonly class StorefrontOperationalPolicy
         public int $abandonedCartMinHours = 2,
         public int $abandonedCartMaxHours = 48,
         public int $abandonedCartBatchLimit = 50,
-        public bool $abandonedCartCouponEnabled = false,
-        public float $abandonedCartCouponPercent = 5.0,
-        public int $abandonedCartCouponTtlHours = 48,
         public int $reviewInviteMinDays = 5,
         public int $reviewInviteMaxDays = 30,
         public int $reviewInviteBatchLimit = 50,
@@ -163,18 +160,6 @@ final readonly class StorefrontOperationalPolicy
             abandonedCartBatchLimit: self::parseBoundedInt(
                 $settings, 'shop.abandoned_cart_batch_limit', (int) ($cfg['abandoned_cart_batch_limit'] ?? 50), 1, 500
             ),
-            abandonedCartCouponEnabled: self::parseBool(
-                $settings, 'shop.abandoned_cart_coupon_enabled',
-                (bool) ($cfg['abandoned_cart_coupon_enabled'] ?? false)
-            ),
-            abandonedCartCouponPercent: self::parseFloat(
-                $settings, 'shop.abandoned_cart_coupon_percent',
-                (float) ($cfg['abandoned_cart_coupon_percent'] ?? 5.0), 0.1, 90.0
-            ),
-            abandonedCartCouponTtlHours: self::parseBoundedInt(
-                $settings, 'shop.abandoned_cart_coupon_ttl_hours',
-                (int) ($cfg['abandoned_cart_coupon_ttl_hours'] ?? 48), 1, 720
-            ),
             reviewInviteMinDays: $minRevDays,
             reviewInviteMaxDays: $maxRevDays,
             reviewInviteBatchLimit: self::parseBoundedInt(
@@ -216,9 +201,6 @@ final readonly class StorefrontOperationalPolicy
             'abandoned_cart_min_hours'       => $this->abandonedCartMinHours,
             'abandoned_cart_max_hours'       => $this->abandonedCartMaxHours,
             'abandoned_cart_batch_limit'     => $this->abandonedCartBatchLimit,
-            'abandoned_cart_coupon_enabled'  => $this->abandonedCartCouponEnabled,
-            'abandoned_cart_coupon_percent'  => $this->abandonedCartCouponPercent,
-            'abandoned_cart_coupon_ttl_hours'=> $this->abandonedCartCouponTtlHours,
             'review_invite_min_days'         => $this->reviewInviteMinDays,
             'review_invite_max_days'         => $this->reviewInviteMaxDays,
             'review_invite_batch_limit'      => $this->reviewInviteBatchLimit,

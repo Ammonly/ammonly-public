@@ -9,6 +9,9 @@ namespace App\Modules\Shop\Chat\Presentation\Api;
 defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
 use App\Core\Security\Http\ClientIpResolver;
+use App\Core\Security\Tier\Policy\StorefrontViewAccessPolicy;
+use App\Core\Settings\Infrastructure\Service\RuntimeSettingResolver;
+use App\Modules\Shop\Catalog\Application\Service\ShopCatalogService;
 use App\Modules\Shop\Chat\Application\DTO\ShopChatSendMessageDto;
 use App\Modules\Shop\Chat\Application\DTO\ShopContactInquiryDto;
 use App\Modules\Shop\Chat\Application\DTO\ShopProductQuestionDto;
@@ -37,6 +40,7 @@ final readonly class ShopProductChatApiController
     use ApiResponseTrait;
 
     private const string HONEYPOT_MSG = 'Invalid submission detected.';
+    private const string PRODUCT_UNAVAILABLE_MSG = 'Product is not available.';
 
     public function __construct(
         private ResponseFactoryInterface $responseFactory,
@@ -45,7 +49,10 @@ final readonly class ShopProductChatApiController
         private ?SessionInterface $session = null,
         private RequestValidationService $validationService = new RequestValidationService(),
         private ?ShopCustomerAccountService $customerService = null,
-        private TrustedDomainService $trustedDomainService = new TrustedDomainService()
+        private TrustedDomainService $trustedDomainService = new TrustedDomainService(),
+        private ?bool $liveChatEnabled = null,
+        private ?ShopCatalogService $catalogService = null,
+        private StorefrontViewAccessPolicy $viewAccessPolicy = new StorefrontViewAccessPolicy()
     ) {
     }
 
@@ -83,10 +90,15 @@ final readonly class ShopProductChatApiController
     public function submitInquiry(ServerRequestInterface $request, int $productId = 0): ResponseInterface
     {
         $resolvedId = (int) ($request->getAttribute('id') ?? $productId);
+        if (!$this->isProductAccessible($request, $resolvedId)) {
+            return $this->jsonError($this->responseFactory, self::PRODUCT_UNAVAILABLE_MSG, 404);
+        }
         $customerId = $this->sessionManager->getAuthenticatedCustomerId($request, $this->session);
 
         return $this->handleStructuredProductInquiry($request, $resolvedId, $customerId, requirePrivacy: true);
     }
+
+    private const string LIVE_CHAT_DISABLED_MSG = 'Live product chat is currently disabled.';
 
     /**
      * Starts a new product inquiry thread via validated DTO with mandatory guest GDPR consent.
@@ -94,7 +106,13 @@ final readonly class ShopProductChatApiController
      */
     public function start(ServerRequestInterface $request, int $productId): ResponseInterface
     {
+        if (!$this->isLiveChatEnabled()) {
+            return $this->jsonError($this->responseFactory, self::LIVE_CHAT_DISABLED_MSG, 403);
+        }
         $resolvedId = (int) ($request->getAttribute('id') ?? $productId);
+        if (!$this->isProductAccessible($request, $resolvedId)) {
+            return $this->jsonError($this->responseFactory, self::PRODUCT_UNAVAILABLE_MSG, 404);
+        }
         $customerId = $this->sessionManager->getAuthenticatedCustomerId($request, $this->session);
 
         return $this->handleStructuredProductInquiry(
@@ -111,6 +129,9 @@ final readonly class ShopProductChatApiController
      */
     public function sendMessage(ServerRequestInterface $request, int $productId = 0): ResponseInterface
     {
+        if (!$this->isLiveChatEnabled()) {
+            return $this->jsonError($this->responseFactory, self::LIVE_CHAT_DISABLED_MSG, 403);
+        }
         $resolvedId = (int) ($request->getAttribute('id') ?? $productId);
         $valResult = $this->validationService->validateRequest($request, ShopChatSendMessageDto::class);
         if (!$valResult->isValid || !$valResult->dto instanceof ShopChatSendMessageDto) {
@@ -121,12 +142,13 @@ final readonly class ShopProductChatApiController
             );
         }
 
+        return $this->dispatchCustomerChatMessage($valResult->dto, $resolvedId);
+    }
+
+    private function dispatchCustomerChatMessage(ShopChatSendMessageDto $dto, int $resolvedId): ResponseInterface
+    {
         try {
-            $result = $this->chatService->addCustomerMessage(
-                $valResult->dto->threadToken,
-                $valResult->dto->message,
-                $resolvedId
-            );
+            $result = $this->chatService->addCustomerMessage($dto->threadToken, $dto->message, $resolvedId);
 
             return $this->jsonSuccess($this->responseFactory, [
                 'success'    => true,
@@ -153,6 +175,9 @@ final readonly class ShopProductChatApiController
      */
     public function getMessages(ServerRequestInterface $request, int $productId = 0): ResponseInterface
     {
+        if (!$this->isLiveChatEnabled()) {
+            return $this->jsonError($this->responseFactory, self::LIVE_CHAT_DISABLED_MSG, 403);
+        }
         $resolvedId = (int) ($request->getAttribute('id') ?? $productId);
         $params = $request->getQueryParams();
         $token = trim($request->getHeaderLine('X-Chat-Thread-Token'));
@@ -164,16 +189,15 @@ final readonly class ShopProductChatApiController
         }
 
         $thread = $this->chatService->getThreadMessages($token, $resolvedId);
-        if ($thread === null) {
-            return $this->jsonError($this->responseFactory, 'Conversation thread does not exist.', 404);
-        }
 
-        return $this->jsonSuccess($this->responseFactory, [
-            'product_name'   => $thread['chat']['product_name'] ?? '',
-            'status'         => $thread['chat']['status'] ?? 'open',
-            'inquiry_number' => $thread['chat']['inquiry_number'] ?? '',
-            'messages'       => $thread['messages'],
-        ], 200);
+        return $thread !== null
+            ? $this->jsonSuccess($this->responseFactory, [
+                'product_name'   => $thread['chat']['product_name'] ?? '',
+                'status'         => $thread['chat']['status'] ?? 'open',
+                'inquiry_number' => $thread['chat']['inquiry_number'] ?? '',
+                'messages'       => $thread['messages'],
+            ], 200)
+            : $this->jsonError($this->responseFactory, 'Conversation thread does not exist.', 404);
     }
 
     /**
@@ -183,12 +207,25 @@ final readonly class ShopProductChatApiController
     public function getFaq(ServerRequestInterface $request, int $productId): ResponseInterface
     {
         $resolvedId = (int) ($request->getAttribute('id') ?? $productId);
+        if (!$this->isProductAccessible($request, $resolvedId)) {
+            return $this->jsonError($this->responseFactory, self::PRODUCT_UNAVAILABLE_MSG, 404);
+        }
         $faq = $this->chatService->getPublicProductFaq($resolvedId);
 
         return $this->jsonSuccess($this->responseFactory, [
             'product_id' => $resolvedId,
             'faq'        => $faq,
         ], 200);
+    }
+
+    private function isProductAccessible(ServerRequestInterface $request, int $productId): bool
+    {
+        if ($this->catalogService === null) {
+            return true;
+        }
+        $visitorCtx = StorefrontWebContextHelper::buildVisitorContext($request, $this->sessionManager, $this->session);
+
+        return $this->catalogService->isProductVisibleToVisitor($productId, $this->viewAccessPolicy, $visitorCtx);
     }
 
     private function handleStructuredProductInquiry(
@@ -307,5 +344,11 @@ final readonly class ShopProductChatApiController
         }
 
         return $request->withParsedBody($body);
+    }
+
+    private function isLiveChatEnabled(): bool
+    {
+        return $this->liveChatEnabled
+            ?? RuntimeSettingResolver::getBool('shop.product_live_chat_enabled', default: false);
     }
 }

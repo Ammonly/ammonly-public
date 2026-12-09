@@ -8,6 +8,8 @@ namespace App\Modules\Shop\Wishlist\Application\Service;
 
 defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
+use App\Core\Security\Tier\Policy\StorefrontViewAccessPolicy;
+use App\Modules\Shop\Catalog\Application\Service\ShopCatalogService;
 use App\Modules\Shop\Wishlist\Domain\Model\ShopWishlistItem;
 use App\Modules\Shop\Wishlist\Domain\Repository\ShopWishlistRepositoryInterface;
 use InvalidArgumentException;
@@ -27,6 +29,8 @@ final readonly class ShopWishlistService
 
     public function __construct(
         private ShopWishlistRepositoryInterface $wishlistRepo,
+        private ?ShopCatalogService $catalogService = null,
+        private StorefrontViewAccessPolicy $viewAccessPolicy = new StorefrontViewAccessPolicy(),
     ) {
     }
 
@@ -40,8 +44,16 @@ final readonly class ShopWishlistService
         if ($customerId <= 0) {
             return [];
         }
+        $items = $this->wishlistRepo->findActiveItemsForCustomer($customerId, $limit, $offset);
+        if ($this->catalogService === null || $items === []) {
+            return $items;
+        }
+        $visitorCtx = $this->customerVisitorContext($customerId);
 
-        return $this->wishlistRepo->findActiveItemsForCustomer($customerId, $limit, $offset);
+        return array_values(array_filter(
+            $items,
+            fn(ShopWishlistItem $item): bool => $this->isProductVisible($item->productId, $visitorCtx)
+        ));
     }
 
     /**
@@ -54,8 +66,16 @@ final readonly class ShopWishlistService
         if ($customerId <= 0) {
             return [];
         }
+        $ids = $this->wishlistRepo->findActiveProductIdsForCustomer($customerId);
+        if ($this->catalogService === null || $ids === []) {
+            return $ids;
+        }
+        $visitorCtx = $this->customerVisitorContext($customerId);
 
-        return $this->wishlistRepo->findActiveProductIdsForCustomer($customerId);
+        return array_values(array_filter(
+            $ids,
+            fn(int $pid): bool => $this->isProductVisible($pid, $visitorCtx)
+        ));
     }
 
     /**
@@ -65,6 +85,9 @@ final readonly class ShopWishlistService
     {
         if ($customerId <= 0) {
             return 0;
+        }
+        if ($this->catalogService !== null) {
+            return count($this->getProductIdsForCustomer($customerId));
         }
 
         return $this->wishlistRepo->countActiveForCustomer($customerId);
@@ -100,14 +123,18 @@ final readonly class ShopWishlistService
             $this->wishlistRepo->softRemoveItem($customerId, $productId, $variantId);
             $saved = false;
         } else {
-            if (!$this->wishlistRepo->isProductEligibleForWishlist($productId, $variantId)) {
+            $visitorCtx = $this->customerVisitorContext($customerId);
+            if (
+                !$this->isProductVisible($productId, $visitorCtx)
+                || !$this->wishlistRepo->isProductEligibleForWishlist($productId, $variantId)
+            ) {
                 throw new InvalidArgumentException('Product is not available for sale.');
             }
             $this->wishlistRepo->upsertActiveItem($customerId, $productId, $variantId);
             $saved = true;
         }
 
-        $productIds = $this->wishlistRepo->findActiveProductIdsForCustomer($customerId);
+        $productIds = $this->getProductIdsForCustomer($customerId);
 
         return [
             'saved'       => $saved,
@@ -141,7 +168,7 @@ final readonly class ShopWishlistService
         }
 
         $affected = $this->wishlistRepo->softRemoveItem($customerId, $productId, $variantId);
-        $productIds = $this->wishlistRepo->findActiveProductIdsForCustomer($customerId);
+        $productIds = $this->getProductIdsForCustomer($customerId);
 
         return [
             'removed'     => $affected > 0,
@@ -173,7 +200,7 @@ final readonly class ShopWishlistService
 
         $normalized = $this->normalizeMergeCandidates($items);
         if ($normalized === []) {
-            $productIds = $this->wishlistRepo->findActiveProductIdsForCustomer($customerId);
+            $productIds = $this->getProductIdsForCustomer($customerId);
             return [
                 'merged_count'  => 0,
                 'skipped_count' => 0,
@@ -184,6 +211,7 @@ final readonly class ShopWishlistService
 
         $candidateProdIds = array_values(array_unique(array_column($normalized, 'product_id')));
         $eligibleMap = array_flip($this->wishlistRepo->filterEligibleProductIds($candidateProdIds));
+        $visitorCtx = $this->customerVisitorContext($customerId);
 
         $merged = 0;
         $skipped = 0;
@@ -191,6 +219,7 @@ final readonly class ShopWishlistService
             $pid = $pair['product_id'];
             $vid = $pair['variant_id'];
             $isEligible = isset($eligibleMap[$pid])
+                && $this->isProductVisible($pid, $visitorCtx)
                 && ($vid === 0 || $this->wishlistRepo->isProductEligibleForWishlist($pid, $vid));
 
             if (!$isEligible) {
@@ -202,7 +231,7 @@ final readonly class ShopWishlistService
             $merged++;
         }
 
-        $productIds = $this->wishlistRepo->findActiveProductIdsForCustomer($customerId);
+        $productIds = $this->getProductIdsForCustomer($customerId);
 
         return [
             'merged_count'  => $merged,
@@ -234,5 +263,23 @@ final readonly class ShopWishlistService
         }
 
         return array_values($unique);
+    }
+
+    /** @return array{is_authenticated: true, user_id: int, client_id: int, identity_space: string} */
+    private function customerVisitorContext(int $customerId): array
+    {
+        return [
+            'is_authenticated' => true,
+            'user_id'          => $customerId,
+            'client_id'        => $customerId,
+            'identity_space'   => 'customer',
+        ];
+    }
+
+    /** @param array<string, mixed> $visitorCtx */
+    private function isProductVisible(int $productId, array $visitorCtx): bool
+    {
+        return $this->catalogService === null
+            || $this->catalogService->isProductVisibleToVisitor($productId, $this->viewAccessPolicy, $visitorCtx);
     }
 }

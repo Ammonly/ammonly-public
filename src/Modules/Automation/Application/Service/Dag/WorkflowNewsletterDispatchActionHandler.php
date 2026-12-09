@@ -64,9 +64,8 @@ final readonly class WorkflowNewsletterDispatchActionHandler
 
         $categoryCode = trim((string) ($params['category_code'] ?? ''));
         $scope = $categoryCode !== '' ? strtolower($categoryCode) : '*';
-        $allowUnsubscribed = (bool) ($params['allow_unsubscribed_notice'] ?? false);
 
-        $subscribers = $this->resolveTargetSubscribers($execContext, $categoryCode, $allowUnsubscribed, $params);
+        $subscribers = $this->resolveTargetSubscribers($execContext, $categoryCode, $params);
         $queueIds = [];
         foreach ($subscribers as $sub) {
             $qid = $this->dispatchToSubscriber($sub, $tplCode, $scope, $execContext, $params);
@@ -98,13 +97,18 @@ final readonly class WorkflowNewsletterDispatchActionHandler
     private function resolveTargetSubscribers(
         WorkflowExecutionContext $execContext,
         string $categoryCode,
-        bool $allowUnsubscribed,
         array $params,
     ): array {
         $hasSingleRecord = ($execContext->recordId !== null && $execContext->recordId > 0)
             || trim((string) ($execContext->currentData['email'] ?? '')) !== '';
         if (!$hasSingleRecord) {
-            $limit = max(1, min(2000, (int) ($params['batch_limit'] ?? 500)));
+            $maxBatch = max(1, RuntimeSettingResolver::getInt(
+                'newsletter.workflow_batch_limit',
+                $this->pdo,
+                $this->tablePrefix,
+                500
+            ));
+            $limit = max(1, min($maxBatch, (int) ($params['batch_limit'] ?? $maxBatch)));
 
             return $this->repository->findActiveSubscribers($categoryCode !== '' ? $categoryCode : null, $limit);
         }
@@ -119,10 +123,8 @@ final readonly class WorkflowNewsletterDispatchActionHandler
 
         $status = strtolower(trim((string) ($row['newsletter_status'] ?? ($row['status'] ?? 'subscribed'))));
         $specialAccess = (int) ($row['special_access'] ?? 1);
-        $matchesCat = $categoryCode === ''
-            || $allowUnsubscribed
-            || $this->repository->subscriberMatchesCategory($row, $categoryCode);
-        $eligible = $specialAccess === 1 && ($allowUnsubscribed || $status === 'subscribed') && $matchesCat;
+        $matchesCat = $categoryCode === '' || $this->repository->subscriberMatchesCategory($row, $categoryCode);
+        $eligible = $specialAccess === 1 && $status === 'subscribed' && $matchesCat;
 
         return $eligible ? [$row] : [];
     }

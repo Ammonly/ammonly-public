@@ -1,5 +1,6 @@
 {
     "keyring_version": 1,
+    "root_threshold": 1,
     "keys": {
         "root-offline-v1": {
             "key_id": "root-offline-v1",

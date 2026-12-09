@@ -44,8 +44,8 @@ return [
     'seed_page_returns_content' => '<div class="shop-cms-legal">'
         . '<h2>1. Zwrot konsumencki w terminie 14 dni</h2>'
         . '<ol>'
-        . '<li>Zaloguj się do <a href="/shop/account/returns">Panelu Klienta &rarr; Zwroty (RMA)</a> lub prześlij '
-        . 'oświadczenie przez <a href="/shop/kontakt">Formularz kontaktowy</a> w ciągu 14 dni od odebrania paczki.'
+        . '<li>Prześlij oświadczenie o odstąpieniu od umowy lub anulowaniu zamówienia wiadomością e-mail '
+        . 'z numerem zamówienia na adres działu obsługi wskazany poniżej w ciągu 14 dni od odebrania paczki.'
         . '</li>'
         . '<li>Zabezpiecz zwracany produkt i dołącz wygenerowany numer zgłoszenia RMA.</li>'
         . '<li>Zwrot płatności realizujemy niezwłocznie, nie później niż w ciągu 14 dni kalendarzowych, tą samą '
@@ -121,8 +121,9 @@ return [
         . '<a href="/shop/dostawa-i-platnosci">Dostawa i płatności</a>.</p>'
         . '<h2>4. Jak zgłosić zwrot lub reklamację produktu?</h2>'
         . '<p>Szczegółową instrukcję znajdziesz na stronie '
-        . '<a href="/shop/zwroty-i-reklamacje">Zwroty i reklamacje</a> lub bezpośrednio w zakładce '
-        . '<a href="/shop/account/returns">Moje zwroty RMA</a> po zalogowaniu.</p>'
+        . '<a href="/shop/zwroty-i-reklamacje">Zwroty i reklamacje</a>: odstąpienie od umowy oraz anulowanie '
+        . 'zamówienia zgłaszane są mailowo, a reklamacje wad w '
+        . '<a href="/shop/account/complaints">Panel Klienta &rarr; Reklamacje</a>.</p>'
         . '</div>',
 
     'seed_widget_announcement_json' => '{"pill_text":"B2C & B2B","pill_icon":"bi bi-stars",'

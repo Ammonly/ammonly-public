@@ -15,7 +15,8 @@ use App\Core\Engine\Application\Service\UniversalCrudServiceInterface;
 use App\Core\Engine\Domain\Model\PermissionContext;
 use App\Core\Storage\Application\Service\TierFileStorageService;
 use App\Modules\Pdf\Domain\Repository\PdfQueueRepositoryInterface;
-use Exception;
+use App\Modules\Pdf\Domain\Repository\PdfTemplateRepositoryInterface;
+use App\Modules\Pdf\Presentation\Web\PdfWebAccessGuard;
 use Psr\Http\Message\ResponseFactoryInterface;
 use Psr\Http\Message\ResponseInterface;
 use Psr\Http\Message\ServerRequestInterface;
@@ -38,15 +39,17 @@ final readonly class PdfQueueHtmxController
         private TwigEnvironment $twig,
         private ResponseFactoryInterface $responseFactory,
         private ?PdfQueueRepositoryInterface $queueRepository = null,
-        private ?CronTaskInterface $queueWorker = null,
+        ?CronTaskInterface $queueWorker = null,
         private ?TierFileStorageService $storageService = null,
         private ?PermissionGuard $permissionGuard = null,
         private ?UniversalCrudServiceInterface $crudService = null,
         private ?PermissionContextFactory $contextFactory = null,
+        private ?PdfTemplateRepositoryInterface $templateRepository = null,
     ) {
+        unset($queueWorker);
     }
 
-    /** Enqueues batch PDF generation task and returns modal with live polling. */
+    /** Enqueues batch PDF generation task for asynchronous background processing and returns polling modal. */
     public function createQueue(ServerRequestInterface $request): ResponseInterface
     {
         $parsedBody = (array) ($request->getParsedBody() ?? []);
@@ -54,20 +57,28 @@ final readonly class PdfQueueHtmxController
         $module = strtolower(trim((string) ($parsedBody['module_name'] ?? $parsedBody['module'] ?? '')));
         $recordIds = $this->parseRecordIds($parsedBody['record_ids'] ?? []);
 
-        $validationErr = $this->validateCreateQueueInput($module, $recordIds);
+        $validationErr = $this->validateCreateQueueInput($module, $recordIds, $templateId);
         if ($validationErr !== null) {
             return $validationErr;
         }
 
         $ctx = $this->resolveContext($request);
-        $authErr = match (true) {
-            !$ctx->isAuthenticated() => $this->htmlError('Authentication required.', 401),
-            !$this->isBatchAuthorized($ctx, $module, $recordIds) =>
-                $this->htmlError('Access denied for one or more requested records.', 403),
-            default => null,
-        };
-        if ($authErr !== null) {
-            return $authErr;
+        $accessGuard = new PdfWebAccessGuard(
+            $this->responseFactory,
+            $this->templateRepository,
+            $this->crudService,
+            $this->contextFactory ?? new PermissionContextFactory(),
+            $this->permissionGuard
+        );
+        $guardErr = $accessGuard->checkExportPermission(
+            $request->withAttribute('permission_context', $ctx),
+            $module,
+            $recordIds,
+            ['export_pdf', 'bulk_pdf'],
+            $templateId
+        );
+        if ($guardErr !== null) {
+            return $this->htmlError((string) $guardErr->getBody(), $guardErr->getStatusCode());
         }
         $userId = $ctx->actorUserId;
         $tierId = $ctx->actorTierId;
@@ -76,7 +87,6 @@ final readonly class PdfQueueHtmxController
         $queueId = $this->queueRepository !== null
             ? $this->queueRepository->enqueue($templateId, $module, $recordIds, $totalCount, $userId, $tierId)
             : 1;
-        $this->queueWorker?->run();
 
         $html = $this->twig->render('modules/pdf_templates/partials/modal_queue_progress.twig', [
             'queue_id'         => $queueId,
@@ -91,10 +101,10 @@ final readonly class PdfQueueHtmxController
     }
 
     /** @param list<int> $recordIds */
-    private function validateCreateQueueInput(string $module, array $recordIds): ?ResponseInterface
+    private function validateCreateQueueInput(string $module, array $recordIds, int $templateId): ?ResponseInterface
     {
-        if ($module === '' || preg_match(self::MODULE_PATTERN, $module) !== 1) {
-            return $this->htmlError('Invalid target module.', 400);
+        if ($module === '' || preg_match(self::MODULE_PATTERN, $module) !== 1 || $templateId <= 0) {
+            return $this->htmlError('Invalid target module or PDF template.', 400);
         }
 
         return ($recordIds === [] || count($recordIds) > 50)
@@ -216,47 +226,6 @@ final readonly class PdfQueueHtmxController
         }
 
         return array_values(array_filter($items, static fn(int $id): bool => $id > 0));
-    }
-
-    /** @param list<int> $recordIds */
-    private function isBatchAuthorized(PermissionContext $ctx, string $module, array $recordIds): bool
-    {
-        if (
-            $this->permissionGuard === null
-            || $this->crudService === null
-            || !$ctx->isAuthenticated()
-            || !$this->permissionGuard->canView($ctx, $module)
-        ) {
-            return false;
-        }
-
-        foreach ($recordIds as $recordId) {
-            if (!$this->canReadSingleRecord($this->permissionGuard, $ctx, $module, $recordId)) {
-                return false;
-            }
-        }
-
-        return true;
-    }
-
-    private function canReadSingleRecord(
-        PermissionGuard $guard,
-        PermissionContext $ctx,
-        string $module,
-        int $recordId
-    ): bool {
-        if ($this->crudService === null) {
-            return false;
-        }
-
-        try {
-            $record = $this->crudService->read($module, $recordId, $ctx);
-        } catch (Exception $e) {
-            error_log('[PdfQueueHtmxController] record access denied: ' . $e->getMessage());
-            return false;
-        }
-
-        return $guard->canRecord($ctx, ['module_name' => $module] + $record, 'read');
     }
 
     private function resolveContext(ServerRequestInterface $request): PermissionContext

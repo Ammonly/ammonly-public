@@ -98,18 +98,24 @@ final readonly class SecurityUiTypeValidator
     private function validateEncrypted(FieldMetadata $field, mixed $value): ?string
     {
         $stringVal = (string) $value;
-        if (str_starts_with($stringVal, '••••') || str_starts_with($stringVal, 'enc:v1:')) {
-            return null; // Preserved masked/encrypted ciphertext
+        $trimmed = trim($stringVal);
+        if (str_starts_with($stringVal, '••••')) {
+            return null;
+        }
+        if (FieldEncryptionService::isEncrypted($trimmed) || str_starts_with(strtolower($trimmed), 'enc:v')) {
+            return sprintf('Field "%s" cannot accept raw ciphertext envelopes.', $field->label);
         }
 
+        $error = null;
         try {
-            // Verify encryption capability and key health
-            FieldEncryptionService::encrypt($stringVal);
+            FieldEncryptionService::encryptPlaintext(
+                $stringVal, null, FieldEncryptionService::buildFieldAad($field->moduleId, $field->fieldKey)
+            );
         } catch (Exception) {
-            return sprintf('Field "%s" failed cryptographic field encryption validation.', $field->label);
+            $error = sprintf('Field "%s" failed cryptographic field encryption validation.', $field->label);
         }
 
-        return null;
+        return $error;
     }
 
     private function validateQrCode(FieldMetadata $field, mixed $value): ?string

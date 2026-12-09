@@ -147,25 +147,30 @@ final readonly class WorkflowEmailActionHandler
     }
 
     /**
-     * Renders placeholder variables inside template string (supports flat and dot-notation keys).
+     * Renders placeholder variables inside template string in a single pass so substituted values
+     * containing `{{ other_var }}` are never re-expanded (second-order template injection defense).
      *
      * @param array<string, string> $vars
      */
     public function renderTemplateText(string $text, array $vars, bool $escapeHtml = true): string
     {
-        $search = [];
-        $replace = [];
-        foreach ($vars as $k => $v) {
-            $safeVal = $escapeHtml
-                ? htmlspecialchars($v, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8')
-                : $v;
-            $search[] = '{{ ' . $k . ' }}';
-            $search[] = '{{' . $k . '}}';
-            $replace[] = $safeVal;
-            $replace[] = $safeVal;
+        if ($text === '' || $vars === [] || !str_contains($text, '{{')) {
+            return $text;
         }
 
-        return str_replace($search, $replace, $text);
+        return (string) preg_replace_callback(
+            '/\{\{\s*([^\s{}]+)\s*\}\}/u',
+            static function (array $matches) use ($vars, $escapeHtml): string {
+                $key = $matches[1];
+                if (!array_key_exists($key, $vars)) {
+                    return $matches[0];
+                }
+                $raw = (string) $vars[$key];
+
+                return $escapeHtml ? htmlspecialchars($raw, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8') : $raw;
+            },
+            $text
+        );
     }
 
     /**

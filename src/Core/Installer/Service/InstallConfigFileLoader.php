@@ -178,6 +178,7 @@ final readonly class InstallConfigFileLoader
         $admin = $this->extractMap($data, 'admin');
         $db = $this->extractMap($data, 'database');
         $packages = $this->extractMap($data, 'packages');
+        $docker = $this->extractMap($data, 'docker');
         $sshDefaults = $this->extractMap($data, 'ssh_defaults');
 
         $rawTiers = is_array($topology['enabled_tiers'] ?? null) ? $topology['enabled_tiers'] : ['panel'];
@@ -189,11 +190,15 @@ final readonly class InstallConfigFileLoader
         $baseDomain = (string) ($topology['base_domain'] ?? 'localhost');
         $nodes = $this->parseNodeSpecs($data['nodes'] ?? [], $sshDefaults, $baseDomain);
 
+        $defaultRouting = ($baseDomain !== 'localhost' && filter_var($baseDomain, FILTER_VALIDATE_IP) === false)
+            ? InstallBlueprintDto::ROUTING_SUBDOMAINS
+            : InstallBlueprintDto::ROUTING_PATHS;
+
         return new InstallBlueprintDto(
             topologyMode: (string) ($topology['mode'] ?? InstallBlueprintDto::TOPOLOGY_SINGLE_SERVER),
             runtimeMode: (string) ($topology['runtime'] ?? InstallBlueprintDto::RUNTIME_DOCKER),
             enabledTiers: $enabledTiers,
-            routingMode: (string) ($topology['routing'] ?? InstallBlueprintDto::ROUTING_PATHS),
+            routingMode: (string) ($topology['routing'] ?? $defaultRouting),
             baseDomain: $baseDomain,
             tierDomains: $tierDomains,
             tlsMode: (string) ($tls['mode'] ?? ''),
@@ -211,6 +216,9 @@ final readonly class InstallConfigFileLoader
             dbAdminPassEnv: (string) ($db['admin_password_env'] ?? 'AMMONLY_DB_ADMIN_PASS'),
             languages: $languages,
             templates: $templates,
+            dockerPanelWritableCode: (bool) ($docker['panel_writable_code'] ?? false),
+            sshKnownHostsPath: $this->extractScalarString($sshDefaults, 'known_hosts_path'),
+            dockerImageDigests: $this->extractStringMap($docker['image_digests'] ?? []),
         );
     }
 
@@ -228,6 +236,7 @@ final readonly class InstallConfigFileLoader
             'user' => (string) ($sshDefaults['user'] ?? 'root'),
             'port' => (int) ($sshDefaults['port'] ?? 22),
             'key_path' => $this->extractScalarString($sshDefaults, 'key_path'),
+            'known_hosts_path' => $this->extractScalarString($sshDefaults, 'known_hosts_path'),
             'password_env' => $this->extractScalarString($sshDefaults, 'password_env'),
             'sudo' => (bool) ($sshDefaults['sudo'] ?? true),
             'install_dir' => (string) ($sshDefaults['install_dir'] ?? '/opt/ammonly'),
@@ -246,7 +255,7 @@ final readonly class InstallConfigFileLoader
     /**
      * @param array<string, mixed> $spec
      * @param array{
-     *     user: string, port: int, key_path: ?string,
+     *     user: string, port: int, key_path: ?string, known_hosts_path: ?string,
      *     password_env: ?string, sudo: bool, install_dir: string
      * } $defaults
      */
@@ -270,6 +279,10 @@ final readonly class InstallConfigFileLoader
                 'password_env' => $this->extractScalarString($spec, 'ssh_password_env') ?? $defaults['password_env'],
                 'sudo' => array_key_exists('sudo', $spec) ? (bool) $spec['sudo'] : $defaults['sudo'],
                 'install_dir' => (string) ($spec['install_dir'] ?? $defaults['install_dir']),
+                'host_key' => $this->extractScalarString($spec, 'ssh_host_key'),
+                'host_key_fingerprint' => $this->extractScalarString($spec, 'ssh_host_key_fingerprint'),
+                'known_hosts_path' => $this->extractScalarString($spec, 'ssh_known_hosts_path')
+                    ?? $defaults['known_hosts_path'],
             ]
         );
     }

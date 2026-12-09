@@ -113,7 +113,10 @@ final readonly class CentralEngineContextResolver
         $fields      = $contextData['fields'];
 
         $contextData['grid_tabs']      = $this->gridTabsQueryService->getGridTabs($moduleName, $context, 'grid');
-        $contextData['grid_relations'] = $meta->findGridRelationsByModule($module->id);
+        $contextData['grid_relations'] = array_values(array_filter(
+            $meta->findGridRelationsByModule($module->id),
+            static fn($rel): bool => $rel->isVisibleToActor($context->actorUserId, $context->actorStructureIds)
+        ));
 
         $contextData['module_filters'] = $meta->findModuleFilters($module->id, $context);
         $contextData['filter']         = $meta->findFilter($module->id, $filterId, $context->actorUserId);

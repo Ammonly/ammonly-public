@@ -10,6 +10,7 @@ defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
 use App\Core\Security\Path\SafeStoragePathResolver;
 use App\Core\Security\Sanitizer\SvgXmlSanitizerService;
+use App\Core\Template\Application\Security\ThemeStylesheetSecurityValidator;
 use App\Core\Template\Application\Service\StorefrontThemeCloneService;
 use App\Core\Template\Application\Service\TwigTemplateLinterService;
 use App\Core\Template\Infrastructure\Repository\ImportedTemplateDatabasePersister;
@@ -49,9 +50,6 @@ final readonly class ShellTemplatePackageImporter
     private const string MALICIOUS_SVG_RX = '/<\s*(?:script|foreignObject|animate|animateTransform|animateMotion|'
         . 'set|handler)\b|<!(?:DOCTYPE|ENTITY)\b|\bon[a-z]{2,24}\s*=|javascript\s*:|vbscript\s*:|'
         . 'data\s*:\s*text\/html/i';
-    private const string UNSAFE_CSS_RX = '/(?:@import\s+(?:url\s*\(\s*)?[\'"]?(?:https?:|\/\/|data:)|'
-        . 'url\s*\(\s*[\'"]?\s*(?:https?:|\/\/|javascript:|vbscript:|data\s*:\s*text\/html)|'
-        . 'expression\s*\(|-moz-binding\s*:|behavior\s*:)/i';
 
     private TemplateManifestAndAssetParser $manifestParser;
     private TemplateLayoutToTwigTranspiler $transpiler;
@@ -99,12 +97,16 @@ final readonly class ShellTemplatePackageImporter
     public static function createValidationTwigEnvironment(): TwigEnvironment
     {
         $twig = new TwigEnvironment(new ArrayLoader(), ['cache' => false, 'auto_reload' => true]);
+        $safeHtmlFns = [
+            'csrf_meta', 'csp_script_attr', 'render_position', 'render_plugin', 'render_position_companions',
+        ];
         foreach ([
             'csrf_meta', 'csp_script_attr', 'asset',
             'render_position', 'has_position', 'count_position', 'render_plugin',
             'render_position_companions', 'has_configured_plugins',
         ] as $fn) {
-            $twig->addFunction(new TwigFunction($fn, static fn(): string => ''));
+            $opts = in_array($fn, $safeHtmlFns, true) ? ['is_safe' => ['html']] : [];
+            $twig->addFunction(new TwigFunction($fn, static fn(): string => '', $opts));
         }
         $twig->addFilter(new TwigFilter('trans', static fn(mixed $v): string => (string) $v));
         $twig->addExtension(new SandboxExtension(TemplateLayoutSecuritySanitizer::createImportSandboxPolicy(), true));
@@ -257,8 +259,8 @@ final readonly class ShellTemplatePackageImporter
                 throw new TemplatePackageImportException('Malformed or unsafe SVG rejected in ' . $rel);
             }
         }
-        if ($ext === 'css' && preg_match(self::UNSAFE_CSS_RX, $content) === 1) {
-            throw new TemplatePackageImportException('External or unsafe CSS URL/directive rejected in ' . $rel);
+        if ($ext === 'css') {
+            ThemeStylesheetSecurityValidator::assertSafeStylesheet($content, $rel);
         }
 
         return $content;

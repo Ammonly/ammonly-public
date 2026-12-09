@@ -13,6 +13,7 @@ use App\Core\Installer\Dto\InstallBlueprintDto;
 use App\Core\Installer\Dto\InstallNodeSpecDto;
 use App\Core\Installer\Infrastructure\NativeShellCommandRunner;
 use App\Core\Installer\InstallerException;
+use App\Core\Installer\Security\SshHostKeyPinVerifier;
 use App\Core\Installer\Service\InstallConfigFileLoader;
 use App\Core\Installer\Service\InstallerFileSystemHelper;
 use App\Core\Tier\Domain\Model\AppTier;
@@ -28,16 +29,19 @@ final readonly class RemoteSshNodeProvisioner
     private ShellCommandRunnerInterface $commandRunner;
     private InstallConfigFileLoader $configLoader;
     private TlsCertificateProvisioner $tlsProvisioner;
+    private SshHostKeyPinVerifier $hostKeyVerifier;
 
     public function __construct(
         private string $rootDir,
         ?ShellCommandRunnerInterface $commandRunner = null,
         ?InstallConfigFileLoader $configLoader = null,
         ?TlsCertificateProvisioner $tlsProvisioner = null,
+        ?SshHostKeyPinVerifier $hostKeyVerifier = null,
     ) {
         $this->commandRunner = $commandRunner ?? new NativeShellCommandRunner();
         $this->configLoader = $configLoader ?? new InstallConfigFileLoader();
         $this->tlsProvisioner = $tlsProvisioner ?? new TlsCertificateProvisioner($this->rootDir, $this->commandRunner);
+        $this->hostKeyVerifier = $hostKeyVerifier ?? new SshHostKeyPinVerifier($this->commandRunner);
     }
 
     /**
@@ -112,8 +116,7 @@ final readonly class RemoteSshNodeProvisioner
     /** @param array<string, string> $secretsMap */
     public function verifySshConnectivity(InstallNodeSpecDto $node, array $secretsMap): void
     {
-        [$cmd, $env] = $this->buildSshCommand($node, 'echo AMMONLY_SSH_OK', $secretsMap);
-        $res = $this->commandRunner->run($cmd, $env);
+        $res = $this->executeSshCommand($node, 'echo AMMONLY_SSH_OK', $secretsMap);
         if ($res['exitCode'] !== 0 || !str_contains($res['stdout'], 'AMMONLY_SSH_OK')) {
             $err = trim($res['stderr'] ?: $res['stdout']);
             $target = "{$node->sshUser}@{$node->hostIp}:{$node->sshPort}";
@@ -124,8 +127,7 @@ final readonly class RemoteSshNodeProvisioner
     /** @param array<string, string> $secretsMap */
     public function verifyRemoteSudo(InstallNodeSpecDto $node, array $secretsMap): void
     {
-        [$cmd, $env] = $this->buildSshCommand($node, 'sudo -n true', $secretsMap);
-        $res = $this->commandRunner->run($cmd, $env);
+        $res = $this->executeSshCommand($node, 'sudo -n true', $secretsMap);
         if ($res['exitCode'] !== 0) {
             throw new InstallerException(
                 sprintf("Passwordless sudo check failed on '%s' (%s).", $node->hostIp, $node->sshUser)
@@ -274,8 +276,7 @@ final readonly class RemoteSshNodeProvisioner
         $remoteCmd = 'cd ' . escapeshellarg($node->remoteInstallDir)
             . " && {$sudo}./install.sh --join-token --tier=" . escapeshellarg($node->tier)
             . ' --url=' . escapeshellarg('https://' . $node->domain) . ' --raw';
-        [$cmd, $env] = $this->buildSshCommand($node, $remoteCmd, $secretsMap);
-        $res = $this->commandRunner->run($cmd, $env);
+        $res = $this->executeSshCommand($node, $remoteCmd, $secretsMap);
         $token = trim($res['stdout']);
         if ($res['exitCode'] !== 0 || !str_starts_with($token, 'AMMONLY-JOIN-v1:')) {
             $err = trim($res['stderr'] ?: $res['stdout']);
@@ -314,16 +315,20 @@ final readonly class RemoteSshNodeProvisioner
         InstallNodeSpecDto $node, string $localFile, string $remotePath, array $secretsMap,
     ): void {
         [$prefix, $env] = $this->resolveSshPassPrefix($node, $secretsMap);
-        $cmd = array_merge(
-            $prefix,
-            ['scp', '-p', '-P', (string) $node->sshPort, '-o', 'StrictHostKeyChecking=accept-new']
-        );
-        if ($node->sshKeyPath !== null) {
-            array_push($cmd, '-i', $node->sshKeyPath);
+        $hostKeyCtx = $this->hostKeyVerifier->prepareHostKeyOptions($node);
+        try {
+            $cmd = array_merge($prefix, ['scp', '-p', '-P', (string) $node->sshPort], $hostKeyCtx['options']);
+            if ($node->sshKeyPath !== null) {
+                array_push($cmd, '-i', $node->sshKeyPath);
+            }
+            $scpHost = str_contains($node->hostIp, ':') ? '[' . $node->hostIp . ']' : $node->hostIp;
+            array_push($cmd, '--', $localFile, $node->sshUser . '@' . $scpHost . ':' . $remotePath);
+            $res = $this->commandRunner->run($cmd, $env);
+        } finally {
+            if ($hostKeyCtx['cleanupDir'] !== null) {
+                InstallerFileSystemHelper::removeDirectoryRecursive($hostKeyCtx['cleanupDir']);
+            }
         }
-        $scpHost = str_contains($node->hostIp, ':') ? '[' . $node->hostIp . ']' : $node->hostIp;
-        array_push($cmd, '--', $localFile, $node->sshUser . '@' . $scpHost . ':' . $remotePath);
-        $res = $this->commandRunner->run($cmd, $env);
         if ($res['exitCode'] !== 0) {
             $err = trim($res['stderr'] ?: $res['stdout']);
             throw new InstallerException(sprintf("SCP transfer to '%s' failed: %s", $node->hostIp, $err));
@@ -334,27 +339,33 @@ final readonly class RemoteSshNodeProvisioner
     private function runRemoteOrFail(
         InstallNodeSpecDto $node, string $remoteCommand, array $secretsMap, string $label,
     ): void {
-        [$cmd, $env] = $this->buildSshCommand($node, $remoteCommand, $secretsMap);
-        $res = $this->commandRunner->run($cmd, $env);
+        $res = $this->executeSshCommand($node, $remoteCommand, $secretsMap);
         if ($res['exitCode'] !== 0) {
             $err = trim($res['stderr'] ?: $res['stdout']);
             throw new InstallerException("Remote {$label} failed on '{$node->hostIp}' ({$node->tier}): {$err}");
         }
     }
 
-    /** @param array<string, string> $secretsMap @return array{0: list<string>, 1: array<string, string>} */
-    private function buildSshCommand(InstallNodeSpecDto $node, string $remoteCmd, array $secretsMap): array
+    /** @param array<string, string> $secretsMap @return array{exitCode: int, stdout: string, stderr: string} */
+    private function executeSshCommand(InstallNodeSpecDto $node, string $remoteCmd, array $secretsMap): array
     {
         [$prefix, $env] = $this->resolveSshPassPrefix($node, $secretsMap);
-        $cmd = array_merge($prefix, ['ssh', '-p', (string) $node->sshPort, '-o', 'StrictHostKeyChecking=accept-new']);
-        if ($node->sshKeyPath !== null) {
-            array_push($cmd, '-i', $node->sshKeyPath);
-        } else {
-            array_push($cmd, '-o', 'BatchMode=' . ($prefix !== [] ? 'no' : 'yes'));
-        }
-        array_push($cmd, '--', $node->sshUser . '@' . $node->hostIp, $remoteCmd);
+        $hostKeyCtx = $this->hostKeyVerifier->prepareHostKeyOptions($node);
+        try {
+            $cmd = array_merge($prefix, ['ssh', '-p', (string) $node->sshPort], $hostKeyCtx['options']);
+            if ($node->sshKeyPath !== null) {
+                array_push($cmd, '-i', $node->sshKeyPath);
+            } else {
+                array_push($cmd, '-o', 'BatchMode=' . ($prefix !== [] ? 'no' : 'yes'));
+            }
+            array_push($cmd, '--', $node->sshUser . '@' . $node->hostIp, $remoteCmd);
 
-        return [$cmd, $env];
+            return $this->commandRunner->run($cmd, $env);
+        } finally {
+            if ($hostKeyCtx['cleanupDir'] !== null) {
+                InstallerFileSystemHelper::removeDirectoryRecursive($hostKeyCtx['cleanupDir']);
+            }
+        }
     }
 
     /** @param array<string, string> $secretsMap @return array{0: list<string>, 1: array<string, string>} */

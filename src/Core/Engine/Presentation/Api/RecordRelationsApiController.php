@@ -67,7 +67,7 @@ final readonly class RecordRelationsApiController
 
         $remoteInstance = SystemLevelResolver::resolveCrossTierInstance($safeLevel);
         if ($remoteInstance !== null) {
-            return $this->fetchRemoteHierarchy($remoteInstance, $moduleName, $id);
+            return $this->fetchRemoteHierarchy($remoteInstance, $moduleName, $id, $context);
         }
 
         $meta = $this->crudService->getMetadataRepository();
@@ -94,10 +94,14 @@ final readonly class RecordRelationsApiController
     }
 
     /** @return array<string, mixed> */
-    private function fetchRemoteHierarchy(UserInstance $instance, string $moduleName, int $id): array
-    {
+    private function fetchRemoteHierarchy(
+        UserInstance $instance,
+        string $moduleName,
+        int $id,
+        PermissionContext $context,
+    ): array {
         try {
-            $client = $this->remoteClient ?? new RemoteInstanceApiClient();
+            $client = ($this->remoteClient ?? new RemoteInstanceApiClient())->withActorContext($context);
             $res = $client->get($instance, sprintf('/engine/%s/%d/hierarchy', $moduleName, $id));
             $data = $res['data'] ?? $res;
             if (is_array($data) && isset($data['has_hierarchy'])) {
@@ -209,7 +213,7 @@ final readonly class RecordRelationsApiController
             $remoteInstance = SystemLevelResolver::resolveCrossTierInstance($level);
 
             return $remoteInstance !== null
-                ? $this->fetchRemoteRelationOptions($remoteInstance, $moduleName, $params)
+                ? $this->fetchRemoteRelationOptions($remoteInstance, $moduleName, $params, $context)
                 : $this->queryLocalRelationOptions($moduleName, $params, $level, $context);
         } catch (\Exception $e) {
             return $this->handleException($e);
@@ -220,10 +224,11 @@ final readonly class RecordRelationsApiController
     private function fetchRemoteRelationOptions(
         UserInstance $remoteInstance,
         string $moduleName,
-        array $params
+        array $params,
+        PermissionContext $context,
     ): ResponseInterface {
         unset($params['level'], $params['tier']);
-        $client = $this->remoteClient ?? new RemoteInstanceApiClient();
+        $client = ($this->remoteClient ?? new RemoteInstanceApiClient())->withActorContext($context);
         $res = $client->get($remoteInstance, sprintf('/engine/%s/relation-options', $moduleName), $params);
         $data = $res['data'] ?? $res;
 

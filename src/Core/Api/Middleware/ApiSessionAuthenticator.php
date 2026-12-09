@@ -190,10 +190,11 @@ final readonly class ApiSessionAuthenticator
         if ($this->session !== null && $this->session->getId() === null) {
             $cookies = $request->getCookieParams();
             $cookieName = $this->session->getName();
-            $targetCookie = ($cookieName !== '' && $cookieName !== 'PHPSESSID')
-                ? $cookieName
-                : $this->resolveActiveTier($request)->sessionCookieName();
-            $sessId = $cookies[$targetCookie] ?? null;
+            $activeTier = $this->resolveActiveTier($request);
+            $baseCookie = $activeTier->sessionCookieName();
+            $hostCookie = $activeTier->effectiveSessionCookieName(true, true);
+            $targetCookie = ($cookieName !== '' && $cookieName !== 'PHPSESSID') ? $cookieName : $baseCookie;
+            $sessId = $cookies[$targetCookie] ?? $cookies[$hostCookie] ?? $cookies[$baseCookie] ?? null;
 
             if (is_string($sessId) && $sessId !== '') {
                 $this->session->setId($sessId);

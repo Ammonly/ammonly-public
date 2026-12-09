@@ -113,7 +113,15 @@ final readonly class AccountUnlockService
         ?AppTier $tier = null
     ): string {
         $safeRequest = $this->filterTrustedRequest($request);
+        $reqAttr = $safeRequest?->getAttribute('app_tier')
+            ?? $safeRequest?->getAttribute('tier')
+            ?? $safeRequest?->getAttribute('request_tier');
+        $attrTier = $reqAttr instanceof AppTier ? $reqAttr : null;
+        if ($attrTier === null && is_string($reqAttr) && $reqAttr !== '') {
+            $attrTier = AppTier::tryFromProfile($reqAttr);
+        }
         $effectiveTier = $tier
+            ?? $attrTier
             ?? $this->tier
             ?? (new TierPrefixResolver())->resolveTier((string) ($safeRequest?->getUri()->getPath() ?? ''));
 

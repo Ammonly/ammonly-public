@@ -122,6 +122,13 @@ final class DataImportService implements DataImportServiceInterface
         $metaRepo = $this->crudService->getMetadataRepository();
         $module = $metaRepo->findModule($moduleName);
         $this->verifyImportPermission($moduleName, $context);
+        if (!$config->isDryRun) {
+            $this->guard->assertActionMfaStepUp($context, 'import', $moduleName);
+            $this->guard->assertOperationMfaStepUp($context, $moduleName, 'create', $module->name);
+            if ($config->deduplicationStrategy === ImportMappingConfig::STRATEGY_UPDATE_DUPLICATES) {
+                $this->guard->assertOperationMfaStepUp($context, $moduleName, 'edit', $module->name);
+            }
+        }
         $fieldsByKey = $this->resolveWritableFieldsByKey($metaRepo->findFields($module->id), $moduleName, $context);
 
         $reader = $this->resolveReader($filePath, $moduleName);

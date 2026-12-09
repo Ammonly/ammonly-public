@@ -169,9 +169,11 @@
     </span>
     <div class="form-control form-control-sm bg-body-tertiary d-flex align-items-center
                 justify-content-between flex-grow-1">
+        {% set is_unlinked_relation = record[field.fieldKey ~ '_unlinked']|default(false) %}
         {% set can_view_parsed_module = parsed_mod
             and tier_has_module(parsed_mod)
-            and can_view('module', parsed_mod) %}
+            and can_view('module', parsed_mod)
+            and not is_unlinked_relation %}
         {% if parsed_mod and parsed_id and can_view_parsed_module %}
             <a href="{{ base_path|default('') }}/{{ parsed_mod|e('html_attr') }}/{{ parsed_id|e('html_attr') }}"
                class="engine-field-value-text text-truncate text-primary text-decoration-none"

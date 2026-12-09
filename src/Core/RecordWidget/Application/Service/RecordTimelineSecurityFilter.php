@@ -35,7 +35,8 @@ final readonly class RecordTimelineSecurityFilter
     }
 
     /**
-     * Verifies parent record authorization when the parent physical table exists in the active tier.
+     * Verifies parent record authorization against the parent physical table of the active tier.
+     * Fails closed: an unresolved, missing or unreadable parent table denies access instead of skipping the check.
      */
     public function canAccessParentRecord(
         ?PDO $pdo,
@@ -49,7 +50,7 @@ final readonly class RecordTimelineSecurityFilter
             && $pdo !== null
             && SqlTableSchemaHelper::getTableColumns($pdo, $parentTable) !== [];
         if (!$hasTable) {
-            return true;
+            return false;
         }
         $row = (new RecordSecurityRowReader())->fetch($pdo, $parentTable, $recordId);
         if ($row === null || (int) ($row['special_access'] ?? 1) !== 1) {

@@ -44,7 +44,9 @@ final readonly class MailMessageDetailDto
         public string $spfStatus = 'none',
         public string $dkimStatus = 'none',
         public string $dmarcStatus = 'none',
-        public bool $hasBlockedImages = false
+        public bool $hasBlockedImages = false,
+        public ?string $smimeStatus = null,
+        public ?string $smimeLabel = null,
     ) {
     }
 

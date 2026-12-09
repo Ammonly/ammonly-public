@@ -168,7 +168,7 @@ final readonly class DashboardHtmxController
         if (!$context->isAuthenticated()) {
             return $this->responseFactory->createResponse(401);
         }
-        if ($this->permissionGuard !== null && !$this->permissionGuard->canView($context, $module)) {
+        if ($this->permissionGuard === null || !$this->permissionGuard->canView($context, $module)) {
             return $this->responseFactory->createResponse(403);
         }
 

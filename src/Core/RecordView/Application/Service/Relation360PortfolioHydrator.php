@@ -66,22 +66,27 @@ final readonly class Relation360PortfolioHydrator
         }
 
         $viewConfig = is_array($record['_record_view_config'] ?? null) ? $record['_record_view_config'] : [];
-        $parentLinks = $this->queryHelper->resolveParentEntityLinks($pdo, $prefix, $record, $context, $guard);
-        $owner = $this->queryHelper->resolveOwnerSummary($pdo, $prefix, (int) ($record['owner'] ?? 0));
+        $safeRecord = $this->filterReadableRecord($record, $moduleName, $context, $guard);
+        $parentLinks = $this->queryHelper->resolveParentEntityLinks(
+            $pdo, $prefix, $safeRecord, $context, $guard, $moduleName
+        );
+        $owner = $this->queryHelper->resolveOwnerSummary(
+            $pdo, $prefix, (int) ($record['owner'] ?? 0), $context, $guard, $moduleName
+        );
         $health = [
             'state' => 'active',
             'label' => 'Active',
             'color' => 'secondary',
             'icon'  => 'bi bi-circle',
         ];
-        $kpis = $this->heroAndRail->buildHeroShellKpis($record, $viewConfig);
+        $kpis = $this->heroAndRail->buildHeroShellKpis($safeRecord, $viewConfig);
 
         return [
             'module_name'        => $moduleName,
             'record_id'          => $recordId,
             'zones_hydrated'     => false,
             'hero'               => $this->heroAndRail->buildHeroSummary(
-                $record, $viewConfig, $owner, $parentLinks, $health, $kpis
+                $safeRecord, $viewConfig, $owner, $parentLinks, $health, $kpis
             ),
             'portfolio_groups'   => [],
             'quick_create_pills' => [],
@@ -184,7 +189,10 @@ final readonly class Relation360PortfolioHydrator
             ...Relation360HeroAndRailBuilder::TASK_RAIL_MODULES,
             ...Relation360HeroAndRailBuilder::STAKEHOLDER_MODULES,
         ]));
-        $parentLinks = $this->queryHelper->resolveParentEntityLinks($pdo, $prefix, $record, $context, $guard);
+        $safeRecord = $this->filterReadableRecord($record, $moduleName, $context, $guard);
+        $parentLinks = $this->queryHelper->resolveParentEntityLinks(
+            $pdo, $prefix, $safeRecord, $context, $guard, $moduleName
+        );
         $relations = $this->queryHelper->fetchAuthorizedRelations(
             $pdo, $prefix, $moduleName, $recordId, $context, $guard, $railTargets
         );
@@ -220,11 +228,16 @@ final readonly class Relation360PortfolioHydrator
         }
 
         $viewConfig = is_array($record['_record_view_config'] ?? null) ? $record['_record_view_config'] : [];
+        $safeRecord = $this->filterReadableRecord($record, $moduleName, $context, $guard);
         $relations = $this->queryHelper->fetchAuthorizedRelations(
             $pdo, $prefix, $moduleName, $recordId, $context, $guard
         );
-        $parentLinks = $this->queryHelper->resolveParentEntityLinks($pdo, $prefix, $record, $context, $guard);
-        $owner = $this->queryHelper->resolveOwnerSummary($pdo, $prefix, (int) ($record['owner'] ?? 0));
+        $parentLinks = $this->queryHelper->resolveParentEntityLinks(
+            $pdo, $prefix, $safeRecord, $context, $guard, $moduleName
+        );
+        $owner = $this->queryHelper->resolveOwnerSummary(
+            $pdo, $prefix, (int) ($record['owner'] ?? 0), $context, $guard, $moduleName
+        );
 
         $rollupMods = is_array($viewConfig['rollup_relations'] ?? null)
             ? array_values(array_filter($viewConfig['rollup_relations'], 'is_string'))
@@ -241,7 +254,7 @@ final readonly class Relation360PortfolioHydrator
         );
         $health = $this->heroAndRail->computeActivityHealth($upcomingTasks, $timeline['entries']);
         $kpis = $this->heroAndRail->buildHeroKpis(
-            $record, $viewConfig, $relations, $upcomingTasks, $timeline['counts']['all']
+            $safeRecord, $viewConfig, $relations, $upcomingTasks, $timeline['counts']['all']
         );
 
         return [
@@ -249,7 +262,7 @@ final readonly class Relation360PortfolioHydrator
             'record_id'          => $recordId,
             'zones_hydrated'     => true,
             'hero'               => $this->heroAndRail->buildHeroSummary(
-                $record, $viewConfig, $owner, $parentLinks, $health, $kpis
+                $safeRecord, $viewConfig, $owner, $parentLinks, $health, $kpis
             ),
             'portfolio_groups'   => $groups,
             'quick_create_pills' => $quickCreatePills,
@@ -287,6 +300,27 @@ final readonly class Relation360PortfolioHydrator
                 . rawurlencode($moduleName . ':' . $recordId),
             'people_and_orgs'        => array_slice($peopleAndOrgs, 0, 8),
         ];
+    }
+
+    /**
+     * @param array<string, mixed> $record
+     * @return array<string, mixed>
+     */
+    private function filterReadableRecord(
+        array $record,
+        string $moduleName,
+        PermissionContext $context,
+        PermissionGuard $guard,
+    ): array {
+        $filtered = [];
+        foreach ($record as $key => $val) {
+            $isSystemMeta = $key === 'id' || $key === '_record_view_config';
+            if ($isSystemMeta || $guard->canField($context, $moduleName, $key, 'read')) {
+                $filtered[$key] = $val;
+            }
+        }
+
+        return $filtered;
     }
 
     /** @return array<string, mixed> */

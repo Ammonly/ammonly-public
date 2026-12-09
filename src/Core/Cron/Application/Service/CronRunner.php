@@ -116,12 +116,23 @@ class CronRunner
     {
         if ($this->source instanceof CronExecutionGatewayInterface) {
             $req = (new Psr17Factory())->createServerRequest('GET', '/api/v1/cron/tasks');
-            /** @var array{data?: array<int, array<string, mixed>>} $payload */
-            $payload = (array) json_decode((string) $this->source->tasks($req)->getBody(), true);
+            $res = $this->source->tasks($req);
+            $status = $res->getStatusCode();
+            /**
+             * @var array{
+             *     status?: bool, message?: string, error?: string, data?: array<int, array<string, mixed>>
+             * } $payload
+             */
+            $payload = (array) json_decode((string) $res->getBody(), true);
+            if ($status >= 400 || ($payload['status'] ?? true) === false) {
+                $reason = (string) ($payload['message'] ?? ($payload['error'] ?? ('HTTP ' . $status)));
+                throw new DomainException('Cron gateway tasks request refused: ' . $reason, $status);
+            }
+
             return (array) ($payload['data'] ?? []);
         }
         if ($this->source instanceof ApiClientInterface) {
-            return (array) ($this->source->get('/api/v1/cron/tasks')['data'] ?? []);
+            return $this->fetchJobsViaApiClient($this->source);
         }
 
         $cronTable = SqlIdentifierValidator::quote($this->tablePrefix . 'mod_cron_records');
@@ -365,5 +376,21 @@ class CronRunner
             ':error' => $errorMessage, ':now' => date(self::DATETIME_FORMAT),
         ]);
         $stmt->closeCursor();
+    }
+
+    /** @return array<int, array<string, mixed>> */
+    private function fetchJobsViaApiClient(ApiClientInterface $client): array
+    {
+        /** @var array{status?: bool, success?: bool, message?: string, error?: string, data?: mixed} $payload */
+        $payload = $client->get('/api/v1/cron/tasks');
+        $failed = ($payload['status'] ?? true) === false
+            || ($payload['success'] ?? true) === false
+            || isset($payload['error']);
+        if ($failed) {
+            $reason = (string) ($payload['message'] ?? ($payload['error'] ?? 'Unauthorized'));
+            throw new DomainException('Cron API tasks request refused: ' . $reason);
+        }
+
+        return is_array($payload['data'] ?? null) ? array_values($payload['data']) : [];
     }
 }

@@ -374,7 +374,10 @@ final class BaselineThreePlaneMethodRegistrar
         ];
         foreach ($userSpecs as [$code, $verb, $path]) {
             $catalog->register(new ApiMethodDefinition(
-                $code, $verb, $path, 'Core', accessLevel: ApiAccessLevel::Authenticated, allowedTiers: $allTiers
+                $code, $verb, $path, 'Core',
+                accessLevel: ApiAccessLevel::Authenticated,
+                allowedTiers: $allTiers,
+                isModuleScoped: str_starts_with($path, '/api/v1/workflows/')
             ));
         }
     }

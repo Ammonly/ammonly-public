@@ -14,8 +14,10 @@ use App\Core\Bootstrap\Configurator\SecurityAndTemplateConfigurator;
 use App\Core\Security\Cryptography\TierCryptographicSigner;
 use App\Core\Security\Cryptography\TierSignaturePayload;
 use App\Core\Security\Cryptography\TierSignatureValidator;
+use App\Core\Settings\Infrastructure\Service\RuntimeSettingResolver;
 use App\Core\Security\Tier\Contract\TierAuthenticationPolicyInterface;
 use App\Core\Security\Tier\Policy\PublicSsoAndWebAuthnRouteMatcher;
+use App\Core\Security\Tier\Policy\PublicTokenPageRouteMatcher;
 use App\Core\Security\Tier\Policy\RoutePathNormalizer;
 use App\Core\Security\Tier\Policy\ShopAuthenticationPolicy;
 use App\Core\Security\Tier\Service\TierAuthenticationPolicyRegistry;
@@ -71,9 +73,6 @@ final readonly class GlobalAuthenticationMiddleware implements MiddlewareInterfa
     private const array UNIVERSAL_PUBLIC_PREFIXES = [
         '/assets/',
         '/public/',
-        '/dav/',
-        '/api/v1/portal/',
-        '/api/v1/integrations/',
     ];
 
     private TierAuthenticationPolicyRegistry $policyRegistry;
@@ -107,7 +106,7 @@ final readonly class GlobalAuthenticationMiddleware implements MiddlewareInterfa
         $path = $request->getUri()->getPath();
         $policy = $this->resolvePolicy($request);
 
-        if ($this->isUniversalPublicRoute($path) || $policy->isPublicRoute($path, $request)) {
+        if ($this->isPublicFor($path, $policy, $request)) {
             return $handler->handle($request);
         }
 
@@ -123,16 +122,25 @@ final readonly class GlobalAuthenticationMiddleware implements MiddlewareInterfa
      */
     public function isPublicRoute(string $path, ?ServerRequestInterface $request = null): bool
     {
-        if ($this->isUniversalPublicRoute($path)) {
-            return true;
-        }
+        $effective = $request ?? $this->responseFactory->createServerRequest('GET', $path);
 
-        if ($request !== null) {
-            return $this->resolvePolicy($request)->isPublicRoute($path, $request);
-        }
+        return $this->isPublicFor($path, $this->resolvePolicy($effective), $effective);
+    }
 
-        $fakeRequest = $this->responseFactory->createServerRequest('GET', $path);
-        return $this->resolvePolicy($fakeRequest)->isPublicRoute($path, $fakeRequest);
+    /**
+     * Public when the path is on the universal list, is a token page opened from an e-mail or document
+     * (PublicTokenPageRouteMatcher, on every tier), or is public in the tier's own policy.
+     */
+    private function isPublicFor(
+        string $path,
+        TierAuthenticationPolicyInterface $policy,
+        ServerRequestInterface $request,
+    ): bool {
+        $cleanPath = RoutePathNormalizer::normalizeForPolicy($path);
+
+        return $this->isUniversalPublicRoute($path)
+            || ($cleanPath !== null && PublicTokenPageRouteMatcher::matches($cleanPath, $policy->tier()->folderName()))
+            || $policy->isPublicRoute($path, $request);
     }
 
     private function isUniversalPublicRoute(string $path): bool
@@ -151,7 +159,43 @@ final readonly class GlobalAuthenticationMiddleware implements MiddlewareInterfa
         return array_any(
             self::UNIVERSAL_PUBLIC_PREFIXES,
             static fn(string $prefix): bool => str_starts_with($cleanPath, $prefix)
-        );
+        ) || $this->isConfiguredPublicWebhookOrPortalRoute($cleanPath);
+    }
+
+    private function isConfiguredPublicWebhookOrPortalRoute(string $cleanPath): bool
+    {
+        if (str_starts_with($cleanPath, '/api/v1/integrations/')) {
+            $allowed = RuntimeSettingResolver::getStringList('security.public_integration_webhook_paths');
+
+            return $this->matchesConfiguredSubpath($cleanPath, '/api/v1/integrations/', $allowed);
+        }
+        if (str_starts_with($cleanPath, '/api/v1/portal/')) {
+            $allowed = RuntimeSettingResolver::getStringList('security.public_portal_api_paths');
+
+            return $this->matchesConfiguredSubpath($cleanPath, '/api/v1/portal/', $allowed);
+        }
+
+        return false;
+    }
+
+    /** @param list<string> $allowedSubpaths */
+    private function matchesConfiguredSubpath(string $cleanPath, string $basePrefix, array $allowedSubpaths): bool
+    {
+        $normalizedClean = strtolower(rtrim($cleanPath, '/'));
+        foreach ($allowedSubpaths as $item) {
+            $sub = trim($item);
+            if ($sub === '') {
+                continue;
+            }
+            $candidate = str_starts_with($sub, '/api/v1/')
+                ? strtolower(rtrim($sub, '/'))
+                : strtolower(rtrim($basePrefix . ltrim($sub, '/'), '/'));
+            if ($normalizedClean === $candidate) {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     /**
@@ -255,16 +299,21 @@ final readonly class GlobalAuthenticationMiddleware implements MiddlewareInterfa
         }
 
         if (
-            ($this->systemApiToken !== null && $this->systemApiToken !== ''
-                && hash_equals($this->systemApiToken, $token))
-            || $policy->isValidApiToken($token, $request)
+            $policy->tier()->isPanel()
+            && (
+                ($this->systemApiToken !== null && $this->systemApiToken !== ''
+                    && hash_equals($this->systemApiToken, $token))
+                || $policy->isValidApiToken($token, $request)
+            )
         ) {
             return true;
         }
 
         $apiKey = $this->apiKeyRepository?->findByToken($token);
 
-        return $apiKey !== null && $apiKey->isUsable();
+        return $apiKey !== null
+            && $apiKey->isUsable()
+            && $apiKey->verifyClientSecret($request->getHeaderLine('X-API-Secret'));
     }
 
     private function isShopCustomerAuthenticated(ServerRequestInterface $request): bool

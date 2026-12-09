@@ -13,6 +13,7 @@ use App\Core\Engine\Application\Security\PermissionContextFactory;
 use App\Core\Engine\Application\Security\PermissionGuard;
 use App\Core\Router\AppRouterFactory;
 use App\Core\Security\Http\WebRouteRateLimiter;
+use App\Core\Security\Middleware\CsrfMiddleware;
 use App\Core\Security\Middleware\PermissionContextMiddleware;
 use App\Core\Tier\Application\Service\TierTopologyService;
 use App\Core\Tier\Domain\Model\AppTier;
@@ -60,6 +61,7 @@ final readonly class StaticAndFastRouteDispatcher
         private ?PermissionGuard $permissionGuard = null,
         private ?string $appProfile = null,
         private ?ContainerInterface $container = null,
+        private ?CsrfMiddleware $csrfMiddleware = null,
     ) {
     }
 
@@ -98,7 +100,8 @@ final readonly class StaticAndFastRouteDispatcher
                 $this->pdo,
                 $this->twig,
                 $this->contextFactory,
-                $this->permissionGuard
+                $this->permissionGuard,
+                $this->csrfMiddleware
             ))->invoke($matchedRoute, $request),
         };
     }
@@ -374,23 +377,15 @@ final readonly class StaticAndFastRouteDispatcher
         return $ctrl->handle($request, $this->resolveStringAttribute($request, 'token') ?? '');
     }
 
-    /**
-     * @param Closure(ServerRequestInterface): ResponseInterface $callback
-     */
+    /** @param Closure(ServerRequestInterface): ResponseInterface $callback */
     private function processAuthenticated(ServerRequestInterface $request, Closure $callback): ResponseInterface
     {
         return $this->authMiddleware->process(
             $request,
             new class($callback) implements RequestHandlerInterface {
                 /** @param Closure(ServerRequestInterface): ResponseInterface $fn */
-                public function __construct(private Closure $fn)
-                {
-                }
-
-                public function handle(ServerRequestInterface $req): ResponseInterface
-                {
-                    return ($this->fn)($req);
-                }
+                public function __construct(private Closure $fn) {}
+                public function handle(ServerRequestInterface $req): ResponseInterface { return ($this->fn)($req); }
             }
         );
     }

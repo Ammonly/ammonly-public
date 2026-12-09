@@ -51,7 +51,7 @@ final readonly class SystemOfflineModeApiController
      */
     public function status(ServerRequestInterface $request, PermissionContext $ctx): ResponseInterface
     {
-        $denied = $this->authorizeRead($ctx);
+        $denied = $this->authorizeRead($ctx, $request);
         if ($denied !== null) {
             return $denied;
         }
@@ -80,7 +80,7 @@ final readonly class SystemOfflineModeApiController
      */
     public function toggle(ServerRequestInterface $request, PermissionContext $ctx): ResponseInterface
     {
-        $denied = $this->authorizeMutation($ctx);
+        $denied = $this->authorizeMutation($ctx, $request);
         if ($denied !== null) {
             return $denied;
         }
@@ -103,7 +103,7 @@ final readonly class SystemOfflineModeApiController
      */
     public function issuePreviewToken(ServerRequestInterface $request, PermissionContext $ctx): ResponseInterface
     {
-        $denied = $this->authorizeMutation($ctx);
+        $denied = $this->authorizeMutation($ctx, $request);
         if ($denied !== null) {
             return $denied;
         }
@@ -169,7 +169,10 @@ final readonly class SystemOfflineModeApiController
      */
     private function runWithOptionalSudo(ServerRequestInterface $request, callable $operation): ResponseInterface
     {
-        if ($this->sudoMiddleware === null) {
+        if (
+            $this->sudoMiddleware === null
+            || !\App\Core\Security\StepUp\Policy\HighRiskAdminSudoGate::isOperationStepUpEnabled()
+        ) {
             return $operation();
         }
         $handler = new class ($operation) implements RequestHandlerInterface {
@@ -187,13 +190,15 @@ final readonly class SystemOfflineModeApiController
         return $this->sudoMiddleware->process($request, $handler);
     }
 
-    private function authorizeRead(PermissionContext $ctx): ?ResponseInterface
-    {
+    private function authorizeRead(
+        PermissionContext $ctx,
+        ?ServerRequestInterface $request = null,
+    ): ?ResponseInterface {
         if (!$ctx->isAuthenticated() || $ctx->actorUserId <= 0) {
             return $this->jsonError($this->responseFactory, 'Authentication required.', 401);
         }
-        if ($ctx->actorTierId !== AppTier::panel()->tierId()) {
-            return $this->jsonError($this->responseFactory, 'Control-Plane Panel tier required.', 403);
+        if ($ctx->actorTierId !== AppTier::panel()->tierId() || !$this->hasPermittedApiKeyScope($request, false)) {
+            return $this->jsonError($this->responseFactory, 'Insufficient permissions or API key scopes.', 403);
         }
         $allowed = $this->permissionGuard->canView($ctx, SystemUpdatesApiController::MODULE_NAME)
             || $this->permissionGuard->canAction($ctx, 'edit', 'server_instances')
@@ -202,11 +207,16 @@ final readonly class SystemOfflineModeApiController
         return $allowed ? null : $this->jsonError($this->responseFactory, 'Insufficient permissions.', 403);
     }
 
-    private function authorizeMutation(PermissionContext $ctx): ?ResponseInterface
-    {
-        $readDenied = $this->authorizeRead($ctx);
+    private function authorizeMutation(
+        PermissionContext $ctx,
+        ?ServerRequestInterface $request = null,
+    ): ?ResponseInterface {
+        $readDenied = $this->authorizeRead($ctx, $request);
         if ($readDenied !== null) {
             return $readDenied;
+        }
+        if (!$this->hasPermittedApiKeyScope($request, true)) {
+            return $this->jsonError($this->responseFactory, 'Insufficient API key scopes.', 403);
         }
         $allowed = $this->permissionGuard->canAction(
             $ctx,
@@ -217,5 +227,18 @@ final readonly class SystemOfflineModeApiController
             || $this->permissionGuard->canTool($ctx, 'server_instances');
 
         return $allowed ? null : $this->jsonError($this->responseFactory, 'Insufficient mutation permissions.', 403);
+    }
+
+    private function hasPermittedApiKeyScope(?ServerRequestInterface $request, bool $mutation): bool
+    {
+        $scopes = $request?->getAttribute('api_key_scopes');
+        if (!is_array($scopes)) {
+            return true;
+        }
+        $allowed = $mutation
+            ? ['*', 'system:write', 'system_updates:write']
+            : ['*', 'system:read', 'system:write', 'system_updates:read', 'system_updates:write'];
+
+        return array_intersect($allowed, $scopes) !== [];
     }
 }

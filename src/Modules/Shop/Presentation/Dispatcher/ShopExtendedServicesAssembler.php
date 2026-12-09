@@ -34,17 +34,11 @@ use App\Modules\Shop\Catalog\Presentation\Web\ShopCatalogComparisonWebController
 use App\Modules\Shop\Catalog\Presentation\Web\ShopCatalogPdpActionWebController;
 use App\Modules\Shop\Checkout\Application\Service\ShopOrderGraceWindowService;
 use App\Modules\Shop\Checkout\Presentation\Web\ShopOrderTrackingAndGraceWebController;
-use App\Modules\Shop\Coupons\Application\Service\ShopAutomaticPromotionService;
-use App\Modules\Shop\Coupons\Application\Service\ShopCouponValidationService;
-use App\Modules\Shop\Coupons\Application\Service\ShopDiscountEngineService;
-use App\Modules\Shop\Coupons\Infrastructure\Repository\SqlShopCouponRepository;
 use App\Modules\Shop\Customer\Application\Service\ShopCustomerAccountService;
 use App\Modules\Shop\Customer\Application\Service\ShopCustomerAddressBookService;
 use App\Modules\Shop\Customer\Application\Service\ShopCustomerSessionManager;
-use App\Modules\Shop\Customer\Application\Service\ShopElectronicWithdrawalService;
 use App\Modules\Shop\Customer\Application\Service\ShopPortalAftersalesThreadService;
 use App\Modules\Shop\Customer\Application\Service\ShopPortalErpBridgeService;
-use App\Modules\Shop\Customer\Application\Service\ShopReturnPdfService;
 use App\Modules\Shop\Customer\Application\Service\ShopReturnService;
 use App\Modules\Shop\Customer\Presentation\Web\ShopCustomerPortalErpWebController;
 use App\Modules\Shop\Pages\Application\Service\ShopPageService;
@@ -117,15 +111,18 @@ final readonly class ShopExtendedServicesAssembler
         );
     }
 
+    public static function createReturnService(
+        PDO $pdo,
+        ?StorefrontConfigService $configService = null
+    ): ShopReturnService {
+        return new ShopReturnService($pdo, $configService);
+    }
+
     public static function createCartExtendedService(
         PDO $pdo,
         ShopCartService $cartService
     ): ShopCartExtendedService {
-        $couponRepo = new SqlShopCouponRepository($pdo);
-        $discEngine = new ShopDiscountEngineService(new ShopCouponValidationService($couponRepo), $couponRepo);
-        $autoPromo = new ShopAutomaticPromotionService($pdo, $discEngine);
-
-        return new ShopCartExtendedService($pdo, $cartService, $discEngine, $autoPromo, new ShopEwalletService($pdo));
+        return new ShopCartExtendedService($pdo, $cartService, new ShopEwalletService($pdo));
     }
 
     /**
@@ -182,109 +179,61 @@ final readonly class ShopExtendedServicesAssembler
         $pdo = $shared['pdo'];
         $d = $shared['d'];
         $outbox = $shared['outbox'] ?? new ShopSyncOutboxService(new SqlShopSyncOutboxRepository($pdo), $pdo);
-        $returnSvc = new ShopReturnService($pdo);
-        $mailer = new ShopTransactionalMailerService($pdo, null, null, $shared['config']);
         $legalWeb = new ShopLegalComplianceWebController(
-            new ShopElectronicWithdrawalService($pdo, null, static function (array $rcpt) use ($mailer): void {
-                $mailer->sendTemplate(
-                    'SHOP_WITHDRAWAL_CONFIRMED',
-                    (string) ($rcpt['buyer_email'] ?? ''),
-                    (string) ($rcpt['buyer_name'] ?? ''),
-                    [
-                        'return_number' => (string) ($rcpt['return_number'] ?? ''),
-                        'order_number'  => (string) ($rcpt['order_number'] ?? ''),
-                        'confirmed_at'  => (string) ($rcpt['confirmed_at'] ?? ''),
-                    ]
-                );
-            }),
-            new ShopReturnPdfService($returnSvc, $d->twig),
-            $d->twig,
-            $d->psr17Factory,
-            $shared['config'],
-            $shared['catalog'],
-            $shared['cart'],
-            $shared['sessionMgr'],
-            $d->session,
-            $shared['account']
+            $d->twig, $d->psr17Factory, $shared['config'], $shared['catalog'],
+            $shared['cart'], $shared['sessionMgr'], $d->session, $shared['account']
         );
         $compareWeb = new ShopCatalogComparisonWebController(
-            new ShopProductComparisonService($shared['catalog'], $pdo),
+            new ShopProductComparisonService($shared['catalog'], $pdo), $shared['catalog'],
+            $d->twig, $d->psr17Factory, $shared['cart'], $shared['sessionMgr'], $d->session, $shared['account']
+        );
+        $mailer = new ShopTransactionalMailerService($pdo, null, null, $shared['config']);
+        $pdpMerchSvc = new ShopPdpMerchandisingService(
+            $pdo,
             $shared['catalog'],
-            $d->twig,
-            $d->psr17Factory,
-            $shared['cart'],
-            $shared['sessionMgr'],
-            $d->session,
-            $shared['account']
+            null,
+            static function (string $email, int $productId, string $token, string $lang) use ($mailer, $shared): void {
+                $prod = $shared['catalog']->getProduct($productId);
+                $mailer->sendTemplate('SHOP_STOCK_ALERT_CONFIRM', $email, '', [
+                    'product_name' => $prod !== null ? $prod->productName : ('#' . $productId),
+                    'confirm_url'  => '/shop/stock-alert/confirm?token=' . rawurlencode($token),
+                ], $lang);
+            }
         );
         $pdpActionWeb = new ShopCatalogPdpActionWebController(
-            new ShopPdpMerchandisingService($pdo, $shared['catalog']),
-            $d->psr17Factory
+            $pdpMerchSvc, $d->psr17Factory,
+            catalogService: $shared['catalog'],
+            viewAccessPolicy: $shared['policy'] ?? new StorefrontViewAccessPolicy(),
+            sessionManager: $shared['sessionMgr'], session: $d->session,
+            customerService: $shared['account'], twig: $d->twig
         );
         $cartExtWeb = new ShopCartExtendedWebController(
-            $shared['cart'],
-            self::createCartExtendedService($pdo, $shared['cart']),
-            $d->psr17Factory,
-            $shared['sessionMgr'],
-            $d->session
+            $shared['cart'], self::createCartExtendedService($pdo, $shared['cart']),
+            $d->psr17Factory, $shared['sessionMgr'], $d->session
         );
+        $gate = ($shared['isShopCtx'] ?? true)
+            ? \App\Modules\Shop\Application\Security\StorefrontCapabilityGateService::fromPdo($pdo) : null;
         $trackingWeb = new ShopOrderTrackingAndGraceWebController(
-            new ShopOrderGraceWindowService($pdo, '', null, $outbox),
-            new ShopCustomerAddressBookService($pdo),
-            $shared['catalog'],
-            $d->twig,
-            $d->psr17Factory,
-            $shared['cart'],
-            $shared['sessionMgr'],
-            $d->session,
-            $shared['account'],
-            capabilityGate: ($shared['isShopCtx'] ?? true)
-                ? \App\Modules\Shop\Application\Security\StorefrontCapabilityGateService::fromPdo($pdo)
-                : null
+            new ShopOrderGraceWindowService($pdo, '', null, $outbox), new ShopCustomerAddressBookService($pdo),
+            $shared['catalog'], $d->twig, $d->psr17Factory, $shared['cart'],
+            $shared['sessionMgr'], $d->session, $shared['account'], capabilityGate: $gate
         );
         $b2bWeb = new ShopB2bSelfServiceWebController(
             new ShopB2bQuotesAndSharedCartsService(
-                $pdo,
-                $shared['cart'],
-                new SqlShopCartRepository($pdo),
-                null,
-                $outbox
+                $pdo, $shared['cart'], new SqlShopCartRepository($pdo), null, $outbox
             ),
-            new ShopB2bCorporatePolicyService($pdo),
-            $shared['cart'],
-            $shared['catalog'],
-            $d->twig,
-            $d->psr17Factory,
-            $shared['sessionMgr'],
-            $d->session,
-            $shared['account']
+            new ShopB2bCorporatePolicyService($pdo), $shared['cart'], $shared['catalog'],
+            $d->twig, $d->psr17Factory, $shared['sessionMgr'], $d->session, $shared['account']
         );
-
         $portalErpWeb = new ShopCustomerPortalErpWebController(
             new ShopPortalErpBridgeService($pdo, null, $outbox),
             new ShopPortalAftersalesThreadService(
-                $pdo,
-                new ShopMagicByteUploadValidator(),
-                new ShopEwalletService($pdo),
-                null,
-                null,
-                $outbox
+                $pdo, new ShopMagicByteUploadValidator(), new ShopEwalletService($pdo), null, null, $outbox
             ),
-            $shared['cart'],
-            $shared['catalog'],
-            $d->twig,
-            $d->psr17Factory,
-            $shared['sessionMgr'],
-            $d->session,
-            $shared['account'],
-            ksefService: new \App\Modules\Shop\Customer\Application\Service\ShopOrderKsefService(
-                new \App\Modules\Shop\Customer\Infrastructure\Repository\SqlShopCustomerRepository($pdo),
-                $pdo,
-                $shared['config']
-            ),
-            capabilityGate: ($shared['isShopCtx'] ?? true)
-                ? \App\Modules\Shop\Application\Security\StorefrontCapabilityGateService::fromPdo($pdo)
-                : null
+            $shared['cart'], $shared['catalog'], $d->twig, $d->psr17Factory,
+            $shared['sessionMgr'], $d->session, $shared['account'],
+            ksefService: self::createKsefService($pdo, $shared['config']),
+            capabilityGate: $gate
         );
 
         $activeProfile = defined('AMMONLY_APP_PROFILE') ? (string) constant('AMMONLY_APP_PROFILE') : '';

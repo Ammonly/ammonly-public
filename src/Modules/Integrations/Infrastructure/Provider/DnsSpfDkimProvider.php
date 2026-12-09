@@ -99,14 +99,22 @@ final class DnsSpfDkimProvider
             ? $trustedAuth['spf']
             : $evaluator->evaluate($spfRecord, $senderIp, $domain);
         $dkimStatus = $trustedAuth['dkim'] !== 'none' ? $trustedAuth['dkim'] : 'unknown';
+        $dmarcStatus = $trustedAuth['dmarc'];
 
-        if ($spfStatus === 'fail') {
+        if ($spfStatus === 'fail' || $dmarcStatus === 'fail') {
             $failContext = $trustedAuth['raw'] !== '' ? $trustedAuth['raw'] : ($spfRecord ?? '');
-            return $this->buildSpfFailResult($domain, $failContext, $dkimStatus === 'pass', $dkimStatus === 'fail');
+            return $this->buildAuthFailResult(
+                $domain,
+                $failContext,
+                $spfStatus,
+                $dkimStatus,
+                $dmarcStatus
+            );
         }
 
-        $isSafe = ($spfStatus === 'pass' || $dkimStatus === 'pass') && $dkimStatus !== 'fail';
-        $hasDmarc = $dmarcRecord !== null;
+        $isSafe = ($spfStatus === 'pass' || $dkimStatus === 'pass')
+            && $dkimStatus !== 'fail';
+        $hasDmarc = $dmarcRecord !== null || $dmarcStatus === 'pass';
 
         return new SecurityCheckResult(
             type: 'spf_dkim',
@@ -118,6 +126,7 @@ final class DnsSpfDkimProvider
             details: [
                 'spf_status'   => $spfStatus,
                 'spf_record'   => $spfRecord,
+                'dmarc_status' => $dmarcStatus,
                 'dmarc_record' => $dmarcRecord,
                 'dkim_status'  => $dkimStatus,
                 'sender_ip'    => $senderIp,
@@ -129,32 +138,44 @@ final class DnsSpfDkimProvider
 
     /**
      * @param array<string, string> $headers
-     * @return array{spf: string, dkim: string, raw: string}
+     * @return array{spf: string, dkim: string, dmarc: string, raw: string}
      */
     private function parseTrustedAuthResults(array $headers, string $domain): array
     {
         $raw = trim((string) ($headers['authentication-results'] ?? ''));
         if ($raw === '') {
-            return ['spf' => 'none', 'dkim' => 'none', 'raw' => ''];
+            return ['spf' => 'none', 'dkim' => 'none', 'dmarc' => 'none', 'raw' => ''];
         }
 
         $lower = strtolower($raw);
         $explicitSpfFail = preg_match('/\bspf=(fail|softfail)\b/', $lower) === 1;
         $explicitDkimFail = preg_match('/\bdkim=fail\b/', $lower) === 1;
-        $authservId = trim(explode(';', $lower, 2)[0]);
-        $isTrustedMta = in_array($authservId, $this->trustedAuthservIds, true);
+        $explicitDmarcFail = preg_match('/\bdmarc=fail\b/', $lower) === 1;
+        $rawAuthserv = trim((string) preg_replace('/\([^)]*\)/', '', explode(';', $lower, 2)[0]));
+        $authservId = strtolower(trim(explode(' ', $rawAuthserv)[0]));
+        $isTrustedMta = $authservId !== '' && in_array($authservId, $this->trustedAuthservIds, true);
         if (!$isTrustedMta) {
+            $anyFail = $explicitSpfFail || $explicitDkimFail || $explicitDmarcFail;
             return [
-                'spf'  => $explicitSpfFail ? 'fail' : 'none',
-                'dkim' => $explicitDkimFail ? 'fail' : 'none',
-                'raw'  => ($explicitSpfFail || $explicitDkimFail) ? $lower : '',
+                'spf'   => $explicitSpfFail ? 'fail' : 'none',
+                'dkim'  => $explicitDkimFail ? 'fail' : 'none',
+                'dmarc' => $explicitDmarcFail ? 'fail' : 'none',
+                'raw'   => $anyFail ? $lower : '',
             ];
         }
 
+        $dmarc = 'none';
+        if ($explicitDmarcFail) {
+            $dmarc = 'fail';
+        } elseif (preg_match('/\bdmarc=pass\b/', $lower) === 1) {
+            $dmarc = 'pass';
+        }
+
         return [
-            'spf'  => $this->extractAlignedSpfResult($lower, $domain),
-            'dkim' => $this->extractAlignedDkimResult($lower, $domain),
-            'raw'  => $lower,
+            'spf'   => $this->extractAlignedSpfResult($lower, $domain),
+            'dkim'  => $this->extractAlignedDkimResult($lower, $domain),
+            'dmarc' => $dmarc,
+            'raw'   => $lower,
         ];
     }
 
@@ -211,30 +232,32 @@ final class DnsSpfDkimProvider
         );
     }
 
-    private function buildSpfFailResult(
+    private function buildAuthFailResult(
         string $domain,
         string $authHeader,
-        bool $headerDkimPass,
-        bool $headerDkimFail
+        string $spfStatus,
+        string $dkimStatus,
+        string $dmarcStatus,
     ): SecurityCheckResult {
-        $dkim = 'none';
-        if ($headerDkimPass) {
-            $dkim = 'pass';
-        } elseif ($headerDkimFail) {
-            $dkim = 'fail';
-        }
+        $label = $dmarcStatus === 'fail' && $spfStatus !== 'fail'
+            ? "DMARC FAIL: Sender failed domain alignment policy for {$domain}"
+            : "SPF FAIL: Sender server is not authorized to send on behalf of {$domain}";
 
         return new SecurityCheckResult(
             type: 'spf_dkim',
             target: $domain,
             isSafe: false,
             status: 'dangerous',
-            summary: "SPF FAIL: Sender server is not authorized to send on behalf of {$domain}",
+            summary: $label,
             provider: self::PROVIDER_NAME,
             details: [
-                'spf'         => 'fail',
-                'dkim'        => $dkim,
-                'auth_header' => $authHeader,
+                'spf'          => $spfStatus,
+                'spf_status'   => $spfStatus,
+                'dkim'         => $dkimStatus === 'unknown' ? 'none' : $dkimStatus,
+                'dkim_status'  => $dkimStatus === 'unknown' ? 'none' : $dkimStatus,
+                'dmarc'        => $dmarcStatus,
+                'dmarc_status' => $dmarcStatus,
+                'auth_header'  => $authHeader,
             ],
             cachedTtl: 43200,
             threatScore: 85

@@ -46,16 +46,18 @@ interface ShopNewsletterRepositoryInterface
     public function revokeActiveTokens(int $subscriptionId, string $purpose, string $revokedAt): void;
 
     /**
-     * Persists a SHA-256 hashed single-use verification token.
+     * Persists a SHA-256 hashed single-use verification token with optional deferred subscriber metadata.
      *
-     * @param list<string> $categories
+     * @param list<string>         $categories
+     * @param array<string, mixed> $metadata
      */
     public function createToken(
         int $subscriptionId,
         string $purpose,
         string $tokenHash,
         array $categories,
-        string $expiresAt
+        string $expiresAt,
+        array $metadata = []
     ): int;
 
     /**

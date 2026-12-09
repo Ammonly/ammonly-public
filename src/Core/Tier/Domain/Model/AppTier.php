@@ -31,25 +31,10 @@ final class AppTier
     {
     }
 
-    public static function panel(): self
-    {
-        return self::intern('panel');
-    }
-
-    public static function helpdesk(): self
-    {
-        return self::intern('helpdesk');
-    }
-
-    public static function crm(): self
-    {
-        return self::intern('crm');
-    }
-
-    public static function shop(): self
-    {
-        return self::intern('shop');
-    }
+    public static function panel(): self { return self::intern('panel'); }
+    public static function helpdesk(): self { return self::intern('helpdesk'); }
+    public static function crm(): self { return self::intern('crm'); }
+    public static function shop(): self { return self::intern('shop'); }
 
     public static function tryFrom(int|string $value): ?self
     {
@@ -88,9 +73,27 @@ final class AppTier
         return $this->descriptor()->prefix;
     }
 
+    public const string HOST_COOKIE_PREFIX = '__Host-';
+
     public function sessionCookieName(): string
     {
         return $this->descriptor()->sessionCookie;
+    }
+
+    public function effectiveSessionCookieName(bool $isHttps = false, bool $useHostPrefix = true): string
+    {
+        $base = $this->sessionCookieName();
+
+        return ($isHttps && $useHostPrefix && !str_starts_with($base, self::HOST_COOKIE_PREFIX))
+            ? self::HOST_COOKIE_PREFIX . $base
+            : $base;
+    }
+
+    public function matchesSessionCookieName(string $cookieName): bool
+    {
+        $base = $this->sessionCookieName();
+
+        return $cookieName === $base || $cookieName === self::HOST_COOKIE_PREFIX . $base;
     }
 
     public function baseUri(?string $host = null): string

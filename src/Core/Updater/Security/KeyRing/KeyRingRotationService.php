@@ -78,6 +78,8 @@ final readonly class KeyRingRotationService
         ZipSecurityGuard $securityGuard,
         array $allowedRoles = [KeyRingEntryDto::ROLE_RELEASE, KeyRingEntryDto::ROLE_HOTFIX],
         ?string $persistKeyringPath = null,
+        bool $requireEnvelope = true,
+        bool $detachedEnvelopeVerified = false,
     ): ?KeyRingInterface {
         if ($initialRing === null) {
             $securityGuard->validateArchive($zipPath);
@@ -91,6 +93,11 @@ final readonly class KeyRingRotationService
         if ($status === 'invalid') {
             throw new UpdaterException(
                 'Pre-extraction ZIP cryptographic envelope verification failed (tampered or untrusted archive).'
+            );
+        }
+        if ($status === 'absent' && $requireEnvelope && !$detachedEnvelopeVerified) {
+            throw new UpdaterException(
+                'Pre-extraction ZIP cryptographic envelope signature is missing (embedded EOCD or .sig required).'
             );
         }
 
@@ -251,23 +258,36 @@ final readonly class KeyRingRotationService
             throw new UpdaterException('Keyring rotation bundle contains no root cryptographic signatures.');
         }
 
+        $requiredThreshold = $currentRing instanceof JsonFileKeyRing ? $currentRing->getRootThreshold() : 1;
         $payload = self::buildSignablePayload($decoded);
+        /** @var array<string, true> $verifiedRootKeyIds */
+        $verifiedRootKeyIds = [];
         foreach ($rawSigs as $sigItem) {
-            if ($this->isSingleRootSignatureValid($sigItem, $payload, $currentRing)) {
-                return;
+            $verifiedKeyId = $this->resolveVerifiedRootKeyId($sigItem, $payload, $currentRing);
+            if ($verifiedKeyId !== null) {
+                $verifiedRootKeyIds[$verifiedKeyId] = true;
             }
         }
-
-        throw new UpdaterException('Keyring rotation signature verification failed: active root key required.');
+        $validCount = count($verifiedRootKeyIds);
+        if ($validCount === 0) {
+            throw new UpdaterException('Keyring rotation signature verification failed: active root key required.');
+        }
+        if ($validCount < $requiredThreshold) {
+            throw new UpdaterException(sprintf(
+                'Keyring rotation root quorum not met: %d distinct valid root signature(s), %d required.',
+                $validCount,
+                $requiredThreshold
+            ));
+        }
     }
 
-    private function isSingleRootSignatureValid(
+    private function resolveVerifiedRootKeyId(
         mixed $sigItem,
         string $payload,
         KeyRingInterface $currentRing,
-    ): bool {
+    ): ?string {
         if (!is_array($sigItem)) {
-            return false;
+            return null;
         }
         $keyId = trim((string) ($sigItem['key_id'] ?? ''));
         $sigB64 = trim((string) ($sigItem['signature'] ?? ''));
@@ -282,31 +302,32 @@ final readonly class KeyRingRotationService
             || !$entry->isTimeValid($this->simulatedNow)
             || $algo !== strtolower(trim($entry->algorithm))
         ) {
-            return false;
+            return null;
         }
         $handler = $this->registry->find($algo);
 
-        return $handler !== null && $handler->verify($payload, $sigB64, $entry->publicKey);
+        return ($handler !== null && $handler->verify($payload, $sigB64, $entry->publicKey)) ? $entry->keyId : null;
     }
 
     private function assertAntiLockoutInvariants(JsonFileKeyRing $nextRing): void
     {
-        $hasActiveRoot = false;
+        $activeRootCount = 0;
         $hasActiveRelease = false;
         foreach ($nextRing->getAllKeys() as $entry) {
             if (!$entry->isActive() || $entry->isRevoked() || !$entry->isTimeValid($this->simulatedNow)) {
                 continue;
             }
             if ($entry->role === KeyRingEntryDto::ROLE_ROOT) {
-                $hasActiveRoot = true;
+                $activeRootCount++;
             } elseif ($entry->role === KeyRingEntryDto::ROLE_RELEASE) {
                 $hasActiveRelease = true;
             }
         }
 
-        if (!$hasActiveRoot || !$hasActiveRelease) {
+        if (!$hasActiveRelease || $activeRootCount < $nextRing->getRootThreshold()) {
             throw new UpdaterException(
-                'Refusing self-locking keyring rotation: rotated keyring must retain active root and release keys.'
+                'Refusing self-locking keyring rotation: rotated keyring must retain active root quorum and release '
+                . 'keys.'
             );
         }
     }

@@ -19,7 +19,7 @@ use Yiisoft\FriendlyException\FriendlyExceptionInterface;
  *
  * @package App\Core\Engine\Domain\Exception
  */
-final class PermissionDeniedException extends RuntimeException implements FriendlyExceptionInterface
+class PermissionDeniedException extends RuntimeException implements FriendlyExceptionInterface
 {
     /**
      * Creates a superuser-required exception for a module.

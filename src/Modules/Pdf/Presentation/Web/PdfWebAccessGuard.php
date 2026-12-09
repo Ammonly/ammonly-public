@@ -11,6 +11,7 @@ defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 use App\Core\Engine\Application\Security\PermissionContextFactory;
 use App\Core\Engine\Application\Security\PermissionGuard;
 use App\Core\Engine\Application\Service\UniversalCrudService;
+use App\Core\Engine\Application\Service\UniversalCrudServiceInterface;
 use App\Core\Engine\Domain\Model\PermissionContext;
 use App\Core\Tier\Application\Service\Contract\AdminTierContextServiceInterface;
 use App\Core\Tier\Domain\Model\AppTier;
@@ -39,7 +40,7 @@ final readonly class PdfWebAccessGuard
     public function __construct(
         private ResponseFactoryInterface $responseFactory,
         private ?PdfTemplateRepositoryInterface $repository = null,
-        private ?UniversalCrudService $crudService = null,
+        private ?UniversalCrudServiceInterface $crudService = null,
         private ?PermissionContextFactory $contextFactory = null,
         private ?PermissionGuard $permissionGuard = null,
         private ?AdminTierContextServiceInterface $tierContext = null,
@@ -103,6 +104,34 @@ final readonly class PdfWebAccessGuard
             : $this->plainTextResponse('Permission denied for the requested record.', 403);
     }
 
+    /**
+     * Filters active templates for `$module` down to those the authenticated actor is permitted to read.
+     *
+     * @param list<PdfTemplate> $templates
+     * @return list<PdfTemplate>
+     */
+    public function filterReadableTemplates(
+        ServerRequestInterface $request,
+        string $module,
+        array $templates
+    ): array {
+        [$context, $guard, $authErr] = $this->authenticateAndResolveGuard($request);
+        if ($authErr !== null || $context === null || $guard === null) {
+            return [];
+        }
+        $cleanModule = strtolower(trim($module));
+        $allowed = [];
+        foreach ($templates as $template) {
+            $tplModule = strtolower(trim($template->targetModule));
+            $matches = $tplModule === '' || $tplModule === 'global' || $tplModule === $cleanModule;
+            if ($matches && $guard->canRecord($context, $this->buildTemplateRecordSubject($template), 'read')) {
+                $allowed[] = $template;
+            }
+        }
+
+        return $allowed;
+    }
+
     public function plainTextResponse(string $message, int $status): ResponseInterface
     {
         $response = $this->responseFactory->createResponse($status)
@@ -151,15 +180,7 @@ final readonly class PdfWebAccessGuard
         PermissionGuard $guard
     ): ?ResponseInterface {
         if ($this->repository === null) {
-            $fallbackSubject = [
-                'id'          => $templateId,
-                'module'      => self::MODULE_PDF_TEMPLATES,
-                'module_name' => self::MODULE_PDF_TEMPLATES,
-            ];
-
-            return $guard->canRecord($context, $fallbackSubject, 'read')
-                ? null
-                : $this->plainTextResponse(self::MSG_TEMPLATE_FORBIDDEN, 403);
+            return $this->plainTextResponse(self::MSG_SERVICE_UNAVAILABLE, 403);
         }
 
         $template = $this->repository->findById($templateId);
@@ -222,31 +243,43 @@ final readonly class PdfWebAccessGuard
         PermissionContext $context,
         PermissionGuard $guard
     ): bool {
+        if ($recordIds === []) {
+            return true;
+        }
+        if ($this->crudService === null) {
+            return false;
+        }
+        $readable = true;
         foreach ($recordIds as $rid) {
-            if ($this->crudService !== null) {
-                try {
-                    $this->crudService->read($module, $rid, $context);
-                } catch (Exception $e) {
-                    error_log('[PdfWebController] Record read denied: ' . $e->getMessage());
-
-                    return false;
+            try {
+                $record = $this->crudService->read($module, $rid, $context);
+                if (!$guard->canRecord($context, ['module_name' => $module, 'module' => $module] + $record, 'read')) {
+                    $readable = false;
+                    break;
                 }
-            } elseif (!$guard->canRecord($context, ['id' => $rid, 'module' => $module], 'read')) {
-                return false;
+            } catch (Exception $e) {
+                error_log('[PdfWebController] Record read denied: ' . $e->getMessage());
+                $readable = false;
+                break;
             }
         }
 
-        return true;
+        return $readable;
     }
 
     /** @return array{0: ?PermissionContext, 1: ?PermissionGuard, 2: ?ResponseInterface} */
     private function authenticateAndResolveGuard(?ServerRequestInterface $request): array
     {
-        $guard = $this->permissionGuard ?? $this->crudService?->getGuard();
-        if ($request === null || $this->contextFactory === null || $guard === null) {
+        $guard = $this->permissionGuard
+            ?? ($this->crudService instanceof UniversalCrudService ? $this->crudService->getGuard() : null);
+        $attr = $request?->getAttribute('permission_context');
+        $hasContextSource = $attr instanceof PermissionContext || $this->contextFactory !== null;
+        if ($request === null || !$hasContextSource || $guard === null) {
             return [null, null, $this->plainTextResponse(self::MSG_SERVICE_UNAVAILABLE, 403)];
         }
-        $context = $this->contextFactory->createFromRequest($request);
+        $context = $attr instanceof PermissionContext
+            ? $attr
+            : $this->contextFactory->createFromRequest($request);
         if (!$context->isAuthenticated()) {
             $msg = $this->translate('pdf.error.auth_required', self::MSG_AUTH_REQUIRED);
 
@@ -258,7 +291,7 @@ final readonly class PdfWebAccessGuard
 
     private function isTemplateEditAllowed(PermissionGuard $guard, PermissionContext $context): bool
     {
-        if ($this->crudService === null) {
+        if (!$this->crudService instanceof UniversalCrudService) {
             return $guard->canAction($context, 'edit', self::MODULE_PDF_TEMPLATES);
         }
         try {

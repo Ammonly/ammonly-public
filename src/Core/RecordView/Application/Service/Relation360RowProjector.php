@@ -101,17 +101,18 @@ final readonly class Relation360RowProjector
             if (!$guard->canRecord($context, $row + ['module_name' => $targetMod], 'read')) {
                 continue;
             }
-            $amt = $this->extractFirstFloat($row, self::AMOUNT_CANDIDATES);
+            $readableRow = $this->filterReadableColumns($row, $targetMod, $context, $guard);
+            $amt = $this->extractFirstFloat($readableRow, self::AMOUNT_CANDIDATES);
             if ($amt !== null) {
                 $totalAmount += $amt;
                 $hasAmount = true;
             }
-            $hrs = $this->extractFirstFloat($row, self::HOURS_CANDIDATES);
+            $hrs = $this->extractFirstFloat($readableRow, self::HOURS_CANDIDATES);
             if ($hrs !== null) {
                 $totalHours += $hrs;
                 $hasHours = true;
             }
-            $authorized[] = $this->formatSummaryItem($row, $targetMod, $route, $amt, $hrs);
+            $authorized[] = $this->formatSummaryItem($readableRow, $targetMod, $route, $amt, $hrs);
         }
 
         $allowedRaw = json_decode((string) ($def['allowed_actions'] ?? '[]'), true);
@@ -132,6 +133,26 @@ final readonly class Relation360RowProjector
             'items'            => array_slice($authorized, 0, 5),
             'all_items'        => array_slice($authorized, 0, 15),
         ];
+    }
+
+    /**
+     * @param array<string, mixed> $row
+     * @return array<string, mixed>
+     */
+    public function filterReadableColumns(
+        array $row,
+        string $targetMod,
+        PermissionContext $context,
+        PermissionGuard $guard,
+    ): array {
+        $filtered = [];
+        foreach ($row as $col => $val) {
+            if ($col === 'id' || $guard->canField($context, $targetMod, (string) $col, 'read')) {
+                $filtered[$col] = $val;
+            }
+        }
+
+        return $filtered;
     }
 
     /** @param array<string, mixed> $row */
@@ -211,7 +232,7 @@ final readonly class Relation360RowProjector
             'title'         => $this->extractDisplayTitle($row),
             'status'        => $status,
             'amount'        => $amt,
-            'currency'      => (string) ($row['currency'] ?? 'PLN'),
+            'currency'      => (string) ($row['currency'] ?? ''),
             'hours'         => $hrs,
             'date'          => $date,
             'email'         => (string) ($row['email'] ?? ''),

@@ -19,6 +19,9 @@ final readonly class InstallNodeSpecDto
     private const string HOSTNAME_PATTERN =
         '/\A[a-z\d](?:[a-z\d-]{0,61}[a-z\d])?(?:\.[a-z\d](?:[a-z\d-]{0,61}[a-z\d])?)*\z/i';
     private const string ENV_VAR_NAME_REGEX = '/\A[A-Z_][A-Z0-9_]{1,63}\z/';
+    private const string SSH_HOST_KEY_REGEX =
+        '/\A(?:ssh-(?:ed25519|rsa)|ecdsa-sha2-nistp(?:256|384|521))\s+[A-Za-z0-9+\/]+=*(?:\s+[^\r\n\0]+)?\z/';
+    private const string SSH_FINGERPRINT_REGEX = '/\ASHA256:[A-Za-z0-9+\/]{43}=?\z/';
 
     public string $tier;
     public string $hostIp;
@@ -29,12 +32,18 @@ final readonly class InstallNodeSpecDto
     public ?string $sshPasswordEnv;
     public bool $useSudo;
     public string $remoteInstallDir;
+    public ?string $sshHostKey;
+    public ?string $sshHostKeyFingerprint;
+    public ?string $sshKnownHostsPath;
 
     /**
      * @param array{
      *     password_env?: ?string,
      *     sudo?: bool,
-     *     install_dir?: string
+     *     install_dir?: string,
+     *     host_key?: ?string,
+     *     host_key_fingerprint?: ?string,
+     *     known_hosts_path?: ?string
      * } $sshOptions
      */
     public function __construct(
@@ -88,6 +97,39 @@ final readonly class InstallNodeSpecDto
         $this->sshPasswordEnv = $cleanPasswordEnv;
         $this->useSudo = $useSudo;
         $this->remoteInstallDir = $cleanInstallDir;
+        $this->sshHostKey = $this->validateSshHostKey($sshOptions['host_key'] ?? null);
+        $this->sshHostKeyFingerprint = $this->validateSshHostKeyFingerprint(
+            $sshOptions['host_key_fingerprint'] ?? null
+        );
+        $this->sshKnownHostsPath = $this->validateSshKeyPath($sshOptions['known_hosts_path'] ?? null);
+    }
+
+    private function validateSshHostKey(?string $rawHostKey): ?string
+    {
+        if ($rawHostKey === null || trim($rawHostKey) === '') {
+            return null;
+        }
+        $trimmed = trim($rawHostKey);
+        if (preg_match(self::SSH_HOST_KEY_REGEX, $trimmed) !== 1) {
+            throw new InvalidArgumentException('Invalid OpenSSH host public key format.');
+        }
+
+        return $trimmed;
+    }
+
+    private function validateSshHostKeyFingerprint(?string $rawFingerprint): ?string
+    {
+        if ($rawFingerprint === null || trim($rawFingerprint) === '') {
+            return null;
+        }
+        $trimmed = trim($rawFingerprint);
+        if (preg_match(self::SSH_FINGERPRINT_REGEX, $trimmed) !== 1) {
+            throw new InvalidArgumentException(
+                sprintf("Invalid SSH host key SHA256 fingerprint '%s' (expected 'SHA256:<base64>').", $rawFingerprint)
+            );
+        }
+
+        return $trimmed;
     }
 
     private function isValidDomain(string $candidate): bool
@@ -181,6 +223,9 @@ final readonly class InstallNodeSpecDto
             'ssh_password_env' => $this->sshPasswordEnv,
             'sudo' => $this->useSudo,
             'install_dir' => $this->remoteInstallDir,
+            'ssh_host_key' => $this->sshHostKey,
+            'ssh_host_key_fingerprint' => $this->sshHostKeyFingerprint,
+            'ssh_known_hosts_path' => $this->sshKnownHostsPath,
         ];
     }
 }

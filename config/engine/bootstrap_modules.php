@@ -68,6 +68,7 @@ return [
         'categories'       => [1, 2, 3, 4],
         'carts'            => [3],
         'inquiries'        => [3],
+        'reviews'          => [3],
         'orders'           => [3, 4],
         'order'            => [3, 4],
         'shop_categories'  => [1, 4],
@@ -92,7 +93,7 @@ return [
             'project_stages', 'project_tasks', 'tickets', 'products', 'services',
             'digitals', 'sold_items', 'knowledge_base', 'categories', 'newsletter', 'suppliers',
             'calendar', 'webmail', 'emails', 'work_time', 'comments', 'dav', 'documents', 'partners',
-            'user_mailboxes', 'usermailboxes', 'inventory', 'pricing_lookup', 'carts', 'inquiries',
+            'user_mailboxes', 'usermailboxes', 'inventory', 'pricing_lookup', 'carts', 'inquiries', 'reviews',
             'process_targets', 'accounts',
         ],
         'shop' => [
@@ -202,6 +203,11 @@ return [
     'contact_org_pivot_map' => [
         'companies' => ['table' => 'c_rel_companies_contacts_records', 'fk' => 'company_id'],
         'partners'  => ['table' => 'c_rel_partners_contacts_records', 'fk' => 'partner_id'],
+    ],
+    'email_link_columns' => [
+        'tickets'   => 'ticket_id',
+        'contacts'  => 'contact_id',
+        'companies' => 'company_id',
     ],
     'module_capabilities' => [
         'identity'              => ['system_users', 'users'],

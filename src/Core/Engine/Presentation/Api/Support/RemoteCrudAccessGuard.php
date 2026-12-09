@@ -124,9 +124,111 @@ final readonly class RemoteCrudAccessGuard
     }
 
     public static function resolveGateway(
-        ?RemoteInstanceEngineGatewayInterface $remoteGateway
+        ?RemoteInstanceEngineGatewayInterface $remoteGateway,
+        ?PermissionContext $actorContext = null,
     ): RemoteInstanceEngineGatewayInterface {
-        return $remoteGateway ?? new RemoteInstanceEngineGateway(new RemoteInstanceApiClient());
+        $gateway = $remoteGateway
+            ?? new RemoteInstanceEngineGateway(new RemoteInstanceApiClient(actorContext: $actorContext));
+
+        return ($gateway instanceof RemoteInstanceEngineGateway && $actorContext !== null)
+            ? $gateway->withActorContext($actorContext)
+            : $gateway;
+    }
+
+    /**
+     * @param array<string, mixed> $data
+     * @return array<string, mixed>
+     */
+    public static function filterRemoteReadData(
+        UniversalCrudService $crudService,
+        string $moduleNameOrId,
+        PermissionContext $context,
+        array $data,
+    ): array {
+        $moduleName = self::resolveKnownModuleName($crudService, $moduleNameOrId);
+        if ($moduleName === null) {
+            return $data;
+        }
+        $guard = $crudService->getGuard();
+        if (isset($data['records']) && is_array($data['records'])) {
+            $data['records'] = array_values(array_map(
+                static fn(mixed $row): mixed => is_array($row)
+                    ? self::projectReadableRow($guard, $context, $moduleName, $row)
+                    : $row,
+                $data['records']
+            ));
+        }
+        if (isset($data['record']) && is_array($data['record'])) {
+            $data['record'] = self::projectReadableRow($guard, $context, $moduleName, $data['record']);
+        }
+
+        return $data;
+    }
+
+    /**
+     * @param array<string, mixed> $input
+     * @return array<string, mixed>
+     */
+    public static function filterRemoteWriteInput(
+        UniversalCrudService $crudService,
+        string $moduleNameOrId,
+        PermissionContext $context,
+        array $input,
+    ): array {
+        $moduleName = self::resolveKnownModuleName($crudService, $moduleNameOrId);
+        if ($moduleName === null) {
+            return $input;
+        }
+        $guard = $crudService->getGuard();
+        foreach (array_keys($input) as $fieldKey) {
+            $key = (string) $fieldKey;
+            if ($key !== '_level' && $key !== 'id' && !$guard->canField($context, $moduleName, $key, 'write')) {
+                throw new PermissionDeniedException(sprintf(
+                    'Field [%s] is not writable in module [%s] for the active profile.',
+                    $key,
+                    $moduleName
+                ));
+            }
+        }
+
+        return $input;
+    }
+
+    private static function resolveKnownModuleName(
+        UniversalCrudService $crudService,
+        string $moduleNameOrId,
+    ): ?string {
+        $meta = $crudService->getMetadataRepository();
+        try {
+            $mod = ctype_digit($moduleNameOrId)
+                ? $meta->findModuleById((int) $moduleNameOrId)
+                : $meta->findModule($moduleNameOrId);
+
+            return $mod->name;
+        } catch (ModuleNotFoundException) {
+            return null;
+        }
+    }
+
+    /**
+     * @param array<string, mixed> $row
+     * @return array<string, mixed>
+     */
+    private static function projectReadableRow(
+        \App\Core\Engine\Application\Security\PermissionGuard $guard,
+        PermissionContext $context,
+        string $moduleName,
+        array $row,
+    ): array {
+        $projected = [];
+        foreach ($row as $key => $val) {
+            $fieldKey = (string) $key;
+            if ($fieldKey === 'id' || $guard->canField($context, $moduleName, $fieldKey, 'read')) {
+                $projected[$fieldKey] = $val;
+            }
+        }
+
+        return $projected;
     }
 
     public static function isEngineCreateAllowed(

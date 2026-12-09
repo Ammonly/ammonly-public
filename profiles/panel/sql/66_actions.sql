@@ -188,7 +188,13 @@ VALUES
  'Apply changes to the AI Copilot schema and execution guardrails?', 260, 1, 1, 1, 1, 1),
 (73, 2050, 'browser_extension_capture', 'Browser Extension Capture', 'record_detail', 'single',
  'tickets-browser-extension-capture', 'bi bi-puzzle-fill', 'btn-outline-primary', 0,
- NULL, 33, 1, 1, 1, 1, 1)
+ NULL, 33, 1, 1, 1, 1, 1),
+(74, NULL, 'add_widget', 'Add Widget', 'grid_widget', 'single',
+ 'grid-add-widget', 'bi bi-grid-1x2-fill', 'btn-outline-primary', 0,
+ NULL, 18, 1, 1, 1, 1, 1),
+(75, 65, 'manage', 'Manage System & Cross-Module Nodes', 'record_detail', 'single',
+ 'workflow-manage-privileged-nodes', 'bi bi-diagram-3-fill', 'btn-outline-warning', 0,
+ NULL, 20, 1, 1, 1, 1, 1)
 
 ON DUPLICATE KEY UPDATE
   `module_id` = VALUES(`module_id`),

@@ -204,22 +204,27 @@ final readonly class WidgetPlacementPersistenceService implements WidgetPlacemen
         int $userId,
         ?int $tabId = null
     ): int {
+        $relRawTable = $this->tablePrefix . self::TABLE_RELATION_GRID;
         $relTable = $this->quotedRelationTable();
-        $hasTabCol = SqlTableSchemaHelper::hasColumn(
-            $this->pdo, $this->tablePrefix . self::TABLE_RELATION_GRID, 'tab_id'
-        );
+        $hasTabCol = SqlTableSchemaHelper::hasColumn($this->pdo, $relRawTable, 'tab_id');
+        $hasPrivCol = SqlTableSchemaHelper::hasColumn($this->pdo, $relRawTable, 'is_private');
+        $hasSharedCol = SqlTableSchemaHelper::hasColumn($this->pdo, $relRawTable, 'is_shared');
         $effectiveTabId = ($hasTabCol && $tabId !== null && $tabId > 0) ? $tabId : null;
-        $tabCols = $hasTabCol ? ', `tab_id`' : '';
-        $tabVals = $hasTabCol ? ', :tab_id' : '';
+        $extraCols = ($hasTabCol ? ', `tab_id`' : '')
+            . ($hasPrivCol ? ', `is_private`' : '')
+            . ($hasSharedCol ? ', `is_shared`' : '');
+        $extraVals = ($hasTabCol ? ', :tab_id' : '')
+            . ($hasPrivCol ? ', 1' : '')
+            . ($hasSharedCol ? ', 0' : '');
         $stmt = $this->pdo->prepare("
             INSERT INTO {$relTable}
                 (`name`, `label`, `module_id`, `widget_id`,
                  `pos_x`, `pos_y`, `width`, `height`, `is_locked`, `widget_params`,
-                 `is_active`, `sort_order`, `special_access`, `created_by`, `owner`{$tabCols})
+                 `is_active`, `sort_order`, `special_access`, `created_by`, `owner`{$extraCols})
             VALUES
                 (:name, :label, :module_id, :widget_id,
                  :pos_x, :pos_y, :width, :height, 0, :widget_params,
-                 1, 10, 1, :created_by, :owner{$tabVals})
+                 1, 10, 1, :created_by, :owner{$extraVals})
         ");
         $params = [
             ':name'          => $uniqueName,
@@ -287,7 +292,8 @@ final readonly class WidgetPlacementPersistenceService implements WidgetPlacemen
             moduleId: $targetModule->id, widgetId: $newWidgetId, posX: 0, posY: $placement['pos_y'],
             width: $placement['width'], height: $placement['height'], isLocked: false,
             widgetParams: $widgetParams, isActive: true, sortOrder: 10, widget: $createdWidget,
-            moduleName: $targetModule->name, tabId: ($tabId !== null && $tabId > 0) ? $tabId : null
+            moduleName: $targetModule->name, tabId: ($tabId !== null && $tabId > 0) ? $tabId : null,
+            owner: (int) ($def['owner'] ?? 0), createdBy: (int) ($def['owner'] ?? 0), isPrivate: true
         );
     }
 

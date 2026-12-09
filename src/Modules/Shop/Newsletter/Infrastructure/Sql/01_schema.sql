@@ -43,6 +43,8 @@ CREATE TABLE IF NOT EXISTS `s_mod_newsletter_tokens` (
   `token_hash` char(64) NOT NULL,
   `categories_json` longtext CHARACTER SET utf8mb4 COLLATE utf8mb4_bin NOT NULL
     CHECK (json_valid(`categories_json`)),
+  `metadata_json` longtext CHARACTER SET utf8mb4 COLLATE utf8mb4_bin DEFAULT NULL
+    CHECK (`metadata_json` is null or json_valid(`metadata_json`)),
   `expires_at` datetime(6) NOT NULL,
   `used_at` datetime(6) DEFAULT NULL,
   `revoked_at` datetime(6) DEFAULT NULL,

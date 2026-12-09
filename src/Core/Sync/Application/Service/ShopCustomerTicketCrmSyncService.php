@@ -178,7 +178,12 @@ final readonly class ShopCustomerTicketCrmSyncService
             ? $this->identityResolver->resolveOrCreateContact('Customer', 'Return', $email, null, $crmCompId)
             : null;
         $ownerId = $this->identityResolver->resolveDefaultOwnerId();
-        $existing = $this->repository->findCrmTicketIdByNumber($returnNo);
+        [$allowed, $existing] = $this->resolveAuthoritativeCrmTicketId(
+            0, $returnNo, $crmCompId, null, 'shop_returns', $returnId
+        );
+        if (!$allowed) {
+            return null;
+        }
         $payload = $this->payloadFormatter->buildReturnTicketPayload($ret, $returnNo, $orderNo, $crmCompId, $ownerId);
 
         SyncExecutionContext::enter('tickets', $existing ?? $returnId);
@@ -187,6 +192,7 @@ final readonly class ShopCustomerTicketCrmSyncService
             if ($crmTicketId > 0) {
                 $this->repository->attachCrmRequesterContact($crmTicketId, $contactId);
                 $this->repository->linkShopReturnToCrmTicket($returnId, $crmTicketId, $returnNo);
+                $this->recordIdentityMappingSafe($returnId, $crmTicketId, 'shop_returns');
             }
             return $crmTicketId > 0 ? $crmTicketId : null;
         } finally {
@@ -223,18 +229,23 @@ final readonly class ShopCustomerTicketCrmSyncService
     private function persistShopTicketInCrm(int $shopTicketId, array $ticket): ?int
     {
         $ticketNo = trim((string) ($ticket['ticket_no'] ?? ''));
-        if ($ticketNo === '') {
+        $shopCompId = !empty($ticket['company_id']) ? (int) $ticket['company_id'] : null;
+        $rawCrmCompId = !empty($ticket['crm_company_id']) ? (int) $ticket['crm_company_id'] : null;
+        $orderId = !empty($ticket['order_id']) ? (int) $ticket['order_id'] : null;
+        $crmCompId = $ticketNo !== '' ? $this->resolveCrmCompanyId($shopCompId, $rawCrmCompId, $orderId) : null;
+        if ($crmCompId === null) {
             return null;
         }
-        $existingCrmId = !empty($ticket['crm_ticket_id'])
-            ? (int) $ticket['crm_ticket_id']
-            : $this->repository->findCrmTicketIdByNumber($ticketNo);
-        $crmCompId = $this->resolveCrmCompanyId(
-            !empty($ticket['company_id']) ? (int) $ticket['company_id'] : null,
-            !empty($ticket['crm_company_id']) ? (int) $ticket['crm_company_id'] : null,
-            !empty($ticket['order_id']) ? (int) $ticket['order_id'] : null
+        $claimedCrmId = !empty($ticket['crm_ticket_id']) ? (int) $ticket['crm_ticket_id'] : null;
+        [$allowed, $existingCrmId] = $this->resolveAuthoritativeCrmTicketId(
+            $shopTicketId, $ticketNo, $crmCompId, $claimedCrmId, 'shop_tickets', $shopTicketId
         );
-        if ($crmCompId === null) {
+        if (!$allowed) {
+            error_log(sprintf(
+                '[ShopCustomerTicketCrmSyncService] Blocked Shop->CRM ticket retargeting (shop_ticket_id=%d, no=%s).',
+                $shopTicketId,
+                $ticketNo
+            ));
             return null;
         }
 
@@ -251,6 +262,7 @@ final readonly class ShopCustomerTicketCrmSyncService
         );
         $ownerId = $resolvedOwn['owner'] > 0 ? $resolvedOwn['owner'] : $this->identityResolver->resolveDefaultOwnerId();
         $payload = $this->payloadFormatter->buildTicketPayload($ticket, $ticketNo, $crmCompId, $ownerId);
+        $payload['shop_ticket_id'] = $shopTicketId;
 
         SyncExecutionContext::enter('tickets', $existingCrmId ?? $shopTicketId);
         try {
@@ -290,13 +302,42 @@ final readonly class ShopCustomerTicketCrmSyncService
         return $this->identityResolver->resolveOrCreateCompany($b2c, '', []);
     }
 
-    private function recordIdentityMappingSafe(int $shopId, int $crmId): void
-    {
+    /** @return array{0: bool, 1: ?int} */
+    private function resolveAuthoritativeCrmTicketId(
+        int $shopTicketId,
+        string $ticketNo,
+        int $crmCompId,
+        ?int $claimedCrmId,
+        string $sourceModule,
+        int $sourceId,
+    ): array {
+        $mapped = $this->identityMap->resolveTargetId('shop', $sourceModule, $sourceId, 'crm', 'tickets')
+            ?? ($shopTicketId > 0 ? $this->repository->findCrmTicketIdByShopTicketId($shopTicketId) : null);
+        if ($mapped !== null) {
+            $ok = ($claimedCrmId === null || $claimedCrmId === $mapped)
+                && $this->repository->isCrmTicketOwnedByShopSource($mapped, $shopTicketId, $ticketNo, $crmCompId, true);
+
+            return $ok ? [true, $mapped] : [false, null];
+        }
+        $cand = $claimedCrmId ?? $this->repository->findCrmTicketIdByNumber($ticketNo);
+        if ($cand === null) {
+            return [true, null];
+        }
+        $otherSource = $this->identityMap->resolveTargetId('crm', 'tickets', $cand, 'shop', $sourceModule);
+        $owned = ($otherSource === null || $otherSource === $sourceId)
+            && $this->repository->isCrmTicketOwnedByShopSource($cand, $shopTicketId, $ticketNo, $crmCompId, false);
+
+        return $owned ? [true, $cand] : [false, null];
+    }
+
+    private function recordIdentityMappingSafe(
+        int $shopId, int $crmId, string $sourceModule = 'shop_tickets'
+    ): void {
         try {
             $this->identityMap->recordMapping(new SyncIdentityMapPayloadDto(
                 profileId: self::SHOP_SYNC_PROFILE_ID,
                 sourceTier: 'shop',
-                sourceModule: 'shop_tickets',
+                sourceModule: $sourceModule,
                 sourceRecordId: $shopId,
                 targetTier: 'crm',
                 targetModule: 'tickets',

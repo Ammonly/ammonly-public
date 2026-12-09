@@ -43,10 +43,21 @@ final readonly class TemplateLayoutToTwigTranspiler
         $usesFa = $manifestUsesFa
             || $this->detectsFontAwesome($phpSource)
             || in_array('fontawesome', $jsAssetUris, true);
-        $source = $this->convertPhpControlBlocks($phpSource, $cleanSlug);
-        $source = $this->convertPhpEchoExpressions($source);
+        $tokenPrefix = '__AMMONLY_TPL_' . bin2hex(random_bytes(12)) . '_';
+        $tokens = [];
+        $registerToken = static function (string $twigExpr) use ($tokenPrefix, &$tokens): string {
+            $key = $tokenPrefix . count($tokens) . '__';
+            $tokens[$key] = $twigExpr;
+
+            return $key;
+        };
+
+        $source = $this->convertPhpControlBlocks($phpSource, $cleanSlug, $registerToken);
+        $source = $this->convertPhpEchoExpressions($source, $registerToken);
         $source = $this->stripRemainingPhpTags($source);
         $source = $this->securitySanitizer->stripUntrustedInlineScriptsAndHandlers($source);
+        $this->securitySanitizer->assertNoTwigDelimiters($source);
+        $source = $this->balanceTwigIfBlocks(strtr($source, $tokens));
         $source = $this->convertSlotIncludes($source, $cleanSlug, $cssAssetUris, $usesFa);
         $source = $this->augmentHtmlRootAttributes($source);
         $source = $this->ensureCompanionCollectorAndHead($source, $cssAssetUris, $usesFa);
@@ -54,17 +65,11 @@ final readonly class TemplateLayoutToTwigTranspiler
         return ['twig' => trim($source) . "\n", 'uses_fontawesome' => $usesFa];
     }
 
-    /**
-     * Transpiles a package `layouts/chromes/<name>.php` file into a safe Twig chrome wrapper.
-     */
+    /** Transpiles a package `layouts/chromes/<name>.php` file into a safe Twig chrome wrapper. */
     public function transpileChrome(string $phpSource, string $chromeName): string
     {
         $hasCard = str_contains($phpSource, 'card-body') || str_contains($chromeName, 'card');
-        $cleanName = htmlspecialchars(
-            (string) preg_replace(self::NON_SLUG_CHARS_RX, '', $chromeName),
-            ENT_QUOTES,
-            'UTF-8'
-        );
+        $cleanName = htmlspecialchars((string) preg_replace(self::NON_SLUG_CHARS_RX, '', $chromeName), ENT_QUOTES);
 
         if ($hasCard) {
             return <<<TWIG
@@ -76,7 +81,7 @@ final readonly class TemplateLayoutToTwigTranspiler
             </{{ heading_tag|default('h3') }}>
         </div>
     {% endif %}
-    <div class="card-body">{{ content|raw }}</div>
+    <div class="card-body">{{ content }}</div>
 </{{ module_tag|default('div') }}>
 TWIG . "\n";
         }
@@ -88,7 +93,7 @@ TWIG . "\n";
             {{ title|e('html') }}
         </{{ heading_tag|default('h3') }}>
     {% endif %}
-    {{ content|raw }}
+    {{ content }}
 </{{ module_tag|default('div') }}>
 TWIG . "\n";
     }
@@ -99,33 +104,33 @@ TWIG . "\n";
         return preg_match($rx, $phpSource) === 1;
     }
 
-    private function convertPhpControlBlocks(string $source, string $slug): string
+    /** @param callable(string): string $registerToken */
+    private function convertPhpControlBlocks(string $source, string $slug, callable $registerToken): string
     {
         $countArgRx = '/<\?php\s+if\s*\(\s*\$this->countModules\(\s*([\'"])([^\'"]+)\1'
             . '(?:\s*,\s*(?:true|false))?\s*\)\s*\)\s*:\s*\?>/i';
-        $out = (string) preg_replace_callback(
-            $countArgRx,
-            fn(array $m): string => '{% if ' . $this->buildCountPositionExpr(trim($m[2]), $slug) . ' > 0 %}',
-            $source
-        );
+        $out = (string) preg_replace_callback($countArgRx, fn(array $m): string => $registerToken(
+            '{% if ' . $this->buildCountPositionExpr(trim($m[2]), $slug) . ' > 0 %}'
+        ), $source);
         $elseIfRx = '/<\?php\s+elseif\s*\(\s*\$this->countModules\(\s*([\'"])([^\'"]+)\1'
             . '(?:\s*,\s*(?:true|false))?\s*\)\s*\)\s*:\s*\?>/i';
-        $out = (string) preg_replace_callback(
-            $elseIfRx,
-            fn(array $m): string => '{% elseif ' . $this->buildCountPositionExpr(trim($m[2]), $slug) . ' > 0 %}',
-            $out
-        );
+        $out = (string) preg_replace_callback($elseIfRx, fn(array $m): string => $registerToken(
+            '{% elseif ' . $this->buildCountPositionExpr(trim($m[2]), $slug) . ' > 0 %}'
+        ), $out);
         $paramIfRx = '/<\?php\s+if\s*\(\s*\$this->params->get\('
             . '\s*([\'"])([\w]+)\1(?:\s*,\s*([^)]+))?\)\s*\)\s*:\s*\?>/i';
         $out = (string) preg_replace_callback(
             $paramIfRx,
-            static fn(array $m): string => '{% if style_config.' . $m[2] . '|default(false) %}',
+            static fn(array $m): string => $registerToken('{% if style_config.' . $m[2] . '|default(false) %}'),
             $out
         );
-        $out = (string) preg_replace('/<\?php\s+else\s*:\s*\?>/i', '{% else %}', $out);
-        $out = (string) preg_replace('/<\?php\s+endif\s*;?\s*\?>/i', '{% endif %}', $out);
+        $out = (string) preg_replace_callback(
+            '/<\?php\s+else\s*:\s*\?>/i', static fn(): string => $registerToken('{% else %}'), $out
+        );
 
-        return $this->balanceTwigIfBlocks($out);
+        return (string) preg_replace_callback(
+            '/<\?php\s+endif\s*;?\s*\?>/i', static fn(): string => $registerToken('{% endif %}'), $out
+        );
     }
 
     private function buildCountPositionExpr(string $expr, string $slug): string
@@ -170,28 +175,24 @@ TWIG . "\n";
         return $fullTag;
     }
 
-    private function convertPhpEchoExpressions(string $source): string
+    /** @param callable(string): string $registerToken */
+    private function convertPhpEchoExpressions(string $source, callable $registerToken): string
     {
-        $out = (string) preg_replace(
+        $out = (string) preg_replace_callback(
             '/<\?(?:php\s+echo|=)\s*\$this->language\s*;?\s*\?>/i',
-            "{{ current_locale|default('pl')|e('html_attr') }}",
+            static fn(): string => $registerToken("{{ current_locale|default('pl')|e('html_attr') }}"),
             $source
         );
-        $out = (string) preg_replace(
-            '/<\?(?:php\s+echo|=)\s*\$this->direction\s*;?\s*\?>/i',
-            'ltr',
-            $out
-        );
-
+        $out = (string) preg_replace('/<\?(?:php\s+echo|=)\s*\$this->direction\s*;?\s*\?>/i', 'ltr', $out);
         $echoParamRx = '/<\?(?:php\s+echo|=)\s*\$this->params->get\('
             . '\s*([\'"])([a-zA-Z0-9_]+)\1(?:\s*,\s*([\'"])([^\'"]*)\3)?\s*\)\s*;?\s*\?>/i';
 
         return (string) preg_replace_callback(
             $echoParamRx,
-            static function (array $m): string {
+            static function (array $m) use ($registerToken): string {
                 $escaped = isset($m[4]) ? str_replace(['\\', "'"], ['\\\\', "\\'"], $m[4]) : '';
                 $def = "'" . $escaped . "'";
-                return "{{ style_config.{$m[2]}|default({$def})|e('html') }}";
+                return $registerToken("{{ style_config.{$m[2]}|default({$def})|e('html') }}");
             },
             $out
         );
@@ -199,8 +200,17 @@ TWIG . "\n";
 
     private function stripRemainingPhpTags(string $source): string
     {
-        $clean = (string) preg_replace('/<\?(?:php|=)?[\s\S]*?\?>/i', '', $source);
-        return str_replace(['<?php', '<?=', '?>'], '', $clean);
+        $clean = $source;
+        for ($i = 0; $i < 4; $i++) {
+            $next = (string) preg_replace('/<\?(?:php|=)?[\s\S]*?\?>/i', '', $clean);
+            $next = str_ireplace(['<?php', '<?=', '<?', '?>'], '', $next);
+            if ($next === $clean) {
+                break;
+            }
+            $clean = $next;
+        }
+
+        return $clean;
     }
 
     /** @param list<string> $cssAssetUris */
@@ -320,7 +330,7 @@ TWIG . "\n";
         $lines = [
             '<meta charset="utf-8">',
             '<meta name="viewport" content="width=device-width, initial-scale=1">',
-            '{{ csrf_meta()|raw }}',
+            '{{ csrf_meta() }}',
             '<title>{% block title %}{{ pageTitle|default(app_name|default(\'Ammonly\'))'
                 . '|e(\'html\') }}{% endblock %}</title>',
             '<link rel="stylesheet" href="/assets/vendor/tabler/tabler.min.css">',

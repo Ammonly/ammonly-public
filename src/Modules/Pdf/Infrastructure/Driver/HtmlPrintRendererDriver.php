@@ -8,6 +8,8 @@ namespace App\Modules\Pdf\Infrastructure\Driver;
 
 defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
+use App\Modules\Pdf\Infrastructure\Security\PdfCssAndUriSanitizer;
+
 /**
  * Universal HTML Print Renderer Driver.
  *
@@ -67,12 +69,7 @@ final class HtmlPrintRendererDriver implements PdfRendererDriverInterface
         $cleanHtml = $this->assembler->sanitizeDocumentHtml($html);
         $cleanHeader = $headerHtml !== '' ? $this->assembler->sanitizeDocumentHtml($headerHtml) : '';
         $cleanFooter = $footerHtml !== '' ? $this->assembler->sanitizeDocumentHtml($footerHtml) : '';
-        $noComments = (string) preg_replace('#/\*.*?\*/#s', '', $cssStyles);
-        $noEscapes = (string) preg_replace('/\\\\[0-9a-fA-F]{1,6}\s?/', '', $noComments);
-        $cleanCss = (string) preg_replace('#@import\s+[^;]+;?#is', '', $noEscapes);
-        $cleanCss = (string) preg_replace('#(?:url|expression)\s*\([^)]*\)#is', 'none', $cleanCss);
-        $cleanCss = (string) preg_replace('#-moz-binding\s*:[^;]+;?#is', '', $cleanCss);
-        $cleanCss = (string) preg_replace('#</?\s*(?:style|script)[^>]*>#i', '', strip_tags($cleanCss));
+        $cleanCss = PdfCssAndUriSanitizer::sanitizeCss($cssStyles);
 
         return '<!DOCTYPE html>'
             . '<html lang="en"><head><meta charset="UTF-8">'

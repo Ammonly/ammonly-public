@@ -176,17 +176,26 @@ final readonly class FilterChartDataService
     ): array {
         $module = $target->module;
         $fields = $target->readableFields;
-        $this->assertReadableMetricField($module, $fields, $metricType, $metricFieldKey, $context);
-
-        $effectiveParams = $explicitInterval !== null ? [...$params, 'date_interval' => $explicitInterval] : $params;
-        [$groupExpr, $groupField] = $this->resolveGroupExpression($module, $fields, $groupFieldKey, $effectiveParams);
         if (
             $this->guard !== null
-            && $groupField !== null
-            && !$this->guard->canField($context, $module->name, $groupField->fieldKey, 'read')
+            && $groupFieldKey !== 'id'
+            && !$this->guard->canField($context, $module->name, $groupFieldKey, 'read')
         ) {
             return $this->emptyPayload();
         }
+        $this->assertReadableMetricField($module, $fields, $metricType, $metricFieldKey, $context);
+
+        $effectiveParams = $explicitInterval !== null ? [...$params, 'date_interval' => $explicitInterval] : $params;
+        [$groupExpr, $groupField] = $this->resolveGroupExpression(
+            $module,
+            $fields,
+            $groupFieldKey,
+            $effectiveParams,
+            $context
+        );
+        $securityFields = $target->allFields !== []
+            ? $target->allFields
+            : $this->metadataRepository->findFields($module->id);
 
         [$whereSql, $queryParams] = $this->queryBuilder->buildWhereClause(
             $module,
@@ -194,6 +203,7 @@ final readonly class FilterChartDataService
             $target->filter,
             $effectiveParams,
             $context,
+            $securityFields,
         );
 
         $metricExpr = $metricType === 'count'
@@ -231,8 +241,16 @@ final readonly class FilterChartDataService
         array $fields,
         string $groupFieldKey,
         array $params,
+        ?PermissionContext $context = null,
     ): array {
-        [$expr, $field] = $this->queryBuilder->resolveDimensionExpression($module, $fields, $groupFieldKey, $params);
+        [$expr, $field] = $this->queryBuilder->resolveDimensionExpression(
+            $module,
+            $fields,
+            $groupFieldKey,
+            $params,
+            'date_interval',
+            $context
+        );
         $explicitInterval = (string) ($params['date_interval'] ?? '');
         if ($explicitInterval !== '' && ($field === null || !$this->dimensionResolver->isDateField($field))) {
             $safeAlias = SqlIdentifierValidator::assertIdentifier($module->tableAlias);

@@ -279,7 +279,11 @@ final readonly class CronApiController implements CronExecutionGatewayInterface
             ], 401);
         }
 
-        if ($this->permissionGuard === null || !$this->permissionGuard->canTool($ctx, self::CAP_CRON_MANAGER)) {
+        $isLocalCliRunner = PHP_SAPI === 'cli' && $request?->getAttribute('cron_local_subrequest') === true;
+        if (
+            !$isLocalCliRunner
+            && ($this->permissionGuard === null || !$this->permissionGuard->canTool($ctx, self::CAP_CRON_MANAGER))
+        ) {
             return $this->jsonResponse([
                 'status'  => false,
                 'message' => 'Access denied: cron_manager capability required.',

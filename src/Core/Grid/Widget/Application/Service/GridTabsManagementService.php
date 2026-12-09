@@ -200,8 +200,10 @@ final readonly class GridTabsManagementService
         }
 
         $quotedRel = SqlIdentifierValidator::quote($relTable);
+        $privCols = (SqlTableSchemaHelper::hasColumn($this->pdo, $relTable, 'is_private') ? ', `is_private`' : '')
+            . (SqlTableSchemaHelper::hasColumn($this->pdo, $relTable, 'is_shared') ? ', `is_shared`' : '');
         $stmt = $this->pdo->prepare(
-            "SELECT `id`, `module_id`, `owner`, `created_by` FROM {$quotedRel} WHERE `id` = :id LIMIT 1"
+            "SELECT `id`, `module_id`, `owner`, `created_by`{$privCols} FROM {$quotedRel} WHERE `id` = :id LIMIT 1"
         );
         $stmt->execute([':id' => $relationId]);
         /** @var array<string, mixed>|false $relRow */
@@ -215,15 +217,11 @@ final readonly class GridTabsManagementService
         if (!$guard->canView($context, $module->name, $module->name)) {
             throw new PermissionDeniedException('Forbidden: You lack access to this module grid.');
         }
-        $isOwner = (int) ($relRow['owner'] ?? 0) === $context->actorUserId;
-        $relRow['module_name'] = $module->name;
-        if (!$isOwner && !$guard->canRecord($context, $relRow, 'edit')) {
-            throw new PermissionDeniedException('Forbidden: You lack permission to move this widget.');
-        }
+        $this->assertPlacementRowMovable($relRow, $module->name, $context, $guard);
 
         $normalizedTabId = ($targetTabId !== null && $targetTabId > 0) ? $targetTabId : null;
         if ($normalizedTabId !== null) {
-            $tabRow = $this->fetchAuthorizedTabRow($normalizedTabId, $context, true);
+            $tabRow = $this->fetchAuthorizedTabRow($normalizedTabId, $context, false);
             if ((int) $tabRow['module_id'] !== $module->id) {
                 throw new DomainException('Target tab belongs to a different module.', 422);
             }
@@ -234,6 +232,23 @@ final readonly class GridTabsManagementService
         $this->metadataRepository->clearCache();
 
         return ['relation_id' => $relationId, 'tab_id' => $normalizedTabId];
+    }
+
+    /** @param array<string, mixed> $relRow */
+    private function assertPlacementRowMovable(
+        array $relRow,
+        string $moduleName,
+        PermissionContext $context,
+        PermissionGuard $guard,
+    ): void {
+        $ownerId = (int) ($relRow['owner'] ?? 0);
+        $isOwner = $ownerId === $context->actorUserId;
+        $isPrivate = empty($relRow['is_shared'])
+            && (array_key_exists('is_private', $relRow) ? (bool) $relRow['is_private'] : $ownerId > 1);
+        $relRow['module_name'] = $moduleName;
+        if (($isPrivate && !$isOwner) || (!$isOwner && !$guard->canRecord($context, $relRow, 'edit'))) {
+            throw new PermissionDeniedException('Forbidden: You lack permission to move this widget.');
+        }
     }
 
     /**

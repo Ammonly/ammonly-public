@@ -19,10 +19,14 @@ define('AMMONLY_APP', true);
  * @package App\Bin
  */
 
+use App\Core\Access\Infrastructure\Repository\SqlAccessRepository;
 use App\Core\Cron\Application\Service\CronRunner;
 use App\Core\Cron\Presentation\Api\CronApiController;
 use App\Core\Database\MultiDbRouter;
+use App\Core\Engine\Application\Security\PermissionGuard;
+use App\Core\Engine\Domain\Model\PermissionContext;
 use App\Core\Tier\Domain\Model\AppTier;
+use App\Modules\Profiles\Infrastructure\Repository\SqlProfilePermissionRepository;
 use App\Shared\Infrastructure\Config\InstallerConfigLoader;
 use Nyholm\Psr7\Factory\Psr17Factory;
 
@@ -93,11 +97,22 @@ foreach ($targetTiers as $tier) {
     try {
         $router = new MultiDbRouter(['default' => $tierDbParams]);
         $pdo = $router->getConnection('default');
-        $cronApiController = new CronApiController($factory, $pdo, $prefix);
+        $permissionGuard = new PermissionGuard(
+            accessRepo: new SqlAccessRepository($pdo, tablePrefix: $prefix),
+            profileRepo: new SqlProfilePermissionRepository($pdo, tablePrefix: $prefix),
+        );
+        $cliSystemContext = PermissionContext::createSuperuser(1, '127.0.0.1', actorTierId: $tier->tierId());
+        $cronApiController = new CronApiController(
+            $factory,
+            $pdo,
+            $prefix,
+            permissionGuard: $permissionGuard
+        );
         $tierApiClient = new \App\Core\Cron\Infrastructure\Client\CronLocalSubRequestApiClient(
             $cronApiController,
             $factory,
-            $tier
+            $tier,
+            $cliSystemContext
         );
         $runner = new CronRunner(
             new \App\Core\Cron\Application\Service\LocalCronTierApiGateway($tierApiClient, $tier),

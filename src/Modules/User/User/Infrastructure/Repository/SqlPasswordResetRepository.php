@@ -88,6 +88,7 @@ final readonly class SqlPasswordResetRepository
             ));
         }
 
+        $this->invalidateOpenTokensForUser($userId, $createdAt);
         $sql = "INSERT INTO {$this->quotedTableResets} "
             . '(`actor_tier_id`, `user_type`, `user_id`, `token_hash`, `expires_at`, `ip_address`, `user_agent`, '
             . '`special_access`, `created_at`, `updated_at`, `created_by`, `owner`) '
@@ -107,6 +108,40 @@ final readonly class SqlPasswordResetRepository
             ':updated_at'    => $createdAt->format(self::DATETIME_FORMAT_WITH_MICROS),
             ':created_by'    => $userId,
             ':owner'         => $userId,
+        ]);
+    }
+
+    /**
+     * Counts password reset tokens created for `$userId` since `$since` on the active tier (`#219`).
+     */
+    public function countRecentRequestsForUser(int $userId, DateTimeInterface $since): int
+    {
+        $stmt = $this->pdo->prepare(
+            "SELECT COUNT(*) FROM {$this->quotedTableResets} "
+            . 'WHERE `user_id` = :uid AND `actor_tier_id` = :tier_id AND `created_at` >= :since'
+        );
+        $stmt->execute([
+            ':uid'     => $userId,
+            ':tier_id' => $this->tier->tierId(),
+            ':since'   => $since->format(self::DATETIME_FORMAT_WITH_MICROS),
+        ]);
+
+        return (int) $stmt->fetchColumn();
+    }
+
+    /**
+     * Marks all open (unused) reset tokens for `$userId` on the active tier as consumed (`#219`).
+     */
+    public function invalidateOpenTokensForUser(int $userId, DateTimeInterface $invalidatedAt): void
+    {
+        $stmt = $this->pdo->prepare(
+            "UPDATE {$this->quotedTableResets} SET `used_at` = :ts "
+            . 'WHERE `user_id` = :uid AND `actor_tier_id` = :tier_id AND `used_at` IS NULL'
+        );
+        $stmt->execute([
+            ':ts'      => $invalidatedAt->format(self::DATETIME_FORMAT_WITH_MICROS),
+            ':uid'     => $userId,
+            ':tier_id' => $this->tier->tierId(),
         ]);
     }
 
@@ -186,16 +221,25 @@ final readonly class SqlPasswordResetRepository
             if ($updToken->rowCount() !== 1) {
                 throw new UnexpectedValueException('Password reset token has already been consumed or is invalid.');
             }
+            $this->invalidateOpenTokensForUser($userId, $consumedAt);
 
             $hasStatusCol = SqlTableSchemaHelper::hasColumn($this->pdo, $this->tableUsers, 'status');
+            $hasEmailVerCol = SqlTableSchemaHelper::hasColumn($this->pdo, $this->tableUsers, 'email_verified_at');
             $statusClause = $hasStatusCol
                 ? ", `status` = CASE WHEN `status` IN ('virtual', 'unverified_guest') THEN 'active' ELSE `status` END"
                 : '';
+            $emailVerClause = $hasEmailVerCol
+                ? ', `email_verified_at` = COALESCE(`email_verified_at`, :verified_at)'
+                : '';
             $updUser = $this->pdo->prepare(
-                "UPDATE {$this->quotedTableUsers} SET `password_hash` = :hash{$statusClause} "
+                "UPDATE {$this->quotedTableUsers} SET `password_hash` = :hash{$statusClause}{$emailVerClause} "
                 . "WHERE `id` = :id AND LOWER(`username`) != 'system' AND `special_access` = 1"
             );
-            $updUser->execute([':hash' => $hashed, ':id' => $userId]);
+            $userParams = [':hash' => $hashed, ':id' => $userId];
+            if ($hasEmailVerCol) {
+                $userParams[':verified_at'] = $consumedAt->format(self::DATETIME_FORMAT_WITH_MICROS);
+            }
+            $updUser->execute($userParams);
             if ($updUser->rowCount() !== 1) {
                 throw new UnexpectedValueException('Target user account is unavailable for password reset.');
             }

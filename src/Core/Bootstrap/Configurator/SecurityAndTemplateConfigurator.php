@@ -31,15 +31,22 @@ use App\Core\Sharing\Application\Service\SharingFieldPolicyService;
 use App\Core\Tier\Application\Service\TierPrefixResolver;
 use App\Core\Tier\Domain\Model\AppTier;
 use App\Modules\Profiles\Domain\Repository\ProfilePermissionRepositoryInterface;
-use App\Modules\Profiles\Infrastructure\Repository\CachedProfilePermissionRepository;
-use App\Modules\Profiles\Infrastructure\Repository\SqlProfilePermissionRepository;
+use App\Modules\Profiles\Infrastructure\Repository\{
+    CachedProfilePermissionRepository, SqlProfilePermissionRepository
+};
+use App\Core\Security\Tier\Service\TierOriginIsolationPolicyEvaluator;
 use App\Modules\Structure\Infrastructure\Repository\SqlStructureRepository;
+use App\Modules\User\{
+    Application\Service\UserImpersonationService,
+    Infrastructure\Repository\SqlUserImpersonationRepository,
+    Infrastructure\Repository\SqlUserRepository
+};
+use App\Core\Security\Twig\{TwigPermissionExtension, TwigUserExtension};
 use Nyholm\Psr7\Factory\Psr17Factory;
 use PDO;
 use Twig\Environment as TwigEnvironment;
 use Yiisoft\Aliases\Aliases;
-use Yiisoft\Assets\AssetLoader;
-use Yiisoft\Assets\AssetManager;
+use Yiisoft\Assets\{AssetLoader, AssetManager};
 use Yiisoft\Cache\CacheInterface;
 use Yiisoft\Session\{Session, SessionInterface, SessionMiddleware};
 
@@ -60,15 +67,8 @@ final class SecurityAndTemplateConfigurator implements ResettableCacheInterface
     private static array $coreSettingsCache = [];
     private static ?SessionInterface $activeSession = null;
 
-    public static function getActiveSession(): ?SessionInterface
-    {
-        return self::$activeSession;
-    }
-
-    public static function resetMemoryState(): void
-    {
-        self::clearRuntimeCache();
-    }
+    public static function getActiveSession(): ?SessionInterface { return self::$activeSession; }
+    public static function resetMemoryState(): void { self::clearRuntimeCache(); }
 
     public readonly SessionInterface $session;
     public readonly SessionMiddleware $sessionMiddleware;
@@ -87,10 +87,10 @@ final class SecurityAndTemplateConfigurator implements ResettableCacheInterface
     public readonly ProfileManager $profileManager;
     public readonly Profile $activeProfile;
     public readonly TwigEnvironment $twig;
-    public readonly \App\Core\Security\Twig\TwigUserExtension $twigUserExtension;
-    public readonly \App\Core\Security\Twig\TwigPermissionExtension $twigPermissionExtension;
-    public readonly \App\Modules\User\Application\Service\UserImpersonationService $impersonationService;
-    public readonly \App\Modules\User\Infrastructure\Repository\SqlUserRepository $userRepository;
+    public readonly TwigUserExtension $twigUserExtension;
+    public readonly TwigPermissionExtension $twigPermissionExtension;
+    public readonly UserImpersonationService $impersonationService;
+    public readonly SqlUserRepository $userRepository;
     public readonly ?CacheInterface $cache;
     public readonly AccessRepositoryInterface $accessRepo;
     public readonly ProfilePermissionRepositoryInterface $profileRepo;
@@ -99,14 +99,10 @@ final class SecurityAndTemplateConfigurator implements ResettableCacheInterface
 
     public function __construct(
         string $basePath, PDO $pdo, string $prefix,
-        string $appEnv, bool $appDebug, Psr17Factory $psr17Factory,
-        ?CacheInterface $cache = null
+        string $appEnv, bool $appDebug, Psr17Factory $psr17Factory, ?CacheInterface $cache = null
     ) {
         $this->cache = $cache;
-        $this->sessionStrictUa = filter_var(
-            $_ENV['AMMONLY_SESSION_STRICT_UA'] ?? true,
-            FILTER_VALIDATE_BOOLEAN
-        );
+        $this->sessionStrictUa = filter_var($_ENV['AMMONLY_SESSION_STRICT_UA'] ?? true, FILTER_VALIDATE_BOOLEAN);
         $this->session = self::$activeSession = $this->initSession($pdo, $prefix);
         RuntimeMemoryRegistry::register(self::class);
 
@@ -187,18 +183,14 @@ final class SecurityAndTemplateConfigurator implements ResettableCacheInterface
         if (!$this->twig->hasExtension(\App\Core\Template\Infrastructure\Twig\FlagTwigExtension::class)) {
             $this->twig->addExtension(new \App\Core\Template\Infrastructure\Twig\FlagTwigExtension());
         }
-        $this->userRepository = new \App\Modules\User\Infrastructure\Repository\SqlUserRepository($pdo, $userPrefix);
-        $impersonationRepo = new \App\Modules\User\Infrastructure\Repository\SqlUserImpersonationRepository(
-            $pdo, $userPrefix
-        );
-        $this->impersonationService = new \App\Modules\User\Application\Service\UserImpersonationService(
-            $impersonationRepo, $this->userRepository
-        );
-        $this->twigUserExtension = new \App\Core\Security\Twig\TwigUserExtension(
+        $this->userRepository = new SqlUserRepository($pdo, $userPrefix);
+        $impersonationRepo = new SqlUserImpersonationRepository($pdo, $userPrefix);
+        $this->impersonationService = new UserImpersonationService($impersonationRepo, $this->userRepository);
+        $this->twigUserExtension = new TwigUserExtension(
             $this->session, $this->userRepository, $this->impersonationService
         );
         $this->twig->addExtension($this->twigUserExtension);
-        $this->twigPermissionExtension = new \App\Core\Security\Twig\TwigPermissionExtension($guard, $this->session);
+        $this->twigPermissionExtension = new TwigPermissionExtension($guard, $this->session);
         $this->twig->addExtension($this->twigPermissionExtension);
         $userRepo = $this->userRepository;
         $sessionRef = $this->session;
@@ -253,10 +245,13 @@ final class SecurityAndTemplateConfigurator implements ResettableCacheInterface
             $tier = AppTier::tryFromPrefix($prefix) ?? $tier;
         }
 
+        $useHost = $isHttps && TierOriginIsolationPolicyEvaluator::shouldUseHostCookiePrefix($pdo, $tier->prefix());
+        $cookieName = $tier->effectiveSessionCookieName($isHttps, $useHost);
         $sessionHandler = new SqlSessionHandler($pdo, $tier->prefix(), enableAgentBinding: $this->sessionStrictUa);
         return new Session([
-            'name' => $tier->sessionCookieName(), 'cookie_path' => '/', 'cookie_secure' => $isHttps ? 1 : 0,
-            'cookie_httponly' => 1, 'cookie_samesite' => 'Strict', 'use_strict_mode' => 1,
+            'name' => $cookieName, 'cookie_path' => '/', 'cookie_domain' => '',
+            'cookie_secure' => $isHttps ? 1 : 0, 'cookie_httponly' => 1,
+            'cookie_samesite' => 'Strict', 'use_strict_mode' => 1,
         ], $sessionHandler);
     }
 

@@ -65,15 +65,9 @@ final readonly class SqlMailRepository implements MailRepositoryInterface
         $this->tablePrefix = $tablePrefix ?? (new TierPrefixResolver())->resolvePrefix();
     }
 
-    public function forPrefix(string $prefix): self
-    {
-        return new self($this->pdo, $prefix);
-    }
-
-    public function forTier(AppTier $tier): self
-    {
-        return new self($this->pdo, $tier->prefix());
-    }
+    public function getTablePrefix(): string { return $this->tablePrefix; }
+    public function forPrefix(string $prefix): self { return new self($this->pdo, $prefix); }
+    public function forTier(AppTier $tier): self { return new self($this->pdo, $tier->prefix()); }
 
     /** @param array<string, mixed> $params @return array<string, mixed>|null */
     private function fetchRow(string $sql, array $params = []): ?array

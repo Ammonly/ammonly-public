@@ -20,19 +20,12 @@ use PDO;
 /**
  * Handles specialized workflow actions for Pending Timers, SLA Clock Pause/Resume,
  * Ticket Locking, Round-Robin Assignment, and Automated Comment Creation.
- *
- * @package App\Modules\Automation\Application\Service\Dag
  */
 final readonly class WorkflowDelayAndSlaActionHandler
 {
     private const string DATETIME_FORMAT = 'Y-m-d H:i:s';
-
     private string $tablePrefix;
 
-    /**
-     * @param PDO|null    $pdo         Database connection handle.
-     * @param string|null $tablePrefix Database table prefix.
-     */
     public function __construct(
         private ?PDO $pdo = null,
         ?string $tablePrefix = null
@@ -40,13 +33,7 @@ final readonly class WorkflowDelayAndSlaActionHandler
         $this->tablePrefix = $tablePrefix ?? (new TierPrefixResolver())->resolvePrefix();
     }
 
-    /**
-     * Sets pending status and schedules pending_until alarm timestamp on a ticket.
-     *
-     * @param WorkflowExecutionContext $execContext Active context.
-     * @param array<string, mixed>     $params      Node parameters (pending_status, offset_hours).
-     * @return WorkflowExecutionContext
-     */
+    /** @param array<string, mixed> $params */
     public function executeActionSetPendingTimer(
         WorkflowExecutionContext $execContext,
         array $params
@@ -226,19 +213,22 @@ final readonly class WorkflowDelayAndSlaActionHandler
             return $execContext;
         }
 
+        $actorId = max(1, (int) ($execContext->actorUserId ?? 1));
         try {
             $cTable = SqlIdentifierValidator::quote("{$this->tablePrefix}mod_comments_records");
             $stmt = $this->pdo->prepare(
                 "INSERT INTO {$cTable} (target_module, target_record_id, ticket_id, subprocess_ref, "
                 . "content, created_by, owner, special_access) "
-                . "VALUES (:mod, :rid, :tid, :sref, :body, 1, 1, 1)"
+                . "VALUES (:mod, :rid, :tid, :sref, :body, :created_by, :owner, 1)"
             );
             $stmt->execute([
-                ':mod'  => $targetModule,
-                ':rid'  => $targetId,
-                ':tid'  => $targetModule === 'tickets' ? $targetId : null,
-                ':sref' => "{$targetModule}:{$targetId}",
-                ':body' => $body,
+                ':mod'        => $targetModule,
+                ':rid'        => $targetId,
+                ':tid'        => $targetModule === 'tickets' ? $targetId : null,
+                ':sref'       => "{$targetModule}:{$targetId}",
+                ':body'       => $body,
+                ':created_by' => $actorId,
+                ':owner'      => $actorId,
             ]);
         } catch (Exception) {
             try {
@@ -246,9 +236,15 @@ final readonly class WorkflowDelayAndSlaActionHandler
                 $stmtFallback = $this->pdo->prepare(
                     "INSERT INTO {$cTable} "
                     . "(module_name, record_id, body, created_by, owner, special_access) "
-                    . "VALUES (:mod, :rid, :body, 1, 1, 1)"
+                    . "VALUES (:mod, :rid, :body, :created_by, :owner, 1)"
                 );
-                $stmtFallback->execute([':mod' => $targetModule, ':rid' => $targetId, ':body' => $body]);
+                $stmtFallback->execute([
+                    ':mod'        => $targetModule,
+                    ':rid'        => $targetId,
+                    ':body'       => $body,
+                    ':created_by' => $actorId,
+                    ':owner'      => $actorId,
+                ]);
             } catch (Exception $e) {
                 error_log($e->getMessage());
             }
@@ -283,21 +279,45 @@ final readonly class WorkflowDelayAndSlaActionHandler
 
     /**
      * Appends an incoming email body as a timeline comment on the linked ticket and wakes pending state.
+     *
+     * @param array<string, mixed> $params
      */
-    public function executeActionAppendEmailToTicket(WorkflowExecutionContext $execContext): WorkflowExecutionContext
-    {
-        $ticketId = $this->resolveTicketId($execContext);
-        if ($ticketId <= 0 || $this->pdo === null) {
+    public function executeActionAppendEmailToTicket(
+        WorkflowExecutionContext $execContext,
+        array $params = [],
+    ): WorkflowExecutionContext {
+        if ($this->pdo === null) {
             return $execContext;
         }
-
-        $body = trim((string) ($execContext->currentData['body_text']
-            ?? ($execContext->currentData['body_html'] ?? '')));
+        $ticketId = (new \App\Modules\Mail\Application\Service\Scanner\EmailEntityMatcher(
+            $this->pdo,
+            $this->tablePrefix
+        ))->resolveAuthorizedWorkflowTicketId(
+            $this->resolveTicketId($execContext),
+            (int) ($execContext->currentData['candidate_ticket_id'] ?? 0),
+            $execContext->currentData,
+            $params
+        );
+        if ($ticketId <= 0) {
+            return $execContext;
+        }
+        $activeContext = $execContext->withCurrentData(array_merge($execContext->currentData, [
+            'ticket_id' => $ticketId,
+        ]));
+        $body = trim((string) ($activeContext->currentData['body_text']
+            ?? ($activeContext->currentData['body_html'] ?? '')));
         if ($body !== '') {
-            $this->executeActionCreateComment($execContext, ['body' => $body]);
+            $this->executeActionCreateComment($activeContext, ['body' => $body]);
         }
 
         try {
+            $emailId = $activeContext->moduleName === 'emails' ? (int) $activeContext->recordId : 0;
+            $rawEmailTbl = "{$this->tablePrefix}mod_emails_records";
+            if ($emailId > 0 && SqlTableSchemaHelper::hasColumn($this->pdo, $rawEmailTbl, 'ticket_id')) {
+                $eTbl = SqlIdentifierValidator::quote($rawEmailTbl);
+                $this->pdo->prepare("UPDATE {$eTbl} SET `ticket_id` = :tid WHERE `id` = :eid")
+                    ->execute([':tid' => $ticketId, ':eid' => $emailId]);
+            }
             $stmt = $this->pdo->prepare(
                 "UPDATE {$this->tablePrefix}mod_tickets_records "
                 . "SET ticket_status = CASE WHEN ticket_status LIKE 'pending%' "
@@ -309,7 +329,7 @@ final readonly class WorkflowDelayAndSlaActionHandler
             error_log($e->getMessage());
         }
 
-        return $execContext;
+        return $activeContext;
     }
 
     /**

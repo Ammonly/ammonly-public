@@ -8,141 +8,106 @@ namespace App\Core\Engine\Application\Service;
 
 defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
+use App\Core\Api\Application\Security\BusinessRecordStateLockGuard;
+use App\Core\Database\Security\SqlIdentifierValidator;
+use App\Core\Engine\Application\Persistence\RecordSecurityRowReader;
 use App\Core\Engine\Application\Security\CrossTierBoundaryGuard;
 use App\Core\Engine\Application\Security\PermissionGuard;
+use App\Core\Engine\Domain\Event\RecordDeletedEvent;
+use App\Core\Engine\Domain\Event\RecordUpdatedEvent;
 use App\Core\Engine\Domain\Exception\PermissionDeniedException;
+use App\Core\Engine\Domain\Exception\ValidationException;
 use App\Core\Engine\Domain\Model\FieldMetadata;
 use App\Core\Engine\Domain\Model\ModuleMetadata;
 use App\Core\Engine\Domain\Model\PermissionContext;
+use App\Core\Engine\Domain\Model\SpecialAccess;
 use App\Core\Engine\Domain\Repository\MetadataRepositoryInterface;
+use App\Core\Engine\Domain\Service\WorkflowEngineInterface;
+use App\Core\Engine\Infrastructure\Schema\SqlTableSchemaHelper;
 use App\Core\Tier\Application\Service\TierPrefixResolver;
+use App\Core\Tier\Domain\Model\AppTier;
 use App\Modules\Automation\Queue\Application\Handler\BulkActionJobHandler;
 use App\Modules\Automation\Queue\Domain\Repository\QueueRepositoryInterface;
 use InvalidArgumentException;
 use PDO;
+use Psr\EventDispatcher\EventDispatcherInterface;
 
 /**
- * Bulk Action Service.
- *
- * Validates and executes mass operations directly in database with configurable record limit.
- *
- * @package App\Core\Engine\Application\Service
+ * Validates and executes mass operations in database with per-record CBAC/BOLA, declarative state-lock
+ * enforcement, before-persist workflow hooks, and post-persist audit events.
  */
 final class BulkActionService
 {
     private BulkActionSqlExecutor $sqlExecutor;
-
     private string $tablePrefix;
 
-    /**
-     * BulkActionService constructor.
-     *
-     * @param QueueRepositoryInterface|null    $queueRepository    Queue storage contract.
-     * @param MetadataRepositoryInterface|null $metadataRepository Module metadata contract.
-     * @param PDO|null                         $pdo                Database connection for direct execution.
-     * @param string|null                      $tablePrefix        Database table prefix.
-     * @param BulkActionSqlExecutor|null       $sqlExecutor        Custom SQL executor.
-     */
     public function __construct(
         private ?QueueRepositoryInterface $queueRepository = null,
         private ?MetadataRepositoryInterface $metadataRepository = null,
         private ?PDO $pdo = null,
         ?string $tablePrefix = null,
-        ?BulkActionSqlExecutor $sqlExecutor = null
+        ?BulkActionSqlExecutor $sqlExecutor = null,
+        private ?PermissionGuard $defaultGuard = null,
+        private ?EventDispatcherInterface $eventDispatcher = null,
+        private ?WorkflowEngineInterface $workflowEngine = null,
+        private ?BusinessRecordStateLockGuard $stateLockGuard = null,
     ) {
         $this->tablePrefix = $tablePrefix ?? (new TierPrefixResolver())->resolvePrefix();
         $this->sqlExecutor = $sqlExecutor ?? new BulkActionSqlExecutor($this->pdo, $this->tablePrefix);
     }
 
-    /**
-     * Resolves configured default bulk edit limit from settings table.
-     *
-     * @return int Configured maximum record limit (defaults to 100).
-     */
     public function getBulkEditLimit(): int
     {
         return $this->sqlExecutor->getBulkEditLimit();
     }
 
-    /**
-     * Executes bulk action directly and synchronously in database.
-     *
-     * @param string                  $moduleName Module machine name.
-     * @param string                  $actionType Action identifier (bulk_edit, bulk_archive,
-     *                                            bulk_restore, bulk_delete).
-     * @param array<int, int|string>  $recordIds  List of record IDs to affect.
-     * @param array<string, mixed>    $updates    Field values dictionary for bulk edit.
-     * @param int                     $userId     Acting user identifier.
-     * @return array<string, mixed> Execution summary dictionary.
-     */
+    /** @param array<int, int|string> $recordIds @param array<string, mixed> $updates @return array<string, mixed> */
     public function executeBulkAction(
-        string $moduleName,
-        string $actionType,
-        array $recordIds,
-        array $updates = [],
-        int $userId = 1,
-        ?PermissionContext $context = null,
-        ?PermissionGuard $guard = null
+        string $moduleName, string $actionType, array $recordIds, array $updates = [],
+        int $userId = 1, ?PermissionContext $context = null, ?PermissionGuard $guard = null
     ): array {
         $this->assertAllowedAction($actionType);
         $cleanRecordIds = $this->sanitizeRecordIds($recordIds);
-
         if ($this->metadataRepository === null) {
             throw new InvalidArgumentException('Metadata repository is required for bulk action.');
         }
-
         if ($this->pdo === null) {
             throw new InvalidArgumentException('Database connection is required for synchronous bulk action.');
         }
-
-        if ($context === null || !$context->isAuthenticated()) {
-            throw PermissionDeniedException::superuserRequired($moduleName);
-        }
+        $activeGuard = $this->assertAuthenticatedGuard($moduleName, $context, $guard);
+        assert($context instanceof PermissionContext);
         CrossTierBoundaryGuard::assertModuleTierBoundary($moduleName, $context);
 
-        $module = $this->metadataRepository->findModule($moduleName);
-        $activeGuard = $guard ?? new PermissionGuard();
+        $module = $this->resolveScopedModule($moduleName, $this->metadataRepository->findModule($moduleName), $context);
+        $fields = $this->metadataRepository->findFields($module->id);
         $requiredAction = $actionType === 'bulk_delete' ? 'delete' : 'update';
         $activeGuard->assertWriteAccess($module, $context, null, [], 'user', $requiredAction);
+        $this->assertBulkMfaStepUp($activeGuard, $context, $moduleName, $module->name, $actionType, $requiredAction);
         $safeUpdates = $actionType === 'bulk_edit'
-            ? $this->filterAuthorizedBulkUpdates($module, $updates, $context, $activeGuard)
+            ? $this->filterAuthorizedBulkUpdates($module, $fields, $updates, $context, $activeGuard)
             : $updates;
 
         $totalRequested = count($cleanRecordIds);
         $limit = $this->getBulkEditLimit();
+        $targetIds = $totalRequested > $limit ? array_slice($cleanRecordIds, 0, $limit) : $cleanRecordIds;
 
-        $targetIds = $totalRequested > $limit
-            ? array_slice($cleanRecordIds, 0, $limit)
-            : $cleanRecordIds;
-
-        $tableName = $module->tableName;
-        $levelResolver = new SystemLevelResolver($this->pdo, $this->tablePrefix);
-        if ($module->isPanelManaged() || $levelResolver->isLevelScopedModule($moduleName)) {
-            $actorLevel = $context->actorTierId === 1
-                ? ''
-                : (\App\Core\Tier\Domain\Model\AppTier::tryFromTierId($context->actorTierId)?->value);
-            $tableName = $levelResolver->resolveTableName($module, $actorLevel);
-            $module = $module->withTableName($tableName);
-        }
-        $affectedCount = $this->sqlExecutor->applyActionToRecords(
-            $tableName,
-            $actionType,
-            $targetIds,
-            $safeUpdates,
-            $context,
-            $module,
-            $activeGuard
+        $snapshots = $this->assertRecordsUnlockedAndAuthorized(
+            $module, $fields, $actionType, $targetIds, $safeUpdates, $context, $activeGuard
         );
 
-        $message = sprintf('Successfully updated %d records.', $affectedCount);
-        if ($totalRequested > $limit) {
-            $message = sprintf(
-                'Updated %d records (operation was constrained to limit %d of %d requested).',
-                $affectedCount,
-                $limit,
-                $totalRequested
-            );
+        $affectedCount = $this->sqlExecutor->applyActionToRecords(
+            $module->tableName, $actionType, $targetIds, $safeUpdates, $context, $module, $activeGuard
+        );
+        if ($affectedCount > 0) {
+            $this->dispatchBulkAuditEvents($module, $actionType, $snapshots, $safeUpdates, $context);
         }
+
+        $message = $totalRequested > $limit
+            ? sprintf(
+                'Updated %d records (operation was constrained to limit %d of %d requested).',
+                $affectedCount, $limit, $totalRequested
+            )
+            : sprintf('Successfully updated %d records.', $affectedCount);
 
         return [
             'success'          => true,
@@ -158,45 +123,33 @@ final class BulkActionService
         ];
     }
 
-    /**
-     * Enqueues a bulk action for asynchronous background processing.
-     *
-     * @param string                  $moduleName Module machine name.
-     * @param string                  $actionType Action identifier.
-     * @param array<int, int|string>  $recordIds  List of record IDs to affect.
-     * @param array<string, mixed>    $updates    Field values dictionary for bulk edit.
-     * @param int                     $userId     Acting user identifier.
-     * @return array<string, mixed> Enqueue summary dictionary.
-     */
+    /** @param array<int, int|string> $recordIds @param array<string, mixed> $updates @return array<string, mixed> */
     public function enqueueBulkAction(
-        string $moduleName,
-        string $actionType,
-        array $recordIds,
-        array $updates = [],
-        int $userId = 1,
-        ?PermissionContext $context = null,
-        ?PermissionGuard $guard = null
+        string $moduleName, string $actionType, array $recordIds, array $updates = [],
+        int $userId = 1, ?PermissionContext $context = null, ?PermissionGuard $guard = null
     ): array {
         $this->assertAllowedAction($actionType);
         $cleanRecordIds = $this->sanitizeRecordIds($recordIds);
-
         if ($this->metadataRepository === null || $this->queueRepository === null) {
             throw new InvalidArgumentException('Metadata and queue repositories are required to enqueue action.');
         }
-        if ($context === null || !$context->isAuthenticated()) {
-            throw PermissionDeniedException::superuserRequired($moduleName);
-        }
+        $activeGuard = $this->assertAuthenticatedGuard($moduleName, $context, $guard);
+        assert($context instanceof PermissionContext);
         CrossTierBoundaryGuard::assertModuleTierBoundary($moduleName, $context);
 
         $module = $this->metadataRepository->findModule($moduleName);
-        $activeGuard = $guard ?? new PermissionGuard();
+        $fields = $this->metadataRepository->findFields($module->id);
         $requiredAction = $actionType === 'bulk_delete' ? 'delete' : 'update';
         $activeGuard->assertWriteAccess($module, $context, null, [], 'user', $requiredAction);
+        $this->assertBulkMfaStepUp($activeGuard, $context, $moduleName, $module->name, $actionType, $requiredAction);
         $safeUpdates = $actionType === 'bulk_edit'
-            ? $this->filterAuthorizedBulkUpdates($module, $updates, $context, $activeGuard)
+            ? $this->filterAuthorizedBulkUpdates($module, $fields, $updates, $context, $activeGuard)
             : $updates;
-        $totalCount = count($cleanRecordIds);
+        if ($actionType === 'bulk_edit' && $safeUpdates !== []) {
+            $this->assertTransitionPermission($module->name, [], $safeUpdates, $fields, $context, $activeGuard);
+        }
 
+        $totalCount = count($cleanRecordIds);
         $payload = [
             'module_name' => $module->name,
             'action'      => $actionType,
@@ -204,7 +157,6 @@ final class BulkActionService
             'updates'     => $safeUpdates,
             'user_id'     => $context->actorUserId > 0 ? $context->actorUserId : $userId,
         ];
-
         $jobId = $this->queueRepository->enqueue(
             BulkActionJobHandler::JOB_TYPE,
             sprintf('Mass %s on %s (%d records)', $actionType, $module->label, $totalCount),
@@ -221,78 +173,226 @@ final class BulkActionService
             'total_records' => $totalCount,
             'message'       => sprintf(
                 'Mass action "%s" on %d records queued successfully (#%d).',
-                $actionType,
-                $totalCount,
-                $jobId
+                $actionType, $totalCount, $jobId
             ),
         ];
     }
 
+    private function assertBulkMfaStepUp(
+        PermissionGuard $guard,
+        PermissionContext $context,
+        string $moduleName,
+        string $resolvedModuleName,
+        string $actionType,
+        string $requiredAction,
+    ): void {
+        if (in_array($actionType, ['bulk_archive', 'bulk_restore'], true)) {
+            $guard->assertActionMfaStepUp($context, 'modify_special_access', $moduleName);
+        }
+        $guard->assertOperationMfaStepUp($context, $moduleName, $requiredAction, $resolvedModuleName);
+    }
+
+    private function assertAuthenticatedGuard(
+        string $moduleName,
+        ?PermissionContext $context,
+        ?PermissionGuard $guard
+    ): PermissionGuard {
+        $activeGuard = $guard ?? $this->defaultGuard;
+        if ($context === null || !$context->isAuthenticated() || $activeGuard === null) {
+            throw PermissionDeniedException::superuserRequired($moduleName);
+        }
+
+        return $activeGuard;
+    }
+
+    private function resolveScopedModule(
+        string $moduleName,
+        ModuleMetadata $module,
+        PermissionContext $context
+    ): ModuleMetadata {
+        $levelResolver = new SystemLevelResolver($this->pdo, $this->tablePrefix);
+        if (!$module->isPanelManaged() && !$levelResolver->isLevelScopedModule($moduleName)) {
+            return $module;
+        }
+        $tier = AppTier::tryFromTierId($context->actorTierId);
+        $actorLevel = ($context->actorTierId === 1 || $tier === null) ? '' : $tier->value;
+
+        return $module->withTableName($levelResolver->resolveTableName($module, $actorLevel));
+    }
+
+    /**
+     * @param array<int, FieldMetadata> $fields
+     * @param array<int, int|string>    $targetIds
+     * @param array<string, mixed>      $safeUpdates
+     * @return array<int, array<string, mixed>>
+     */
+    private function assertRecordsUnlockedAndAuthorized(
+        ModuleMetadata $module,
+        array $fields,
+        string $actionType,
+        array $targetIds,
+        array $safeUpdates,
+        PermissionContext $context,
+        PermissionGuard $guard
+    ): array {
+        if ($this->pdo === null || !SqlIdentifierValidator::isValid($module->tableName)) {
+            return [];
+        }
+        $extraCols = array_keys(SqlTableSchemaHelper::getTableColumns($this->pdo, $module->tableName));
+        $rows = (new RecordSecurityRowReader())->fetchBatch($this->pdo, $module->tableName, $targetIds, $extraCols);
+        $lockGuard = $this->stateLockGuard ?? new BusinessRecordStateLockGuard($this->pdo, $this->tablePrefix);
+        $recordOp = $actionType === 'bulk_delete' ? 'delete' : 'edit';
+        $lockOp = match ($actionType) {
+            'bulk_delete' => 'delete',
+            'bulk_archive', 'bulk_restore' => 'edit_state',
+            default => 'edit',
+        };
+        $hookPhase = $actionType === 'bulk_delete' ? 'before_delete' : 'before_update';
+
+        $eligible = [];
+        foreach ($rows as $id => $row) {
+            if (!empty($row['is_system'])) {
+                continue;
+            }
+            if (!$guard->canRecord($context, $row + ['module_name' => $module->name], $recordOp)) {
+                throw new PermissionDeniedException(sprintf(
+                    'Insufficient record permissions for #%d in module "%s".', $id, $module->name
+                ));
+            }
+            $reason = $lockGuard->detectMutationBlockReason(
+                $module->name, $row, $lockOp, $safeUpdates, $fields, $context, $guard
+            );
+            $this->throwIfLockReasonPresent($module->name, $id, $reason);
+            if ($this->workflowEngine !== null) {
+                $hookPayload = $actionType === 'bulk_edit' ? $safeUpdates : $this->buildStatusPayload($actionType);
+                $this->workflowEngine->executeBeforeHook($module->name, $hookPhase, $hookPayload, $row, $context);
+            }
+            $eligible[$id] = $row;
+        }
+
+        return $eligible;
+    }
+
+    /**
+     * @param array<string, mixed>      $snapshot
+     * @param array<string, mixed>      $updates
+     * @param array<int, FieldMetadata> $fields
+     */
+    private function assertTransitionPermission(
+        string $moduleName,
+        array $snapshot,
+        array $updates,
+        array $fields,
+        PermissionContext $context,
+        PermissionGuard $guard
+    ): void {
+        $lockGuard = $this->stateLockGuard ?? new BusinessRecordStateLockGuard($this->pdo, $this->tablePrefix);
+        $reason = $lockGuard->detectMutationBlockReason(
+            $moduleName, $snapshot, 'create', $updates, $fields, $context, $guard
+        );
+        $this->throwIfLockReasonPresent($moduleName, 0, $reason);
+    }
+
+    private function throwIfLockReasonPresent(string $moduleName, int $recordId, ?string $reason): void
+    {
+        if ($reason === null) {
+            return;
+        }
+        if (
+            str_starts_with($reason, 'STATUS_TRANSITION_PERMISSION_DENIED:')
+            || str_starts_with($reason, 'STATUS_UNLOCK_PERMISSION_DENIED:')
+        ) {
+            throw new PermissionDeniedException(sprintf('Status transition denied (%s).', $reason));
+        }
+        throw new ValidationException([
+            '_state_lock' => sprintf(
+                'Record #%d in module "%s" cannot be modified (%s).',
+                $recordId,
+                $moduleName,
+                $reason
+            ),
+        ]);
+    }
+
+    /** @return array<string, int> */
+    private function buildStatusPayload(string $actionType): array
+    {
+        return match ($actionType) {
+            'bulk_archive' => ['special_access' => SpecialAccess::ARCHIVED],
+            'bulk_restore' => ['special_access' => SpecialAccess::AVAILABLE],
+            'bulk_delete'  => ['special_access' => SpecialAccess::DELETED],
+            default        => [],
+        };
+    }
+
+    /** @param array<int, array<string, mixed>> $snapshots @param array<string, mixed> $safeUpdates */
+    private function dispatchBulkAuditEvents(
+        ModuleMetadata $module, string $actionType, array $snapshots, array $safeUpdates, PermissionContext $context
+    ): void {
+        if ($this->eventDispatcher === null || $snapshots === []) { return; }
+        $effectiveUpdates = $actionType === 'bulk_edit' ? $safeUpdates : $this->buildStatusPayload($actionType);
+        foreach ($snapshots as $id => $row) {
+            if ($actionType === 'bulk_delete' && !array_key_exists('special_access', $row)) {
+                $this->eventDispatcher->dispatch(new RecordDeletedEvent($module->name, $id, $row, $context));
+                continue;
+            }
+            $diff = [];
+            foreach ($effectiveUpdates as $col => $newVal) {
+                $oldVal = $row[$col] ?? null;
+                if ((string) $oldVal !== (string) $newVal) {
+                    $diff[$col] = ['old' => $oldVal, 'new' => $newVal];
+                }
+            }
+            if ($diff !== []) {
+                $this->eventDispatcher->dispatch(new RecordUpdatedEvent($module->name, $id, $diff, $context));
+            }
+        }
+    }
+
     private function assertAllowedAction(string $actionType): void
     {
-        $allowedActions = ['bulk_edit', 'bulk_archive', 'bulk_restore', 'bulk_delete'];
-        if (!in_array($actionType, $allowedActions, true)) {
+        if (!in_array($actionType, ['bulk_edit', 'bulk_archive', 'bulk_restore', 'bulk_delete'], true)) {
             throw new InvalidArgumentException(sprintf('Unsupported bulk action type: "%s".', $actionType));
         }
     }
 
-    /**
-     * @param array<int, mixed> $recordIds
-     * @return array<int, int|string>
-     */
+    /** @param array<int, mixed> $recordIds @return array<int, int|string> */
     private function sanitizeRecordIds(array $recordIds): array
     {
         $clean = array_values(array_unique(array_filter(
             $recordIds,
             static fn($id): bool => $id !== null && $id !== '' && (is_numeric($id) || is_string($id))
         )));
-
         if ($clean === []) {
             throw new InvalidArgumentException('No valid record IDs provided for mass action.');
         }
-
         return $clean;
     }
 
     /**
-     * Filters bulk edit updates strictly against declared writable fields and CBAC field write permissions.
-     *
-     * @param ModuleMetadata       $module  Target module metadata.
-     * @param array<string, mixed> $updates Raw field updates dictionary.
-     * @param PermissionContext    $context Authenticated actor permission context.
-     * @param PermissionGuard      $guard   Centralized capability evaluator.
-     * @return array<string, mixed> Filtered authorized updates.
+     * @param array<int, FieldMetadata> $fields
+     * @param array<string, mixed>      $updates
+     * @return array<string, mixed>
      */
     private function filterAuthorizedBulkUpdates(
-        ModuleMetadata $module,
-        array $updates,
-        PermissionContext $context,
-        PermissionGuard $guard
+        ModuleMetadata $module, array $fields, array $updates, PermissionContext $context, PermissionGuard $guard
     ): array {
-        if ($updates === [] || $this->metadataRepository === null) {
-            return [];
+        if ($updates === []) { return []; }
+        $declared = [];
+        foreach ($fields as $field) {
+            if (!$field->isReadonly) { $declared[$field->fieldKey] = $field; }
         }
-
-        $declaredFields = [];
-        foreach ($this->metadataRepository->findFields($module->id) as $field) {
-            if ($field instanceof FieldMetadata && !$field->isReadonly) {
-                $declaredFields[$field->fieldKey] = $field;
-            }
-        }
-
         $protected = array_flip(BulkActionSqlExecutor::PROTECTED_BULK_COLUMNS);
         $safe = [];
         foreach ($updates as $column => $value) {
             $col = (string) $column;
-            if (isset($protected[$col]) || !isset($declaredFields[$col])) {
-                continue;
+            $canWrite = !isset($protected[$col])
+                && isset($declared[$col])
+                && $guard->canField($context, $module->name, $col, 'write');
+            if ($canWrite) {
+                $safe[$col] = $value;
             }
-            if (!$guard->canField($context, $module->name, $col, 'write')) {
-                continue;
-            }
-            $safe[$col] = $value;
         }
-
         return $safe;
     }
 }

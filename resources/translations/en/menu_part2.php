@@ -63,4 +63,7 @@ return [
     'KSeF Sync Logs' => 'KSeF Logs',
     'Sync Logs' => 'Sync Logs',
     'AI Chat Logs' => 'AI Chat Logs',
+    'Product Reviews' => 'Product Reviews',
+    'reviews' => 'Product Reviews',
+    'Reviews' => 'Product Reviews',
 ];

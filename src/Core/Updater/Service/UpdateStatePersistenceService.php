@@ -13,11 +13,10 @@ use App\Core\Engine\Infrastructure\Schema\SqlTableSchemaHelper;
 use App\Core\Tier\Application\Service\TierPrefixResolver;
 use App\Core\Tier\Domain\Model\AppTier;
 use App\Core\Translation\Infrastructure\Source\TranslationSourceStamp;
-use App\Core\Updater\Domain\Repository\SystemVersionRepositoryInterface;
-use App\Core\Updater\Dto\UpdateManifestDto;
-use App\Core\Updater\Exception\UpdaterException;
-use App\Core\Updater\Infrastructure\Repository\SqlSystemPatchRepository;
-use App\Core\Updater\Infrastructure\Repository\SqlSystemVersionRepository;
+use App\Core\Updater\{
+    Domain\Repository\SystemVersionRepositoryInterface, Dto\UpdateManifestDto, Exception\UpdaterException,
+    Infrastructure\Repository\SqlSystemPatchRepository, Infrastructure\Repository\SqlSystemVersionRepository,
+};
 use App\Shared\Infrastructure\Config\InstanceConfigPaths;
 use Exception;
 use FilesystemIterator;
@@ -32,12 +31,14 @@ use ZipArchive;
  *
  * @phpstan-type StagedToken array{
  *     token:string, dir:string, zip:string, filename:string, size_bytes:int,
- *     tier:string, expires_at:int, source_type:string, source_reference:?string
+ *     tier:string, expires_at:int, source_type:string, source_reference:?string, package_kind:string
  * }
  */
 final class UpdateStatePersistenceService
 {
     public const int DEFAULT_STAGING_TTL_SECONDS = 900;
+    public const string KIND_RELEASE = 'release';
+    public const string KIND_HOTFIX = 'hotfix';
     private const string STAGED_TOKEN_PREFIX = 'staged_tok_';
     private const string TOKEN_REGEX = '/\A[a-f0-9]{32}\z/';
     private const string REL_UPDATES_DIR = '/storage/updates';
@@ -47,25 +48,18 @@ final class UpdateStatePersistenceService
     private const string INSTALLED_MANIFEST_PREFIX = '/installed_manifest_';
 
     private readonly AppTier $activeTier;
-
     public function __construct(
-        private readonly string $projectRoot,
-        private readonly ?PDO $pdo = null,
-        private readonly ?SystemVersionRepositoryInterface $versionRepository = null,
-        ?AppTier $tier = null,
+        private readonly string $projectRoot, private readonly ?PDO $pdo = null,
+        private readonly ?SystemVersionRepositoryInterface $versionRepository = null, ?AppTier $tier = null,
     ) {
         $this->activeTier = $tier ?? self::detectInstalledTier($projectRoot);
     }
-    public function getActiveTier(): AppTier
-    {
-        return $this->activeTier;
-    }
+    public function getActiveTier(): AppTier { return $this->activeTier; }
     public static function detectInstalledTier(string $projectRoot): AppTier
     {
         $file = InstanceConfigPaths::installedFile($projectRoot);
         $loaded = (is_file($file) && is_readable($file)) ? (static fn(string $p): mixed => include $p)($file) : null;
         $prof = is_array($loaded) && is_string($loaded['profile'] ?? null) ? trim($loaded['profile']) : '';
-
         return ($prof !== '' ? AppTier::tryFromProfile($prof) : null) ?? (new TierPrefixResolver())->resolveTier();
     }
 
@@ -102,17 +96,16 @@ final class UpdateStatePersistenceService
 
     /** @return StagedToken */
     public function stageUploadedZipForInspection(
-        string $zipPath,
-        string $clientFilename,
-        int $actorId,
+        string $zipPath, string $clientFilename, int $actorId,
         int $ttlSeconds = self::DEFAULT_STAGING_TTL_SECONDS,
-        string $sourceType = 'manual_zip',
-        ?string $sourceReference = null,
+        string $sourceType = 'manual_zip', ?string $sourceReference = null,
+        string $packageKind = self::KIND_RELEASE,
     ): array {
         $this->pruneExpiredStagedTokens();
         if ($actorId <= 0 || is_link($zipPath) || !is_file($zipPath) || !is_readable($zipPath)) {
             throw new UpdaterException('Uploaded update archive is unreadable or actor context is invalid.');
         }
+        $normKind = strtolower(trim($packageKind)) === self::KIND_HOTFIX ? self::KIND_HOTFIX : self::KIND_RELEASE;
         $token = bin2hex(random_bytes(16));
         $dir = $this->resolveTokenDirectory($token);
         FileHelper::ensureDirectory($dir, 0700);
@@ -123,17 +116,16 @@ final class UpdateStatePersistenceService
             throw new UpdaterException('Failed to copy uploaded update package into private staging area.');
         }
         @chmod($zipTarget, 0600);
-
         $cleanName = $this->sanitizeClientFilename($clientFilename);
         $sizeBytes = max(0, (int) (@filesize($zipTarget) ?: 0));
         $expiresAt = time() + max(60, $ttlSeconds);
-        $safeRef = $sourceReference !== null && trim($sourceReference) !== ''
-            ? substr(trim($sourceReference), 0, 500)
-            : $cleanName;
+        $safeRef = ($sourceReference !== null && trim($sourceReference) !== '')
+            ? substr(trim($sourceReference), 0, 500) : $cleanName;
         $meta = [
             'token' => $token, 'actor_id' => $actorId, 'target_tier' => $this->activeTier->value,
             'filename' => $cleanName, 'size_bytes' => $sizeBytes, 'created_at' => time(),
             'expires_at' => $expiresAt, 'source_type' => $sourceType, 'source_reference' => $safeRef,
+            'package_kind' => $normKind,
         ];
         file_put_contents($dir . self::REL_META_JSON, (string) json_encode($meta, JSON_PRETTY_PRINT));
         @chmod($dir . self::REL_META_JSON, 0600);
@@ -141,12 +133,12 @@ final class UpdateStatePersistenceService
         return [
             'token' => $token, 'dir' => $dir, 'zip' => $zipTarget, 'filename' => $cleanName,
             'size_bytes' => $sizeBytes, 'tier' => $this->activeTier->value, 'expires_at' => $expiresAt,
-            'source_type' => $sourceType, 'source_reference' => $safeRef,
+            'source_type' => $sourceType, 'source_reference' => $safeRef, 'package_kind' => $normKind,
         ];
     }
 
     /** @return StagedToken */
-    public function resolveStagedToken(string $token, int $actorId): array
+    public function resolveStagedToken(string $token, int $actorId, ?string $expectedPackageKind = null): array
     {
         $this->pruneExpiredStagedTokens();
         $cleanToken = strtolower(trim($token));
@@ -164,25 +156,41 @@ final class UpdateStatePersistenceService
         if (!is_array($meta) || (int) ($meta['actor_id'] ?? 0) !== $actorId) {
             throw new UpdaterException('Access denied: staged update package belongs to another administrator.');
         }
-        $tokenTier = strtolower(trim((string) ($meta['target_tier'] ?? '')));
-        if ($tokenTier !== '' && $tokenTier !== $this->activeTier->value) {
-            $msg = sprintf('Staged package tier mismatch: "%s" vs "%s".', $tokenTier, $this->activeTier->value);
-            throw new UpdaterException($msg);
-        }
-        $expiresAt = (int) ($meta['expires_at'] ?? 0);
-        if ($expiresAt < time()) {
-            FileHelper::removeDirectory($dir);
-            throw new UpdaterException('Staged update package has expired. Please upload the ZIP archive again.');
-        }
+        $this->assertStagedTokenScope($meta, $dir, $expectedPackageKind);
         $filename = (string) ($meta['filename'] ?? 'update-package.zip');
+        $tokenKind = strtolower(trim((string) ($meta['package_kind'] ?? self::KIND_RELEASE)));
 
         return [
             'token' => $cleanToken, 'dir' => $dir, 'zip' => $zipFile, 'filename' => $filename,
-            'size_bytes' => (int) ($meta['size_bytes'] ?? 0),
-            'tier' => $this->activeTier->value, 'expires_at' => $expiresAt,
+            'size_bytes' => (int) ($meta['size_bytes'] ?? 0), 'tier' => $this->activeTier->value,
+            'expires_at' => (int) ($meta['expires_at'] ?? 0),
             'source_type' => (string) ($meta['source_type'] ?? 'manual_zip'),
             'source_reference' => isset($meta['source_reference']) ? (string) $meta['source_reference'] : $filename,
+            'package_kind' => $tokenKind,
         ];
+    }
+
+    /** @param array<string, mixed> $meta */
+    private function assertStagedTokenScope(array $meta, string $dir, ?string $expectedPackageKind): void
+    {
+        $tokenTier = strtolower(trim((string) ($meta['target_tier'] ?? '')));
+        if ($tokenTier !== '' && $tokenTier !== $this->activeTier->value) {
+            throw new UpdaterException(
+                sprintf('Staged package tier mismatch: "%s" vs "%s".', $tokenTier, $this->activeTier->value)
+            );
+        }
+        $tokenKind = strtolower(trim((string) ($meta['package_kind'] ?? self::KIND_RELEASE)));
+        if ($expectedPackageKind !== null && $tokenKind !== strtolower(trim($expectedPackageKind))) {
+            throw new UpdaterException(sprintf(
+                'Staged package kind mismatch: cannot apply "%s" token through "%s" pipeline.',
+                $tokenKind,
+                strtolower(trim($expectedPackageKind))
+            ));
+        }
+        if ((int) ($meta['expires_at'] ?? 0) < time()) {
+            FileHelper::removeDirectory($dir);
+            throw new UpdaterException('Staged update package has expired. Please upload the ZIP archive again.');
+        }
     }
 
     public function discardStagedToken(string $token, int $actorId): bool
@@ -254,9 +262,15 @@ final class UpdateStatePersistenceService
     {
         return $this->resolveVersionRepository()?->findCurrentVersion();
     }
-    public function resolveCurrentEpoch(): int
+    public function resolveCurrentEpoch(): int { return $this->resolveVersionRepository()?->getCurrentEpoch() ?? 1; }
+    private function resolveVersionRepository(): ?SystemVersionRepositoryInterface
     {
-        return $this->resolveVersionRepository()?->getCurrentEpoch() ?? 1;
+        return $this->versionRepository
+            ?? ($this->pdo !== null ? new SqlSystemVersionRepository($this->pdo, $this->activeTier->prefix()) : null);
+    }
+    private function resolveTokenDirectory(string $token): string
+    {
+        return $this->projectRoot . self::REL_UPDATES_DIR . '/' . self::STAGED_TOKEN_PREFIX . $token;
     }
     public function loadInstalledManifest(): ?UpdateManifestDto
     {
@@ -349,17 +363,6 @@ final class UpdateStatePersistenceService
         foreach (['/storage/cache', '/storage/runtime/cache', '/runtime/cache'] as $rel) {
             $this->purgeCacheDirectory($this->projectRoot . $rel);
         }
-    }
-
-    private function resolveVersionRepository(): ?SystemVersionRepositoryInterface
-    {
-        return $this->versionRepository
-            ?? ($this->pdo !== null ? new SqlSystemVersionRepository($this->pdo, $this->activeTier->prefix()) : null);
-    }
-
-    private function resolveTokenDirectory(string $token): string
-    {
-        return $this->projectRoot . self::REL_UPDATES_DIR . '/' . self::STAGED_TOKEN_PREFIX . $token;
     }
 
     private function sanitizeClientFilename(string $rawFilename): string

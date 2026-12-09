@@ -8,12 +8,14 @@ namespace App\Modules\Automation\Queue\Application\Handler;
 
 defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
+use App\Core\Api\Application\Security\BusinessRecordStateLockGuard;
 use App\Core\Database\Security\SqlIdentifierValidator;
 use App\Core\Engine\Application\Persistence\RecordSecurityRowReader;
 use App\Core\Engine\Application\Security\PermissionGuard;
 use App\Core\Engine\Application\Service\BulkActionSqlExecutor;
 use App\Core\Engine\Domain\Model\PermissionContext;
 use App\Core\Engine\Domain\Model\SpecialAccess;
+use App\Core\Engine\Infrastructure\Schema\SqlTableSchemaHelper;
 use App\Core\Tier\Application\Service\TierPrefixResolver;
 use App\Modules\Automation\Queue\Domain\Model\QueueJob;
 use App\Modules\Automation\Queue\Domain\Repository\QueueRepositoryInterface;
@@ -237,7 +239,7 @@ final class BulkActionJobHandler implements JobHandlerInterface
             return 0;
         }
         $authorizedIds = $ctx !== null
-            ? $this->filterAuthorizedIds($tableName, $quotedTable, $moduleName, $chunk, $ctx, $actionType)
+            ? $this->filterAuthorizedIds($tableName, $quotedTable, $moduleName, $chunk, $ctx, $actionType, $updates)
             : $chunk;
         if ($authorizedIds === []) {
             return 0;
@@ -250,18 +252,30 @@ final class BulkActionJobHandler implements JobHandlerInterface
 
     /**
      * @param array<int, int|string> $chunk
+     * @param array<string, mixed>   $updates
      * @return list<int|string>
      */
     private function filterAuthorizedIds(
         string $tableName, string $quotedTable, string $moduleName,
-        array $chunk, PermissionContext $ctx, string $actionType
+        array $chunk, PermissionContext $ctx, string $actionType, array $updates = []
     ): array {
         unset($quotedTable);
-        $rows = (new RecordSecurityRowReader())->fetchBatch($this->pdo, $tableName, $chunk);
+        $extraCols = array_keys(SqlTableSchemaHelper::getTableColumns($this->pdo, $tableName));
+        $rows = (new RecordSecurityRowReader())->fetchBatch($this->pdo, $tableName, $chunk, $extraCols);
+        $lockGuard = new BusinessRecordStateLockGuard($this->pdo, $this->tablePrefix);
         $op = $actionType === 'bulk_delete' ? 'delete' : 'write';
+        $lockOp = match ($actionType) {
+            'bulk_delete' => 'delete',
+            'bulk_archive', 'bulk_restore' => 'edit_state',
+            default => 'edit',
+        };
         $authorized = [];
         foreach ($rows as $id => $row) {
-            if ($this->permissionGuard?->canRecord($ctx, $row + ['module_name' => $moduleName], $op) === true) {
+            $canRec = $this->permissionGuard?->canRecord($ctx, $row + ['module_name' => $moduleName], $op) === true;
+            $lockReason = $lockGuard->detectMutationBlockReason(
+                $moduleName, $row, $lockOp, $updates, [], $ctx, $this->permissionGuard
+            );
+            if ($canRec && $lockReason === null) {
                 $authorized[] = $id;
             }
         }

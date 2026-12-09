@@ -201,37 +201,52 @@ final class BulkActionSqlExecutor
         if ($context === null) {
             return '';
         }
-
         $clauses = [];
-        $modName = $module !== null ? $module->name : '';
-        $effectiveGuard = $guard ?? new PermissionGuard();
-
-        if (
-            $context->actorTierId === 2
-            && !$effectiveGuard->canView($context, 'all_companies', $modName !== '' ? $modName : 'helpdesk')
+        if ($guard === null
+            || !$this->appendHelpdeskScopeClause($tableName, $context, $module, $guard, $clauses, $securityParams)
         ) {
-            if ($context->actorCompanyId === null || $context->actorCompanyId <= 0) {
-                return ' AND 1 = 0';
-            }
-            $tenantCol = \App\Core\Engine\Application\Security\Support\HelpdeskTenantKeyPolicy::tenantColumn(
-                $modName,
-                $this->hasColumn($tableName, 'company_id')
-            );
-            if ($tenantCol !== null) {
-                $clauses[] = SqlIdentifierValidator::quote($tenantCol) . ' = ?';
-                $securityParams[] = $context->actorCompanyId;
-            }
+            return ' AND 1 = 0';
         }
-
         $applyOwner = $module !== null
-            ? $effectiveGuard->shouldApplyOwnerScope($module, $context)
-            : ($context->ownerScopeEnabled && !$effectiveGuard->canTool($context, 'bypass_owner_scope'));
-
+            ? $guard->shouldApplyOwnerScope($module, $context)
+            : ($context->ownerScopeEnabled && !$guard->canTool($context, 'bypass_owner_scope'));
         if ($applyOwner && $this->hasColumn($tableName, 'owner')) {
             $clauses[] = $this->buildOwnerAndCoOwnersPredicate($tableName, $context, $module, $securityParams);
         }
 
         return $clauses !== [] ? ' AND ' . implode(' AND ', $clauses) : '';
+    }
+
+    /**
+     * @param list<string>      $clauses
+     * @param array<int, mixed> $securityParams
+     */
+    private function appendHelpdeskScopeClause(
+        string $tableName,
+        PermissionContext $context,
+        ?ModuleMetadata $module,
+        PermissionGuard $guard,
+        array &$clauses,
+        array &$securityParams
+    ): bool {
+        $modName = $module !== null ? $module->name : '';
+        $viewTarget = $modName !== '' ? $modName : 'helpdesk';
+        if ($context->actorTierId !== 2 || $guard->canView($context, 'all_companies', $viewTarget)) {
+            return true;
+        }
+        if ($context->actorCompanyId === null || $context->actorCompanyId <= 0) {
+            return false;
+        }
+        $tenantCol = \App\Core\Engine\Application\Security\Support\HelpdeskTenantKeyPolicy::tenantColumn(
+            $modName,
+            $this->hasColumn($tableName, 'company_id')
+        );
+        if ($tenantCol !== null) {
+            $clauses[] = SqlIdentifierValidator::quote($tenantCol) . ' = ?';
+            $securityParams[] = $context->actorCompanyId;
+        }
+
+        return true;
     }
 
     /** @param array<int, mixed> $securityParams */

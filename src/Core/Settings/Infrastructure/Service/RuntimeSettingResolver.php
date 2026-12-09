@@ -174,6 +174,29 @@ final class RuntimeSettingResolver implements ResettableCacheInterface
         return is_array($decoded) ? $decoded : $default;
     }
 
+    /**
+     * Resolves a boolean setting (`1`/`true`/`yes`/`on` vs `0`/`false`/`no`/`off`) from DB or `limits.php`.
+     */
+    public static function getBool(
+        string $key,
+        ?PDO $pdo = null,
+        ?string $prefix = null,
+        bool $default = false
+    ): bool {
+        $limits = self::loadBootstrapLimits();
+        $fallback = array_key_exists($key, $limits) ? filter_var($limits[$key], FILTER_VALIDATE_BOOLEAN) : $default;
+        $raw = self::resolveRawSetting($key, $pdo, $prefix);
+        if ($raw === null || trim($raw) === '') {
+            return $fallback;
+        }
+        $normalized = strtolower(trim($raw));
+        if (in_array($normalized, ['1', 'true', 'yes', 'on'], true)) {
+            return true;
+        }
+
+        return in_array($normalized, ['0', 'false', 'no', 'off'], true) ? false : $fallback;
+    }
+
     public static function getBootstrapInt(string $key, int $default = 1): int
     {
         $limits = self::loadBootstrapLimits();

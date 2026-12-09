@@ -13,7 +13,9 @@ use App\Core\Tier\Domain\Service\TierRegistry;
 use App\Core\Engine\Application\Navigation\RecordNavigationServiceInterface;
 use App\Core\Engine\Application\Persistence\UniversalPersistenceManager;
 use App\Core\Engine\Application\Query\UniversalQueryBuilder;
-use App\Core\Engine\Application\Security\{CrossTierBoundaryGuard, PermissionGuard, TimelineEventFieldFilter};
+use App\Core\Engine\Application\Security\{
+    CrossTierBoundaryGuard, PermissionGuard, PostHookPayloadSanitizer, TimelineEventFieldFilter
+};
 use App\Core\Engine\Application\Transformer\UiTypeTransformerPipeline;
 use App\Core\Engine\Application\Validator\UniversalValidationEngine;
 use App\Core\Engine\Domain\DataSource\DynamicDataProviderRegistry;
@@ -87,6 +89,8 @@ final readonly class UniversalCrudService implements UniversalCrudServiceInterfa
     public function getDataProviderRegistry(): ?DynamicDataProviderRegistry { return $this->dataProviderRegistry; }
     public function getTransformers(): UiTypeTransformerPipeline { return $this->transformers; }
     public function getValidator(): UniversalValidationEngine { return $this->validator; }
+    public function getEventDispatcher(): EventDispatcherInterface { return $this->eventDispatcher; }
+    public function getWorkflowEngine(): ?WorkflowEngineInterface { return $this->workflowEngine; }
     public function getPersistenceManager(): UniversalPersistenceManager {
         if (!array_key_exists('persistence', get_object_vars($this))) {
             throw new UnexpectedValueException('Persistence manager is not initialized.');
@@ -145,6 +149,7 @@ final readonly class UniversalCrudService implements UniversalCrudServiceInterfa
     {
         [$module, $fields] = $this->resolveScopedModuleAndFields($moduleName, $input, $context);
         $this->guard->assertWriteAccess($module, $context, null, [], 'user', 'create');
+        $this->guard->assertOperationMfaStepUp($context, $moduleName, 'create', $module->name);
         $this->guard->assertIdentityPrivilegeCeiling($module, $context, $input);
         $safeInput = $this->components->securityPolicy->sanitizeSideEffectInput($moduleName, $module, $input, $context);
         $transformed = $this->components->inputTransformer->transformInput($fields, $input);
@@ -173,6 +178,7 @@ final readonly class UniversalCrudService implements UniversalCrudServiceInterfa
         $snapshot = $this->persistence->fetchSnapshot($module, $id, $fields);
         $this->components->securityPolicy->assertNotSystemRecord($moduleName, $snapshot, 'modified');
         $this->assertRecordWritePermission($module, $snapshot, $context, 'update');
+        $this->guard->assertOperationMfaStepUp($context, $moduleName, 'edit', $module->name);
         $this->guard->assertIdentityPrivilegeCeiling($module, $context, $input, $snapshot);
         $safeInput = $this->components->securityPolicy->sanitizeSideEffectInput($moduleName, $module, $input, $context);
         $transformed = $this->components->inputTransformer->transformInput($fields, $input);
@@ -182,8 +188,10 @@ final readonly class UniversalCrudService implements UniversalCrudServiceInterfa
         );
         $data = $this->components->securityPolicy->sanitizeWriteFields($moduleName, $transformed, $context);
         $this->components->lifecycleEnricher->enrichUpdatePayload($module, $data, $safeInput, $snapshot, $context);
-        $data = $this->workflowEngine?->executeBeforeHook($moduleName, 'before_update', $data, $snapshot, $context)
-            ?? $data;
+        $hookData = isset($safeInput['items']) && is_array($safeInput['items'])
+            ? $data + ['items' => $safeInput['items']] : $data;
+        $data = (new PostHookPayloadSanitizer($this->guard, $this->components->securityPolicy))
+            ->runBeforeUpdate($this->workflowEngine, $module, $fields, $data, $hookData, $snapshot, $context);
         $this->validator->validate($fields, $data, $module->tableName, $id, $snapshot, $context);
         $diff = $this->persistence->update($module, $id, $data, $fields);
         $this->handlePostUpdateSideEffects($module, $id, $data, $safeInput, $context);
@@ -202,6 +210,7 @@ final readonly class UniversalCrudService implements UniversalCrudServiceInterfa
         $snapshot = $this->persistence->fetchSnapshot($module, $id, $fields);
         $this->components->securityPolicy->assertNotSystemRecord($moduleName, $snapshot, 'deleted');
         $this->assertRecordWritePermission($module, $snapshot, $context, 'delete');
+        $this->guard->assertOperationMfaStepUp($context, $moduleName, 'delete', $module->name);
         $tblPrefix = TierRegistry::extractTablePrefix(strtolower((string) ($module->tableName)));
         if ($module->isStructureModule()) {
             $this->components->structureService->assertStructureCanBeDeleted($id, $tblPrefix);
@@ -253,27 +262,22 @@ final readonly class UniversalCrudService implements UniversalCrudServiceInterfa
         $effLimit = $limit > 0
             ? $limit : RuntimeSettingResolver::getInt('timeline_page_limit', $this->persistence->getPdo());
         $auditModule = ($safeLevel !== null && $safeLevel !== '') ? "{$safeLevel}.{$moduleName}" : $moduleName;
-        return (new TimelineEventFieldFilter($this->guard))->fetchAuthorizedPage(
-            $this->auditRepository,
-            $this->metadata,
-            [
-                'module' => $moduleName, 'audit_module' => $auditModule, 'record_id' => $id,
-                'page' => $page, 'limit' => $effLimit, 'level' => $safeLevel,
-            ],
-            $context
-        );
+        $params = [
+            'module' => $moduleName, 'audit_module' => $auditModule, 'record_id' => $id,
+            'page' => $page, 'limit' => $effLimit, 'level' => $safeLevel,
+        ];
+        return (new TimelineEventFieldFilter($this->guard))
+            ->fetchAuthorizedPage($this->auditRepository, $this->metadata, $params, $context);
     }
     public function canAccessRecord(
         string $moduleName, int $id, PermissionContext $context, string $operation = 'read'
     ): bool { return $this->components->recordReader->canAccessRecord($moduleName, $id, $context, $operation); }
     public function listCalendarEvents(
-        string $moduleName, string $start, string $end, PermissionContext $context,
-        ?int $filterId = null, ?string $userId = null,
-        ?\App\Core\Engine\Application\Dto\CalendarEventsFilterDto $advancedFilter = null
+        string $moduleName, string $start, string $end, PermissionContext $context, ?int $filterId = null,
+        ?string $userId = null, ?\App\Core\Engine\Application\Dto\CalendarEventsFilterDto $advancedFilter = null
     ): array {
-        return $this->components->calendarService->listCalendarEvents(
-            $moduleName, $start, $end, $context, $filterId, $userId, $advancedFilter
-        );
+        return $this->components->calendarService
+            ->listCalendarEvents($moduleName, $start, $end, $context, $filterId, $userId, $advancedFilter);
     }
     public function listCalendarUsers(
         string $moduleName, PermissionContext $context, ?int $filterId = null,

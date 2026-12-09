@@ -66,10 +66,6 @@ final readonly class SqlShopCustomerRepository implements ShopCustomerRepository
     public function create(ShopCustomer $customer): ShopCustomer
     {
         $usersTable = $this->usersTable();
-        $hasTerms = $customer->termsAcceptedAt !== null;
-        $hasStatus = SqlUserColumnCapabilityInspector::hasColumn($this->pdo, $usersTable, 'status');
-        $extraCols = ($hasTerms ? ', `terms_accepted_at`' : '') . ($hasStatus ? ', `status`' : '');
-        $extraVals = ($hasTerms ? ', :terms_accepted_at' : '') . ($hasStatus ? ', :status' : '');
         $params = [
             ':username'      => $customer->username,
             ':email'         => strtolower(trim($customer->email)),
@@ -83,23 +79,7 @@ final readonly class SqlShopCustomerRepository implements ShopCustomerRepository
             ':is_active'     => $customer->isActive ? 1 : 0,
             ':locale'        => $customer->locale,
         ];
-        if ($hasTerms) {
-            $params[':terms_accepted_at'] = $customer->termsAcceptedAt->format('Y-m-d H:i:s.u');
-        }
-        if ($hasStatus) {
-            $params[':status'] = $customer->status;
-        }
-        $defaults = DefaultUserRoleAssignmentResolver::resolve($this->pdo, $this->tablePrefix, 1, 2);
-        foreach (['profile_id', 'access_id', 'structure_id'] as $roleCol) {
-            if (
-                $defaults[$roleCol] !== null
-                && SqlUserColumnCapabilityInspector::hasColumn($this->pdo, $usersTable, $roleCol)
-            ) {
-                $extraCols .= ", `{$roleCol}`";
-                $extraVals .= ", :{$roleCol}";
-                $params[":{$roleCol}"] = $defaults[$roleCol];
-            }
-        }
+        [$extraCols, $extraVals] = $this->appendOptionalCreateColumns($usersTable, $customer, $params);
         $stmt = $this->pdo->prepare(
             "INSERT INTO `{$usersTable}`
              (`username`, `email`, `password_hash`, `first_name`, `last_name`, `phone`,
@@ -117,6 +97,54 @@ final readonly class SqlShopCustomerRepository implements ShopCustomerRepository
         }
 
         return $customer;
+    }
+
+    /**
+     * @param array<string, mixed> $params
+     * @return array{0: string, 1: string}
+     */
+    private function appendOptionalCreateColumns(string $usersTable, ShopCustomer $customer, array &$params): array
+    {
+        $extraCols = '';
+        $extraVals = '';
+        $optional = $this->resolveOptionalCreateAttributes($usersTable, $customer);
+        foreach ($optional as $col => $val) {
+            $extraCols .= ", `{$col}`";
+            $extraVals .= ", :{$col}";
+            $params[":{$col}"] = $val;
+        }
+
+        return [$extraCols, $extraVals];
+    }
+
+    /** @return array<string, mixed> */
+    private function resolveOptionalCreateAttributes(string $usersTable, ShopCustomer $customer): array
+    {
+        $attrs = [];
+        if ($customer->termsAcceptedAt !== null) {
+            $attrs['terms_accepted_at'] = $customer->termsAcceptedAt->format('Y-m-d H:i:s.u');
+        }
+        if (SqlUserColumnCapabilityInspector::hasColumn($this->pdo, $usersTable, 'status')) {
+            $attrs['status'] = $customer->status;
+        }
+        if (SqlUserColumnCapabilityInspector::hasColumn($this->pdo, $usersTable, 'email_verified_at')) {
+            $verAt = $customer->emailVerified ? ($customer->emailVerifiedAt ?? new DateTimeImmutable()) : null;
+            $attrs['email_verified_at'] = $verAt?->format('Y-m-d H:i:s.u');
+        }
+        if (SqlUserColumnCapabilityInspector::hasColumn($this->pdo, $usersTable, 'b2b_membership_verified')) {
+            $attrs['b2b_membership_verified'] = $customer->b2bMembershipVerified ? 1 : 0;
+        }
+        $defaults = DefaultUserRoleAssignmentResolver::resolve($this->pdo, $this->tablePrefix);
+        foreach (['profile_id', 'access_id', 'structure_id'] as $roleCol) {
+            if (
+                $defaults[$roleCol] !== null
+                && SqlUserColumnCapabilityInspector::hasColumn($this->pdo, $usersTable, $roleCol)
+            ) {
+                $attrs[$roleCol] = $defaults[$roleCol];
+            }
+        }
+
+        return $attrs;
     }
 
     public function markEmailVerified(int $customerId): bool
@@ -205,10 +233,14 @@ final readonly class SqlShopCustomerRepository implements ShopCustomerRepository
         $statusCol = SqlUserColumnCapabilityInspector::projectStatusColumn($this->pdo, $usersTable);
         $aiCol = SqlUserColumnCapabilityInspector::projectAiAgentColumn($this->pdo, $usersTable);
         $verCol = SqlShopCustomerEmailVerificationRepository::projectVerifiedColumn($this->pdo, $this->tablePrefix);
+        $verAtCol = SqlUserColumnCapabilityInspector::hasColumn($this->pdo, $usersTable, 'email_verified_at')
+            ? '`email_verified_at`' : 'NULL AS `email_verified_at`';
+        $b2bVerCol = SqlUserColumnCapabilityInspector::hasColumn($this->pdo, $usersTable, 'b2b_membership_verified')
+            ? '`b2b_membership_verified`' : '0 AS `b2b_membership_verified`';
 
         return 'SELECT `id`, `username`, `email`, `password_hash`, `first_name`, `last_name`, '
             . '`phone`, `company_name`, `vat_id`, `account_type`, `is_active`, `locale`, '
-            . "`last_login_at`, `created_at`, {$authCol}, {$statusCol}, {$aiCol}, {$verCol} "
+            . "`last_login_at`, `created_at`, {$authCol}, {$statusCol}, {$aiCol}, {$verCol}, {$verAtCol}, {$b2bVerCol} "
             . "FROM `{$usersTable}` ";
     }
 
@@ -240,7 +272,11 @@ final readonly class SqlShopCustomerRepository implements ShopCustomerRepository
                 ? $r['status']
                 : ShopCustomer::STATUS_ACTIVE,
             isAiAgent: !empty($r['is_ai_agent']),
-            emailVerified: !array_key_exists('email_verified', $r) || (int) $r['email_verified'] === 1
+            emailVerified: array_key_exists('email_verified', $r) && (int) $r['email_verified'] === 1,
+            emailVerifiedAt: !empty($r['email_verified_at'])
+                ? new DateTimeImmutable((string) $r['email_verified_at'])
+                : null,
+            b2bMembershipVerified: !empty($r['b2b_membership_verified'])
         );
     }
 }

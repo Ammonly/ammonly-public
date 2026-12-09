@@ -35,42 +35,29 @@ final class ScopedRecordLabelBatchLoader implements ResettableCacheInterface
     private const string COL_COMPANY_ID = 'company_id';
     private const string VIEW_ALL_COMPANIES = 'all_companies';
 
-    /** @var array<string, string> */
-    private static array $labelCache = [];
+    /** @var array<string, array{label: string, unlinked: bool}> */
+    private static array $displayCache = [];
 
     /** @var WeakMap<PDO, int>|null */
     private static ?WeakMap $pdoSequenceMap = null;
     private static int $nextPdoSeq = 0;
 
-    public function __construct(private readonly ?PermissionGuard $guard = null)
-    {
-    }
+    public function __construct(private readonly ?PermissionGuard $guard = null) {}
 
-    public static function clearCache(): void
-    {
-        self::$labelCache = [];
-    }
+    public static function clearCache(): void { self::$displayCache = []; }
 
-    public static function resetMemoryState(): void
-    {
-        self::clearCache();
-    }
+    public static function resetMemoryState(): void { self::clearCache(); }
 
-    /** Checks whether the actor context is denied from resolving any live record titles. */
     public function isContextDenied(?PermissionContext $context, string $moduleName = ''): bool
     {
         if ($context === null) {
             return false;
         }
-        if (!$context->isAuthenticated()) {
-            return true;
-        }
-
-        return $this->isHelpdeskTenantScoped($context, $moduleName)
-            && ($context->actorCompanyId === null || $context->actorCompanyId <= 0);
+        return !$context->isAuthenticated()
+            || ($this->isHelpdeskTenantScoped($context, $moduleName)
+                && ($context->actorCompanyId === null || $context->actorCompanyId <= 0));
     }
 
-    /** Builds a deterministic cache scope key segregating actors, tenants, profiles, and capabilities. */
     public function buildActorScopeKey(?PermissionContext $context, string $moduleName = ''): string
     {
         if ($context === null) {
@@ -78,8 +65,7 @@ final class ScopedRecordLabelBatchLoader implements ResettableCacheInterface
         }
         $allCompanies = $this->hasAllCompaniesView($context, $moduleName) ? 1 : 0;
         $emailHash = $context->actorEmail !== null && $context->actorEmail !== ''
-            ? substr(hash('sha256', strtolower($context->actorEmail)), 0, 8)
-            : '0';
+            ? substr(hash('sha256', strtolower($context->actorEmail)), 0, 8) : '0';
 
         return sprintf(
             '%s:p%d:a%d:ac%d:e%s',
@@ -92,69 +78,83 @@ final class ScopedRecordLabelBatchLoader implements ResettableCacheInterface
     }
 
     /**
-     * Batch-loads formatted display labels for a set of record IDs in a single target table.
-     *
      * @param array{table: string, pk: string, cols: list<string>, module: string} $targetSpec
      * @param list<int|string>                                                     $ids
      * @param callable(array<string, mixed>, string): ?string                      $formatter
      * @return array<string, string>
      */
     public function batchLoadFormattedLabels(
-        PDO $pdo,
-        array $targetSpec,
-        array $ids,
-        callable $formatter,
-        ?PermissionContext $context = null,
+        PDO $pdo, array $targetSpec, array $ids, callable $formatter, ?PermissionContext $context = null,
+    ): array {
+        return $this->batchLoadInternal($pdo, $targetSpec, $ids, $formatter, $context, false)['labels'];
+    }
+
+    /**
+     * @param array{table: string, pk: string, cols: list<string>, module: string} $targetSpec
+     * @param list<int|string>                                                     $ids
+     * @param callable(array<string, mixed>, string): ?string                      $formatter
+     * @return array{labels: array<string, string>, unlinked: array<string, bool>}
+     */
+    public function batchLoadDisplayLabelsAndLinkability(
+        PDO $pdo, array $targetSpec, array $ids, callable $formatter, ?PermissionContext $context = null,
+    ): array {
+        return $this->batchLoadInternal($pdo, $targetSpec, $ids, $formatter, $context, true);
+    }
+
+    /**
+     * @param array{table: string, pk: string, cols: list<string>, module: string} $targetSpec
+     * @param list<int|string> $ids
+     * @param callable(array<string, mixed>, string): ?string $formatter
+     * @return array{labels: array<string, string>, unlinked: array<string, bool>}
+     */
+    private function batchLoadInternal(
+        PDO $pdo, array $targetSpec, array $ids, callable $formatter,
+        ?PermissionContext $context, bool $allowUnlinkedCrmLabels,
     ): array {
         $table = trim($targetSpec['table']);
         $pk = trim($targetSpec['pk']) !== '' ? trim($targetSpec['pk']) : 'id';
         $moduleName = trim($targetSpec['module']);
         $normalizedIds = $this->normalizeUniqueIds($ids);
         $validIds = $table !== '' && SqlIdentifierValidator::isValid($table) && SqlIdentifierValidator::isValid($pk);
-
         if ($normalizedIds === [] || !$validIds || $this->isContextDenied($context, $moduleName)) {
-            return [];
+            return ['labels' => [], 'unlinked' => []];
         }
-
         $safeCols = array_values(array_unique(array_filter(
             array_map('trim', $targetSpec['cols']),
             static fn(string $col): bool => $col !== '' && SqlIdentifierValidator::isValid($col)
         )));
         $cachePrefix = sprintf(
-            '%d:%s:%s:%s:%s:',
-            self::getPdoKey($pdo),
-            $this->buildActorScopeKey($context, $moduleName),
-            $table,
-            $pk,
-            implode(',', $safeCols)
+            '%s:%d:%s:%s:%s:%s:', $allowUnlinkedCrmLabels ? 'disp' : 'strict',
+            self::getPdoKey($pdo), $this->buildActorScopeKey($context, $moduleName),
+            $table, $pk, implode(',', $safeCols)
         );
-        [$resolved, $missingIds] = $this->partitionCachedIds($normalizedIds, $cachePrefix);
-
+        [$labels, $unlinked, $missingIds] = $this->partitionDisplayCache($normalizedIds, $cachePrefix);
         if ($missingIds !== []) {
-            $spec = ['table' => $table, 'pk' => $pk, 'cols' => $safeCols, 'module' => $moduleName];
-            foreach ($this->queryMissingIds($pdo, $spec, $missingIds, $formatter, $context) as $idKey => $label) {
-                $resolved[$idKey] = $label;
+            $spec = [
+                'table' => $table, 'pk' => $pk, 'cols' => $safeCols,
+                'module' => $moduleName, 'unlinked_crm' => $allowUnlinkedCrmLabels,
+            ];
+            foreach ($this->queryMissingIds($pdo, $spec, $missingIds, $formatter, $context) as $idKey => $entry) {
+                $labels[$idKey] = $entry['label'];
+                if ($entry['unlinked']) {
+                    $unlinked[$idKey] = true;
+                }
                 BoundedLruMap::put(
-                    self::$labelCache, $cachePrefix . $idKey, $label, self::MAX_CACHE_ENTRIES, self::class
+                    self::$displayCache, $cachePrefix . $idKey, $entry, self::MAX_CACHE_ENTRIES, self::class
                 );
             }
         }
-
-        return $resolved;
+        return ['labels' => $labels, 'unlinked' => $unlinked];
     }
 
     /**
-     * @param array{table: string, pk: string, cols: list<string>, module: string} $targetSpec
-     * @param list<string>                                                         $missingIds
-     * @param callable(array<string, mixed>, string): ?string                      $formatter
-     * @return array<string, string>
+     * @param array{table: string, pk: string, cols: list<string>, module: string, unlinked_crm: bool} $targetSpec
+     * @param list<string> $missingIds
+     * @param callable(array<string, mixed>, string): ?string $formatter
+     * @return array<string, array{label: string, unlinked: bool}>
      */
     private function queryMissingIds(
-        PDO $pdo,
-        array $targetSpec,
-        array $missingIds,
-        callable $formatter,
-        ?PermissionContext $context,
+        PDO $pdo, array $targetSpec, array $missingIds, callable $formatter, ?PermissionContext $context,
     ): array {
         $table = $targetSpec['table'];
         $pk = $targetSpec['pk'];
@@ -164,55 +164,49 @@ final class ScopedRecordLabelBatchLoader implements ResettableCacheInterface
         if ($isReal && ($physicalCols === [] || !isset($physicalCols[$pk]))) {
             return [];
         }
-
         $selectCols = $this->buildSelectColumnList($pk, $targetSpec['cols'], $physicalCols, $context !== null);
         $quotedTable = SqlIdentifierValidator::quote($table);
         $coOwners = $context !== null && $isReal
-            ? (new CoOwnerSnapshotColumn())->expressionForTable($pdo, $table, $quotedTable, $pk)
-            : null;
+            ? (new CoOwnerSnapshotColumn())->expressionForTable($pdo, $table, $quotedTable, $pk) : null;
         $colSql = implode(', ', array_map(
             static fn(string $col): string => $col === CoOwnerSnapshotColumn::COLUMN && $coOwners !== null
-                ? $coOwners
-                : SqlIdentifierValidator::quote($col),
+                ? $coOwners : SqlIdentifierValidator::quote($col),
             $selectCols
         ));
         $quotedPk = SqlIdentifierValidator::quote($pk);
         [$scopeSql, $scopeParams] = $this->buildScopePredicates(
             $table, $quotedPk, $moduleName, $physicalCols, $context
         );
-
         return $this->executeChunkedBatchQuery(
             $pdo,
             ['sqlHead' => "SELECT {$colSql} FROM {$quotedTable} WHERE {$quotedPk} IN ", 'scopeSql' => $scopeSql],
-            ['ids' => $missingIds, 'scopeParams' => $scopeParams, 'pk' => $pk, 'module' => $moduleName],
+            [
+                'ids' => $missingIds, 'scopeParams' => $scopeParams, 'pk' => $pk,
+                'module' => $moduleName, 'unlinked_crm' => $targetSpec['unlinked_crm'],
+            ],
             $formatter,
             $context
         );
     }
 
     /**
-     * @param array{sqlHead: string, scopeSql: string}                                       $sqlParts
-     * @param array{ids: list<string>, scopeParams: list<mixed>, pk: string, module: string} $queryMeta
-     * @param callable(array<string, mixed>, string): ?string                                $formatter
-     * @return array<string, string>
+     * @param array{sqlHead: string, scopeSql: string} $sqlParts
+     * @param array{ids: list<string>, scopeParams: list<mixed>, pk: string, module: string, unlinked_crm: bool} $meta
+     * @param callable(array<string, mixed>, string): ?string $formatter
+     * @return array<string, array{label: string, unlinked: bool}>
      */
     private function executeChunkedBatchQuery(
-        PDO $pdo,
-        array $sqlParts,
-        array $queryMeta,
-        callable $formatter,
-        ?PermissionContext $context,
+        PDO $pdo, array $sqlParts, array $meta, callable $formatter, ?PermissionContext $context,
     ): array {
         $loaded = [];
         try {
-            foreach (array_chunk($queryMeta['ids'], self::MAX_IDS_PER_CHUNK) as $chunk) {
-                $rows = $this->fetchChunkRows($pdo, $sqlParts, $chunk, $queryMeta['scopeParams']);
-                $this->appendAuthorizedChunkLabels($rows, $queryMeta, $formatter, $context, $loaded);
+            foreach (array_chunk($meta['ids'], self::MAX_IDS_PER_CHUNK) as $chunk) {
+                $rows = $this->fetchChunkRows($pdo, $sqlParts, $chunk, $meta['scopeParams']);
+                $this->appendAuthorizedChunkLabels($rows, $meta, $formatter, $context, $loaded);
             }
         } catch (Exception $e) {
             error_log('[ScopedRecordLabelBatchLoader] batch query failed: ' . $e->getMessage());
         }
-
         return $loaded;
     }
 
@@ -237,10 +231,12 @@ final class ScopedRecordLabelBatchLoader implements ResettableCacheInterface
     }
 
     /**
-     * @param array<int, array<string, mixed>>                                               $rows
-     * @param array{ids: list<string>, scopeParams: list<mixed>, pk: string, module: string} $queryMeta
-     * @param callable(array<string, mixed>, string): ?string                                $formatter
-     * @param array<string, string>                                                          $loaded
+     * @param array<int, array<string, mixed>> $rows
+     * @param array{
+     *     ids: list<string>, scopeParams: list<mixed>, pk: string, module: string, unlinked_crm: bool
+     * } $queryMeta
+     * @param callable(array<string, mixed>, string): ?string     $formatter
+     * @param array<string, array{label: string, unlinked: bool}> $loaded
      */
     private function appendAuthorizedChunkLabels(
         array $rows,
@@ -251,45 +247,53 @@ final class ScopedRecordLabelBatchLoader implements ResettableCacheInterface
     ): void {
         $pk = $queryMeta['pk'];
         $moduleName = $queryMeta['module'];
+        $allowUnlinked = $queryMeta['unlinked_crm'] && ($context === null || $context->actorTierId !== 2);
         foreach ($rows as $row) {
             $idKey = isset($row[$pk]) ? trim((string) $row[$pk]) : '';
-            if ($idKey === '' || !$this->isRowPermitted($row, $moduleName, $context)) {
+            if ($idKey === '' || !$this->isRowActive($row)) {
+                continue;
+            }
+            $permitted = $this->isRowLinkPermitted($row, $moduleName, $context);
+            if (!$permitted && !$allowUnlinked) {
                 continue;
             }
             $label = $formatter($row, $idKey);
             if ($label !== null && $label !== '') {
-                $loaded[$idKey] = $label;
+                $loaded[$idKey] = ['label' => $label, 'unlinked' => !$permitted];
             }
         }
     }
 
     /** @param array<string, mixed> $row */
-    private function isRowPermitted(array $row, string $moduleName, ?PermissionContext $context): bool
+    private function isRowActive(array $row): bool
     {
-        if (array_key_exists(self::COL_SPECIAL_ACCESS, $row) && (int) $row[self::COL_SPECIAL_ACCESS] !== 1) {
-            return false;
-        }
+        return !array_key_exists(self::COL_SPECIAL_ACCESS, $row) || (int) $row[self::COL_SPECIAL_ACCESS] === 1;
+    }
+
+    /** @param array<string, mixed> $row */
+    private function isRowLinkPermitted(array $row, string $moduleName, ?PermissionContext $context): bool
+    {
         if ($this->guard === null || $context === null || $moduleName === '') {
             return true;
         }
+        if (!$this->guard->canView($context, 'module', $moduleName)) {
+            return false;
+        }
+        $hasOwnerCols = array_key_exists('owner', $row)
+            || array_key_exists('owner_id', $row)
+            || array_key_exists('user_id', $row)
+            || array_key_exists('created_by', $row);
 
-        return $this->guard->canRecord($context, $row + ['module_name' => $moduleName], 'read');
+        return !$hasOwnerCols || $this->guard->canRecord($context, $row + ['module_name' => $moduleName], 'read');
     }
 
     /** @param array<string, mixed> $physicalCols @return array{0: string, 1: list<mixed>} */
     private function buildScopePredicates(
-        string $table,
-        string $quotedPk,
-        string $moduleName,
-        array $physicalCols,
-        ?PermissionContext $context,
+        string $table, string $quotedPk, string $moduleName, array $physicalCols, ?PermissionContext $context,
     ): array {
-        $clauses = [];
+        $clauses = isset($physicalCols[self::COL_SPECIAL_ACCESS])
+            ? [SqlIdentifierValidator::quote(self::COL_SPECIAL_ACCESS) . ' = 1'] : [];
         $params = [];
-
-        if (isset($physicalCols[self::COL_SPECIAL_ACCESS])) {
-            $clauses[] = SqlIdentifierValidator::quote(self::COL_SPECIAL_ACCESS) . ' = 1';
-        }
         if ($context !== null && $this->isHelpdeskTenantScoped($context, $moduleName)) {
             $companyId = (int) $context->actorCompanyId;
             if (isset($physicalCols[self::COL_COMPANY_ID])) {
@@ -300,16 +304,12 @@ final class ScopedRecordLabelBatchLoader implements ResettableCacheInterface
                 $params[] = $companyId;
             }
         }
-
         return [$clauses !== [] ? ' AND ' . implode(' AND ', $clauses) : '', $params];
     }
 
     /** @param list<string> $requestedCols @param array<string, mixed> $physicalCols @return list<string> */
     private function buildSelectColumnList(
-        string $pk,
-        array $requestedCols,
-        array $physicalCols,
-        bool $includeSecurityCols,
+        string $pk, array $requestedCols, array $physicalCols, bool $includeSecurityCols,
     ): array {
         $selected = [$pk];
         foreach ($requestedCols as $col) {
@@ -324,7 +324,6 @@ final class ScopedRecordLabelBatchLoader implements ResettableCacheInterface
                 }
             }
         }
-
         return array_values(array_unique($selected));
     }
 
@@ -357,21 +356,28 @@ final class ScopedRecordLabelBatchLoader implements ResettableCacheInterface
         return array_keys($unique);
     }
 
-    /** @param list<string> $ids @return array{0: array<string, string>, 1: list<string>} */
-    private function partitionCachedIds(array $ids, string $cachePrefix): array
+    /**
+     * @param list<string> $ids
+     * @return array{0: array<string, string>, 1: array<string, bool>, 2: list<string>}
+     */
+    private function partitionDisplayCache(array $ids, string $cachePrefix): array
     {
-        $resolved = [];
+        $labels = [];
+        $unlinked = [];
         $missing = [];
         foreach ($ids as $idKey) {
-            $cached = BoundedLruMap::get(self::$labelCache, $cachePrefix . $idKey);
-            if (is_string($cached)) {
-                $resolved[$idKey] = $cached;
+            $cached = BoundedLruMap::get(self::$displayCache, $cachePrefix . $idKey);
+            if (is_array($cached) && isset($cached['label'])) {
+                $labels[$idKey] = (string) $cached['label'];
+                if (!empty($cached['unlinked'])) {
+                    $unlinked[$idKey] = true;
+                }
             } else {
                 $missing[] = $idKey;
             }
         }
 
-        return [$resolved, $missing];
+        return [$labels, $unlinked, $missing];
     }
 
     private static function getPdoKey(PDO $pdo): int

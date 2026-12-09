@@ -41,7 +41,9 @@ final readonly class ProvisionedApiAccountResult
             'api_plane'         => $this->apiPlane->value,
             'key_prefix'        => $this->keyPrefix,
             'api_key'           => $this->rawApiKey,
+            'raw_api_key'       => $this->rawApiKey,
             'client_secret'     => $this->rawClientSecret,
+            'raw_client_secret' => $this->rawClientSecret,
             'config_version_no' => $this->configVersionNo,
         ];
     }

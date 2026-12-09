@@ -9,6 +9,7 @@ namespace App\Modules\Mail\Application\Service\Message;
 defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
 use App\Core\Security\Encryption\EncryptionServiceInterface;
+use App\Core\Settings\Infrastructure\Service\RuntimeSettingResolver;
 use App\Core\Tier\Application\Service\TierPrefixResolver;
 use App\Modules\Mail\Application\Service\Connection\WebmailConnectionManagerInterface;
 use App\Modules\Mail\Application\Service\Encoding\MailCharsetConverter;
@@ -118,7 +119,9 @@ final readonly class WebmailMessageDetailReader
             spfStatus: $rawDetail->spfStatus,
             dkimStatus: $rawDetail->dkimStatus,
             dmarcStatus: $rawDetail->dmarcStatus,
-            hasBlockedImages: $sanitized['hasBlockedImages']
+            hasBlockedImages: $sanitized['hasBlockedImages'],
+            smimeStatus: $rawDetail->smimeStatus,
+            smimeLabel: $rawDetail->smimeLabel,
         );
     }
 
@@ -190,32 +193,53 @@ final readonly class WebmailMessageDetailReader
             return $this->decryptSmimeDetail($crypto, $mailbox, $rawMime, $detail, $charsetOverride);
         }
 
-        $ver = $crypto->verifySignedMessage($rawMime);
-        $headers = $detail->headers;
+        $ver = $crypto->verifySignedMessage($rawMime, null, $detail->summary->fromEmail);
         $smimeStatus = 'invalid';
         if ($ver['integrityValid']) {
-            $smimeStatus = $ver['verified'] ? 'verified' : 'valid_untrusted';
-            if ($ver['signerCertPem'] !== null && $mailbox->owner > 0) {
-                (new \App\Modules\Mail\Application\Service\Security\SmimeRecipientCertificateStore())
-                    ->storeCertificate($mailbox->owner, $ver['signerCertPem'], $detail->summary->fromEmail);
+            if ($ver['verified']) {
+                $smimeStatus = 'verified';
+                $this->maybeHarvestVerifiedSignerCert($mailbox, $ver['signerCertPem'], $detail->summary->fromEmail);
+            } elseif (!$ver['emailMatchesFrom']) {
+                $smimeStatus = 'email_mismatch';
+            } else {
+                $smimeStatus = 'valid_untrusted';
             }
         }
-        $headers['x-ammonly-smime-status'] = $smimeStatus;
-        $headers['x-ammonly-smime-label'] = $ver['label'];
 
         return new MailMessageDetailDto(
             $detail->summary,
             $detail->htmlBody,
             $detail->textBody,
             $detail->attachments,
-            $headers,
+            $detail->headers,
             $detail->replyTo,
             $detail->bcc,
             $detail->spfStatus,
             $detail->dkimStatus,
             $detail->dmarcStatus,
-            $detail->hasBlockedImages
+            $detail->hasBlockedImages,
+            $smimeStatus,
+            $ver['label'],
         );
+    }
+
+    private function maybeHarvestVerifiedSignerCert(UserMailbox $mailbox, ?string $certPem, string $fromEmail): void
+    {
+        if ($certPem === null || $mailbox->owner <= 0) {
+            return;
+        }
+        $policy = strtolower(trim(RuntimeSettingResolver::getString(
+            'mail.smime_auto_harvest_policy',
+            null,
+            null,
+            'trusted_matching_no_overwrite'
+        )));
+        if ($policy === 'off' || $policy === 'disabled') {
+            return;
+        }
+        $allowOverwrite = $policy === 'trusted_matching_allow_rotation';
+        (new \App\Modules\Mail\Application\Service\Security\SmimeRecipientCertificateStore())
+            ->storeCertificate($mailbox->owner, $certPem, $fromEmail, $allowOverwrite, true);
     }
 
     private function tryFetchRawSource(
@@ -243,9 +267,9 @@ final readonly class WebmailMessageDetailReader
             || $mailbox->smimeCertPem === null
             || $mailbox->smimePrivateKeyEncrypted === null
         ) {
-            return $detail;
+            return $this->withSmimeVerdict($detail, 'decrypt_failed', 'S/MIME Decryption Key Not Configured');
         }
-        $result = $detail;
+        $result = $this->withSmimeVerdict($detail, 'decrypt_failed', 'S/MIME Decryption Failed');
         try {
             $prefix = (new TierPrefixResolver())->resolvePrefix();
             $privKey = MailboxSecretCipher::decrypt(
@@ -266,10 +290,7 @@ final readonly class WebmailMessageDetailReader
             if ($innerMime !== null) {
                 $parsed = (new ImapMimeParser(new MimeDecoderService()))
                     ->parseMessage($innerMime, $detail->summary, $charsetOverride);
-                $headers = array_merge($detail->headers, $parsed->headers, [
-                    'x-ammonly-smime-status' => 'decrypted_ok',
-                    'x-ammonly-smime-label'  => 'S/MIME Decrypted Message',
-                ]);
+                $headers = array_merge($detail->headers, $parsed->headers);
                 $result = new MailMessageDetailDto(
                     $detail->summary,
                     $parsed->htmlBody,
@@ -281,7 +302,9 @@ final readonly class WebmailMessageDetailReader
                     $detail->spfStatus,
                     $detail->dkimStatus,
                     $detail->dmarcStatus,
-                    $parsed->hasBlockedImages
+                    $parsed->hasBlockedImages,
+                    'decrypted_ok',
+                    'S/MIME Decrypted Message',
                 );
             }
         } catch (Exception $e) {
@@ -289,6 +312,14 @@ final readonly class WebmailMessageDetailReader
         }
 
         return $result;
+    }
+
+    private function withSmimeVerdict(MailMessageDetailDto $d, string $status, string $label): MailMessageDetailDto
+    {
+        return new MailMessageDetailDto(
+            $d->summary, $d->htmlBody, $d->textBody, $d->attachments, $d->headers,
+            $d->replyTo, $d->bcc, $d->spfStatus, $d->dkimStatus, $d->dmarcStatus, $d->hasBlockedImages, $status, $label
+        );
     }
 
     /** Streams binary payload of a single MIME attachment part. */

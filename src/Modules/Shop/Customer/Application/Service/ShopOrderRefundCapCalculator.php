@@ -10,6 +10,7 @@ defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
 use App\Core\Engine\Infrastructure\Schema\SqlTableSchemaHelper;
 use App\Core\Tier\Domain\Model\AppTier;
+use App\Modules\Shop\Customer\Infrastructure\Repository\SqlShopCustomerEmailVerificationRepository;
 use InvalidArgumentException;
 use PDO;
 
@@ -27,9 +28,15 @@ final readonly class ShopOrderRefundCapCalculator
      */
     public static function findCustomerOrder(PDO $pdo, int $orderId, int $customerId, bool $forUpdate = false): ?array
     {
-        if (!\App\Modules\Shop\Customer\Infrastructure\Repository\SqlShopCustomerEmailVerificationRepository
-            ::isCustomerEmailVerified($pdo, $customerId)
-        ) {
+        $hasIdentitySchema = SqlTableSchemaHelper::getTableColumns($pdo, AppTier::shop()->moduleTable('users')) !== []
+            || SqlTableSchemaHelper::getTableColumns(
+                $pdo,
+                SqlShopCustomerEmailVerificationRepository::tableName()
+            ) !== [];
+        if ($hasIdentitySchema && !SqlShopCustomerEmailVerificationRepository::isCustomerEmailVerified(
+            $pdo,
+            $customerId
+        )) {
             return null;
         }
         $shopPrefix = AppTier::shop()->prefix();

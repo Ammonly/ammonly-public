@@ -32,12 +32,9 @@ final readonly class RecordCapabilityEvaluator
     /**
      * Evaluates whether an authenticated actor can execute `$operation` on `$data`.
      *
-     * @param PermissionContext              $context   Actor security context.
-     * @param array<string, mixed>           $data      Normalized record dictionary.
-     * @param string                         $operation Access operation ('read', 'edit', 'delete').
-     * @param Closure(string, ?string): bool $canView   View capability callback.
-     * @param Closure(string, ?string): bool $canAction Action capability callback.
-     * @return bool True if record access is permitted.
+     * @param array<string, mixed>           $data
+     * @param Closure(string, ?string): bool $canView
+     * @param Closure(string, ?string): bool $canAction
      */
     public function evaluateRecordAccess(
         PermissionContext $context,
@@ -56,12 +53,18 @@ final readonly class RecordCapabilityEvaluator
         }
 
         if (!$this->hasOwnerScopeFields($data)) {
-            return $module !== '' && $canAction($operation, $module);
+            return false;
         }
 
         return $this->isRecordOwner($context, $data)
             || $this->evaluateSharedOwnerAccess($context, $data, $module, $operation)
-            || $this->isPublicModuleRecordPermitted($module, $operation, $specialAccess, $canAction);
+            || $this->isPublicModuleRecordPermitted(
+                $module,
+                $operation,
+                $specialAccess,
+                $canAction,
+                $context->actorAccessId
+            );
     }
 
     /**
@@ -89,9 +92,6 @@ final readonly class RecordCapabilityEvaluator
 
     /**
      * Splits raw co-owner payloads into disjoint user and structure integer ID lists.
-     *
-     * Flat numeric IDs map exclusively to users; structure IDs must be explicitly namespaced
-     * via `struct_<id>` or `['type' => 'structure', 'id' => <id>]` to prevent ID collisions.
      *
      * @return array{users: list<int>, structures: list<int>}
      */
@@ -333,11 +333,14 @@ final readonly class RecordCapabilityEvaluator
 
         $ownerRaw = $data['owner_id'] ?? $data['owner'] ?? null;
         $ownerId = $ownerRaw !== null ? (int) $ownerRaw : 0;
+        if ($ownerId <= 0) {
+            return false;
+        }
         $ownerType = (string) ($data['owner_type'] ?? 'user');
         $requiredAction = match ($operation) {
-            'delete' => 'delete',
-            'read'   => 'read',
-            default  => 'edit',
+            'delete'       => 'delete',
+            'read', 'view' => 'read',
+            default        => 'edit',
         };
 
         return $this->accessRepo->hasSharedOwnerAccess(
@@ -354,7 +357,8 @@ final readonly class RecordCapabilityEvaluator
         string $module,
         string $operation,
         mixed $specialAccess,
-        Closure $canAction
+        Closure $canAction,
+        ?int $actorAccessId = null
     ): bool {
         if ($module === '' || $this->accessRepo === null || !$canAction($operation, $module)) {
             return false;
@@ -363,7 +367,9 @@ final readonly class RecordCapabilityEvaluator
         if ($status === 2 || $status === 3) {
             return ($operation === 'read' || $operation === 'view') && $canAction('view_archived', $module);
         }
-        $level = $this->accessRepo->getModuleLevel($module);
+        $level = $actorAccessId !== null
+            ? $this->accessRepo->getModuleLevel($module, $actorAccessId)
+            : $this->accessRepo->getModuleLevel($module);
 
         return match ($operation) {
             'read', 'view'   => $level->allowsPublicRead(),

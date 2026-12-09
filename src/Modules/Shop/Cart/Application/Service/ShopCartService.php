@@ -9,6 +9,7 @@ namespace App\Modules\Shop\Cart\Application\Service;
 defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
 use App\Core\Security\Tier\Policy\StorefrontViewAccessPolicy;
+use App\Modules\Shop\Application\Service\StorefrontConfigService;
 use App\Modules\Shop\Cart\Domain\Exception\ShopCartException;
 use App\Modules\Shop\Cart\Domain\Model\Cart;
 use App\Modules\Shop\Cart\Domain\Model\CartItem;
@@ -26,7 +27,8 @@ final readonly class ShopCartService
     public function __construct(
         private ShopCartRepositoryInterface $cartRepo, private ShopCatalogRepositoryInterface $catalogRepo,
         ?StorefrontViewAccessPolicy $accessPolicy = null, private ?ShopCartSyncCoordinator $syncCoordinator = null,
-        private ?ShopItemPricingCascadeService $pricingCascade = null
+        private ?ShopItemPricingCascadeService $pricingCascade = null,
+        private ?StorefrontConfigService $configService = null,
     ) {
         $this->accessPolicy = $accessPolicy ?? new StorefrontViewAccessPolicy();
     }
@@ -34,25 +36,22 @@ final readonly class ShopCartService
     /** Resolves active cart by guest session token or creates a new one while preventing cross-customer BOLA. */
     public function getOrCreateCart(string $sessionToken, ?int $userId = null): Cart
     {
-        $normalizedUserId = ($userId !== null && $userId > 0) ? $userId : null;
+        $uid = ($userId !== null && $userId > 0) ? $userId : null;
         $cart = $sessionToken !== '' ? $this->cartRepo->findByToken($sessionToken) : null;
-        if ($cart !== null && $this->isForeignUserCart($cart, $normalizedUserId)) {
+        if ($cart !== null && $this->isForeignUserCart($cart, $uid)) {
             [$cart, $sessionToken] = [null, ''];
         }
-        if ($cart !== null && $normalizedUserId !== null && $cart->userId === null) {
-            $cart->userId = $normalizedUserId;
+        if ($cart !== null && $uid !== null && $cart->userId === null) {
+            $cart->userId = $uid;
             $this->cartRepo->save($cart);
-            $this->syncCoordinator?->syncCartMutation($cart, $normalizedUserId, 'active', true, 0);
+            $this->syncCoordinator?->syncCartMutation($cart, $uid, 'active', true, 0);
             return $cart;
         }
-        if ($cart === null && $normalizedUserId !== null) {
-            $cart = $this->cartRepo->findByUserId($normalizedUserId);
-        }
+        $cart ??= ($uid !== null ? $this->cartRepo->findByUserId($uid) : null);
         if ($cart === null) {
-            $effectiveToken = $sessionToken !== '' ? $sessionToken : bin2hex(random_bytes(16));
-            $cart = new Cart(id: 0, sessionToken: $effectiveToken, userId: $normalizedUserId);
+            $cart = new Cart(id: 0, sessionToken: $sessionToken ?: bin2hex(random_bytes(16)), userId: $uid);
             $this->cartRepo->save($cart);
-            $this->syncCoordinator?->syncCartMutation($cart, $normalizedUserId);
+            $this->syncCoordinator?->syncCartMutation($cart, $uid);
         }
         return $cart;
     }
@@ -60,39 +59,30 @@ final readonly class ShopCartService
     /** Read-only lookup of an existing cart without inserting a new database record. */
     public function findExistingCart(string $sessionToken, ?int $userId = null): ?Cart
     {
-        $normalizedUserId = ($userId !== null && $userId > 0) ? $userId : null;
+        $uid = ($userId !== null && $userId > 0) ? $userId : null;
         $cart = $sessionToken !== '' ? $this->cartRepo->findByToken($sessionToken) : null;
-        if ($cart !== null && $this->isForeignUserCart($cart, $normalizedUserId)) {
+        if ($cart !== null && $this->isForeignUserCart($cart, $uid)) {
             $cart = null;
         }
-        if ($cart === null && $normalizedUserId !== null) {
-            return $this->cartRepo->findByUserId($normalizedUserId);
-        }
-        return $cart;
+        return $cart ?? ($uid !== null ? $this->cartRepo->findByUserId($uid) : null);
     }
 
     /** Resolves a read-only cart for storefront viewing without persisting empty rows, rotating foreign tokens. */
     public function resolveSafeViewCart(string $sessionToken, ?int $userId = null): Cart
     {
-        $normalizedUserId = ($userId !== null && $userId > 0) ? $userId : null;
+        $uid = ($userId !== null && $userId > 0) ? $userId : null;
         $cart = $sessionToken !== '' ? $this->cartRepo->findByToken($sessionToken) : null;
-        if ($cart !== null && $this->isForeignUserCart($cart, $normalizedUserId)) {
+        if ($cart !== null && $this->isForeignUserCart($cart, $uid)) {
             [$cart, $sessionToken] = [null, bin2hex(random_bytes(16))];
         }
-        if ($cart === null && $normalizedUserId !== null) {
-            $cart = $this->cartRepo->findByUserId($normalizedUserId);
-        }
-        $safeToken = $sessionToken !== '' ? $sessionToken : bin2hex(random_bytes(16));
-        return $cart ?? new Cart(id: 0, sessionToken: $safeToken, userId: $normalizedUserId);
+        $cart ??= ($uid !== null ? $this->cartRepo->findByUserId($uid) : null);
+        return $cart ?? new Cart(id: 0, sessionToken: $sessionToken ?: bin2hex(random_bytes(16)), userId: $uid);
     }
 
-    private function isForeignUserCart(Cart $cart, ?int $normalizedUserId): bool
-    {
-        return $cart->userId !== null && ($normalizedUserId === null || $cart->userId !== $normalizedUserId);
+    private function isForeignUserCart(Cart $cart, ?int $uid): bool {
+        return $cart->userId !== null && ($uid === null || $cart->userId !== $uid);
     }
-
-    public function getCartItemCount(string $sessionToken, ?int $userId = null): int
-    {
+    public function getCartItemCount(string $sessionToken, ?int $userId = null): int {
         return $this->findExistingCart($sessionToken, $userId)?->totalQuantity() ?? 0;
     }
 
@@ -102,6 +92,7 @@ final readonly class ShopCartService
         ?int $variantId = null, int $quantity = 1, array $customAttributes = []
     ): Cart {
         $cart = $this->getOrCreateCart($sessionToken, $userId);
+        $this->assertCartNotLockedByPicklistState($cart);
         $safeQty = max(1, min(999, $quantity));
         $effectiveUserId = ($userId !== null && $userId > 0) ? $userId : $cart->userId;
         $visitorCtx = [
@@ -312,23 +303,26 @@ final readonly class ShopCartService
         return true;
     }
 
-    /** Updates quantity of specific line item, clearing quote price locks if increased beyond quoted quantity. */
+    /** Updates quantity of specific line item, clearing quote price locks when quantity changes or exceeds cap. */
     public function updateQuantity(string $sessionToken, int $cartItemId, int $quantity, ?int $userId = null): Cart
     {
         $cart = $this->getOrCreateCart($sessionToken, $userId);
+        $this->assertCartNotLockedByPicklistState($cart);
         $item = $cart->findItem($cartItemId);
-        if ($item === null) {
-            return $cart;
-        }
-        if ($quantity <= 0) {
-            return $this->removeItem($cart->sessionToken, $cartItemId, $userId);
-        }
+        if ($item === null) { return $cart; }
+        if ($quantity <= 0) { return $this->removeItem($cart->sessionToken, $cartItemId, $userId); }
         $newQty = min(999, $quantity);
-        $lockedMax = isset($item->attributesSnapshot['locked_max_qty'])
-            ? (int) $item->attributesSnapshot['locked_max_qty']
-            : $item->quantity;
-        if (($item->attributesSnapshot['price_locked'] ?? '') === '1' && $newQty > $lockedMax) {
-            unset($item->attributesSnapshot['price_locked'], $item->attributesSnapshot['locked_max_qty']);
+        $lockedQty = isset($item->attributesSnapshot['locked_max_qty'])
+            ? (int) $item->attributesSnapshot['locked_max_qty'] : $item->quantity;
+        $repriceAnyChange = $this->configService?->b2bQuoteRepriceOnQuantityChange() ?? true;
+        $dropLock = $repriceAnyChange ? ($newQty !== $lockedQty) : ($newQty > $lockedQty);
+        if (($item->attributesSnapshot['price_locked'] ?? '') === '1' && $dropLock) {
+            unset(
+                $item->attributesSnapshot['price_locked'], $item->attributesSnapshot['locked_max_qty'],
+                $item->attributesSnapshot['locked_currency'], $item->attributesSnapshot['locked_unit_price_net'],
+                $item->attributesSnapshot['locked_unit_price_gross']
+            );
+            $this->restoreCatalogBasePrice($item);
         }
         $item->quantity = $newQty;
         $this->recalculateProductCascade($item, null, $cart->userId ?? $userId);
@@ -344,12 +338,40 @@ final readonly class ShopCartService
     public function removeItem(string $sessionToken, int $cartItemId, ?int $userId = null): Cart
     {
         $cart = $this->getOrCreateCart($sessionToken, $userId);
+        $this->assertCartNotLockedByPicklistState($cart);
         $this->cartRepo->removeItem($cart->id, $cartItemId);
         $cart->items = array_values(array_filter($cart->items, static fn(CartItem $i): bool => $i->id !== $cartItemId));
         $cart->recalculateTotals();
         $this->cartRepo->save($cart);
         $this->syncCoordinator?->syncCartMutation($cart, $cart->userId ?? $userId);
         return $cart;
+    }
+
+    private function assertCartNotLockedByPicklistState(Cart $cart): void
+    {
+        foreach ($cart->items as $it) {
+            if (($it->attributesSnapshot['picklist_state_locked'] ?? '') === '1') {
+                throw new ShopCartException(
+                    'This record is locked by its dictionary status rule and its line items cannot be modified.'
+                );
+            }
+        }
+    }
+
+    private function restoreCatalogBasePrice(CartItem $item): void
+    {
+        $product = ($item->itemType === 'product' && $item->productId !== null)
+            ? $this->catalogRepo->findProductById($item->productId) : null;
+        if ($product !== null) {
+            $snap = $this->resolveProductSnapshot($product, $item->variantId);
+            [$item->unitPriceNet, $item->unitPriceGross] = [$snap['net'], $snap['gross']];
+            return;
+        }
+        $service = ($item->itemType === 'service' && $item->serviceId !== null)
+            ? $this->catalogRepo->findServiceById($item->serviceId) : null;
+        if ($service !== null) {
+            [$item->unitPriceNet, $item->unitPriceGross] = [$service->salesPriceNet, $service->salesPriceGross];
+        }
     }
 
     /** Clears all items in the cart. */
@@ -361,22 +383,16 @@ final readonly class ShopCartService
         $this->syncCoordinator?->syncCartMutation($cart, $cart->userId ?? $userId);
         return $cart;
     }
-
     /** Marks cart converted on order checkout and clears active line items inside caller transaction. */
     public function completeCheckoutCart(
-        Cart $cart, ?int $userId, ?int $contactId, ?int $companyId,
-        string $email, string $firstName, string $lastName
+        Cart $cart, ?int $uid, ?int $cid, ?int $cmpId, string $email, string $first, string $last
     ): void {
-        $this->syncCoordinator?->markCartConverted(
-            $cart, $userId, $contactId, $companyId, $email, $firstName, $lastName
-        );
+        $this->syncCoordinator?->markCartConverted($cart, $uid, $cid, $cmpId, $email, $first, $last);
         $this->cartRepo->clear($cart->id);
         [$cart->items, $cart->itemsCount, $cart->totalNet, $cart->totalGross] = [[], 0, 0.00, 0.00];
     }
-
     /** Merges guest session cart into customer's cart on login and triggers immediate CRM outbox sync. */
-    public function bindCustomerCartOnLogin(string $guestToken, int $customerId): ?Cart
-    {
+    public function bindCustomerCartOnLogin(string $guestToken, int $customerId): ?Cart {
         return ($this->syncCoordinator ?? new ShopCartSyncCoordinator())
             ->mergeGuestCartOnLogin($this->cartRepo, $guestToken, $customerId);
     }

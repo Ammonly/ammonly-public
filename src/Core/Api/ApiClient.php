@@ -74,18 +74,10 @@ final class ApiClient implements ApiClientInterface, ResettableCacheInterface
             return self::$cachedTokens[$scopeKey];
         }
 
-        $configToken = $this->loadTokenFromConfig();
-        if ($configToken !== null) {
-            BoundedLruMap::put(self::$cachedTokens, $scopeKey, $configToken, 16, self::class);
-            return $configToken;
-        }
+        $configToken = $this->loadTokenFromConfig() ?? '';
+        BoundedLruMap::put(self::$cachedTokens, $scopeKey, $configToken, 16, self::class);
 
-        $resolved = $this->settingsRepository !== null
-            ? $this->settingsRepository->get('system_api_token', '')
-            : '';
-        BoundedLruMap::put(self::$cachedTokens, $scopeKey, $resolved, 16, self::class);
-
-        return $resolved;
+        return $configToken;
     }
 
     /** Loads system API token from config/settings/api.php if present. */

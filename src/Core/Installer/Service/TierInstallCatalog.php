@@ -131,7 +131,7 @@ final class TierInstallCatalog implements ResettableCacheInterface
             . "  --config=<file.json> [--secrets=<file.env>] [--non-interactive]: automated blueprint install\n"
             . "  --join-token --tier=<crm|helpdesk|shop> --url=https://<host>: issue Panel pairing token\n"
             . "  --tiers=panel,crm: selective multi-tier installation on single database\n"
-            . "  --default: install all 4 tiers in production mode (--email and --pass required)\n"
+            . "  --default: install all 4 tiers in production mode (--email and --pass-stdin / AMMONLY_ADMIN_PASS)\n"
             . "  --agent: install all tiers with isolated per-tier demo data and agent accounts\n"
             . "  --tier, -p: single tier ({$names}) | --table-prefix: {$prefixes}\n"
             . "  --languages=<codes> | --templates=<codes>: selective extension record packages\n"

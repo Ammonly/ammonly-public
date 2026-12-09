@@ -11,11 +11,14 @@ defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 use App\Core\Engine\Application\Security\ModuleAccessAuthorizer;
 use App\Core\Engine\Application\Security\PermissionGuard;
 use App\Core\Engine\Application\Service\UniversalCrudServiceInterface;
+use App\Core\Engine\Domain\Exception\PermissionDeniedException;
 use App\Core\Engine\Domain\Model\PermissionContext;
+use App\Modules\Automation\Application\Security\WorkflowGraphDefinitionGuard;
 use App\Modules\Automation\Domain\Model\Workflow;
 use App\Modules\Automation\Domain\Repository\WorkflowRepositoryInterface;
 use App\Shared\Infrastructure\Http\ApiResponseTrait;
 use Exception;
+use InvalidArgumentException;
 use Psr\Http\Message\ResponseFactoryInterface;
 use Psr\Http\Message\ResponseInterface;
 
@@ -30,22 +33,8 @@ final readonly class WorkflowApiRecordAuthorizer
     public const string ERROR_WORKFLOW_NOT_FOUND = 'Workflow not found.';
     public const string ERROR_WORKFLOW_FORBIDDEN = 'Access denied to workflow record.';
 
-    /** @var list<string> Privileged node types requiring explicit workflows manage/sync authorization. */
-    private const array PRIVILEGED_NODE_TYPES = [
-        'action_sync_script',
-        'action_execute_sync_pipeline',
-        'action_domain_lifecycle',
-        'evaluate_ticket_sla',
-        'action_evaluate_ticket_sla',
-        'recalculate_contract_budget',
-        'action_recalculate_contract_budget',
-        'sync_account_lockout',
-        'action_sync_account_lockout',
-        'provision_sold_items',
-        'action_provision_sold_items',
-    ];
-
     private ?PermissionGuard $guard;
+    private WorkflowGraphDefinitionGuard $graphGuard;
 
     public function __construct(
         private WorkflowRepositoryInterface $workflowRepo,
@@ -55,6 +44,7 @@ final readonly class WorkflowApiRecordAuthorizer
         ?PermissionGuard $permissionGuard = null,
     ) {
         $this->guard = $permissionGuard;
+        $this->graphGuard = new WorkflowGraphDefinitionGuard($this->guard, $this->workflowRepo);
     }
 
     public function assertModuleAccess(PermissionContext $context, bool $requiresWrite): ?ResponseInterface
@@ -67,8 +57,29 @@ final readonly class WorkflowApiRecordAuthorizer
     /** @param array<string, mixed> $normalized */
     public function assertWorkflowDefinitionAllowed(array $normalized, PermissionContext $context): ?ResponseInterface
     {
-        return $this->assertTargetModuleAccess((string) ($normalized['target_module'] ?? ''), $context, true)
-            ?? $this->assertGraphActionsAuthorized($normalized['graph_data'] ?? null, $context);
+        return $this->normalizeAndAuthorizeDefinition($normalized, $context);
+    }
+
+    /** @param array<string, mixed> $normalized */
+    public function normalizeAndAuthorizeDefinition(array &$normalized, PermissionContext $context): ?ResponseInterface
+    {
+        $targetModule = (string) ($normalized['target_module'] ?? '');
+        $targetErr = $this->assertTargetModuleAccess($targetModule, $context, true);
+        if ($targetErr !== null) {
+            return $targetErr;
+        }
+        foreach (['graph_data', 'compiled_flow'] as $col) {
+            if (!isset($normalized[$col]) || $normalized[$col] === '') {
+                continue;
+            }
+            [$canonical, $err] = $this->normalizeAndAuthorizeGraph($normalized[$col], $targetModule, $context);
+            if ($err !== null || $canonical === null) {
+                return $err ?? $this->jsonError($this->psr17, 'Invalid workflow graph definition.', 422);
+            }
+            $normalized[$col] = $canonical;
+        }
+
+        return null;
     }
 
     public function assertTargetModuleAccess(
@@ -84,25 +95,40 @@ final readonly class WorkflowApiRecordAuthorizer
         return null;
     }
 
-    public function assertGraphActionsAuthorized(mixed $graphData, PermissionContext $context): ?ResponseInterface
-    {
-        $raw = is_string($graphData) ? $graphData : (string) json_encode($graphData);
-        $hasPrivileged = false;
-        foreach (self::PRIVILEGED_NODE_TYPES as $nodeType) {
-            if (str_contains($raw, $nodeType)) {
-                $hasPrivileged = true;
-                break;
-            }
-        }
-        if (!$hasPrivileged) {
-            return null;
-        }
-        $allowed = $this->guard !== null
-            && $this->guard->canAction($context, 'manage', self::WORKFLOWS_MODULE);
+    public function assertGraphActionsAuthorized(
+        mixed $graphData,
+        PermissionContext $context,
+        string $targetModule = ''
+    ): ?ResponseInterface {
+        return $this->normalizeAndAuthorizeGraph($graphData, $targetModule, $context)[1];
+    }
 
-        return $allowed
-            ? null
-            : $this->jsonError($this->psr17, 'Permission denied for privileged workflow actions.', 403);
+    /** @return array{0: ?string, 1: ?ResponseInterface} */
+    public function normalizeAndAuthorizeGraph(
+        mixed $graphData,
+        string $targetModule,
+        PermissionContext $context,
+    ): array {
+        $preErr = null;
+        if ($graphData === null) {
+            $preErr = $this->jsonError($this->psr17, 'Missing graph_data payload.', 422);
+        } elseif ($targetModule !== '') {
+            $preErr = $this->assertTargetModuleAccess($targetModule, $context, true);
+        }
+        if ($preErr !== null) {
+            return [null, $preErr];
+        }
+        $canonical = null;
+        $err = null;
+        try {
+            $canonical = $this->graphGuard->validateAndNormalize($graphData, $context, $targetModule);
+        } catch (PermissionDeniedException $e) {
+            $err = $this->jsonError($this->psr17, $e->getMessage(), 403);
+        } catch (InvalidArgumentException $e) {
+            $err = $this->jsonError($this->psr17, $e->getMessage(), 422);
+        }
+
+        return [$canonical, $err];
     }
 
     /** @return array{0: ?Workflow, 1: ?ResponseInterface} */
@@ -157,13 +183,15 @@ final readonly class WorkflowApiRecordAuthorizer
         PermissionContext $context,
         bool $requiresWrite = false
     ): ?array {
-        if ($requiresWrite && !$this->authorizer->isAllowed($module, $context, true)) {
+        if (!$this->authorizer->isAllowed($module, $context, $requiresWrite)) {
             return null;
         }
         $result = null;
         try {
             $record = $this->crudService->read($module, $recordId, $context);
-            $result = (!$requiresWrite || $this->canEditTargetRecord($module, $recordId, $record, $context))
+            $needsExplicitCheck = $requiresWrite || (isset($record['owner']) && (int) $record['owner'] > 0);
+            $op = $requiresWrite ? 'edit' : 'read';
+            $result = (!$needsExplicitCheck || $this->canAccessTargetRecord($module, $recordId, $record, $context, $op))
                 ? $record
                 : null;
         } catch (Exception $e) {
@@ -173,21 +201,93 @@ final readonly class WorkflowApiRecordAuthorizer
         return $result;
     }
 
+    /**
+     * Strips raw `context_snapshot` strings and includes decoded record snapshots only when
+     * the caller passes `canRecord(..., 'read')` for the run's target record, filtering fields via `canField`.
+     *
+     * @param list<array<string, mixed>> $runs
+     * @return list<array<string, mixed>>
+     */
+    public function sanitizeMonitorRuns(Workflow $workflow, array $runs, PermissionContext $context): array
+    {
+        $targetModule = trim($workflow->targetModule);
+        /** @var array<int, bool> $recordReadCache */
+        $recordReadCache = [];
+        $sanitized = [];
+
+        foreach ($runs as $run) {
+            unset($run['context_snapshot']);
+            $recordId = isset($run['record_id']) ? (int) $run['record_id'] : 0;
+            if ($targetModule === '' || $recordId <= 0) {
+                $run['context_snapshot_decoded'] = [];
+                $sanitized[] = $run;
+                continue;
+            }
+            if (!array_key_exists($recordId, $recordReadCache)) {
+                $recordReadCache[$recordId] = $this->readAuthorizedTargetRecord(
+                    $targetModule,
+                    $recordId,
+                    $context,
+                    false
+                ) !== null;
+            }
+            $decoded = is_array($run['context_snapshot_decoded'] ?? null) ? $run['context_snapshot_decoded'] : [];
+            $run['context_snapshot_decoded'] = $recordReadCache[$recordId]
+                ? $this->filterSnapshotFields($targetModule, $decoded, $context)
+                : [];
+            $sanitized[] = $run;
+        }
+
+        return $sanitized;
+    }
+
+    /**
+     * @param array<string, mixed> $snapshot
+     * @return array<string, mixed>
+     */
+    private function filterSnapshotFields(string $module, array $snapshot, PermissionContext $context): array
+    {
+        if ($this->guard === null) {
+            return $snapshot;
+        }
+        $recordKeys = ['input_data', 'output_data', 'current_data', 'previous_data', 'record'];
+        foreach ($snapshot as $key => $value) {
+            if (in_array((string) $key, $recordKeys, true) && is_array($value)) {
+                $filtered = [];
+                foreach ($value as $fieldKey => $fieldVal) {
+                    if ($this->guard->canField($context, $module, (string) $fieldKey, 'read')) {
+                        $filtered[$fieldKey] = $fieldVal;
+                    }
+                }
+                $snapshot[$key] = $filtered;
+            } elseif (!is_scalar($value) && $value !== null && !in_array((string) $key, ['steps', 'trace'], true)) {
+                unset($snapshot[$key]);
+            }
+        }
+
+        return $snapshot;
+    }
+
     /** @param array<string, mixed> $record */
-    private function canEditTargetRecord(
-        string $module, int $recordId, array $record, PermissionContext $context
+    private function canAccessTargetRecord(
+        string $module,
+        int $recordId,
+        array $record,
+        PermissionContext $context,
+        string $operation,
     ): bool {
         if ($this->guard === null) {
             return true;
         }
-        $subject = [
+        $subject = $record + [
             'module'         => $module,
+            'module_name'    => $module,
             'id'             => $recordId,
             'owner'          => (int) ($record['owner'] ?? 0),
             'created_by'     => (int) ($record['created_by'] ?? 0),
             'special_access' => (int) ($record['special_access'] ?? 1),
         ];
 
-        return $this->guard->canRecord($context, $subject, 'edit');
+        return $this->guard->canRecord($context, $subject, $operation);
     }
 }

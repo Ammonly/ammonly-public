@@ -16,6 +16,8 @@ use App\Core\Engine\Domain\Exception\ValidationException;
 use App\Core\Error\CentralErrorHandler;
 use App\Core\Instance\Domain\Exception\RemoteInstanceApiException;
 use App\Core\Security\Sanitizer\GlobalInputSanitizer;
+use App\Core\Security\StepUp\Exception\MfaStepUpRequiredException;
+use App\Core\Security\StepUp\Http\MfaStepUpResponseBuilder;
 use App\Core\Tier\Application\Service\AppUrlResolver;
 use App\Modules\Structure\Domain\Exception\StructureReassignRequiredException;
 use App\Shared\Infrastructure\Validation\RequestValidationService;
@@ -293,9 +295,12 @@ trait ApiResponseTrait
      */
     protected function handleApiException(
         ResponseFactoryInterface $factory,
-        Throwable $e
+        Throwable $e,
+        ?ServerRequestInterface $request = null,
     ): ResponseInterface {
         return match (true) {
+            $e instanceof MfaStepUpRequiredException
+                => MfaStepUpResponseBuilder::buildFromException($factory, $e, $request),
             $e instanceof ModuleNotFoundException,
             $e instanceof RecordNotFoundException
                 => $this->buildProblemErrorResponse($factory, $e->getMessage(), 404),

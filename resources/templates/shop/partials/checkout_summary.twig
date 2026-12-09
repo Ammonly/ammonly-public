@@ -1,7 +1,7 @@
 {# For full copyright and license information, please see the LICENSE.md file. #}
 {#
   @file resources/templates/shop/partials/checkout_summary.twig
-  @description Checkout v2 Section 3: Sticky order summary using shared `_coupon_box.twig`,
+  @description Checkout v2 Section 3: Sticky order summary,
                inline terms error, payment trust badges, and return/delivery promise near CTA.
 #}
 {% set chk_base = shop_base|default('/shop') %}
@@ -55,21 +55,11 @@
             {% endfor %}
         </div>
 
-        <div class="mb-3">
-            {% include 'shop/partials/_coupon_box.twig' with {
-                'mode': 'checkout',
-                'applied_coupon_code': form_data.coupon_code|default(''),
-                'coupon_calc': coupon_calc|default(null)
-            } %}
-        </div>
-
         {% set chk_calc = checkout_calc|default({}) %}
-        {% set init_man_disc = (coupon_calc is defined and coupon_calc and coupon_calc.isValid)
-            ? coupon_calc.discountAmountGross : 0 %}
         {% set init_auto_disc = (auto_promo is defined and auto_promo)
             ? auto_promo.discount_gross|default(0) : 0 %}
-        {% set init_disc = chk_calc.coupon_discount is defined
-            ? chk_calc.coupon_discount : max(init_man_disc, init_auto_disc) %}
+        {% set init_disc = chk_calc.discount_gross is defined
+            ? chk_calc.discount_gross : init_auto_disc %}
         {% set init_net = chk_calc.subtotal_net is defined ? chk_calc.subtotal_net : cart.totalNet %}
         {% set init_vat = chk_calc.total_tax is defined ? chk_calc.total_tax : (cart.totalGross - cart.totalNet) %}
 
@@ -105,18 +95,18 @@
             {{- chk_calc.legal_exemption_note|default('')|e('html') -}}
         </div>
 
-        <div id="coupon-discount-row"
+        <div id="catalog-discount-row"
              class="shop-summary-row small text-success{{ init_disc > 0 ? '' : ' d-none' }}">
             <span>
                 <i class="bi bi-patch-check-fill me-1" aria-hidden="true"></i>
-                <span id="coupon-discount-label">
-                    {{- (init_auto_disc > init_man_disc and auto_promo.applied_label|default(''))
+                <span id="catalog-discount-label">
+                    {{- (auto_promo.applied_label|default(''))
                         ? auto_promo.applied_label|e('html')
-                        : ('coupon_code_label'|trans('shop')|default('Coupon discount')) -}}
+                        : ('discount_label'|trans('shop')|default('Discount')) -}}
                 </span>
             </span>
             <span class="tabular-nums fw-bold"
-                  id="coupon-discount-display"
+                  id="catalog-discount-display"
                   data-price-fixed="{{ init_disc }}"
                   data-price-prefix="-">
                 -{{ init_disc|user_number(2) }} {{ sum_curr|e('html') }}

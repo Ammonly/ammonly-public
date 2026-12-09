@@ -55,13 +55,14 @@ final readonly class CommentAttachmentService implements CommentAttachmentServic
      */
     public function validateFile(string $fileName, int $fileSize, ?string $tmpPath = null): void
     {
-        $maxFileSizeMb = RuntimeSettingResolver::getInt('comments_max_file_size_mb', $this->pdo, null, 250);
-        $allowedExtensions = RuntimeSettingResolver::getStringList('comments_allowed_extensions', $this->pdo);
+        $prefix = $this->resolveSettingsPrefix();
+        $maxFileSizeMb = RuntimeSettingResolver::getInt('comments_max_file_size_mb', $this->pdo, $prefix, 250);
+        $allowedExtensions = RuntimeSettingResolver::getStringList('comments_allowed_extensions', $this->pdo, $prefix);
         $this->fileValidator->validate($fileName, $fileSize, $maxFileSizeMb, $allowedExtensions, $tmpPath);
     }
 
     /**
-     * Validates a PSR-7 UploadedFileInterface using magic-byte MIME-to-extension allowlist checks.
+     * Validates a PSR-7 UploadedFileInterface using pre-read size bounds and bounded magic-byte checks.
      *
      * @throws CommentAttachmentException If validation fails.
      */
@@ -71,26 +72,71 @@ final readonly class CommentAttachmentService implements CommentAttachmentServic
             throw CommentAttachmentException::forStorageFailure('Uploaded file transfer failed.');
         }
 
+        $prefix = $this->resolveSettingsPrefix();
+        $maxFileSizeMb = RuntimeSettingResolver::getInt('comments_max_file_size_mb', $this->pdo, $prefix, 250);
+        $allowedExtensions = RuntimeSettingResolver::getStringList('comments_allowed_extensions', $this->pdo, $prefix);
+        $maxBytes = $maxFileSizeMb * 1048576;
+
         $stream = $file->getStream();
-        if ($stream->isSeekable()) {
-            $stream->rewind();
+        $knownSize = $file->getSize() ?? $stream->getSize();
+        if ($knownSize !== null && ($knownSize <= 0 || $knownSize > $maxBytes)) {
+            throw CommentAttachmentException::forExceededSize($knownSize, $maxFileSizeMb);
         }
-        $bytes = $stream->getContents();
-        if ($stream->isSeekable()) {
-            $stream->rewind();
+
+        $uri = $stream->getMetadata('uri');
+        if (is_string($uri) && $uri !== '' && is_file($uri)) {
+            $diskSize = (int) ($knownSize ?? filesize($uri));
+            return $this->fileValidator->validate($originalName, $diskSize, $maxFileSizeMb, $allowedExtensions, $uri);
         }
-        $fileSize = (int) ($file->getSize() ?? strlen($bytes));
-        $maxFileSizeMb = RuntimeSettingResolver::getInt('comments_max_file_size_mb', $this->pdo, null, 250);
-        $allowedExtensions = RuntimeSettingResolver::getStringList('comments_allowed_extensions', $this->pdo);
+
+        $bytes = $this->readBoundedStreamBytes($stream, $maxBytes, $maxFileSizeMb);
 
         return $this->fileValidator->validate(
             $originalName,
-            $fileSize,
+            (int) ($knownSize ?? strlen($bytes)),
             $maxFileSizeMb,
             $allowedExtensions,
             null,
             $bytes
         );
+    }
+
+    private function readBoundedStreamBytes(
+        \Psr\Http\Message\StreamInterface $stream,
+        int $maxBytes,
+        int $maxFileSizeMb,
+    ): string {
+        if ($stream->isSeekable()) {
+            $stream->rewind();
+        }
+        $buffer = '';
+        $total = 0;
+        while (!$stream->eof()) {
+            $chunk = $stream->read(65536);
+            if ($chunk === '') {
+                break;
+            }
+            $total += strlen($chunk);
+            if ($total > $maxBytes) {
+                if ($stream->isSeekable()) {
+                    $stream->rewind();
+                }
+                throw CommentAttachmentException::forExceededSize($total, $maxFileSizeMb);
+            }
+            $buffer .= $chunk;
+        }
+        if ($stream->isSeekable()) {
+            $stream->rewind();
+        }
+
+        return $buffer;
+    }
+
+    private function resolveSettingsPrefix(): ?string
+    {
+        return $this->pdo !== null || $this->tier !== null
+            ? (new TierPrefixResolver(pdo: $this->pdo))->resolveTier($this->tier)->prefix()
+            : null;
     }
 
     /**

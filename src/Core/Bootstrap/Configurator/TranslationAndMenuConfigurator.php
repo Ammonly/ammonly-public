@@ -118,26 +118,24 @@ final readonly class TranslationAndMenuConfigurator
             : new PermissionContextFactory($session, $pdo, $activeTier->value);
         $this->translationApiController = new TranslationApiController($psr17Factory, $pdo, $prefix);
         $this->settingsApiController = new SettingsApiController(
-            $psr17Factory,
-            new \App\Core\Settings\Infrastructure\Repository\SqlSettingsRepository($pdo, $prefix),
-            $prefix,
-            permissionGuard: $permissionGuard,
-            contextFactory: $permissionContextFactory
+            $psr17Factory, new \App\Core\Settings\Infrastructure\Repository\SqlSettingsRepository($pdo, $prefix),
+            $prefix, permissionGuard: $permissionGuard, contextFactory: $permissionContextFactory,
+            catalogRepository: new \App\Core\Settings\Infrastructure\Repository\SqlSettingsCatalogRepository($pdo)
         );
         $this->layoutApiController = new LayoutApiController($psr17Factory, $pdo, $prefix);
-        $this->cronApiController = new CronApiController($psr17Factory, $pdo, $prefix);
+        $this->cronApiController = new CronApiController(
+            $psr17Factory, $pdo, $prefix, permissionGuard: $permissionGuard, contextFactory: $permissionContextFactory
+        );
 
         $this->localeContext = new LocaleContext($this->translationApiController);
         $globalTransDir = $basePath . '/resources/translations';
         $tierPathResolver = new \App\Core\Tier\Application\Service\TierStoragePathResolver();
         $overridesDir = $tierPathResolver->getTranslationOverridesPath($basePath, $activeTier);
         $modulesDir = $basePath . '/src/Modules';
+        $compiledDir = (new TranslationSourceStamp($globalTransDir, $overridesDir, $modulesDir))
+            ->compiledCatalogDir($tierPathResolver->getTranslationsCachePath($basePath, $activeTier));
         $messageSource = new ModularPhpMessageSource(
-            $globalTransDir,
-            $overridesDir,
-            $modulesDir,
-            compiledCacheDir: (new TranslationSourceStamp($globalTransDir, $overridesDir, $modulesDir))
-                ->compiledCatalogDir($tierPathResolver->getTranslationsCachePath($basePath, $activeTier))
+            $globalTransDir, $overridesDir, $modulesDir, compiledCacheDir: $compiledDir
         );
         $msgFmt = new IntlMessageFormatter();
         $categories = array_map(
@@ -158,6 +156,7 @@ final readonly class TranslationAndMenuConfigurator
             new \App\Core\Tier\Application\Service\TierTopologyService($pdo)
         );
         $twig->addExtension(new TwigTierModuleExtension($metadataRepo, $activeTier, $tierContextService));
+        $twig->addExtension(new \App\Modules\Mail\Presentation\Twig\TwigMailSanitizerExtension());
 
         $menuRepository = new SqlMenuRepository($pdo, $prefix, $appProfile);
         $this->menuApiController = new MenuApiController(

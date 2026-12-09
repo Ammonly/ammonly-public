@@ -10,9 +10,11 @@ defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
 use App\Core\Api\Application\Compiler\ApiManifestInvalidationService;
 use App\Core\Api\Application\Security\BusinessRecordStateLockGuard;
+use App\Core\Engine\Application\Security\PermissionGuard;
 use App\Core\Engine\Domain\Contract\RecordLifecycleHookInterface;
 use App\Core\Engine\Domain\Event\RecordLifecycleHookContext;
 use App\Core\Engine\Domain\Exception\ModuleNotFoundException;
+use App\Core\Engine\Domain\Exception\PermissionDeniedException;
 use App\Core\Engine\Domain\Exception\ValidationException;
 use App\Core\Engine\Domain\Model\ModuleMetadata;
 use App\Core\Engine\Domain\Model\PermissionContext;
@@ -39,6 +41,7 @@ final class RecordLifecycleHookRegistry implements WorkflowEngineInterface
         private readonly ?ApiManifestInvalidationService $manifestInvalidator = null,
         private readonly ?MetadataRepositoryInterface $metadata = null,
         private readonly ?WorkflowEngineInterface $innerWorkflowEngine = null,
+        private readonly ?PermissionGuard $permissionGuard = null,
     ) {
     }
 
@@ -54,9 +57,29 @@ final class RecordLifecycleHookRegistry implements WorkflowEngineInterface
         ?array $snapshot,
         PermissionContext $context,
     ): array {
+        $updated = $this->executeDomainBeforeOnly($moduleName, $triggerType, $data, $snapshot, $context);
+
+        return $this->executeInnerWorkflowBeforeOnly($moduleName, $triggerType, $updated, $snapshot, $context);
+    }
+
+    /**
+     * Executes only compiled PHP `RecordLifecycleHookInterface` before-hooks and state-lock checks.
+     *
+     * @param array<string, mixed>      $data
+     * @param array<string, mixed>|null $snapshot
+     * @return array<string, mixed>
+     */
+    public function executeDomainBeforeOnly(
+        string $moduleName,
+        string $triggerType,
+        array $data,
+        ?array $snapshot,
+        PermissionContext $context,
+    ): array {
         $module = $this->resolveModuleMetadata($moduleName);
         $recordId = isset($snapshot['id']) ? (int) $snapshot['id'] : null;
-        $updated = $this->dispatchBefore(new RecordLifecycleHookContext(
+
+        return $this->dispatchBefore(new RecordLifecycleHookContext(
             $module,
             $triggerType,
             $recordId,
@@ -64,10 +87,25 @@ final class RecordLifecycleHookRegistry implements WorkflowEngineInterface
             $snapshot,
             $context
         ));
+    }
 
+    /**
+     * Executes only the inner user-authored `#65 Workflows` engine before-hooks.
+     *
+     * @param array<string, mixed>      $data
+     * @param array<string, mixed>|null $snapshot
+     * @return array<string, mixed>
+     */
+    public function executeInnerWorkflowBeforeOnly(
+        string $moduleName,
+        string $triggerType,
+        array $data,
+        ?array $snapshot,
+        PermissionContext $context,
+    ): array {
         return $this->innerWorkflowEngine !== null
-            ? $this->innerWorkflowEngine->executeBeforeHook($moduleName, $triggerType, $updated, $snapshot, $context)
-            : $updated;
+            ? $this->innerWorkflowEngine->executeBeforeHook($moduleName, $triggerType, $data, $snapshot, $context)
+            : $data;
     }
 
     /**
@@ -77,15 +115,7 @@ final class RecordLifecycleHookRegistry implements WorkflowEngineInterface
      */
     public function dispatchBefore(RecordLifecycleHookContext $ctx): array
     {
-        if (in_array($ctx->phase, ['before_update', 'before_delete'], true) && $ctx->snapshot !== null) {
-            $op = $ctx->phase === 'before_delete' ? 'delete' : 'edit';
-            $lockReason = $this->stateLockGuard->detectMutationBlockReason($ctx->module->name, $ctx->snapshot, $op);
-            if ($lockReason !== null) {
-                throw new ValidationException([
-                    '_state_lock' => sprintf('Record cannot be modified (%s).', $lockReason),
-                ]);
-            }
-        }
+        $this->assertStateLockAndTransitionAllowed($ctx);
 
         $payload = $ctx->payload;
         foreach ($this->hooks as $hook) {
@@ -119,6 +149,46 @@ final class RecordLifecycleHookRegistry implements WorkflowEngineInterface
             $tier = AppTier::tryFromTierId($ctx->actorContext->actorTierId) ?? $ctx->module->getTier();
             $this->manifestInvalidator->handleModuleMutation($ctx->module->name, $tier);
         }
+    }
+
+    private function assertStateLockAndTransitionAllowed(RecordLifecycleHookContext $ctx): void
+    {
+        if (!in_array($ctx->phase, ['before_create', 'before_update', 'before_delete'], true)) {
+            return;
+        }
+        if ($ctx->phase !== 'before_create' && $ctx->snapshot === null) {
+            return;
+        }
+        $op = match ($ctx->phase) {
+            'before_create' => 'create',
+            'before_delete' => 'delete',
+            default => 'edit',
+        };
+        $fields = ($this->metadata !== null && $ctx->module->id > 0)
+            ? $this->metadata->findFields($ctx->module->id)
+            : [];
+        $proposed = $ctx->phase === 'before_delete' ? [] : $ctx->payload;
+        $lockReason = $this->stateLockGuard->detectMutationBlockReason(
+            $ctx->module->name,
+            $ctx->snapshot ?? [],
+            $op,
+            $proposed,
+            $fields,
+            $ctx->actorContext,
+            $this->permissionGuard
+        );
+        if ($lockReason === null) {
+            return;
+        }
+        if (
+            str_starts_with($lockReason, 'STATUS_TRANSITION_PERMISSION_DENIED:')
+            || str_starts_with($lockReason, 'STATUS_UNLOCK_PERMISSION_DENIED:')
+        ) {
+            throw new PermissionDeniedException(sprintf('Status transition denied (%s).', $lockReason));
+        }
+        throw new ValidationException([
+            '_state_lock' => sprintf('Record cannot be modified (%s).', $lockReason),
+        ]);
     }
 
     private function resolveModuleMetadata(string $moduleName): ModuleMetadata

@@ -47,12 +47,9 @@ use App\Modules\Shop\Checkout\Application\Service\{
 use App\Modules\Shop\Checkout\Infrastructure\Repository\SqlShopShippingAndPaymentMethodRepository;
 use App\Modules\Shop\Checkout\Presentation\Api\{ShopCartCheckoutApiController, ShopGuestCheckoutApiController};
 use App\Modules\Shop\Checkout\Presentation\Web\ShopCheckoutWebController;
-use App\Modules\Shop\Coupons\Application\Service\{ShopCouponValidationService, ShopDiscountEngineService};
-use App\Modules\Shop\Coupons\Infrastructure\Repository\SqlShopCouponRepository;
 use App\Modules\Shop\Customer\Application\Service\{
     ShopComplaintService, ShopCustomerAccountService, ShopCustomerRegistrationMailerService,
-    ShopCustomerSessionManager, ShopOrderPdfService, ShopPortalAftersalesThreadService,
-    ShopReturnPdfService, ShopReturnService
+    ShopCustomerSessionManager, ShopOrderPdfService, ShopPortalAftersalesThreadService
 };
 use App\Modules\Shop\Customer\Infrastructure\Repository\SqlShopCustomerRepository;
 use App\Modules\Shop\Customer\Presentation\Api\{
@@ -122,7 +119,9 @@ final readonly class ShopDispatcherFactory
         $configService = new StorefrontConfigService(
             $layoutRepo, [], new SqlShopShippingAndPaymentMethodRepository($pdo)
         );
-        $accountService = new ShopCustomerAccountService($customerRepo, $configService, $outboxService);
+        $accountService = new ShopCustomerAccountService(
+            $customerRepo, $configService, $outboxService, ShopCustomerAuthSecurityAssembler::create($pdo)[0]
+        );
         $pdfService = new ShopOrderPdfService($customerRepo, $d->twig, null, [], $configService);
         $isShopCtx = self::isShopContext($pdo, $d);
         $taxService = ShopExtendedServicesAssembler::createTaxService($pdo, $configService, $isShopCtx);
@@ -133,7 +132,7 @@ final readonly class ShopDispatcherFactory
             'catalog' => $catalogService, 'cart' => $cartService, 'account' => $accountService,
             'sessionManager' => $sessionManager, 'config' => $configService,
         ];
-        $newsletter = ShopNewsletterAssembler::create($pdo, $d, $baseServices, $translator, $outboxService);
+        $newsletter = ShopNewsletterAssembler::create($pdo, $d, $baseServices, $translator, $outboxService, $isShopCtx);
         $languageRepo = new SqlLanguageRepository($pdo, AppTier::shop()->prefix());
         [$regMailer, $passwordReset] = $isShopCtx
             ? ShopCustomerAuthSecurityAssembler::createMailAndPasswordResetServices($pdo, $configService, $translator)
@@ -273,7 +272,8 @@ final readonly class ShopDispatcherFactory
         $gpsr = ShopExtendedServicesAssembler::createGpsrService($s['pdo'], $s['config']);
         return new ShopCatalogWebController(
             $s['catalog'], $s['cart'], $d->twig, $d->psr17Factory, new ShopOmnibusPriceService($s['pdo']),
-            new ShopProductReviewService($s['pdo']), $s['sessionMgr'], $d->session, $chat, $s['account'], $tplResolver,
+            new ShopProductReviewService($s['pdo'], null, $s['outbox'] ?? null), $s['sessionMgr'], $d->session,
+            $chat, $s['account'], $tplResolver,
             $seoBuilder, ShopExtendedServicesAssembler::createCatalogFilterService($s['pdo'], $s['catalog']),
             $viewAccessPolicy, $redirectService, $gpsr,
             ShopExtendedServicesAssembler::createPdpMerchandisingService($s['pdo'], $s['catalog']), $s['pages'],
@@ -287,17 +287,15 @@ final readonly class ShopDispatcherFactory
         ?ShopCatalogRepositoryInterface $catalogRepo = null,
         ?ShopCustomerRegistrationMailerService $regMailer = null
     ): array {
-        $couponRepo = new SqlShopCouponRepository($s['pdo']);
-        $discountEngine = new ShopDiscountEngineService(new ShopCouponValidationService($couponRepo), $couponRepo);
         $checkoutSvc = new ShopCheckoutService(
             $s['pdo'], $s['cart'], new ShopCrmOrderSyncService($s['pdo'], $s['outbox'] ?? null), null, $tax, null,
-            $discountEngine, $s['config'], $catalogRepo
+            $s['config'], $catalogRepo
         );
         $d = $s['d'];
         $gate = !empty($s['isShopCtx']) ? StorefrontCapabilityGateService::fromPdo($s['pdo']) : null;
         return [$checkoutSvc, new ShopCheckoutWebController(
             $checkoutSvc, $s['cart'], $s['catalog'], $d->twig, $d->psr17Factory, $s['sessionMgr'], $s['account'],
-            $d->session, $tax, null, $discountEngine, null, $tplResolver, $s['config'], $s['newsletter'] ?? null,
+            $d->session, $tax, null, null, $tplResolver, $s['config'], $s['newsletter'] ?? null,
             $regMailer, $gate
         )];
     }
@@ -323,11 +321,10 @@ final readonly class ShopDispatcherFactory
             ksefService: ShopExtendedServicesAssembler::createKsefService($s['pdo'], $s['config']),
             configService: $s['config'], capabilityGate: $gate
         );
-        $returnSvc = new ShopReturnService($s['pdo'], $s['config']);
         $outbox = $s['outbox'] ?? null;
         $aftersalesWeb = new ShopCustomerAftersalesWebController(
-            $returnSvc, new ShopComplaintService($s['pdo'], null, $outbox),
-            new ShopReturnPdfService($returnSvc, $d->twig), $s['account'], $s['catalog'], $s['cart'],
+            new ShopComplaintService($s['pdo'], null, $outbox),
+            $s['account'], $s['catalog'], $s['cart'],
             $d->twig, $d->psr17Factory, $s['sessionMgr'], $d->session,
             new ShopPortalAftersalesThreadService($s['pdo'], null, null, null, null, $outbox), $gate
         );
@@ -349,7 +346,8 @@ final readonly class ShopDispatcherFactory
             $d->psr17Factory, $tax, ShopExtendedServicesAssembler::createViesValidator($s['pdo'])
         );
         $chatCtrl = new ShopProductChatApiController(
-            $d->psr17Factory, $chat, $s['sessionMgr'], $d->session, customerService: $s['account']
+            $d->psr17Factory, $chat, $s['sessionMgr'], $d->session, customerService: $s['account'],
+            catalogService: $s['catalog'], viewAccessPolicy: $s['policy']
         );
         $gate = !empty($s['isShopCtx']) ? StorefrontCapabilityGateService::fromPdo($s['pdo']) : null;
         $checkoutCtrl = new ShopCartCheckoutApiController(

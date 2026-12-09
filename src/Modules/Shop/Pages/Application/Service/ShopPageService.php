@@ -9,6 +9,7 @@ namespace App\Modules\Shop\Pages\Application\Service;
 defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
 use App\Core\Security\Tier\Policy\StorefrontViewAccessPolicy;
+use App\Modules\Shop\Catalog\Application\Service\ShopCatalogService;
 use App\Modules\Shop\Pages\Domain\Model\ShopPage;
 use App\Modules\Shop\Pages\Domain\Repository\ShopPageRepositoryInterface;
 
@@ -111,20 +112,47 @@ final readonly class ShopPageService
     }
 
     /**
-     * Filters pages by StorefrontViewAccessPolicy for the current visitor context.
+     * Evaluates combined page + parent-category `view_access` for `$visitorContext`.
      *
-     * @param list<ShopPage> $pages
+     * @param array<string, mixed> $visitorContext
+     */
+    public function isPageAccessible(
+        ShopPage $page,
+        StorefrontViewAccessPolicy $policy,
+        array $visitorContext,
+        ?ShopCatalogService $catalogService = null
+    ): bool {
+        if (!$policy->canAccess($page->viewAccess, $visitorContext, $page->toArray())) {
+            return false;
+        }
+        if ($catalogService === null || $page->categoryId === null || $page->categoryId <= 0) {
+            return true;
+        }
+
+        return $catalogService->isCategoryIdAccessible(
+            $page->categoryId,
+            $catalogService->getAllCategories(),
+            $policy,
+            $visitorContext
+        );
+    }
+
+    /**
+     * Filters pages by StorefrontViewAccessPolicy (and parent category access when `$catalogService` is provided).
+     *
+     * @param list<ShopPage>       $pages
      * @param array<string, mixed> $visitorContext
      * @return list<ShopPage>
      */
     public function filterAccessiblePages(
         array $pages,
         StorefrontViewAccessPolicy $policy,
-        array $visitorContext
+        array $visitorContext,
+        ?ShopCatalogService $catalogService = null
     ): array {
         return array_values(array_filter(
             $pages,
-            static fn(ShopPage $p): bool => $policy->canAccess($p->viewAccess, $visitorContext, $p->toArray())
+            fn(ShopPage $p): bool => $this->isPageAccessible($p, $policy, $visitorContext, $catalogService)
         ));
     }
 }

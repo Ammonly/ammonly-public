@@ -101,11 +101,14 @@ final readonly class SystemApiInspectorController
             $result = $this->provisioningService->provisionAccount(
                 $dto,
                 $ctx->getAuditActorUserId(),
-                $ctx->requestId
+                $ctx->requestId,
+                $ctx
             );
             $this->invalidationService->invalidateActorsForTier($targetTier);
         } catch (ApiAccountProvisioningException $e) {
-            return $this->jsonError($this->responseFactory, $e->getMessage(), 422);
+            $code = str_starts_with($e->getMessage(), 'Privilege ceiling') ? 403 : 422;
+
+            return $this->jsonError($this->responseFactory, $e->getMessage(), $code);
         }
 
         return $this->jsonSuccess($this->responseFactory, $result->toOneTimeDisplayArray(), 201);
@@ -126,15 +129,16 @@ final readonly class SystemApiInspectorController
 
         $targetTier = $tier ?? $this->resolveTargetTier($request);
         $val = $this->validationService->validateRequest($request, SystemApiAccountInputDto::class);
-        $rotateClientSecret = $val->dto instanceof SystemApiAccountInputDto && $val->dto->rotateClientSecret;
+        $inputDto = $val->dto instanceof SystemApiAccountInputDto ? $val->dto : new SystemApiAccountInputDto();
 
         try {
             $result = $this->provisioningService->rotateCredentials(
                 $targetTier->tierId(),
                 $accountId,
-                $rotateClientSecret,
+                $inputDto->rotateClientSecret,
                 $ctx->getAuditActorUserId(),
-                $ctx->requestId
+                $ctx->requestId,
+                $inputDto->secretMode
             );
             $this->invalidationService->invalidateActorsForTier($targetTier);
         } catch (ApiAccountProvisioningException $e) {
@@ -170,12 +174,14 @@ final readonly class SystemApiInspectorController
                 $accountId,
                 $dto,
                 $ctx->getAuditActorUserId(),
-                $ctx->requestId
+                $ctx->requestId,
+                $ctx
             );
             $this->invalidationService->invalidateActorsForTier($targetTier);
             $response = $this->jsonSuccess($this->responseFactory, ['id' => $accountId, 'deleted' => true]);
         } catch (ApiAccountProvisioningException $e) {
-            $response = $this->jsonError($this->responseFactory, $e->getMessage(), 422);
+            $code = str_starts_with($e->getMessage(), 'Privilege ceiling') ? 403 : 422;
+            $response = $this->jsonError($this->responseFactory, $e->getMessage(), $code);
         }
 
         return $response;
@@ -292,29 +298,21 @@ final readonly class SystemApiInspectorController
     private function hydrateProvisionDto(AppTier $tier, array $body): ProvisionApiAccountDto
     {
         $plane = ApiPlane::tryFromSegment((string) ($body['api_plane'] ?? 'user')) ?? ApiPlane::User;
-        $ownership = ApiOwnershipMode::tryFromValue(
-            is_string($body['ownership_mode'] ?? null) ? $body['ownership_mode'] : null
-        );
-        $scopes = $this->decodeStringList($body['scopes'] ?? null);
-        $allowedIps = $this->decodeStringList($body['allowed_ips'] ?? null);
-
+        $rawOwn = is_string($body['ownership_mode'] ?? null) ? $body['ownership_mode'] : null;
         $dto = new ProvisionApiAccountDto(
-            tierId:               $tier->tierId(),
-            name:                 (string) ($body['name'] ?? ''),
-            apiPlane:             $plane,
-            boundUserId:          isset($body['bound_user_id']) ? (int) $body['bound_user_id'] : null,
-            profileId:            (int) ($body['profile_id'] ?? 0),
-            accessId:             (int) ($body['access_id'] ?? 0),
-            ownershipMode:        $ownership,
-            scopes:               $scopes,
-            allowedIps:           $allowedIps,
-            mtlsFingerprint:      is_string($body['mtls_fingerprint'] ?? null) ? $body['mtls_fingerprint'] : null,
-            rateLimitPerMinute:   max(1, (int) ($body['rate_limit'] ?? 600)),
-            maxRecordsPerHour:    max(1, (int) ($body['max_records_per_hour'] ?? 10000)),
-            expiresAt:            is_string($body['expires_at'] ?? null) ? $body['expires_at'] : null,
+            tierId: $tier->tierId(), name: (string) ($body['name'] ?? ''), apiPlane: $plane,
+            boundUserId: isset($body['bound_user_id']) ? (int) $body['bound_user_id'] : null,
+            profileId: (int) ($body['profile_id'] ?? 0), accessId: (int) ($body['access_id'] ?? 0),
+            ownershipMode: ApiOwnershipMode::tryFromValue($rawOwn),
+            scopes: $this->decodeStringList($body['scopes'] ?? null),
+            allowedIps: $this->decodeStringList($body['allowed_ips'] ?? null),
+            mtlsFingerprint: is_string($body['mtls_fingerprint'] ?? null) ? $body['mtls_fingerprint'] : null,
+            rateLimitPerMinute: max(1, (int) ($body['rate_limit'] ?? 600)),
+            maxRecordsPerHour: max(1, (int) ($body['max_records_per_hour'] ?? 10000)),
+            expiresAt: is_string($body['expires_at'] ?? null) ? $body['expires_at'] : null,
             generateClientSecret: !empty($body['generate_client_secret']),
-            description:          (string) ($body['description'] ?? ''),
-            specialAccess:        isset($body['special_access']) ? (int) $body['special_access'] : 1,
+            description: (string) ($body['description'] ?? ''),
+            specialAccess: isset($body['special_access']) ? (int) $body['special_access'] : 1,
         );
         $validation = (new Validator())->validate($dto);
         if (!$validation->isValid()) {
@@ -330,26 +328,19 @@ final readonly class SystemApiInspectorController
     private function buildActorFromAccountRow(AppTier $tier, array $row): ApiActorIdentity
     {
         $plane = ApiPlane::tryFromSegment((string) ($row['api_plane'] ?? 'user')) ?? ApiPlane::User;
-        $ownership = ApiOwnershipMode::tryFromValue(
-            is_string($row['ownership_mode'] ?? null) ? $row['ownership_mode'] : null
-        );
+        $rawOwn = is_string($row['ownership_mode'] ?? null) ? $row['ownership_mode'] : null;
         $scopes = $this->decodeStringList($row['scopes'] ?? null);
-        $isSystemRoot = !empty($row['is_system_account']) && $plane === ApiPlane::System;
 
         return new ApiActorIdentity(
-            actorKey:             'api_key_' . (int) ($row['id'] ?? 0),
-            tier:                 $tier,
-            plane:                $plane,
-            boundUserId:          max(1, (int) ($row['bound_user_id'] ?? 1)),
-            profileId:            isset($row['profile_id']) ? (int) $row['profile_id'] : null,
-            accessId:             isset($row['access_id']) ? (int) $row['access_id'] : null,
-            structureIds:         [],
-            ownershipMode:        $ownership,
-            apiAccountId:         (int) ($row['id'] ?? 0),
-            grantedScopes:        $scopes !== [] ? $scopes : null,
-            rateLimitPerMinute:   max(1, (int) ($row['rate_limit'] ?? 600)),
-            maxRecordsPerHour:    max(1, (int) ($row['max_records_per_hour'] ?? 10000)),
-            hasSystemRootContext: $isSystemRoot,
+            actorKey: 'api_key_' . (int) ($row['id'] ?? 0), tier: $tier, plane: $plane,
+            boundUserId: max(1, (int) ($row['bound_user_id'] ?? 1)),
+            profileId: isset($row['profile_id']) ? (int) $row['profile_id'] : null,
+            accessId: isset($row['access_id']) ? (int) $row['access_id'] : null,
+            structureIds: [], ownershipMode: ApiOwnershipMode::tryFromValue($rawOwn),
+            apiAccountId: (int) ($row['id'] ?? 0), grantedScopes: $scopes !== [] ? $scopes : null,
+            rateLimitPerMinute: max(1, (int) ($row['rate_limit'] ?? 600)),
+            maxRecordsPerHour: max(1, (int) ($row['max_records_per_hour'] ?? 10000)),
+            hasSystemRootContext: !empty($row['is_system_account']) && $plane === ApiPlane::System,
         );
     }
 

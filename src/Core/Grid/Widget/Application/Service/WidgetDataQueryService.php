@@ -136,7 +136,7 @@ final readonly class WidgetDataQueryService
         ?string $labelMode = null
     ): ?array {
         $row = $this->fetchRelationWidgetRow($relationId);
-        if ($row === null) {
+        if ($row === null || !$this->isRelationRowVisibleToActor($row, $context)) {
             return null;
         }
 
@@ -160,8 +160,18 @@ final readonly class WidgetDataQueryService
     {
         $relTable = $this->tablePrefix . 'core_relation_grid_records';
         $widgetTable = $this->tablePrefix . 'core_widget_records';
+        $relExtra = '';
+        foreach (['owner', 'is_private', 'is_shared', 'shared_with', 'special_access'] as $col) {
+            if (SqlTableSchemaHelper::hasColumn($this->pdo, $relTable, $col)) {
+                $relExtra .= ", r.`{$col}`";
+            }
+        }
+        $wSysCol = SqlTableSchemaHelper::hasColumn($this->pdo, $widgetTable, 'is_system')
+            ? ', w.`is_system`'
+            : '';
         $stmt = $this->pdo->prepare("
-            SELECT r.`widget_params`, w.`category`, w.`name` AS `widget_name`, w.`handler_class`
+            SELECT r.`id`, r.`widget_params`{$relExtra}, w.`category`, w.`name` AS `widget_name`,
+                   w.`handler_class`{$wSysCol}
             FROM `{$relTable}` r
             LEFT JOIN `{$widgetTable}` w ON w.`id` = r.`widget_id`
             WHERE r.`id` = :id
@@ -171,6 +181,21 @@ final readonly class WidgetDataQueryService
         $row = $stmt->fetch(PDO::FETCH_ASSOC);
 
         return is_array($row) ? $row : null;
+    }
+
+    /** @param array<string, mixed> $row */
+    private function isRelationRowVisibleToActor(array $row, PermissionContext $context): bool
+    {
+        if (isset($row['special_access']) && (int) $row['special_access'] !== 1) {
+            return false;
+        }
+        $owner = isset($row['owner']) ? (int) $row['owner'] : 0;
+        $isSystemWidget = !array_key_exists('is_system', $row) || (bool) $row['is_system'];
+        $isPrivate = empty($row['is_shared']) && (array_key_exists('is_private', $row)
+            ? (bool) $row['is_private']
+            : ($owner > 1 || ($owner === 1 && !$isSystemWidget)));
+
+        return !$isPrivate || ($context->actorUserId > 0 && $owner === $context->actorUserId);
     }
 
     /**

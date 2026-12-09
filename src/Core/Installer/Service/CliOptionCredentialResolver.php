@@ -34,10 +34,10 @@ final readonly class CliOptionCredentialResolver
             'status', 'json', 'blueprint', 'languages:', 'templates:',
             'cleanup-installer', 'no-cleanup', 'with-optional', 'with-extensions', 'without-extensions',
             'with-test', 'with-demo', 'without-test', 'without-demo', 'sync-cross-tier', 'skip-initial-cron',
-            'force', 'help', 'profile:', 'db:', 'package:', 'allow-unsupported-jump',
+            'force', 'help', 'profile:', 'db:', 'package:', 'allow-unsupported-jump', 'allow-unsigned',
             'interactive', 'i', 'verbose', 'v', 'check', 'dry-run', 'tier:', 'table-prefix:',
             'no-drop', 'keep-db', 'host:', 'db-host:', 'port:', 'db-port:', 'db-name:',
-            'db-admin-user:', 'db-admin-pass:', 'pass-stdin',
+            'db-admin-user:', 'db-admin-pass:', 'pass-stdin', 'insecure-cli-secrets',
             'admin-user:', 'admin-email:', 'admin-pass:', 'agent-user:', 'agent-email:', 'agent-pass:',
             'user:', 'email:', 'pass:',
         ];
@@ -89,13 +89,46 @@ final readonly class CliOptionCredentialResolver
         }
 
         $envDbPass = $this->readEnv('AMMONLY_DB_ADMIN_PASS');
-        if (array_key_exists('db-admin-pass', $options)) {
+        $allowInlineSecrets = isset($options['insecure-cli-secrets']) || !empty($options['_internal_resolved_secrets']);
+        if (array_key_exists('db-admin-pass', $options) && trim((string) $options['db-admin-pass']) !== '') {
+            if (!$allowInlineSecrets) {
+                throw new \InvalidArgumentException(
+                    'Passing --db-admin-pass via CLI flag is refused because command-line arguments are exposed in '
+                    . 'process lists. Use AMMONLY_DB_ADMIN_PASS or pass --insecure-cli-secrets.'
+                );
+            }
             $dbConfig['password'] = (string) $options['db-admin-pass'];
         } elseif ($envDbPass !== '') {
             $dbConfig['password'] = $envDbPass;
         }
 
         return $dbConfig;
+    }
+
+    /**
+     * Lists CLI password flags supplied without `--insecure-cli-secrets`.
+     *
+     * @param array<string, mixed> $options
+     * @param list<string>         $availableTierNames
+     * @return list<string>
+     */
+    public function findForbiddenCliSecretFlags(array $options, array $availableTierNames = []): array
+    {
+        if (isset($options['insecure-cli-secrets']) || !empty($options['_internal_resolved_secrets'])) {
+            return [];
+        }
+        $secretKeys = ['db-admin-pass', 'admin-pass', 'agent-pass', 'pass'];
+        foreach ($availableTierNames as $tierName) {
+            $secretKeys[] = $tierName . '-pass';
+        }
+        $violations = [];
+        foreach (array_values(array_unique($secretKeys)) as $key) {
+            if (isset($options[$key]) && is_string($options[$key]) && trim($options[$key]) !== '') {
+                $violations[] = '--' . $key;
+            }
+        }
+
+        return $violations;
     }
 
     /**
@@ -113,25 +146,34 @@ final readonly class CliOptionCredentialResolver
         string $rootDir,
         mixed $stdinStream = null
     ): ?array {
-        if ($isAgent) {
-            $offUsers = (array) (WorkspaceExtensionBridge::loadConfig($rootDir)['users'] ?? []);
-            $options['agent'] = true;
-            $options['agent_mode'] = true;
-            $options['with-optional'] = true;
-            foreach ($availableTierNames as $tName) {
-                $tCfg = is_array($offUsers[$tName] ?? null) ? $offUsers[$tName] : [];
-                $options[$tName . '-user'] ??= (string) ($tCfg['username'] ?? $tName);
-                $options[$tName . '-email'] ??= (string) ($tCfg['email'] ?? "{$tName}@localhost.localdomain");
-                $options[$tName . '-pass'] ??= (string) ($tCfg['password'] ?? '');
-            }
-            $aCfg = is_array($offUsers['agent'] ?? null) ? $offUsers['agent'] : [];
-            $options['agent-user'] ??= (string) ($aCfg['username'] ?? '');
-            $options['agent-email'] ??= (string) ($aCfg['email'] ?? '');
-            $options['agent-pass'] ??= (string) ($aCfg['password'] ?? '');
+        $forbiddenFlags = $this->findForbiddenCliSecretFlags($options, $availableTierNames);
+        if ($forbiddenFlags !== []) {
+            fwrite(
+                STDERR,
+                sprintf(
+                    'Error: Passing secrets via CLI flags (%s) is refused because process arguments are exposed in '
+                    . 'process lists. Use --pass-stdin, AMMONLY_ADMIN_PASS / AMMONLY_DB_ADMIN_PASS environment '
+                    . "variables, or pass --insecure-cli-secrets to override.\n",
+                    implode(', ', $forbiddenFlags)
+                )
+            );
 
-            return $options;
+            return null;
+        }
+        if ($isAgent) {
+            return $this->populateAgentModeCredentials($options, $availableTierNames, $rootDir);
         }
 
+        return $this->populateProductionAdminCredentials($options, $stdinStream);
+    }
+
+    /**
+     * @param array<string, mixed> $options
+     * @param resource|null        $stdinStream
+     * @return array<string, mixed>|null
+     */
+    private function populateProductionAdminCredentials(array $options, mixed $stdinStream): ?array
+    {
         $options['default_mode'] = true;
         $adminEmail = trim((string) (
             $options['email'] ?? $options['admin-email'] ?? $options['panel-email']
@@ -155,11 +197,36 @@ final readonly class CliOptionCredentialResolver
         return $options;
     }
 
+    /**
+     * @param array<string, mixed> $options
+     * @param list<string>         $availableTierNames
+     * @return array<string, mixed>
+     */
+    private function populateAgentModeCredentials(array $options, array $availableTierNames, string $rootDir): array
+    {
+        $offUsers = (array) (WorkspaceExtensionBridge::loadConfig($rootDir)['users'] ?? []);
+        $options['agent'] = true;
+        $options['agent_mode'] = true;
+        $options['with-optional'] = true;
+        foreach ($availableTierNames as $tName) {
+            $tCfg = is_array($offUsers[$tName] ?? null) ? $offUsers[$tName] : [];
+            $options[$tName . '-user'] ??= (string) ($tCfg['username'] ?? $tName);
+            $options[$tName . '-email'] ??= (string) ($tCfg['email'] ?? "{$tName}@localhost.localdomain");
+            $options[$tName . '-pass'] ??= (string) ($tCfg['password'] ?? '');
+        }
+        $aCfg = is_array($offUsers['agent'] ?? null) ? $offUsers['agent'] : [];
+        $options['agent-user'] ??= (string) ($aCfg['username'] ?? '');
+        $options['agent-email'] ??= (string) ($aCfg['email'] ?? '');
+        $options['agent-pass'] ??= (string) ($aCfg['password'] ?? '');
+
+        return $options;
+    }
+
     private function validateAdminCredentials(string $adminEmail, string $adminPass): ?string
     {
         if ($adminEmail === '' || filter_var($adminEmail, FILTER_VALIDATE_EMAIL) === false || $adminPass === '') {
             return "Error: Initial administrator login (valid email address via --email or AMMONLY_ADMIN_EMAIL) "
-                . "and password (--pass, --pass-stdin, or AMMONLY_ADMIN_PASS) are required.\n";
+                . "and password (--pass-stdin or AMMONLY_ADMIN_PASS) are required.\n";
         }
         if (!(new ConsoleWizardPrompter())->meetsPasswordPolicy($adminPass)) {
             return "Error: Initial administrator password does not meet security policy "

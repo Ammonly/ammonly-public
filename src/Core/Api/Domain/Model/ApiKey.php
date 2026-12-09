@@ -48,6 +48,7 @@ final readonly class ApiKey
         public int $maxRecordsPerHour = 10_000,
         public bool $isSystemAccount = false,
         public int $specialAccess = 1,
+        public ?string $secretHash = null,
     ) {
     }
 
@@ -157,5 +158,23 @@ final readonly class ApiKey
     public function verifySecret(string $rawToken): bool
     {
         return hash_equals($this->keyHash, hash('sha256', $rawToken));
+    }
+
+    public function requiresClientSecret(): bool
+    {
+        return $this->secretHash !== null && trim($this->secretHash) !== '';
+    }
+
+    /**
+     * Verifies optional Argon2id secondary client secret (`X-API-Secret`) when configured on the account.
+     */
+    public function verifyClientSecret(string $rawClientSecret): bool
+    {
+        if (!$this->requiresClientSecret()) {
+            return true;
+        }
+        $candidate = trim($rawClientSecret);
+
+        return $candidate !== '' && password_verify($candidate, (string) $this->secretHash);
     }
 }

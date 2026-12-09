@@ -159,7 +159,7 @@ final readonly class AuditApiController
      */
     public function actionBackfillGeoIp(ServerRequestInterface $request): ResponseInterface
     {
-        [, $authError] = $this->authenticateAndAuthorize($request, self::MODE_BACKFILL_GEO);
+        [$ctx, $authError] = $this->authenticateAndAuthorize($request, self::MODE_BACKFILL_GEO);
         if ($authError !== null) {
             return $authError;
         }
@@ -169,11 +169,19 @@ final readonly class AuditApiController
             return $this->jsonError($this->factory, 'Validation failed.', 422, $validated->getErrors());
         }
 
-        return $this->executeGeoIpBackfill($validated->dto);
+        return $this->executeGeoIpBackfill($validated->dto, $ctx);
     }
 
-    private function executeGeoIpBackfill(BackfillGeoIpRequestDto $dto): ResponseInterface
+    private function executeGeoIpBackfill(BackfillGeoIpRequestDto $dto, PermissionContext $ctx): ResponseInterface
     {
+        $actorTier = AppTier::tryFromTierId($ctx->actorTierId) ?? AppTier::panel();
+        if ($actorTier !== AppTier::panel() && $dto->tier !== $actorTier->value) {
+            return $this->jsonError(
+                $this->factory,
+                'Cross-tier GeoIP backfill requires Panel control-plane authority.',
+                403
+            );
+        }
         $pdo = $this->pdo ?? FallbackPdoResolver::resolveDefaultConnection();
         if (!$pdo instanceof PDO) {
             return $this->jsonError($this->factory, 'Database connection is unavailable.', 503);
@@ -302,12 +310,11 @@ final readonly class AuditApiController
         }
 
         return match ($mode) {
-            self::MODE_PRUNE => $this->permissionGuard->canAction($ctx, self::MODE_PRUNE, 'audit')
-                || $this->permissionGuard->canTool($ctx, self::TOOL_SYSTEM_AUDIT),
-            self::MODE_BACKFILL_GEO => $this->permissionGuard->canAction($ctx, self::MODE_PRUNE, 'audit')
-                || $this->permissionGuard->canTool($ctx, self::TOOL_SYSTEM_AUDIT)
-                || $this->permissionGuard->canView($ctx, 'logs_auth')
-                || $this->permissionGuard->canView($ctx, 'system.audit_log'),
+            self::MODE_PRUNE, self::MODE_BACKFILL_GEO => $this->permissionGuard->canAction(
+                $ctx,
+                self::MODE_PRUNE,
+                'audit'
+            ) || $this->permissionGuard->canTool($ctx, self::TOOL_SYSTEM_AUDIT),
             default => $this->permissionGuard->canView($ctx, 'system.audit_log')
                 || $this->permissionGuard->canTool($ctx, self::TOOL_SYSTEM_AUDIT),
         };

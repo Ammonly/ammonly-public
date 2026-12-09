@@ -110,8 +110,15 @@ final readonly class ShopCustomerAuthApiController
             $customer = $this->customerService->register($dto);
             $this->registrationMailer?->sendWelcomeEmail($customer, $locale, $host);
             $this->subscribeNewsletterSafely($dto, $customer, $locale, $ip, $host);
+            $requireVer = $this->configService?->requireEmailVerificationBeforeLogin() ?? true;
 
-            return $this->completeApiAuthResponse($request, $customer, 'Registration successful.', 201, true);
+            return $requireVer
+                ? $this->jsonSuccess($this->responseFactory, [
+                    'message'              =>
+                        'Registration submitted. Check your email inbox for verification instructions.',
+                    'verification_pending' => true,
+                ], 201)
+                : $this->completeApiAuthResponse($request, $customer, 'Registration successful.', 201, true);
         } catch (InvalidArgumentException $e) {
             return $this->jsonError($this->responseFactory, $e->getMessage(), 400);
         }
@@ -333,7 +340,7 @@ final readonly class ShopCustomerAuthApiController
 
         return $this->jsonSuccess($this->responseFactory, [
             'message' => 'Logged out successfully.',
-        ], 200)->withAddedHeader('Set-Cookie', $expiredCookie);
+        ], 200)->withHeader('Clear-Site-Data', '"storage"')->withAddedHeader('Set-Cookie', $expiredCookie);
     }
 
     private function lockoutResponder(): ShopCustomerAuthLockoutResponder

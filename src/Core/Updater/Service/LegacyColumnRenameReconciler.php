@@ -158,12 +158,14 @@ final readonly class LegacyColumnRenameReconciler
                 $changes += $this->repositionTableTrailingSharedIndex($tbl, array_keys($expIdx), $driver);
             }
         }
-        if (
-            isset($liveTables[AppTier::shop()->prefix() . 'mod_orders_inventory'])
-            && $this->isTableEmpty(AppTier::shop()->prefix() . 'mod_orders_inventory')
-            && $this->execSafe("DROP TABLE `{$shopPrefix}mod_orders_inventory`")
-        ) {
-            $changes++;
+        foreach (['mod_orders_inventory', 'mod_coupon_usages_records', 'mod_coupons_records'] as $retSfx) {
+            $retTbl = $shopPrefix . $retSfx;
+            if (isset($liveTables[$retTbl]) && $this->isTableEmpty($retTbl)
+                && $this->execSafe("DROP TABLE `{$retTbl}`")
+            ) {
+                $this->revokeDroppedShopTableGrants($retTbl, $driver);
+                $changes++;
+            }
         }
 
         return $changes;
@@ -358,33 +360,21 @@ final readonly class LegacyColumnRenameReconciler
                 continue;
             }
 
-            $quotedLegacy = SqlIdentifierValidator::quote($legacy);
-            $quotedTarget = SqlIdentifierValidator::quote($target);
-
+            [$quotedLegacy, $quotedTarget] = [
+                SqlIdentifierValidator::quote($legacy), SqlIdentifierValidator::quote($target),
+            ];
             try {
-                if (
-                    $driver !== 'sqlite'
-                    && $rule['relax_mysql_type'] !== null
+                if ($driver !== 'sqlite' && $rule['relax_mysql_type'] !== null
                     && ($liveCols[$legacy]['nullable'] ?? true) === false
                 ) {
-                    $this->pdo->exec(sprintf(
-                        'ALTER TABLE %s MODIFY COLUMN %s %s',
-                        $quotedTable,
-                        $quotedLegacy,
-                        $rule['relax_mysql_type']
-                    ));
+                    $relaxType = $rule['relax_mysql_type'];
+                    $this->pdo->exec("ALTER TABLE {$quotedTable} MODIFY COLUMN {$quotedLegacy} {$relaxType}");
                 }
-
-                $this->pdo->exec(sprintf(
-                    "UPDATE %s SET %s = %s WHERE (%s IS NULL OR %s = '') AND %s IS NOT NULL AND %s <> ''",
-                    $quotedTable,
-                    $quotedTarget,
-                    $quotedLegacy,
-                    $quotedTarget,
-                    $quotedTarget,
-                    $quotedLegacy,
-                    $quotedLegacy
-                ));
+                $this->pdo->exec(
+                    "UPDATE {$quotedTable} SET {$quotedTarget} = {$quotedLegacy} "
+                    . "WHERE ({$quotedTarget} IS NULL OR {$quotedTarget} = '') "
+                    . "AND {$quotedLegacy} IS NOT NULL AND {$quotedLegacy} <> ''"
+                );
                 $applied++;
             } catch (Exception $e) {
                 error_log(sprintf('[LegacyColumnRenameReconciler] %s: %s', $tableName, $e->getMessage()));
@@ -392,5 +382,16 @@ final readonly class LegacyColumnRenameReconciler
         }
 
         return $applied;
+    }
+
+    private function revokeDroppedShopTableGrants(string $tableName, string $driver): void
+    {
+        if ($driver !== 'mysql') {
+            return;
+        }
+        $qTbl = SqlIdentifierValidator::quote($tableName);
+        foreach (['localhost', '127.0.0.1', '%'] as $host) {
+            $this->execSafe("REVOKE SELECT, INSERT, UPDATE, DELETE ON {$qTbl} FROM 'usr_shop'@'{$host}'");
+        }
     }
 }

@@ -17,6 +17,8 @@ use App\Core\Engine\Domain\Model\PermissionContext;
 use App\Core\Engine\Domain\Model\RelationGridMetadata;
 use App\Core\Engine\Domain\Model\WidgetMetadata;
 use App\Core\Engine\Domain\Repository\MetadataRepositoryInterface;
+use App\Core\Engine\Infrastructure\Schema\SqlTableSchemaHelper;
+use App\Core\Grid\Widget\Application\Security\GridWidgetAccessGuard;
 use App\Core\Grid\Widget\WidgetRegistryInterface;
 use App\Core\Tier\Application\Service\TierPrefixResolver;
 use DomainException;
@@ -74,10 +76,11 @@ final readonly class WidgetPlacementManagementService
         ServerRequestInterface $request
     ): array {
         $guard = $this->assertAuthenticatedWithGuard($context);
+        $accessGuard = new GridWidgetAccessGuard($guard);
         $targetModuleName = (string) ($data['target_module'] ?? self::DEFAULT_MODULE);
         CrossTierBoundaryGuard::assertModuleTierBoundary($targetModuleName, $context);
         $targetModule = $this->metadataRepository->findModule($targetModuleName);
-        if (!$this->canCreatePlacementOnTarget($guard, $context, $targetModule, $data)) {
+        if (!$accessGuard->canCreatePlacementOnTarget($context, $targetModule, $data)) {
             throw new PermissionDeniedException(
                 sprintf('Forbidden: You lack permission to create widgets in "%s".', $targetModule->name)
             );
@@ -100,6 +103,10 @@ final readonly class WidgetPlacementManagementService
         $uniqueRelName = 'rel_' . $targetModule->name . '_' . time() . '_' . random_int(100, 999);
         $rawTabId = isset($data['tab_id']) ? (int) $data['tab_id'] : 0;
         $tabId = $rawTabId > 0 ? $rawTabId : null;
+        if ($tabId !== null) {
+            $accessGuard->assertTargetTabWritable($this->pdo, $this->tablePrefix, $tabId, $targetModule, $context);
+        }
+        $def['owner'] = $userId;
         $placement = ['pos_y' => $nextY, 'width' => $width, 'height' => $height];
         $newRelationId = $this->persistenceService->insertRelationGridRecord(
             $uniqueRelName, $targetModule->id, $newWidgetId, $placement, $def, $userId, $tabId
@@ -191,10 +198,13 @@ final readonly class WidgetPlacementManagementService
         $this->assertAuthenticatedWithGuard($context);
         $relTable = $this->quotedRelationTable();
         $widgetTable = $this->quotedWidgetTable();
+        $relRaw = $this->tablePrefix . self::TABLE_RELATION_GRID;
+        $privCols = (SqlTableSchemaHelper::hasColumn($this->pdo, $relRaw, 'is_private') ? ', r.`is_private`' : '')
+            . (SqlTableSchemaHelper::hasColumn($this->pdo, $relRaw, 'is_shared') ? ', r.`is_shared`' : '');
         $stmt = $this->pdo->prepare("
             SELECT r.`id`, r.`name`, r.`label`, r.`module_id`, r.`widget_id`,
                    r.`pos_x`, r.`pos_y`, r.`width`, r.`height`, r.`widget_params`,
-                   r.`created_by`, r.`owner`,
+                   r.`created_by`, r.`owner`{$privCols},
                    w.`name` AS `widget_name`, w.`category`, w.`description`, w.`handler_class`
             FROM {$relTable} r
             LEFT JOIN {$widgetTable} w ON w.`id` = r.`widget_id`
@@ -236,8 +246,12 @@ final readonly class WidgetPlacementManagementService
     /** @return array<string, mixed> */
     private function fetchPlacementOwnershipRow(int $relationId, string $relTable): array
     {
+        $relRaw = $this->tablePrefix . self::TABLE_RELATION_GRID;
+        $privCols = (SqlTableSchemaHelper::hasColumn($this->pdo, $relRaw, 'is_private') ? ', `is_private`' : '')
+            . (SqlTableSchemaHelper::hasColumn($this->pdo, $relRaw, 'is_shared') ? ', `is_shared`' : '');
         $stmt = $this->pdo->prepare(
-            "SELECT `id`, `module_id`, `widget_id`, `owner`, `created_by` FROM {$relTable} WHERE `id` = :id LIMIT 1"
+            "SELECT `id`, `module_id`, `widget_id`, `owner`, `created_by`{$privCols} "
+            . "FROM {$relTable} WHERE `id` = :id LIMIT 1"
         );
         $stmt->execute([':id' => $relationId]);
         /** @var array<string, mixed>|false $row */
@@ -308,71 +322,36 @@ final readonly class WidgetPlacementManagementService
         return $this->guard;
     }
 
-    /** @param array<string, mixed> $data */
-    private function canCreatePlacementOnTarget(
-        PermissionGuard $guard,
-        PermissionContext $context,
-        ModuleMetadata $targetModule,
-        array $data
-    ): bool {
-        if (!$guard->canView($context, 'module', $targetModule->name)) {
-            return false;
-        }
-        if ($targetModule->name !== self::DEFAULT_MODULE) {
-            return $guard->canAction($context, 'create', $targetModule->name);
-        }
-        $sourceModule = trim((string) (
-            $data['widget_params']['source_module'] ?? $data['widget_params']['module']
-            ?? $data['source_module'] ?? $data['module'] ?? ''
-        ));
-        if ($sourceModule !== '') {
-            CrossTierBoundaryGuard::assertModuleTierBoundary($sourceModule, $context);
-        }
-
-        return $sourceModule === '' || $guard->canView($context, 'module', $sourceModule);
-    }
-
     /** @param array<string, mixed> $row */
     private function canManagePlacement(array $row, PermissionContext $context, string $operation): bool
     {
-        if (!$context->isAuthenticated() || $context->actorUserId <= 0 || $this->guard === null) {
+        if ($this->guard === null) {
             return false;
         }
+        $targetMod = $this->resolvePlacementModule((int) ($row['module_id'] ?? 0));
+        $effectiveModule = $targetMod !== null ? $targetMod->name : self::DEFAULT_MODULE;
 
-        $moduleName = $this->resolvePlacementModuleName((int) ($row['module_id'] ?? 0));
-        $effectiveModule = $moduleName !== '' ? $moduleName : self::DEFAULT_MODULE;
-        CrossTierBoundaryGuard::assertModuleTierBoundary($effectiveModule, $context);
-        $isOwnDashboardPlacement = $effectiveModule === self::DEFAULT_MODULE
-            && (
-                (int) ($row['owner'] ?? 0) === $context->actorUserId
-                || (int) ($row['created_by'] ?? 0) === $context->actorUserId
-            );
-        $hasModuleGrant = $this->guard->canView($context, 'module', $effectiveModule)
-            && ($isOwnDashboardPlacement || $this->guard->canAction($context, $operation, $effectiveModule));
-        if (!$hasModuleGrant) {
-            return false;
-        }
-
-        $row['module_name'] = $effectiveModule;
-
-        return $this->guard->canRecord($context, $row, $operation);
+        return (new GridWidgetAccessGuard($this->guard))->canManagePlacementRow(
+            $row,
+            $targetMod,
+            $effectiveModule,
+            $context,
+            $operation
+        );
     }
 
-    private function resolvePlacementModuleName(int $moduleId): string
+    private function resolvePlacementModule(int $moduleId): ?ModuleMetadata
     {
         if ($moduleId <= 0) {
-            return '';
+            return null;
         }
-
         try {
-            return $this->metadataRepository->findModuleById($moduleId)->name;
+            return $this->metadataRepository->findModuleById($moduleId);
         } catch (Exception) {
-            $found = array_find(
+            return array_find(
                 $this->metadataRepository->findAllActiveModules(),
                 static fn($mod): bool => $mod->id === $moduleId
             );
-
-            return $found !== null ? $found->name : '';
         }
     }
 

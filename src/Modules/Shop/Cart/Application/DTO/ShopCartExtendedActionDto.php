@@ -9,24 +9,21 @@ namespace App\Modules\Shop\Cart\Application\DTO;
 defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
 /**
- * Validated request DTO for Cart 2.0 coupon, quick-order SKU/CSV, and Save-for-Later actions.
+ * Validated request DTO for Cart 2.0 gift-card, quick-order SKU/CSV, and Save-for-Later actions.
  */
 final class ShopCartExtendedActionDto
 {
-    public string $couponCode = '';
     public string $giftCardCode = '';
     public string $skuLines = '';
     public int $itemId = 0;
     public int $savedId = 0;
 
     public function __construct(
-        string $couponCode = '',
         string $skuLines = '',
         int|string $itemId = 0,
         int|string $savedId = 0,
         string $giftCardCode = ''
     ) {
-        $this->couponCode = trim($couponCode);
         $this->skuLines = trim($skuLines);
         $this->itemId = is_numeric($itemId) ? (int) $itemId : 0;
         $this->savedId = is_numeric($savedId) ? (int) $savedId : 0;
@@ -36,7 +33,6 @@ final class ShopCartExtendedActionDto
     public function __set(string $name, mixed $value): void
     {
         match ($name) {
-            'coupon_code'    => $this->couponCode = is_scalar($value) ? trim((string) $value) : '',
             'gift_card_code' => $this->giftCardCode = is_scalar($value) ? trim((string) $value) : '',
             'sku_lines'      => $this->skuLines = is_scalar($value) ? trim((string) $value) : '',
             'item_id'        => $this->itemId = is_numeric($value) ? (int) $value : 0,
@@ -47,6 +43,6 @@ final class ShopCartExtendedActionDto
 
     public function __isset(string $name): bool
     {
-        return in_array($name, ['coupon_code', 'gift_card_code', 'sku_lines', 'item_id', 'saved_id'], true);
+        return in_array($name, ['gift_card_code', 'sku_lines', 'item_id', 'saved_id'], true);
     }
 }

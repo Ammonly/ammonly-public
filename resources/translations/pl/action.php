@@ -117,6 +117,8 @@ return [
     'Collapsible sections' => 'Sekcje zwijane (akordeon)',
     'Summary fields only' => 'Tylko pola podsumowania',
     'add_widget' => 'Dodaj widżet',
+    'Add Widget' => 'Dodaj widżet',
+    'Manage System & Cross-Module Nodes' => 'Zarządzaj węzłami systemowymi i międzymodułowymi',
     'Edit in Wizard' => 'Edytuj w kreatorze',
     'edit_in_wizard' => 'Edytuj w kreatorze',
     'field_builder_wizard' => 'Kreator pól (Field Builder)',

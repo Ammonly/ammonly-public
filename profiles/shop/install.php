@@ -26,7 +26,7 @@ return [
     'modules'        => [
         'dashboard', 'notifications', 'shop_banners', 'shop_cart', 'shop_catalog',
         'shop_categories', 'shop_checkout', 'shop_companies', 'shop_complaints', 'shop_contacts',
-        'shop_coupons', 'shop_digital_deliveries', 'shop_inquiries', 'shop_invoices',
+        'shop_digital_deliveries', 'shop_inquiries', 'shop_invoices',
         'shop_newsletter', 'shop_orders', 'shop_pages', 'shop_products', 'shop_quotes',
         'shop_returns', 'shop_reviews', 'shop_services', 'shop_settings', 'shop_tickets',
     ],

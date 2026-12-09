@@ -8,8 +8,10 @@ namespace App\Core\Instance\Application\Service;
 
 defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
+use App\Core\Engine\Domain\Model\PermissionContext;
 use App\Core\Grid\GridRequest;
 use App\Core\Instance\Domain\Model\UserInstance;
+use App\Core\Instance\Infrastructure\Client\RemoteInstanceApiClient;
 use App\Core\Instance\Infrastructure\Client\RemoteInstanceApiClientInterface;
 use InvalidArgumentException;
 
@@ -33,6 +35,13 @@ final readonly class RemoteInstanceEngineGateway implements RemoteInstanceEngine
     public function __construct(
         private RemoteInstanceApiClientInterface $apiClient
     ) {
+    }
+
+    public function withActorContext(?PermissionContext $actorContext): self
+    {
+        return $this->apiClient instanceof RemoteInstanceApiClient
+            ? new self($this->apiClient->withActorContext($actorContext))
+            : $this;
     }
 
     /**

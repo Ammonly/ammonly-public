@@ -37,6 +37,62 @@ final readonly class AiPreflightEnricherService
      */
     public function computeRecordSnapshotHash(AppTier $targetTier, string $moduleName, int $recordId): string
     {
+        $normalized = $this->fetchAuthorizedRecord($targetTier, $moduleName, $recordId);
+        ksort($normalized);
+
+        return hash('sha256', (string) json_encode($normalized, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES));
+    }
+
+    /**
+     * Resolves server-authoritative target identity, anti-TOCTOU snapshot hash, and field-level diff rows (`#171`).
+     *
+     * @param array<string, mixed> $payload
+     * @return array{
+     *     snapshot_hash: ?string,
+     *     target_label: string,
+     *     changes: list<array{field: string, old_value: ?string, new_value: string}>
+     * }
+     */
+    public function inspectTargetRecordAndDiff(
+        AppTier $targetTier,
+        string $moduleName,
+        string $method,
+        ?int $recordId,
+        array $payload,
+    ): array {
+        if ($method === 'POST') {
+            return [
+                'snapshot_hash' => null,
+                'target_label'  => 'NEW ' . $moduleName,
+                'changes'       => $this->buildFieldDiffRows([], $payload),
+            ];
+        }
+        if ($recordId === null || $recordId <= 0) {
+            throw AiCopilotException::policyDenied('Valid positive record ID is required for update/delete.');
+        }
+
+        $liveRecord = $this->fetchAuthorizedRecord($targetTier, $moduleName, $recordId);
+        $sorted = $liveRecord;
+        ksort($sorted);
+        $snapshotHash = hash('sha256', (string) json_encode($sorted, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES));
+        $title = $this->extractRecordDisplayTitle($liveRecord);
+        $targetLabel = $title !== ''
+            ? sprintf('%s #%d — %s', $moduleName, $recordId, $title)
+            : sprintf('%s #%d', $moduleName, $recordId);
+        $changes = $method === 'DELETE'
+            ? [['field' => 'record', 'old_value' => $targetLabel, 'new_value' => 'DELETE']]
+            : $this->buildFieldDiffRows($liveRecord, $payload);
+
+        return [
+            'snapshot_hash' => $snapshotHash,
+            'target_label'  => $targetLabel,
+            'changes'       => $changes,
+        ];
+    }
+
+    /** @return array<string, mixed> */
+    private function fetchAuthorizedRecord(AppTier $targetTier, string $moduleName, int $recordId): array
+    {
         if ($recordId <= 0) {
             throw AiCopilotException::policyDenied('Valid positive record ID is required for update/delete.');
         }
@@ -48,10 +104,65 @@ final readonly class AiPreflightEnricherService
             );
         }
 
-        $normalized = is_array($resp->data['record'] ?? null) ? $resp->data['record'] : $resp->data;
-        ksort($normalized);
+        return is_array($resp->data['record'] ?? null) ? $resp->data['record'] : $resp->data;
+    }
 
-        return hash('sha256', (string) json_encode($normalized, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES));
+    /** @param array<string, mixed> $record */
+    private function extractRecordDisplayTitle(array $record): string
+    {
+        $fullName = trim(((string) ($record['first_name'] ?? '')) . ' ' . ((string) ($record['last_name'] ?? '')));
+        if ($fullName !== '') {
+            return mb_substr($fullName, 0, 80, 'UTF-8');
+        }
+        foreach (['name', 'subject', 'title', 'label', 'username', 'email', 'code'] as $col) {
+            $val = isset($record[$col]) && is_scalar($record[$col]) ? trim((string) $record[$col]) : '';
+            if ($val !== '') {
+                return mb_substr($val, 0, 80, 'UTF-8');
+            }
+        }
+
+        return '';
+    }
+
+    /**
+     * @param array<string, mixed> $liveRecord
+     * @param array<string, mixed> $payload
+     * @return list<array{field: string, old_value: ?string, new_value: string}>
+     */
+    private function buildFieldDiffRows(array $liveRecord, array $payload): array
+    {
+        $rows = [];
+        foreach (array_slice($payload, 0, 15, true) as $field => $newVal) {
+            $fieldKey = trim((string) $field);
+            if ($fieldKey === '') {
+                continue;
+            }
+            $oldFormatted = array_key_exists($fieldKey, $liveRecord)
+                ? $this->formatDiffValue($liveRecord[$fieldKey])
+                : null;
+            $rows[] = [
+                'field'     => $fieldKey,
+                'old_value' => $oldFormatted,
+                'new_value' => $this->formatDiffValue($newVal),
+            ];
+        }
+
+        return $rows;
+    }
+
+    private function formatDiffValue(mixed $val): string
+    {
+        if ($val === null || $val === '') {
+            return '—';
+        }
+        if (is_bool($val)) {
+            return $val ? 'true' : 'false';
+        }
+        $raw = is_scalar($val)
+            ? trim((string) $val)
+            : (string) json_encode($val, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
+
+        return mb_substr($raw !== '' ? $raw : '—', 0, 120, 'UTF-8');
     }
 
     /**

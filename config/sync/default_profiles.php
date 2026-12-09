@@ -22,11 +22,11 @@ return [
     'uitype_id_fallback_badges' => $badges['uitype_id_fallback_badges'],
     'synchronized_lifecycle_modules' => [
         'companies', 'contacts', 'tickets', 'comments', 'documents',
-        'work_time', 'emails', 'sold_items', 'knowledge_base', 'inquiries', 'carts', 'newsletter',
+        'work_time', 'emails', 'sold_items', 'knowledge_base', 'inquiries', 'carts', 'newsletter', 'reviews',
     ],
     'audit_tab_modules' => [
         'tickets', 'companies', 'contacts', 'contracts',
-        'sold_items', 'knowledge_base', 'inquiries', 'carts',
+        'sold_items', 'knowledge_base', 'inquiries', 'carts', 'reviews',
     ],
     'profiles' => [
         1 => [
@@ -336,6 +336,16 @@ return [
                         'email', 'first_name', 'last_name', 'categories', 'newsletter_status',
                         'source', 'language_code', 'consent_version', 'category_states_json',
                         'subscribed_at', 'confirmed_at', 'unsubscribed_at', 'special_access',
+                    ],
+                    'picklist_maps' => [],
+                ],
+                'reviews' => [
+                    'source_module' => 'reviews',
+                    'target_module' => 'shop_reviews',
+                    'direction'     => 'bidirectional',
+                    'copy_fields'   => [
+                        'review_number', 'title', 'review_status', 'rating', 'author_name',
+                        'content', 'pros', 'cons', 'seller_reply', 'seller_reply_at', 'special_access',
                     ],
                     'picklist_maps' => [],
                 ],

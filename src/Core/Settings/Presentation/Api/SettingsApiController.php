@@ -83,6 +83,9 @@ final readonly class SettingsApiController implements SettingsSourceProviderInte
         $maskedData = [];
         $meta = [];
         foreach ($rawAll as $settingKey => $rawValue) {
+            if (in_array(strtolower(trim((string) $settingKey)), ['system_api_token', 'system_api_token_hash'], true)) {
+                continue;
+            }
             $isSecret = SettingsSecretMasker::isSecret($settingKey);
             $maskedData[$settingKey] = $isSecret ? SettingsSecretMasker::MASK_PLACEHOLDER : $rawValue;
             $meta[$settingKey] = [
@@ -118,7 +121,7 @@ final readonly class SettingsApiController implements SettingsSourceProviderInte
             $safeTier = CrossTierBoundaryGuard::assertAndResolveLevel($rawTier, $ctx);
             [$tierCode, $targetPrefix] = $this->catalogService->resolveTargetTier($safeTier);
             $canEdit = $this->canEditSettings($ctx, $guard);
-            $payload = $this->catalogService->buildCatalog($tierCode, $targetPrefix, $canEdit);
+            $payload = $this->catalogService->buildCatalog($tierCode, $targetPrefix, $canEdit, $ctx);
             $payload['success'] = (bool) ($payload['status'] ?? true);
             $response = $this->buildJsonResponse($this->responseFactory, $payload);
         } catch (PermissionDeniedException) {
@@ -149,7 +152,12 @@ final readonly class SettingsApiController implements SettingsSourceProviderInte
             return $this->forbiddenResponse(self::MSG_VIEW_ACCESS_DENIED);
         }
 
-        $rawValue = $this->getSettingFromDb($key);
+        $isHiddenSecurityKey = in_array(
+            strtolower(trim($key)),
+            ['system_api_token', 'system_api_token_hash'],
+            true
+        );
+        $rawValue = $isHiddenSecurityKey ? null : $this->getSettingFromDb($key);
         if ($rawValue === null) {
             return $this->buildJsonResponse($this->responseFactory, [
                 'success' => false,
@@ -226,7 +234,13 @@ final readonly class SettingsApiController implements SettingsSourceProviderInte
         [$tierCode, $targetPrefix] = $this->catalogService->resolveTargetTier($safeTier);
 
         try {
-            $res = $this->catalogService->updateSetting($key, $dto->normalizedRawValue(), $tierCode, $targetPrefix);
+            $res = $this->catalogService->updateSetting(
+                $key,
+                $dto->normalizedRawValue(),
+                $tierCode,
+                $targetPrefix,
+                $ctx
+            );
             $res['body']['success'] = (bool) ($res['body']['status'] ?? ($res['http_status'] < 400));
 
             return $this->buildJsonResponse($this->responseFactory, $res['body'], $res['http_status']);

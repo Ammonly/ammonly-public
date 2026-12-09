@@ -15,6 +15,8 @@ use App\Core\Engine\Application\Service\RecordDuplicateDetectorService;
 use App\Core\Engine\Application\Service\UniversalRecordMergeService;
 use App\Core\Engine\Domain\Exception\PermissionDeniedException;
 use App\Core\Engine\Domain\Model\PermissionContext;
+use App\Core\Security\StepUp\Exception\MfaStepUpRequiredException;
+use App\Core\Security\StepUp\Http\MfaStepUpResponseBuilder;
 use App\Modules\Integrations\Application\Service\EntityRegistryLookupService;
 use App\Shared\Infrastructure\Http\ApiResponseTrait;
 use App\Shared\Infrastructure\Validation\RequestValidationService;
@@ -125,10 +127,11 @@ final readonly class EntityRegistryAndDuplicateApiController
             ]);
         }
 
-        return $this->executeMerge($module, $tableName, $masterId, $dto, $context);
+        return $this->executeMerge($request, $module, $tableName, $masterId, $dto, $context);
     }
 
     private function executeMerge(
+        ServerRequestInterface $request,
         string $module,
         string $tableName,
         int $masterId,
@@ -152,6 +155,8 @@ final readonly class EntityRegistryAndDuplicateApiController
                 $dto->fieldOverrides
             ) ?? [];
             $response = $this->jsonSuccess($this->factory, $res);
+        } catch (MfaStepUpRequiredException $e) {
+            $response = MfaStepUpResponseBuilder::buildFromException($this->factory, $e, $request);
         } catch (PermissionDeniedException $e) {
             error_log('[EntityRegistryAndDuplicateApiController] Merge denied: ' . $e->getMessage());
             $response = $this->jsonError($this->factory, self::ERR_FORBIDDEN, 403);

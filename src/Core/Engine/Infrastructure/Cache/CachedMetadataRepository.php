@@ -226,14 +226,14 @@ final class CachedMetadataRepository implements
         return $this->fallback->findFacetedFilterOptions($module, $fields, $context);
     }
 
-    public function findAllUserOptions(?string $tablePrefix = null): array
+    public function findAllUserOptions(?string $tablePrefix = null, ?PermissionContext $context = null): array
     {
-        return $this->fallback->findAllUserOptions($tablePrefix);
+        return $this->fallback->findAllUserOptions($tablePrefix, $context);
     }
 
-    public function findAllStructureOptions(?string $tablePrefix = null): array
+    public function findAllStructureOptions(?string $tablePrefix = null, ?PermissionContext $context = null): array
     {
-        return $this->fallback->findAllStructureOptions($tablePrefix);
+        return $this->fallback->findAllStructureOptions($tablePrefix, $context);
     }
 
     public function findAllPicklistOptions(?int $moduleId = null): array

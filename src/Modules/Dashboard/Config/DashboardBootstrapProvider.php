@@ -64,12 +64,18 @@ final readonly class DashboardBootstrapProvider
             null,
             $sec->permissionGuard
         );
-        $apiController = new DashboardApiController($widgetsService, $actionService, $psr17Factory);
+        $apiController = new DashboardApiController(
+            $widgetsService,
+            $actionService,
+            $psr17Factory,
+            $sec->permissionGuard
+        );
         $htmxController = new DashboardHtmxController(
             $widgetsService,
             $actionService,
             $sec->twig,
-            $psr17Factory
+            $psr17Factory,
+            $sec->permissionGuard
         );
         $gridTabsService = new GridTabsQueryService(
             new SqlMetadataRepository($pdo, null, null, null, $userPrefix),
@@ -86,7 +92,9 @@ final readonly class DashboardBootstrapProvider
             $instanceContextManager,
             $gridTabsService,
             $userPrefix,
-            $tierContextService
+            $tierContextService,
+            null,
+            $sec->permissionGuard
         );
 
         return [

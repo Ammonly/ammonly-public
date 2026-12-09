@@ -8,7 +8,9 @@ namespace App\Modules\Shop\Customer\Application\Service;
 
 defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
+use App\Core\Settings\Infrastructure\Service\RuntimeSettingResolver;
 use App\Core\Sync\Application\Service\ShopSyncOutboxService;
+use App\Core\Tier\Domain\Model\AppTier;
 use App\Modules\Shop\Application\Service\StorefrontConfigService;
 use App\Modules\Shop\Cart\Application\Service\ShopCartService;
 use App\Modules\Shop\Cart\Domain\Model\Cart;
@@ -30,6 +32,7 @@ use PDO;
 final readonly class ShopPortalErpBridgeService
 {
     private const string SQL_DATETIME_FORMAT = 'Y-m-d H:i:s';
+    private PDO $pdo;
     private SqlShopPortalErpRepository $repository;
     private StorefrontConfigService $configService;
 
@@ -39,6 +42,7 @@ final readonly class ShopPortalErpBridgeService
         private ?ShopSyncOutboxService $outboxService = null,
         ?StorefrontConfigService $configService = null
     ) {
+        $this->pdo = $pdo;
         $this->repository = $repository ?? new SqlShopPortalErpRepository($pdo);
         $this->configService = $configService ?? new StorefrontConfigService(new SqlStorefrontLayoutRepository($pdo));
     }
@@ -161,14 +165,18 @@ final readonly class ShopPortalErpBridgeService
             throw new InvalidArgumentException('Appointment subject is required.');
         }
         $start = new DateTimeImmutable($slotStartIso);
-        if ($start <= new DateTimeImmutable('-5 minutes')) {
+        $now = new DateTimeImmutable();
+        if ($start <= $now->modify('-5 minutes')) {
             throw new InvalidArgumentException('Appointment slot must be in the future.');
+        }
+        [$shopCompanyId, $crmCompanyId] = $this->repository->fetchCustomerCompanyPair($customerId);
+        if (!$isCheckoutHold) {
+            $this->assertSelfServiceBookingPermitted($customerId, $shopCompanyId, $crmCompanyId, $start, $now);
         }
         $end = $start->modify(sprintf('+%d minutes', max(15, min(240, $durationMinutes))));
         $startStr = $start->format(self::SQL_DATETIME_FORMAT);
         $endStr = $end->format(self::SQL_DATETIME_FORMAT);
 
-        [$shopCompanyId, $crmCompanyId] = $this->repository->fetchCustomerCompanyPair($customerId);
         $uid = 'shop-portal-' . $customerId . '-' . bin2hex(random_bytes(6));
         $holdMins = $this->configService->calendarCheckoutHoldMinutes();
         $holdExpires = $isCheckoutHold
@@ -202,6 +210,59 @@ final readonly class ShopPortalErpBridgeService
     public function listUpcomingAppointments(int $customerId): array
     {
         return $this->repository->fetchUpcomingAppointments($customerId);
+    }
+
+    private function assertSelfServiceBookingPermitted(
+        int $customerId,
+        ?int $shopCompanyId,
+        ?int $crmCompanyId,
+        DateTimeImmutable $start,
+        DateTimeImmutable $now
+    ): void {
+        $pfx = AppTier::shop()->prefix();
+        if (!RuntimeSettingResolver::getBool('shop.appointments_booking_enabled', $this->pdo, $pfx, false)) {
+            throw new InvalidArgumentException('Self-service appointment booking is currently disabled.');
+        }
+        if (!$this->repository->isCustomerEmailVerified($customerId)) {
+            throw new InvalidArgumentException('Verified customer e-mail is required to book an appointment.');
+        }
+        $horizonDays = max(1, min(730, (int) RuntimeSettingResolver::getFloat(
+            'shop.appointments_max_horizon_days',
+            $this->pdo,
+            $pfx,
+            60.0
+        )));
+        if ($start > $now->modify('+' . $horizonDays . ' days')) {
+            throw new InvalidArgumentException('Appointment date exceeds the allowed booking horizon.');
+        }
+        $mode = strtolower(trim(RuntimeSettingResolver::getString(
+            'shop.appointments_eligibility_mode',
+            $this->pdo,
+            $pfx,
+            'active_contract_or_order'
+        )));
+        if ($mode !== 'verified_customer') {
+            $hasContract = ($shopCompanyId !== null || $crmCompanyId !== null)
+                && $this->repository->fetchCompanyContracts($crmCompanyId, $shopCompanyId) !== [];
+            if (!$hasContract && !$this->repository->hasPaidCustomerOrder($customerId)) {
+                throw new InvalidArgumentException(
+                    'An active SLA contract or paid order is required to book a service appointment.'
+                );
+            }
+        }
+        $maxActive = max(1, min(100, (int) RuntimeSettingResolver::getFloat(
+            'shop.appointments_max_active_per_customer',
+            $this->pdo,
+            $pfx,
+            3.0
+        )));
+        $activeCount = $this->repository->countActiveFutureAppointments(
+            $customerId,
+            $now->format(self::SQL_DATETIME_FORMAT)
+        );
+        if ($activeCount >= $maxActive) {
+            throw new InvalidArgumentException('Maximum active service appointments limit reached.');
+        }
     }
 
     /** @param array<string, mixed> $row */

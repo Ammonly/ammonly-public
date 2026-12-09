@@ -37,9 +37,9 @@ final readonly class EncryptedStringTransformer implements UiTypeTransformerInte
             return '';
         }
 
-        $stringVal = (string) $rawValue;
+        $aad = FieldEncryptionService::buildFieldAad($field->moduleId, $field->fieldKey);
 
-        return FieldEncryptionService::mask($stringVal, 4);
+        return FieldEncryptionService::mask((string) $rawValue, 4, null, $aad);
     }
 
     /** {@inheritdoc} */
@@ -51,10 +51,14 @@ final readonly class EncryptedStringTransformer implements UiTypeTransformerInte
 
         $stringVal = trim((string) $inputValue);
         if (str_starts_with($stringVal, '••••')) {
-            // Unchanged masked value submitted in form
             return null;
         }
+        if (FieldEncryptionService::isEncrypted($stringVal) || str_starts_with(strtolower($stringVal), 'enc:v')) {
+            throw new \InvalidArgumentException('Raw ciphertext envelopes are forbidden in user input.');
+        }
 
-        return FieldEncryptionService::encrypt($stringVal);
+        $aad = FieldEncryptionService::buildFieldAad($field->moduleId, $field->fieldKey);
+
+        return FieldEncryptionService::encryptPlaintext($stringVal, null, $aad);
     }
 }

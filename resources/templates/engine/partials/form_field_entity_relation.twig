@@ -77,8 +77,9 @@
         and not (field.relationTable ends with 'core_module_records')
         and (not (field.relationTable ends with 'mod_users_records') or field.fieldKey == 'parent_id')) %}
     {% set current_val = record[field.fieldKey]|default(field.defaultValue) %}
+    {% set is_unlinked_relation = record[field.fieldKey ~ '_unlinked']|default(false) %}
     {% set current_label = record[field.fieldKey ~ '_label']|default('') %}
-    {% if not current_label and current_val %}
+    {% if not current_label and current_val and not is_unlinked_relation %}
         {% set current_label = '#' ~ current_val %}
     {% endif %}
     {% set current_record_id = record.id|default(record_id|default('')) %}
@@ -87,7 +88,8 @@
         <div class="form-control form-control-sm d-flex align-items-center justify-content-between flex-grow-1">
             {% set can_view_related_module = field.relationModule
                 and tier_has_module(field.relationModule)
-                and can_view('module', field.relationModule) %}
+                and can_view('module', field.relationModule)
+                and not is_unlinked_relation %}
             {% if current_val and can_view_related_module %}
                 <a href="{{ base_path|default('') }}/{{ field.relationModule|e('html_attr') }}/{{
                     current_val|e('html_attr') }}"

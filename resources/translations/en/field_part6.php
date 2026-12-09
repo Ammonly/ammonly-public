@@ -68,4 +68,6 @@ return [
     'actor_user_id'         => 'Actor User',
     'Occurred At'           => 'Occurred At',
     'occurred_at'           => 'Occurred At',
+    'Editable When Record Locked' => 'Editable When Record Locked',
+    'is_editable_when_locked'     => 'Editable When Record Locked',
 ];

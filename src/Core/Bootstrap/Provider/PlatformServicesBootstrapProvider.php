@@ -11,6 +11,7 @@ defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 use App\Core\Access\Domain\Repository\AccessRepositoryInterface;
 use App\Core\Bootstrap\Configurator\SecurityAndTemplateConfigurator;
 use App\Core\Bootstrap\Configurator\TranslationAndMenuConfigurator;
+use App\Core\Engine\Application\Security\PermissionGuard;
 use App\Core\Engine\Application\Service\UniversalCrudService;
 use App\Core\Action\Application\Service\ActionRegistryService;
 use App\Core\Action\Infrastructure\Repository\SqlActionRepository;
@@ -31,6 +32,7 @@ use App\Core\Preference\Presentation\Twig\UserPreferencesTwigExtension;
 use App\Core\Security\Encryption\AesGcmEncryptionService;
 use App\Core\Settings\Infrastructure\Repository\SqlSettingsRepository;
 use App\Core\Tier\Application\Service\TierPrefixResolver;
+use App\Modules\Dav\Application\Service\DavAccountResolver;
 use App\Modules\Dav\Infrastructure\Config\AppleMobileConfigGenerator;
 use App\Modules\Dav\Infrastructure\Repository\SqlDavDeviceRepository;
 use App\Modules\Dav\Presentation\Api\DavDeviceApiController;
@@ -123,7 +125,7 @@ final readonly class PlatformServicesBootstrapProvider
             $options['format_service'] ?? null,
             $metadataRepo
         );
-        $davServices = $this->initDavServices($pdo, $prefix);
+        $davServices = $this->initDavServices($pdo, $prefix, $crudService->getPermissionGuard());
         $features = $this->initPlatformFeatures(
             $pdo,
             $prefix,
@@ -310,7 +312,12 @@ final readonly class PlatformServicesBootstrapProvider
             static fn(): NumberFormatTwigExtension => new NumberFormatTwigExtension($userNumberFormatService)
         );
 
-        $userProfileService = new UserProfileService($this->userRepository);
+        $profileLockout = $pdo !== null ? new \App\Modules\Security\Application\Service\AccountLockoutManager(
+            new \App\Modules\Security\Infrastructure\Repository\SqlAccountLockoutRepository($pdo, $userPrefix),
+            $this->userRepository,
+            new SqlSettingsRepository($i18n->settingsApiController, $userPrefix)
+        ) : null;
+        $userProfileService = new UserProfileService($this->userRepository, null, $profileLockout);
         $userProfileApiController = new UserProfileApiController(
             $userProfileService,
             $this->session,
@@ -329,21 +336,25 @@ final readonly class PlatformServicesBootstrapProvider
     /**
      * @return array{dav_device_api: DavDeviceApiController, dav_setup_web: DavSetupWebController}
      */
-    private function initDavServices(?PDO $pdo, string $prefix): array
+    private function initDavServices(?PDO $pdo, string $prefix, PermissionGuard $permissionGuard): array
     {
         $davDeviceRepo = new SqlDavDeviceRepository($pdo, $prefix);
         $davDeviceApiController = new DavDeviceApiController(
             $davDeviceRepo,
             $this->session,
             $this->currentUser,
-            $this->psr17Factory
+            $this->psr17Factory,
+            $permissionGuard
         );
 
+        $davAccountResolver = $pdo !== null ? new DavAccountResolver($pdo, $prefix) : null;
         $davSetupWebController = new DavSetupWebController(
             $davDeviceRepo,
             $this->userRepository,
             new AppleMobileConfigGenerator(),
-            $this->psr17Factory
+            $this->psr17Factory,
+            '',
+            $davAccountResolver
         );
 
         return [

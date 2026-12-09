@@ -34,7 +34,7 @@ final class CsvTabularStreamReader implements TabularStreamReaderInterface
         $handle = $this->openFile($filePath);
         try {
             $delimiter = $this->detectDelimiter($filePath);
-            $rawRow = fgetcsv($handle, 0, $delimiter, '"', '\\');
+            $rawRow = fgetcsv($handle, 0, $delimiter, '"', '');
             if ($rawRow === false || $this->isEmptyRow($rawRow)) {
                 return [];
             }
@@ -88,10 +88,10 @@ final class CsvTabularStreamReader implements TabularStreamReaderInterface
 
         try {
             // Skip header line
-            fgetcsv($handle, 0, $delimiter, '"', '\\');
+            fgetcsv($handle, 0, $delimiter, '"', '');
 
             $rowNum = 2; // 1-indexed data row (row 1 was header)
-            while (($raw = fgetcsv($handle, 0, $delimiter, '"', '\\')) !== false) {
+            while (($raw = fgetcsv($handle, 0, $delimiter, '"', '')) !== false) {
                 if ($this->isEmptyRow($raw)) {
                     $rowNum++;
                     continue;
@@ -127,7 +127,7 @@ final class CsvTabularStreamReader implements TabularStreamReaderInterface
             $maxColumns = 0;
 
             foreach (self::CANDIDATE_DELIMITERS as $del) {
-                $cols = count(str_getcsv($firstLine, $del, '"', '\\'));
+                $cols = count(str_getcsv($firstLine, $del, '"', ''));
                 if ($cols > $maxColumns) {
                     $maxColumns = $cols;
                     $bestDelimiter = $del;

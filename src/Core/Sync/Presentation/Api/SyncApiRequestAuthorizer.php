@@ -44,7 +44,7 @@ final readonly class SyncApiRequestAuthorizer
         'crm' => [
             'companies', 'contacts', 'tickets', 'comments', 'documents',
             'work_time', 'emails', 'sold_items', 'knowledge_base',
-            'orders', 'newsletter', 'inquiries', 'carts',
+            'orders', 'newsletter', 'inquiries', 'carts', 'reviews',
         ],
         'helpdesk' => [
             'companies', 'contacts', 'tickets', 'comments', 'documents',
@@ -57,6 +57,7 @@ final readonly class SyncApiRequestAuthorizer
             'shop_return', 'shop_returns', 'shop_customer', 'shop_customers',
             'shop_complaint', 'shop_complaints', 'shop_complaint_comment', 'shop_complaint_comments',
             'shop_quote', 'shop_quotes', 'shop_appointment', 'shop_appointments',
+            'shop_review', 'shop_reviews', 'reviews',
         ],
     ];
 

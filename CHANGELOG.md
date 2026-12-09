@@ -7,6 +7,68 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ---
 
+## [0.0.12] - 2026-12-08 (Early Public Preview — Testing Only, Not for Production)
+
+> [!WARNING]
+> **Early Testing & Architecture Review Release (`v0.0.12`):** Intended strictly for sandbox evaluation and community
+> security/architecture feedback — **not for live production use**. Starting with `0.0.12`, each release distributes
+> **strictly ONE self-contained universal archive** (`ammonly-v0.0.12.zip`, zero detached `.sig` / `.sha256` / `.sbom`
+> sidecars) embedding the `AMMONLY-ENVELOPE-v1:` Ed25519 EOCD signature, signed `manifest.json`, and CycloneDX 1.5
+> `sbom.cdx.json` for both fresh installations and sequential `0.0.11 -> 0.0.12` in-place upgrades.
+
+### Security
+
+- **Service-Layer Profile MFA Step-Up & Exhaustive State-Changing Route Classification**: Enforced declarative Profile
+  MFA step-up (`mfa_create`, `mfa_edit`, `mfa_delete`, `require_mfa`) across all CRUD, bulk action, merge, split,
+  import, Kanban transition, and lock mutations (`ProfileMfaStepUpEnforcer` + `StateChangingRouteStepUpClassifier`),
+  failing closed when MFA is required by the profile.
+- **Session Resurrection Prevention, Origin Isolation & Impersonation Ceiling**: Prevented revoked sessions from being
+  resurrected by concurrent in-flight writes in `SqlSessionHandler`, enforced configurable per-tier origin isolation
+  with `__Host-` session cookies and quoted Nginx cookie-sanitizer maps, enforced a strict privilege ceiling on user
+  impersonation and API key provisioning, and cleared browser storage via `Clear-Site-Data` on logout.
+- **Two-Channel `Panel -> Tier` Attribution, API `secret_hash` & Guest Plane Allowlisting**: Bound cross-tier control
+  plane calls to the acting operator instead of implicit superuser elevation, migrated system API secrets out of
+  plaintext settings tables, restricted `/api/v1/guest/*` strictly to an explicit public route allowlist, and unified
+  trusted proxy IP resolution (`ClientIpResolver`) inside `gate.php`.
+- **Mandatory TUF Quorum, Embedded EOCD Signature Verification & Container Hardening**: Enforced mandatory package
+  envelope and baseline signature verification across fresh ZIP installs, CLI/Web two-phase updates, and `dm-verity`
+  file-integrity checks (including hotfixed files), added multi-signature root TUF keyring rotation thresholds, removed
+  CLI password flags in favor of environment/stdin secrets, isolated per-tier Docker PHP-FPM networks and environments
+  with `open_basedir`, pinned MariaDB `12.3.4` and Gotenberg security profiles, and pinned SSH host keys.
+- **Per-Definition CBAC, BOLA, Field-Level Security & Declarative State Locks**: Resolved module access levels from
+  each profile's assigned access definition rather than definition `1`, enforced `canRecord` BOLA and FLS across 360°
+  workspace zones, widget queries, record timelines, relation pickers, e-mail threads, CMS cards, KB visibility, and
+  analytical reports, preserved deny predicates when co-owner probes fail, and enforced declarative picklist state
+  locks across bulk actions and invoice workflows.
+- **Storefront B2B Verification, Sync Field Allowlists & Signed Audit Checkpoints**: Prevented unverified VAT ID
+  registration from auto-linking accounts to existing B2B companies, replaced denylist replication with explicit sync
+  column allowlists and bounded consent timestamps, added signed hash-chain retention checkpoints and CBAC-guarded
+  GeoIP backfills, enforced e-mail-bound returns, PoW nonce replay caches, and RFC 8058 one-click unsubscribe across
+  CRM and Shop, and added CRM `#104` product reviews synchronization.
+- **Webmail S/MIME, CSP, Fail-Close AAD Encryption, PDF Sandboxing & Trusted Types**: Hardened MIME recursion limits,
+  S/MIME verification, inbound scanner policies, system SMTP TLS verification, fail-close AAD secret encryption, theme
+  CSS tokenization, scoped preview tokens, Gotenberg/template SSRF & sandbox guards, Trusted Types policy allowlists,
+  and WebExtension sender/secret isolation.
+
+### Changed
+
+- **Single-File Universal `.zip` Distribution (Zero Sidecars)**: Streamlined `build_release.js` and release
+  verification so `ammonly-v0.0.12.zip` embeds `manifest.json`, `sbom.cdx.json`, `from_version`, `files.delete`, and
+  the `AMMONLY-ENVELOPE-v1:` Ed25519 EOCD signature inside one self-contained file without external sidecar artifacts.
+
+### Fixed
+
+- **DAV Device Guard, DAV Sync Base URL & Calendar Invitation RSVP Routing**: Wired `PermissionGuard` as a required
+  dependency of `DavDeviceApiController`, resolved canonical server base URLs for CalDAV/CardDAV synchronization, and
+  normalized public token route prefixes so Calendar RSVP and shared document/e-mail token links open without login
+  redirects across all tiers.
+- **Strict RFC 4180 CSV Escaping, URL Log Redaction & Login Error Allowlisting**: Switched tabular CSV readers and
+  writers to strict RFC 4180 double-quote escaping to prevent spreadsheet formula breakout, stripped query strings and
+  fragments from logged client error URLs, rejected backslashes in AI Copilot relative links, and restricted shop/auth
+  login pages to allowlisted error codes.
+
+---
+
 ## [0.0.11] - 2026-12-07 (Early Public Preview — Testing Only, Not for Production)
 
 > [!WARNING]

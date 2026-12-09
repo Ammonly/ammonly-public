@@ -82,24 +82,27 @@
             + ` title="${mfaLabel}" aria-label="${mfaLabel}">`
             + `<i class="bi ${iconCls} small" aria-hidden="true"></i></button></div>`;
     }
+    function buildActionsExpandButton(mod, actionCount, targetId) {
+        const aCnt = Number(actionCount);
+        if (aCnt <= 0) return "";
+        const safeTargetId = escapeHtml(targetId);
+        return `<button type="button" class="profiles-matrix__accordion-btn" data-bs-toggle="collapse"
+                     data-bs-target="#${safeTargetId}" data-open-tab="actions"
+                     data-module="${escapeHtml(mod.module_name)}" aria-expanded="false" aria-controls="${safeTargetId}"
+                     title="${__t("Actions (")}${aCnt})" aria-label="${__t("Actions (")}${aCnt})">
+                <span class="badge bg-primary-subtle text-primary rounded-pill">${__t("Actions:")} ${aCnt}</span>
+                <i class="bi bi-lightning-charge" aria-hidden="true"></i></button>`;
+    }
     function buildCrudActionCells(mod, fieldCount, actionCount, targetId) {
         const safeTargetId = escapeHtml(targetId);
-        const safeModName = escapeHtml(mod.module_name);
         const fCnt = Number(fieldCount);
-        const aCnt = Number(actionCount);
         const fieldsBtn = `<button type="button" class="profiles-matrix__accordion-btn me-1" data-bs-toggle="collapse"
-                     data-bs-target="#${safeTargetId}" data-open-tab="fields" data-module="${safeModName}"
-                     aria-expanded="false" aria-controls="${safeTargetId}"
+                     data-bs-target="#${safeTargetId}" data-open-tab="fields"
+                     data-module="${escapeHtml(mod.module_name)}" aria-expanded="false" aria-controls="${safeTargetId}"
                      title="${__t("Fields (")}${fCnt})" aria-label="${__t("Fields (")}${fCnt})">
                 <span class="badge bg-secondary-subtle text-secondary rounded-pill">${__t("Fields")}: ${fCnt}</span>
                 <i class="bi bi-chevron-down profiles-matrix__chevron" aria-hidden="true"></i></button>`;
-        const actionsBtn = aCnt > 0
-            ? `<button type="button" class="profiles-matrix__accordion-btn" data-bs-toggle="collapse"
-                     data-bs-target="#${safeTargetId}" data-open-tab="actions" data-module="${safeModName}"
-                     aria-expanded="false" aria-controls="${safeTargetId}"
-                     title="${__t("Actions (")}${aCnt})" aria-label="${__t("Actions (")}${aCnt})">
-                <span class="badge bg-primary-subtle text-primary rounded-pill">${__t("Actions:")} ${aCnt}</span>
-                <i class="bi bi-lightning-charge" aria-hidden="true"></i></button>` : "";
+        const actionsBtn = buildActionsExpandButton(mod, actionCount, targetId);
         return {
             viewHtml: buildCrudCheckbox(mod, "can_view", "Browsing"),
             createHtml: buildCrudCheckbox(mod, "can_create", "Creation", "mfa_create"),
@@ -108,8 +111,9 @@
             expandHtml: `<div class="d-inline-flex align-items-center gap-1">${fieldsBtn}${actionsBtn}</div>`,
         };
     }
-    function buildNonCrudActionCells(mod) {
+    function buildNonCrudActionCells(mod, actionCount, targetId) {
         const noCrudSpan = '<span class="text-secondary opacity-50 font-monospace">—</span>';
+        const actionsBtn = buildActionsExpandButton(mod, actionCount, targetId);
         return {
             viewHtml: `<div class="form-check form-switch d-inline-flex justify-content-center m-0">
                 <input type="checkbox" class="form-check-input profiles-matrix__action-checkbox cursor-pointer"
@@ -118,7 +122,7 @@
                        aria-label="${__t("Enable / Disable")} ${escapeHtml(mod.label)}">
             </div>`,
             createHtml: noCrudSpan, editHtml: noCrudSpan, deleteHtml: noCrudSpan,
-            expandHtml: '<span class="text-secondary opacity-50 font-monospace me-2">—</span>',
+            expandHtml: actionsBtn || '<span class="text-secondary opacity-50 font-monospace me-2">—</span>',
         };
     }
     function renderFieldHtml(moduleName, f) {
@@ -215,7 +219,31 @@
         ).join("");
         return `<div class="row row-cols-1 row-cols-md-2 row-cols-xl-3 g-2 py-1">${cardsHtml}</div>`;
     }
-    function renderCrudFieldsAccordion(tbody, mod, modScope, targetId, tr, onCollapseToggle) {
+    function buildCrudFieldsTabAndPaneHtml(mod, safeModName, safeModLabel, fieldCount) {
+        const bulkBtnsHtml = [
+            renderBulkBtn(mod.module_name, "edit", "bi-pencil-fill", __t("Set: Edit")),
+            renderBulkBtn(mod.module_name, "view", "bi-eye-fill", __t("Set: Read")),
+            renderBulkBtn(mod.module_name, "hide", "bi-eye-slash-fill", __t("Set: Hidden"), true),
+        ].join("");
+        const fieldItemsHtml = (mod.fields || [])
+            .map((f) => renderFieldHtml(mod.module_name, f))
+            .join("");
+        const tabHtml = `<li class="nav-item" role="presentation">
+            <button class="nav-link active py-1 px-2.5 small fw-semibold" id="tab-fields-${safeModName}"
+                    data-bs-toggle="tab" data-bs-target="#pane-fields-${safeModName}" type="button" role="tab">
+                <i class="bi bi-input-cursor me-1" aria-hidden="true"></i>${__t("Fields (")}${fieldCount})</button>
+        </li>`;
+        const paneHtml = `<div class="tab-pane fade show active" id="pane-fields-${safeModName}"
+                 role="tabpanel"><div class="profiles-matrix__bulk-bar">
+                    <div class="small fw-semibold text-secondary"><i class="bi bi-shield-check me-1"></i>
+                        ${__t("Module fields:")} ${safeModLabel}</div>
+                    <div class="profiles-switch profiles-switch--bulk" role="group" data-module="${safeModName}"
+                         aria-label="${__t("All fields in module")} ${safeModLabel}">
+                        <div class="profiles-switch__glider" aria-hidden="true"></div>${bulkBtnsHtml}</div></div>
+                <div class="profiles-matrix__fields-list d-flex flex-column gap-1.5">${fieldItemsHtml}</div></div>`;
+        return [tabHtml, paneHtml];
+    }
+    function renderCrudFieldsAccordion(tbody, mod, modScope, targetId, tr, onCollapseToggle, isCrud = true) {
         const trFields = document.createElement("tr");
         trFields.className = "profiles-matrix__fields-row";
         trFields.dataset.scope = modScope;
@@ -223,62 +251,25 @@
         const actionCount = Number(mod.actions ? mod.actions.length : 0);
         const safeModName = escapeHtml(mod.module_name);
         const safeModLabel = escapeHtml(mod.label);
-        const bulkBtnsHtml = [
-            renderBulkBtn(mod.module_name, "edit", "bi-pencil-fill", __t("Set: Edit")),
-            renderBulkBtn(mod.module_name, "view", "bi-eye-fill", __t("Set: Read")),
-            renderBulkBtn(mod.module_name, "hide", "bi-eye-slash-fill", __t("Set: Hidden"), true),
-        ].join("");
-        const actionsTabHtml = actionCount > 0 ? `
-            <li class="nav-item" role="presentation">
-                <button class="nav-link py-1 px-2.5 small fw-semibold" id="tab-actions-${safeModName}"
-                        data-bs-toggle="tab" data-bs-target="#pane-actions-${safeModName}" type="button" role="tab">
-                    <i class="bi bi-lightning-charge me-1" aria-hidden="true"></i>
-                    ${__t("Module actions (")}${Number(actionCount)})
-                </button>
-            </li>` : "";
-        const fieldItemsHtml = (mod.fields || []).map((f) => renderFieldHtml(mod.module_name, f)).join("");
+        const [fieldsTabHtml, fieldsPaneHtml] = isCrud
+            ? buildCrudFieldsTabAndPaneHtml(mod, safeModName, safeModLabel, fieldCount)
+            : ["", ""];
+        const actActiveCls = isCrud ? "" : " active";
+        const actPaneCls = isCrud ? "" : " show active";
+        const actionsTabHtml = actionCount > 0 ? `<li class="nav-item" role="presentation">
+            <button class="nav-link${actActiveCls} py-1 px-2.5 small fw-semibold" id="tab-actions-${safeModName}"
+                    data-bs-toggle="tab" data-bs-target="#pane-actions-${safeModName}" type="button" role="tab">
+                <i class="bi bi-lightning-charge me-1" aria-hidden="true"></i>
+                ${__t("Module actions (")}${actionCount})</button></li>` : "";
         const actionsPaneHtml = actionCount > 0
-            ? `<div class="tab-pane fade" id="pane-actions-${safeModName}" role="tabpanel">${
+            ? `<div class="tab-pane fade${actPaneCls}" id="pane-actions-${safeModName}" role="tabpanel">${
                 renderModuleActionsList(mod)
             }</div>` : "";
-        trFields.innerHTML = `
-            <td colspan="6" class="profiles-matrix__fields-cell">
-                <div id="${escapeHtml(targetId)}" class="collapse">
-                    <div class="profiles-matrix__fields-wrapper">
-                        <ul class="nav nav-tabs nav-tabs-sm border-bottom mb-2.5" role="tablist">
-                            <li class="nav-item" role="presentation">
-                                <button class="nav-link active py-1 px-2.5 small fw-semibold"
-                                        id="tab-fields-${safeModName}" data-bs-toggle="tab"
-                                        data-bs-target="#pane-fields-${safeModName}" type="button" role="tab">
-                                    <i class="bi bi-input-cursor me-1" aria-hidden="true"></i>
-                                    ${__t("Fields (")}${Number(fieldCount)})
-                                </button>
-                            </li>
-                            ${actionsTabHtml}
-                        </ul>
-                        <div class="tab-content">
-                            <div class="tab-pane fade show active" id="pane-fields-${safeModName}" role="tabpanel">
-                                <div class="profiles-matrix__bulk-bar">
-                                    <div class="small fw-semibold text-secondary">
-                                        <i class="bi bi-shield-check me-1" aria-hidden="true"></i>
-                                        ${__t("Module fields:")} ${safeModLabel}
-                                    </div>
-                                    <div class="profiles-switch profiles-switch--bulk" role="group"
-                                         data-module="${safeModName}"
-                                         aria-label="${__t("All fields in module")} ${safeModLabel}">
-                                        <div class="profiles-switch__glider" aria-hidden="true"></div>
-                                        ${bulkBtnsHtml}
-                                    </div>
-                                </div>
-                                <div class="profiles-matrix__fields-list d-flex flex-column gap-1.5">
-                                    ${fieldItemsHtml}
-                                </div>
-                            </div>
-                            ${actionsPaneHtml}
-                        </div>
-                    </div>
-                </div>
-            </td>`;
+        trFields.innerHTML = `<td colspan="6" class="profiles-matrix__fields-cell">
+            <div id="${escapeHtml(targetId)}" class="collapse"><div class="profiles-matrix__fields-wrapper">
+                <ul class="nav nav-tabs nav-tabs-sm border-bottom mb-2.5" role="tablist">
+                    ${fieldsTabHtml}${actionsTabHtml}</ul>
+                <div class="tab-content">${fieldsPaneHtml}${actionsPaneHtml}</div></div></div></td>`;
         const collapseDiv = trFields.querySelector(`#${cssEsc(targetId)}`);
         if (collapseDiv) {
             collapseDiv.addEventListener("show.bs.collapse", () => {
@@ -308,7 +299,7 @@
         const targetId = `profiles-fields-${mod.module_name}`;
         const { viewHtml, createHtml, editHtml, deleteHtml, expandHtml } = isCrud
             ? buildCrudActionCells(mod, fieldCount, actionCount, targetId)
-            : buildNonCrudActionCells(mod);
+            : buildNonCrudActionCells(mod, actionCount, targetId);
         const nonCrudBadgeHtml = !isCrud
             ? '<span class="badge bg-secondary-subtle text-secondary small px-1.5 py-0.5">Non-CRUD</span>'
             : "";
@@ -331,8 +322,8 @@
             <td class="pe-3 py-1 text-end profiles-matrix__col-expand">${expandHtml}</td>`;
 
         tbody.appendChild(tr);
-        if (isCrud) {
-            renderCrudFieldsAccordion(tbody, mod, modScope, targetId, tr, onCollapseToggle);
+        if (isCrud || actionCount > 0) {
+            renderCrudFieldsAccordion(tbody, mod, modScope, targetId, tr, onCollapseToggle, isCrud);
         }
     }
     function renderActionCardGroupSection(tbody, config) {

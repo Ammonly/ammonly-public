@@ -76,16 +76,14 @@ final readonly class Relation360RecordQueryHelper
         }
 
         foreach ($this->catalog->loadMmDefinitions($pdo, $prefix, $srcId) as $mmDef) {
-            $targetRow = $this->resolveAllowedMmTargetRow($pdo, $prefix, $mmDef, $onlyTargetModules);
-            if ($targetRow === null) {
-                continue;
-            }
-            $hydrated = $this->hydrateMmRelation(
-                $pdo, $prefix, $moduleName, $recordId, $mmDef + ['_target_row' => $targetRow], $context, $guard
-            );
-            if ($hydrated !== null && !isset($seenTargets[$hydrated['target_module'] . ':mm'])) {
-                $seenTargets[$hydrated['target_module'] . ':mm'] = true;
-                $relations[] = $hydrated;
+            foreach ($this->resolveAllowedMmTargetRows($pdo, $prefix, $mmDef, $onlyTargetModules) as $targetRow) {
+                $hydrated = $this->hydrateMmRelation(
+                    $pdo, $prefix, $moduleName, $recordId, $mmDef + ['_target_row' => $targetRow], $context, $guard
+                );
+                if ($hydrated !== null && !isset($seenTargets[$hydrated['target_module'] . ':mm'])) {
+                    $seenTargets[$hydrated['target_module'] . ':mm'] = true;
+                    $relations[] = $hydrated;
+                }
             }
         }
 
@@ -97,7 +95,12 @@ final readonly class Relation360RecordQueryHelper
      * @return list<array<string, mixed>>
      */
     public function resolveParentEntityLinks(
-        PDO $pdo, string $prefix, array $record, PermissionContext $context, PermissionGuard $guard,
+        PDO $pdo,
+        string $prefix,
+        array $record,
+        PermissionContext $context,
+        PermissionGuard $guard,
+        string $parentModuleName = '',
     ): array {
         $links = [];
         $extraCols = array_values(array_unique([
@@ -105,6 +108,9 @@ final readonly class Relation360RecordQueryHelper
         ]));
         $reader = new RecordSecurityRowReader();
         foreach (self::PARENT_FK_MAP as $fk => $meta) {
+            if ($parentModuleName !== '' && !$guard->canField($context, $parentModuleName, $fk, 'read')) {
+                continue;
+            }
             $pid = (int) ($record[$fk] ?? 0);
             if ($pid <= 0 || !$guard->canView($context, 'module', $meta['module'])) {
                 continue;
@@ -120,12 +126,13 @@ final readonly class Relation360RecordQueryHelper
             ) {
                 continue;
             }
+            $safeRow = $this->projector->filterReadableColumns($row, $meta['module'], $context, $guard);
             $route = (string) ($modRow['route_url'] ?? ('/' . str_replace('_', '-', $meta['module'])));
             $links[] = [
                 'field' => $fk, 'module' => $meta['module'], 'label' => $meta['label'], 'icon' => $meta['icon'],
-                'id' => $pid, 'title' => $this->projector->extractDisplayTitle($row),
-                'url' => rtrim($route, '/') . '/' . $pid, 'email' => (string) ($row['email'] ?? ''),
-                'phone' => (string) ($row['phone'] ?? $row['mobile'] ?? ''),
+                'id' => $pid, 'title' => $this->projector->extractDisplayTitle($safeRow),
+                'url' => rtrim($route, '/') . '/' . $pid, 'email' => (string) ($safeRow['email'] ?? ''),
+                'phone' => (string) ($safeRow['phone'] ?? $safeRow['mobile'] ?? ''),
             ];
         }
 
@@ -133,45 +140,45 @@ final readonly class Relation360RecordQueryHelper
     }
 
     /** @return array<string, mixed>|null */
-    public function resolveOwnerSummary(PDO $pdo, string $prefix, int $ownerId): ?array
-    {
-        $table = $prefix . 'mod_users_records';
-        if ($ownerId <= 0 || SqlTableSchemaHelper::getTableColumns($pdo, $table) === []) {
-            return null;
-        }
-        $row = (new RecordSecurityRowReader())->fetch(
-            $pdo, $table, $ownerId, ['first_name', 'last_name', 'username', 'email']
+    public function resolveOwnerSummary(
+        PDO $pdo, string $prefix, int $ownerId,
+        ?PermissionContext $context = null, ?PermissionGuard $guard = null, string $moduleName = '',
+    ): ?array {
+        $ownerReadable = $ownerId > 0 && (
+            $context === null || $guard === null || $moduleName === ''
+            || $guard->canField($context, $moduleName, 'owner', 'read')
         );
+        $table = $prefix . 'mod_users_records';
+        $userCols = ['first_name', 'last_name', 'username', 'email'];
+        $row = ($ownerReadable && SqlTableSchemaHelper::getTableColumns($pdo, $table) !== [])
+            ? (new RecordSecurityRowReader())->fetch($pdo, $table, $ownerId, $userCols)
+            : null;
         if ($row === null) {
             return null;
         }
+        $usersMod = AppTier::tryFromPrefix($prefix)?->isPanel() === true ? 'system_users' : 'users';
+        $canEmail = $context === null || $guard === null || $guard->canField($context, $usersMod, 'email', 'read');
         $full = trim(((string) ($row['first_name'] ?? '')) . ' ' . ((string) ($row['last_name'] ?? '')));
 
         return [
-            'id'    => $ownerId,
-            'name'  => $full !== '' ? $full : (string) ($row['username'] ?? ('#' . $ownerId)),
-            'email' => (string) ($row['email'] ?? ''),
+            'id' => $ownerId, 'name' => $full !== '' ? $full : (string) ($row['username'] ?? ('#' . $ownerId)),
+            'email' => $canEmail ? (string) ($row['email'] ?? '') : '',
         ];
     }
 
-    /**
-     * @param array<string, mixed> $def
-     * @return array<string, mixed>|null
-     */
+    /** @param array<string, mixed> $def @return array<string, mixed>|null */
     private function hydrate1mRelation(
         PDO $pdo, string $prefix, string $parentModule, int $recordId,
         array $def, PermissionContext $context, PermissionGuard $guard,
     ): ?array {
         $targetMod = (string) ($def['target_name'] ?? '');
         $fkKey = (string) ($def['target_field_key'] ?? '');
-        $isAllowed = $targetMod !== ''
-            && SqlIdentifierValidator::isValid($fkKey)
+        $isAllowed = $targetMod !== '' && SqlIdentifierValidator::isValid($fkKey)
             && $guard->canView($context, 'module', $targetMod);
         $table = $isAllowed ? $this->catalog->resolvePhysicalTable($pdo, $prefix, $targetMod, $def) : null;
         $cols = $table !== null ? array_keys(SqlTableSchemaHelper::getTableColumns($pdo, $table)) : [];
         $hdFragment = ($table !== null && in_array($fkKey, $cols, true))
-            ? $this->buildHelpdeskCompanyFragment($prefix, $targetMod, $cols, $context, $guard)
-            : null;
+            ? $this->buildHelpdeskCompanyFragment($prefix, $targetMod, $cols, $context, $guard) : null;
         if ($table === null || $hdFragment === null) {
             return null;
         }
@@ -200,23 +207,24 @@ final readonly class Relation360RecordQueryHelper
     /**
      * @param array<string, mixed> $mmDef
      * @param list<string>|null    $onlyTargetModules
-     * @return array<string, mixed>|null
+     * @return list<array<string, mixed>>
      */
-    private function resolveAllowedMmTargetRow(
-        PDO $pdo,
-        string $prefix,
-        array $mmDef,
-        ?array $onlyTargetModules,
-    ): ?array {
+    private function resolveAllowedMmTargetRows(
+        PDO $pdo, string $prefix, array $mmDef, ?array $onlyTargetModules,
+    ): array {
         $targetIds = json_decode((string) ($mmDef['target_module_ids'] ?? '[]'), true);
-        $targetModId = is_array($targetIds) && isset($targetIds[0]) ? (int) $targetIds[0] : 0;
-        $targetRow = $targetModId > 0 ? $this->catalog->findActiveModuleRowById($pdo, $prefix, $targetModId) : null;
-        $targetMod = (string) ($targetRow['name'] ?? '');
-        if ($targetRow === null || ($onlyTargetModules !== null && !in_array($targetMod, $onlyTargetModules, true))) {
-            return null;
+        $rows = [];
+        foreach (is_array($targetIds) ? $targetIds : [] as $rawId) {
+            $idInt = (int) $rawId;
+            $targetRow = $idInt > 0 ? $this->catalog->findActiveModuleRowById($pdo, $prefix, $idInt) : null;
+            $targetMod = (string) ($targetRow['name'] ?? '');
+            $inScope = $onlyTargetModules === null || in_array($targetMod, $onlyTargetModules, true);
+            if ($targetRow !== null && $inScope) {
+                $rows[] = $targetRow;
+            }
         }
 
-        return $targetRow;
+        return $rows;
     }
 
     /**

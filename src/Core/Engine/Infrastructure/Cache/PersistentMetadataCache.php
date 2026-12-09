@@ -206,31 +206,41 @@ final readonly class PersistentMetadataCache implements MetadataRepositoryInterf
     }
 
     /** {@inheritdoc} */
-    public function findAllUserOptions(?string $tablePrefix = null): array
+    public function findAllUserOptions(?string $tablePrefix = null, ?PermissionContext $context = null): array
     {
-        $key = self::KEY_PREFIX . 'all_usr_opts_' . ($tablePrefix ?? 'def');
+        $key = self::KEY_PREFIX . 'all_usr_opts_' . ($tablePrefix ?? 'def') . self::buildContextSuffix($context);
 
         /** @var array<int, array{id: int, label: string, is_active?: int}> */
         return $this->safeGetOrSet(
             $this->cache,
             $key,
-            fn(): array => $this->inner->findAllUserOptions($tablePrefix),
+            fn(): array => $this->inner->findAllUserOptions($tablePrefix, $context),
             $this->ttl
         );
     }
 
     /** {@inheritdoc} */
-    public function findAllStructureOptions(?string $tablePrefix = null): array
+    public function findAllStructureOptions(?string $tablePrefix = null, ?PermissionContext $context = null): array
     {
-        $key = self::KEY_PREFIX . 'all_str_opts_' . ($tablePrefix ?? 'def');
+        $key = self::KEY_PREFIX . 'all_str_opts_' . ($tablePrefix ?? 'def') . self::buildContextSuffix($context);
 
         /** @var array<int, array{id: int, label: string, is_active?: int}> */
         return $this->safeGetOrSet(
             $this->cache,
             $key,
-            fn(): array => $this->inner->findAllStructureOptions($tablePrefix),
+            fn(): array => $this->inner->findAllStructureOptions($tablePrefix, $context),
             $this->ttl
         );
+    }
+
+    private static function buildContextSuffix(?PermissionContext $context): string
+    {
+        if ($context === null) {
+            return '';
+        }
+        $ownerFlag = $context->ownerScopeEnabled ? '1' : '0';
+
+        return '_' . $context->getCacheScopeKey() . '_p' . ($context->actorProfileId ?? 0) . '_o' . $ownerFlag;
     }
 
     /** {@inheritdoc} */

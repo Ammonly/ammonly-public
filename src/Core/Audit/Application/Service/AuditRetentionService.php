@@ -11,6 +11,8 @@ defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 use App\Core\Audit\Domain\Repository\AuditMaintenanceRepositoryInterface;
 use App\Core\Audit\Infrastructure\Repository\SqlAuditMaintenanceRepository;
 use App\Core\Database\Security\SqlIdentifierValidator;
+use App\Core\Exception\SystemConfigurationException;
+use App\Core\Security\Cryptography\AppSecretKeyResolver;
 use App\Core\Tier\Application\Service\TierPrefixResolver;
 use App\Core\Tier\Domain\Model\AppTier;
 use DateInterval;
@@ -31,7 +33,6 @@ readonly class AuditRetentionService
     private const string DATE_FORMAT = 'Y-m-d H:i:s';
     private const int MIN_RETENTION_DAYS = 1;
     private const int MAX_RETENTION_DAYS = 36_500;
-    private const string GENESIS_HASH = '0000000000000000000000000000000000000000000000000000000000000000';
     private const string PREFIX_CONTEXT = 'table_prefix';
     /** Delivered sync events are kept this long for diagnostics, then removed so the transport stays small. */
     public const int SYNC_TRANSPORT_RETENTION_DAYS = 30;
@@ -48,26 +49,32 @@ readonly class AuditRetentionService
     private string $prefix;
     private AuditMaintenanceRepositoryInterface $repository;
     private ?PDO $sourcePdo;
+    private ?string $secretKey;
 
-    /**
-     * AuditRetentionService constructor.
-     *
-     * Accepts {@see AuditMaintenanceRepositoryInterface} for DDD dependency inversion,
-     * with backwards-compatible fallback for raw {@see PDO} callers.
-     *
-     * @param PDO|AuditMaintenanceRepositoryInterface  $repositorySource Repository contract or legacy PDO connection.
-     * @param string|null                              $prefix           Default table prefix.
-     * @param AuditMaintenanceRepositoryInterface|null $repository       Optional explicit repository override.
-     */
     public function __construct(
         PDO|AuditMaintenanceRepositoryInterface $repositorySource,
         ?string $prefix = null,
         ?AuditMaintenanceRepositoryInterface $repository = null,
+        ?string $secretKey = null,
     ) {
         $resolvedPrefix = $prefix ?? (new TierPrefixResolver())->resolvePrefix();
         $this->prefix = SqlIdentifierValidator::assertIdentifier($resolvedPrefix, self::PREFIX_CONTEXT);
         $this->sourcePdo = $repositorySource instanceof PDO ? $repositorySource : null;
         $this->repository = $this->resolveRepository($repositorySource, $repository);
+        $this->secretKey = $this->resolveCheckpointSigningKey($secretKey);
+    }
+
+    private function resolveCheckpointSigningKey(?string $explicitKey): ?string
+    {
+        try {
+            return AppSecretKeyResolver::resolveDomainSigningKey(
+                domainInfo: 'ammonly-audit-chain-hmac-v1',
+                dedicatedEnvKeys: ['AMMONLY_AUDIT_HMAC_KEY'],
+                explicitKey: $explicitKey
+            );
+        } catch (SystemConfigurationException) {
+            return null;
+        }
     }
 
     private function resolveRepository(
@@ -197,20 +204,20 @@ readonly class AuditRetentionService
 
     private function pruneTable(string $table, string $cutoffDate, string $prefix): int
     {
-        $headHash = in_array($table, AuditMaintenanceRepositoryInterface::ALLOWED_CHAIN_TABLES, true)
-            ? $this->repository->fetchLatestHash($table, self::GENESIS_HASH, $prefix)
-            : null;
-        $deleted = $this->repository->pruneTable($table, $cutoffDate, $prefix);
+        $isChainTable = in_array($table, AuditMaintenanceRepositoryInterface::ALLOWED_CHAIN_TABLES, true);
+        $boundary = $isChainTable ? $this->repository->fetchPruneBoundary($table, $cutoffDate, $prefix) : null;
+        $maxId = $boundary !== null ? $boundary['id'] : null;
+        $deleted = $this->repository->pruneTable($table, $cutoffDate, $prefix, $maxId);
 
-        if ($deleted > 0 && ($headHash !== null || $table === 'logs_audit_actions_records')) {
-            error_log(sprintf(
-                '[AuditRetentionCheckpoint] prefix=%s table=%s cutoff=%s deleted=%d head_hash=%s',
+        if ($deleted > 0 && $boundary !== null && $this->secretKey !== null) {
+            $hmac = AuditIntegrityService::computeCheckpointHmac(
+                $this->secretKey,
                 $prefix,
                 $table,
-                $cutoffDate,
-                $deleted,
-                $headHash ?? 'action_chain'
-            ));
+                $boundary['id'],
+                $boundary['record_hash']
+            );
+            $this->repository->saveChainCheckpoint($table, $boundary['id'], $boundary['record_hash'], $hmac, $prefix);
         }
 
         return $deleted;

@@ -47,8 +47,19 @@ final readonly class NotificationBannerPluginBlock extends AbstractConfigurableP
         $isAuth = (bool) ($options['is_authenticated'] ?? $visitorCtx['is_authenticated'] ?? false);
         $rawUid = $options['user_id'] ?? $visitorCtx['user_id'] ?? $visitorCtx['customer_id'] ?? null;
         $userId = is_numeric($rawUid) && (int) $rawUid > 0 ? (int) $rawUid : null;
+        $isShop = $this->isShopSurface($options);
+        $rawSpace = (string) ($options['identity_space'] ?? $visitorCtx['identity_space'] ?? '');
+        $defaultSpace = $isShop ? 'customer' : 'staff';
+        $identitySpace = $rawSpace !== '' ? $rawSpace : $defaultSpace;
 
-        $items = $this->feedService?->getActiveNotifications('banner', $languageCode, $isAuth, $userId) ?? [];
+        $items = $this->feedService?->getActiveNotifications(
+            'banner',
+            $languageCode,
+            $isAuth,
+            $userId,
+            null,
+            $identitySpace
+        ) ?? [];
         if ($items === []) {
             $fallback = $this->buildStaticFallbackItem($options);
             if ($fallback === null) {
@@ -56,8 +67,6 @@ final readonly class NotificationBannerPluginBlock extends AbstractConfigurableP
             }
             $items = [$fallback];
         }
-
-        $isShop = $this->isShopSurface($options);
         $defaultDismissible = !array_key_exists('dismissible', $options) || (bool) $options['dismissible'];
         $html = '';
         foreach ($items as $item) {

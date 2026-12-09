@@ -9,6 +9,7 @@ namespace App\Modules\Shop\Cart\Infrastructure\Repository;
 defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
 use App\Core\Engine\Infrastructure\Schema\SqlTableSchemaHelper;
+use App\Core\Settings\Infrastructure\Service\RuntimeSettingResolver;
 use App\Core\Tier\Domain\Model\AppTier;
 use App\Modules\Shop\Customer\Infrastructure\Repository\SqlShopCustomerEmailVerificationRepository;
 use PDO;
@@ -153,7 +154,7 @@ final readonly class SqlShopB2bMembershipRepository
     /** @return ?array<string, mixed> */
     private function fetchDirectUserCompanyRow(int $userId, string $select, string $compAccessSql): ?array
     {
-        $userVerSql = $this->verifiedUserPredicate();
+        $userVerSql = $this->verifiedUserPredicate() . $this->directB2bVerifiedPredicates();
         $stmt = $this->pdo->prepare(
             "SELECT {$select} FROM `" . $this->usersTable() . '` u '
             . $this->joinCompanySql() . 'u.`company_id` '
@@ -203,10 +204,15 @@ final readonly class SqlShopB2bMembershipRepository
 
     private function hasDirectUserCompanyLink(int $userId, int $companyId): bool
     {
-        $userVerSql = $this->verifiedUserPredicate();
+        $userVerSql = $this->verifiedUserPredicate() . $this->directUserB2bFlagPredicate();
+        $compCols = SqlTableSchemaHelper::getTableColumns($this->pdo, $this->companiesTable());
+        $compVerSql = ($this->requiresManualB2bApproval() && isset($compCols['is_verified']))
+            ? ' AND comp.`is_verified` = 1'
+            : '';
+        $joinSql = $compVerSql !== '' ? ' ' . $this->joinCompanySql() . 'u.`company_id` ' : ' ';
         $stmt = $this->pdo->prepare(
-            'SELECT u.`id` FROM `' . $this->usersTable() . '` u '
-            . "WHERE u.`id` = :uid AND u.`company_id` = :cid{$userVerSql}" . self::LIMIT_ONE_SQL
+            'SELECT u.`id` FROM `' . $this->usersTable() . '` u' . $joinSql
+            . "WHERE u.`id` = :uid AND u.`company_id` = :cid{$userVerSql}{$compVerSql}" . self::LIMIT_ONE_SQL
         );
         $stmt->execute([':uid' => $userId, ':cid' => $companyId]);
 
@@ -227,7 +233,7 @@ final readonly class SqlShopB2bMembershipRepository
             return false;
         }
         $whereRole = implode(' OR ', $parts);
-        $userVerSql = $this->verifiedUserPredicate();
+        $userVerSql = $this->verifiedUserPredicate() . $this->directUserB2bFlagPredicate();
         $stmt = $this->pdo->prepare(
             'SELECT u.`id` FROM `' . $this->usersTable() . "` u WHERE u.`id` = :uid AND ({$whereRole}){$userVerSql}"
             . self::LIMIT_ONE_SQL
@@ -304,5 +310,38 @@ final readonly class SqlShopB2bMembershipRepository
             'u',
             $this->tablePrefix
         );
+    }
+
+    private function directB2bVerifiedPredicates(): string
+    {
+        if (!$this->requiresManualB2bApproval()) {
+            return '';
+        }
+        $compCols = SqlTableSchemaHelper::getTableColumns($this->pdo, $this->companiesTable());
+
+        return $this->directUserB2bFlagPredicate()
+            . (isset($compCols['is_verified']) ? ' AND comp.`is_verified` = 1' : '');
+    }
+
+    private function directUserB2bFlagPredicate(): string
+    {
+        if (!$this->requiresManualB2bApproval()) {
+            return '';
+        }
+        $uCols = SqlTableSchemaHelper::getTableColumns($this->pdo, $this->usersTable());
+
+        return isset($uCols['b2b_membership_verified']) ? ' AND u.`b2b_membership_verified` = 1' : '';
+    }
+
+    private function requiresManualB2bApproval(): bool
+    {
+        $mode = RuntimeSettingResolver::getString(
+            'shop.b2b_vat_link_mode',
+            $this->pdo,
+            $this->tablePrefix,
+            'manual_crm_approval'
+        );
+
+        return strtolower(trim($mode)) !== 'auto_link_verified_email';
     }
 }

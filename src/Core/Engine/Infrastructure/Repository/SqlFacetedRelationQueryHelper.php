@@ -81,26 +81,46 @@ final readonly class SqlFacetedRelationQueryHelper
         if ($context === null) {
             return $effectivePrefix === AppTier::PREFIX_HELPDESK
                 ? [self::COND_FAIL_CLOSED, [], false]
-                : [implode(self::SQL_AND, $where), $params, true];
+                : [implode(self::SQL_AND, $where), [], true];
         }
-        $unauthorized = !$context->isAuthenticated()
-            || $this->guard === null
-            || !$this->guard->canView($context, 'module', $moduleName);
-        if ($unauthorized) {
+        $canViewDir = ($context->isAuthenticated() && $this->guard !== null)
+            ? $this->guard->canView($context, 'module', $moduleName)
+            : null;
+        if ($canViewDir === null || (!$canViewDir && !$matchSelfById)) {
             return [self::COND_FAIL_CLOSED, [], false];
         }
+
+        return $this->resolveAuthenticatedDirectoryScope(
+            $cols, $where, $effectivePrefix, $moduleName, $context, $canViewDir, $matchSelfById
+        );
+    }
+
+    /**
+     * @param array<string, mixed> $cols
+     * @param list<string>         $where
+     * @return array{0: string, 1: array<string, int>, 2: bool}
+     */
+    private function resolveAuthenticatedDirectoryScope(
+        array $cols, array $where, string $effectivePrefix,
+        string $moduleName, PermissionContext $context, bool $canViewDir, bool $matchSelfById
+    ): array {
+        $params = [];
         $isHelpdesk = $effectivePrefix === AppTier::PREFIX_HELPDESK
             || $context->actorTierId === AppTier::from('helpdesk')->tierId();
         if ($isHelpdesk) {
-            $result = $this->applyHelpdeskDirectoryScope($cols, $where, $params, $moduleName, $context);
-        } else {
-            if ($context->ownerScopeEnabled && !$this->guard->canTool($context, 'global_directory_scope')) {
-                $this->appendOwnerDirectoryFilter($cols, $where, $params, $context, $matchSelfById);
+            if (!$canViewDir) {
+                $this->appendOwnerDirectoryFilter($cols, $where, $params, $context, true);
             }
-            $result = [implode(self::SQL_AND, $where), $params, true];
+            return $this->applyHelpdeskDirectoryScope($cols, $where, $params, $moduleName, $context);
+        }
+        $restrictToSelf = (!$canViewDir || $context->ownerScopeEnabled)
+            && $this->guard !== null
+            && !$this->guard->canTool($context, 'global_directory_scope');
+        if ($restrictToSelf) {
+            $this->appendOwnerDirectoryFilter($cols, $where, $params, $context, $matchSelfById);
         }
 
-        return $result;
+        return [implode(self::SQL_AND, $where), $params, true];
     }
 
     /**

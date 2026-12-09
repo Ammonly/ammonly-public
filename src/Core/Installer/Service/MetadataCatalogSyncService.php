@@ -270,12 +270,14 @@ final class MetadataCatalogSyncService
         }
         $isProfileSql = str_contains(str_replace('\\', '/', $filePath), '/profiles/');
         $applied = 0;
+        $isPanel = $prefix === AppTier::panel()->prefix();
         foreach (SqlStatementSplitter::split(SqlStatementSplitter::cleanComments($rawSql)) as $stmt) {
-            $rewritten = $this->rewriteMetadataStatement(
-                $this->prefixTransformer->transform($stmt, $prefix), $driver, $isProfileSql
-            );
+            $boundSql = $isPanel ? $stmt : $this->prefixTransformer->transform($stmt, $prefix);
+            $rewritten = $this->rewriteMetadataStatement($boundSql, $driver, $isProfileSql);
             $targetTable = $rewritten !== null ? $this->extractTargetTable($rewritten) : null;
-            if ($rewritten === null || $targetTable === null || !isset($existingTables[$targetTable])) {
+            if ($rewritten === null || $targetTable === null || !str_starts_with($targetTable, $prefix)
+                || !isset($existingTables[$targetTable])
+            ) {
                 continue;
             }
             TierDmlPrefixGuard::assertAllowed($rewritten, $prefix, basename($filePath));
@@ -303,9 +305,11 @@ final class MetadataCatalogSyncService
     private function rewriteMetadataStatement(string $sql, string $driver, bool $isProfileSql = true): ?string
     {
         $trimmed = trim($sql);
-        if (preg_match('/^\s*UPDATE\s+`?(\w+_core_(?:module|field)_records)`?\b/i', $trimmed, $um) === 1
-            && $this->extractRegisteredTablePrefix($um[1]) !== null
-        ) {
+        $isAllowedUpdate = (preg_match('/^\s*UPDATE\s+`?(\w+_core_(?:module|field)_records)`?\b/i', $trimmed, $um) === 1
+            || (preg_match('/^\s*UPDATE\s+`?(\w+_core_picklist_value_records)`?\b/i', $trimmed, $um) === 1
+                && stripos($trimmed, 'locks_record_edit') !== false))
+            && $this->extractRegisteredTablePrefix($um[1]) !== null;
+        if ($isAllowedUpdate) {
             return $driver === 'sqlite' ? str_replace("\\'", "''", $trimmed) : $trimmed;
         }
         if (preg_match('/^\s*INSERT\s+(?:IGNORE\s+)?INTO\s+`?(\w+)`?/i', $trimmed, $m) !== 1) {

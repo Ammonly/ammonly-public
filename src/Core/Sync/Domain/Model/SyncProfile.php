@@ -38,6 +38,8 @@ final readonly class SyncProfile
         public array $modules = [],
         public string $sourceTier = 'crm',
         public string $targetTier = 'helpdesk',
+        public int $owner = 1,
+        public int $specialAccess = 1,
     ) {
     }
 

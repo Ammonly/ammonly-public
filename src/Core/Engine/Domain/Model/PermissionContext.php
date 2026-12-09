@@ -48,7 +48,33 @@ final readonly class PermissionContext
         public readonly ?int    $actorStructureId = null,
         public readonly ?int    $actorParentId = null,
         public readonly ?string $actorEmail = null,
+        public readonly ?SessionStepUpState $stepUpState = null,
     ) {
+    }
+
+    /**
+     * Returns a copy of this permission context carrying interactive session MFA step-up state.
+     */
+    public function withStepUpState(?SessionStepUpState $stepUpState): self
+    {
+        return new self(
+            actorUserId:       $this->actorUserId,
+            actorIp:           $this->actorIp,
+            isSuperuser:       $this->isSuperuser,
+            ownerScopeEnabled: $this->ownerScopeEnabled,
+            requestId:         $this->requestId,
+            actorStructureIds: $this->actorStructureIds,
+            actorProfileId:    $this->actorProfileId,
+            realUserId:        $this->realUserId,
+            realUserName:      $this->realUserName,
+            actorTierId:       $this->actorTierId,
+            actorCompanyId:    $this->actorCompanyId,
+            actorAccessId:     $this->actorAccessId,
+            actorStructureId:  $this->actorStructureId,
+            actorParentId:     $this->actorParentId,
+            actorEmail:        $this->actorEmail,
+            stepUpState:       $stepUpState,
+        );
     }
 
     /**

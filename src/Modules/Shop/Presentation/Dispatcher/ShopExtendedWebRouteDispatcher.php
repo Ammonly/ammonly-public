@@ -33,11 +33,11 @@ use Psr\Http\Server\RequestHandlerInterface;
 final readonly class ShopExtendedWebRouteDispatcher implements ModuleRouteDispatcherInterface
 {
     private const string ROUTE_STOCK_ALERT = '/stock-alert';
+    private const string ROUTE_STOCK_ALERT_CONFIRM = '/stock-alert/confirm';
     private const string ROUTE_CPQ_UPLOAD = '/cpq/upload';
-    private const string ROUTE_CART_COUPON = '/cart/coupon';
     private const string ROUTE_CART_GIFT_CARD = '/cart/gift-card';
     private const array CART_EXTENDED_POST = [
-        self::ROUTE_CART_COUPON, self::ROUTE_CART_GIFT_CARD,
+        self::ROUTE_CART_GIFT_CARD,
         '/cart/quick-order', '/cart/save-for-later', '/cart/move-to-cart',
     ];
     private const array TRACKING_POST = [
@@ -47,8 +47,9 @@ final readonly class ShopExtendedWebRouteDispatcher implements ModuleRouteDispat
         '/b2b/rfq', '/account/quotes/accept', '/cart/share',
         '/b2b/request-approval', '/b2b/decide-approval', '/b2b/load-approved',
     ];
+    private const string ROUTE_APPOINTMENTS_BOOK = '/account/appointments/book';
     private const array PORTAL_POST = [
-        '/account/appointments/book', '/account/lists/save', '/account/lists/load',
+        self::ROUTE_APPOINTMENTS_BOOK, '/account/lists/save', '/account/lists/load',
     ];
 
     private ?StorefrontThemeAssetController $themeAssetController;
@@ -79,14 +80,12 @@ final readonly class ShopExtendedWebRouteDispatcher implements ModuleRouteDispat
 
     public function canDispatch(string $path): bool
     {
-        return str_starts_with($path, '/withdrawal')
-            || str_starts_with($path, '/odstapienie-od-umowy')
-            || str_starts_with($path, '/cart/shared/')
+        return str_starts_with($path, '/cart/shared/')
             || preg_match('#^/assets/theme-tokens/(?:[a-z]+-)?\d+(?:-[a-f0-9]{6,32})?\.css$#', $path) === 1
             || preg_match('#^/p/[A-Za-z0-9_-]+/quick-view$#', $path) === 1
             || (str_starts_with($path, '/p/') && str_ends_with($path, '.md'))
             || preg_match(
-                '#^/account/(?:orders/\d+/(?:reorder|cancel|ksef\.xml)|complaints/\d+(?:/reply)?)$#',
+                '#^/account/(?:orders/\d+/(?:reorder|ksef\.xml)|complaints/\d+(?:/reply)?)$#',
                 $path
             ) === 1
             || in_array($path, self::CART_EXTENDED_POST, true)
@@ -97,7 +96,8 @@ final readonly class ShopExtendedWebRouteDispatcher implements ModuleRouteDispat
                 '/accessibility-statement', '/deklaracja-dostepnosci', '/cart/quote-pdf', '/order-tracking',
                 '/account/quotes', '/account/assets', '/account/downloads', '/account/contracts',
                 '/feeds/ceneo.xml', '/feeds/ai-products.jsonl', '/llms.txt', '/switch-theme',
-                '/compare', '/compare/toggle', self::ROUTE_STOCK_ALERT, self::ROUTE_CPQ_UPLOAD,
+                '/compare', '/compare/toggle',
+                self::ROUTE_STOCK_ALERT, self::ROUTE_STOCK_ALERT_CONFIRM, self::ROUTE_CPQ_UPLOAD,
             ], true);
     }
 
@@ -183,22 +183,34 @@ final readonly class ShopExtendedWebRouteDispatcher implements ModuleRouteDispat
         } elseif ($method === 'GET' && preg_match('#^/account/complaints/(\d+)$#', $path, $m) === 1) {
             $res = $ctrl->complaintThread($req, (int) $m[1]);
         } elseif ($method === 'POST') {
-            $act = $this->resolvePortalPostAction($ctrl, $path);
-            $res = $act !== null ? $this->withCsrf($req, $act) : null;
+            $res = $this->dispatchPortalErpPost($ctrl, $path, $req);
         }
 
         return $res;
     }
 
+    private function dispatchPortalErpPost(
+        ShopCustomerPortalErpWebController $ctrl,
+        string $path,
+        ServerRequestInterface $req
+    ): ?ResponseInterface {
+        if ($path === self::ROUTE_APPOINTMENTS_BOOK) {
+            $throttled = WebRouteRateLimiter::checkOrReject($req, $this->responseFactory, 'shop_portal_appt_book', 10);
+            if ($throttled !== null) {
+                return $throttled;
+            }
+        }
+        $act = $this->resolvePortalPostAction($ctrl, $path);
+
+        return $act !== null ? $this->withCsrf($req, $act) : null;
+    }
+
     /** @return ?Closure(ServerRequestInterface): ResponseInterface */
     private function resolvePortalPostAction(ShopCustomerPortalErpWebController $ctrl, string $path): ?Closure
     {
-        if (preg_match('#^/account/orders/(\d+)/(reorder|cancel)$#', $path, $m) === 1) {
+        if (preg_match('#^/account/orders/(\d+)/reorder$#', $path, $m) === 1) {
             $oid = (int) $m[1];
-            $action = $m[2];
-            return static fn(ServerRequestInterface $r): ResponseInterface => $action === 'cancel'
-                ? $ctrl->cancelOrder($r, $oid)
-                : $ctrl->reorderOrder($r, $oid);
+            return static fn(ServerRequestInterface $r): ResponseInterface => $ctrl->reorderOrder($r, $oid);
         }
         if (preg_match('#^/account/complaints/(\d+)/reply$#', $path, $m) === 1) {
             $cid = (int) $m[1];
@@ -206,7 +218,7 @@ final readonly class ShopExtendedWebRouteDispatcher implements ModuleRouteDispat
         }
 
         return in_array($path, self::PORTAL_POST, true) ? match ($path) {
-            '/account/appointments/book' =>
+            self::ROUTE_APPOINTMENTS_BOOK =>
                 static fn(ServerRequestInterface $r): ResponseInterface => $ctrl->bookAppointment($r),
             '/account/lists/save' =>
                 static fn(ServerRequestInterface $r): ResponseInterface => $ctrl->saveShoppingList($r),
@@ -289,16 +301,11 @@ final readonly class ShopExtendedWebRouteDispatcher implements ModuleRouteDispat
         string $method,
         ServerRequestInterface $request
     ): ?ResponseInterface {
-        $res = null;
-        if ($path === '/withdrawal' || $path === '/odstapienie-od-umowy') {
-            $res = $this->dispatchWithdrawal($method, $request);
-        } elseif ($method === 'GET' && preg_match('#^/withdrawal/([A-Za-z0-9_-]+)/pdf$#', $path, $matches) === 1) {
-            $res = $this->legalController?->downloadWithdrawalPdf($request, $matches[1]);
-        } elseif ($method === 'GET' && ($path === '/accessibility-statement' || $path === '/deklaracja-dostepnosci')) {
-            $res = $this->legalController?->accessibilityStatement($request);
+        if ($method === 'GET' && ($path === '/accessibility-statement' || $path === '/deklaracja-dostepnosci')) {
+            return $this->legalController?->accessibilityStatement($request);
         }
 
-        return $res;
+        return null;
     }
 
     private function dispatchCatalogExtras(
@@ -317,6 +324,17 @@ final readonly class ShopExtendedWebRouteDispatcher implements ModuleRouteDispat
                     static fn(ServerRequestInterface $r): ResponseInterface => $ctrl->toggle($r)
                 )
                 : $this->responseFactory->createResponse(405)->withHeader('Allow', 'POST');
+        } elseif ($path === self::ROUTE_STOCK_ALERT_CONFIRM && $this->pdpActionController !== null) {
+            $ctrl = $this->pdpActionController;
+            $res = match ($method) {
+                'GET'   => $ctrl->confirmStockAlertForm($request),
+                'POST'  => WebRouteRateLimiter::checkOrReject($request, $this->responseFactory, 'shop_pdp_action', 20)
+                    ?? $this->withCsrf(
+                        $request,
+                        static fn(ServerRequestInterface $r): ResponseInterface => $ctrl->confirmStockAlertSubmit($r)
+                    ),
+                default => $this->responseFactory->createResponse(405)->withHeader('Allow', 'GET, POST'),
+            };
         } elseif (($path === self::ROUTE_STOCK_ALERT || $path === self::ROUTE_CPQ_UPLOAD) && $method === 'POST') {
             $res = $this->dispatchPdpPostAction($path, $request);
         }
@@ -334,8 +352,6 @@ final readonly class ShopExtendedWebRouteDispatcher implements ModuleRouteDispat
             return $ctrl->downloadQuotePdf($req);
         }
         $act = ($method === 'POST' && in_array($path, self::CART_EXTENDED_POST, true)) ? match ($path) {
-            self::ROUTE_CART_COUPON =>
-                static fn(ServerRequestInterface $r): ResponseInterface => $ctrl->applyCoupon($r),
             self::ROUTE_CART_GIFT_CARD =>
                 static fn(ServerRequestInterface $r): ResponseInterface => $ctrl->redeemGiftCard($r),
             '/cart/quick-order' => static fn(ServerRequestInterface $r): ResponseInterface => $ctrl->quickOrder($r),
@@ -343,11 +359,9 @@ final readonly class ShopExtendedWebRouteDispatcher implements ModuleRouteDispat
                 static fn(ServerRequestInterface $r): ResponseInterface => $ctrl->saveForLater($r),
             default => static fn(ServerRequestInterface $r): ResponseInterface => $ctrl->moveToCart($r),
         } : null;
-        $throttled = null;
-        if ($act !== null && ($path === self::ROUTE_CART_GIFT_CARD || $path === self::ROUTE_CART_COUPON)) {
-            $scope = $path === self::ROUTE_CART_GIFT_CARD ? 'shop_cart_gift_card' : 'shop_cart_coupon';
-            $throttled = WebRouteRateLimiter::checkOrReject($req, $this->responseFactory, $scope, 10);
-        }
+        $throttled = ($act !== null && $path === self::ROUTE_CART_GIFT_CARD)
+            ? WebRouteRateLimiter::checkOrReject($req, $this->responseFactory, 'shop_cart_gift_card', 10)
+            : null;
 
         return $act !== null ? ($throttled ?? $this->withCsrf($req, $act)) : null;
     }
@@ -364,24 +378,6 @@ final readonly class ShopExtendedWebRouteDispatcher implements ModuleRouteDispat
             : static fn(ServerRequestInterface $r): ResponseInterface => $ctrl->uploadCpqFile($r);
 
         return $throttled ?? $this->withCsrf($request, $act);
-    }
-
-    private function dispatchWithdrawal(string $method, ServerRequestInterface $request): ?ResponseInterface
-    {
-        if ($this->legalController === null) {
-            return null;
-        }
-        $ctrl = $this->legalController;
-        if ($method === 'GET') {
-            return $ctrl->withdrawalForm($request);
-        }
-
-        $postAction = static fn(ServerRequestInterface $r): ResponseInterface => $ctrl->submitWithdrawal($r);
-
-        return $method === 'POST'
-            ? (WebRouteRateLimiter::checkOrReject($request, $this->responseFactory, 'shop_withdrawal_submit', 15)
-                ?? $this->withCsrf($request, $postAction))
-            : $this->responseFactory->createResponse(405)->withHeader('Allow', 'GET, POST');
     }
 
     /** @param Closure(ServerRequestInterface): ResponseInterface $action */

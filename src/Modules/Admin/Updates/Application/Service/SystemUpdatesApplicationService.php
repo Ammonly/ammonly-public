@@ -304,8 +304,12 @@ final class SystemUpdatesApplicationService implements SystemUpdatesServiceInter
         if ($this->remoteProxy->shouldProxyOverClusterApi($tier, $dto)) {
             return $this->remoteProxy->verifyRemoteIntegrity($tier);
         }
-        return (new FileIntegrityVerifierService($this->projectRoot, $this->schemaAdminPdo ?? $this->pdo))
-            ->verify($tier);
+        return (new FileIntegrityVerifierService(
+            $this->projectRoot,
+            $this->schemaAdminPdo ?? $this->pdo,
+            keyRing: $this->resolveKeyRingSafe(),
+            requireSignedBaseline: $this->requireSignature
+        ))->verify($tier);
     }
     private function createPackageInspector(AppTier $tier): StagedPackageInspectorService
     {

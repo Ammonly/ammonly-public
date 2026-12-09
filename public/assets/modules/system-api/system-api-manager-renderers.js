@@ -36,6 +36,9 @@
         if (Number(acc.is_system_account) === 1) {
             nameTd.appendChild(el("span", "badge bg-azure-lt mt-1", "Built-in"));
         }
+        if (Number(acc.has_client_secret) === 1 || acc.has_client_secret === true) {
+            nameTd.appendChild(el("span", "badge bg-purple-lt mt-1 ms-1", "X-API-Secret"));
+        }
         tr.appendChild(nameTd);
 
         const planeTd = el("td");
@@ -57,35 +60,62 @@
         tr.appendChild(el("td", "small text-secondary", acc.last_used_at || "Never"));
 
         const actTd = el("td", "text-end");
+        actTd.appendChild(buildAccountActionGroup(acc, routeBase));
+        tr.appendChild(actTd);
+
+        return tr;
+    }
+
+    function buildAccountActionGroup(acc, routeBase) {
         const group = el("div", "btn-list justify-content-end flex-nowrap");
+        const idStr = String(acc.id);
 
         const inspectBtn = el("button", "btn btn-sm btn-outline-primary", "Inspect");
         inspectBtn.type = "button";
         inspectBtn.dataset.action = "inspect";
-        inspectBtn.dataset.id = String(acc.id);
+        inspectBtn.dataset.id = idStr;
         group.appendChild(inspectBtn);
 
-        const rotateBtn = el("button", "btn btn-sm btn-outline-warning", "Rotate");
-        rotateBtn.type = "button";
-        rotateBtn.dataset.action = "rotate";
-        rotateBtn.dataset.id = String(acc.id);
-        group.appendChild(rotateBtn);
+        appendRotateButtons(group, idStr, Number(acc.has_client_secret) === 1 || acc.has_client_secret === true);
 
         const detailLink = el("a", "btn btn-sm btn-outline-secondary", "Record");
-        detailLink.href = String(routeBase || "/system/api") + "/" + encodeURIComponent(String(acc.id));
+        detailLink.href = String(routeBase || "/system/api") + "/" + encodeURIComponent(idStr);
         group.appendChild(detailLink);
 
         if (Number(acc.is_system_account) !== 1) {
             const delBtn = el("button", "btn btn-sm btn-outline-danger", "Revoke");
             delBtn.type = "button";
             delBtn.dataset.action = "delete";
-            delBtn.dataset.id = String(acc.id);
+            delBtn.dataset.id = idStr;
             group.appendChild(delBtn);
         }
-        actTd.appendChild(group);
-        tr.appendChild(actTd);
 
-        return tr;
+        return group;
+    }
+
+    function appendRotateButtons(group, idStr, hasClientSecret) {
+        const rotateBtn = el("button", "btn btn-sm btn-outline-warning", "Rotate Key");
+        rotateBtn.type = "button";
+        rotateBtn.dataset.action = "rotate";
+        rotateBtn.dataset.secretMode = "keep";
+        rotateBtn.dataset.id = idStr;
+        group.appendChild(rotateBtn);
+
+        const rotateSecBtn = el("button", "btn btn-sm btn-outline-warning", "Rotate + Secret");
+        rotateSecBtn.type = "button";
+        rotateSecBtn.dataset.action = "rotate";
+        rotateSecBtn.dataset.secretMode = "rotate";
+        rotateSecBtn.dataset.id = idStr;
+        group.appendChild(rotateSecBtn);
+
+        if (hasClientSecret) {
+            const dropSecBtn = el("button", "btn btn-sm btn-outline-secondary", "Drop Secret");
+            dropSecBtn.type = "button";
+            dropSecBtn.dataset.action = "rotate";
+            dropSecBtn.dataset.secretMode = "revoke";
+            dropSecBtn.dataset.id = idStr;
+            group.appendChild(dropSecBtn);
+        }
     }
 
     function renderInspectorMethods(tbody, methods) {

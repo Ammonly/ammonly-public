@@ -252,6 +252,17 @@ trait ModuleFeaturesTrait
         return $this->hasEmailThread || $this->hasModuleCapability('email_thread');
     }
 
+    public static function resolveEmailLinkColumn(string $moduleName): ?string
+    {
+        $clean = strtolower(trim($moduleName));
+        if (str_contains($clean, '.')) {
+            $clean = substr($clean, (int) strpos($clean, '.') + 1);
+        }
+        $map = self::loadBootstrapConfig()['email_link_columns'] ?? [];
+
+        return is_array($map) && isset($map[$clean]) && is_string($map[$clean]) ? $map[$clean] : null;
+    }
+
     public function isCalendarModule(): bool
     {
         return !empty($this->calendarConfig['supports_invite']) || $this->hasModuleCapability('calendar_events');

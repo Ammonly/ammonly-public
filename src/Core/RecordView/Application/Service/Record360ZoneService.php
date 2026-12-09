@@ -13,7 +13,9 @@ use App\Core\Engine\Application\Security\CrossTierBoundaryGuard;
 use App\Core\Engine\Application\Security\PermissionGuard;
 use App\Core\Engine\Domain\Exception\PermissionDeniedException;
 use App\Core\Engine\Domain\Model\PermissionContext;
+use App\Core\Engine\Infrastructure\Schema\SqlTableSchemaHelper;
 use App\Core\RecordView\Application\Provider\Record360WorkspaceViewProvider;
+use App\Core\RecordView\Domain\Model\RecordViewDefinition;
 use App\Core\RecordView\Infrastructure\Repository\SqlRecordViewRepository;
 use App\Core\Tier\Application\Service\TierPrefixResolver;
 use App\Core\Tier\Domain\Model\AppTier;
@@ -162,7 +164,12 @@ final readonly class Record360ZoneService
     ): array {
         $modRow = $this->catalog->findActiveModuleRow($pdo, $prefix, $moduleName);
         $table = $this->catalog->resolvePhysicalTable($pdo, $prefix, $moduleName, $modRow);
-        $viewConfig = $table !== null ? $this->resolveWorkspaceConfig($pdo, $moduleName, $prefix) : [];
+        [$viewAllowed, $viewConfig] = $table !== null
+            ? $this->resolveAuthorizedWorkspaceConfig($pdo, $guard, $moduleName, $prefix, $context)
+            : [true, []];
+        if (!$viewAllowed) {
+            return ['status' => 403, 'row' => [], 'mod_row' => [], 'view_config' => []];
+        }
         $extraCols = $this->buildExtraParentColumns($viewConfig);
         $row = ($modRow !== null && $table !== null)
             ? (new RecordSecurityRowReader())->fetch($pdo, $table, $recordId, $extraCols)
@@ -174,28 +181,76 @@ final readonly class Record360ZoneService
         $subject = $row + ['module_name' => $moduleName, 'module' => $moduleName];
         $allowed = $this->queryHelper->passesHelpdeskCompanyRow($prefix, $moduleName, $row, $context, $guard)
             && $guard->canRecord($context, $subject, 'read');
+        $readableRow = $allowed ? $this->filterReadableParentRow($row, $moduleName, $context, $guard) : [];
 
         return [
             'status'      => $allowed ? 200 : 403,
-            'row'         => $row,
+            'row'         => $readableRow,
             'mod_row'     => $modRow,
             'view_config' => $viewConfig,
         ];
     }
 
     /**
+     * @return array{0: bool, 1: array<string, mixed>}
+     */
+    private function resolveAuthorizedWorkspaceConfig(
+        PDO $pdo,
+        PermissionGuard $guard,
+        string $moduleName,
+        string $prefix,
+        PermissionContext $context,
+    ): array {
+        $viewsTable = $prefix . 'core_record_view_records';
+        if (!SqlTableSchemaHelper::hasColumn($pdo, $viewsTable, 'provider_key')) {
+            return [true, []];
+        }
+        $defs = (new SqlRecordViewRepository($pdo, $prefix))->findActiveForModule($moduleName, $prefix);
+        $matched = array_find(
+            $defs,
+            static fn(RecordViewDefinition $d): bool => $d->providerKey === Record360WorkspaceViewProvider::PROVIDER_KEY
+        );
+        if ($matched === null) {
+            return [$defs === [] && !$this->hasAnyConfiguredRecordViews($pdo, $viewsTable), []];
+        }
+        $actionAllowed = $matched->requiredAction === null
+            || $guard->canAction($context, $matched->requiredAction, $moduleName);
+
+        return [$actionAllowed, $matched->config];
+    }
+
+    private function hasAnyConfiguredRecordViews(PDO $pdo, string $viewsTable): bool
+    {
+        try {
+            $quoted = \App\Core\Database\Security\SqlIdentifierValidator::quote($viewsTable);
+            $stmt = $pdo->query("SELECT 1 FROM {$quoted} LIMIT 1");
+
+            return $stmt !== false && $stmt->fetchColumn() !== false;
+        } catch (PDOException $e) {
+            error_log('[Record360ZoneService] Record view lookup skipped: ' . $e->getMessage());
+
+            return false;
+        }
+    }
+
+    /**
+     * @param array<string, mixed> $row
      * @return array<string, mixed>
      */
-    private function resolveWorkspaceConfig(PDO $pdo, string $moduleName, string $prefix): array
-    {
-        $defs = (new SqlRecordViewRepository($pdo, $prefix))->findActiveForModule($moduleName, $prefix);
-        foreach ($defs as $def) {
-            if ($def->providerKey === Record360WorkspaceViewProvider::PROVIDER_KEY) {
-                return $def->config;
+    private function filterReadableParentRow(
+        array $row,
+        string $moduleName,
+        PermissionContext $context,
+        PermissionGuard $guard,
+    ): array {
+        $filtered = [];
+        foreach ($row as $col => $val) {
+            if ($col === 'id' || $guard->canField($context, $moduleName, (string) $col, 'read')) {
+                $filtered[$col] = $val;
             }
         }
 
-        return [];
+        return $filtered;
     }
 
     /**

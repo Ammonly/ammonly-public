@@ -11,6 +11,7 @@ defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 use App\Core\Engine\Application\Persistence\CoOwnerSnapshotColumn;
 use App\Core\Sync\Domain\Policy\SharedRecordPolicy;
 use App\Core\Sync\Domain\Repository\ShopOrderSyncRepositoryInterface;
+use App\Core\Sync\Infrastructure\Security\ShopToCrmCorrelationOwnershipGuard;
 use App\Core\Tier\Domain\Model\AppTier;
 use PDO;
 use PDOException;
@@ -29,9 +30,8 @@ final readonly class SqlShopOrderSyncRepository implements ShopOrderSyncReposito
 
     public function hasOrderTables(): bool
     {
-        $crmOrdersTable = AppTier::crm()->moduleTable('orders');
-        $shopOrdersTable = AppTier::shop()->moduleTable('orders');
-        return $this->helper->tableExists($crmOrdersTable) && $this->helper->tableExists($shopOrdersTable);
+        return $this->helper->tableExists(AppTier::crm()->moduleTable('orders'))
+            && $this->helper->tableExists(AppTier::shop()->moduleTable('orders'));
     }
 
     public function canAccessTier(string $tier): bool
@@ -139,7 +139,7 @@ final readonly class SqlShopOrderSyncRepository implements ShopOrderSyncReposito
     {
         $crmPrefix = AppTier::crm()->prefix();
         $cols = array_values(array_intersect(
-            ['id', 'order_number', 'order_status', 'status', 'special_access'],
+            ['id', 'order_number', 'order_status', 'status', 'special_access', 'shop_order_id', 'order_source'],
             $this->helper->getColumns(AppTier::crm()->moduleTable('orders'))
         ));
         if ($cols === []) {
@@ -153,6 +153,16 @@ final readonly class SqlShopOrderSyncRepository implements ShopOrderSyncReposito
         $row = $stmt->fetch(PDO::FETCH_ASSOC);
 
         return is_array($row) ? $row : null;
+    }
+
+    public function findCrmOrderIdByShopOrderId(int $shopOrderId): ?int
+    {
+        $crmOrdersTable = AppTier::crm()->moduleTable('orders');
+        return ShopToCrmCorrelationOwnershipGuard::findCrmOrderIdByShopOrderId(
+            $this->helper->pdoForTable($crmOrdersTable),
+            $this->helper->getColumns($crmOrdersTable),
+            $shopOrderId
+        );
     }
 
     public function findCrmOrderIdByNumber(string $orderNumber): ?int
@@ -360,7 +370,11 @@ final readonly class SqlShopOrderSyncRepository implements ShopOrderSyncReposito
     ): int {
         $crmPrefix = AppTier::crm()->prefix();
         $nextSt = (string) ($filtered['order_status'] ?? '');
-        unset($filtered['created_by'], $filtered['owner'], $filtered['order_number'], $filtered['order_status']);
+        unset(
+            $filtered['created_by'], $filtered['owner'], $filtered['order_number'],
+            $filtered['order_status'], $filtered['special_access'], $filtered['shop_order_id'],
+            $filtered['order_source']
+        );
         $sets = [];
         $params = [':id' => $existingCrmOrderId];
         foreach ($filtered as $col => $val) {
@@ -373,10 +387,11 @@ final readonly class SqlShopOrderSyncRepository implements ShopOrderSyncReposito
             $sets[] = "`order_status` = CASE WHEN `order_status` = 'created' "
                 . "THEN 'in_progress' ELSE `order_status` END";
         }
+        $accessGuard = isset($available['special_access']) ? ' AND `special_access` = 1' : '';
         if ($sets !== []) {
-            $crmPdo->prepare("UPDATE `{$crmPrefix}mod_orders_records` SET " . implode(', ', $sets)
-                . ' WHERE `id` = :id')
-                ->execute($params);
+            $sql = "UPDATE `{$crmPrefix}mod_orders_records` SET " . implode(', ', $sets)
+                . " WHERE `id` = :id{$accessGuard}";
+            $crmPdo->prepare($sql)->execute($params);
         }
 
         return $existingCrmOrderId;

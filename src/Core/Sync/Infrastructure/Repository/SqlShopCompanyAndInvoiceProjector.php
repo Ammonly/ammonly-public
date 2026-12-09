@@ -13,9 +13,7 @@ use App\Core\Sync\Application\Service\SyncExecutionContext;
 use App\Core\Tier\Domain\Model\AppTier;
 use PDO;
 
-/**
- * Inbound `CRM -> Shop` read-model projector for `#45 Companies`, `#47 Contacts`, and `#70 Sales Invoices`.
- */
+/** Inbound `CRM -> Shop` read-model projector for `#45 Companies`, `#47 Contacts`, and `#70 Sales Invoices`. */
 final readonly class SqlShopCompanyAndInvoiceProjector
 {
     private const string ORDER_RECENT_SQL = 'ORDER BY `updated_at` DESC, `id` DESC LIMIT :lim';
@@ -44,10 +42,9 @@ final readonly class SqlShopCompanyAndInvoiceProjector
     private function syncCrmCompaniesToShop(int $limit): int
     {
         $crmPrefix = AppTier::crm()->prefix();
-        if (
-            !$this->repo->tableExists(AppTier::crm()->moduleTable('companies'))
-            || !$this->repo->tableExists(AppTier::shop()->moduleTable('companies'))
-        ) {
+        $hasTables = $this->repo->tableExists(AppTier::crm()->moduleTable('companies'))
+            && $this->repo->tableExists(AppTier::shop()->moduleTable('companies'));
+        if (!$hasTables) {
             return 0;
         }
         $pool = $this->repo->getPool();
@@ -267,9 +264,11 @@ final readonly class SqlShopCompanyAndInvoiceProjector
         if ($shopCompId !== null && $crmAccess === 1 && $isShared && $this->repo->tableExists($shopUsersTable)) {
             $verGuard = \App\Modules\Shop\Customer\Infrastructure\Repository\SqlShopCustomerEmailVerificationRepository
                 ::buildVerifiedUserSqlPredicate($shopPdo, "`{$shopUsersTable}`");
+            $uCols = SqlTableSchemaHelper::getTableColumns($shopPdo, $shopUsersTable);
+            $b2bVerSet = isset($uCols['b2b_membership_verified']) ? ', `b2b_membership_verified` = 1' : '';
             $shopPdo->prepare(
-                "UPDATE `{$shopUsersTable}` SET `company_id` = COALESCE(`company_id`, :scmp), "
-                . "`account_type` = 'b2b' WHERE LOWER(`email`) = :em AND `special_access` = 1" . $verGuard
+                "UPDATE `{$shopUsersTable}` SET `company_id` = :scmp, "
+                . "`account_type` = 'b2b'{$b2bVerSet} WHERE LOWER(`email`) = :em AND `special_access` = 1" . $verGuard
             )->execute([':scmp' => $shopCompId, ':em' => $email]);
         }
 
@@ -289,16 +288,20 @@ final readonly class SqlShopCompanyAndInvoiceProjector
     private function preloadExistingShopCompanies(PDO $shopPdo): array
     {
         $shopPrefix = AppTier::shop()->prefix();
-        $byCrmId = [];
-        $byVat = [];
-        $stmt = $shopPdo->query("SELECT `id`, `crm_company_id`, `vat_id` FROM `{$shopPrefix}mod_companies_records`");
+        [$byCrmId, $byVat] = [[], []];
+        $cols = SqlTableSchemaHelper::getTableColumns($shopPdo, "{$shopPrefix}mod_companies_records");
+        $verCol = isset($cols['is_verified']) ? ', `is_verified`' : '';
+        $stmt = $shopPdo->query(
+            "SELECT `id`, `crm_company_id`, `vat_id`{$verCol} FROM `{$shopPrefix}mod_companies_records`"
+        );
         foreach ($stmt !== false ? $stmt->fetchAll(PDO::FETCH_ASSOC) : [] as $r) {
             $sid = (int) $r['id'];
             if (!empty($r['crm_company_id'])) {
                 $byCrmId[(int) $r['crm_company_id']] = $sid;
             }
             $vat = trim((string) ($r['vat_id'] ?? ''));
-            if ($vat !== '') {
+            $canReuseByVat = !isset($cols['is_verified']) || !empty($r['is_verified']) || !empty($r['crm_company_id']);
+            if ($vat !== '' && $canReuseByVat) {
                 $byVat[$vat] = $sid;
             }
         }

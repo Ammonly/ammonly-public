@@ -19,12 +19,14 @@ use PDO;
 final readonly class SqlShopPdpAndComparisonRepository
 {
     private string $tablePrefix;
+    private SqlShopStockAlertRepository $stockAlertRepository;
 
     public function __construct(
         private PDO $pdo,
         ?string $tablePrefix = null
     ) {
         $this->tablePrefix = $tablePrefix ?? AppTier::shop()->prefix();
+        $this->stockAlertRepository = new SqlShopStockAlertRepository($pdo, $this->tablePrefix);
     }
 
     /** @return list<array<string, mixed>> */
@@ -92,59 +94,40 @@ final readonly class SqlShopPdpAndComparisonRepository
         return $stmt->fetchAll(PDO::FETCH_ASSOC);
     }
 
+    public function isTargetCurrentlyInStock(int $productId, ?int $variantId): bool
+    {
+        return $this->stockAlertRepository->isTargetCurrentlyInStock($productId, $variantId);
+    }
+
+    /** @return array{id: int, is_notified: int, confirmed_at: ?string}|null */
+    public function findStockAlertState(int $productId, string $email): ?array
+    {
+        return $this->stockAlertRepository->findStockAlertState($productId, $email);
+    }
+
+    public function confirmBackInStockAlertByTokenHash(string $tokenHash, string $confirmedAt): bool
+    {
+        return $this->stockAlertRepository->confirmByTokenHash($tokenHash, $confirmedAt);
+    }
+
     public function upsertBackInStockAlert(
         int $productId,
         string $email,
         ?int $variantId,
-        string $lang
+        string $lang,
+        bool $isConfirmed = false,
+        ?string $confirmTokenHash = null,
+        ?string $confirmedAt = null
     ): bool {
-        $alertsTable = $this->tablePrefix . 'mod_stock_alerts_records';
-        $cols = SqlTableSchemaHelper::getTableColumns($this->pdo, $alertsTable);
-        if ($cols === []) {
-            return false;
-        }
-        $tbl = '`' . $alertsTable . '`';
-        $resetNotifiedAt = isset($cols['notified_at']) ? ', `notified_at` = NULL' : '';
-        $resetAccess = isset($cols['special_access']) ? ', `special_access` = 1' : '';
-        $isSqlite = ((string) $this->pdo->getAttribute(PDO::ATTR_DRIVER_NAME)) === 'sqlite';
-
-        if ($isSqlite) {
-            $sql = "INSERT INTO {$tbl} (`product_id`, `variant_id`, `email`, `language_code`) "
-                . 'VALUES (:pid, :vid, :em, :lang) '
-                . 'ON CONFLICT(`product_id`, `email`) DO UPDATE SET '
-                . "`is_notified` = 0{$resetNotifiedAt}, `variant_id` = excluded.`variant_id`, "
-                . "`language_code` = excluded.`language_code`{$resetAccess}";
-        } else {
-            $sql = "INSERT INTO {$tbl} (`product_id`, `variant_id`, `email`, `language_code`) "
-                . 'VALUES (:pid, :vid, :em, :lang) '
-                . 'ON DUPLICATE KEY UPDATE '
-                . "`is_notified` = 0{$resetNotifiedAt}, `variant_id` = VALUES(`variant_id`), "
-                . "`language_code` = VALUES(`language_code`){$resetAccess}";
-        }
-
-        try {
-            $this->pdo->prepare($sql)->execute([
-                ':pid'  => $productId,
-                ':vid'  => $variantId,
-                ':em'   => $email,
-                ':lang' => $lang,
-            ]);
-        } catch (\PDOException) {
-            // Fallback for test SQLite schemas lacking UNIQUE(product_id, email)
-            $upd = $this->pdo->prepare(
-                "UPDATE {$tbl} SET `is_notified` = 0{$resetNotifiedAt}, `variant_id` = :vid, "
-                . "`language_code` = :lang{$resetAccess} WHERE `product_id` = :pid AND `email` = :em"
-            );
-            $upd->execute([':vid' => $variantId, ':lang' => $lang, ':pid' => $productId, ':em' => $email]);
-            if ($upd->rowCount() === 0) {
-                $this->pdo->prepare(
-                    "INSERT INTO {$tbl} (`product_id`, `variant_id`, `email`, `language_code`) "
-                    . 'VALUES (:pid, :vid, :em, :lang)'
-                )->execute([':pid' => $productId, ':vid' => $variantId, ':em' => $email, ':lang' => $lang]);
-            }
-        }
-
-        return true;
+        return $this->stockAlertRepository->upsertAlert(
+            $productId,
+            $email,
+            $variantId,
+            $lang,
+            $isConfirmed,
+            $confirmTokenHash,
+            $confirmedAt
+        );
     }
 
     /** @return array<string, mixed> */

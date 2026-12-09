@@ -76,6 +76,9 @@ final readonly class ShopCustomerEmailVerificationWebController
             return $this->renderState($request, self::STATE_LOGIN_REQUIRED, $token);
         }
         $confirmed = $validation->isValid && $this->verificationService->confirm($customerId, $token);
+        if ($confirmed) {
+            $this->customerService->confirmEmailOwnership($customerId, $this->session?->getId());
+        }
 
         return $this->renderState(
             $request,

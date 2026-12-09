@@ -9,6 +9,7 @@ namespace App\Modules\Shop\Customer\Infrastructure\Repository;
 defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
 use App\Core\Engine\Infrastructure\Schema\SqlTableSchemaHelper;
+use App\Core\Settings\Infrastructure\Service\RuntimeSettingResolver;
 use App\Core\Tier\Domain\Model\AppTier;
 use PDO;
 use PDOException;
@@ -111,6 +112,21 @@ final readonly class SqlShopServiceAppointmentRepository
         return $stmt->fetchAll(PDO::FETCH_ASSOC);
     }
 
+    public function countActiveFutureAppointments(int $customerId, string $nowStr): int
+    {
+        if ($customerId <= 0 || !$this->isCalendarTableAvailable()) {
+            return 0;
+        }
+        $stmt = $this->pdo->prepare(
+            'SELECT COUNT(*) FROM `' . $this->calendarTable() . '` '
+            . "WHERE `customer_id` = :cid AND `status` <> 'cancelled' AND `special_access` = 1 "
+            . 'AND `end_date` >= :now_dt'
+        );
+        $stmt->execute([':cid' => $customerId, ':now_dt' => $nowStr]);
+
+        return (int) $stmt->fetchColumn();
+    }
+
     private function acquireAppointmentSlotLock(bool $isMysql): bool
     {
         if (!$isMysql) {
@@ -135,15 +151,25 @@ final readonly class SqlShopServiceAppointmentRepository
 
     private function hasConflictingAppointmentSlot(string $startStr, string $endStr, string $forUpdate): bool
     {
+        $capacity = max(1, min(100, (int) RuntimeSettingResolver::getFloat(
+            'shop.appointments_slot_capacity',
+            $this->pdo,
+            $this->tablePrefix,
+            1.0
+        )));
         $stmt = $this->pdo->prepare(
             'SELECT `id` FROM `' . $this->calendarTable() . '` '
             . "WHERE `special_access` = 1 AND `status` <> 'cancelled' "
             . "AND (`status` <> 'hold' OR `hold_expires_at` IS NULL OR `hold_expires_at` > :now) "
-            . 'AND `start_date` < :end_dt AND `end_date` > :start_dt LIMIT 1' . $forUpdate
+            . 'AND `start_date` < :end_dt AND `end_date` > :start_dt LIMIT ' . $capacity . $forUpdate
         );
-        $stmt->execute([':now' => gmdate('Y-m-d H:i:s'), ':end_dt' => $endStr, ':start_dt' => $startStr]);
+        $stmt->execute([
+            ':now'      => (new \DateTimeImmutable())->format('Y-m-d H:i:s'),
+            ':end_dt'   => $endStr,
+            ':start_dt' => $startStr,
+        ]);
 
-        return $stmt->fetchColumn() !== false;
+        return count($stmt->fetchAll(PDO::FETCH_COLUMN)) >= $capacity;
     }
 
     private function calendarTable(): string

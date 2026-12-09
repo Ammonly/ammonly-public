@@ -161,14 +161,16 @@ final readonly class ShopCatalogListingEnricher
     /**
      * Builds lightweight compare-tray item summaries from visible product collections or catalog lookup.
      *
-     * @param list<int>         $compareIds
-     * @param list<mixed>       $visibleProducts
+     * @param list<int>            $compareIds
+     * @param list<mixed>          $visibleProducts
+     * @param array<string, mixed> $visitorCtx
      * @return list<array{id: int, name: string, slug: string, image: string}>
      */
     public static function buildCompareTrayItems(
         array $compareIds,
         array $visibleProducts = [],
-        ?ShopCatalogService $catalogService = null
+        ?ShopCatalogService $catalogService = null,
+        array $visitorCtx = []
     ): array {
         if ($compareIds === []) {
             return [];
@@ -179,9 +181,10 @@ final readonly class ShopCatalogListingEnricher
                 $byId[$item->id] = $item;
             }
         }
+        $policy = new StorefrontViewAccessPolicy();
         $items = [];
         foreach (array_slice($compareIds, 0, ShopProductComparisonService::MAX_COMPARE_ITEMS) as $cid) {
-            $prod = $byId[$cid] ?? $catalogService?->getProduct($cid);
+            $prod = $byId[$cid] ?? $catalogService?->getVisibleProduct($cid, $policy, $visitorCtx);
             if ($prod instanceof Product) {
                 $items[] = [
                     'id'    => $prod->id,
@@ -227,10 +230,15 @@ final readonly class ShopCatalogListingEnricher
         if (!isset($params['compare_tray_items']) && $hasCompareIds) {
             /** @var list<int> $compareIds */
             $compareIds = $params['compare_ids'];
+            $hasCustomer = !empty($params['customer']);
+            $visitorCtx = is_array($params['visitor_ctx'] ?? null)
+                ? $params['visitor_ctx']
+                : ['is_authenticated' => $hasCustomer, 'identity_space' => 'customer'];
             $params['compare_tray_items'] = self::buildCompareTrayItems(
                 $compareIds,
                 array_merge(...$lists),
-                $catalogService
+                $catalogService,
+                $visitorCtx
             );
         }
 

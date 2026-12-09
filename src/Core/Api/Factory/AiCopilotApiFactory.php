@@ -119,7 +119,12 @@ final readonly class AiCopilotApiFactory
                 $session
             );
             $adminService = new AiAdminManagementService(
-                $integRepo, $threadRepo, $auditLogger, $llmGateway, new TierAiUserProvisioner($pdo), $compiler
+                $integRepo,
+                $threadRepo,
+                $auditLogger,
+                $llmGateway,
+                new TierAiUserProvisioner($pdo, $guard),
+                $compiler
             );
 
             return new AiCopilotApiController(

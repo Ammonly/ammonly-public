@@ -65,8 +65,14 @@ final class UserImpersonationService implements ResettableCacheInterface
         int $targetUserId,
         ?string $context = null
     ): bool {
-        $isUser = $this->isUserContext($context);
-        if ($actorUserId <= 0 || $targetUserId <= 0 || (!$isUser && $actorUserId === $targetUserId)) {
+        $contextTier = $this->resolveContextTier($context);
+        if (
+            $actorUserId <= 0
+            || $targetUserId <= 0
+            || ImpersonationPrivilegeCeilingPolicy::isSameTierSelf(
+                $this->activeTier, $contextTier, $actorUserId, $targetUserId
+            )
+        ) {
             return false;
         }
 
@@ -84,17 +90,25 @@ final class UserImpersonationService implements ResettableCacheInterface
         int $actorUserId,
         ?string $context
     ): bool {
-        if (
-            $targetUser === null
-            || $targetUser->isAiAgent()
-            || strtolower($targetUser->getUsername()) === 'system'
-            || !$targetUser->isActive()
-        ) {
+        if ($targetUser === null || !$targetUser->isActive()) {
+            return false;
+        }
+        $contextTier = $this->resolveContextTier($context);
+        $targetSummary = $targetUser->toSummaryArray();
+        $targetHasRoot = ImpersonationPrivilegeCeilingPolicy::hasTierRootCapability($targetSummary, $contextTier);
+        $needsProfileComparison = (int) ($targetSummary['profile_id'] ?? 0) > 0
+            && $this->permissionGuard?->getProfileRepository() !== null;
+        $needsActorLookup = $targetHasRoot
+            || $this->hasImpersonationToolCapability($targetSummary, $context)
+            || $needsProfileComparison;
+        $actorSummary = $needsActorLookup ? $this->findUserById($actorUserId, $context) : null;
+        if ($targetHasRoot && $actorSummary === null) {
             return false;
         }
 
-        return !$this->hasImpersonationToolCapability($targetUser->toSummaryArray(), $context)
-            || $this->canActorImpersonatePrivileged($actorUserId, $context);
+        return ImpersonationPrivilegeCeilingPolicy::canAssumeTarget(
+            $actorSummary, $targetSummary, $contextTier, $this->permissionGuard
+        );
     }
 
     /**
@@ -151,25 +165,32 @@ final class UserImpersonationService implements ResettableCacheInterface
         }
 
         $allActive = $this->resolveUserRepo($context)->getActiveUsers(500);
-        $isUser = $this->isUserContext($context);
+        $contextTier = $this->resolveContextTier($context);
         $grantedMap = array_flip($grantedIds);
-        $canImpersonatePrivileged = $this->canActorImpersonatePrivileged($actorUserId, $context);
+        $actorRow = null;
+        foreach ($allActive as $row) {
+            if ($this->activeTier === $contextTier && (int) ($row['id'] ?? 0) === $actorUserId) {
+                $actorRow = $row;
+                break;
+            }
+        }
+        if ($actorRow === null && $this->activeTier !== $contextTier) {
+            $actorRow = $this->findUserById($actorUserId, $this->activeTier->value);
+        }
 
         return array_values(array_filter(
             $allActive,
-            fn(array $u): bool => empty($u['is_ai_agent'])
-                && strtolower((string) ($u['username'] ?? '')) !== 'system'
-                && ($isUser || (int) $u['id'] !== $actorUserId)
-                && isset($grantedMap[(int) $u['id']])
-                && ($canImpersonatePrivileged || !$this->hasImpersonationToolCapability($u, $context))
+            fn(array $u): bool => isset($grantedMap[(int) $u['id']])
+                && !ImpersonationPrivilegeCeilingPolicy::isSameTierSelf(
+                    $this->activeTier, $contextTier, $actorUserId, (int) $u['id']
+                )
+                && ImpersonationPrivilegeCeilingPolicy::canAssumeTarget(
+                    $actorRow ?? $this->findUserById($actorUserId, $context),
+                    $u,
+                    $contextTier,
+                    $this->permissionGuard
+                )
         ));
-    }
-
-    private function canActorImpersonatePrivileged(int $actorUserId, ?string $context): bool
-    {
-        $actorRow = $this->findUserById($actorUserId, $context);
-
-        return $actorRow !== null && $this->hasImpersonationToolCapability($actorRow, $context);
     }
 
     public function hasAnyImpersonationRights(int $actorUserId, ?string $context = null): bool
@@ -228,13 +249,15 @@ final class UserImpersonationService implements ResettableCacheInterface
     /**
      * Persists impersonation grants, failing closed when actor or operator is invalid.
      *
-     * @param array<int, int> $targetUserIds
+     * @param array<int, int>           $targetUserIds
+     * @param array<string, mixed>|null $operatorSummary
      */
     public function saveGrants(
         int $userId,
         array $targetUserIds,
         int $operatorId,
-        ?string $context = null
+        ?string $context = null,
+        ?array $operatorSummary = null,
     ): void {
         if ($userId <= 0 || $operatorId <= 0) {
             throw new InvalidArgumentException('Valid positive actor and operator user IDs are required.');
@@ -257,7 +280,7 @@ final class UserImpersonationService implements ResettableCacheInterface
         )));
         if ($filteredTargets !== []) {
             $filteredTargets = $this->filterAllowedGrantTargets(
-                $userRepo, $actorUser->toSummaryArray(), $filteredTargets, $context
+                $userRepo, $actorUser->toSummaryArray(), $filteredTargets, $context, $operatorSummary
             );
         }
 
@@ -266,28 +289,25 @@ final class UserImpersonationService implements ResettableCacheInterface
     }
 
     /**
-     * @param array<string, mixed> $actorSummary
-     * @param list<int>            $candidateTargetIds
+     * @param array<string, mixed>      $actorSummary
+     * @param list<int>                 $candidateTargetIds
+     * @param array<string, mixed>|null $operatorSummary
      * @return list<int>
      */
     private function filterAllowedGrantTargets(
         UserRepositoryInterface $userRepo,
         array $actorSummary,
         array $candidateTargetIds,
-        ?string $context
+        ?string $context,
+        ?array $operatorSummary = null,
     ): array {
-        $actorCanImpersonatePrivileged = $this->hasImpersonationToolCapability($actorSummary, $context);
-        $allowedTargets = [];
-        foreach ($userRepo->findUsersByIds($candidateTargetIds) as $targetRow) {
-            if (!empty($targetRow['is_ai_agent']) || strtolower((string) ($targetRow['username'] ?? '')) === 'system') {
-                continue;
-            }
-            if ($actorCanImpersonatePrivileged || !$this->hasImpersonationToolCapability($targetRow, $context)) {
-                $allowedTargets[] = (int) $targetRow['id'];
-            }
-        }
-
-        return $allowedTargets;
+        return ImpersonationPrivilegeCeilingPolicy::filterAllowedGrantTargets(
+            $operatorSummary,
+            $actorSummary,
+            $userRepo->findUsersByIds($candidateTargetIds),
+            $this->resolveContextTier($context),
+            $this->permissionGuard
+        );
     }
 
     /** Resolves a tier-scoped UserRepositoryInterface without exposing SqlUserRepository to Presentation. */
@@ -323,12 +343,8 @@ final class UserImpersonationService implements ResettableCacheInterface
     private function resolveGrantsRepo(?string $context = null): UserImpersonationRepositoryInterface
     {
         $tier = $context !== null ? AppTier::tryFromProfile($context) : null;
-        if (
-            $tier !== null
-            && !$tier->isCrm()
-            && !$tier->isPanel()
-            && $this->grantsRepository instanceof SqlUserImpersonationRepository
-        ) {
+        $isOtherTier = $tier !== null && !$tier->isCrm() && !$tier->isPanel();
+        if ($isOtherTier && $this->grantsRepository instanceof SqlUserImpersonationRepository) {
             return $this->grantsRepository->forTier($tier);
         }
 
@@ -343,22 +359,16 @@ final class UserImpersonationService implements ResettableCacheInterface
         if ($this->grantsRepository instanceof SqlUserImpersonationRepository) {
             return $this->grantsRepository->forTier(AppTier::from('crm'));
         }
-        $defaultPdo = FallbackPdoResolver::resolveDefaultConnection();
+        $pdo = FallbackPdoResolver::resolveDefaultConnection();
 
-        return $defaultPdo !== null
-            ? new SqlUserImpersonationRepository($defaultPdo, AppTier::PREFIX_CRM)
-            : $this->grantsRepository;
+        return $pdo !== null ? new SqlUserImpersonationRepository($pdo, AppTier::PREFIX_CRM) : $this->grantsRepository;
     }
 
     private function resolveUserRepo(?string $context = null): UserRepositoryInterface
     {
         $tier = $context !== null ? AppTier::tryFromProfile($context) : null;
-        if (
-            $tier !== null
-            && !$tier->isCrm()
-            && !$tier->isPanel()
-            && $this->userRepository instanceof SqlUserRepository
-        ) {
+        $isOtherTier = $tier !== null && !$tier->isCrm() && !$tier->isPanel();
+        if ($isOtherTier && $this->userRepository instanceof SqlUserRepository) {
             return $this->userRepository->forTier($tier);
         }
 
@@ -373,11 +383,9 @@ final class UserImpersonationService implements ResettableCacheInterface
         if ($this->userRepository instanceof SqlUserRepository) {
             return $this->userRepository->forTier(AppTier::from('crm'));
         }
-        $defaultPdo = FallbackPdoResolver::resolveDefaultConnection();
+        $pdo = FallbackPdoResolver::resolveDefaultConnection();
 
-        return $defaultPdo !== null
-            ? new SqlUserRepository($defaultPdo, AppTier::PREFIX_CRM)
-            : $this->userRepository;
+        return $pdo !== null ? new SqlUserRepository($pdo, AppTier::PREFIX_CRM) : $this->userRepository;
     }
 
     private function isUserContext(?string $context): bool

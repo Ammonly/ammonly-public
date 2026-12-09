@@ -111,7 +111,7 @@ final readonly class TaxRatesApiController
         /** @var TaxRateDto $dto */
         $dto = $validation->dto;
 
-        return $this->persistTaxRate($dto, 201, 'create');
+        return $this->persistTaxRate($dto, 201, 'create', $this->resolveActorOwner($request));
     }
 
     /**
@@ -149,13 +149,13 @@ final readonly class TaxRatesApiController
             isActive: $baseDto->isActive,
         );
 
-        return $this->persistTaxRate($dto, 200, 'update');
+        return $this->persistTaxRate($dto, 200, 'update', $this->resolveActorOwner($request));
     }
 
-    private function persistTaxRate(TaxRateDto $dto, int $successStatus, string $op): ResponseInterface
+    private function persistTaxRate(TaxRateDto $dto, int $successStatus, string $op, int $owner = 1): ResponseInterface
     {
         try {
-            $saved = $this->taxService->saveTaxRate($dto);
+            $saved = $this->taxService->saveTaxRate($dto, $owner);
 
             return $this->jsonResponse(
                 $this->psr17Factory,
@@ -187,5 +187,15 @@ final readonly class TaxRatesApiController
         $success = $this->taxService->deleteTaxRate($id);
 
         return $this->jsonResponse($this->psr17Factory, ['success' => $success]);
+    }
+
+    private function resolveActorOwner(ServerRequestInterface $request): int
+    {
+        $ctx = $request->getAttribute('permission_context')
+            ?? $request->getAttribute(\App\Core\Engine\Domain\Model\PermissionContext::class);
+
+        return ($ctx instanceof \App\Core\Engine\Domain\Model\PermissionContext && $ctx->actorUserId > 0)
+            ? $ctx->actorUserId
+            : 1;
     }
 }

@@ -257,7 +257,7 @@
         if (cfg?.locale) applyLocale(cfg.locale);
         document.getElementById("val-crm-origin").textContent = cfg?.crm_origin || "-";
         document.getElementById("val-pairing-id").textContent = cfg?.pairing_id || "-";
-        document.getElementById("val-pairing-key").value = cfg?.pairing_key || "";
+        document.getElementById("val-pairing-key").value = cfg?.key_hint || cfg?.pairing_key || "";
     }
 
     async function handleApplyPairingToken() {

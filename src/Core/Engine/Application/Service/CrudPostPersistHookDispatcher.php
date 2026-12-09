@@ -56,6 +56,12 @@ final readonly class CrudPostPersistHookDispatcher
         ?array $snapshot = null,
         ?int $actorUserId = null,
     ): void {
+        \App\Modules\Mail\Application\Service\Security\MailCredentialAadMigrationService::rebindCrudRecordIfNeeded(
+            $this->pdo,
+            $module->tableName,
+            $recordId,
+            $data
+        );
         $crmPrefix = AppTier::crm()->prefix();
         if ($this->lifecycleHookRegistry !== null && $recordId > 0) {
             $phase = $snapshot === null ? 'after_create' : 'after_update';

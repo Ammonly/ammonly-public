@@ -17,6 +17,7 @@ use App\Core\Engine\Application\Security\PermissionGuard;
 use App\Core\Engine\Domain\Model\PermissionContext;
 use App\Core\Error\CentralErrorHandler;
 use App\Core\Security\Http\ClientIpResolver;
+use App\Core\Security\Http\LoggedUrlRedactor;
 use App\Core\Security\Middleware\PermissionContextMiddleware;
 use App\Core\Security\Path\SafeStoragePathResolver;
 use App\Core\Tier\Application\Service\Contract\TierStoragePathResolverInterface;
@@ -80,7 +81,7 @@ final readonly class JsErrorLogApiController
         }
 
         $message = $this->sanitizeSingleLineField($dto->message, 1000, 'Unknown JavaScript Error');
-        $url = $this->sanitizeSingleLineField($dto->url, 500, 'Unknown URL');
+        $url = $this->sanitizeLoggedUrl($dto->url, 'Unknown URL');
         $stack = $this->sanitizeStackField($dto->stack, 5000);
         [$userAgent, $ipAddress] = $this->resolveClientMeta($request, ['userAgent' => $dto->userAgent]);
 
@@ -104,12 +105,8 @@ final readonly class JsErrorLogApiController
         /** @var array<string, mixed> $report */
         $report = is_array($rawReport) ? $rawReport : [];
 
-        $documentUri = $this->sanitizeSingleLineField(
-            (string) ($report['document-uri'] ?? $report['documentURI'] ?? 'Unknown'), 500, 'Unknown'
-        );
-        $blockedUri = $this->sanitizeSingleLineField(
-            (string) ($report['blocked-uri'] ?? $report['blockedURI'] ?? 'Unknown'), 500, 'Unknown'
-        );
+        $documentUri = $this->sanitizeLoggedUrl((string) ($report['document-uri'] ?? $report['documentURI'] ?? ''));
+        $blockedUri = $this->sanitizeLoggedUrl((string) ($report['blocked-uri'] ?? $report['blockedURI'] ?? ''));
         $violatedDirective = $this->sanitizeSingleLineField(
             (string) ($report['violated-directive'] ?? $report['violatedDirective'] ?? 'Unknown'), 200, 'Unknown'
         );
@@ -307,6 +304,12 @@ final readonly class JsErrorLogApiController
         $trimmed = trim($clean);
 
         return mb_substr($trimmed !== '' ? $trimmed : $fallback, 0, $maxLength);
+    }
+
+    /** Drops query string and fragment (one-time tokens from e-mail links) before a URL is logged. */
+    private function sanitizeLoggedUrl(string $url, string $fallback = 'Unknown'): string
+    {
+        return $this->sanitizeSingleLineField(LoggedUrlRedactor::stripQueryAndFragment($url), 500, $fallback);
     }
 
     /** Sanitizes multi-line stack traces, stripping control chars, entry delimiters, and forged headers. */

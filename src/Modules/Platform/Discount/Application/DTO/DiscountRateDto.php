@@ -44,6 +44,9 @@ final readonly class DiscountRateDto
         if ($this->discountName === '') {
             throw new InvalidArgumentException('Discount name cannot be empty.');
         }
+        if (!in_array($this->discountType, ['percent', 'amount'], true)) {
+            throw new InvalidArgumentException('Invalid discount type.');
+        }
         if ($this->discountValue < 0.0) {
             throw new InvalidArgumentException('Discount value cannot be negative.');
         }
@@ -63,15 +66,16 @@ final readonly class DiscountRateDto
     {
         $code = trim((string) ($data['discount_code'] ?? ($data['discountCode'] ?? '')));
         $name = trim((string) ($data['discount_name'] ?? ($data['discountName'] ?? '')));
-        $type = (string) ($data['discount_type'] ?? ($data['discountType'] ?? 'percent'));
+        $type = trim((string) ($data['discount_type'] ?? ($data['discountType'] ?? 'percent')));
         $val = (float) ($data['discount_value'] ?? ($data['discountValue'] ?? 0.0));
-        $resolvedId = $id ?? (isset($data['id']) && $data['id'] !== '' ? (int) $data['id'] : null);
+        $rawId = $id ?? ($data['id'] ?? null);
+        $resolvedId = ($rawId !== null && $rawId !== '' && (int) $rawId > 0) ? (int) $rawId : null;
 
         return new self(
             id: $resolvedId,
             discountCode: $code,
             discountName: $name,
-            discountType: in_array($type, ['percent', 'amount'], true) ? $type : 'percent',
+            discountType: $type,
             discountValue: $val,
             isDefault: !empty($data['is_default']),
             isActive: isset($data['is_active']) ? (bool) $data['is_active'] : true,

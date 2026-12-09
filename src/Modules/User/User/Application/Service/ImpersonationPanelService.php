@@ -254,7 +254,13 @@ final readonly class ImpersonationPanelService
 
         $dto = $validation->dto;
         $targetContext = $this->resolveTargetContext($request, $dto);
-        $this->impersonationService->saveGrants($dto->userId, $dto->getTargetIds(), $operatorId, $targetContext);
+        $targetTier = AppTier::tryFromProfile($targetContext) ?? AppTier::panel();
+        ImpersonationPrivilegeCeilingPolicy::assertOperatorMayEditGrants(
+            $currentUserSession, $dto->userId, $targetTier
+        );
+        $this->impersonationService->saveGrants(
+            $dto->userId, $dto->getTargetIds(), $operatorId, $targetContext, $currentUserSession
+        );
 
         return $this->formatRedirectUrl($dto->userId, $targetContext);
     }

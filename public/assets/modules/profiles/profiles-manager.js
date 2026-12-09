@@ -142,7 +142,7 @@
                 if (m.is_crud && Array.isArray(m.fields) && m.fields.length > 0) {
                     tbody.appendChild(globalThis.AmmonlyProfilesRenderers.buildFieldsSubRow(m));
                 }
-                if (m.is_crud && Array.isArray(m.actions) && m.actions.length > 0
+                if (Array.isArray(m.actions) && m.actions.length > 0
                     && typeof globalThis.AmmonlyProfilesRenderers.buildActionsSubRow === "function") {
                     tbody.appendChild(globalThis.AmmonlyProfilesRenderers.buildActionsSubRow(m));
                 }

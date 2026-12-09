@@ -92,13 +92,23 @@ final class CrmIdentityPdoStore
         return $stmt->fetchColumn() !== false;
     }
 
-    /** @param array<string, mixed> $cleanData */
-    public function resolveOrCreateCompany(string $name, string $rawVat, string $normVat, array $cleanData): ?int
+    public function findExistingCompanyId(string $name, string $normVat): ?int
     {
+        return $this->findCompany($name, $normVat);
+    }
+
+    /** @param array<string, mixed> $cleanData */
+    public function resolveOrCreateCompany(
+        string $name,
+        string $rawVat,
+        string $normVat,
+        array $cleanData,
+        bool $isSharedOnCreate = true,
+    ): ?int {
         $resolved = $this->findCompany($name, $normVat);
         if ($resolved === null) {
             try {
-                $resolved = $this->insertCompany($name, $rawVat, $cleanData);
+                $resolved = $this->insertCompany($name, $rawVat, $cleanData, $isSharedOnCreate);
             } catch (PDOException $e) {
                 if ((string) $e->getCode() === '23000') {
                     $resolved = $this->findCompany($name, $normVat);
@@ -217,13 +227,14 @@ final class CrmIdentityPdoStore
     }
 
     /** @param array<string, mixed> $cleanData */
-    private function insertCompany(string $name, string $rawVat, array $cleanData): int
+    private function insertCompany(string $name, string $rawVat, array $cleanData, bool $isShared = true): int
     {
         $crmPrefix = AppTier::crm()->prefix();
         $ownerId = $this->resolveDefaultOwnerId();
         $hasShared = $this->hasColumn(AppTier::crm()->moduleTable('companies'), 'is_shared');
         $sharedCol = $hasShared ? ', `is_shared`' : '';
-        $sharedVal = $hasShared ? ', 1' : '';
+        $sharedFlag = $isShared ? ', 1' : ', 0';
+        $sharedVal = $hasShared ? $sharedFlag : '';
         $stmt = $this->pdo->prepare(
             "INSERT INTO `{$crmPrefix}mod_companies_records` (`name`, `tax_identifier`, `status`, `address_country`, "
             . '`address_street`, `address_building_number`, `address_apartment_number`, `address_postal_code`, '

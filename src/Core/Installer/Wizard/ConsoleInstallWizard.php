@@ -164,9 +164,9 @@ final readonly class ConsoleInstallWizard
 
         $routingMode = InstallBlueprintDto::ROUTING_SUBDOMAINS;
         if ($topologyMode === InstallBlueprintDto::TOPOLOGY_SINGLE_SERVER) {
-            $this->io->writeln("  [1] Single-domain folder routing (https://{$baseDomain}/panel, /crm, ...)");
-            $this->io->writeln("  [2] Dedicated subdomains per tier (https://panel.{$baseDomain}, ...)");
-            $routingMode = $this->io->ask('Enter choice [1-2]', '1') === '2'
+            $this->io->writeln("  [1] Single-domain folder routing (https://{$baseDomain}/panel — dev/lab)");
+            $this->io->writeln("  [2] Dedicated subdomains per tier (https://panel.{$baseDomain} — recommended)");
+            $routingMode = $this->io->ask('Enter choice [1-2]', '2') === '2'
                 ? InstallBlueprintDto::ROUTING_SUBDOMAINS
                 : InstallBlueprintDto::ROUTING_PATHS;
         }
@@ -207,6 +207,10 @@ final readonly class ConsoleInstallWizard
                 $secrets[$envName] = $this->io->askSecretRequired("SSH password for '{$tier}'");
             }
             $sudoAns = strtolower($this->io->ask("Use sudo on '{$tier}'? [y/N]", $user === 'root' ? 'n' : 'y'));
+            $hostKeyFp = trim($this->io->ask(
+                "Expected SSH host key SHA256 fingerprint for '{$tier}' (SHA256:..., or Enter for known_hosts)",
+                ''
+            ));
             $nodes[] = new InstallNodeSpecDto(
                 tier: $tier,
                 hostIp: $ip,
@@ -217,6 +221,7 @@ final readonly class ConsoleInstallWizard
                 sshOptions: [
                     'password_env' => $keyPath === '' ? $envName : null,
                     'sudo' => str_starts_with($sudoAns, 'y'),
+                    'host_key_fingerprint' => $hostKeyFp !== '' ? $hostKeyFp : null,
                 ]
             );
         }
@@ -246,6 +251,10 @@ final readonly class ConsoleInstallWizard
         $nodes = [];
         foreach ($enabledTiers as $tier) {
             $ip = $this->io->askRequired("Server IP / Hostname for tier '{$tier}'");
+            $hostKeyFp = trim($this->io->ask(
+                "Expected SSH host key SHA256 fingerprint for '{$tier}' (SHA256:..., or Enter for known_hosts)",
+                ''
+            ));
             $nodes[] = new InstallNodeSpecDto(
                 tier: $tier,
                 hostIp: $ip,
@@ -256,6 +265,7 @@ final readonly class ConsoleInstallWizard
                 sshOptions: [
                     'password_env' => $sshKeyPath === '' ? 'AMMONLY_SSH_PASS' : null,
                     'sudo' => $useSudo,
+                    'host_key_fingerprint' => $hostKeyFp !== '' ? $hostKeyFp : null,
                 ]
             );
         }

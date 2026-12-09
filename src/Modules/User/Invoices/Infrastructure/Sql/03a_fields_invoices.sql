@@ -19,7 +19,7 @@ VALUES
 (70, 7001, 'invoice_kind', 'inv.invoice_kind', 'Invoice Kind', 6001,
  1, 1, 1, 0, 0, 0, 20, 370, NULL, NULL, NULL, NULL, NULL, NULL, NULL, 'VAT', NULL, 1, 1, 1),
 (70, 7001, 'invoice_status', 'inv.invoice_status', 'Invoice Status', 6001,
- 1, 1, 1, 0, 0, 0, 30, 371, NULL, NULL, NULL, NULL, NULL, NULL, NULL, 'draft', NULL, 1, 1, 1),
+ 1, 1, 1, 0, 0, 1, 30, 371, NULL, NULL, NULL, NULL, NULL, NULL, NULL, 'draft', NULL, 1, 1, 1),
 (70, 7001, 'buyer_entity_type', 'inv.buyer_entity_type', 'Buyer Category', 6001,
  1, 1, 1, 0, 0, 0, 40, 372, NULL, NULL, NULL, NULL, NULL, NULL, NULL, 'company', NULL, 1, 1, 1),
 (70, 7001, 'issue_date', 'inv.issue_date', 'Issue Date (P_1)', 4001,
@@ -175,9 +175,22 @@ ON DUPLICATE KEY UPDATE
     `label`             = VALUES(`label`),
     `column_expression` = VALUES(`column_expression`),
     `uitype_id`         = VALUES(`uitype_id`),
+    `is_readonly`       = VALUES(`is_readonly`),
     `section_id`        = VALUES(`section_id`),
     `picklist_id`       = VALUES(`picklist_id`),
     `sort_order`        = VALUES(`sort_order`);
+
+UPDATE `p_core_field_records`
+SET `is_readonly` = 1
+WHERE `module_id` = 70
+  AND `field_key` = 'invoice_status';
+
+UPDATE `p_core_field_records`
+SET `is_editable_when_locked` = 1
+WHERE `module_id` = 70
+  AND `field_key` IN (
+      'payment_status', 'paid_date', 'paid_amount', 'remaining_amount', 'is_shared', 'owner', 'co_owners'
+  );
 
 -- Seed Invoice Line Item Columns in c_core_inventory_field_records
 INSERT INTO `c_core_inventory_field_records`

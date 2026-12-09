@@ -60,39 +60,22 @@ final readonly class SqlShopProductChatRepository implements ShopProductChatRepo
                 $upd->execute([':inq' => $inquiryNumber, ':id' => $chatId]);
             }
 
-            $messageId = $this->insertCustomerMessageRow(
-                $chatId,
-                $senderName,
-                $customerId,
-                $message,
-                $timestamp
-            );
-
+            $messageId = $this->insertCustomerMessageRow($chatId, $senderName, $customerId, $message, $timestamp);
             $this->pdo->commit();
 
             return [
-                'chat_id'        => $chatId,
-                'thread_token'   => $threadToken,
-                'message_id'     => $messageId,
-                'inquiry_number' => $inquiryNumber,
+                'chat_id' => $chatId, 'thread_token' => $threadToken,
+                'message_id' => $messageId, 'inquiry_number' => $inquiryNumber,
             ];
         } catch (PDOException $e) {
-            if ($this->pdo->inTransaction()) {
-                $this->pdo->rollBack();
-            }
+            if ($this->pdo->inTransaction()) { $this->pdo->rollBack(); }
             throw $e;
         }
     }
 
-    /**
-     * Inserts a customer message row, attaching `sync_uuid` when supported by schema.
-     */
+    /** Inserts a customer message row, attaching `sync_uuid` when supported by schema. */
     public function insertCustomerMessageRow(
-        int $chatId,
-        string $senderName,
-        ?int $senderUserId,
-        string $message,
-        string $timestamp
+        int $chatId, string $senderName, ?int $senderUserId, string $message, string $timestamp
     ): int {
         $messagesTable = $this->messagesTable();
         $hasUuid = SqlUserColumnCapabilityInspector::hasColumn($this->pdo, $messagesTable, 'sync_uuid');
@@ -106,15 +89,10 @@ final readonly class SqlShopProductChatRepository implements ShopProductChatRepo
             . 'VALUES (:cid, \'customer\', :sname, :suid, :msg, 0, :now' . $uuidVal . ')'
         );
         $params = [
-            ':cid'   => $chatId,
-            ':sname' => mb_substr($senderName, 0, 128),
-            ':suid'  => $senderUserId,
-            ':msg'   => $message,
-            ':now'   => $timestamp,
+            ':cid' => $chatId, ':sname' => mb_substr($senderName, 0, 128),
+            ':suid' => $senderUserId, ':msg' => $message, ':now' => $timestamp,
         ];
-        if ($hasUuid) {
-            $params[':sync_uuid'] = self::generateUuidV4();
-        }
+        if ($hasUuid) { $params[':sync_uuid'] = self::generateUuidV4(); }
         $insertMsg->execute($params);
 
         return (int) $this->pdo->lastInsertId();
@@ -223,6 +201,11 @@ final readonly class SqlShopProductChatRepository implements ShopProductChatRepo
         $chatAccess = $this->hasChatColumn('special_access') ? ' AND c.`special_access` = 1' : '';
         $prodForSale = isset($prodCols['is_for_sale']) ? ' AND p.`is_for_sale` = 1' : '';
         $prodAccess = isset($prodCols['special_access']) ? ' AND p.`special_access` = 1' : '';
+        $today = gmdate('Y-m-d');
+        $saleStart = isset($prodCols['sale_start_date'])
+            ? ' AND (p.`sale_start_date` IS NULL OR p.`sale_start_date` <= :p_today_end)' : '';
+        $saleEnd = isset($prodCols['sale_end_date'])
+            ? ' AND (p.`sale_end_date` IS NULL OR p.`sale_end_date` >= :p_today_start)' : '';
 
         $stmt = $this->pdo->prepare(
             'SELECT c.`customer_name` AS author_name, m_q.`message` AS question, '
@@ -234,87 +217,122 @@ final readonly class SqlShopProductChatRepository implements ShopProductChatRepo
             . "  SELECT MAX(q.`id`) FROM `{$messagesTable}` q "
             . "  WHERE q.`chat_id` = c.`id` AND q.`sender_type` = 'customer' AND q.`id` < m_a.`id`"
             . ') '
-            . "WHERE c.`product_id` = :pid{$chatAccess}{$prodForSale}{$prodAccess} "
+            . "WHERE c.`product_id` = :pid{$chatAccess}{$prodForSale}{$prodAccess}{$saleStart}{$saleEnd} "
             . "AND m_a.`sender_type` = 'agent' AND m_a.`is_public_faq` = 1 "
             . 'ORDER BY m_a.`id` DESC LIMIT :lim'
         );
         $stmt->bindValue(':pid', $productId, PDO::PARAM_INT);
         $stmt->bindValue(':lim', $safeLimit, PDO::PARAM_INT);
+        if ($saleStart !== '') {
+            $stmt->bindValue(':p_today_end', $today . ' 23:59:59');
+        }
+        if ($saleEnd !== '') {
+            $stmt->bindValue(':p_today_start', $today . ' 00:00:00');
+        }
         $stmt->execute();
 
-        /** @var list<array{question: string, answer: string, author_name: string, answered_at: string}> */
-        return $stmt->fetchAll(PDO::FETCH_ASSOC);
+        $mode = strtolower(trim(\App\Core\Settings\Infrastructure\Service\RuntimeSettingResolver::getString(
+            'shop.faq_author_display_mode',
+            $this->pdo,
+            $this->tablePrefix,
+            'anonymous'
+        )));
+        $rows = [];
+        foreach ($stmt->fetchAll(PDO::FETCH_ASSOC) as $row) {
+            $rows[] = [
+                'author_name' => $this->formatPublicFaqAuthor((string) ($row['author_name'] ?? ''), $mode),
+                'question'    => (string) ($row['question'] ?? ''),
+                'answer'      => (string) ($row['answer'] ?? ''),
+                'answered_at' => (string) ($row['answered_at'] ?? ''),
+            ];
+        }
+
+        return $rows;
+    }
+
+    private function formatPublicFaqAuthor(string $rawAuthor, string $mode): string
+    {
+        $clean = trim($rawAuthor);
+        if ($mode !== 'initials' || $clean === '' || str_contains($clean, '@')) {
+            return '';
+        }
+        $parts = preg_split('/\s+/u', $clean, -1, PREG_SPLIT_NO_EMPTY) ?: [];
+        $initials = [];
+        foreach (array_slice($parts, 0, 2) as $part) {
+            $ch = mb_strtoupper(mb_substr($part, 0, 1));
+            if ($ch !== '') {
+                $initials[] = $ch . '.';
+            }
+        }
+
+        return implode(' ', $initials);
     }
 
     public function resolveActiveProductName(int $productId): ?string
     {
         $productsTable = $this->productsTable();
-        $hasForSale = SqlUserColumnCapabilityInspector::hasColumn($this->pdo, $productsTable, 'is_for_sale');
-        $hasAccess = SqlUserColumnCapabilityInspector::hasColumn($this->pdo, $productsTable, 'special_access');
+        $prodCols = \App\Core\Engine\Infrastructure\Schema\SqlTableSchemaHelper::getTableColumns(
+            $this->pdo,
+            $productsTable
+        );
+        if ($prodCols === []) {
+            return null;
+        }
+        $today = gmdate('Y-m-d');
+        $params = [':pid' => $productId];
         $conds = ['`id` = :pid'];
-        if ($hasForSale) {
+        if (isset($prodCols['is_for_sale'])) {
             $conds[] = '`is_for_sale` = 1';
         }
-        if ($hasAccess) {
+        if (isset($prodCols['special_access'])) {
             $conds[] = '`special_access` = 1';
+        }
+        if (isset($prodCols['sale_start_date'])) {
+            $conds[] = '(`sale_start_date` IS NULL OR `sale_start_date` <= :p_today_end)';
+            $params[':p_today_end'] = $today . ' 23:59:59';
+        }
+        if (isset($prodCols['sale_end_date'])) {
+            $conds[] = '(`sale_end_date` IS NULL OR `sale_end_date` >= :p_today_start)';
+            $params[':p_today_start'] = $today . ' 00:00:00';
         }
 
         $stmt = $this->pdo->prepare(
             "SELECT `product_name` FROM `{$productsTable}` WHERE " . implode(' AND ', $conds) . ' LIMIT 1'
         );
-        $stmt->execute([':pid' => $productId]);
+        $stmt->execute($params);
         $row = $stmt->fetch(PDO::FETCH_ASSOC);
 
         return is_array($row) ? (string) $row['product_name'] : null;
     }
 
-    /**
-     * @param array<string, mixed> $sender
-     */
+    /** @param array<string, mixed> $sender */
     private function insertChatRow(
-        string $threadToken,
-        ?int $productId,
-        array $sender,
-        string $subject,
-        string $timestamp,
-        string $senderName
+        string $threadToken, ?int $productId, array $sender, string $subject, string $timestamp, string $senderName
     ): int {
         $cols = [
-            '`thread_token`', '`product_id`', '`customer_id`', '`customer_email`',
-            '`customer_name`', '`subject`', '`status`', '`last_message_at`',
-            '`created_at`', '`updated_at`',
+            '`thread_token`', '`product_id`', '`customer_id`', '`customer_email`', '`customer_name`',
+            '`subject`', '`status`', '`last_message_at`', '`created_at`', '`updated_at`',
         ];
         $vals = [
-            ':token', ':pid', ':cid', ':email', ':name', ':subj',
-            "'open'", ':last_at', ':created_at', ':updated_at',
+            ':token', ':pid', ':cid', ':email', ':name', ':subj', "'open'", ':last_at', ':created_at', ':updated_at',
         ];
         $params = [
-            ':token'      => $threadToken,
-            ':pid'        => $productId,
-            ':cid'        => $sender['customer_id'] ?? null,
-            ':email'      => (string) ($sender['email'] ?? ''),
-            ':name'       => $senderName,
-            ':subj'       => $subject,
-            ':last_at'    => $timestamp,
-            ':created_at' => $timestamp,
-            ':updated_at' => $timestamp,
+            ':token' => $threadToken, ':pid' => $productId, ':cid' => $sender['customer_id'] ?? null,
+            ':email' => (string) ($sender['email'] ?? ''), ':name' => $senderName, ':subj' => $subject,
+            ':last_at' => $timestamp, ':created_at' => $timestamp, ':updated_at' => $timestamp,
         ];
-
         $optional = [
-            'variant_id'          => [':variant_id', isset($sender['variant_id']) ? (int) $sender['variant_id'] : null],
+            'variant_id' => [':variant_id', isset($sender['variant_id']) ? (int) $sender['variant_id'] : null],
             'customer_first_name' => [
-                ':first_name',
-                isset($sender['first_name']) ? mb_substr((string) $sender['first_name'], 0, 100) : null,
+                ':first_name', isset($sender['first_name']) ? mb_substr((string) $sender['first_name'], 0, 100) : null,
             ],
-            'customer_last_name'  => [
-                ':last_name',
-                isset($sender['last_name']) ? mb_substr((string) $sender['last_name'], 0, 100) : null,
+            'customer_last_name' => [
+                ':last_name', isset($sender['last_name']) ? mb_substr((string) $sender['last_name'], 0, 100) : null,
             ],
-            'customer_phone'      => [
-                ':phone',
-                isset($sender['phone']) ? mb_substr((string) $sender['phone'], 0, 50) : null,
+            'customer_phone' => [
+                ':phone', isset($sender['phone']) ? mb_substr((string) $sender['phone'], 0, 50) : null,
             ],
-            'source'              => [':source', (string) ($sender['source'] ?? 'shop_pdp')],
+            'source' => [':source', (string) ($sender['source'] ?? 'shop_pdp')],
         ];
         foreach ($optional as $col => [$param, $value]) {
             if ($this->hasChatColumn($col)) {
@@ -323,11 +341,9 @@ final readonly class SqlShopProductChatRepository implements ShopProductChatRepo
                 $params[$param] = $value;
             }
         }
-
         $sql = 'INSERT INTO `' . $this->chatsTable() . '` (' . implode(', ', $cols) . ') '
             . 'VALUES (' . implode(', ', $vals) . ')';
-        $insertChat = $this->pdo->prepare($sql);
-        $insertChat->execute($params);
+        $this->pdo->prepare($sql)->execute($params);
 
         return (int) $this->pdo->lastInsertId();
     }
@@ -336,21 +352,9 @@ final readonly class SqlShopProductChatRepository implements ShopProductChatRepo
     {
         return SqlUserColumnCapabilityInspector::hasColumn($this->pdo, $this->chatsTable(), $column);
     }
-
-    private function chatsTable(): string
-    {
-        return $this->tablePrefix . 'mod_product_chats_records';
-    }
-
-    private function messagesTable(): string
-    {
-        return $this->tablePrefix . 'mod_product_chat_messages_records';
-    }
-
-    private function productsTable(): string
-    {
-        return $this->tablePrefix . 'mod_products_records';
-    }
+    private function chatsTable(): string { return $this->tablePrefix . 'mod_product_chats_records'; }
+    private function messagesTable(): string { return $this->tablePrefix . 'mod_product_chat_messages_records'; }
+    private function productsTable(): string { return $this->tablePrefix . 'mod_products_records'; }
 
     private static function generateUuidV4(): string
     {

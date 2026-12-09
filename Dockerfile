@@ -6,7 +6,7 @@
 # ------------------------------------------------------------------------------
 # 1. Base PHP 8.6-FPM Runtime Environment (OPcache built-in to Zend Engine 4.6)
 # ------------------------------------------------------------------------------
-FROM php:8.6-fpm-alpine AS base
+FROM php:8.6.0-fpm-alpine AS base
 
 ARG APCU_COMMIT=fb2c942552a3f5dab7f4dea4afb5cf0831222c57
 ARG APCU_SHA256=7f9d03dfabaf5961021c529f48a61386b73cd697cbacd410008ec32bc2d038c6

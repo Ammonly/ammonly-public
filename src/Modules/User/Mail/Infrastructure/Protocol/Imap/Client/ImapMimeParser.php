@@ -8,6 +8,7 @@ namespace App\Modules\Mail\Infrastructure\Protocol\Imap\Client;
 
 defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
+use App\Core\Settings\Infrastructure\Service\RuntimeSettingResolver;
 use App\Modules\Mail\Application\Service\Encoding\MailCharsetConverter;
 use App\Modules\Mail\Application\Service\Encoding\Rfc2231ParameterDecoder;
 use App\Modules\Mail\Application\Service\Formatter\PlainTextAndMarkdownMailFormatter;
@@ -18,26 +19,18 @@ use App\Modules\Mail\Domain\Model\MailMessageDetailDto;
 use App\Modules\Mail\Domain\Model\MailMessageSummaryDto;
 
 /**
- * Universal RFC 822 MIME Parser.
- *
  * @phpstan-type MimeParseBuffers array{
- *     html: string,
- *     text: string,
- *     attachments: list<MailAttachmentDto>,
- *     cidMap: array<string, string>
+ *     html: string, text: string, attachments: list<MailAttachmentDto>, cidMap: array<string, string>
  * }
+ * @phpstan-type MimeBudget array{parts: int, maxDepth: int, maxParts: int}
  */
 final readonly class ImapMimeParser
 {
     private const string MIME_TEXT_PLAIN = 'text/plain';
     private const string MIME_RFC822 = 'message/rfc822';
     private const string MIME_OCTET_STREAM = 'application/octet-stream';
-    private const int MAX_MIME_DEPTH = 16;
-    private const int MAX_MIME_PARTS = 200;
     private const array FIRST_WINS_HEADERS = [
-        'authentication-results',
-        'received-spf',
-        'arc-authentication-results',
+        'received', 'authentication-results', 'received-spf', 'arc-authentication-results',
     ];
 
     private MimeSecurityHeaderResolver $securityResolver;
@@ -61,15 +54,28 @@ final readonly class ImapMimeParser
     public function parseMessage(
         string $rawSource,
         MailMessageSummaryDto $summary,
-        ?string $charsetOverride = null
+        ?string $charsetOverride = null,
+        int $initialDepth = 0,
+    ): MailMessageDetailDto {
+        /** @var MimeBudget $budget */
+        $budget = [
+            'parts'    => 0,
+            'maxDepth' => RuntimeSettingResolver::getInt('mail.mime_max_depth', null, null, 16),
+            'maxParts' => RuntimeSettingResolver::getInt('mail.mime_max_parts', null, null, 200),
+        ];
+
+        return $this->parseMessageWithBudget($rawSource, $summary, $charsetOverride, $initialDepth, $budget);
+    }
+
+    /** @param MimeBudget $budget @param-out MimeBudget $budget */
+    private function parseMessageWithBudget(
+        string $rawSource, MailMessageSummaryDto $summary, ?string $charsetOverride, int $initialDepth, array &$budget,
     ): MailMessageDetailDto {
         [$headerBlock, $bodyBlock] = $this->splitHeaderAndBody($rawSource);
         $headers = $this->parseHeaders($headerBlock);
-
         $spfStatus   = $this->securityResolver->resolveSpfStatus($headers);
         $dkimStatus  = $this->securityResolver->resolveDkimStatus($headers);
         $dmarcStatus = $this->securityResolver->resolveDmarcStatus($headers);
-
         $contentType = (string) ($headers['content-type'] ?? self::MIME_TEXT_PLAIN);
         $encoding    = (string) ($headers['content-transfer-encoding'] ?? '7bit');
 
@@ -78,9 +84,11 @@ final readonly class ImapMimeParser
         $isMultipart = (bool) preg_match('/multipart\/[a-z\-]+/i', $contentType);
         $boundary = $this->paramDecoder->extractParameter($contentType, 'boundary');
         if ($isMultipart && $boundary !== null && $boundary !== '') {
-            $this->parseMultipart($bodyBlock, $boundary, $buffers, '', $charsetOverride);
+            $this->parseMultipart($bodyBlock, $boundary, $buffers, '', $charsetOverride, $initialDepth, $budget);
         } else {
-            $this->processTextPart($bodyBlock, $encoding, $contentType, $buffers, $charsetOverride);
+            $this->processTextPart(
+                $bodyBlock, $encoding, $contentType, $buffers, $charsetOverride, $initialDepth, $budget
+            );
         }
 
         foreach ($buffers['cidMap'] as $cid => $dataUri) {
@@ -98,8 +106,7 @@ final readonly class ImapMimeParser
         return new MailMessageDetailDto(
             summary: $enrichedSummary,
             htmlBody: $buffers['html'] !== ''
-                ? $buffers['html']
-                : $this->textFormatter->formatPlainTextToHtml($buffers['text']),
+                ? $buffers['html'] : $this->textFormatter->formatPlainTextToHtml($buffers['text']),
             textBody: $buffers['text'],
             attachments: $buffers['attachments'],
             headers: $headers,
@@ -107,7 +114,7 @@ final readonly class ImapMimeParser
             bcc: $parsedBcc,
             spfStatus: $spfStatus,
             dkimStatus: $dkimStatus,
-            dmarcStatus: $dmarcStatus
+            dmarcStatus: $dmarcStatus,
         );
     }
 
@@ -127,6 +134,9 @@ final readonly class ImapMimeParser
             $colonPos = strpos($line, ':');
             if ($colonPos !== false) {
                 $key = strtolower(trim(substr($line, 0, $colonPos)));
+                if ($key === '' || str_starts_with($key, 'x-ammonly-')) {
+                    continue;
+                }
                 $val = trim(substr($line, $colonPos + 1));
                 if (in_array($key, self::FIRST_WINS_HEADERS, true) && array_key_exists($key, $headers)) {
                     continue;
@@ -139,27 +149,22 @@ final readonly class ImapMimeParser
     }
 
     /**
-     * @param MimeParseBuffers $buffers
-     * @param-out MimeParseBuffers $buffers
+     * @param MimeParseBuffers $buffers @param-out MimeParseBuffers $buffers
+     * @param MimeBudget       $budget  @param-out MimeBudget       $budget
      */
     private function parseMultipart(
-        string $body,
-        string $boundary,
-        array &$buffers,
-        string $partPrefix,
-        ?string $charsetOverride = null,
+        string $body, string $boundary, array &$buffers, string $partPrefix,
+        ?string $charsetOverride, int $baseDepth, array &$budget,
     ): void {
-        $depth = $partPrefix === '' ? 0 : (substr_count($partPrefix, '.') + 1);
-        if ($depth > self::MAX_MIME_DEPTH || count($buffers['attachments']) >= self::MAX_MIME_PARTS) {
+        $depth = $baseDepth + ($partPrefix === '' ? 0 : (substr_count($partPrefix, '.') + 1));
+        if ($depth > $budget['maxDepth'] || $budget['parts'] >= $budget['maxParts']) {
             return;
         }
-
         $sections = explode('--' . $boundary, $body);
         array_shift($sections);
-
         $partIndex = 1;
         foreach ($sections as $section) {
-            if (str_starts_with(ltrim($section), '--') || count($buffers['attachments']) >= self::MAX_MIME_PARTS) {
+            if (str_starts_with(ltrim($section), '--') || $budget['parts'] >= $budget['maxParts']) {
                 break;
             }
             $trimmed = trim($section);
@@ -168,60 +173,56 @@ final readonly class ImapMimeParser
             }
             $partId = $partPrefix === '' ? (string) $partIndex : sprintf('%s.%d', $partPrefix, $partIndex);
             $partIndex++;
-            $this->processMultipartSection($trimmed, $partId, $buffers, $charsetOverride);
+            $this->processMultipartSection($trimmed, $partId, $buffers, $charsetOverride, $baseDepth, $depth, $budget);
         }
     }
 
     /**
-     * @param MimeParseBuffers $buffers
-     * @param-out MimeParseBuffers $buffers
+     * @param MimeParseBuffers $buffers @param-out MimeParseBuffers $buffers
+     * @param MimeBudget       $budget  @param-out MimeBudget       $budget
      */
     private function processMultipartSection(
-        string $trimmed,
-        string $partId,
-        array &$buffers,
-        ?string $charsetOverride = null,
+        string $trimmed, string $partId, array &$buffers, ?string $charsetOverride,
+        int $baseDepth, int $currentDepth, array &$budget,
     ): void {
         [$partHeadersRaw, $partBodyRaw] = $this->splitHeaderAndBody($trimmed);
         $partHeaders = $this->parseHeaders($partHeadersRaw);
         $contentType = (string) ($partHeaders['content-type'] ?? self::MIME_TEXT_PLAIN);
         $encoding    = (string) ($partHeaders['content-transfer-encoding'] ?? '7bit');
         $disposition = (string) ($partHeaders['content-disposition'] ?? '');
-
-        if ($this->tryParseNestedMultipart($contentType, $partBodyRaw, $partId, $buffers, $charsetOverride)) {
+        if ($this->tryParseNestedMultipart(
+            $contentType, $partBodyRaw, $partId, $buffers, $charsetOverride, $baseDepth, $budget
+        )) {
             return;
         }
-
         $filename = $this->paramDecoder->extractFilename($disposition, $contentType);
         $contentId = isset($partHeaders['content-id']) ? trim($partHeaders['content-id'], '<>') : null;
-
         if ($this->isAttachmentPart($disposition, $filename, $contentId)) {
             $meta = [
                 'partId' => $partId, 'encoding' => $encoding, 'contentType' => $contentType,
                 'disposition' => $disposition, 'filename' => $filename, 'contentId' => $contentId,
                 'charsetOverride' => $charsetOverride,
             ];
-            $this->processAttachmentPart($meta, $partBodyRaw, $buffers);
+            $this->processAttachmentPart($meta, $partBodyRaw, $buffers, $currentDepth, $budget);
         } else {
-            $this->processTextPart($partBodyRaw, $encoding, $contentType, $buffers, $charsetOverride);
+            $this->processTextPart(
+                $partBodyRaw, $encoding, $contentType, $buffers, $charsetOverride, $currentDepth, $budget
+            );
         }
     }
 
     /**
-     * @param MimeParseBuffers $buffers
-     * @param-out MimeParseBuffers $buffers
+     * @param MimeParseBuffers $buffers @param-out MimeParseBuffers $buffers
+     * @param MimeBudget       $budget  @param-out MimeBudget       $budget
      */
     private function tryParseNestedMultipart(
-        string $contentType,
-        string $partBodyRaw,
-        string $partId,
-        array &$buffers,
-        ?string $charsetOverride = null,
+        string $contentType, string $partBodyRaw, string $partId, array &$buffers,
+        ?string $charsetOverride, int $baseDepth, array &$budget,
     ): bool {
         $isNestedMultipart = (bool) preg_match('/multipart\/[a-z\-]+/i', $contentType);
         $boundary = $this->paramDecoder->extractParameter($contentType, 'boundary');
         if ($isNestedMultipart && $boundary !== null && $boundary !== '') {
-            $this->parseMultipart($partBodyRaw, $boundary, $buffers, $partId, $charsetOverride);
+            $this->parseMultipart($partBodyRaw, $boundary, $buffers, $partId, $charsetOverride, $baseDepth, $budget);
             return true;
         }
         return false;
@@ -238,57 +239,67 @@ final readonly class ImapMimeParser
      * @param array<string, string|null> $meta
      * @param MimeParseBuffers           $buffers
      * @param-out MimeParseBuffers       $buffers
+     * @param MimeBudget                 $budget
+     * @param-out MimeBudget             $budget
      */
-    private function processAttachmentPart(array $meta, string $partBodyRaw, array &$buffers): void
-    {
+    private function processAttachmentPart(
+        array $meta, string $partBodyRaw, array &$buffers, int $currentDepth, array &$budget,
+    ): void {
+        if ($budget['parts'] >= $budget['maxParts']) {
+            return;
+        }
+        $budget['parts']++;
         $partId = (string) ($meta['partId'] ?? '');
         $encoding = (string) ($meta['encoding'] ?? '7bit');
         $contentType = (string) ($meta['contentType'] ?? self::MIME_OCTET_STREAM);
         $disposition = (string) ($meta['disposition'] ?? '');
         $filename = isset($meta['filename']) ? (string) $meta['filename'] : null;
         $contentId = isset($meta['contentId']) ? (string) $meta['contentId'] : null;
-
         $content = $this->decoder->decodeTransferEncoding($partBodyRaw, $encoding);
         $mimeOnly = strtolower(trim(explode(';', $contentType)[0] ?? self::MIME_OCTET_STREAM));
         $isExplicitAttachment = str_contains(strtolower($disposition), 'attachment');
-        $isInline = ($contentId !== null)
-            || (str_contains(strtolower($disposition), 'inline') && !$isExplicitAttachment);
-
+        $isInlineDisp = str_contains(strtolower($disposition), 'inline') && !$isExplicitAttachment;
+        $isInline = ($contentId !== null) || $isInlineDisp;
         $defaultName = $mimeOnly === self::MIME_RFC822 ? 'message_' . $partId . '.eml' : 'attachment_' . $partId;
         $buffers['attachments'][] = new MailAttachmentDto(
-            partId: $partId,
-            filename: $filename ?? $defaultName,
-            mimeType: $mimeOnly,
-            size: strlen($content),
-            contentId: $contentId,
-            isInline: $isInline,
-            disposition: $disposition,
-            content: $content
+            $partId, $filename ?? $defaultName, $mimeOnly, strlen($content),
+            $contentId, $isInline, $disposition, $content
         );
-
         if ($contentId !== null && str_starts_with($mimeOnly, 'image/')) {
             $buffers['cidMap'][$contentId] = sprintf('data:%s;base64,%s', $mimeOnly, base64_encode($content));
         } elseif ($mimeOnly === self::MIME_RFC822 && $content !== '') {
             $override = isset($meta['charsetOverride']) ? (string) $meta['charsetOverride'] : null;
-            $buffers['html'] .= $this->renderEmbeddedRfc822Part($content, $override);
+            $buffers['html'] .= $this->renderEmbeddedRfc822Part(
+                $content, $override, $currentDepth + 1, $buffers, $budget
+            );
         }
     }
 
     /**
-     * @param MimeParseBuffers     $buffers
-     * @param-out MimeParseBuffers $buffers
+     * @param MimeParseBuffers $buffers @param-out MimeParseBuffers $buffers
+     * @param MimeBudget       $budget  @param-out MimeBudget       $budget
      */
     private function processTextPart(
-        string $partBodyRaw,
-        string $encoding,
-        string $contentType,
-        array &$buffers,
-        ?string $charsetOverride = null,
+        string $partBodyRaw, string $encoding, string $contentType, array &$buffers,
+        ?string $charsetOverride, int $currentDepth, array &$budget,
     ): void {
+        if ($budget['parts'] >= $budget['maxParts']) {
+            return;
+        }
+        $budget['parts']++;
         $decoded = $this->decoder->decodeTransferEncoding($partBodyRaw, $encoding);
         $lowerCt = strtolower($contentType);
         if (str_contains($lowerCt, self::MIME_RFC822)) {
-            $buffers['html'] .= $this->renderEmbeddedRfc822Part($decoded, $charsetOverride);
+            if ($currentDepth + 1 > $budget['maxDepth'] || $budget['parts'] >= $budget['maxParts']) {
+                $buffers['attachments'][] = new MailAttachmentDto(
+                    'rfc822.' . $budget['parts'], 'embedded_message_' . $budget['parts'] . '.eml',
+                    self::MIME_RFC822, strlen($decoded), null, false, 'attachment', $decoded
+                );
+            } else {
+                $buffers['html'] .= $this->renderEmbeddedRfc822Part(
+                    $decoded, $charsetOverride, $currentDepth + 1, $buffers, $budget
+                );
+            }
             return;
         }
         if (str_contains($lowerCt, 'message/delivery-status')) {
@@ -321,15 +332,9 @@ final readonly class ImapMimeParser
         return $this->decoder->convertToUtf8($decoded, $declared ?? 'UTF-8');
     }
 
-    /**
-     * @param MimeParseBuffers     $buffers
-     * @param-out MimeParseBuffers $buffers
-     */
+    /** @param MimeParseBuffers $buffers @param-out MimeParseBuffers $buffers */
     private function assignConvertedTextToBuffers(
-        string $lowerCt,
-        bool $isHtml,
-        string $utf8,
-        array &$buffers
+        string $lowerCt, bool $isHtml, string $utf8, array &$buffers,
     ): void {
         if ($isHtml && $buffers['html'] === '') {
             $buffers['html'] = $utf8;
@@ -348,14 +353,8 @@ final readonly class ImapMimeParser
                 $utf8 = $extracted['cleanText'];
                 foreach ($extracted['attachments'] as $idx => $uuAtt) {
                     $buffers['attachments'][] = new MailAttachmentDto(
-                        partId: 'uu.' . ($idx + 1),
-                        filename: $uuAtt['filename'],
-                        mimeType: self::MIME_OCTET_STREAM,
-                        size: strlen($uuAtt['content']),
-                        contentId: null,
-                        isInline: false,
-                        disposition: 'attachment',
-                        content: $uuAtt['content']
+                        'uu.' . ($idx + 1), $uuAtt['filename'], self::MIME_OCTET_STREAM,
+                        strlen($uuAtt['content']), null, false, 'attachment', $uuAtt['content']
                     );
                 }
             }
@@ -363,12 +362,23 @@ final readonly class ImapMimeParser
         }
     }
 
-    private function renderEmbeddedRfc822Part(string $rawRfc822, ?string $charsetOverride = null): string
-    {
+    /**
+     * @param MimeParseBuffers $buffers @param-out MimeParseBuffers $buffers
+     * @param MimeBudget       $budget  @param-out MimeBudget       $budget
+     */
+    private function renderEmbeddedRfc822Part(
+        string $rawRfc822, ?string $charsetOverride, int $nextDepth, array &$buffers, array &$budget,
+    ): string {
+        if ($nextDepth > $budget['maxDepth'] || $budget['parts'] >= $budget['maxParts']) {
+            return '';
+        }
         [$hdrRaw] = $this->splitHeaderAndBody($rawRfc822);
         $hdrs = $this->parseHeaders($hdrRaw);
         $subSummary = new MailMessageSummaryDto('0', null, '(Attached Message)', '', '');
-        $nested = $this->parseMessage($rawRfc822, $subSummary, $charsetOverride);
+        $nested = $this->parseMessageWithBudget($rawRfc822, $subSummary, $charsetOverride, $nextDepth, $budget);
+        foreach ($nested->attachments as $nestedAtt) {
+            $buffers['attachments'][] = $nestedAtt;
+        }
 
         return $this->textFormatter->formatEmbeddedRfc822Html($hdrs, $nested->htmlBody);
     }

@@ -134,7 +134,8 @@ final readonly class MailSenderService implements MailSenderServiceInterface
         }
         [$pinnedHost, $cleanHost] = $this->resolveSafeMailEndpoint($smtp->host, $smtp->port);
         $security = strtolower(trim($smtp->security));
-        $useImplicitTls = $security === 'ssl' || ($smtp->port === 465 && $security !== 'none');
+        $useImplicitTls = $security === 'ssl'
+            || ($smtp->port === 465 && $security !== 'none' && $security !== 'tls' && $security !== 'starttls');
         $transport = new EsmtpTransport(host: $pinnedHost, port: $smtp->port, tls: $useImplicitTls);
         $stream = $transport->getStream();
         if ($stream instanceof \Symfony\Component\Mailer\Transport\Smtp\Stream\SocketStream) {
@@ -144,13 +145,21 @@ final readonly class MailSenderService implements MailSenderServiceInterface
         }
         if ($security === 'none') {
             $transport->setAutoTls(false);
-        } elseif ($security === 'tls') {
+        } elseif (!$useImplicitTls) {
             $transport->setRequireTls(true);
         }
         if ($smtp->username !== '') {
             $transport->setUsername($smtp->username);
+            $prefix = $this->repository instanceof \App\Modules\Mail\Infrastructure\Repository\SqlMailRepository
+                ? $this->repository->getTablePrefix()
+                : (new \App\Core\Tier\Application\Service\TierPrefixResolver())->resolvePrefix();
             try {
-                $plainPass = $this->encryption->decrypt($smtp->password);
+                $plainPass = \App\Modules\Mail\Application\Service\Security\MailboxSecretCipher::decryptSmtp(
+                    $this->encryption,
+                    $smtp->password,
+                    $prefix,
+                    max(1, $smtp->id)
+                );
             } catch (EncryptionException) {
                 $plainPass = '';
             }

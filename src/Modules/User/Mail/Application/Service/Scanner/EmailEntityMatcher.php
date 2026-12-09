@@ -9,27 +9,18 @@ namespace App\Modules\Mail\Application\Service\Scanner;
 defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
 use App\Core\Database\Security\SqlIdentifierValidator;
+use App\Core\Engine\Infrastructure\Schema\SqlTableSchemaHelper;
+use App\Core\Settings\Infrastructure\Service\RuntimeSettingResolver;
 use App\Core\Tier\Application\Service\TierPrefixResolver;
 use PDO;
 
 /**
- * Enterprise Scanner Entity Matcher across tiers (p_, t_, c_).
- *
- * Matches incoming email metadata against CRM tickets, contacts, and companies
- * using configured ticket number prefixes and email address candidates.
- *
- * @package App\Modules\Mail\Application\Service\Scanner
+ * Matches incoming email metadata against CRM tickets, contacts, and companies.
  */
 final readonly class EmailEntityMatcher
 {
     private string $tablePrefix;
 
-    /**
-     * EmailEntityMatcher constructor.
-     *
-     * @param PDO         $pdo         Database connection handle.
-     * @param string|null $tablePrefix Database table prefix (resolves dynamically if null).
-     */
     public function __construct(
         private PDO $pdo,
         ?string $tablePrefix = null
@@ -38,20 +29,11 @@ final readonly class EmailEntityMatcher
     }
 
     /**
-     * Resolves CRM entity references (ticket, company, contact) from email subject, body, and addresses.
-     *
-     * @param string        $subject   Email subject line.
-     * @param string        $bodyText  Email plaintext body content.
-     * @param string        $fromEmail Sender email address.
-     * @param array<string> $toEmails  List of recipient email addresses.
+     * @param array<string> $toEmails
      * @return array{ticket_id: ?int, contact_id: ?int, company_id: ?int, module_prefix: ?string}
      */
-    public function resolveEntities(
-        string $subject,
-        string $bodyText,
-        string $fromEmail,
-        array $toEmails
-    ): array {
+    public function resolveEntities(string $subject, string $bodyText, string $fromEmail, array $toEmails): array
+    {
         $ticketId = $this->lookupTicketByPrefix($subject, $bodyText);
         $companyId = null;
         $contactId = null;
@@ -64,7 +46,7 @@ final readonly class EmailEntityMatcher
         }
 
         if ($contactId === null) {
-            $contactInfo = $this->lookupContactByEmailAddresses([$fromEmail, ...$toEmails]);
+            $contactInfo = $this->lookupContactByEmailAddresses([$fromEmail]);
             if ($contactInfo !== null) {
                 $contactId = $contactInfo['id'];
                 if ($companyId === null && $contactInfo['company_id'] !== null) {
@@ -74,7 +56,7 @@ final readonly class EmailEntityMatcher
         }
 
         if ($companyId === null) {
-            $companyId = $this->lookupCompanyByEmailAddresses([$fromEmail, ...$toEmails]);
+            $companyId = $this->lookupCompanyByEmailAddresses([$fromEmail]);
         }
 
         return [
@@ -165,8 +147,8 @@ final readonly class EmailEntityMatcher
     {
         $table = $this->tablePrefix . 'mod_contacts_records';
         $sql = "SELECT `id`, `parent_id` FROM {$table} "
-            . "WHERE (`email` = :em1 OR `secondary_email` = :em2) "
-            . "LIMIT 1";
+            . 'WHERE (`email` = :em1 OR `secondary_email` = :em2) AND `special_access` = 1 '
+            . 'LIMIT 1';
         $stmt = $this->pdo->prepare($sql);
 
         foreach ($addresses as $rawEmail) {
@@ -215,8 +197,8 @@ final readonly class EmailEntityMatcher
     {
         $table = $this->tablePrefix . 'mod_companies_records';
         $sql = "SELECT `id` FROM {$table} "
-            . "WHERE (`email` = :em1 OR `secondary_email` = :em2) "
-            . "LIMIT 1";
+            . 'WHERE (`email` = :em1 OR `secondary_email` = :em2) AND `special_access` = 1 '
+            . 'LIMIT 1';
         $stmt = $this->pdo->prepare($sql);
 
         foreach ($addresses as $rawEmail) {
@@ -235,8 +217,167 @@ final readonly class EmailEntityMatcher
     }
 
     /**
-     * Normalizes email address.
+     * Evaluates configurable inbound ticket linking trust policy (`#166`) for a candidate `TICK-*` match.
+     *
+     * @return array{allowed: bool, sender_matches_party: bool, auth_ok: bool, policy: string}
      */
+    public function evaluateInboundTicketBinding(
+        int $ticketId,
+        string $fromEmail,
+        string $spfStatus = 'none',
+        string $dkimStatus = 'none',
+        string $dmarcStatus = 'none',
+        ?string $policyOverride = null,
+    ): array {
+        $rawPolicy = $policyOverride !== null && trim($policyOverride) !== ''
+            ? $policyOverride
+            : RuntimeSettingResolver::getString(
+                'mail.inbound_ticket_link_policy',
+                $this->pdo,
+                $this->tablePrefix,
+                'verified_party_or_internal'
+            );
+        $policy = strtolower(trim($rawPolicy));
+        $authFailed = in_array(strtolower(trim($spfStatus)), ['fail', 'softfail'], true)
+            || strtolower(trim($dkimStatus)) === 'fail'
+            || strtolower(trim($dmarcStatus)) === 'fail';
+        $authOk = !$authFailed;
+        $cleanFrom = $this->cleanEmail($fromEmail);
+        $matchesParty = $ticketId > 0 && $cleanFrom !== '' && $this->isSenderAuthorizedForTicket($ticketId, $cleanFrom);
+
+        $allowed = match ($policy) {
+            'disabled', 'off', 'workflow_only' => false,
+            'allow_all'                        => true,
+            'any_non_failing_sender'           => $authOk,
+            default                            => $authOk && $matchesParty,
+        };
+
+        return [
+            'allowed'              => $allowed,
+            'sender_matches_party' => $matchesParty,
+            'auth_ok'              => $authOk,
+            'policy'               => $policy,
+        ];
+    }
+
+    public function isSenderAuthorizedForTicket(int $ticketId, string $rawEmail): bool
+    {
+        $email = $this->cleanEmail($rawEmail);
+        if ($ticketId <= 0 || $email === '') {
+            return false;
+        }
+        if ($this->isActiveInternalUserEmail($email) || $this->isTicketRequesterOrContactEmail($ticketId, $email)) {
+            return true;
+        }
+
+        return $this->isTicketCompanyEmail($ticketId, $email);
+    }
+
+    private function isActiveInternalUserEmail(string $email): bool
+    {
+        $uTbl = $this->tablePrefix . 'mod_users_records';
+        if (SqlTableSchemaHelper::getTableColumns($this->pdo, $uTbl) === []) {
+            return false;
+        }
+        $quoted = SqlIdentifierValidator::quote($uTbl);
+        $stmt = $this->pdo->prepare(
+            "SELECT 1 FROM {$quoted} WHERE LOWER(`email`) = :em AND `special_access` = 1 LIMIT 1"
+        );
+        $stmt->execute([':em' => $email]);
+
+        return $stmt->fetchColumn() !== false;
+    }
+
+    private function isTicketRequesterOrContactEmail(int $ticketId, string $email): bool
+    {
+        $tTbl = $this->tablePrefix . 'mod_tickets_records';
+        $tCols = SqlTableSchemaHelper::getTableColumns($this->pdo, $tTbl);
+        if (isset($tCols['requester_email'])) {
+            $qt = SqlIdentifierValidator::quote($tTbl);
+            $stmt = $this->pdo->prepare(
+                "SELECT 1 FROM {$qt} WHERE `id` = :id AND LOWER(`requester_email`) = :em AND `special_access` = 1"
+            );
+            $stmt->execute([':id' => $ticketId, ':em' => $email]);
+            if ($stmt->fetchColumn() !== false) {
+                return true;
+            }
+        }
+        $relTbl = $this->tablePrefix . 'rel_tickets_contacts_records';
+        $cntTbl = $this->tablePrefix . 'mod_contacts_records';
+        if (
+            SqlTableSchemaHelper::getTableColumns($this->pdo, $relTbl) === []
+            || SqlTableSchemaHelper::getTableColumns($this->pdo, $cntTbl) === []
+        ) {
+            return false;
+        }
+        $qr = SqlIdentifierValidator::quote($relTbl);
+        $qc = SqlIdentifierValidator::quote($cntTbl);
+        $cStmt = $this->pdo->prepare(
+            "SELECT 1 FROM {$qr} r INNER JOIN {$qc} c ON c.`id` = r.`contact_id` "
+            . 'WHERE r.`ticket_id` = :tid AND c.`special_access` = 1 '
+            . 'AND (LOWER(c.`email`) = :em1 OR LOWER(c.`secondary_email`) = :em2) LIMIT 1'
+        );
+        $cStmt->execute([':tid' => $ticketId, ':em1' => $email, ':em2' => $email]);
+
+        return $cStmt->fetchColumn() !== false;
+    }
+
+    private function isTicketCompanyEmail(int $ticketId, string $email): bool
+    {
+        $cmpId = $this->lookupTicketCompanyId($ticketId);
+        $cmpTbl = $this->tablePrefix . 'mod_companies_records';
+        if ($cmpId === null || SqlTableSchemaHelper::getTableColumns($this->pdo, $cmpTbl) === []) {
+            return false;
+        }
+        $qcmp = SqlIdentifierValidator::quote($cmpTbl);
+        $stmt = $this->pdo->prepare(
+            "SELECT 1 FROM {$qcmp} WHERE `id` = :id AND `special_access` = 1 "
+            . 'AND (LOWER(`email`) = :em1 OR LOWER(`secondary_email`) = :em2) LIMIT 1'
+        );
+        $stmt->execute([':id' => $cmpId, ':em1' => $email, ':em2' => $email]);
+
+        return $stmt->fetchColumn() !== false;
+    }
+
+    /**
+     * Resolves authorized workflow target ticket ID according to node parameters and system settings (`#166`).
+     *
+     * @param array<string, mixed> $currentData
+     * @param array<string, mixed> $params
+     */
+    public function resolveAuthorizedWorkflowTicketId(
+        int $currentTicketId,
+        int $candidateTicketId,
+        array $currentData,
+        array $params,
+    ): int {
+        $ticketId = $currentTicketId > 0 ? $currentTicketId : $candidateTicketId;
+        if ($ticketId <= 0) {
+            return 0;
+        }
+        $fromEmail = trim((string) ($currentData['from_email'] ?? ''));
+        $mode = strtolower(trim((string) ($params['sender_match_mode'] ?? 'inherit_settings')));
+        if ($fromEmail === '' && $mode === 'inherit_settings') {
+            return $ticketId;
+        }
+        $requireAuth = !array_key_exists('require_sender_auth', $params) || !empty($params['require_sender_auth']);
+        $policyOverride = match ($mode) {
+            'verified_party_or_internal', 'ticket_party_or_internal' => 'verified_party_or_internal',
+            'any_non_failing_sender', 'any_non_failing'              => 'any_non_failing_sender',
+            'allow_all' => $requireAuth ? 'any_non_failing_sender' : 'allow_all',
+            default     => null,
+        };
+        $spf = $requireAuth ? (string) ($currentData['spf_status'] ?? 'none') : 'pass';
+        $dkim = $requireAuth ? (string) ($currentData['dkim_status'] ?? 'none') : 'pass';
+        $dmarc = $requireAuth ? (string) ($currentData['dmarc_status'] ?? 'none') : 'pass';
+        $verdict = $this->evaluateInboundTicketBinding($ticketId, $fromEmail, $spf, $dkim, $dmarc, $policyOverride);
+        $allowed = ($mode === 'inherit_settings' && $verdict['policy'] === 'workflow_only')
+            ? ($verdict['auth_ok'] && $verdict['sender_matches_party'])
+            : $verdict['allowed'];
+
+        return $allowed ? $ticketId : 0;
+    }
+
     private function cleanEmail(string $value): string
     {
         if (preg_match('/<([^>]+)>/', $value, $m)) {

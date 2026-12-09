@@ -10,6 +10,8 @@ defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
 use App\Core\Engine\Domain\Model\PermissionContext;
 use App\Core\Security\Http\ClientIpResolver;
+use App\Core\Security\StepUp\Exception\MfaStepUpRequiredException;
+use App\Core\Security\StepUp\Http\MfaStepUpResponseBuilder;
 use App\Core\Tier\Application\Service\TierPrefixResolver;
 use App\Core\Tier\Domain\Model\AppTier;
 use Psr\Http\Message\ResponseInterface;
@@ -69,17 +71,21 @@ final readonly class HtmxEngineDispatchHandler implements RequestHandlerInterfac
             return $this->parent->getFactory()->createResponse(403);
         }
 
-        return $this->routeDataExchange($r, $ctx)
-            ?? $this->routeFilterColumns($r, $ctx)
-            ?? $this->routePicklists($r, $ctx)
-            ?? $this->routeTags($r, $ctx)
-            ?? $this->routeLanguageTranslations($r, $ctx)
-            ?? $this->routeMediaUpload($r, $ctx)
-            ?? $this->relationsDispatcher->route($r, $ctx)
-            ?? $this->ticketEmailsDispatcher->route($r, $ctx)
-            ?? $this->recordMergeDispatcher->route($r, $ctx)
-            ?? $this->routeEngineCrud($r, $ctx)
-            ?? $this->parent->getFactory()->createResponse(404);
+        try {
+            return $this->routeDataExchange($r, $ctx)
+                ?? $this->routeFilterColumns($r, $ctx)
+                ?? $this->routePicklists($r, $ctx)
+                ?? $this->routeTags($r, $ctx)
+                ?? $this->routeLanguageTranslations($r, $ctx)
+                ?? $this->routeMediaUpload($r, $ctx)
+                ?? $this->relationsDispatcher->route($r, $ctx)
+                ?? $this->ticketEmailsDispatcher->route($r, $ctx)
+                ?? $this->recordMergeDispatcher->route($r, $ctx)
+                ?? $this->routeEngineCrud($r, $ctx)
+                ?? $this->parent->getFactory()->createResponse(404);
+        } catch (MfaStepUpRequiredException $e) {
+            return MfaStepUpResponseBuilder::buildFromException($this->parent->getFactory(), $e, $r);
+        }
     }
 
     private function extractModuleName(string $path): ?string

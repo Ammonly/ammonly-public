@@ -172,6 +172,10 @@ final readonly class ShopToCrmSyncOutboxWorker
             in_array($entityType, ['shop_newsletter', 'shop_newsletter_subscriptions'], true)
                 && $this->newsletterSync !== null =>
                 $this->newsletterSync->syncShopSubscriptionToCrm($entityId) !== null,
+            in_array($entityType, ['shop_review', 'shop_reviews'], true)
+                && $this->handlerRegistry === null
+                && $this->pdo instanceof PDO =>
+                ShopReviewCrmSyncService::createFromPdo($this->pdo)->syncShopReviewToCrm($entityId) !== null,
             default => $this->erpMirrorSync !== null
                 ? $this->dispatchErpMirrorEntity($entityType, $entityId)
                 : null,

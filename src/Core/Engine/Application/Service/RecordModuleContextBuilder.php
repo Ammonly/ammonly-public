@@ -97,6 +97,8 @@ final readonly class RecordModuleContextBuilder
         }
         $fields = $this->filterFieldsByPermission($rawFields, $module, $context);
         $canCreate = $this->resolveCanCreate($module, $context);
+        $canAddWidget = ($this->guard ?? new PermissionGuard(profileRepo: $this->profileRepo))
+            ->canAction($context, 'add_widget', $module->name);
 
         return [
             'module'            => $module,
@@ -104,11 +106,12 @@ final readonly class RecordModuleContextBuilder
             'sections'          => $meta->findSections($module->id),
             'mm_relations'      => $mmRelations,
             'module_options'    => $meta->findAllModuleOptions(),
-            'user_options'      => $isCrossTier ? [] : $meta->findAllUserOptions($tablePrefix),
-            'structure_options' => $isCrossTier ? [] : $meta->findAllStructureOptions($tablePrefix),
+            'user_options'      => $isCrossTier ? [] : $meta->findAllUserOptions($tablePrefix, $context),
+            'structure_options' => $isCrossTier ? [] : $meta->findAllStructureOptions($tablePrefix, $context),
             'picklist_options'  => $meta->findAllPicklistOptions(),
             'uitype_options'    => $meta->findAllUitypeOptions(),
             'can_create'        => $canCreate,
+            'can_add_widget'    => $canAddWidget,
             'has_checklist'     => $hasChecklist,
         ];
     }

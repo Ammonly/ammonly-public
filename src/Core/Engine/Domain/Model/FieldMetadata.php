@@ -70,6 +70,7 @@ final readonly class FieldMetadata implements \JsonSerializable
         public readonly ?string $uitypeIconClass = null,
         public readonly bool    $isSearchableType = false,
         public readonly bool    $supportsPlaceholder = true,
+        public readonly bool    $isEditableWhenLocked = false,
     ) {
     }
 
@@ -158,9 +159,7 @@ final readonly class FieldMetadata implements \JsonSerializable
         return !$this->isHiddenInView('list');
     }
 
-    /**
-     * Checks if field should be visible in detail view.
-     */
+    /** Checks if field should be visible in detail view. */
     public function isVisibleInDetail(): bool
     {
         return (new FieldVisibilityPolicy())->isVisibleInDetail(
@@ -170,9 +169,7 @@ final readonly class FieldMetadata implements \JsonSerializable
         );
     }
 
-    /**
-     * Checks if field should be visible in create form.
-     */
+    /** Checks if field should be visible in create form. */
     public function isVisibleInCreate(): bool
     {
         return (new FieldVisibilityPolicy())->isVisibleInCreate(
@@ -185,9 +182,7 @@ final readonly class FieldMetadata implements \JsonSerializable
         );
     }
 
-    /**
-     * Checks if field should be visible in quick create form.
-     */
+    /** Checks if field should be visible in quick create form. */
     public function isVisibleInQuickCreate(): bool
     {
         return (new FieldVisibilityPolicy())->isVisibleInQuickCreate(

@@ -77,6 +77,11 @@ final readonly class ShopTransactionalMailerService
             'intro'   => 'mail_stock_alert_intro',
             'cta'     => 'mail_stock_alert_cta',
         ],
+        'SHOP_STOCK_ALERT_CONFIRM' => [
+            'subject' => 'mail_stock_alert_confirm_subject',
+            'intro'   => 'mail_stock_alert_confirm_intro',
+            'cta'     => 'mail_stock_alert_confirm_cta',
+        ],
     ];
 
     private string $translationsRoot;

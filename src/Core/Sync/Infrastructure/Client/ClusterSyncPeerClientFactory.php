@@ -8,6 +8,7 @@ namespace App\Core\Sync\Infrastructure\Client;
 
 defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
+use App\Core\Sync\Infrastructure\Security\ClusterPeerTransportPolicy;
 use App\Core\Tier\Application\Service\ClusterPeerKeyStore;
 use App\Core\Tier\Domain\Model\AppTier;
 use App\Shared\Http\SafeUriParser;
@@ -109,6 +110,6 @@ final readonly class ClusterSyncPeerClientFactory
 
         $host = strtolower(trim(SafeUriParser::extractHost($url) ?? '', '[]'));
 
-        return in_array($host, ['localhost', '127.0.0.1', '::1', 'ingress', 'app_panel'], true);
+        return ClusterPeerTransportPolicy::isAllowedInternalHttpHost($host);
     }
 }

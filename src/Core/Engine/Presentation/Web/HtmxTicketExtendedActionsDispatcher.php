@@ -18,6 +18,8 @@ use App\Core\Engine\Presentation\Web\Dto\SmartCreateFromEmailDto;
 use App\Core\Engine\Presentation\Web\Support\HelpdeskCompanyScopeResolver;
 use App\Core\Engine\Presentation\Web\Support\HtmxTicketKbActionsHandler;
 use App\Core\Engine\Presentation\Web\Support\KbVoteDeduplicator;
+use App\Core\Security\StepUp\Exception\MfaStepUpRequiredException;
+use App\Core\Security\StepUp\Http\MfaStepUpResponseBuilder;
 use App\Modules\User\Webmail\Application\Service\EmailSmartRecordExtractorService;
 use App\Shared\Infrastructure\Validation\RequestValidationService;
 use InvalidArgumentException;
@@ -133,8 +135,10 @@ final readonly class HtmxTicketExtendedActionsDispatcher
             return $resolved;
         }
         $extractor = $resolved->createEmailSmartExtractorService();
+        $resolved->getGuard()->assertOperationMfaStepUp($ctx, $targetModule, 'create');
 
         return $this->executeSmartCreate(
+            $r,
             $extractor,
             $targetModule,
             $emailId,
@@ -193,6 +197,7 @@ final readonly class HtmxTicketExtendedActionsDispatcher
 
     /** @param array<string, mixed> $overrides */
     private function executeSmartCreate(
+        ServerRequestInterface $r,
         EmailSmartRecordExtractorService $extractor,
         string $targetModule,
         int $emailId,
@@ -201,18 +206,19 @@ final readonly class HtmxTicketExtendedActionsDispatcher
     ): ResponseInterface {
         try {
             $result = $extractor->createRecordFromEmail($targetModule, $emailId, $overrides, $ctx);
-
-            return $this->json(['status' => 'ok', 'data' => $result], 201)
+            $response = $this->json(['status' => 'ok', 'data' => $result], 201)
                 ->withHeader('HX-Trigger', (string) json_encode(['smartRecordCreated' => $result]));
+        } catch (MfaStepUpRequiredException $e) {
+            $response = MfaStepUpResponseBuilder::buildFromException($this->parent->getFactory(), $e, $r);
         } catch (PermissionDeniedException $e) {
             error_log('[HtmxTicketExtendedActionsDispatcher] Smart create denied: ' . $e->getMessage());
-
-            return $this->json(['error' => self::ERR_FORBIDDEN], 403);
+            $response = $this->json(['error' => self::ERR_FORBIDDEN], 403);
         } catch (InvalidArgumentException $e) {
             error_log('[HtmxTicketExtendedActionsDispatcher] Smart create invalid input: ' . $e->getMessage());
-
-            return $this->json(['error' => 'Invalid target module or email payload.'], 422);
+            $response = $this->json(['error' => 'Invalid target module or email payload.'], 422);
         }
+
+        return $response;
     }
 
     private function handleSlaPause(ServerRequestInterface $r, int $ticketId, PermissionContext $ctx): ResponseInterface
@@ -300,6 +306,7 @@ final readonly class HtmxTicketExtendedActionsDispatcher
         if (!$canEdit) {
             return $this->json(['error' => self::ERR_FORBIDDEN], 403);
         }
+        $guard->assertOperationMfaStepUp($ctx, self::MODULE_TICKETS, 'edit');
         $table = $gw->resolveTicketsTable($prefix);
         if (!$gw->hasTableColumn($table, $requiredColumn)) {
             return $this->json(['error' => $missingColMsg], 422);

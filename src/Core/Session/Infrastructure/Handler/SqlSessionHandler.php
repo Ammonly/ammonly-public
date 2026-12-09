@@ -20,23 +20,19 @@ use SessionHandlerInterface;
 use SessionIdInterface;
 use SessionUpdateTimestampHandlerInterface;
 
-/**
- * PDO-backed session handler storing tier-isolated sessions in `{prefix}mod_user_sessions`.
- *
- * @package App\Core\Session\Infrastructure\Handler
- */
-class SqlSessionHandler implements
-    SessionHandlerInterface,
-    SessionIdInterface,
-    SessionUpdateTimestampHandlerInterface
+/** PDO-backed session handler storing tier-isolated sessions in `{prefix}mod_user_sessions`. */
+class SqlSessionHandler implements SessionHandlerInterface, SessionIdInterface, SessionUpdateTimestampHandlerInterface
 {
     private const int MAX_USER_AGENT_LENGTH = 512;
     private const int MAX_READ_SNAPSHOTS = 16;
 
-    /** @var array<string, array{data: string, time: int}> Bounded session read snapshot cache. */
+    /** @var array<string, array{data: string, time: int}> */
     private array $readSnapshots = [];
-
-    /** @var array<string, string> Transient termination reasons keyed by session ID. */
+    /** @var array<string, true> */
+    private array $knownExistingIds = [];
+    /** @var array<string, true> */
+    private array $mintedSessionIds = [];
+    /** @var array<string, string> */
     private array $destroyReasons = [];
 
     private readonly string $tablePrefix;
@@ -68,7 +64,10 @@ class SqlSessionHandler implements
 
     public function create_sid(): string
     {
-        return bin2hex(random_bytes(24));
+        $sid = bin2hex(random_bytes(24));
+        $this->mintedSessionIds[$sid] = true;
+
+        return $sid;
     }
 
     public function validateId(string $id): bool
@@ -133,6 +132,8 @@ class SqlSessionHandler implements
         }
 
         $dataStr = (string) $row['data'];
+        $this->knownExistingIds[$id] = true;
+        unset($this->mintedSessionIds[$id]);
         $this->rememberSnapshot($id, $dataStr, time());
 
         return $dataStr;
@@ -195,54 +196,55 @@ class SqlSessionHandler implements
     public function write(string $id, string $data): bool
     {
         $lastActivity = time();
-
+        $table = $this->tablePrefix . 'mod_user_sessions';
         if ($this->isUnchangedWithinDebounceWindow($id, $data, $lastActivity)) {
             SessionLifecycleArchiver::touchDebouncedNavigation(
-                $this->pdo,
-                $this->tablePrefix . 'mod_user_sessions',
-                $id,
-                $lastActivity,
-                $_SERVER,
-                $this->isSqliteDriver()
+                $this->pdo, $table, $id, $lastActivity, $_SERVER, $this->isSqliteDriver()
             );
-
             return true;
         }
 
+        $params = $this->buildWriteParameters($id, $data, $lastActivity);
+        $isRevokedTombstone = !isset($this->mintedSessionIds[$id])
+            && SessionRevocationWriteGuard::isArchivedSessionHash($this->pdo, $table, $id);
+        if ($params === null || $isRevokedTombstone) {
+            if ($isRevokedTombstone) {
+                unset($this->readSnapshots[$id], $this->knownExistingIds[$id]);
+            }
+            return true;
+        }
+
+        return $this->executeWrite($table, $params, $id, $data, $lastActivity)
+            && SessionImpersonationLink::sync($this->pdo, $table, $id, $_SESSION ?? []);
+    }
+
+    /** @return array<string, mixed>|null */
+    private function buildWriteParameters(string $id, string $data, int $lastActivity): ?array
+    {
         $coreUserId = !empty($_SESSION['user_id']) ? (int) $_SESSION['user_id'] : null;
         $shopCustomerId = !empty($_SESSION['shop_customer_id']) ? (int) $_SESSION['shop_customer_id'] : null;
         $userId = $coreUserId ?? $shopCustomerId;
         if ($userId === null && trim($data) === '' && !isset($this->readSnapshots[$id])) {
-            return true;
+            return null;
         }
-
-        $defaultUserType = match (true) {
+        $defaultType = match (true) {
             $coreUserId !== null     => 'administrator',
             $shopCustomerId !== null => 'customer',
             default                  => 'guest',
         };
-        $userType = !empty($_SESSION['user_type']) ? (string) $_SESSION['user_type'] : $defaultUserType;
-        $authLogId = !empty($_SESSION['auth_log_id']) ? (int) $_SESSION['auth_log_id'] : null;
-        $ipAddress = isset($_SERVER['REMOTE_ADDR'])
-            ? ClientIpResolver::fromEnvironment()->resolveServerParams($_SERVER)
-            : null;
         $rawUa = isset($_SERVER['HTTP_USER_AGENT']) ? (string) $_SERVER['HTTP_USER_AGENT'] : null;
-        $userAgent = $this->normalizeUserAgent($rawUa);
 
-        $params = [
+        return [
             ':session'       => $id,
             ':user_id'       => $userId,
-            ':user_type'     => $userType,
-            ':auth_log_id'   => $authLogId,
-            ':ip_address'    => $ipAddress,
-            ':user_agent'    => $userAgent,
+            ':user_type'     => !empty($_SESSION['user_type']) ? (string) $_SESSION['user_type'] : $defaultType,
+            ':auth_log_id'   => !empty($_SESSION['auth_log_id']) ? (int) $_SESSION['auth_log_id'] : null,
+            ':ip_address'    => isset($_SERVER['REMOTE_ADDR'])
+                ? ClientIpResolver::fromEnvironment()->resolveServerParams($_SERVER) : null,
+            ':user_agent'    => $this->normalizeUserAgent($rawUa),
             ':data'          => $data,
             ':last_activity' => $lastActivity,
         ];
-
-        $table = $this->tablePrefix . 'mod_user_sessions';
-        return $this->executeWrite($table, $params, $id, $data, $lastActivity)
-            && SessionImpersonationLink::sync($this->pdo, $table, $id, $_SESSION ?? []);
     }
 
     private function isUnchangedWithinDebounceWindow(string $id, string $data, int $lastActivity): bool
@@ -278,26 +280,35 @@ class SqlSessionHandler implements
         string $data,
         int $lastActivity
     ): bool {
-        [$sql, $boundParams] = SessionLifecycleArchiver::buildWriteStatement(
-            $this->pdo,
-            $table,
-            $params,
-            $_SERVER,
-            $_SESSION ?? [],
-            $this->isSqliteDriver()
-        );
+        $isUpdateOnly = isset($this->knownExistingIds[$id]) && !isset($this->mintedSessionIds[$id]);
+        [$sql, $boundParams] = $isUpdateOnly
+            ? SessionRevocationWriteGuard::buildUpdateOnlyStatement(
+                $this->pdo, $table, $params, $_SERVER, $_SESSION ?? [], $this->isSqliteDriver()
+            )
+            : SessionLifecycleArchiver::buildWriteStatement(
+                $this->pdo, $table, $params, $_SERVER, $_SESSION ?? [], $this->isSqliteDriver()
+            );
 
         try {
             $stmt = $this->pdo->prepare($sql);
             $success = $stmt !== false && $stmt->execute($boundParams);
+            $affected = ($stmt !== false && $success) ? $stmt->rowCount() : 0;
             if ($stmt !== false) {
                 $stmt->closeCursor();
             }
         } catch (PDOException $e) {
             $success = $this->retryWithoutAuthLogOnFkViolation($sql, $boundParams, $e);
+            $affected = $success ? 1 : 0;
         }
 
+        if ($isUpdateOnly && $affected === 0) {
+            unset($this->readSnapshots[$id], $this->knownExistingIds[$id]);
+
+            return true;
+        }
         if ($success) {
+            $this->knownExistingIds[$id] = true;
+            unset($this->mintedSessionIds[$id]);
             $this->rememberSnapshot($id, $data, $lastActivity);
         }
 
@@ -347,19 +358,13 @@ class SqlSessionHandler implements
 
     public function destroy(string $id): bool
     {
-        unset($this->readSnapshots[$id]);
+        unset($this->readSnapshots[$id], $this->knownExistingIds[$id], $this->mintedSessionIds[$id]);
         $reason = $this->destroyReasons[$id] ?? 'logout';
         unset($this->destroyReasons[$id]);
 
         try {
-            $table = $this->tablePrefix . 'mod_user_sessions';
-
             return SessionLifecycleArchiver::archiveBySessionToken(
-                $this->pdo,
-                $table,
-                $id,
-                $reason,
-                $this->isSqliteDriver()
+                $this->pdo, $this->tablePrefix . 'mod_user_sessions', $id, $reason, $this->isSqliteDriver()
             );
         } catch (Exception $e) {
             error_log('[SqlSessionHandler] Destroy query failed: ' . $e->getMessage());
@@ -370,17 +375,12 @@ class SqlSessionHandler implements
     public function gc(int $max_lifetime): int|false
     {
         try {
-            $table = $this->tablePrefix . 'mod_user_sessions';
             $effectiveIdle = $this->idleTimeoutSeconds > 0 ? $this->idleTimeoutSeconds : $max_lifetime;
             $idleCutoff = time() - min($max_lifetime, $effectiveIdle);
             $absCutoff = $this->absoluteLifetimeSeconds > 0 ? $this->absoluteLifetimeSeconds : 43200;
 
             return SessionLifecycleArchiver::archiveExpired(
-                $this->pdo,
-                $table,
-                $idleCutoff,
-                $absCutoff,
-                $this->isSqliteDriver()
+                $this->pdo, $this->tablePrefix . 'mod_user_sessions', $idleCutoff, $absCutoff, $this->isSqliteDriver()
             );
         } catch (Exception $e) {
             error_log('[SqlSessionHandler] Garbage collection failed: ' . $e->getMessage());

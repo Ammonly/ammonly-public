@@ -70,7 +70,7 @@ final readonly class ChecklistCrossTierProxy
         $remote = $this->resolveDesignerRemote($context, 'view', $tier);
 
         return $remote !== null
-            ? $this->get($remote, $endpoint, $this->withRemoteTier($query, $remote))
+            ? $this->get($remote, $endpoint, $this->withRemoteTier($query, $remote), $context)
             : $localCall($tier);
     }
 
@@ -93,7 +93,7 @@ final readonly class ChecklistCrossTierProxy
         $remote = $this->resolveDesignerRemote($context, $action, $tier);
 
         return $remote !== null
-            ? $this->post($remote, $endpoint, $this->withRemoteTier($payload, $remote))
+            ? $this->post($remote, $endpoint, $this->withRemoteTier($payload, $remote), $context)
             : $localCall($tier);
     }
 
@@ -113,7 +113,7 @@ final readonly class ChecklistCrossTierProxy
         $remote = $this->resolveRecordRemote($context, $moduleName, false, $tier);
 
         return $remote !== null
-            ? $this->get($remote, $endpoint)
+            ? $this->get($remote, $endpoint, [], $context)
             : $localCall($tier);
     }
 
@@ -136,7 +136,7 @@ final readonly class ChecklistCrossTierProxy
         $remote = $this->resolveRecordRemote($context, $moduleName, true, $tier);
 
         return $remote !== null
-            ? $this->post($remote, $endpoint, $payload)
+            ? $this->post($remote, $endpoint, $payload, $context)
             : $localCall($tier);
     }
 
@@ -247,13 +247,18 @@ final readonly class ChecklistCrossTierProxy
      * @param array<string, mixed> $query
      * @throws RemoteInstanceApiException
      */
-    public function get(UserInstance $instance, string $endpoint, array $query = []): mixed
-    {
+    public function get(
+        UserInstance $instance,
+        string $endpoint,
+        array $query = [],
+        ?PermissionContext $context = null,
+    ): mixed {
         $filtered = array_filter(
             $query,
             static fn(mixed $val): bool => $val !== null && $val !== ''
         );
-        $client = $this->remoteClient ?? new RemoteInstanceApiClient();
+        $base = $this->remoteClient ?? new RemoteInstanceApiClient();
+        $client = $base instanceof RemoteInstanceApiClient ? $base->withActorContext($context) : $base;
         $res = $client->get($instance, $endpoint, $filtered);
 
         return $res['data'] ?? $res;
@@ -265,9 +270,14 @@ final readonly class ChecklistCrossTierProxy
      * @param array<string, mixed> $payload
      * @throws RemoteInstanceApiException
      */
-    public function post(UserInstance $instance, string $endpoint, array $payload = []): mixed
-    {
-        $client = $this->remoteClient ?? new RemoteInstanceApiClient();
+    public function post(
+        UserInstance $instance,
+        string $endpoint,
+        array $payload = [],
+        ?PermissionContext $context = null,
+    ): mixed {
+        $base = $this->remoteClient ?? new RemoteInstanceApiClient();
+        $client = $base instanceof RemoteInstanceApiClient ? $base->withActorContext($context) : $base;
         $res = $client->post($instance, $endpoint, $payload);
 
         return $res['data'] ?? $res;

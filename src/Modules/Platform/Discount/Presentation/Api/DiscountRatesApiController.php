@@ -71,30 +71,32 @@ final readonly class DiscountRatesApiController extends AbstractCrudApiControlle
     /** Create new discount rate (POST /api/v1/discounts). */
     public function create(ServerRequestInterface $request): ResponseInterface
     {
-        if (($denied = $this->authorize($request, 'create')) !== null) {
+        if (($denied = $this->authorize($request, 'create', $ctx)) !== null) {
             return $denied;
         }
+        $owner = $ctx !== null && $ctx->actorUserId > 0 ? $ctx->actorUserId : 1;
 
         return $this->executeValidatedCreate(
             $request,
             DiscountRateDto::class,
-            fn(DiscountRateDto $dto): DiscountRate => $this->discountService->saveDiscount($dto)
+            fn(DiscountRateDto $dto): DiscountRate => $this->discountService->saveDiscount($dto, $owner)
         );
     }
 
     /** Update existing discount rate (PUT /api/v1/discounts/{id:\d+}). */
     public function update(ServerRequestInterface $request): ResponseInterface
     {
-        if (($denied = $this->authorize($request, 'edit')) !== null) {
+        if (($denied = $this->authorize($request, 'edit', $ctx)) !== null) {
             return $denied;
         }
+        $owner = $ctx !== null && $ctx->actorUserId > 0 ? $ctx->actorUserId : 1;
 
         $id = (int) ($request->getAttribute('id') ?? 0);
         return $this->executeUpdate(
             $request,
             $id,
             static fn(array $body, int $targetId): DiscountRateDto => DiscountRateDto::fromArray($body, $targetId),
-            fn(DiscountRateDto $dto): DiscountRate => $this->discountService->saveDiscount($dto)
+            fn(DiscountRateDto $dto): DiscountRate => $this->discountService->saveDiscount($dto, $owner)
         );
     }
 
@@ -112,13 +114,17 @@ final readonly class DiscountRatesApiController extends AbstractCrudApiControlle
         );
     }
 
-    private function authorize(ServerRequestInterface $request, ?string $action = null): ?ResponseInterface
-    {
+    private function authorize(
+        ServerRequestInterface $request,
+        ?string $action = null,
+        ?PermissionContext &$resolvedCtx = null,
+    ): ?ResponseInterface {
         $ctx = $request->getAttribute(PermissionContextMiddleware::REQUEST_ATTRIBUTE)
             ?? $request->getAttribute('permission_context');
         if (!$ctx instanceof PermissionContext || !$ctx->isAuthenticated()) {
             return $this->jsonError($this->psr17Factory, 'Authentication required.', 401);
         }
+        $resolvedCtx = $ctx;
         $allowed = $this->permissionGuard !== null
             && $this->permissionGuard->canView($ctx, self::MODULE_NAME)
             && ($action === null || $this->permissionGuard->canAction($ctx, $action, self::MODULE_NAME));

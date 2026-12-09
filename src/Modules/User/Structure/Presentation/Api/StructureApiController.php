@@ -8,28 +8,21 @@ namespace App\Modules\Structure\Presentation\Api;
 
 defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
-use App\Core\Engine\Application\Security\PermissionGuard;
-use App\Core\Engine\Application\Service\SystemLevelResolver;
-use App\Core\Engine\Domain\Model\PermissionContext;
-use App\Core\Instance\Domain\Model\UserInstance;
-use App\Core\Instance\Infrastructure\Client\RemoteInstanceApiClient;
-use App\Core\Tier\Application\Service\TierPrefixResolver;
-use App\Core\Tier\Domain\Model\AppTier;
-use App\Modules\Structure\Application\Service\StructureReassignmentServiceInterface;
-use App\Modules\Structure\Application\Service\StructureTreeBuilder;
-use App\Modules\Structure\Application\Service\StructureTreeBuilderInterface;
-use App\Modules\Structure\Domain\Model\StructureNode;
-use App\Modules\Structure\Domain\Repository\StructureMembershipRepositoryInterface;
-use App\Modules\Structure\Domain\Repository\StructureRepositoryInterface;
+use App\Core\Engine\{
+    Application\Security\PermissionGuard, Application\Service\SystemLevelResolver, Domain\Model\PermissionContext,
+};
+use App\Core\Instance\{Domain\Model\UserInstance, Infrastructure\Client\RemoteInstanceApiClient};
+use App\Core\Tier\{Application\Service\TierPrefixResolver, Domain\Model\AppTier};
+use App\Modules\Structure\{
+    Application\Service\StructureReassignmentServiceInterface, Application\Service\StructureTreeBuilder,
+    Application\Service\StructureTreeBuilderInterface, Domain\Model\StructureNode,
+    Domain\Repository\StructureMembershipRepositoryInterface, Domain\Repository\StructureRepositoryInterface,
+};
 use App\Shared\Infrastructure\Http\ApiResponseTrait;
 use Exception;
-use Psr\Http\Message\ResponseFactoryInterface;
-use Psr\Http\Message\ResponseInterface;
-use Psr\Http\Message\ServerRequestInterface;
+use Psr\Http\Message\{ResponseFactoryInterface, ResponseInterface, ServerRequestInterface};
 
-/**
- * Structure Management REST API Controller.
- */
+/** Structure Management REST API Controller. */
 final readonly class StructureApiController
 {
     use ApiResponseTrait;
@@ -186,10 +179,11 @@ final readonly class StructureApiController
     }
 
     /** @param array<string, mixed> $payload */
-    private function proxyRemotePost(UserInstance $inst, string $ep, array $payload, string $msg): ResponseInterface
-    {
+    private function proxyRemotePost(
+        UserInstance $inst, string $ep, array $payload, string $msg, ?PermissionContext $ctx = null
+    ): ResponseInterface {
         try {
-            $res = (new RemoteInstanceApiClient())->post($inst, $ep, $payload);
+            $res = (new RemoteInstanceApiClient(actorContext: $ctx))->post($inst, $ep, $payload);
             return $this->jsonStatusResponse(
                 $this->responseFactory,
                 (bool) ($res['status'] ?? true),
@@ -230,7 +224,8 @@ final readonly class StructureApiController
         }
         $remote = $this->resolveRemoteInstance($request, $ctx);
         if ($remote !== null) {
-            return $this->proxyRemoteGet($remote, '/structure/tree', [], 'Structure tree fetched successfully');
+            $eff = $this->resolveContext($request, $ctx);
+            return $this->proxyRemoteGet($remote, '/structure/tree', [], 'Structure tree fetched successfully', $eff);
         }
         $data = $this->forRequest($request, $ctx)->treeBuilder->buildTree();
 
@@ -248,7 +243,8 @@ final readonly class StructureApiController
         $remote = $this->resolveRemoteInstance($request, $ctx);
         if ($remote !== null) {
             $ep = sprintf('/structure/%d/can-delete', $id);
-            return $this->proxyRemoteGet($remote, $ep, [], 'Structure deletion check evaluated');
+            $eff = $this->resolveContext($request, $ctx);
+            return $this->proxyRemoteGet($remote, $ep, [], 'Structure deletion check evaluated', $eff);
         }
         $scoped = $this->forRequest($request, $ctx);
         $nodeDenied = $this->authorizeNodeRecord($scoped, $request, $ctx, $id, 'delete');
@@ -277,8 +273,10 @@ final readonly class StructureApiController
         $okMsg = 'Structure reallocated and deleted successfully.';
         $ep = sprintf('/structure/%d/reassign', $id);
 
+        $eff = $this->resolveContext($request, $ctx);
+
         return $remote !== null
-            ? $this->proxyRemotePost($remote, $ep, ['target_id' => $targetId], $okMsg)
+            ? $this->proxyRemotePost($remote, $ep, ['target_id' => $targetId], $okMsg, $eff)
             : $this->executeLocalReassignAndDelete($request, $ctx, $id, $targetId, $okMsg);
     }
 
@@ -313,7 +311,8 @@ final readonly class StructureApiController
         $remote = $this->resolveRemoteInstance($request, $ctx);
         if ($remote !== null) {
             $ep = sprintf('/structure/%d/users', $id);
-            return $this->proxyRemoteGet($remote, $ep, [], 'Assigned users fetched successfully');
+            $eff = $this->resolveContext($request, $ctx);
+            return $this->proxyRemoteGet($remote, $ep, [], 'Assigned users fetched successfully', $eff);
         }
         $scoped = $this->forRequest($request, $ctx);
         $nodeDenied = $this->authorizeNodeRecord($scoped, $request, $ctx, $id, 'read');
@@ -342,7 +341,8 @@ final readonly class StructureApiController
         $remote = $this->resolveRemoteInstance($request, $ctx);
         if ($remote !== null) {
             $ep = sprintf('/structure/%d/users', $id);
-            return $this->proxyRemotePost($remote, $ep, ['user_ids' => $userIds], 'Assigned users synchronized');
+            $eff = $this->resolveContext($request, $ctx);
+            return $this->proxyRemotePost($remote, $ep, ['user_ids' => $userIds], 'Assigned users synchronized', $eff);
         }
 
         return $this->executeLocalSyncUsers($request, $ctx, $id, $userIds);
@@ -380,7 +380,8 @@ final readonly class StructureApiController
         $remote = $this->resolveRemoteInstance($request, $ctx);
         if ($remote !== null) {
             $query = ['current_id' => $currentId];
-            return $this->proxyRemoteGet($remote, '/structure/map-points', $query, self::MSG_MAP_POINTS_FETCHED);
+            $eff = $this->resolveContext($request, $ctx);
+            return $this->proxyRemoteGet($remote, '/structure/map-points', $query, self::MSG_MAP_POINTS_FETCHED, $eff);
         }
         $scoped = $this->forRequest($request, $ctx);
         $points = $scoped->structureRepo !== null

@@ -92,8 +92,9 @@ final readonly class ChecklistDetailViewResolver
         }
         $result = null;
         try {
-            $res = ($this->remoteClient ?? new RemoteInstanceApiClient())
-                ->get($instance, sprintf('/engine/%s/%d/checklist', rawurlencode($moduleName), $recordId));
+            $base = $this->remoteClient ?? new RemoteInstanceApiClient();
+            $client = $base instanceof RemoteInstanceApiClient ? $base->withActorContext($context) : $base;
+            $res = $client->get($instance, sprintf('/engine/%s/%d/checklist', rawurlencode($moduleName), $recordId));
             $data = is_array($res['data'] ?? null) ? $res['data'] : $res;
             if (($data['has_checklist'] ?? false) === true) {
                 $data['can_update_record'] = $this->guard->canAction($context, 'update', $moduleName)

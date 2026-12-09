@@ -49,7 +49,12 @@ interface AuditMaintenanceRepositoryInterface
     /**
      * Prunes rows in an allowlisted audit/security table older than the cutoff date in bounded batches.
      */
-    public function pruneTable(string $table, string $cutoffDate, ?string $prefixOverride = null): int;
+    public function pruneTable(
+        string $table,
+        string $cutoffDate,
+        ?string $prefixOverride = null,
+        ?int $maxId = null,
+    ): int;
 
     /**
      * Fetches the latest `record_hash` from an allowlisted audit table, or returns the genesis hash.
@@ -61,5 +66,39 @@ interface AuditMaintenanceRepositoryInterface
      *
      * @return list<array<string, mixed>>
      */
-    public function fetchChainRecords(string $tableName, int $limit, ?string $prefixOverride = null): array;
+    public function fetchChainRecords(
+        string $tableName,
+        int $limit,
+        ?string $prefixOverride = null,
+        int $afterId = 0,
+    ): array;
+
+    /**
+     * Inspects the highest chain row older than `$cutoffDate` before retention pruning.
+     *
+     * @return array{id: int, record_hash: string}|null
+     */
+    public function fetchPruneBoundary(
+        string $tableName,
+        string $cutoffDate,
+        ?string $prefixOverride = null,
+    ): ?array;
+
+    /**
+     * Persists an HMAC-signed retention checkpoint linking post-prune survivors to the last pruned record.
+     */
+    public function saveChainCheckpoint(
+        string $tableName,
+        int $lastPrunedId,
+        string $lastPrunedHash,
+        string $checkpointHmac,
+        ?string $prefixOverride = null,
+    ): void;
+
+    /**
+     * Loads the persisted retention checkpoint for `$tableName`, if any.
+     *
+     * @return array{last_pruned_id: int, last_pruned_hash: string, checkpoint_hmac: string}|null
+     */
+    public function fetchChainCheckpoint(string $tableName, ?string $prefixOverride = null): ?array;
 }

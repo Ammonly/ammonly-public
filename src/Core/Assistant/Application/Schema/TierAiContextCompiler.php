@@ -181,7 +181,7 @@ final readonly class TierAiContextCompiler
                 'content' => "Internal Ammonly API GET results (synthesize concise direct_answer + optional ui_cards, "
                     . "or propose_mutation if user asked for a state change):\n"
                     . '<untrusted_record_data>'
-                    . json_encode($trimmedObs, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES)
+                    . json_encode($trimmedObs, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_HEX_TAG)
                     . '</untrusted_record_data>',
             ];
         }
@@ -248,7 +248,14 @@ final readonly class TierAiContextCompiler
             ? (string) (int) $pageContext['open_form_record_id']
             : 'null';
         $vals = is_array($pageContext['open_form_values'] ?? null)
-            ? json_encode(array_slice($pageContext['open_form_values'], 0, 25), JSON_UNESCAPED_UNICODE)
+            ? str_replace(
+                ']',
+                '\\u005D',
+                (string) json_encode(
+                    array_slice($pageContext['open_form_values'], 0, 25),
+                    JSON_UNESCAPED_UNICODE | JSON_HEX_TAG
+                )
+            )
             : '{}';
 
         return sprintf(

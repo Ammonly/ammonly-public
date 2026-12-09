@@ -163,22 +163,18 @@ VALUES
  'ai-copilot-manage-schema', 'bi bi-shield-lock', 'btn-outline-warning', 1,
  'Apply changes to the AI Copilot schema and execution guardrails?', 260, 1, 1, 1, 1, 1),
 (73, 2050, 'browser_extension_capture', 'Browser Extension Capture', 'record_detail', 'single',
- 'tickets-browser-extension-capture', 'bi bi-puzzle-fill', 'btn-outline-primary', 0, NULL, 33, 1, 1, 1, 1, 1)
+ 'tickets-browser-extension-capture', 'bi bi-puzzle-fill', 'btn-outline-primary', 0, NULL, 33, 1, 1, 1, 1, 1),
+(74, NULL, 'add_widget', 'Add Widget', 'grid_widget', 'single',
+ 'grid-add-widget', 'bi bi-grid-1x2-fill', 'btn-outline-primary', 0, NULL, 18, 1, 1, 1, 1, 1),
+(75, 65, 'manage', 'Manage System & Cross-Module Nodes', 'record_detail', 'single',
+ 'workflow-manage-privileged-nodes', 'bi bi-diagram-3-fill', 'btn-outline-warning', 0, NULL, 20, 1, 1, 1, 1, 1)
 
 ON DUPLICATE KEY UPDATE
-  `module_id` = VALUES(`module_id`),
-  `name` = VALUES(`name`),
-  `label` = VALUES(`label`),
-  `category` = VALUES(`category`),
-  `target_type` = VALUES(`target_type`),
-  `handler_key` = VALUES(`handler_key`),
-  `icon_class` = VALUES(`icon_class`),
-  `button_class` = VALUES(`button_class`),
-  `confirmation_required` = VALUES(`confirmation_required`),
-  `confirmation_message` = VALUES(`confirmation_message`),
-  `sort_order` = VALUES(`sort_order`),
-  `is_active` = VALUES(`is_active`),
-  `is_system` = VALUES(`is_system`);
+  `module_id` = VALUES(`module_id`), `name` = VALUES(`name`), `label` = VALUES(`label`),
+  `category` = VALUES(`category`), `target_type` = VALUES(`target_type`), `handler_key` = VALUES(`handler_key`),
+  `icon_class` = VALUES(`icon_class`), `button_class` = VALUES(`button_class`),
+  `confirmation_required` = VALUES(`confirmation_required`), `confirmation_message` = VALUES(`confirmation_message`),
+  `sort_order` = VALUES(`sort_order`), `is_active` = VALUES(`is_active`), `is_system` = VALUES(`is_system`);
 
 INSERT INTO `c_core_action_records`
 (`id`, `module_id`, `name`, `label`, `category`, `target_type`, `handler_key`,
@@ -338,22 +334,16 @@ VALUES
  'ai-copilot-manage-schema', 'bi bi-shield-lock', 'btn-outline-warning', 1,
  'Apply changes to the AI Copilot schema and execution guardrails?', 260, 1, 1, 1, 1, 1),
 (73, 2050, 'browser_extension_capture', 'Browser Extension Capture', 'record_detail', 'single',
- 'tickets-browser-extension-capture', 'bi bi-puzzle-fill', 'btn-outline-primary', 0, NULL, 33, 1, 1, 1, 1, 1)
+ 'tickets-browser-extension-capture', 'bi bi-puzzle-fill', 'btn-outline-primary', 0, NULL, 33, 1, 1, 1, 1, 1),
+(74, NULL, 'add_widget', 'Add Widget', 'grid_widget', 'single',
+ 'grid-add-widget', 'bi bi-grid-1x2-fill', 'btn-outline-primary', 0, NULL, 18, 1, 1, 1, 1, 1)
 
 ON DUPLICATE KEY UPDATE
-  `module_id` = VALUES(`module_id`),
-  `name` = VALUES(`name`),
-  `label` = VALUES(`label`),
-  `category` = VALUES(`category`),
-  `target_type` = VALUES(`target_type`),
-  `handler_key` = VALUES(`handler_key`),
-  `icon_class` = VALUES(`icon_class`),
-  `button_class` = VALUES(`button_class`),
-  `confirmation_required` = VALUES(`confirmation_required`),
-  `confirmation_message` = VALUES(`confirmation_message`),
-  `sort_order` = VALUES(`sort_order`),
-  `is_active` = VALUES(`is_active`),
-  `is_system` = VALUES(`is_system`);
+  `module_id` = VALUES(`module_id`), `name` = VALUES(`name`), `label` = VALUES(`label`),
+  `category` = VALUES(`category`), `target_type` = VALUES(`target_type`), `handler_key` = VALUES(`handler_key`),
+  `icon_class` = VALUES(`icon_class`), `button_class` = VALUES(`button_class`),
+  `confirmation_required` = VALUES(`confirmation_required`), `confirmation_message` = VALUES(`confirmation_message`),
+  `sort_order` = VALUES(`sort_order`), `is_active` = VALUES(`is_active`), `is_system` = VALUES(`is_system`);
 
 INSERT INTO `h_core_action_records`
 (`id`, `module_id`, `name`, `label`, `category`, `target_type`, `handler_key`,

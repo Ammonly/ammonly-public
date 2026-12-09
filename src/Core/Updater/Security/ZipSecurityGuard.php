@@ -23,6 +23,7 @@ final class ZipSecurityGuard
     private const int UNIX_REGULAR_FILE_MODE = 0100000;
     private const int UNIX_DIRECTORY_MODE = 0040000;
     private const string RELEASE_KEYRING_PATH = 'config/updater/keyring.json';
+    private const string BOOTSTRAP_KEYRING_PATH = 'config/updater/tuf_bootstrap_keyring.json';
 
     public function __construct(
         private readonly int $maxEntries = 25_000,
@@ -191,6 +192,8 @@ final class ZipSecurityGuard
         $isAlwaysProtected = $rel !== '' && (
             $rel === 'keyring.json'
             || str_ends_with($rel, '/keyring.json')
+            || $rel === 'tuf_bootstrap_keyring.json'
+            || str_ends_with($rel, '/tuf_bootstrap_keyring.json')
             || $rel === 'storage'
             || str_starts_with($rel, 'storage/')
             || $rel === 'extensions'
@@ -226,6 +229,7 @@ final class ZipSecurityGuard
         $rel = self::stripReleasePrefix($rawPath);
 
         return $rel === self::RELEASE_KEYRING_PATH
+            || $rel === self::BOOTSTRAP_KEYRING_PATH
             || self::isOptionalMutableGitkeepPath($rel)
             || preg_match('#^storage/(?:logs|cache|uploads|temp|documents)$#', $rel) === 1
             || $rel === 'runtime'
@@ -269,9 +273,9 @@ final class ZipSecurityGuard
         bool $allowIgnoredReleaseKeyring = false,
     ): void {
         $rel = self::stripReleasePrefix($normalized);
-        $isIgnoredKeyring = $allowIgnoredReleaseKeyring && $rel === self::RELEASE_KEYRING_PATH;
-        $isAllowedSkeleton = ($rel !== self::RELEASE_KEYRING_PATH && self::isBootstrapSkeletonEntry($rel))
-            || $isIgnoredKeyring;
+        $isKeyringEntry = $rel === self::RELEASE_KEYRING_PATH || $rel === self::BOOTSTRAP_KEYRING_PATH;
+        $isIgnoredKeyring = $allowIgnoredReleaseKeyring && $isKeyringEntry;
+        $isAllowedSkeleton = (!$isKeyringEntry && self::isBootstrapSkeletonEntry($rel)) || $isIgnoredKeyring;
         if ($rel === '' || $isAllowedSkeleton) {
             return;
         }

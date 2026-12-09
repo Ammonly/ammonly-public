@@ -168,8 +168,11 @@ final class EngineServiceProvider implements ServiceProviderInterface
     private function getMetadataDefinitions(): array
     {
         return [
-            SqlMetadataRepository::class => static fn(PDO $pdo): SqlMetadataRepository =>
-                new SqlMetadataRepository($pdo),
+            SqlMetadataRepository::class => static fn(ContainerInterface $c): SqlMetadataRepository =>
+                new SqlMetadataRepository(
+                    $c->get(PDO::class),
+                    guard: $c->has(PermissionGuard::class) ? $c->get(PermissionGuard::class) : null
+                ),
             PersistentMetadataCache::class => static fn(ContainerInterface $c): PersistentMetadataCache =>
                 new PersistentMetadataCache(
                     $c->get(SqlMetadataRepository::class),

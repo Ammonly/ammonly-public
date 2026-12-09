@@ -22,7 +22,7 @@ if [ ${#ARGS[@]} -eq 0 ]; then
             ARGS=("--wizard")
         fi
     else
-        echo "[ERROR] Non-interactive execution requires --config=<file.json>, --package=<release.zip>, or --default --email=... --pass=..." >&2
+        echo "[ERROR] Non-interactive execution requires --config=<file.json>, --package=<release.zip>, or --default --email=... --pass-stdin" >&2
         exit 1
     fi
 fi
@@ -44,6 +44,20 @@ register_external_file_mount() {
         "$SCRIPT_DIR"/*) ;;
         *) EXTERNAL_MOUNTS+=("-v" "$abs_path:$abs_path:ro") ;;
     esac
+}
+
+register_config_referenced_mounts() {
+    local cfg_file="$1"
+    if [ -z "$cfg_file" ] || [ ! -f "$cfg_file" ]; then
+        return 0
+    fi
+    local ref_path
+    while IFS= read -r ref_path; do
+        [ -n "$ref_path" ] && register_external_file_mount "$ref_path"
+    done < <(
+        grep -oE '"(cert_path|key_path|ssh_key_path|known_hosts_path|ssh_known_hosts_path)"[[:space:]]*:[[:space:]]*"[^"]+"' "$cfg_file" 2>/dev/null \
+            | sed -E 's/^"[^"]+"[[:space:]]*:[[:space:]]*"([^"]+)"$/\1/' || true
+    )
 }
 
 idx=0
@@ -71,7 +85,9 @@ while [ "$idx" -lt "${#ARGS[@]}" ]; do
             HOTFIX_TIER="${arg#--tier=}"
             ;;
         --config=*)
-            register_external_file_mount "${arg#--config=}"
+            cfg_file="${arg#--config=}"
+            register_external_file_mount "$cfg_file"
+            register_config_referenced_mounts "$cfg_file"
             ;;
         --package=*)
             pkg_file="${arg#--package=}"
@@ -252,6 +268,12 @@ done < <(env)
 
 if [ -d /etc/letsencrypt ]; then
     EXTERNAL_MOUNTS+=("-v" "/etc/letsencrypt:/etc/letsencrypt:ro")
+fi
+if [ -n "${HOME:-}" ] && [ -f "$HOME/.ssh/known_hosts" ]; then
+    register_external_file_mount "$HOME/.ssh/known_hosts"
+    if [ "$HOME/.ssh/known_hosts" != "/root/.ssh/known_hosts" ]; then
+        EXTERNAL_MOUNTS+=("-v" "$HOME/.ssh/known_hosts:/root/.ssh/known_hosts:ro")
+    fi
 fi
 
 echo "[INFO] Executing Ammonly Console Installer inside isolated PHP 8.6 container..."

@@ -236,7 +236,7 @@ final readonly class AiCopilotApiController
 
             return $this->runSafely(function () use ($req, $ctx, $id, $dto): ResponseInterface {
                 $tier = $this->resolveAdminManagedTier($req, $ctx);
-                $created = $this->adminService->provisionAiUser($tier, $id, $dto, $ctx->actorUserId);
+                $created = $this->adminService->provisionAiUser($tier, $id, $dto, $ctx->actorUserId, $ctx);
                 return $this->buildJsonResponse($this->factory, ['success' => true, 'data' => $created], 201);
             });
         });

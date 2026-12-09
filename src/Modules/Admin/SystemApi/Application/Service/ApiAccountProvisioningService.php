@@ -9,6 +9,9 @@ namespace App\Modules\Admin\SystemApi\Application\Service;
 defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
 use App\Core\Api\Domain\Model\ApiPlane;
+use App\Core\Engine\Application\Security\PermissionGuard;
+use App\Core\Engine\Domain\Exception\PermissionDeniedException;
+use App\Core\Engine\Domain\Model\PermissionContext;
 use App\Core\Tier\Domain\Model\AppTier;
 use App\Modules\Admin\SystemApi\Application\DTO\ProvisionApiAccountDto;
 use App\Modules\Admin\SystemApi\Domain\Exception\ApiAccountProvisioningException;
@@ -32,8 +35,14 @@ final readonly class ApiAccountProvisioningService
         private ApiAccountAdminRepositoryInterface $accountRepo,
         private SecurityConfigVersionRepositoryInterface $versionRepo,
         ?callable $onConfigChanged = null,
+        private ?PermissionGuard $permissionGuard = null,
     ) {
         $this->onConfigChanged = $onConfigChanged !== null ? Closure::fromCallable($onConfigChanged) : null;
+    }
+
+    public static function isReservedClusterAccountName(string $name): bool
+    {
+        return str_starts_with(strtolower(trim($name)), 'cluster_');
     }
 
     /**
@@ -43,8 +52,9 @@ final readonly class ApiAccountProvisioningService
         ProvisionApiAccountDto $dto,
         int $actorUserId = 1,
         ?string $requestId = null,
+        ?PermissionContext $actorContext = null,
     ): ProvisionedApiAccountResult {
-        $this->assertValidProvisioningPolicy($dto);
+        $this->assertValidProvisioningPolicy($dto, $actorContext);
         $tier = AppTier::tryFromTierId($dto->tierId) ?? AppTier::from('panel');
         [$keyPrefix, $rawApiKey, $keyHash, $rawSecret, $secretHash] = $this->generateCredentials(
             $tier,
@@ -110,6 +120,7 @@ final readonly class ApiAccountProvisioningService
         ProvisionApiAccountDto $dto,
         int $actorUserId = 1,
         ?string $requestId = null,
+        ?PermissionContext $actorContext = null,
     ): int {
         $existing = $this->accountRepo->findById($dto->tierId, $accountId);
         if ($existing === null) {
@@ -120,7 +131,9 @@ final readonly class ApiAccountProvisioningService
             throw ApiAccountProvisioningException::builtInSystemAccountProtected('deletion');
         }
         if (!$isSystem) {
-            $this->assertValidProvisioningPolicy($dto);
+            $this->assertValidProvisioningPolicy($dto, $actorContext);
+        } elseif ($actorContext !== null) {
+            $this->assertActorCeiling($dto, $actorContext);
         }
 
         $this->accountRepo->updateBindings($dto->tierId, $accountId, [
@@ -166,6 +179,7 @@ final readonly class ApiAccountProvisioningService
         bool $rotateClientSecret = false,
         int $actorUserId = 1,
         ?string $requestId = null,
+        ?string $secretMode = null,
     ): ProvisionedApiAccountResult {
         $existing = $this->accountRepo->findById($tierId, $accountId);
         if ($existing === null) {
@@ -176,13 +190,27 @@ final readonly class ApiAccountProvisioningService
             throw ApiAccountProvisioningException::builtInSystemAccountProtected('credential_rotation');
         }
 
+        $effectiveMode = $this->resolveEffectiveSecretMode($secretMode, $rotateClientSecret);
+        if (!in_array($effectiveMode, ['keep', 'rotate', 'revoke'], true)) {
+            throw ApiAccountProvisioningException::invalidIdentityBinding(
+                'Invalid secret_mode; allowed values are keep, rotate, or revoke.'
+            );
+        }
+
         $tier = AppTier::tryFromTierId($tierId) ?? AppTier::from('panel');
         [$keyPrefix, $rawApiKey, $keyHash, $rawSecret, $secretHash] = $this->generateCredentials(
             $tier,
             $plane,
-            $rotateClientSecret
+            $effectiveMode === 'rotate'
         );
-        $this->accountRepo->updateCredentials($tierId, $accountId, $keyPrefix, $keyHash, $secretHash);
+        $this->accountRepo->updateCredentials(
+            $tierId,
+            $accountId,
+            $keyPrefix,
+            $keyHash,
+            $secretHash,
+            $effectiveMode === 'keep'
+        );
 
         $afterSnapshot = $this->accountRepo->findById($tierId, $accountId) ?? ['id' => $accountId];
         if ($requestId !== null) {
@@ -210,12 +238,17 @@ final readonly class ApiAccountProvisioningService
         );
     }
 
-    private function assertValidProvisioningPolicy(ProvisionApiAccountDto $dto): void
-    {
+    private function assertValidProvisioningPolicy(
+        ProvisionApiAccountDto $dto,
+        ?PermissionContext $actorContext = null,
+    ): void {
         if (trim($dto->name) === '' || $dto->profileId <= 0 || $dto->accessId <= 0) {
             throw ApiAccountProvisioningException::invalidIdentityBinding(
                 'Name, positive profile_id, and positive access_id are mandatory.'
             );
+        }
+        if (self::isReservedClusterAccountName($dto->name)) {
+            throw ApiAccountProvisioningException::reservedSystemAccountName(trim($dto->name));
         }
         if ($dto->apiPlane === ApiPlane::System) {
             throw ApiAccountProvisioningException::invalidIdentityBinding(
@@ -231,6 +264,30 @@ final readonly class ApiAccountProvisioningService
             if ($this->accountRepo->isTierUserSuperuser($dto->tierId, $dto->boundUserId)) {
                 throw ApiAccountProvisioningException::superuserForbiddenForExternalKey();
             }
+        }
+        if ($actorContext !== null) {
+            $this->assertActorCeiling($dto, $actorContext);
+        }
+    }
+
+    private function assertActorCeiling(ProvisionApiAccountDto $dto, PermissionContext $actorContext): void
+    {
+        if ($this->permissionGuard === null) {
+            throw ApiAccountProvisioningException::privilegeCeilingExceeded('Missing PermissionGuard context.');
+        }
+        try {
+            $this->permissionGuard->assertDelegatedIdentityCeiling(
+                self::ENTITY_TYPE,
+                $actorContext,
+                $dto->tierId,
+                $dto->profileId,
+                $dto->accessId,
+                $dto->scopes
+            );
+        } catch (PermissionDeniedException) {
+            throw ApiAccountProvisioningException::privilegeCeilingExceeded(
+                'Requested tier, profile, access rule, or scopes exceed the acting user capabilities.'
+            );
         }
     }
 
@@ -248,6 +305,15 @@ final readonly class ApiAccountProvisioningService
         $secretHash = $rawSecret !== null ? password_hash($rawSecret, PASSWORD_ARGON2ID) : null;
 
         return [$keyPrefix, $rawApiKey, $keyHash, $rawSecret, $secretHash];
+    }
+
+    private function resolveEffectiveSecretMode(?string $secretMode, bool $rotateClientSecret): string
+    {
+        if ($secretMode !== null && trim($secretMode) !== '') {
+            return strtolower(trim($secretMode));
+        }
+
+        return $rotateClientSecret ? 'rotate' : 'keep';
     }
 
     private function notifyConfigChanged(int $tierId, int $accountId): void

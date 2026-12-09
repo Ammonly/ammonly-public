@@ -265,6 +265,17 @@ final readonly class SqlDocumentFolderRepository implements DocumentFolderReposi
         return $stmt->rowCount();
     }
 
+    /** {@inheritdoc} */
+    public function findDocumentSecurityRow(int $documentId): ?array
+    {
+        if ($documentId <= 0) {
+            return null;
+        }
+
+        return (new \App\Core\Engine\Application\Persistence\RecordSecurityRowReader())
+            ->fetch($this->pdo, $this->documentsTable(), $documentId);
+    }
+
     private function foldersTable(): string
     {
         return $this->prefix . 'mod_document_folders_records';

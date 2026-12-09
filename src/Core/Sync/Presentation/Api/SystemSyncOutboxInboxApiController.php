@@ -8,9 +8,12 @@ namespace App\Core\Sync\Presentation\Api;
 
 defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
+use App\Core\Api\Domain\Model\ApiKey;
+use App\Core\Api\Domain\Model\ApiPlane;
 use App\Core\Api\Presentation\Controller\AbstractTierApiController;
 use App\Core\Engine\Application\Security\PermissionGuard;
 use App\Core\Engine\Domain\Model\PermissionContext;
+use DomainException;
 use App\Core\Sync\Application\DTO\MailServerSystemSyncDto;
 use App\Core\Sync\Application\DTO\NewsletterSystemSyncDto;
 use App\Core\Sync\Application\DTO\SyncHubPayloadDto;
@@ -77,14 +80,19 @@ final readonly class SystemSyncOutboxInboxApiController extends AbstractTierApiC
             return $errorResponse ?? $this->jsonError($this->responseFactory, 'Invalid sync payload.', 422);
         }
 
-        $result = $this->syncService->applyInboxEvent(
-            $tier,
-            trim($dto->eventUuid),
-            trim($dto->moduleName),
-            $dto->toInboxArray()
-        );
+        try {
+            $result = $this->syncService->applyInboxEvent(
+                $tier,
+                trim($dto->eventUuid),
+                trim($dto->moduleName),
+                $dto->toInboxArray()
+            );
+            $response = $this->jsonSuccess($this->responseFactory, $result);
+        } catch (DomainException $e) {
+            $response = $this->jsonError($this->responseFactory, $e->getMessage(), 422);
+        }
 
-        return $this->jsonSuccess($this->responseFactory, $result);
+        return $response;
     }
 
     public function acknowledgeOutbox(ServerRequestInterface $request): ResponseInterface
@@ -269,24 +277,30 @@ final readonly class SystemSyncOutboxInboxApiController extends AbstractTierApiC
 
     private function authorizeSystemSyncPlane(ServerRequestInterface $request): ?ResponseInterface
     {
+        if ($request->getAttribute('actor_token_verified') === true) {
+            return $this->jsonError($this->responseFactory, self::ERR_FORBIDDEN, 403);
+        }
         if ($this->isVerifiedPanelSubrequest($request)) {
             return null;
         }
 
         $authType = $request->getAttribute('auth_type');
-        if (is_string($authType) && trim($authType) === 'token') {
-            return $this->authorizeTokenCaller($request);
-        }
 
+        return (is_string($authType) && trim($authType) === 'token')
+            ? $this->authorizeTokenCaller($request)
+            : $this->resolveNonTokenSyncPlaneError($request, $authType);
+    }
+
+    private function resolveNonTokenSyncPlaneError(
+        ServerRequestInterface $request,
+        mixed $authType,
+    ): ResponseInterface {
         $ctx = $request->getAttribute('permission_context');
-        $result = $this->buildUnauthenticatedOrForbiddenResponse($request->getAttribute('issuer_tier'), $authType);
         if ($ctx instanceof PermissionContext && $ctx->isAuthenticated()) {
-            $result = $this->isAuthorizedPanelOperator($ctx)
-                ? null
-                : $this->jsonError($this->responseFactory, self::ERR_FORBIDDEN, 403);
+            return $this->jsonError($this->responseFactory, self::ERR_FORBIDDEN, 403);
         }
 
-        return $result;
+        return $this->buildUnauthenticatedOrForbiddenResponse($request->getAttribute('issuer_tier'), $authType);
     }
 
     private function isVerifiedPanelSubrequest(ServerRequestInterface $request): bool
@@ -316,18 +330,14 @@ final readonly class SystemSyncOutboxInboxApiController extends AbstractTierApiC
         $scopeList = is_array($scopes) ? $scopes : [];
         $hasSystemScope = in_array('system', $scopeList, true) || in_array('cluster:sync', $scopeList, true);
         $actorTierId = (int) $request->getAttribute('actor_tier_id', 0);
+        $apiKey = $request->getAttribute('api_key');
+        $isTrustedSystemKey = $apiKey === null
+            || ($apiKey instanceof ApiKey && $apiKey->isSystemAccount && $apiKey->apiPlane === ApiPlane::System);
 
-        if ($hasSystemScope && $actorTierId === AppTier::panel()->tierId()) {
+        if ($hasSystemScope && $actorTierId === AppTier::panel()->tierId() && $isTrustedSystemKey) {
             return null;
         }
 
         return $this->jsonError($this->responseFactory, self::ERR_FORBIDDEN, 403);
-    }
-
-    private function isAuthorizedPanelOperator(PermissionContext $ctx): bool
-    {
-        return $ctx->actorTierId === AppTier::panel()->tierId()
-            && $this->permissionGuard !== null
-            && $this->permissionGuard->canAction($ctx, 'edit', 'sync_monitor');
     }
 }

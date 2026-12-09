@@ -12,6 +12,7 @@ use App\Core\Database\Security\DatabaseErrorSanitizer;
 use App\Core\Engine\Application\Security\PermissionGuard;
 use App\Core\Engine\Application\Security\PermissionContextFactory;
 use App\Core\Engine\Application\Service\UniversalCrudService;
+use App\Core\Engine\Application\Service\UniversalCrudServiceInterface;
 use App\Core\Engine\Domain\Model\PermissionContext;
 use App\Core\Security\Sanitizer\GlobalInputSanitizer;
 use App\Modules\Comments\Application\DTO\CreateCommentDto;
@@ -49,7 +50,7 @@ final readonly class CommentsHtmxController
         private PermissionContextFactory $contextFactory,
         private ?CommentsApiController $apiController = null,
         private ?PermissionGuard $permissionGuard = null,
-        private ?UniversalCrudService $crudService = null,
+        private ?UniversalCrudServiceInterface $crudService = null,
         private ?TicketCommentLifecycleCoordinator $ticketLifecycleCoordinator = null,
     ) {
     }
@@ -110,8 +111,9 @@ final readonly class CommentsHtmxController
     public function actionCreate(ServerRequestInterface $request, string $module, int $id): ResponseInterface
     {
         $ctx = $this->contextFactory->createFromRequest($request);
-        $guard = $this->permissionGuard ?? new PermissionGuard();
-        if (!$guard->canAction($ctx, 'create', 'comments')
+        if (
+            $this->permissionGuard === null
+            || !$this->permissionGuard->canAction($ctx, 'create', 'comments')
             || !$this->canAccessParentRecord($ctx, $module, $id, 'read')
         ) {
             return $this->htmlError('Access denied to add comment for this record.', 403);
@@ -121,9 +123,11 @@ final readonly class CommentsHtmxController
         $content = (string) ($parsed['content'] ?? '');
         $parentId = !empty($parsed['parent_id']) ? (int) $parsed['parent_id'] : null;
         $canEditParent = $this->canAccessParentRecord($ctx, $module, $id, 'edit');
-        $isPinned = !empty($parsed['is_pinned']) && $guard->canAction($ctx, 'pin', 'comments') && $canEditParent;
+        $isPinned = !empty($parsed['is_pinned'])
+            && $this->permissionGuard->canAction($ctx, 'pin', 'comments')
+            && $canEditParent;
         $isVerified = !empty($parsed['is_verified'])
-            && $guard->canAction($ctx, 'verify', 'comments')
+            && $this->permissionGuard->canAction($ctx, 'verify', 'comments')
             && $canEditParent;
 
         $uploadedFiles = $this->extractUploadedFiles($request);
@@ -192,8 +196,8 @@ final readonly class CommentsHtmxController
         if ($targetComment === null) {
             return $this->htmlResponse('');
         }
-        $guard = $this->permissionGuard ?? new PermissionGuard();
-        $canModerate = $guard->canAction($ctx, $action, 'comments')
+        $canModerate = $this->permissionGuard !== null
+            && $this->permissionGuard->canAction($ctx, $action, 'comments')
             && $this->canAccessParentRecord($ctx, $targetComment->targetModule, $targetComment->targetRecordId, 'edit');
         if (!$canModerate) {
             return $this->htmlError(self::ERR_PERMISSION_DENIED, 403);
@@ -229,11 +233,14 @@ final readonly class CommentsHtmxController
         if ($targetComment === null) {
             return $this->htmlResponse('');
         }
-        if (!$this->canAccessParentRecord($ctx, $targetComment->targetModule, $targetComment->targetRecordId, 'read')) {
+        if (
+            $this->permissionGuard === null
+            || !$this->canAccessParentRecord($ctx, $targetComment->targetModule, $targetComment->targetRecordId, 'read')
+        ) {
             return $this->htmlError(self::ERR_PERMISSION_DENIED, 403);
         }
-        $guard = $this->permissionGuard ?? new PermissionGuard();
-        $canDelete = $targetComment->owner === $ctx->actorUserId || $guard->canAction($ctx, 'delete_any', 'comments');
+        $canDelete = $targetComment->owner === $ctx->actorUserId
+            || $this->permissionGuard->canAction($ctx, 'delete_any', 'comments');
         $deleted = $canDelete && $this->commentService->deleteComment($id, $ctx->getAuditActorUserId(), true);
         $errorStatus = $canDelete ? 422 : 403;
 
@@ -246,15 +253,23 @@ final readonly class CommentsHtmxController
         int $recordId,
         string $op = 'read'
     ): bool {
-        if (!$ctx->isAuthenticated() || ($this->permissionGuard === null && $this->crudService === null)) {
+        if (!$ctx->isAuthenticated() || $this->crudService === null) {
             return false;
         }
-        if ($this->crudService !== null) {
+        if ($this->crudService instanceof UniversalCrudService) {
             return $this->crudService->canAccessRecord($module, $recordId, $ctx, $op);
         }
+        $allowed = false;
+        try {
+            $record = $this->crudService->read($module, $recordId, $ctx);
+            $allowed = $this->permissionGuard !== null
+                && ($op !== 'read' || $this->permissionGuard->canView($ctx, 'detail', $module))
+                && $this->permissionGuard->canRecord($ctx, $record + ['module_name' => $module], $op);
+        } catch (Exception $e) {
+            error_log($e->getMessage());
+        }
 
-        return $this->permissionGuard->canView($ctx, 'detail', $module)
-            && $this->permissionGuard->canRecord($ctx, ['id' => $recordId, 'module_name' => $module], $op);
+        return $allowed;
     }
 
     private function renderCommentItemResponse(Comment $comment, int $userId): ResponseInterface
@@ -315,7 +330,9 @@ final readonly class CommentsHtmxController
 
     private function lifecycleCoordinator(): TicketCommentLifecycleCoordinator
     {
-        return $this->ticketLifecycleCoordinator
-            ?? new TicketCommentLifecycleCoordinator($this->crudService, $this->permissionGuard);
+        return $this->ticketLifecycleCoordinator ?? new TicketCommentLifecycleCoordinator(
+            $this->crudService instanceof UniversalCrudService ? $this->crudService : null,
+            $this->permissionGuard
+        );
     }
 }

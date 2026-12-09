@@ -11,6 +11,7 @@ defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 use App\Core\Engine\Application\Security\PermissionContextFactory;
 use App\Core\Engine\Application\Security\PermissionGuard;
 use App\Core\Engine\Domain\Model\PermissionContext;
+use App\Core\Security\Middleware\CsrfMiddleware;
 use App\Core\Security\Middleware\PermissionContextMiddleware;
 use App\Modules\User\Presentation\Middleware\AuthenticatedOnlyMiddleware;
 use Closure;
@@ -20,6 +21,7 @@ use Psr\Container\ContainerInterface;
 use Psr\Http\Message\ResponseFactoryInterface;
 use Psr\Http\Message\ResponseInterface;
 use Psr\Http\Message\ServerRequestInterface;
+use Psr\Http\Server\MiddlewareInterface;
 use Psr\Http\Server\RequestHandlerInterface;
 use ReflectionClass;
 use ReflectionFunction;
@@ -37,6 +39,8 @@ use Yiisoft\Router\Route;
  */
 final readonly class FastRouteActionInvoker
 {
+    private const array SAFE_METHODS = ['GET', 'HEAD', 'OPTIONS'];
+
     public function __construct(
         private Psr17Factory $psr17Factory,
         private AuthenticatedOnlyMiddleware $authMiddleware,
@@ -45,26 +49,33 @@ final readonly class FastRouteActionInvoker
         private ?TwigEnvironment $twig = null,
         private ?PermissionContextFactory $contextFactory = null,
         private ?PermissionGuard $permissionGuard = null,
+        private ?CsrfMiddleware $csrfMiddleware = null,
     ) {
     }
 
     public function invoke(?Route $route, ServerRequestInterface $request): ?ResponseInterface
     {
-        if ($route === null || !$route->getData('hasMiddlewares')) {
-            return null;
-        }
-        $middlewares = $route->getData('enabledMiddlewares');
-        $action = $middlewares !== [] ? $middlewares[array_key_last($middlewares)] : null;
-        $callable = $action !== null ? $this->resolveActionCallable($action) : null;
+        $middlewares = ($route !== null && $route->getData('hasMiddlewares'))
+            ? $route->getData('enabledMiddlewares')
+            : [];
+        $actionKey = $middlewares !== [] ? array_key_last($middlewares) : null;
+        $callable = $actionKey !== null ? $this->resolveActionCallable($middlewares[$actionKey]) : null;
         if ($callable === null) {
             return null;
         }
 
+        $declared = array_slice($middlewares, 0, -1);
+        $chainOrError = $this->resolveMiddlewareChain($declared, $request);
+        if ($chainOrError instanceof ResponseInterface) {
+            return $chainOrError;
+        }
+
         $runner = fn(ServerRequestInterface $req): ?ResponseInterface
             => $this->executeCallable($callable, $this->withPermissionContext($req));
-        $requiresAuth = in_array(AuthenticatedOnlyMiddleware::class, $middlewares, true);
 
-        return $requiresAuth ? $this->processWithAuth($request, $runner) : $runner($request);
+        return $chainOrError === []
+            ? $runner($request)
+            : $this->executeMiddlewareChain($chainOrError, $request, $runner);
     }
 
     /**
@@ -86,26 +97,113 @@ final readonly class FastRouteActionInvoker
     }
 
     /**
+     * @param list<mixed> $declared
+     * @return list<MiddlewareInterface>|ResponseInterface
+     */
+    private function resolveMiddlewareChain(array $declared, ServerRequestInterface $request): array|ResponseInterface
+    {
+        $resolved = [];
+        $hasCsrf = false;
+        foreach ($declared as $definition) {
+            $instance = $this->resolveMiddlewareInstance($definition);
+            if ($instance === null) {
+                return $this->buildMiddlewareFailureResponse();
+            }
+            if ($instance instanceof CsrfMiddleware) {
+                $hasCsrf = true;
+            }
+            $resolved[] = $instance;
+        }
+
+        if (!$hasCsrf && $this->shouldEnforceAutomaticCsrf($request)) {
+            $autoCsrf = $this->resolveMiddlewareInstance(CsrfMiddleware::class);
+            if ($autoCsrf !== null) {
+                $resolved[] = $autoCsrf;
+            }
+        }
+
+        return $resolved;
+    }
+
+    private function resolveMiddlewareInstance(mixed $definition): ?MiddlewareInterface
+    {
+        $direct = match (true) {
+            $definition instanceof MiddlewareInterface => $definition,
+            $definition === AuthenticatedOnlyMiddleware::class => $this->authMiddleware,
+            $definition === CsrfMiddleware::class && $this->csrfMiddleware !== null => $this->csrfMiddleware,
+            default => null,
+        };
+        $canLookup = is_string($definition) && $this->container !== null && $this->container->has($definition);
+        if ($direct !== null || !$canLookup) {
+            return $direct;
+        }
+        $candidate = $this->container->get($definition);
+
+        return $candidate instanceof MiddlewareInterface ? $candidate : null;
+    }
+
+    private function shouldEnforceAutomaticCsrf(ServerRequestInterface $request): bool
+    {
+        if (in_array(strtoupper($request->getMethod()), self::SAFE_METHODS, true)) {
+            return false;
+        }
+        if (str_starts_with($request->getUri()->getPath(), '/api/v1/')) {
+            return false;
+        }
+        $hasStatelessAuth = str_starts_with(trim($request->getHeaderLine('Authorization')), 'Bearer ')
+            || trim($request->getHeaderLine('X-API-Key')) !== ''
+            || trim($request->getHeaderLine('X-Signature')) !== '';
+
+        return !$hasStatelessAuth && $request->getAttribute('internal_subrequest') !== true;
+    }
+
+    private function buildMiddlewareFailureResponse(): ResponseInterface
+    {
+        $res = $this->psr17Factory->createResponse(403)->withHeader('Content-Type', 'application/json');
+        $res->getBody()->write(
+            '{"status":false,"message":"Forbidden: Required route security middleware unavailable."}'
+        );
+
+        return $res;
+    }
+
+    /**
+     * @param list<MiddlewareInterface> $chain
      * @param Closure(ServerRequestInterface): ?ResponseInterface $runner
      */
-    private function processWithAuth(ServerRequestInterface $request, Closure $runner): ResponseInterface
-    {
-        return $this->authMiddleware->process(
-            $request,
-            new class($runner, $this->psr17Factory) implements RequestHandlerInterface {
-                /** @param Closure(ServerRequestInterface): ?ResponseInterface $fn */
-                public function __construct(
-                    private Closure $fn,
-                    private Psr17Factory $psr17,
-                ) {
+    private function executeMiddlewareChain(
+        array $chain,
+        ServerRequestInterface $request,
+        Closure $runner
+    ): ResponseInterface {
+        $handler = new class($runner, $this->psr17Factory) implements RequestHandlerInterface {
+            /** @param Closure(ServerRequestInterface): ?ResponseInterface $fn */
+            public function __construct(private Closure $fn, private Psr17Factory $psr17)
+            {
+            }
+
+            public function handle(ServerRequestInterface $req): ResponseInterface
+            {
+                return ($this->fn)($req) ?? $this->psr17->createResponse(404);
+            }
+        };
+
+        for ($i = count($chain) - 1; $i >= 0; $i--) {
+            $mw = $chain[$i];
+            $next = $handler;
+            $handler = new class($mw, $next) implements RequestHandlerInterface {
+                public function __construct(private MiddlewareInterface $mw, private RequestHandlerInterface $next)
+                {
                 }
 
                 public function handle(ServerRequestInterface $req): ResponseInterface
                 {
-                    return ($this->fn)($req) ?? $this->psr17->createResponse(404);
+                    return $this->mw->process($req, $this->next);
                 }
-            }
-        );
+            };
+        }
+
+        return $handler->handle($request);
     }
 
     /**

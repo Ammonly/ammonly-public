@@ -70,7 +70,7 @@ final readonly class TierCmsRouteDispatcher implements ModuleRouteDispatcherInte
 
         return new self(
             providerFactory: static fn(AppTier $t): TierCmsDataProviderInterface =>
-                new SqlTierCmsDataRepository($pdo, $t),
+                new SqlTierCmsDataRepository($pdo, $t, null, $d->resolvePermissionGuard()),
             twig: $twig,
             responseFactory: $d->psr17Factory,
             contextFactory: $d->contextFactory,
@@ -154,9 +154,10 @@ final readonly class TierCmsRouteDispatcher implements ModuleRouteDispatcherInte
                         return $this->psr17->createResponse(403);
                     }
                     $visitorCtx = [
-                        'is_authenticated' => true,
-                        'user_id'          => $ctx->actorUserId,
-                        'company_id'       => $ctx->actorCompanyId,
+                        'is_authenticated'   => true,
+                        'user_id'            => $ctx->actorUserId,
+                        'company_id'         => $ctx->actorCompanyId,
+                        'permission_context' => $ctx,
                     ];
                     $route = $this->provider->resolveByPathOrUrl($this->rawPath, '*', $visitorCtx)
                         ?? $this->provider->resolveByPathOrUrl($this->norm, '*', $visitorCtx);
@@ -191,6 +192,7 @@ final readonly class TierCmsRouteDispatcher implements ModuleRouteDispatcherInte
                         $this->provider, null, $this->basePrefix
                     );
                     $enrichedReq = $req->withAttribute('visitor_context', $visitorCtx)
+                        ->withAttribute('permission_context', $ctx)
                         ->withAttribute('base_path', $this->basePrefix);
 
                     return $cmsDispatcher->dispatchDynamicRoute(

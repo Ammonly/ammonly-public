@@ -42,7 +42,9 @@ final class ShopCustomer
         public string $authMode = 'local_and_sso',
         public string $status = self::STATUS_ACTIVE,
         public bool $isAiAgent = false,
-        public bool $emailVerified = true
+        public bool $emailVerified = true,
+        public ?DateTimeImmutable $emailVerifiedAt = null,
+        public bool $b2bMembershipVerified = false,
     ) {
         $this->createdAt ??= new DateTimeImmutable();
     }

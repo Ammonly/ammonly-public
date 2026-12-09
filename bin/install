@@ -10,7 +10,7 @@ define('AMMONLY_APP', true);
 /**
  * Modular CLI Database Installer Entrypoint for Ammonly Platform.
  *
- * Usage: php bin/install [--default --email=admin@example.com --pass=Secret123!] [--agent] [--check] [--force]
+ * Usage: php bin/install [--default --email=admin@company.local --pass-stdin] [--agent] [--check] [--force]
  *
  * @package Ammonly\AppAdmin\Bin
  */

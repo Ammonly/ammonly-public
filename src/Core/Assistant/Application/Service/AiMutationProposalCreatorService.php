@@ -83,9 +83,14 @@ final readonly class AiMutationProposalCreatorService
             $recordId = isset($mutation['record_id']) && (int) $mutation['record_id'] > 0
                 ? (int) $mutation['record_id']
                 : null;
-            $snapshotHash = ($method !== 'POST' && $recordId !== null)
-                ? $this->preflightService->computeRecordSnapshotHash($targetTier, $module, $recordId)
-                : null;
+            $targetDiff = $this->preflightService->inspectTargetRecordAndDiff(
+                $targetTier,
+                $module,
+                $method,
+                $recordId,
+                $payload
+            );
+            $snapshotHash = $targetDiff['snapshot_hash'];
         } catch (AiCopilotException $denied) {
             $outcome = $denied->errorCode === 'ai_bola_denied' ? 'denied_cbac' : 'denied_schema';
 
@@ -120,6 +125,8 @@ final readonly class AiMutationProposalCreatorService
             'http_method'       => $method,
             'endpoint_path'     => $endpoint,
             'target_record_id'  => $recordId,
+            'target_label'      => $targetDiff['target_label'],
+            'changes'           => $targetDiff['changes'],
             'confirmation_mode' => $confirmMode,
             'snapshot_hash'     => $snapshotHash,
             'summary_text'      => $summary,
@@ -135,6 +142,8 @@ final readonly class AiMutationProposalCreatorService
             'target_module'     => $module,
             'http_method'       => $method,
             'target_record_id'  => $recordId,
+            'target_label'      => $targetDiff['target_label'],
+            'changes'           => $targetDiff['changes'],
             'confirmation_mode' => $confirmMode,
             'summary'           => $summary,
             'payload'           => $payload,

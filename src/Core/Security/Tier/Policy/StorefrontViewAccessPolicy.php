@@ -175,7 +175,7 @@ final readonly class StorefrontViewAccessPolicy
     private function isUserAssignedToEntity(array $context, array $entity): bool
     {
         $userId = $this->extractPositiveInt($context['user_id'] ?? null);
-        $clientId = $this->extractPositiveInt($context['client_id'] ?? null);
+        $clientId = $this->extractPositiveInt($context['client_id'] ?? $userId);
 
         if ($userId > 0) {
             $ownerId = $this->extractPositiveInt($entity['owner'] ?? null);
@@ -189,7 +189,7 @@ final readonly class StorefrontViewAccessPolicy
             }
         }
 
-        $entityClientId = $this->extractPositiveInt($entity['client_id'] ?? null);
+        $entityClientId = $this->extractPositiveInt($entity['client_id'] ?? $entity['customer_id'] ?? null);
         return $clientId > 0 && $entityClientId === $clientId;
     }
 

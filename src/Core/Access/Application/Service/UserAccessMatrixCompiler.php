@@ -68,11 +68,19 @@ final readonly class UserAccessMatrixCompiler
             ];
         }
 
+        $userAccessId = isset($user['access_id']) && (int) $user['access_id'] > 0
+            ? (int) $user['access_id']
+            : null;
+        $userProfileId = isset($user['profile_id']) && (int) $user['profile_id'] > 0
+            ? (int) $user['profile_id']
+            : null;
         $subjectContext = new PermissionContext(
             actorUserId: $userId,
             actorIp: '127.0.0.1',
             isSuperuser: (bool) ($user['is_superuser'] ?? 0),
-            ownerScopeEnabled: false
+            ownerScopeEnabled: false,
+            actorProfileId: $userProfileId,
+            actorAccessId: $userAccessId,
         );
         $hasUnrestrictedRole = $this->permissionGuard !== null
             && $this->permissionGuard->canTool($subjectContext, 'unrestricted_matrix');
@@ -82,7 +90,9 @@ final readonly class UserAccessMatrixCompiler
         }
 
         $userOwners = SqlAccessMatrixQueryRepository::fetchUserOwnersMap($this->pdo, $userId, $this->tablePrefix);
-        $levels = $this->accessRepo->getAllModuleLevels();
+        $levels = $userAccessId !== null
+            ? $this->accessRepo->getAllModuleLevels($userAccessId)
+            : $this->accessRepo->getAllModuleLevels();
         $moduleRows = SqlAccessMatrixQueryRepository::fetchActiveModulesForUserMatrix($this->pdo, $this->tablePrefix);
 
         $modules = [];

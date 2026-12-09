@@ -25,8 +25,6 @@ use App\Modules\Shop\Checkout\Application\Service\{
 };
 use App\Modules\Shop\Checkout\Domain\Exception\ShopCheckoutException;
 use App\Modules\Shop\Checkout\Presentation\Service\ShopCheckoutViewContextBuilder;
-use App\Modules\Shop\Coupons\Application\DTO\ShopCouponCalculationDto;
-use App\Modules\Shop\Coupons\Application\Service\{ShopAutomaticPromotionService, ShopDiscountEngineService};
 use App\Modules\Shop\Customer\Application\DTO\ShopCustomerRegisterDto;
 use App\Modules\Shop\Customer\Application\Service\{
     ShopCustomerAccountService, ShopCustomerRegistrationMailerService, ShopCustomerSessionManager
@@ -64,7 +62,6 @@ final readonly class ShopCheckoutWebController
         private ?SessionInterface $session = null,
         private ?ShopTaxDeterminationService $taxService = null,
         ?RequestValidationService $validationService = null,
-        private ?ShopDiscountEngineService $discountEngine = null,
         ?ShopCheckoutPriceCalculator $calculator = null,
         private ?ViewTemplateResolverService $templateResolver = null,
         private ?StorefrontConfigService $configService = null,
@@ -75,13 +72,13 @@ final readonly class ShopCheckoutWebController
         $pdo = $this->checkoutService->getPdo();
         $this->validationService = $validationService ?? new RequestValidationService();
         $this->calculator = $calculator ?? new ShopCheckoutPriceCalculator(
-            $this->taxService, $this->configService, null,
-            new ShopAutomaticPromotionService($pdo, $this->discountEngine), null,
-            $this->checkoutService->getMethodRepository(), new StorefrontCurrencyService($pdo, $this->configService)
+            $this->taxService, $this->configService, null, null,
+            $this->checkoutService->getMethodRepository(), new StorefrontCurrencyService($pdo, $this->configService),
+            $pdo
         );
         $this->viewBuilder = new ShopCheckoutViewContextBuilder(
             $pdo, $this->catalogService, $this->templateResolver, $this->configService,
-            $this->discountEngine, $this->session, ShopPluginBlockRegistrar::resolveTranslator($this->twig)
+            $this->session, ShopPluginBlockRegistrar::resolveTranslator($this->twig)
         );
     }
 
@@ -117,36 +114,13 @@ final readonly class ShopCheckoutWebController
         if (empty($body['currency'])) {
             $body['currency'] = (string) ($request->getAttribute('storefront_currency') ?? '');
         }
-        $couponCode = $this->viewBuilder->resolveEffectiveCouponCode((string) ($body['coupon_code'] ?? ''), $cart);
-        $email = trim((string) ($body['email'] ?? $body['customer_email'] ?? '')) ?: null;
-        $couponResult = $this->resolveAndPersistCoupon($couponCode, $cart, $customerId, $email);
         $logistics = (new ShopShippingMatrixAndPaymentService($this->checkoutService->getPdo()))
             ->evaluateCartLogistics($cart);
-        $payload = $this->calculator->recalculate(
-            $cart, $body, $couponResult, $couponCode, $logistics['locker_price_gross']
-        );
+        $payload = $this->calculator->recalculate($cart, $body, $logistics['locker_price_gross']);
         $resp = $this->responseFactory->createResponse(200)->withHeader('Content-Type', self::CONTENT_TYPE_JSON);
         $resp->getBody()->write((string) json_encode($payload));
 
         return $resp;
-    }
-
-    private function resolveAndPersistCoupon(
-        string $couponCode, Cart $cart, ?int $customerId, ?string $customerEmail = null
-    ): ?ShopCouponCalculationDto {
-        $couponResult = $this->resolveCouponResult($couponCode, $cart, $customerId, $customerEmail);
-        if ($couponResult !== null && $couponResult->isValid) {
-            $this->session?->set('applied_coupon', $couponResult->code);
-            $this->viewBuilder->persistCartCouponCode($cart->id, $couponResult->code);
-        } elseif ($couponCode !== '') {
-            $this->session?->remove('applied_coupon');
-        }
-        return $couponResult;
-    }
-
-    public function applyCoupon(ServerRequestInterface $request): ResponseInterface
-    {
-        return $this->recalculate($request);
     }
 
     public function placeOrder(ServerRequestInterface $request): ResponseInterface
@@ -168,10 +142,6 @@ final readonly class ShopCheckoutWebController
             $rawFormData['currency'] = (string) ($request->getAttribute('storefront_currency') ?? '');
         }
         $formData = ShopOrderRequestDto::normalizeRequestData($rawFormData);
-        $effCoupon = $this->viewBuilder->resolveEffectiveCouponCode((string) ($formData['coupon_code'] ?? ''), $cart);
-        if (empty($formData['coupon_code']) && $effCoupon !== '') {
-            $formData['coupon_code'] = $effCoupon;
-        }
         $approvedId = (int) ($this->session?->get('approved_b2b_approval_id') ?? 0);
         if ($approvedId > 0) {
             $formData['approved_approval_id'] = $approvedId;
@@ -215,9 +185,7 @@ final readonly class ShopCheckoutWebController
             $effectiveToken = $cart->sessionToken !== '' ? $cart->sessionToken : $token;
             $order = $this->checkoutService->placeOrder($effectiveToken, $formData, $customerId);
             $this->maybeRequestNewsletter($request, $formData);
-            $this->session?->remove('applied_coupon');
             $this->session?->remove('approved_b2b_approval_id');
-            $this->viewBuilder->persistCartCouponCode($cart->id, null);
             $accessKey = $this->checkoutService->generateAccessKey($order->orderNumber, $effectiveToken);
             $redirectUrl = '/shop/order/confirmation/' . urlencode($order->orderNumber)
                 . '?key=' . urlencode($accessKey);
@@ -343,16 +311,6 @@ final readonly class ShopCheckoutWebController
         );
 
         return $this->createHtmlResponse($this->twig->render($twigPath, $viewParams), 422);
-    }
-
-    private function resolveCouponResult(
-        string $code, Cart $cart, ?int $customerId, ?string $customerEmail = null
-    ): ?ShopCouponCalculationDto {
-        return ($code === '' || $this->discountEngine === null)
-            ? null
-            : $this->discountEngine->evaluateCode(
-                $code, $cart->totalGross, $cart->items, $customerId, $customerEmail, $cart->currency
-            );
     }
 
     private function resolveCartToken(ServerRequestInterface $request): string

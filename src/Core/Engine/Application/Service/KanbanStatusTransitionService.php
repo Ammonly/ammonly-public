@@ -65,9 +65,12 @@ final readonly class KanbanStatusTransitionService
             || !SqlIdentifierValidator::isValid($table)
             || !SqlIdentifierValidator::isValid($statusCol)
             || $id <= 0
-            || !$this->canTransitionRecord($table, $module, $statusCol, $id, $context, $activeGuard)
-            || !$this->applyStatusUpdate($config, $id, $newStatus)
+            || !$this->canTransitionRecord($table, $module, $statusCol, $id, $newStatus, $context, $activeGuard)
         ) {
+            return ['success' => false, 'rollup' => []];
+        }
+        $activeGuard->assertOperationMfaStepUp($context, $module, 'edit');
+        if (!$this->applyStatusUpdate($config, $id, $newStatus)) {
             return ['success' => false, 'rollup' => []];
         }
 
@@ -95,6 +98,7 @@ final readonly class KanbanStatusTransitionService
         string $module,
         string $statusCol,
         int $id,
+        string $newStatus,
         PermissionContext $context,
         PermissionGuard $activeGuard
     ): bool {
@@ -104,7 +108,14 @@ final readonly class KanbanStatusTransitionService
         $row = $this->fetchTargetRecord($table, $id);
 
         return $row !== null
-            && $this->isRowMutableInTenantScope($table, $module, $row, $context, $activeGuard)
+            && $this->isRowMutableInTenantScope(
+                $table,
+                $module,
+                $row,
+                [$statusCol => trim($newStatus)],
+                $context,
+                $activeGuard
+            )
             && $activeGuard->canRecord($context, $row + ['module_name' => $module], 'edit');
     }
 
@@ -139,18 +150,28 @@ final readonly class KanbanStatusTransitionService
         return $tier !== null && str_starts_with($table, $tier->prefix());
     }
 
-    /** @param array<string, mixed> $row */
+    /**
+     * @param array<string, mixed> $row
+     * @param array<string, mixed> $proposedChanges
+     */
     private function isRowMutableInTenantScope(
         string $table,
         string $module,
         array $row,
+        array $proposedChanges,
         PermissionContext $context,
         PermissionGuard $activeGuard
     ): bool {
-        if (
-            (int) ($row['special_access'] ?? 1) !== 1
-            || $this->stateLockGuard->detectMutationBlockReason($module, $row, 'edit') !== null
-        ) {
+        $lockReason = $this->stateLockGuard->detectMutationBlockReason(
+            $module,
+            $row,
+            'edit',
+            $proposedChanges,
+            [],
+            $context,
+            $activeGuard
+        );
+        if ((int) ($row['special_access'] ?? 1) !== 1 || $lockReason !== null) {
             return false;
         }
         $helpdesk = AppTier::helpdesk();

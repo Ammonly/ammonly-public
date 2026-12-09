@@ -17,6 +17,7 @@ use App\Modules\Tax\Application\DTO\CalculateDocumentRequest;
 use App\Modules\Tax\Application\DTO\TaxRateDto;
 use App\Modules\Tax\Application\DTO\TaxRuleDto;
 use App\Modules\Tax\Application\Service\TaxApplicationService;
+use App\Shared\Infrastructure\Validation\RequestValidationService;
 use Exception;
 use Nyholm\Psr7\Factory\Psr17Factory;
 use Psr\Http\Message\ResponseInterface;
@@ -31,6 +32,9 @@ final readonly class TaxHtmxController
 {
     private const string HTML_CONTENT_TYPE = 'text/html; charset=utf-8';
     private const string MODULE_NAME = 'taxes';
+    private const string ERR_SAVE_ALERT = "<div class='alert alert-danger mb-3'>Invalid tax data or save failed.</div>";
+
+    private RequestValidationService $validationService;
 
     public function __construct(
         private TaxApplicationService $taxService,
@@ -38,112 +42,82 @@ final readonly class TaxHtmxController
         private Psr17Factory $psr17Factory,
         private ?PermissionGuard $permissionGuard = null,
         private ?SessionInterface $session = null,
+        ?RequestValidationService $validationService = null,
     ) {
+        $this->validationService = $validationService ?? new RequestValidationService();
     }
 
-    /**
-     * Render Rates tab content (GET /htmx/tax/tab-rates).
-     */
+    /** Render Rates tab content (GET /htmx/tax/tab-rates). */
     public function tabRates(?ServerRequestInterface $request = null): ResponseInterface
     {
         if (($denied = $this->authorize($request)) !== null) {
             return $denied;
         }
 
-        $rates = $this->taxService->getTaxRates();
-        $html = $this->twig->render('tax/partials/rates_tab.twig', [
-            'rates' => $rates,
-        ]);
-
-        return $this->htmlResponse($html);
+        return $this->htmlResponse($this->twig->render('tax/partials/rates_tab.twig', [
+            'rates' => $this->taxService->getTaxRates(),
+        ]));
     }
 
-    /**
-     * Render Groups tab content (GET /htmx/tax/tab-groups).
-     */
+    /** Render Groups tab content (GET /htmx/tax/tab-groups). */
     public function tabGroups(?ServerRequestInterface $request = null): ResponseInterface
     {
         if (($denied = $this->authorize($request)) !== null) {
             return $denied;
         }
 
-        $groups = $this->taxService->getTaxGroups();
-        $rates = $this->taxService->getTaxRates(['is_active' => 1]);
-        $html = $this->twig->render('tax/partials/groups_tab.twig', [
-            'groups' => $groups,
-            'rates' => $rates,
-        ]);
-
-        return $this->htmlResponse($html);
+        return $this->htmlResponse($this->twig->render('tax/partials/groups_tab.twig', [
+            'groups' => $this->taxService->getTaxGroups(),
+            'rates' => $this->taxService->getTaxRates(['is_active' => 1]),
+        ]));
     }
 
-    /**
-     * Render Rules tab content (GET /htmx/tax/tab-rules).
-     */
+    /** Render Rules tab content (GET /htmx/tax/tab-rules). */
     public function tabRules(?ServerRequestInterface $request = null): ResponseInterface
     {
         if (($denied = $this->authorize($request)) !== null) {
             return $denied;
         }
 
-        $rules = $this->taxService->getTaxRules();
-        $rates = $this->taxService->getTaxRates(['is_active' => 1]);
-        $html = $this->twig->render('tax/partials/rules_tab.twig', [
-            'rules' => $rules,
-            'rates' => $rates,
-        ]);
-
-        return $this->htmlResponse($html);
+        return $this->htmlResponse($this->twig->render('tax/partials/rules_tab.twig', [
+            'rules' => $this->taxService->getTaxRules(),
+            'rates' => $this->taxService->getTaxRates(['is_active' => 1]),
+        ]));
     }
 
-    /**
-     * Render Engine Settings tab (GET /htmx/tax/tab-settings).
-     */
+    /** Render Engine Settings tab (GET /htmx/tax/tab-settings). */
     public function tabSettings(?ServerRequestInterface $request = null): ResponseInterface
     {
         if (($denied = $this->authorize($request)) !== null) {
             return $denied;
         }
 
-        $html = $this->twig->render('tax/partials/settings_tab.twig');
-
-        return $this->htmlResponse($html);
+        return $this->htmlResponse($this->twig->render('tax/partials/settings_tab.twig'));
     }
 
-    /**
-     * Render Live Simulator tab (GET /htmx/tax/tab-simulator).
-     */
+    /** Render Live Simulator tab (GET /htmx/tax/tab-simulator). */
     public function tabSimulator(?ServerRequestInterface $request = null): ResponseInterface
     {
         if (($denied = $this->authorize($request)) !== null) {
             return $denied;
         }
 
-        $rates = $this->taxService->getTaxRates(['is_active' => 1]);
-        $html = $this->twig->render('tax/partials/simulator_tab.twig', [
-            'rates' => $rates,
-        ]);
-
-        return $this->htmlResponse($html);
+        return $this->htmlResponse($this->twig->render('tax/partials/simulator_tab.twig', [
+            'rates' => $this->taxService->getTaxRates(['is_active' => 1]),
+        ]));
     }
 
-    /**
-     * Render Rate Modal for Create or Edit (GET /htmx/tax/rate-modal/{id:\d+}?).
-     */
+    /** Render Rate Modal for Create or Edit (GET /htmx/tax/rate-modal/{id:\d+}?). */
     public function rateModal(ServerRequestInterface $request): ResponseInterface
     {
         if (($denied = $this->authorize($request)) !== null) {
             return $denied;
         }
-
         $id = (int) ($request->getAttribute('id') ?? 0);
-        $rate = $id > 0 ? $this->taxService->getTaxRate($id) : null;
 
-        $html = $this->twig->render('tax/partials/rate_modal.twig', [
-            'rate' => $rate,
-        ]);
-
-        return $this->htmlResponse($html);
+        return $this->htmlResponse($this->twig->render('tax/partials/rate_modal.twig', [
+            'rate' => $id > 0 ? $this->taxService->getTaxRate($id) : null,
+        ]));
     }
 
     /**
@@ -151,24 +125,27 @@ final readonly class TaxHtmxController
      */
     public function rateSave(ServerRequestInterface $request): ResponseInterface
     {
-        if (($denied = $this->authorize($request, 'edit')) !== null) {
+        $body = $this->validationService->extractSanitizedBody($request);
+        $rawId = $request->getAttribute('id') ?? ($body['id'] ?? null);
+        $action = ($rawId !== null && $rawId !== '' && (int) $rawId > 0) ? 'edit' : 'create';
+        if (($denied = $this->authorize($request, $action, $ctx)) !== null) {
             return $denied;
         }
 
-        $data = $request->getParsedBody();
-        $body = is_array($data) ? $data : [];
-
         try {
             $dto = TaxRateDto::fromArray($body);
-            $this->taxService->saveTaxRate($dto);
+            if (!$this->validationService->validateDto($dto)->isValid) {
+                throw new \InvalidArgumentException('Validation failed.');
+            }
+            $existingRate = ($dto->id !== null && $dto->id > 0)
+                ? $this->taxService->getTaxRate($dto->id) : null;
+            $existingOwner = $existingRate !== null ? $existingRate->owner : 0;
+            $this->taxService->saveTaxRate($dto, self::resolveOwnerId($ctx, $existingOwner));
 
             return $this->tabRates($request);
         } catch (Exception $e) {
             error_log('[TaxHtmxController] ' . $e->getMessage());
-            return $this->htmlResponse(
-                "<div class='alert alert-danger mb-3'>Invalid tax data or save failed.</div>",
-                400
-            );
+            return $this->htmlResponse(self::ERR_SAVE_ALERT, 422);
         }
     }
 
@@ -177,7 +154,7 @@ final readonly class TaxHtmxController
      */
     public function rateToggle(ServerRequestInterface $request): ResponseInterface
     {
-        if (($denied = $this->authorize($request, 'edit')) !== null) {
+        if (($denied = $this->authorize($request, 'edit', $ctx)) !== null) {
             return $denied;
         }
 
@@ -198,7 +175,7 @@ final readonly class TaxHtmxController
                 isDefault: $rate->isDefault,
                 isActive: $rate->isActive,
             );
-            $this->taxService->saveTaxRate($dto);
+            $this->taxService->saveTaxRate($dto, self::resolveOwnerId($ctx, $rate->owner));
         }
 
         return $this->tabRates($request);
@@ -245,25 +222,37 @@ final readonly class TaxHtmxController
      */
     public function ruleSave(ServerRequestInterface $request): ResponseInterface
     {
-        if (($denied = $this->authorize($request, 'edit')) !== null) {
+        $body = $this->validationService->extractSanitizedBody($request);
+        $rawId = $request->getAttribute('id') ?? ($body['id'] ?? null);
+        $action = ($rawId !== null && $rawId !== '' && (int) $rawId > 0) ? 'edit' : 'create';
+        if (($denied = $this->authorize($request, $action, $ctx)) !== null) {
             return $denied;
         }
 
-        $data = $request->getParsedBody();
-        $body = is_array($data) ? $data : [];
-
         try {
             $dto = TaxRuleDto::fromArray($body);
-            $this->taxService->saveTaxRule($dto);
+            if (!$this->validationService->validateDto($dto)->isValid) {
+                throw new \InvalidArgumentException('Validation failed.');
+            }
+            $existingRule = ($dto->id !== null && $dto->id > 0)
+                ? $this->taxService->getTaxRule($dto->id) : null;
+            $existingOwner = $existingRule !== null ? $existingRule->owner : 0;
+            $this->taxService->saveTaxRule($dto, self::resolveOwnerId($ctx, $existingOwner));
 
             return $this->tabRules($request);
         } catch (Exception $e) {
             error_log('[TaxHtmxController] ' . $e->getMessage());
-            return $this->htmlResponse(
-                "<div class='alert alert-danger mb-3'>Invalid tax data or save failed.</div>",
-                400
-            );
+            return $this->htmlResponse(self::ERR_SAVE_ALERT, 422);
         }
+    }
+
+    private static function resolveOwnerId(?PermissionContext $ctx, int $existingOwner = 0): int
+    {
+        if ($existingOwner > 0) {
+            return $existingOwner;
+        }
+
+        return ($ctx !== null && $ctx->actorUserId > 0) ? $ctx->actorUserId : 1;
     }
 
     /**
@@ -290,8 +279,7 @@ final readonly class TaxHtmxController
             return $denied;
         }
 
-        $data = $request->getParsedBody();
-        $body = is_array($data) ? $data : [];
+        $body = $this->validationService->extractSanitizedBody($request);
 
         $req = new CalculateDocumentRequest(
             items: [
@@ -323,20 +311,23 @@ final readonly class TaxHtmxController
         return $this->htmlResponse($html);
     }
 
-    private function authorize(?ServerRequestInterface $request, ?string $action = null): ?ResponseInterface
-    {
+    private function authorize(
+        ?ServerRequestInterface $request,
+        ?string $action = null,
+        ?PermissionContext &$resolvedCtx = null,
+    ): ?ResponseInterface {
         if ($this->permissionGuard === null) {
             return $this->htmlResponse('Forbidden', 403);
         }
 
         $attrCtx = $request?->getAttribute('permission_context');
-        $ctx = $attrCtx instanceof PermissionContext ? $attrCtx : $this->resolveContext($request);
-        if ($ctx === null || !$ctx->isAuthenticated()) {
+        $resolvedCtx = $attrCtx instanceof PermissionContext ? $attrCtx : $this->resolveContext($request);
+        if ($resolvedCtx === null || !$resolvedCtx->isAuthenticated()) {
             return $this->htmlResponse('Unauthorized', 401);
         }
 
-        $allowed = $this->permissionGuard->canView($ctx, self::MODULE_NAME)
-            && ($action === null || $this->permissionGuard->canAction($ctx, $action, self::MODULE_NAME));
+        $allowed = $this->permissionGuard->canView($resolvedCtx, self::MODULE_NAME)
+            && ($action === null || $this->permissionGuard->canAction($resolvedCtx, $action, self::MODULE_NAME));
 
         return $allowed ? null : $this->htmlResponse('Forbidden', 403);
     }

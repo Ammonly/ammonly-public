@@ -124,4 +124,10 @@ return [
     'Logged Out' => 'Logged Out',
     'Knowledge Base' => 'Knowledge Base',
     'Site Search' => 'Site Search',
+    'Review Status' => 'Review Status',
+    'Review Source' => 'Review Source',
+    'Pending Moderation' => 'Pending Moderation',
+    'Post-Purchase Invite' => 'Post-Purchase Invite',
+    'Product review moderation workflow status' => 'Product review moderation workflow status',
+    'Origination channel of customer product review' => 'Origination channel of customer product review',
 ];

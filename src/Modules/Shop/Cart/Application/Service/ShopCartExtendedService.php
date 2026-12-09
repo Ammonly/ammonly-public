@@ -12,28 +12,23 @@ use App\Modules\Shop\Application\Service\StorefrontConfigService;
 use App\Modules\Shop\Cart\Domain\Model\Cart;
 use App\Modules\Shop\Cart\Infrastructure\Repository\SqlShopCartWalletAndSavedRepository;
 use App\Modules\Shop\Checkout\Infrastructure\Repository\SqlShopShippingAndPaymentMethodRepository;
-use App\Modules\Shop\Coupons\Application\DTO\ShopCouponCalculationDto;
-use App\Modules\Shop\Coupons\Application\Service\ShopAutomaticPromotionService;
-use App\Modules\Shop\Coupons\Application\Service\ShopDiscountEngineService;
 use App\Modules\Shop\Infrastructure\Repository\SqlStorefrontLayoutRepository;
+use App\Modules\Shop\Tax\Application\Service\ShopTaxDiscountAllocator;
 use PDO;
 
 /**
- * Extended Cart 2.0 application service: persists cart coupon codes, manages Save-for-Later items,
+ * Extended Cart 2.0 application service: evaluates `#89` default catalog discounts, manages Save-for-Later items,
  * executes bulk SKU/CSV quick-order additions, and renders Preliminary Quote HTML/PDF.
  */
 final readonly class ShopCartExtendedService
 {
-    private const string PREVIEW_GUEST_EMAIL = 'guest-cart-preview@local.invalid';
     private SqlShopCartWalletAndSavedRepository $repo;
     private SqlShopShippingAndPaymentMethodRepository $methodRepo;
     private StorefrontConfigService $configService;
 
     public function __construct(
-        PDO $pdo,
+        private PDO $pdo,
         private ShopCartService $cartService,
-        private ?ShopDiscountEngineService $discountEngine = null,
-        private ?ShopAutomaticPromotionService $autoPromo = null,
         private ?ShopEwalletService $ewalletService = null,
         ?SqlShopCartWalletAndSavedRepository $repo = null,
         ?SqlShopShippingAndPaymentMethodRepository $methodRepo = null,
@@ -50,59 +45,22 @@ final readonly class ShopCartExtendedService
     public function buildCartEnrichment(Cart $cart, ?int $userId = null, ?float $freeShipMin = null): array
     {
         $freeShipMin ??= $this->configService->freeShippingThreshold();
-        $couponCode = $cart->id > 0 ? $this->getAppliedCouponCode($cart->id) : '';
-        $previewEmail = ($userId === null || $userId <= 0) ? self::PREVIEW_GUEST_EMAIL : null;
-        $couponCalc = ($couponCode !== '' && $this->discountEngine !== null && !$cart->isEmpty())
-            ? $this->discountEngine->evaluateCode($couponCode, $cart->totalGross, $cart->items, $userId, $previewEmail)
-            : null;
-        $auto = $this->autoPromo?->evaluateAutomaticCartPromotions($cart->totalGross, $cart->items) ?? [
-            'discount_gross' => 0.0, 'applied_label' => null, 'applied_code' => null, 'is_free_shipping' => false,
-        ];
-        $progress = $this->autoPromo?->resolveMotivationalProgressBar($cart->totalGross, $freeShipMin)
-            ?? ['percent' => 0, 'next_label' => 'free_shipping', 'remaining_gross' => $freeShipMin, 'stages' => []];
-
-        $couponDisc = ($couponCalc !== null && $couponCalc->isValid) ? $couponCalc->discountAmountGross : 0.0;
-        $totalDiscount = max($couponDisc, $auto['discount_gross']);
+        $auto = ShopTaxDiscountAllocator::evaluateDefaultCatalogDiscount($this->pdo, $cart->totalGross);
+        $progress = ShopTaxDiscountAllocator::resolveFreeShippingProgressBar($cart->totalGross, $freeShipMin);
+        $totalDiscount = $auto['discount_gross'];
 
         return [
-            'applied_coupon_code'      => $couponCode,
-            'coupon_calc'              => $couponCalc,
-            'auto_promo'               => $auto,
-            'cart_discount_gross'      => $totalDiscount,
-            'cart_payable_gross'       => max(0.0, round($cart->totalGross - $totalDiscount, 2)),
-            'motivational_bar'         => $progress,
-            'shipping_methods'         => $this->methodRepo->findActiveShippingMethods(true),
-            'free_shipping_threshold'  => $freeShipMin,
-            'saved_items'              => $this->listSavedForLater($cart->sessionToken, $userId),
-            'ewallet_summary'          => ($userId !== null && $userId > 0)
+            'auto_promo'              => $auto,
+            'cart_discount_gross'     => $totalDiscount,
+            'cart_payable_gross'      => max(0.0, round($cart->totalGross - $totalDiscount, 2)),
+            'motivational_bar'        => $progress,
+            'shipping_methods'        => $this->methodRepo->findActiveShippingMethods(true),
+            'free_shipping_threshold' => $freeShipMin,
+            'saved_items'             => $this->listSavedForLater($cart->sessionToken, $userId),
+            'ewallet_summary'         => ($userId !== null && $userId > 0)
                 ? $this->ewalletService?->getWalletSummary($userId)
                 : null,
         ];
-    }
-
-    public function applyOrClearCouponCode(Cart $cart, string $rawCode, ?int $userId = null): ?ShopCouponCalculationDto
-    {
-        $clean = strtoupper(trim($rawCode));
-        if ($cart->id <= 0 || !$this->repo->hasCartCouponColumn() || $clean === '') {
-            $this->repo->updateCartCouponCode($cart->id, null);
-            return null;
-        }
-        if ($this->discountEngine === null) {
-            return ShopCouponCalculationDto::invalid('Promotions are currently unavailable.');
-        }
-
-        $previewEmail = ($userId === null || $userId <= 0) ? self::PREVIEW_GUEST_EMAIL : null;
-        $calc = $this->discountEngine->evaluateCode($clean, $cart->totalGross, $cart->items, $userId, $previewEmail);
-        if ($calc->isValid) {
-            $this->repo->updateCartCouponCode($cart->id, $clean);
-        }
-
-        return $calc;
-    }
-
-    public function getAppliedCouponCode(int $cartId): string
-    {
-        return $this->repo->fetchCartCouponCode($cartId);
     }
 
     public function saveItemForLater(string $sessionToken, ?int $userId, int $cartItemId): bool

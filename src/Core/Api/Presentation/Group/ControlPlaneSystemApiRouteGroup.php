@@ -8,6 +8,8 @@ namespace App\Core\Api\Presentation\Group;
 
 defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
+use App\Core\Api\Domain\Model\ApiKey;
+use App\Core\Api\Domain\Model\ApiPlane;
 use App\Core\Engine\Application\Security\PermissionGuard;
 use App\Core\Engine\Domain\Model\PermissionContext;
 use App\Core\Sync\Presentation\Api\SystemSyncOutboxInboxApiController;
@@ -58,7 +60,7 @@ final readonly class ControlPlaneSystemApiRouteGroup
         }
 
         return $this->updatesRouteGroup?->route($path, $req, $ctx)
-            ?? $this->routeSyncOutboxInbox($path, $method, $req, $ctx)
+            ?? $this->routeSyncOutboxInbox($path, $method, $req)
             ?? $this->routeInspectorEndpoints($path, $method, $req, $ctx);
     }
 
@@ -66,7 +68,6 @@ final readonly class ControlPlaneSystemApiRouteGroup
         string $path,
         string $method,
         ServerRequestInterface $req,
-        PermissionContext $ctx,
     ): ?ResponseInterface {
         $syncPaths = [
             self::PATH_SYNC_OUTBOX,
@@ -78,11 +79,11 @@ final readonly class ControlPlaneSystemApiRouteGroup
         if ($this->syncOutboxInboxApi === null || !in_array($path, $syncPaths, true)) {
             return null;
         }
-        if (!$this->isAuthorizedForSyncPlane($req, $ctx)) {
+        if (!$this->isAuthorizedForSyncPlane($req)) {
             $denied = $this->factory->createResponse(403)->withHeader('Content-Type', 'application/json');
             $denied->getBody()->write((string) json_encode([
                 'success' => false,
-                'error'   => 'Forbidden: System sync plane requires Panel cluster signature or sync_monitor access.',
+                'error'   => 'Forbidden: System sync plane requires verified Panel S2S transport.',
             ], JSON_THROW_ON_ERROR));
 
             return $denied;
@@ -103,8 +104,11 @@ final readonly class ControlPlaneSystemApiRouteGroup
         };
     }
 
-    private function isAuthorizedForSyncPlane(ServerRequestInterface $req, PermissionContext $ctx): bool
+    private function isAuthorizedForSyncPlane(ServerRequestInterface $req): bool
     {
+        if ($req->getAttribute('actor_token_verified') === true) {
+            return false;
+        }
         $issuer = $req->getAttribute('issuer_tier');
         $isPanelIssuer = $issuer === AppTier::panel() || $issuer === AppTier::panel()->value;
         if (
@@ -115,17 +119,17 @@ final readonly class ControlPlaneSystemApiRouteGroup
             return true;
         }
         $scopes = $req->getAttribute('scopes');
-        if (
-            $req->getAttribute('auth_type') === 'token'
-            && is_array($scopes)
-            && in_array('system', $scopes, true)
-            && $req->getAttribute('api_key') === null
-        ) {
-            return true;
-        }
+        $scopeList = is_array($scopes) ? $scopes : [];
+        $hasSyncScope = in_array('system', $scopeList, true) || in_array('cluster:sync', $scopeList, true);
+        $actorTierId = (int) $req->getAttribute('actor_tier_id', 0);
+        $apiKey = $req->getAttribute('api_key');
+        $isTrustedSystemKey = $apiKey === null
+            || ($apiKey instanceof ApiKey && $apiKey->isSystemAccount && $apiKey->apiPlane === ApiPlane::System);
 
-        return $this->permissionGuard !== null
-            && $this->permissionGuard->canAction($ctx, 'edit', 'sync_monitor');
+        return $req->getAttribute('auth_type') === 'token'
+            && $actorTierId === AppTier::panel()->tierId()
+            && $hasSyncScope
+            && $isTrustedSystemKey;
     }
 
     private function routeInspectorEndpoints(
@@ -134,7 +138,7 @@ final readonly class ControlPlaneSystemApiRouteGroup
         ServerRequestInterface $req,
         PermissionContext $ctx,
     ): ?ResponseInterface {
-        if ($this->inspectorApi === null) {
+        if ($this->inspectorApi === null || ($this->permissionGuard === null && $path === self::PATH_REBUILD)) {
             return null;
         }
 

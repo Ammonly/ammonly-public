@@ -20,11 +20,16 @@ interface MailTemplateRepositoryInterface
     /**
      * Finds email template row by primary ID.
      *
-     * @param int         $templateId     Primary key ID.
-     * @param string|null $prefixOverride Optional tier table prefix override.
+     * @param int                    $templateId     Primary key ID.
+     * @param string|null            $prefixOverride Optional tier table prefix override.
+     * @param PermissionContext|null $context        Optional permission context for owner-scope enforcement.
      * @return array<string, mixed>|null Associative row or null.
      */
-    public function findById(int $templateId, ?string $prefixOverride = null): ?array;
+    public function findById(
+        int $templateId,
+        ?string $prefixOverride = null,
+        ?PermissionContext $context = null,
+    ): ?array;
 
     /**
      * Finds active email templates by module category.

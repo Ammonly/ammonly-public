@@ -221,16 +221,31 @@ final readonly class SystemOperationsApiRouteGroup
             return $this->jsonForbidden('Access denied to map endpoints.');
         }
 
+        return $this->dispatchMapAction($path, $req, $ctx);
+    }
+
+    private function dispatchMapAction(
+        string $path,
+        ServerRequestInterface $req,
+        PermissionContext $ctx
+    ): ?ResponseInterface {
+        if ($this->mapApi === null) {
+            return null;
+        }
+        if (preg_match('#^/api/v1/maps/tiles/([a-z0-9_]+)/([a-z]+)/(\d+)/(\d+)/(\d+)\.png$#', $path, $m) === 1) {
+            return $this->mapApi->actionTile($m[1], $m[2], (int) $m[3], (int) $m[4], (int) $m[5], $req, $ctx);
+        }
+
         return match ($path) {
-            '/api/v1/maps/geocode'   => $this->mapApi->actionGeocode($req),
-            '/api/v1/maps/reverse'   => $this->mapApi->actionReverse($req),
-            '/api/v1/maps/route'     => $this->mapApi->actionRoute($req),
-            '/api/v1/maps/points'    => $this->mapApi->actionPoints($req),
-            '/api/v1/maps/hierarchy' => $this->mapApi->actionHierarchy($req),
-            '/api/v1/maps/trip'      => $this->mapApi->actionTrip($req),
-            '/api/v1/maps/nearby'    => $this->mapApi->actionNearby($req),
-            '/api/v1/maps/gpx'       => $this->mapApi->actionGpx($req),
-            '/api/v1/maps/providers' => $this->mapApi->actionProviders(),
+            '/api/v1/maps/geocode'   => $this->mapApi->actionGeocode($req, $ctx),
+            '/api/v1/maps/reverse'   => $this->mapApi->actionReverse($req, $ctx),
+            '/api/v1/maps/route'     => $this->mapApi->actionRoute($req, $ctx),
+            '/api/v1/maps/points'    => $this->mapApi->actionPoints($req, $ctx),
+            '/api/v1/maps/hierarchy' => $this->mapApi->actionHierarchy($req, $ctx),
+            '/api/v1/maps/trip'      => $this->mapApi->actionTrip($req, $ctx),
+            '/api/v1/maps/nearby'    => $this->mapApi->actionNearby($req, $ctx),
+            '/api/v1/maps/gpx'       => $this->mapApi->actionGpx($req, $ctx),
+            '/api/v1/maps/providers' => $this->mapApi->actionProviders($req, $ctx),
             default                  => null,
         };
     }

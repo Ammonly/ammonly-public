@@ -9,6 +9,7 @@ namespace App\Core\Sync\Application\Service;
 defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
 use App\Core\Sync\Domain\Model\SyncProfile;
+use App\Core\Sync\Domain\Policy\SyncReplicationFieldAllowlist;
 use App\Core\Sync\Domain\Repository\SyncActorRepositoryInterface;
 use App\Core\Sync\Domain\Repository\SyncIdentityMapRepositoryInterface;
 use App\Core\Sync\Domain\Service\SyncFieldValueTransformer;
@@ -35,15 +36,6 @@ final readonly class SyncPayloadTransformer
     ];
 
     private const array POLYMORPHIC_FIELDS = ['related_party_ref', 'process_ref', 'subprocess_ref'];
-
-    private const array PASS_THROUGH_EXCLUDED_FIELDS = [
-        'id', 'created_at', 'updated_at', 'owner', 'owner_type', 'created_by',
-        'updated_by', 'co_owners', 'is_superuser', 'password', 'password_hash',
-        'mfa_secret', 'mfa_recovery_codes', 'backup_codes', 'session_token',
-        'recovery_token', 'activation_token', 'reset_token', 'remember_token',
-        'api_key', 'api_secret', 'access_token', 'refresh_token', 'auth_token',
-        'secret_key', 'private_key', 'signing_key',
-    ];
 
     private SyncFieldValueTransformer $valueTransformer;
 
@@ -75,7 +67,8 @@ final readonly class SyncPayloadTransformer
         $isReverse = strtolower($sourceTier) === strtolower($profile->targetTier)
             && strtolower($sourceTier) !== strtolower($profile->sourceTier);
 
-        $transformed = $this->mapFields($payload, $fieldMappings, $isReverse);
+        $transformed = $this->mapFields($sourceModule, $payload, $fieldMappings, $isReverse);
+        SyncReplicationFieldAllowlist::enforcePostMappingGuards($transformed, $sourceTier, $targetTier);
 
         $this->translateRelationalKeys($transformed, $sourceTier, $targetTier, $sourceModule, $targetModule);
         $this->resolveHelpdeskAuthor($transformed, $payload, $sourceTier);
@@ -116,20 +109,20 @@ final readonly class SyncPayloadTransformer
     }
 
     /**
-     * Maps fields using explicit configuration or sanitized direct pass-through.
+     * Maps fields using explicit configuration or the module's strict safe allowlist.
      *
      * @param array<string, mixed>             $payload
      * @param array<int, array<string, mixed>> $fieldMappings
      * @return array<string, mixed>
      */
-    private function mapFields(array $payload, array $fieldMappings, bool $isReverse): array
-    {
+    private function mapFields(
+        string $sourceModule,
+        array $payload,
+        array $fieldMappings,
+        bool $isReverse,
+    ): array {
         if (empty($fieldMappings)) {
-            return array_filter(
-                $payload,
-                static fn(string $k): bool => !in_array(strtolower($k), self::PASS_THROUGH_EXCLUDED_FIELDS, true),
-                ARRAY_FILTER_USE_KEY
-            );
+            return SyncReplicationFieldAllowlist::filterUnmappedPayload($sourceModule, $payload);
         }
 
         $transformed = [];

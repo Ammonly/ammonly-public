@@ -97,6 +97,10 @@ SET `kanban_config_json` = '{"status_col":"cart_status","name_col":"cart_number"
 WHERE `name` = 'carts';
 
 UPDATE `p_core_module_records`
+SET `kanban_config_json` = '{"status_col":"review_status","name_col":"title","picklist_id":246}'
+WHERE `name` = 'reviews';
+
+UPDATE `p_core_module_records`
 SET `calendar_config_json` = CONCAT(
     '{"title_col":"subject","start_col":"start_date","end_col":"end_date",',
     '"all_day_col":"is_all_day","supports_invite":true}'

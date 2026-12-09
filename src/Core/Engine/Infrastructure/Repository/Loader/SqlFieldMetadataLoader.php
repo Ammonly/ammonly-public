@@ -309,7 +309,7 @@ final readonly class SqlFieldMetadataLoader
         $fieldCols = SqlTableSchemaHelper::getTableColumns($this->pdo, $fieldsTable);
         $uitypeCols = SqlTableSchemaHelper::getTableColumns($this->pdo, $uitypesTable);
         $parts = [];
-        foreach (['is_title', 'is_subtitle', 'icon_class'] as $col) {
+        foreach (['is_title', 'is_subtitle', 'icon_class', 'is_editable_when_locked'] as $col) {
             if (isset($fieldCols[$col])) {
                 $parts[] = "`f`.`{$col}`";
             }

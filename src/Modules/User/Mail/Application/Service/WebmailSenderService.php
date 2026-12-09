@@ -260,7 +260,7 @@ final readonly class WebmailSenderService implements WebmailSenderServiceInterfa
     ): EsmtpTransport {
         [$pinnedHost, $cleanHost] = $this->resolveSafeSmtpEndpoint($host, $port);
         $sec = strtolower(trim($encryption));
-        $isTls = $sec === 'ssl' || ($port === 465 && $sec !== 'none');
+        $isTls = $sec === 'ssl' || ($port === 465 && $sec !== 'none' && $sec !== 'tls' && $sec !== 'starttls');
         $transport = new EsmtpTransport($pinnedHost, $port, $isTls);
         $stream = $transport->getStream();
         if ($stream instanceof SocketStream) {
@@ -270,7 +270,7 @@ final readonly class WebmailSenderService implements WebmailSenderServiceInterfa
         }
         if ($sec === 'none') {
             $transport->setAutoTls(false);
-        } elseif ($sec === 'tls') {
+        } elseif (!$isTls) {
             $transport->setRequireTls(true);
         }
         if ($isOAuth2) {

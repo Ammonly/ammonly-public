@@ -37,6 +37,8 @@ use PDO;
  */
 final readonly class AnalyticalReportEngine implements AnalyticalReportEngineInterface
 {
+    private const string ERR_REPORT_ACCESS_DENIED = 'Access denied to analytical report "%s".';
+
     private string $tablePrefix;
     private SqlAnalyticalReportQueryCompiler $compiler;
     private ReportSummaryCalculator $summaryCalculator;
@@ -144,17 +146,21 @@ final readonly class AnalyticalReportEngine implements AnalyticalReportEngineInt
 
     private function canAccessReport(AnalyticalReportDefinition $report, PermissionContext $context): bool
     {
-        if ($this->guard === null || !$context->isAuthenticated()) {
+        $hasGate = $report->sourceModule !== '' || $report->requiredTool !== '';
+        if ($this->guard === null || !$context->isAuthenticated() || !$hasGate) {
             return false;
         }
-        $permitted = true;
-        if ($report->sourceModule !== '') {
-            try {
-                CrossTierBoundaryGuard::assertModuleTierBoundary($report->sourceModule, $context);
-                $permitted = $this->guard->canView($context, $report->sourceModule, $report->sourceModule);
-            } catch (PermissionDeniedException) {
-                $permitted = false;
-            }
+        $toolAllowed = $report->requiredTool === '' || $this->guard->canTool($context, $report->requiredTool);
+        if (!$toolAllowed || $report->sourceModule === '') {
+            return $toolAllowed;
+        }
+
+        $permitted = false;
+        try {
+            CrossTierBoundaryGuard::assertModuleTierBoundary($report->sourceModule, $context);
+            $permitted = $this->guard->canView($context, $report->sourceModule, $report->sourceModule);
+        } catch (PermissionDeniedException) {
+            $permitted = false;
         }
 
         return $permitted;
@@ -164,13 +170,11 @@ final readonly class AnalyticalReportEngine implements AnalyticalReportEngineInt
         AnalyticalReportDefinition $report,
         PermissionContext $context,
     ): ?int {
-        if ($this->guard === null || $report->sourceModule === '') {
-            return null;
+        if (!$this->canAccessReport($report, $context) || $this->guard === null) {
+            throw new PermissionDeniedException(sprintf(self::ERR_REPORT_ACCESS_DENIED, $report->key));
         }
-
-        CrossTierBoundaryGuard::assertModuleTierBoundary($report->sourceModule, $context);
-        if (!$this->guard->canView($context, $report->sourceModule, $report->sourceModule)) {
-            throw new PermissionDeniedException(sprintf('Access denied to analytical report "%s".', $report->key));
+        if ($report->sourceModule === '') {
+            return null;
         }
 
         return $report->respectOwnerScope ? $this->resolveModuleOwnerActorId($report->sourceModule, $context) : null;

@@ -342,15 +342,8 @@ final readonly class WebmailMessageDetailHtmxController
     /** @param array<string, mixed> $headers */
     private function extractSenderIp(array $headers): ?string
     {
-        $candidates = [
-            (string) ($headers['x-originating-ip'] ?? ''),
-            (string) ($headers['x-sender-ip'] ?? ''),
-            (string) ($headers['x-client-ip'] ?? ''),
-        ];
         foreach ((array) ($headers['received'] ?? []) as $line) {
-            $candidates[] = (string) $line;
-        }
-        foreach ($candidates as $raw) {
+            $raw = (string) $line;
             if (
                 $raw !== ''
                 && preg_match('/\[?(\d{1,3}(?:\.\d{1,3}){3}|[a-f0-9:]{3,39})\]?/i', $raw, $m) === 1
@@ -359,6 +352,7 @@ final readonly class WebmailMessageDetailHtmxController
                 return $m[1];
             }
         }
+
         return null;
     }
 

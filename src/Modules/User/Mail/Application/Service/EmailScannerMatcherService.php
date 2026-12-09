@@ -11,6 +11,7 @@ defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 use App\Core\Engine\Domain\Event\RecordCreatedEvent;
 use App\Core\Engine\Domain\Model\PermissionContext;
 use App\Core\Engine\Domain\Repository\RecordCoOwnerRepositoryInterface;
+use App\Core\Settings\Infrastructure\Service\RuntimeSettingResolver;
 use App\Core\Tier\Application\Service\TierPrefixResolver;
 use App\Core\Tier\Domain\Model\AppTier;
 use App\Modules\Calendar\Application\Service\InboundCalendarReplyProcessor;
@@ -23,33 +24,18 @@ use PDO;
 use Psr\EventDispatcher\EventDispatcherInterface;
 
 /**
- * Enterprise Email Scanner & Metadata Matcher Service.
- *
- * Coordinates CRM prefix matching, customer/company linking, metadata-driven ownership resolution,
- * co-ownership deduplication, and workflow trigger dispatching during email ingestion.
- *
- * @package App\Modules\Mail\Application\Service
+ * Coordinates CRM prefix matching, customer/company linking, ownership resolution, and workflow triggers.
  */
 final readonly class EmailScannerMatcherService implements EmailScannerMatcherServiceInterface
 {
     private const string MODULE_EMAILS = 'emails';
     private const string STATUS_RECEIVED = 'received';
+    private const string SQL_DATETIME_FORMAT = 'Y-m-d H:i:s';
 
     private EmailEntityMatcher $entityMatcher;
     private EmailOwnershipResolver $ownershipResolver;
     private string $tablePrefix;
 
-    /**
-     * EmailScannerMatcherService constructor.
-     *
-     * @param PDO                             $pdo               Database connection handle.
-     * @param RecordCoOwnerRepositoryInterface $coOwnerRepo       Relational co-owner repository.
-     * @param EventDispatcherInterface        $dispatcher        PSR-14 event dispatcher.
-     * @param string|null                     $tablePrefix       Database table prefix (resolves dynamically if null).
-     * @param EmailEntityMatcher|null         $entityMatcher     Optional entity matcher helper.
-     * @param EmailOwnershipResolver|null     $ownershipResolver Optional ownership resolver helper.
-     * @param InboundCalendarReplyProcessor|null $calendarReplyProcessor Optional calendar reply processor.
-     */
     public function __construct(
         private PDO $pdo,
         private RecordCoOwnerRepositoryInterface $coOwnerRepo,
@@ -61,10 +47,7 @@ final readonly class EmailScannerMatcherService implements EmailScannerMatcherSe
     ) {
         $this->tablePrefix = $tablePrefix ?? (new TierPrefixResolver())->resolvePrefix();
         $this->entityMatcher = $entityMatcher ?? new EmailEntityMatcher($this->pdo, $this->tablePrefix);
-        $this->ownershipResolver = $ownershipResolver ?? new EmailOwnershipResolver(
-            $this->pdo,
-            $this->tablePrefix
-        );
+        $this->ownershipResolver = $ownershipResolver ?? new EmailOwnershipResolver($this->pdo, $this->tablePrefix);
     }
 
     /**
@@ -116,9 +99,40 @@ final readonly class EmailScannerMatcherService implements EmailScannerMatcherSe
             : null;
 
         $ownership = $this->resolveOwnership($fromEmail, $toEmails, $ccEmails, $bccEmails, $mailbox->owner);
+        if ($ownership['direction'] === EmailOwnershipResolver::DIRECTION_INBOUND) {
+            $ownership['co_owners'] = $this->ownershipResolver->filterInboundRecipientCoOwners(
+                $ownership['co_owners'],
+                [...$toEmails, ...$ccEmails, ...$bccEmails],
+                $mailbox->owner
+            );
+        }
         $entities = $this->resolveEntities($subject, $detail->textBody, $fromEmail, $toEmails);
+        $candidateTicketId = $entities['ticket_id'];
+        $ticketTrust = ['allowed' => false, 'sender_matches_party' => false, 'auth_ok' => true, 'policy' => 'default'];
+        if ($candidateTicketId !== null) {
+            $ticketTrust = $this->entityMatcher->evaluateInboundTicketBinding(
+                $candidateTicketId,
+                $fromEmail,
+                $detail->spfStatus,
+                $detail->dkimStatus,
+                $detail->dmarcStatus
+            );
+            if (!$ticketTrust['allowed']) {
+                $entities['ticket_id'] = null;
+                $senderContact = $this->entityMatcher->lookupContactByEmailAddresses([$fromEmail]);
+                $entities['contact_id'] = $senderContact['id'] ?? null;
+                $entities['company_id'] = $senderContact['company_id']
+                    ?? $this->entityMatcher->lookupCompanyByEmailAddresses([$fromEmail]);
+            }
+        }
 
-        $existingEmail = $this->findExistingEmailRecord($mailbox->id, $summary->messageId, $fromEmail, $subject);
+        $existingEmail = $this->findExistingEmailRecord(
+            $mailbox->id,
+            $summary->messageId,
+            $fromEmail,
+            $subject,
+            $detail->textBody
+        );
         if ($existingEmail !== null) {
             return $this->handleExistingDuplicate($existingEmail);
         }
@@ -147,17 +161,10 @@ final readonly class EmailScannerMatcherService implements EmailScannerMatcherSe
             $this->coOwnerRepo->syncCoOwners(self::MODULE_EMAILS, $emailId, $ownership['co_owners']);
         }
 
-        if ($this->calendarReplyProcessor !== null) {
-            $icsList = [];
-            foreach ($detail->attachments as $att) {
-                $isIcs = str_ends_with(strtolower($att->filename), '.ics');
-                if (($isIcs || str_contains($att->mimeType, 'calendar')) && $att->content !== null) {
-                    $icsList[] = $att->content;
-                }
-            }
-            $this->calendarReplyProcessor->processInboundReply($fromEmail, $subject, $icsList);
-        }
+        $this->notifyCalendarReplyProcessor($fromEmail, $subject, $detail);
 
+        $entities['candidate_ticket_id'] = $candidateTicketId;
+        $entities['sender_matches_ticket_party'] = $ticketTrust['sender_matches_party'];
         $this->dispatchCreatedEvent($mailbox, $emailId, $detail, $ownership, $entities, $primaryTo);
 
         return [
@@ -170,7 +177,7 @@ final readonly class EmailScannerMatcherService implements EmailScannerMatcherSe
     }
 
     /**
-     * Checks if email was already imported using RFC 822 Message-ID or composite hash.
+     * Checks if email was already imported using RFC 822 Message-ID or bounded content hash when Message-ID is absent.
      *
      * @return array{id: int, owner: int}|null Existing record or null.
      */
@@ -178,40 +185,50 @@ final readonly class EmailScannerMatcherService implements EmailScannerMatcherSe
         int $mailboxId,
         ?string $messageId,
         string $fromEmail,
-        string $subject
+        string $subject,
+        string $bodyText = '',
     ): ?array {
         $table = \App\Core\Database\Security\SqlIdentifierValidator::quote($this->tablePrefix . 'mod_emails_records');
-
-        if ($messageId !== null && trim($messageId) !== '') {
+        $cleanMessageId = $messageId !== null ? trim($messageId) : '';
+        if ($cleanMessageId !== '') {
             $sql = "SELECT `id`, `owner` FROM {$table} "
-                . 'WHERE `message_id` = :mid AND `special_access` = 1 LIMIT 1';
+                . 'WHERE `mailbox_id` = :mbid AND `message_id` = :mid AND `special_access` = 1 LIMIT 1';
             $stmt = $this->pdo->prepare($sql);
-            $stmt->execute([':mid' => trim($messageId)]);
+            $stmt->execute([':mbid' => $mailboxId, ':mid' => $cleanMessageId]);
             $row = $stmt->fetch(PDO::FETCH_ASSOC);
-            if ($row !== false) {
-                return [
-                    'id'    => (int) $row['id'],
-                    'owner' => (int) $row['owner'],
-                ];
-            }
+
+            return is_array($row) ? ['id' => (int) $row['id'], 'owner' => (int) $row['owner']] : null;
         }
 
-        $sqlFb = "SELECT `id`, `owner` FROM {$table} "
-            . 'WHERE `mailbox_id` = :mbid AND `from_email` = :from AND `subject` = :subj '
-            . 'AND `special_access` = 1 LIMIT 1';
-        $stmtFb = $this->pdo->prepare($sqlFb);
-        $stmtFb->execute([
-            ':mbid' => $mailboxId,
-            ':from' => $fromEmail,
-            ':subj' => $subject,
-        ]);
-        $rowFb = $stmtFb->fetch(PDO::FETCH_ASSOC);
+        return $this->findMissingMessageIdDuplicate($table, $mailboxId, $fromEmail, $subject, $bodyText);
+    }
 
-        if ($rowFb !== false) {
-            return [
-                'id'    => (int) $rowFb['id'],
-                'owner' => (int) $rowFb['owner'],
-            ];
+    /** @return array{id: int, owner: int}|null */
+    private function findMissingMessageIdDuplicate(
+        string $quotedTable,
+        int $mailboxId,
+        string $fromEmail,
+        string $subject,
+        string $bodyText,
+    ): ?array {
+        $windowMin = RuntimeSettingResolver::getInt(
+            'mail.inbound_missing_msgid_dedup_window_minutes',
+            $this->pdo,
+            $this->tablePrefix,
+            1440
+        );
+        $cutoff = date(self::SQL_DATETIME_FORMAT, time() - ($windowMin * 60));
+        $sqlFb = "SELECT `id`, `owner`, `body_text` FROM {$quotedTable} "
+            . 'WHERE `mailbox_id` = :mbid AND `from_email` = :from AND `subject` = :subj '
+            . "AND (`message_id` IS NULL OR `message_id` = '') AND `received_at` >= :cutoff "
+            . 'AND `special_access` = 1 ORDER BY `id` DESC LIMIT 5';
+        $stmtFb = $this->pdo->prepare($sqlFb);
+        $stmtFb->execute([':mbid' => $mailboxId, ':from' => $fromEmail, ':subj' => $subject, ':cutoff' => $cutoff]);
+        $expectedHash = hash('sha256', trim($bodyText));
+        while ($rowFb = $stmtFb->fetch(PDO::FETCH_ASSOC)) {
+            if (is_array($rowFb) && hash('sha256', trim((string) ($rowFb['body_text'] ?? ''))) === $expectedHash) {
+                return ['id' => (int) $rowFb['id'], 'owner' => (int) $rowFb['owner']];
+            }
         }
 
         return null;
@@ -258,8 +275,8 @@ final readonly class EmailScannerMatcherService implements EmailScannerMatcherSe
             : nl2br(htmlspecialchars($bodyText, ENT_QUOTES, 'UTF-8'));
 
         $receivedAt = $summary->date !== '' && strtotime($summary->date) !== false
-            ? date('Y-m-d H:i:s', strtotime($summary->date))
-            : date('Y-m-d H:i:s');
+            ? date(self::SQL_DATETIME_FORMAT, strtotime($summary->date))
+            : date(self::SQL_DATETIME_FORMAT);
 
         $hasAttachments = count($detail->attachments) > 0 ? 1 : 0;
 
@@ -300,6 +317,31 @@ final readonly class EmailScannerMatcherService implements EmailScannerMatcherSe
         return (int) $this->pdo->lastInsertId();
     }
 
+    private function notifyCalendarReplyProcessor(
+        string $fromEmail,
+        string $subject,
+        MailMessageDetailDto $detail
+    ): void {
+        if ($this->calendarReplyProcessor === null) {
+            return;
+        }
+        $icsList = [];
+        foreach ($detail->attachments as $att) {
+            $isIcs = str_ends_with(strtolower($att->filename), '.ics');
+            if (($isIcs || str_contains($att->mimeType, 'calendar')) && $att->content !== null) {
+                $icsList[] = $att->content;
+            }
+        }
+        $this->calendarReplyProcessor->processInboundReply(
+            $fromEmail,
+            $subject,
+            $icsList,
+            $detail->spfStatus,
+            $detail->dkimStatus,
+            $detail->dmarcStatus
+        );
+    }
+
     /**
      * Dispatches RecordCreatedEvent to invoke DAG workflows.
      */
@@ -328,10 +370,15 @@ final readonly class EmailScannerMatcherService implements EmailScannerMatcherSe
             'to_email'        => $primaryTo,
             'body_text'       => $detail->textBody,
             'body_html'       => $sanitizedHtml,
-            'message_id'      => $detail->summary->messageId,
-            'ticket_id'       => $entities['ticket_id'],
-            'contact_id'      => $entities['contact_id'],
-            'company_id'      => $entities['company_id'],
+            'message_id'                  => $detail->summary->messageId,
+            'ticket_id'                   => $entities['ticket_id'],
+            'candidate_ticket_id'         => $entities['candidate_ticket_id'] ?? $entities['ticket_id'],
+            'sender_matches_ticket_party' => !empty($entities['sender_matches_ticket_party']) ? 1 : 0,
+            'spf_status'                  => $detail->spfStatus,
+            'dkim_status'                 => $detail->dkimStatus,
+            'dmarc_status'                => $detail->dmarcStatus,
+            'contact_id'                  => $entities['contact_id'],
+            'company_id'                  => $entities['company_id'],
             'owner'           => $ownership['owner'],
             'co_owners'       => $ownership['co_owners'],
             'has_attachments' => count($detail->attachments) > 0 ? 1 : 0,

@@ -162,11 +162,10 @@ final readonly class SqlSyncProfileRepository implements SyncProfileRepositoryIn
         $quotedTable = SqlIdentifierValidator::quote($table);
         $existingCols = array_keys(SqlTableSchemaHelper::getTableColumns($this->pdo, $table));
         $columns = self::BASE_PROFILE_COLUMNS;
-        if (in_array('source_tier', $existingCols, true)) {
-            $columns[] = 'source_tier';
-        }
-        if (in_array('target_tier', $existingCols, true)) {
-            $columns[] = 'target_tier';
+        foreach (['source_tier', 'target_tier', 'owner', 'special_access'] as $optCol) {
+            if (in_array($optCol, $existingCols, true)) {
+                $columns[] = $optCol;
+            }
         }
 
         $colSql = implode(', ', array_map(static fn(string $c): string => SqlIdentifierValidator::quote($c), $columns));
@@ -196,6 +195,8 @@ final readonly class SqlSyncProfileRepository implements SyncProfileRepositoryIn
             modules: $modules,
             sourceTier: $sourceTier !== '' ? strtolower($sourceTier) : 'crm',
             targetTier: $targetTier !== '' ? strtolower($targetTier) : 'helpdesk',
+            owner: isset($row['owner']) ? max(1, (int) $row['owner']) : 1,
+            specialAccess: isset($row['special_access']) ? (int) $row['special_access'] : 1,
         );
     }
 

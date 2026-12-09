@@ -118,6 +118,8 @@ return [
     'Collapsible sections' => 'Collapsible sections',
     'Summary fields only' => 'Summary fields only',
     'add_widget' => 'Add widget',
+    'Add Widget' => 'Add Widget',
+    'Manage System & Cross-Module Nodes' => 'Manage System & Cross-Module Nodes',
     'Edit in Wizard' => 'Edit in Wizard',
     'edit_in_wizard' => 'Edit in Wizard',
     'field_builder_wizard' => 'Field Builder Wizard',

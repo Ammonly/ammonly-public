@@ -101,7 +101,13 @@ final class EmailSecurityScanner
 
         $senderDomain = $this->extractDomain($fromAddress);
         if ($senderDomain !== '') {
-            $domHash = hash('sha256', $senderDomain . '|' . ($headers['authentication-results'] ?? ''));
+            $domHash = hash('sha256', implode('|', [
+                $senderDomain,
+                (string) ($senderIp ?? ''),
+                (string) ($headers['authentication-results'] ?? ''),
+                (string) ($headers['received-spf'] ?? ''),
+                implode(',', $trustedHosts),
+            ]));
             $results['domain'] = $this->inspectCachedItem(
                 self::CACHE_PREFIX . 'dom_' . $domHash,
                 fn(): SecurityCheckResult => $this->inspectDomainAllSources(

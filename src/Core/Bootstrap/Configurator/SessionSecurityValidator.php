@@ -348,14 +348,18 @@ final class SessionSecurityValidator implements RequestMemoryResettableInterface
 
     private function resolveRequestTier(ServerRequestInterface $request): AppTier
     {
+        $attr = $request->getAttribute('app_tier')
+            ?? $request->getAttribute('tier')
+            ?? $request->getAttribute('request_tier');
+        $resolved = $attr instanceof AppTier ? $attr : null;
+        if ($resolved === null && is_string($attr) && $attr !== '') {
+            $resolved = AppTier::tryFromProfile($attr);
+        }
         $baseAttr = $request->getAttribute('base_path');
-        if (is_string($baseAttr) && $baseAttr !== '') {
-            $tier = AppTier::tryFromProfile(trim($baseAttr, '/'));
-            if ($tier !== null) {
-                return $tier;
-            }
+        if ($resolved === null && is_string($baseAttr) && $baseAttr !== '') {
+            $resolved = AppTier::tryFromProfile(trim($baseAttr, '/'));
         }
 
-        return (new TierPrefixResolver())->resolveTier($request->getUri()->getPath());
+        return $resolved ?? (new TierPrefixResolver())->resolveTier($request->getUri()->getPath());
     }
 }

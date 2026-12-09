@@ -71,4 +71,14 @@ return [
     'Custom Tagging Server URL (optional)' => 'Custom Tagging Server URL (optional)',
     'Injects Google Tag Manager (GTM-*) or Google Tag (G-* / GT-* / AW-*) into <head> with CSP & Consent Mode.' =>
         'Injects Google Tag Manager (GTM-*) or Google Tag (G-* / GT-* / AW-*) into <head> with CSP & Consent Mode.',
+    'Record State Lock & Transition Policy' => 'Record State Lock & Transition Policy',
+    'Lock record editing on this status' => 'Lock record editing on this status',
+    'Irreversible status lock' => 'Irreversible status lock',
+    'Required Transition Capability' => 'Required Transition Capability',
+    'Required Unlock Capability' => 'Required Unlock Capability',
+    'Editable Field Exceptions on This Status' => 'Editable Field Exceptions on This Status',
+    'e.g. approve_invoice' => 'e.g. approve_invoice',
+    'e.g. reopen_record' => 'e.g. reopen_record',
+    'e.g. payment_status, paid_amount, paid_date' => 'e.g. payment_status, paid_amount, paid_date',
+    'Locks Record' => 'Locks Record',
 ];

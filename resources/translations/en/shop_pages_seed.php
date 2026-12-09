@@ -41,8 +41,8 @@ return [
     'seed_page_returns_content' => '<div class="shop-cms-legal">'
         . '<h2>1. 14-Day Consumer Return Procedure</h2>'
         . '<ol>'
-        . '<li>Sign in to your <a href="/shop/account/returns">Customer Account &rarr; Returns (RMA)</a> panel or '
-        . 'submit a withdrawal statement via our <a href="/shop/contact">Contact Form</a> within 14 days of delivery.'
+        . '<li>Send a cancellation or contract withdrawal e-mail referencing your order number to our customer '
+        . 'support e-mail address listed below within 14 days of delivery.'
         . '</li>'
         . '<li>Pack the returned items securely together with the generated RMA reference number.</li>'
         . '<li>Refunds are issued within 14 calendar days using the original payment method.</li>'
@@ -116,8 +116,9 @@ return [
         . 'threshold shown in the cart bar and on <a href="/shop/shipping-and-payments">Shipping &amp; Payments</a>.'
         . '</p>'
         . '<h2>4. How can I return a product or file a warranty claim?</h2>'
-        . '<p>Visit <a href="/shop/returns-and-complaints">Returns &amp; Complaints</a> or open your '
-        . '<a href="/shop/account/returns">Customer Portal</a> to submit a return or RMA request in minutes.</p>'
+        . '<p>Visit <a href="/shop/returns-and-complaints">Returns &amp; Complaints</a>: order cancellations and '
+        . '14-day returns are submitted via e-mail, while defect claims are tracked in '
+        . '<a href="/shop/account/complaints">Customer Account &rarr; Complaints</a>.</p>'
         . '</div>',
 
     'seed_widget_announcement_json' => '{"pill_text":"B2C & B2B","pill_icon":"bi bi-stars",'

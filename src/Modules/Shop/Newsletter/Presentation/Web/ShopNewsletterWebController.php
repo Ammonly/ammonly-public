@@ -121,7 +121,7 @@ final readonly class ShopNewsletterWebController
         return $this->responder->renderHtml($request, self::TPL_UNSUBSCRIBE, [
             'submitted'     => false,
             'error_key'     => null,
-            'pow_challenge' => $this->powChallengeService?->createChallenge(PowChallengeService::DIFFICULTY_EASY),
+            'pow_challenge' => $this->powChallengeService?->createChallenge(),
         ]);
     }
 
@@ -133,7 +133,7 @@ final readonly class ShopNewsletterWebController
             return $this->responder->renderHtml($request, self::TPL_UNSUBSCRIBE, [
                 'submitted'     => false,
                 'error_key'     => 'newsletter_invalid_email_msg',
-                'pow_challenge' => $this->powChallengeService?->createChallenge(PowChallengeService::DIFFICULTY_EASY),
+                'pow_challenge' => $this->powChallengeService?->createChallenge(),
             ], 422);
         }
 
@@ -143,7 +143,7 @@ final readonly class ShopNewsletterWebController
             return $this->responder->renderHtml($request, self::TPL_UNSUBSCRIBE, [
                 'submitted'     => false,
                 'error_key'     => 'newsletter_pow_failed_msg',
-                'pow_challenge' => $this->powChallengeService?->createChallenge(PowChallengeService::DIFFICULTY_EASY),
+                'pow_challenge' => $this->powChallengeService?->createChallenge(),
             ], 422);
         }
 

@@ -3,7 +3,7 @@
 
 /**
  * Unified Frontend Controller for Ammonly Store One-Step Checkout v2.
- * Single DOMContentLoaded bootstrap, B2B/account toggles, country/shipping/payment/coupon
+ * Single DOMContentLoaded bootstrap, B2B/account toggles, country/shipping/payment
  * live recalculation, split street+building+apartment sync, NIP lookup, and submit lock.
  */
 (function initUnifiedShopCheckout(globalScope) {
@@ -88,7 +88,6 @@
 
         setupShippingRadios();
         setupPaymentRadios();
-        setupCouponHandlers();
         updateSelectableCards();
 
         H().bindAddressCards?.();
@@ -268,21 +267,6 @@
         input.value = val.length > 2 ? val.substring(0, 2) + "-" + val.substring(2, 5) : val;
     }
 
-    function setupCouponHandlers() {
-        doc.getElementById("apply-coupon-btn")?.addEventListener("click", triggerTaxRecalculation);
-        const couponInput = getInput("coupon-code-input");
-        if (!couponInput) return;
-        couponInput.addEventListener("keydown", (e) => {
-            if (e.key === "Enter") { e.preventDefault(); triggerTaxRecalculation(); }
-        });
-        doc.querySelectorAll("[data-coupon-chip]").forEach((chip) => {
-            chip.addEventListener("click", () => {
-                const code = chip.getAttribute("data-coupon-chip") || "";
-                if (code) { couponInput.value = code; triggerTaxRecalculation(); }
-            });
-        });
-    }
-
     function triggerTaxRecalculation() {
         if (!doc.getElementById("checkout-form")) return;
         const csrfToken = readCheckoutCsrf();
@@ -302,7 +286,7 @@
                 _csrf: csrfToken, order_type: getInput("order-type-input")?.value || "b2c",
                 country: getSelect("country-select")?.value || "", vat_id: getInput("vat-id-input")?.value || "",
                 shipping_method: shipEl?.value || "courier", payment_method: payEl?.value || "transfer",
-                coupon_code: (getInput("coupon-code-input")?.value || "").trim(), currency: activeCurr,
+                currency: activeCurr,
             }),
         })
             .then((res) => (res.ok ? res.json() : null))
@@ -337,28 +321,18 @@
         });
     }
 
-    function syncCouponDisplayElements(data) {
-        const row = doc.getElementById("coupon-discount-row");
-        const disp = doc.getElementById("coupon-discount-display");
-        if (row && disp) {
-            const hasDisc = Boolean(
-                data.coupon_valid && typeof data.coupon_discount === "number" && data.coupon_discount > 0
-            );
-            row.classList.toggle("d-none", !hasDisc);
-            if (hasDisc) {
-                if (disp.dataset) disp.dataset.priceFixed = String(data.coupon_discount);
-                disp.textContent = "-" + formatStoreCurrency(data.coupon_discount);
-            }
-        }
-        const fb = doc.getElementById("coupon-feedback-message");
-        if (!fb) return;
-        if (data.coupon_message) {
-            fb.textContent = data.coupon_message;
-            fb.classList.remove("d-none", "text-success", "text-danger");
-            fb.classList.add(data.coupon_valid ? "text-success" : "text-danger");
-        } else if (!data.coupon_code) {
-            fb.textContent = "";
-            fb.classList.add("d-none");
+    function syncCatalogDiscountDisplay(data) {
+        const row = doc.getElementById("catalog-discount-row");
+        const disp = doc.getElementById("catalog-discount-display");
+        if (!row || !disp) return;
+        const disc = typeof data.discount_gross === "number" ? data.discount_gross : 0;
+        const hasDisc = disc > 0;
+        row.classList.toggle("d-none", !hasDisc);
+        if (hasDisc) {
+            if (disp.dataset) disp.dataset.priceFixed = String(disc);
+            disp.textContent = "-" + formatStoreCurrency(disc);
+            const lbl = doc.getElementById("catalog-discount-label");
+            if (lbl && data.discount_message) lbl.textContent = data.discount_message;
         }
     }
 
@@ -379,7 +353,7 @@
         if (typeof data.payment_surcharge_gross === "number") {
             updatePaymentSurchargeDisplay(data.payment_surcharge_gross);
         }
-        syncCouponDisplayElements(data);
+        syncCatalogDiscountDisplay(data);
         const legalNoteEl = doc.getElementById("legal-tax-note");
         if (legalNoteEl) {
             legalNoteEl.textContent = data.legal_exemption_note || "";

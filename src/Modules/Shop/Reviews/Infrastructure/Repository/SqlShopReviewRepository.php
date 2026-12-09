@@ -33,6 +33,16 @@ final readonly class SqlShopReviewRepository
         $this->tablePrefix = $tablePrefix ?? AppTier::shop()->prefix();
     }
 
+    public function getPdo(): PDO
+    {
+        return $this->pdo;
+    }
+
+    public function getTablePrefix(): string
+    {
+        return $this->tablePrefix;
+    }
+
     public function hasCustomerReviewed(int $productId, int $customerId): bool
     {
         $stmt = $this->pdo->prepare(
@@ -142,12 +152,23 @@ final readonly class SqlShopReviewRepository
         }
     }
 
-    public function insertReviewTransactionally(ShopSubmitReviewDto $dto, int $orderId, string $author): int
-    {
+    public function insertReviewTransactionally(
+        ShopSubmitReviewDto $dto,
+        int $orderId,
+        string $author,
+        string $initialStatus = 'pending'
+    ): int {
         $now = (new DateTimeImmutable())->format('Y-m-d H:i:s');
         $cleanTitle = $this->sanitizeOptionalText($dto->title, 190);
         $cleanPros = $this->sanitizeOptionalText($dto->pros, 255);
         $cleanCons = $this->sanitizeOptionalText($dto->cons, 255);
+        $effStatus = in_array($initialStatus, ['approved', 'pending', 'rejected', 'hidden'], true)
+            ? $initialStatus
+            : 'pending';
+        $isAppr = $effStatus === 'approved' ? 1 : 0;
+        $cols = SqlTableSchemaHelper::getTableColumns($this->pdo, $this->tablePrefix . 'mod_reviews_records');
+        $apprCol = isset($cols['is_approved']) ? ', `is_approved`' : '';
+        $apprVal = isset($cols['is_approved']) ? ', :is_appr' : '';
 
         $startedTx = !$this->pdo->inTransaction();
         if ($startedTx) {
@@ -160,11 +181,12 @@ final readonly class SqlShopReviewRepository
             $stmt = $this->pdo->prepare(
                 'INSERT INTO ' . $this->quotedReviewsTable() . ' '
                 . '(`product_id`, `customer_id`, `order_id`, `rating`, `author_name`, `title`, '
-                . '`content`, `pros`, `cons`, `status`, `verified_purchase`, `created_at`, `updated_at`) '
+                . '`content`, `pros`, `cons`, `status`, `verified_purchase`, `created_at`, `updated_at`'
+                . $apprCol . ') '
                 . 'VALUES (:pid, :cid, :oid, :rating, :author, :title, :content, :pros, :cons, '
-                . '\'approved\', 1, :created, :updated)'
+                . ':status, 1, :created, :updated' . $apprVal . ')'
             );
-            $stmt->execute([
+            $params = [
                 ':pid'     => $dto->productId,
                 ':cid'     => $dto->customerId,
                 ':oid'     => $orderId,
@@ -174,9 +196,14 @@ final readonly class SqlShopReviewRepository
                 ':content' => trim($dto->content),
                 ':pros'    => $cleanPros,
                 ':cons'    => $cleanCons,
+                ':status'  => $effStatus,
                 ':created' => $now,
                 ':updated' => $now,
-            ]);
+            ];
+            if (isset($cols['is_approved'])) {
+                $params[':is_appr'] = $isAppr;
+            }
+            $stmt->execute($params);
             $id = (int) $this->pdo->lastInsertId();
             if ($startedTx) {
                 $this->pdo->commit();

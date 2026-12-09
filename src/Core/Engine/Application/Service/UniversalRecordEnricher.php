@@ -20,6 +20,7 @@ use App\Core\Engine\Domain\Repository\MetadataRepositoryInterface;
 use App\Core\Grid\GridResult;
 use App\Core\Memory\Domain\Contract\ResettableCacheInterface;
 use App\Core\Settings\Domain\Service\SettingsSecretMasker;
+use App\Core\Template\Application\Service\StorefrontPreviewTokenService;
 use Exception;
 use PDO;
 
@@ -77,17 +78,14 @@ final class UniversalRecordEnricher implements ResettableCacheInterface
 
         $transformed = [];
         foreach ($rows as $row) {
-            $transformed[] = $this->transformRow($row, $fieldMap);
+            $transformedRow = $this->transformRow($row, $fieldMap);
+            StorefrontPreviewTokenService::enrichViewTemplateRow($transformedRow, $row, $pdo, $context);
+            $transformed[] = $transformedRow;
         }
 
         return new GridResult(
-            $transformed,
-            $result->totalRecords,
-            $result->gridRequest,
-            $result->columns,
-            $result->statusCounts,
-            $result->availableLetters,
-            $result->facetsIncluded
+            $transformed, $result->totalRecords, $result->gridRequest, $result->columns,
+            $result->statusCounts, $result->availableLetters, $result->facetsIncluded
         );
     }
 
@@ -118,6 +116,7 @@ final class UniversalRecordEnricher implements ResettableCacheInterface
             $this->applySingleRecordFieldFormatting($enriched, $field);
         }
         $this->maskSecretSettingFields($enriched, $record, $fieldMap);
+        StorefrontPreviewTokenService::enrichViewTemplateRow($enriched, $record, $pdo, $context);
 
         return $enriched;
     }
@@ -203,11 +202,7 @@ final class UniversalRecordEnricher implements ResettableCacheInterface
      * @return list<array<string, mixed>>
      */
     private function hydrateBatchLabels(
-        PDO $pdo,
-        array $rows,
-        array $polyFields,
-        array $relationFields,
-        ?PermissionContext $context,
+        PDO $pdo, array $rows, array $polyFields, array $relationFields, ?PermissionContext $context,
     ): array {
         if ($polyFields !== [] && $this->metadata !== null) {
             $rows = $this->polyResolver->batchEnrich($pdo, $rows, $polyFields, $this->metadata, $context);
@@ -224,12 +219,8 @@ final class UniversalRecordEnricher implements ResettableCacheInterface
      * @param array<int, FieldMetadata>  $fields
      * @return list<array<string, mixed>>
      */
-    private function hydrateTreeSelectLabels(
-        ?PDO $pdo,
-        array $rows,
-        array $fields,
-        bool $isGridList,
-    ): array {
+    private function hydrateTreeSelectLabels(?PDO $pdo, array $rows, array $fields, bool $isGridList): array
+    {
         $treeFields = array_values(array_filter(
             $fields,
             static fn(FieldMetadata $f): bool => in_array(
@@ -288,24 +279,17 @@ final class UniversalRecordEnricher implements ResettableCacheInterface
      * @param array<string, mixed> $row
      */
     private function transformFieldEntry(
-        array &$newRow,
-        array $row,
-        string $key,
-        mixed $value,
-        FieldMetadata $field,
+        array &$newRow, array $row, string $key, mixed $value, FieldMetadata $field,
     ): void {
         if ($field->isVirtual()) {
             $composed = VirtualCompositeTransformer::formatCompositeRecord($row, $field);
             $newRow[$key] = $composed !== ''
-                ? $composed
-                : (string) ($this->transformers?->transformRead($value, $field) ?? $value);
+                ? $composed : (string) ($this->transformers?->transformRead($value, $field) ?? $value);
             return;
         }
         $labelKey = $key . '_label';
-        $scalarFallback = is_scalar($value) ? (string) $value : '';
-        $fallback = $this->transformers !== null
-            ? $this->transformers->transformRead($value, $field)
-            : $scalarFallback;
+        $scalarVal = is_scalar($value) ? (string) $value : '';
+        $fallback = $this->transformers !== null ? $this->transformers->transformRead($value, $field) : $scalarVal;
         $displayValue = isset($row[$labelKey]) ? (string) $row[$labelKey] : $fallback;
         $newRow[$key] = $displayValue;
         PicklistBadgeMetadataResolver::attachBadge($newRow, $row, $key, $value, $field);
@@ -316,6 +300,9 @@ final class UniversalRecordEnricher implements ResettableCacheInterface
             $newRow[$labelKey] = $displayValue;
             if (isset($row[$key . '_avatar'])) {
                 $newRow[$key . '_avatar'] = (string) $row[$key . '_avatar'];
+            }
+            if (!empty($row[$key . '_unlinked'])) {
+                $newRow[$key . '_unlinked'] = true;
             }
             return;
         }
@@ -329,11 +316,7 @@ final class UniversalRecordEnricher implements ResettableCacheInterface
      * @param array<string, mixed> $row
      */
     private function appendPolymorphicRelationMetadata(
-        array &$newRow,
-        array $row,
-        string $key,
-        mixed $value,
-        string $labelKey,
+        array &$newRow, array $row, string $key, mixed $value, string $labelKey,
     ): void {
         $parsed = PolymorphicRelationTransformer::parse($value);
         if ($parsed !== null) {
@@ -342,6 +325,9 @@ final class UniversalRecordEnricher implements ResettableCacheInterface
         }
         if (isset($row[$labelKey])) {
             $newRow[$labelKey] = (string) $row[$labelKey];
+        }
+        if (!empty($row[$key . '_unlinked'])) {
+            $newRow[$key . '_unlinked'] = true;
         }
     }
 

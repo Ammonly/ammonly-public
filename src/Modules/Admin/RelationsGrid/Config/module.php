@@ -116,6 +116,29 @@ return [
             'default_value' => '10',
             'sort_order' => 130,
         ],
+        'is_private' => [
+            'label' => 'Private to Owner',
+            'uitype' => 5001,
+            'default_value' => '0',
+            'sort_order' => 140,
+        ],
+        'is_shared' => [
+            'label' => 'Shared Placement',
+            'uitype' => 5001,
+            'default_value' => '0',
+            'sort_order' => 150,
+        ],
+        'owner' => [
+            'label' => 'Owner',
+            'uitype' => 7004,
+            'relation' => [
+                'module' => 'system_users',
+                'table' => \App\Core\Tier\Domain\Model\AppTier::from('panel')->usersTable(),
+                'key' => 'id',
+                'label' => 'username',
+            ],
+            'sort_order' => 940,
+        ],
         'special_access' => [
             'label' => 'Special Access',
             'uitype' => 6001,

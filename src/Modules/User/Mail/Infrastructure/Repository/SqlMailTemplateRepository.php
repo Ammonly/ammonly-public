@@ -52,8 +52,11 @@ final class SqlMailTemplateRepository implements MailTemplateRepositoryInterface
     /**
      * {@inheritdoc}
      */
-    public function findById(int $templateId, ?string $prefixOverride = null): ?array
-    {
+    public function findById(
+        int $templateId,
+        ?string $prefixOverride = null,
+        ?PermissionContext $context = null,
+    ): ?array {
         if ($templateId <= 0) {
             return null;
         }
@@ -70,6 +73,12 @@ final class SqlMailTemplateRepository implements MailTemplateRepositoryInterface
                     $where .= self::SQL_AND_TIER_ID;
                     $params[':tier_id'] = $tierId;
                 }
+                if ($context !== null) {
+                    if ($this->hasColumn($table, 'special_access')) {
+                        $where .= ' AND `special_access` = 1';
+                    }
+                    $this->appendOwnerScopeCondition($table, $context, $where, $params);
+                }
 
                 $colList = $this->buildTemplateSelectList($table);
                 $stmt = $this->pdo->prepare("SELECT {$colList} FROM `{$table}` WHERE {$where} LIMIT 1");
@@ -85,6 +94,35 @@ final class SqlMailTemplateRepository implements MailTemplateRepositoryInterface
         }
 
         return $result;
+    }
+
+    /** @param array<string, mixed> $params */
+    private function appendOwnerScopeCondition(
+        string $table,
+        ?PermissionContext $context,
+        string &$where,
+        array &$params,
+    ): void {
+        if ($context === null || !$this->hasColumn($table, 'owner')) {
+            return;
+        }
+        $hasCategory = $this->hasColumn($table, 'category');
+        if ($context->ownerScopeEnabled) {
+            if ($context->actorUserId > 0) {
+                $where .= ' AND (`owner` IS NULL OR `owner` = 0 OR `owner` = :actor_owner_id)';
+                $params[':actor_owner_id'] = $context->actorUserId;
+            } else {
+                $where .= ' AND (`owner` IS NULL OR `owner` = 0)';
+            }
+        } elseif ($hasCategory) {
+            if ($context->actorUserId > 0) {
+                $where .= " AND (`category` != 'quick_response' OR `owner` IS NULL"
+                    . ' OR `owner` = 0 OR `owner` = :actor_owner_id)';
+                $params[':actor_owner_id'] = $context->actorUserId;
+            } else {
+                $where .= " AND (`category` != 'quick_response' OR `owner` IS NULL OR `owner` = 0)";
+            }
+        }
     }
 
     private function buildTemplateSelectList(string $table): string
@@ -146,15 +184,7 @@ final class SqlMailTemplateRepository implements MailTemplateRepositoryInterface
                 $params[':category'] = $cleanCategory;
             }
 
-            if (
-                $context !== null
-                && $context->ownerScopeEnabled
-                && $context->actorUserId > 0
-                && $this->hasColumn($table, 'owner')
-            ) {
-                $where .= ' AND (`owner` IS NULL OR `owner` = 0 OR `owner` = :actor_owner_id)';
-                $params[':actor_owner_id'] = $context->actorUserId;
-            }
+            $this->appendOwnerScopeCondition($table, $context, $where, $params);
 
             $sql = "SELECT `id`, `code`, `name`, `subject`, `body_html`, `body_text` "
                 . "FROM `{$table}` WHERE {$where} ORDER BY `id` ASC";

@@ -75,6 +75,7 @@ final class MetadataCatalogRepairer
             + $iso->repairTier($safePrefix, $driver, $existingTables)
             + $this->repairSalesMenu($safePrefix, $existingTables)
             + $this->repairLegacyViewTemplatesAndCopilotSlot($safePrefix, $existingTables)
+            + (new MetadataStorefrontAndFieldReconciler($this->pdo))->repairTier($safePrefix, $existingTables)
             + $zero->repairTier($safePrefix, $driver, $existingTables);
     }
 

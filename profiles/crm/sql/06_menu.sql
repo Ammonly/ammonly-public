@@ -32,6 +32,7 @@ INSERT INTO `c_core_menu_records` (
     (3700, 3010, 3, 'group_marketing', 'group', 'Marketing', NULL, 'bi bi-megaphone', 300, 1, 1, 1),
     (3305, 3700, 3, 'carts', 'view', 'Carts', '/carts', 'bi bi-cart3', 10, 1, 1, 1),
     (3308, 3700, 3, 'inquiries', 'view', 'Inquiries', '/inquiries', 'bi bi-chat-square-text', 20, 1, 1, 1),
+    (3720, 3700, 3, 'reviews', 'view', 'Product Reviews', '/reviews', 'bi bi-star-half', 25, 1, 1, 1),
     (3710, 3700, 3, 'newsletter', 'view', 'Newsletter',
      '/newsletter', 'bi bi-envelope-paper', 30, 1, 1, 1),
 

@@ -17,6 +17,7 @@ use App\Core\Engine\Application\Query\Clause\Filter\RelationalFilterClauseBuilde
 use App\Core\Engine\Application\Query\Clause\Filter\SecurityFilterClauseBuilder;
 use App\Core\Engine\Application\Security\PermissionGuard;
 use App\Core\Engine\Application\Security\Support\HelpdeskTenantKeyPolicy;
+use App\Core\Engine\Application\Security\Support\KnowledgeBaseVisibilityPolicy;
 use App\Core\Engine\Domain\Model\{FieldMetadata, FilterMetadata, ModuleMetadata, PermissionContext, SpecialAccess};
 use App\Core\Grid\GridRequest;
 use PDO;
@@ -223,6 +224,8 @@ final readonly class UniversalFilterClauseBuilder implements UniversalFilterClau
     ): void {
         $canViewHidden = $this->canViewHidden($context, $module->name);
         $this->appendHelpdeskCompanyCondition($module, $context, $fields, $conditions, $p, ':_hd_company_id');
+        (new KnowledgeBaseVisibilityPolicy($this->guard, $this->securityBuilder))
+            ->appendSqlConditions($module, $fields, $context, $conditions, $p, '_kb');
         if ($applyOwner) {
             $conditions[] = $this->securityBuilder->buildOwnerCondition(
                 $module, $context, $p, $accessCol ?? 'special_access'
@@ -308,6 +311,8 @@ final readonly class UniversalFilterClauseBuilder implements UniversalFilterClau
         $this->appendHelpdeskCompanyCondition(
             $module, $context, $securityFields, $conditions, $params, ':_hd_cnt_company_id'
         );
+        (new KnowledgeBaseVisibilityPolicy($this->guard, $this->securityBuilder))
+            ->appendSqlConditions($module, $securityFields, $context, $conditions, $params, '_kb_cnt');
         if ($applyOwner) {
             $conditions[] = $this->securityBuilder->buildStatusCountsOwnerCondition(
                 $module, $context, $params, $accessCol ?? 'special_access'

@@ -65,8 +65,11 @@ final readonly class HtmxTicketEmailsDispatcher
         $recordId = (int) $m[2];
         $sub = $m[3] ?? '';
         $context = $ctx ?? $this->parent->getContextFactory()->createFromRequest($r);
-        if (!$this->isAuthorizedForTicketEmailAction($module, $recordId, $sub, $context)) {
-            return $this->parent->getFactory()->createResponse(403);
+        if (!\App\Core\Engine\Application\Service\RecordEmailLinkService::supportsModule($module)
+            || !$this->isAuthorizedForTicketEmailAction($module, $recordId, $sub, $context)
+        ) {
+            $code = \App\Core\Engine\Application\Service\RecordEmailLinkService::supportsModule($module) ? 403 : 404;
+            return $this->parent->getFactory()->createResponse($code);
         }
 
         return match (true) {
@@ -264,7 +267,7 @@ final readonly class HtmxTicketEmailsDispatcher
         }
 
         $linkedEmails ??= $engineApi->fetchLinkedEmailsForRecord($moduleName, $recordId, $context);
-        $ticketCtx = $engineApi->fetchTicketEmailContext($moduleName, $recordId);
+        $ticketCtx = $engineApi->fetchTicketEmailContext($moduleName, $recordId, $context);
         $mailboxes = $engineApi->fetchActiveMailboxes($context);
 
         return $twig->render(self::TEMPLATE_TICKET_LINKED_EMAIL_CARD, [

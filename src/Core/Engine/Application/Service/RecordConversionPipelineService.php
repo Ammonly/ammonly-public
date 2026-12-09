@@ -323,7 +323,7 @@ final readonly class RecordConversionPipelineService implements RecordConversion
         string $actionName
     ): void {
         if ($this->permissionGuard === null) {
-            return;
+            throw PermissionDeniedException::superuserRequired($targetModule);
         }
 
         $hasExplicitAction = $this->permissionGuard->canAction($context, $actionName, $sourceModule);

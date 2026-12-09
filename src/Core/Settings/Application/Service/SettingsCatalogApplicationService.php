@@ -8,11 +8,7 @@ namespace App\Core\Settings\Application\Service;
 
 defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
-use App\Core\Engine\Application\Service\SystemLevelResolver;
-use App\Core\Engine\Domain\Exception\ValidationException;
-use App\Core\Instance\Domain\Exception\RemoteInstanceApiException;
-use App\Core\Instance\Domain\Model\UserInstance;
-use App\Core\Instance\Infrastructure\Client\RemoteInstanceApiClient;
+use App\Core\Engine\Domain\Model\PermissionContext;
 use App\Core\Instance\Infrastructure\Client\RemoteInstanceApiClientInterface;
 use App\Core\Settings\Domain\Repository\{SettingsCatalogRepositoryInterface, SettingsRepositoryInterface};
 use App\Core\Settings\Domain\Service\{
@@ -21,10 +17,8 @@ use App\Core\Settings\Domain\Service\{
 use App\Core\Settings\Infrastructure\Provider\SqlSettingOptionsProvider;
 use App\Core\Settings\Infrastructure\Repository\SqlSettingsCatalogRepository;
 use App\Core\Settings\Infrastructure\Repository\SqlSettingsRepository;
-use App\Core\Tier\Application\Service\ClusterPeerKeyStore;
 use App\Core\Tier\Domain\Model\AppTier;
 use App\Core\Tier\Domain\Service\TierRegistry;
-use App\Core\Tier\Infrastructure\Repository\SqlClusterTierRegistryRepository;
 use Closure;
 use Exception;
 use PDO;
@@ -34,6 +28,7 @@ final readonly class SettingsCatalogApplicationService
 {
     private SettingConstraintCatalog $constraintCatalog;
     private SettingValueValidator $valueValidator;
+    private RemoteTierSettingsCatalogGateway $remoteGateway;
 
     public function __construct(
         private string $baseTablePrefix,
@@ -42,12 +37,19 @@ final readonly class SettingsCatalogApplicationService
         private ?PDO $userPdo = null,
         ?SettingConstraintCatalog $constraintCatalog = null,
         ?SettingValueValidator $valueValidator = null,
-        private ?RemoteInstanceApiClientInterface $remoteApiClient = null,
-        private ?Closure $crossTierResolver = null,
+        ?RemoteInstanceApiClientInterface $remoteApiClient = null,
+        ?Closure $crossTierResolver = null,
     ) {
         $this->constraintCatalog = $constraintCatalog
             ?? new SettingConstraintCatalog(new SqlSettingOptionsProvider($this->userPdo, $this->baseTablePrefix));
         $this->valueValidator = $valueValidator ?? new SettingValueValidator($this->constraintCatalog);
+        $this->remoteGateway = new RemoteTierSettingsCatalogGateway(
+            $this->baseTablePrefix,
+            $this->catalogRepository,
+            $this->userPdo,
+            $remoteApiClient,
+            $crossTierResolver
+        );
     }
 
     /** @return array{0: string, 1: string} */
@@ -73,11 +75,15 @@ final readonly class SettingsCatalogApplicationService
     }
 
     /** @return array<string, mixed> */
-    public function buildCatalog(string $tierCode, string $targetPrefix, bool $canEdit): array
-    {
-        $remoteInstance = $this->resolveRemoteTierInstance($tierCode, $targetPrefix);
+    public function buildCatalog(
+        string $tierCode,
+        string $targetPrefix,
+        bool $canEdit,
+        ?PermissionContext $actorContext = null,
+    ): array {
+        $remoteInstance = $this->remoteGateway->resolveRemoteTierInstance($tierCode, $targetPrefix);
         if ($remoteInstance !== null) {
-            return $this->fetchRemoteCatalog($remoteInstance, $tierCode, $canEdit);
+            return $this->remoteGateway->fetchRemoteCatalog($remoteInstance, $tierCode, $canEdit, $actorContext);
         }
         [$categoriesMap, $items] = [[], []];
         $optProvider = new SqlSettingOptionsProvider($this->userPdo, $targetPrefix);
@@ -85,6 +91,10 @@ final readonly class SettingsCatalogApplicationService
             TierPriceDisplayModeResolver::PRICE_CONSUMER_MODULES, $tierCode, $targetPrefix
         );
         foreach ($this->loadRawCatalogRows($targetPrefix) as $row) {
+            $rowKey = strtolower(trim((string) ($row['setting_key'] ?? '')));
+            if (in_array($rowKey, ['system_api_token', 'system_api_token_hash'], true)) {
+                continue;
+            }
             $rawItem = $this->hydrateCatalogItem($row, $canEdit);
             $item = TierPriceDisplayModeResolver::enrichCatalogItem($rawItem, $hasPrice);
             $catCode = $item['category'];
@@ -100,11 +110,24 @@ final readonly class SettingsCatalogApplicationService
     }
 
     /** @return array{http_status: int, body: array<string, mixed>} */
-    public function updateSetting(string $key, string $rawValue, string $tierCode, string $targetPrefix): array
-    {
-        $remoteInstance = $this->resolveRemoteTierInstance($tierCode, $targetPrefix);
+    public function updateSetting(
+        string $key,
+        string $rawValue,
+        string $tierCode,
+        string $targetPrefix,
+        ?PermissionContext $actorContext = null,
+    ): array {
+        if (SettingValueValidator::isProtectedSecurityKey($key)) {
+            return ['http_status' => 422, 'body' => [
+                'status' => false, 'success' => false, 'error_code' => 'SETTING_READONLY',
+                'message' => 'This parameter is read-only and cannot be modified.',
+                'errors' => ['value' => 'This parameter is read-only and cannot be modified.'],
+            ]];
+        }
+        $remoteInstance = $this->remoteGateway->resolveRemoteTierInstance($tierCode, $targetPrefix);
         if ($remoteInstance !== null) {
-            return $this->updateRemoteSetting($remoteInstance, $key, $rawValue, $tierCode);
+            return $this->remoteGateway->updateRemoteSetting($remoteInstance, $key, $rawValue, $tierCode, $actorContext)
+                ?? $this->buildSuccessUpdateTuple($key, '', $tierCode, true, true);
         }
         $meta = $this->resolveSettingMetaForUpdate($key, $targetPrefix);
 
@@ -147,58 +170,6 @@ final readonly class SettingsCatalogApplicationService
             'body' => ['status' => false, 'success' => false, 'message' => sprintf("Setting '%s' not found.", $key)]];
     }
 
-    private function resolveRemoteTierInstance(string $tierCode, string $targetPrefix): ?UserInstance
-    {
-        if ($targetPrefix === $this->baseTablePrefix) {
-            return null;
-        }
-        if ($this->crossTierResolver !== null) {
-            $instance = ($this->crossTierResolver)($tierCode);
-
-            return $instance instanceof UserInstance ? $instance : null;
-        }
-        $instance = $this->isLocalTopologyTier($tierCode)
-            ? null
-            : SystemLevelResolver::resolveCrossTierInstance($tierCode);
-
-        return $instance instanceof UserInstance ? $instance : null;
-    }
-
-    private function isLocalTopologyTier(string $tierCode): bool
-    {
-        if ($this->catalogRepository === null && $this->userPdo === null) {
-            return false;
-        }
-        $targetTier = AppTier::tryFromProfile($tierCode);
-        $dbDecision = $this->resolveClusterTopologyFromDb($targetTier, $tierCode);
-        if ($dbDecision !== null) {
-            return $dbDecision;
-        }
-        $peer = $targetTier !== null ? (new ClusterPeerKeyStore())->getPeer($targetTier) : null;
-
-        return !is_array($peer) || trim((string) ($peer['api_base_url'] ?? '')) === '';
-    }
-
-    private function resolveClusterTopologyFromDb(?AppTier $targetTier, string $tierCode): ?bool
-    {
-        if ($this->userPdo === null) {
-            return null;
-        }
-        try {
-            $rows = (new SqlClusterTierRegistryRepository($this->userPdo))->fetchTierRows($targetTier);
-            foreach ($rows as $row) {
-                $code = strtolower(trim((string) ($row['code'] ?? $row['name'] ?? '')));
-                if ($code === $tierCode || $targetTier !== null) {
-                    return strtolower(trim((string) ($row['topology_mode'] ?? 'local'))) === 'local';
-                }
-            }
-        } catch (Exception $e) {
-            error_log($e->getMessage());
-        }
-
-        return null;
-    }
-
     private function resolveEffectiveCatalogRepo(string $targetPrefix): ?SettingsCatalogRepositoryInterface
     {
         if ($this->catalogRepository !== null) {
@@ -210,75 +181,15 @@ final readonly class SettingsCatalogApplicationService
             : null;
     }
 
-    /** @return array<string, mixed> */
-    private function fetchRemoteCatalog(UserInstance $instance, string $tierCode, bool $canEdit): array
-    {
-        $client = $this->remoteApiClient ?? new RemoteInstanceApiClient();
-        $remote = $client->get($instance, '/settings/catalog');
-        $rawItems = is_array($remote['items'] ?? null) ? $remote['items'] : [];
-        $items = [];
-        foreach ($rawItems as $item) {
-            if (!is_array($item)) {
-                continue;
-            }
-            $itemKey = (string) ($item['key'] ?? $item['setting_key'] ?? '');
-            $rawVal = (string) ($item['value'] ?? '');
-            $isSecret = SettingsSecretMasker::isSecret($itemKey, $item);
-            $item['is_secret'] = $isSecret;
-            $item['has_value'] = array_key_exists('has_value', $item)
-                ? (bool) $item['has_value'] : ($rawVal !== '' && !SettingsSecretMasker::isMaskPlaceholder($rawVal));
-            if ($isSecret) {
-                $item['value'] = SettingsSecretMasker::MASK_PLACEHOLDER;
-            }
-            $item['can_edit'] = $canEdit && empty($item['is_readonly']);
-            $items[] = $item;
-        }
-        [$remote['status'], $remote['success'], $remote['tier'], $remote['can_edit'], $remote['items']]
-            = [true, true, $tierCode, $canEdit, $items];
-
-        return $remote;
-    }
-
-    /** @return array{http_status: int, body: array<string, mixed>} */
-    private function updateRemoteSetting(UserInstance $instance, string $key, string $rawValue, string $tierCode): array
-    {
-        $isSecret = SettingsSecretMasker::isSecret($key);
-        if ($isSecret && SettingsSecretMasker::isMaskPlaceholder($rawValue)) {
-            return $this->buildSuccessUpdateTuple($key, '', $tierCode, true, true);
-        }
-        $client = $this->remoteApiClient ?? new RemoteInstanceApiClient();
-        try {
-            $res = $client->put($instance, '/settings/' . rawurlencode($key), ['value' => $rawValue]);
-            $res['tier'] = $tierCode;
-            $res['is_secret'] = $isSecret || (bool) ($res['is_secret'] ?? false);
-            if ($res['is_secret']) {
-                [$res['value'], $res['has_value']] = [SettingsSecretMasker::MASK_PLACEHOLDER, $rawValue !== ''];
-            }
-            $result = ['http_status' => 200, 'body' => $res];
-        } catch (ValidationException $e) {
-            $errors = $e->getErrors();
-            $first = reset($errors);
-            $msg = is_string($first) && $first !== '' ? $first : $e->getMessage();
-            $result = ['http_status' => 422,
-                'body' => ['status' => false, 'success' => false, 'message' => $msg, 'errors' => $errors]];
-        } catch (RemoteInstanceApiException $e) {
-            if ($e->getCode() !== 404) {
-                throw $e;
-            }
-            $result = $this->buildNotFoundTuple($key);
-        }
-
-        return $result;
-    }
-
     /** @return array{value_type: string, is_readonly: bool, is_secret: bool, current_value: string}|null */
     private function resolveSettingMetaForUpdate(string $key, string $targetPrefix): ?array
     {
+        $isProtected = SettingValueValidator::isProtectedSecurityKey($key);
         $catRepo = $this->resolveEffectiveCatalogRepo($targetPrefix);
         if ($catRepo === null) {
             $all = $this->repository->all();
 
-            return ['value_type' => SettingConstraintCatalog::TYPE_STRING, 'is_readonly' => false,
+            return ['value_type' => SettingConstraintCatalog::TYPE_STRING, 'is_readonly' => $isProtected,
                 'is_secret' => SettingsSecretMasker::isSecret($key), 'current_value' => (string) ($all[$key] ?? '')];
         }
         $record = $catRepo->findRecordByKey($key, $targetPrefix);
@@ -289,7 +200,7 @@ final readonly class SettingsCatalogApplicationService
 
         return [
             'value_type'    => (string) ($record['value_type'] ?? SettingConstraintCatalog::TYPE_STRING),
-            'is_readonly'   => ((int) ($record['is_readonly'] ?? 0)) === 1,
+            'is_readonly'   => $isProtected || ((int) ($record['is_readonly'] ?? 0)) === 1,
             'is_secret'     => SettingsSecretMasker::isSecret($key, $record),
             'current_value' => (string) ($record['setting_value'] ?? $fallbackAll[$key] ?? ''),
         ];
@@ -355,7 +266,7 @@ final readonly class SettingsCatalogApplicationService
         [$key, $val] = [(string) ($row['setting_key'] ?? ''), (string) ($row['setting_value'] ?? '')];
         $valType = (string) ($row['value_type'] ?? SettingConstraintCatalog::TYPE_STRING);
         $catCode = strtolower(trim((string) ($row['category'] ?? 'general'))) ?: 'general';
-        $isReadonly = ((int) ($row['is_readonly'] ?? 0)) === 1;
+        $isReadonly = ((int) ($row['is_readonly'] ?? 0)) === 1 || SettingValueValidator::isProtectedSecurityKey($key);
         $isSecret = SettingsSecretMasker::isSecret($key, $row);
         $dbName = isset($row['name']) ? (string) $row['name'] : null;
         $rule = $this->constraintCatalog->resolveRule($key, $valType, $val);

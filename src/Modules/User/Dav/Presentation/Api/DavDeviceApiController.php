@@ -40,7 +40,7 @@ final readonly class DavDeviceApiController
         private SessionInterface $session,
         private CurrentUser $currentUser,
         private Psr17Factory $psr17Factory,
-        private ?PermissionGuard $permissionGuard = null,
+        private PermissionGuard $permissionGuard,
         private ?PermissionContextFactory $contextFactory = null,
         ?RequestValidationService $requestValidator = null,
     ) {
@@ -137,11 +137,9 @@ final readonly class DavDeviceApiController
         }
 
         $guard = $this->permissionGuard;
-        $allowed = $guard !== null && (
-            $requiredAction !== null
-                ? ($guard->canAction($ctx, $requiredAction, 'dav') || $guard->canTool($ctx, 'dav'))
-                : ($guard->canView($ctx, 'dav', 'dav') || $guard->canView($ctx, 'dav') || $guard->canTool($ctx, 'dav'))
-        );
+        $allowed = $requiredAction !== null
+            ? ($guard->canAction($ctx, $requiredAction, 'dav') || $guard->canTool($ctx, 'dav'))
+            : ($guard->canView($ctx, 'dav', 'dav') || $guard->canView($ctx, 'dav') || $guard->canTool($ctx, 'dav'));
 
         return $allowed
             ? [$userId, null]

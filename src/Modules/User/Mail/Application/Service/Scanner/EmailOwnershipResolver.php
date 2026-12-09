@@ -9,6 +9,8 @@ namespace App\Modules\Mail\Application\Service\Scanner;
 defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
 use App\Core\Database\Security\SqlIdentifierValidator;
+use App\Core\Engine\Infrastructure\Schema\SqlTableSchemaHelper;
+use App\Core\Settings\Infrastructure\Service\RuntimeSettingResolver;
 use App\Core\Tier\Application\Service\TierPrefixResolver;
 use App\Modules\Mail\Domain\Model\MailMessageDetailDto;
 use PDO;
@@ -205,6 +207,66 @@ final readonly class EmailOwnershipResolver
         }
 
         return array_values(array_unique($bcc));
+    }
+
+    /**
+     * Filters inbound recipient-derived co-owners according to `mail.inbound_co_owners_from_recipients` (`#166`).
+     *
+     * @param array<int>    $coOwnerIds
+     * @param array<string> $recipientEmails
+     * @return array<int>
+     */
+    public function filterInboundRecipientCoOwners(
+        array $coOwnerIds,
+        array $recipientEmails,
+        int $scannedMailboxOwner,
+    ): array {
+        $policy = strtolower(trim(RuntimeSettingResolver::getString(
+            'mail.inbound_co_owners_from_recipients',
+            $this->pdo,
+            $this->tablePrefix,
+            'matched_mailboxes_only'
+        )));
+        if ($coOwnerIds === [] || in_array($policy, ['none', 'off'], true)) {
+            return [];
+        }
+        if ($policy === 'all_internal_recipients') {
+            return $coOwnerIds;
+        }
+        $allowedOwners = $this->resolveAllowedInboundMailboxOwners($recipientEmails, $scannedMailboxOwner);
+
+        return array_values(array_filter(
+            $coOwnerIds,
+            static fn(int $uid): bool => in_array($uid, $allowedOwners, true)
+        ));
+    }
+
+    /**
+     * @param array<string> $recipientEmails
+     * @return array<int>
+     */
+    private function resolveAllowedInboundMailboxOwners(array $recipientEmails, int $scannedMailboxOwner): array
+    {
+        $mbTbl = $this->tablePrefix . 'mod_user_mailboxes_records';
+        if (SqlTableSchemaHelper::getTableColumns($this->pdo, $mbTbl) === []) {
+            return $scannedMailboxOwner > 0 ? [$scannedMailboxOwner] : [];
+        }
+        $cleanEmails = array_values(array_unique(array_filter(
+            array_map($this->cleanEmail(...), $recipientEmails),
+            static fn(string $e): bool => $e !== ''
+        )));
+        if ($cleanEmails === []) {
+            return [];
+        }
+        $ph = implode(', ', array_fill(0, count($cleanEmails), '?'));
+        $qMb = SqlIdentifierValidator::quote($mbTbl);
+        $stmt = $this->pdo->prepare(
+            "SELECT DISTINCT `owner` FROM {$qMb} WHERE `special_access` = 1 AND LOWER(`email`) IN ({$ph})"
+        );
+
+        return ($stmt !== false && $stmt->execute($cleanEmails))
+            ? array_map('intval', $stmt->fetchAll(PDO::FETCH_COLUMN))
+            : [];
     }
 
     /**

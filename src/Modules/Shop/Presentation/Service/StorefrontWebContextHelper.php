@@ -40,7 +40,7 @@ final class StorefrontWebContextHelper
     private const string FLASH_REVIEW_ERROR = 'shop_review_error';
     private const string FLASH_REVIEW_SUCCESS = 'shop_review_success';
 
-    /** @return array{is_authenticated: bool, user_id: ?int} */
+    /** @return array{is_authenticated: bool, user_id: ?int, client_id: ?int, identity_space: string} */
     public static function buildVisitorContext(
         ServerRequestInterface $request,
         ?ShopCustomerSessionManager $sessionManager,
@@ -48,7 +48,12 @@ final class StorefrontWebContextHelper
     ): array {
         $customerId = $sessionManager?->getAuthenticatedCustomerId($request, $session);
 
-        return ['is_authenticated' => $customerId !== null, 'user_id' => $customerId];
+        return [
+            'is_authenticated' => $customerId !== null,
+            'user_id'          => $customerId,
+            'client_id'        => $customerId,
+            'identity_space'   => 'customer',
+        ];
     }
 
     public static function resolveCustomer(

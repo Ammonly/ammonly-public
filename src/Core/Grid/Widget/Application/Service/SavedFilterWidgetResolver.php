@@ -68,9 +68,7 @@ final readonly class SavedFilterWidgetResolver
             return null;
         }
 
-        $prefix = $this->resolveTablePrefix(
-            isset($params['table_prefix']) && is_string($params['table_prefix']) ? $params['table_prefix'] : null
-        );
+        $prefix = $this->resolveTablePrefix();
         $rawFilterId = $params['filter_id'] ?? $params['source_filter_id'] ?? null;
         $filterId = ($rawFilterId !== null && $rawFilterId !== '' && (int) $rawFilterId > 0)
             ? (int) $rawFilterId
@@ -85,8 +83,9 @@ final readonly class SavedFilterWidgetResolver
 
         [$module, $filter] = $resolvedPair;
         $guard = $this->guard;
+        $allFields = array_values($this->metadataRepository->findFields($module->id));
         $readableFields = array_values(array_filter(
-            $this->metadataRepository->findFields($module->id),
+            $allFields,
             static fn(FieldMetadata $f): bool => $guard->canField($context, $module->name, $f->fieldKey, 'read')
         ));
 
@@ -95,6 +94,7 @@ final readonly class SavedFilterWidgetResolver
             filter: $filter,
             readableFields: $readableFields,
             tablePrefix: $prefix,
+            allFields: $allFields,
         );
     }
 

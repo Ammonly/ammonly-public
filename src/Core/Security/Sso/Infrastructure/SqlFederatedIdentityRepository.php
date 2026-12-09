@@ -115,13 +115,10 @@ final readonly class SqlFederatedIdentityRepository implements FederatedIdentity
 
     /** {@inheritdoc} */
     public function findUserIdsForLogout(
-        int $providerId,
-        ?string $subjectIdentifier = null,
-        ?string $sessionIndex = null
+        int $providerId, ?string $subjectIdentifier = null, ?string $sessionIndex = null
     ): array {
         $conditions = ['`provider_id` = :pid', '`special_access` = 1'];
         $params = [':pid' => $providerId];
-
         if ($subjectIdentifier !== null && trim($subjectIdentifier) !== '') {
             $conditions[] = '`subject_identifier` = :sub';
             $params[':sub'] = trim($subjectIdentifier);
@@ -130,13 +127,12 @@ final readonly class SqlFederatedIdentityRepository implements FederatedIdentity
             $conditions[] = '`session_index` = :sidx';
             $params[':sidx'] = trim($sessionIndex);
         }
-
         if (count($conditions) === 2) {
             return [];
         }
-
-        $sql = "SELECT DISTINCT `user_id` FROM {$this->linksTable} WHERE " . implode(' AND ', $conditions);
-        $stmt = $this->pdo->prepare($sql);
+        $stmt = $this->pdo->prepare(
+            "SELECT DISTINCT `user_id` FROM {$this->linksTable} WHERE " . implode(' AND ', $conditions)
+        );
         $stmt->execute($params);
         /** @var list<int|string> $ids */
         $ids = $stmt->fetchAll(PDO::FETCH_COLUMN);
@@ -154,23 +150,29 @@ final readonly class SqlFederatedIdentityRepository implements FederatedIdentity
         $uniqueUsername = $this->ensureUniqueUsername($username);
         $cleanEmail = strtolower(trim($email));
         $defaults = DefaultUserRoleAssignmentResolver::resolve($this->pdo, $this->tier);
+        $hasVerCol = SqlTableSchemaHelper::hasColumn($this->pdo, $this->tier->usersTable(), 'email_verified_at');
+        $verColSql = $hasVerCol ? ', `email_verified_at`' : '';
+        $verValSql = $hasVerCol ? ', :evat' : '';
 
         $sql = "INSERT INTO {$this->usersTable} "
             . '(`username`, `email`, `password_hash`, `first_name`, `last_name`, `status`, `special_access`, '
             . '`profile_id`, `access_id`, `structure_id`, `is_superuser`, `is_mfa_enabled`, `auth_mode`, '
-            . '`created_at`, `updated_at`, `created_by`, `owner`) '
+            . "`created_at`, `updated_at`, `created_by`, `owner`{$verColSql}) "
             . 'VALUES (:uname, :email, :phash, :fname, :lname, \'active\', 1, :prof, :acc, :str, 0, 0, :amode, '
-            . ':cat, :uat, 1, 1)';
+            . ":cat, :uat, 1, 1{$verValSql})";
 
-        $stmt = $this->pdo->prepare($sql);
-        $stmt->execute([
+        $params = [
             ':uname' => $uniqueUsername, ':email' => $cleanEmail, ':phash' => $unusableHash,
             ':fname' => $firstName, ':lname' => $lastName,
             ':prof'  => $cbacAssignments['profile_id'] ?? $defaults['profile_id'],
             ':acc'   => $cbacAssignments['access_id'] ?? $defaults['access_id'],
             ':str'   => $cbacAssignments['structure_id'] ?? $defaults['structure_id'],
             ':amode' => $authMode, ':cat' => $nowStr, ':uat' => $nowStr,
-        ]);
+        ];
+        if ($hasVerCol) {
+            $params[':evat'] = $nowStr;
+        }
+        $this->pdo->prepare($sql)->execute($params);
 
         SqlUserRepository::clearCache();
 
@@ -298,10 +300,14 @@ final readonly class SqlFederatedIdentityRepository implements FederatedIdentity
         if (!SqlTableSchemaHelper::hasColumn($this->pdo, $this->tier->usersTable(), 'status')) {
             return;
         }
+        $nowStr = gmdate(self::UTC_DATETIME_FORMAT);
+        $hasVerCol = SqlTableSchemaHelper::hasColumn($this->pdo, $this->tier->usersTable(), 'email_verified_at');
+        $verSql = $hasVerCol ? ', `email_verified_at` = COALESCE(`email_verified_at`, :evat)' : '';
+        $params = [':uat' => $nowStr, ':uid' => $userId] + ($hasVerCol ? [':evat' => $nowStr] : []);
         $this->pdo->prepare(
-            "UPDATE {$this->usersTable} SET `status` = 'active', `updated_at` = :uat "
+            "UPDATE {$this->usersTable} SET `status` = 'active', `updated_at` = :uat{$verSql} "
             . "WHERE `id` = :uid AND `status` IN ('virtual', 'unverified_guest') AND `special_access` = 1"
-        )->execute([':uat' => gmdate(self::UTC_DATETIME_FORMAT), ':uid' => $userId]);
+        )->execute($params);
         SqlUserRepository::clearCache();
     }
 
@@ -319,8 +325,14 @@ final readonly class SqlFederatedIdentityRepository implements FederatedIdentity
         }
         $uCols = SqlTableSchemaHelper::getTableColumns($this->pdo, $this->tier->usersTable());
         $authSql = isset($uCols['auth_mode']) ? ", `auth_mode` = 'sso_only'" : '';
-        $this->pdo->prepare("UPDATE {$this->usersTable} SET `password_hash` = :ph{$authSql} WHERE `id` = :uid")
-            ->execute([':ph' => password_hash(bin2hex(random_bytes(32)), PASSWORD_DEFAULT), ':uid' => $userId]);
+        $verSql = isset($uCols['email_verified_at'])
+            ? ', `email_verified_at` = COALESCE(`email_verified_at`, :evat)'
+            : '';
+        $params = [
+            ':ph' => password_hash(bin2hex(random_bytes(32)), PASSWORD_DEFAULT), ':uid' => $userId,
+        ] + (isset($uCols['email_verified_at']) ? [':evat' => gmdate(self::UTC_DATETIME_FORMAT)] : []);
+        $this->pdo->prepare("UPDATE {$this->usersTable} SET `password_hash` = :ph{$authSql}{$verSql} WHERE `id` = :uid")
+            ->execute($params);
         $sessTable = $this->tier->sessionsTable();
         if (SqlTableSchemaHelper::getTableColumns($this->pdo, $sessTable) !== []) {
             SessionLifecycleArchiver::archiveUserSessions($this->pdo, $sessTable, $userId, 'sso_prehijack_revoked');
@@ -349,18 +361,14 @@ final readonly class SqlFederatedIdentityRepository implements FederatedIdentity
     private function isUniqueConstraintViolation(PDOException $e): bool
     {
         $msg = strtolower($e->getMessage());
-        return $e->getCode() === '23000'
-            || str_contains($msg, 'unique')
-            || str_contains($msg, 'duplicate');
+        return $e->getCode() === '23000' || str_contains($msg, 'unique') || str_contains($msg, 'duplicate');
     }
 
-    /**
-     * @return array{id: int, user_id: int, special_access: int}|null
-     */
+    /** @return array{id: int, user_id: int, special_access: int}|null */
     private function findAnyLink(int $providerId, string $subjectIdentifier, bool $lockForUpdate): ?array
     {
-        $isSqlite = $this->pdo->getAttribute(PDO::ATTR_DRIVER_NAME) === 'sqlite';
-        $forUpdate = ($lockForUpdate && !$isSqlite) ? ' FOR UPDATE' : '';
+        $forUpdate = ($lockForUpdate && $this->pdo->getAttribute(PDO::ATTR_DRIVER_NAME) !== 'sqlite')
+            ? ' FOR UPDATE' : '';
         $stmt = $this->pdo->prepare(
             "SELECT `id`, `user_id`, `special_access` FROM {$this->linksTable} "
             . "WHERE `provider_id` = :pid AND `subject_identifier` = :sub LIMIT 1{$forUpdate}"
@@ -368,13 +376,9 @@ final readonly class SqlFederatedIdentityRepository implements FederatedIdentity
         $stmt->execute([':pid' => $providerId, ':sub' => trim($subjectIdentifier)]);
         /** @var array<string, mixed>|false $row */
         $row = $stmt->fetch(PDO::FETCH_ASSOC);
-        if ($row === false) {
-            return null;
-        }
 
-        return [
-            'id'             => (int) $row['id'],
-            'user_id'        => (int) $row['user_id'],
+        return $row === false ? null : [
+            'id' => (int) $row['id'], 'user_id' => (int) $row['user_id'],
             'special_access' => (int) ($row['special_access'] ?? 1),
         ];
     }

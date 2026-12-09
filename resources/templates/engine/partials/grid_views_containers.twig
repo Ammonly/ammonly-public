@@ -27,6 +27,7 @@
                             '12-column grid is ready.'
                         ) }}
                     </p>
+                    {% if can_add_widget|default(false) %}
                     <button type="button"
                             class="btn btn-primary btn-sm btn-open-widget-builder"
                             data-bs-toggle="modal"
@@ -35,6 +36,7 @@
                         <i class="bi bi-plus-lg me-1" aria-hidden="true"></i>
                         {{ 'add_widget_to_grid'|trans('action')|default('Add widget to grid') }}
                     </button>
+                    {% endif %}
                 </div>
             </div>
         </div>

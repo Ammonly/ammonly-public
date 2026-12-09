@@ -56,9 +56,35 @@ final class MapTilerMapProvider implements MapProviderInterface
             return '';
         }
 
+        return $darkMode
+            ? '/api/v1/maps/tiles/maptiler/dark/{z}/{x}/{y}.png'
+            : '/api/v1/maps/tiles/maptiler/light/{z}/{x}/{y}.png';
+    }
+
+    public function buildUpstreamTileUrl(int $z, int $x, int $y, bool $darkMode = false): string
+    {
+        if (!$this->isAvailable()) {
+            return '';
+        }
         $baseUrl = rtrim(trim($this->apiUrl), '/');
-        $path = $darkMode ? self::TILE_DARK_PATH : self::TILE_LIGHT_PATH;
-        return $baseUrl . sprintf($path, urlencode($this->apiKey));
+        $tpl = $baseUrl . sprintf($darkMode ? self::TILE_DARK_PATH : self::TILE_LIGHT_PATH, urlencode($this->apiKey));
+
+        return strtr($tpl, ['{z}' => (string) $z, '{x}' => (string) $x, '{y}' => (string) $y]);
+    }
+
+    public function fetchTilePng(int $z, int $x, int $y, bool $darkMode = false): ?string
+    {
+        $url = $this->buildUpstreamTileUrl($z, $x, $y, $darkMode);
+        if ($url === '') {
+            return null;
+        }
+        if ($this->httpRequester !== null) {
+            $raw = ($this->httpRequester)($url);
+
+            return is_string($raw) && $raw !== '' ? $raw : null;
+        }
+
+        return $this->executeBinaryCurlRequest($url);
     }
 
     public function supportsRegion(float $latitude, float $longitude): bool
@@ -183,5 +209,32 @@ final class MapTilerMapProvider implements MapProviderInterface
         $decoded = (is_string($response) && trim($response) !== '') ? json_decode($response, true) : null;
 
         return is_array($decoded) ? $decoded : null;
+    }
+
+    private function executeBinaryCurlRequest(string $url): ?string
+    {
+        if (!function_exists('curl_init') || !SsrfGuard::isUrlSafe($url, $this->allowPrivateIps)) {
+            return null;
+        }
+        try {
+            $pinnedOptions = SsrfGuard::buildPinnedCurlOptions($url, $this->allowPrivateIps);
+        } catch (\InvalidArgumentException) {
+            return null;
+        }
+        $ch = curl_init($url);
+        curl_setopt_array($ch, $pinnedOptions + [
+            CURLOPT_RETURNTRANSFER => true,
+            CURLOPT_TIMEOUT        => 3,
+            CURLOPT_CONNECTTIMEOUT => 2,
+            CURLOPT_HTTPHEADER     => [
+                'User-Agent: Ammonly-Map-Engine/1.0',
+                'Accept: image/png,image/*;q=0.8',
+            ],
+            CURLOPT_SSL_VERIFYPEER => true,
+            CURLOPT_SSL_VERIFYHOST => 2,
+        ]);
+        $raw = curl_exec($ch);
+
+        return is_string($raw) && $raw !== '' ? $raw : null;
     }
 }

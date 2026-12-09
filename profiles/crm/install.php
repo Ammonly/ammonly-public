@@ -31,7 +31,7 @@ return [
         'inventory', 'invoices', 'knowledge_base', 'ksef_sync_logs', 'mail_reputation',
         'mail_reputation_events', 'maps', 'newsletter', 'notifications', 'opportunities',
         'orders', 'partners', 'pricing_lookup', 'process_targets', 'products',
-        'project_stages', 'project_tasks', 'projects', 'quotes', 'services', 'sold_items',
+        'project_stages', 'project_tasks', 'projects', 'quotes', 'reviews', 'services', 'sold_items',
         'suppliers', 'tickets', 'user_mailboxes', 'webmail', 'work_time',
     ],
     'description'    => 'End-User SaaS CRM Business Application: sales, operations, and inventory',

@@ -11,6 +11,7 @@ defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 use App\Core\Analytics\Domain\Contract\GoogleTagSettingsProviderInterface;
 use App\Core\Analytics\Domain\Model\GoogleTagConfig;
 use App\Core\Cms\Domain\Contract\RichMediaIntegrationProviderInterface;
+use App\Core\Cms\Infrastructure\Repository\SqlRichMediaIntegrationRepository;
 use App\Core\Security\Http\IpAddressClassifier;
 use App\Core\Security\Http\SsrfGuard;
 use App\Shared\Http\SafeUriParser;
@@ -79,12 +80,13 @@ final readonly class GoogleTagConfigResolver
 
         $explicitKey = $this->extractExplicitIntegrationKey($sanitizedWidgetOpts);
         if ($explicitKey !== '') {
-            $integration = $this->integrationProvider?->findActiveIntegration($explicitKey);
+            $validExplicit = ctype_digit($explicitKey) || strtolower($explicitKey) === 'google_tag';
+            $integration = $validExplicit ? $this->findVerifiedGoogleTagIntegration($explicitKey) : null;
 
             return $integration !== null ? $this->mergeTrustedIntegration($sanitizedWidgetOpts, $integration) : null;
         }
 
-        $activeDefaultInt = $this->integrationProvider?->findActiveIntegration('google_tag');
+        $activeDefaultInt = $this->findVerifiedGoogleTagIntegration('google_tag');
         if ($activeDefaultInt !== null) {
             return $this->mergeTrustedIntegration($sanitizedWidgetOpts, $activeDefaultInt);
         }
@@ -93,6 +95,23 @@ final readonly class GoogleTagConfigResolver
         $connectRaw = $this->settingsProvider?->googleTagConnectOrigins() ?? '';
 
         return [$sanitizedWidgetOpts, $baseUrl, $connectRaw];
+    }
+
+    /** @return array<string, mixed>|null */
+    private function findVerifiedGoogleTagIntegration(string $lookupKey): ?array
+    {
+        if ($this->integrationProvider === null) {
+            return null;
+        }
+        $integration = $this->integrationProvider instanceof SqlRichMediaIntegrationRepository
+            ? $this->integrationProvider->findActiveIntegration($lookupKey, ['google_tag'])
+            : $this->integrationProvider->findActiveIntegration($lookupKey);
+        if ($integration === null) {
+            return null;
+        }
+        $rowDriver = strtolower(trim((string) ($integration['driver'] ?? '')));
+
+        return ($rowDriver === '' || $rowDriver === 'google_tag') ? $integration : null;
     }
 
     /**

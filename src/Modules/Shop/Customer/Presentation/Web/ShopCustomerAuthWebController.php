@@ -9,7 +9,8 @@ namespace App\Modules\Shop\Customer\Presentation\Web;
 defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
 use App\Core\Security\{
-    Http\ClientIpResolver, Mfa\MfaTicketIssuerInterface, Sso\Domain\Repository\SsoProviderRepositoryInterface
+    Http\ClientIpResolver, Http\LoginErrorCodeAllowlist, Mfa\MfaTicketIssuerInterface,
+    Sso\Domain\Repository\SsoProviderRepositoryInterface
 };
 use App\Core\Session\Domain\Model\SessionAuthMethod;
 use App\Core\Tier\Domain\Model\AppTier;
@@ -19,7 +20,8 @@ use App\Modules\Shop\Cart\Application\Service\{ShopCartService, ShopCartSyncCoor
 use App\Modules\Shop\Catalog\Application\Service\ShopCatalogService;
 use App\Modules\Shop\Customer\Application\DTO\{ShopCustomerLoginDto, ShopCustomerRegisterDto};
 use App\Modules\Shop\Customer\Application\Service\{
-    ShopCustomerAccountService, ShopCustomerRegistrationMailerService, ShopCustomerSessionManager
+    ShopCustomerAccountService, ShopCustomerEmailVerificationService, ShopCustomerRegistrationMailerService,
+    ShopCustomerSessionManager
 };
 use App\Modules\Shop\Customer\Domain\Model\ShopCustomer;
 use App\Modules\Shop\Newsletter\Application\{DTO\ShopNewsletterSubscribeDto, Service\ShopNewsletterService};
@@ -61,7 +63,8 @@ final readonly class ShopCustomerAuthWebController
         private ?SsoProviderRepositoryInterface $ssoProviderRepository = null,
         private ?AccountLockoutManager $lockoutManager = null, private ?Closure $failedAttemptRecorder = null,
         private ?ShopCustomerRegistrationMailerService $registrationMailer = null,
-        private ?TranslatorInterface $translator = null
+        private ?TranslatorInterface $translator = null,
+        private ?ShopCustomerEmailVerificationService $emailVerification = null,
     ) {}
 
     public function loginForm(ServerRequestInterface $request): ResponseInterface
@@ -70,12 +73,11 @@ final readonly class ShopCustomerAuthWebController
             return $this->redirect(self::ROUTE_ACCOUNT);
         }
         $q = $request->getQueryParams();
-        $err = (string) ($q['error'] ?? '');
         $notice = (string) ($q['notice'] ?? '');
         $loc = StorefrontWebContextHelper::resolveShopLocale($request);
 
         return $this->renderTemplate($request, self::VIEW_LOGIN, [
-            'error_msg'   => $err !== '' ? $err : null,
+            'error_msg'   => LoginErrorCodeAllowlist::message($q['error'] ?? null, $this->translator, $loc),
             'info_msg'    => $notice === 'check_email' ? StorefrontWebContextHelper::translateShopKey(
                 $this->translator, 'auth_notice_check_email', $loc,
                 'Check your email inbox for account access and password setup instructions.'
@@ -87,14 +89,8 @@ final readonly class ShopCustomerAuthWebController
         ]);
     }
 
-    public function login(ServerRequestInterface $request): ResponseInterface
-    {
-        return $this->loginSubmit($request);
-    }
-    public function register(ServerRequestInterface $request): ResponseInterface
-    {
-        return $this->registerSubmit($request);
-    }
+    public function login(ServerRequestInterface $request): ResponseInterface { return $this->loginSubmit($request); }
+    public function register(ServerRequestInterface $r): ResponseInterface { return $this->registerSubmit($r); }
 
     public function loginSubmit(ServerRequestInterface $request): ResponseInterface
     {
@@ -118,11 +114,30 @@ final readonly class ShopCustomerAuthWebController
         if ($locked !== null) {
             return $locked;
         }
-        $customer = $this->customerService->authenticate($dto->email, $dto->password);
+        $customer = $this->customerService->authenticate($dto->email, $dto->password)
+            ?? $this->tryConfirmPendingEmailOnLogin($request, $dto);
 
         return $customer === null
             ? $this->handleFailedPasswordAttempt($request, $email, $ip, $userAgent, $knownId)
             : $this->finalizeCustomerWebLogin($request, $customer);
+    }
+
+    private function tryConfirmPendingEmailOnLogin(
+        ServerRequestInterface $req, ShopCustomerLoginDto $dto
+    ): ?ShopCustomer {
+        $retUrl = StorefrontWebContextHelper::resolveSafeShopReturnUrl($req, self::ROUTE_ACCOUNT);
+        if ($this->emailVerification === null || !str_starts_with($retUrl, '/shop/verify-email?')) {
+            return null;
+        }
+        parse_str((string) parse_url($retUrl, PHP_URL_QUERY), $q);
+        $tok = trim((string) ($q['token'] ?? ''));
+        $cand = $tok !== '' ? $this->customerService->authenticatePasswordOnly($dto->email, $dto->password) : null;
+        if ($cand === null || !$this->emailVerification->confirm($cand->id, $tok)) {
+            return null;
+        }
+        $this->customerService->confirmEmailOwnership($cand->id, $this->session?->getId());
+
+        return $this->customerService->authenticate($dto->email, $dto->password);
     }
 
     private function finalizeCustomerWebLogin(ServerRequestInterface $req, ShopCustomer $customer): ResponseInterface
@@ -248,23 +263,22 @@ final readonly class ShopCustomerAuthWebController
         $ip = ClientIpResolver::fromEnvironment()->resolve($request);
         $host = $request->getUri()->getHost();
         $existing = $this->customerService->findCustomerByEmail($dto->email);
+        $ret = StorefrontWebContextHelper::resolveSafeShopReturnUrl($request, self::ROUTE_ACCOUNT);
+        $checkEmailUrl = self::ROUTE_LOGIN . '?notice=check_email'
+            . ($ret !== self::ROUTE_ACCOUNT ? '&return_url=' . rawurlencode($ret) : '');
         if ($existing !== null) {
             $this->registrationMailer?->sendExistingAccountRecoveryEmail(
                 $existing, $ip, $request->getHeaderLine('User-Agent'), $loc, $host
             );
-            $ret = StorefrontWebContextHelper::resolveSafeShopReturnUrl($request, self::ROUTE_ACCOUNT);
-            $suffix = $ret !== self::ROUTE_ACCOUNT ? '&return_url=' . rawurlencode($ret) : '';
-
-            return $this->redirect(self::ROUTE_LOGIN . '?notice=check_email' . $suffix);
+            return $this->redirect($checkEmailUrl);
         }
-
         try {
             $customer = $this->customerService->register($dto);
             $this->registrationMailer?->sendWelcomeEmail($customer, $loc, $host);
             $this->subscribeNewsletterSafely($dto, $customer, $loc, $ip, $host);
-            $targetUrl = StorefrontWebContextHelper::resolveSafeShopReturnUrl($request, self::ROUTE_ACCOUNT);
-
-            return $this->completeSessionAndRedirect($request, $customer, $targetUrl, true);
+            return ($this->configService?->requireEmailVerificationBeforeLogin() ?? true)
+                ? $this->redirect($checkEmailUrl)
+                : $this->completeSessionAndRedirect($request, $customer, $ret, true);
         } catch (InvalidArgumentException $e) {
             return $this->renderRegisterWithError($request, $e->getMessage());
         }
@@ -301,10 +315,8 @@ final readonly class ShopCustomerAuthWebController
 
     public function logout(?ServerRequestInterface $request = null): ResponseInterface
     {
-        if ($this->session !== null) {
-            $this->sessionManager->logout($this->session, $request);
-        }
-        return $this->redirect('/shop')->withAddedHeader(
+        $this->session !== null && $this->sessionManager->logout($this->session, $request);
+        return $this->redirect('/shop')->withHeader('Clear-Site-Data', '"storage"')->withAddedHeader(
             'Set-Cookie', StorefrontWebContextHelper::buildExpiredCartCookieHeader($request, self::COOKIE_NAME)
         );
     }
@@ -314,9 +326,7 @@ final readonly class ShopCustomerAuthWebController
         ServerRequestInterface $req, string $email, string $ip,
         string $template = self::VIEW_LOGIN, array $extra = [], ?int $knownId = null
     ): ?ResponseInterface {
-        if ($this->lockoutManager === null) {
-            return null;
-        }
+        if ($this->lockoutManager === null) { return null; }
         if ($this->lockoutManager->isIpBlocked($ip)) {
             $msg = 'Too many failed login attempts from your IP address. Please try again later.';
             return $this->renderTemplate($req, $template, array_merge($extra, ['error_msg' => $msg]), 423);
@@ -328,9 +338,7 @@ final readonly class ShopCustomerAuthWebController
     private function handleFailedPasswordAttempt(
         ServerRequestInterface $req, string $email, string $ip, ?string $ua, ?int $knownId = null
     ): ResponseInterface {
-        if ($this->failedAttemptRecorder !== null) {
-            ($this->failedAttemptRecorder)($email, $ip, $ua, $knownId, 1);
-        }
+        $this->failedAttemptRecorder !== null && ($this->failedAttemptRecorder)($email, $ip, $ua, $knownId, 1);
         $lock = $this->lockoutManager?->recordFailedAttemptAndEvaluate($email, $ip, $ua, $knownId);
         return $lock !== null ? $this->buildLockedResponse($req, self::VIEW_LOGIN, [], $lock)
             : $this->renderTemplate($req, self::VIEW_LOGIN, ['error_msg' => 'Invalid email address or password.'], 400);
@@ -339,11 +347,8 @@ final readonly class ShopCustomerAuthWebController
     private function handleFailedMfaAttempt(ServerRequestInterface $req, string $ticket, int $id): ResponseInterface
     {
         $ip = ClientIpResolver::fromEnvironment()->resolve($req);
-        $rawUa = trim($req->getHeaderLine('User-Agent'));
-        $ua = $rawUa !== '' ? $rawUa : null;
-        if ($this->failedAttemptRecorder !== null) {
-            ($this->failedAttemptRecorder)((string) $id, $ip, $ua, $id, 3);
-        }
+        $ua = trim($req->getHeaderLine('User-Agent')) ?: null;
+        $this->failedAttemptRecorder !== null && ($this->failedAttemptRecorder)((string) $id, $ip, $ua, $id, 3);
         $lock = $this->lockoutManager?->recordFailedMfaAttemptAndEvaluate((string) $id, $ip, $ua, $id);
         if ($lock !== null) {
             $this->mfaTicketIssuer?->consumeMfaTicket($ticket);
@@ -380,20 +385,15 @@ final readonly class ShopCustomerAuthWebController
             $req, $this->catalogService, $this->cartService, $this->sessionManager,
             $this->session, $this->ssoProviderRepository, self::ROUTE_ACCOUNT
         );
-
         return StorefrontWebContextHelper::createHtmlResponse(
             $this->responseFactory, $this->twig->render($template, array_merge($base, $extra)), $status
         );
     }
 
-    private function resolveSessionMfaTicket(): string
-    {
-        $ticket = $this->session?->get('shop_mfa_ticket');
-        return is_string($ticket) ? $ticket : '';
+    private function resolveSessionMfaTicket(): string {
+        $t = $this->session?->get('shop_mfa_ticket'); return is_string($t) ? $t : '';
     }
-
-    private function redirect(string $url): ResponseInterface
-    {
-        return $this->responseFactory->createResponse(302)->withHeader('Location', $url);
+    private function redirect(string $u): ResponseInterface {
+        return $this->responseFactory->createResponse(302)->withHeader('Location', $u);
     }
 }

@@ -90,7 +90,7 @@ final readonly class SqlStorefrontGuestBindingRepository implements StorefrontGu
     {
         $shopPrefix = AppTier::shop()->prefix();
         $shopUsersTable = AppTier::shop()->moduleTable('users');
-        $defaults = DefaultUserRoleAssignmentResolver::resolve($this->pdo, $shopPrefix, $defaultProfileId, 2);
+        $defaults = DefaultUserRoleAssignmentResolver::resolve($this->pdo, $shopPrefix, $defaultProfileId);
         $fallbackProf = $defaults['profile_id'] ?? 0;
         $fallbackAcc = $defaults['access_id'] ?? 0;
         $result = [$fallbackProf, $fallbackAcc];

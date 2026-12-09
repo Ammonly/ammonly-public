@@ -171,14 +171,14 @@ final class ProfileMatrixCompiler implements ResettableCacheInterface
             : [];
 
         $tierActions = $allActions[$tier->prefix()] ?? ($allActions['default'] ?? []);
-        $moduleActions = $isCrud
-            ? $this->resolveModuleActions($moduleName, $module->id, $tierActions, $actionPerms, $actionMfa)
+        $moduleActions = ($isCrud || $module->hasGrid)
+            ? $this->resolveModuleActions($module, $tierActions, $actionPerms, $actionMfa)
             : [];
 
         return [
             'module_id' => $module->id, 'name' => $moduleName, 'module_name' => $moduleName,
             'label' => $module->label, 'icon' => $module->getIconClass(), 'icon_class' => $module->getIconClass(),
-            'type' => $module->type, 'is_crud' => $isCrud, 'tier_id' => $tier->tierId(),
+            'type' => $module->type, 'is_crud' => $isCrud, 'has_grid' => $module->hasGrid, 'tier_id' => $tier->tierId(),
             'tier' => $tier->value, 'scope' => $tier->value, 'is_panel' => $tier->isPanel(),
             'is_crm' => $tier->isCrm(), 'is_helpdesk' => $tier->isHelpdesk(), 'is_shop' => $tier->isShop(),
             'is_user' => $tier->isCrm(), 'is_admin' => $tier->isPanel(),
@@ -201,20 +201,24 @@ final class ProfileMatrixCompiler implements ResettableCacheInterface
      * @return list<array<string, mixed>>
      */
     private function resolveModuleActions(
-        string $moduleName,
-        int $moduleId,
+        ModuleMetadata $module,
         array $allActions,
         array $actionPerms,
         array $actionMfa = [],
     ): array {
         $items = [];
+        $moduleName = $module->name;
+        $isCrud = $module->type === 'crud';
         foreach ($allActions as $act) {
             $category = (string) ($act['category'] ?? '');
             $targetType = (string) ($act['target_type'] ?? '');
             if ($category === 'system' || $category === 'webmail' || $targetType === 'global') {
                 continue;
             }
-            if (!$this->actionAppliesToModule($act, $moduleId)) {
+            if (($category === 'grid_widget' && !$module->hasGrid) || (!$isCrud && $category !== 'grid_widget')) {
+                continue;
+            }
+            if (!$this->actionAppliesToModule($act, $module->id)) {
                 continue;
             }
 

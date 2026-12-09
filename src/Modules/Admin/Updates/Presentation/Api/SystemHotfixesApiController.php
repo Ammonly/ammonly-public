@@ -291,7 +291,8 @@ final readonly class SystemHotfixesApiController
         ?SudoModeMiddleware $sudoMiddleware,
     ): ?ResponseInterface {
         $profileId = $ctx->actorProfileId;
-        $needsCheck = $profileMfaRepo !== null
+        $needsCheck = \App\Core\Security\StepUp\Policy\HighRiskAdminSudoGate::isOperationStepUpEnabled()
+            && $profileMfaRepo !== null
             && $sudoMiddleware !== null
             && $profileId !== null && $profileId > 0
             && $request->getAttribute('auth_type') === 'session'

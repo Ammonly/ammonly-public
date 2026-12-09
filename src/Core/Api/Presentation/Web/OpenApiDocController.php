@@ -45,13 +45,10 @@ final readonly class OpenApiDocController
     public static function generateDocToken(
         ?int $timestamp = null,
         string $tierScope = '*',
-        int $userId = 0
+        int $userId = 0,
+        ?string $sessionId = null
     ): string {
-        return OpenApiDocAccessGuard::generateToken(
-            $timestamp,
-            $tierScope,
-            $userId
-        );
+        return OpenApiDocAccessGuard::generateToken($timestamp, $tierScope, $userId, $sessionId);
     }
 
     /**
@@ -235,6 +232,7 @@ final readonly class OpenApiDocController
         $strictActorTier = OpenApiDocAccessGuard::resolveActorTier($request, $this->profile?->name, null);
         $actorTier = $strictActorTier ?? $tier;
         $actorUserId = OpenApiDocAccessGuard::resolveActorUserId($request);
+        $reqSessId = OpenApiDocAccessGuard::resolveRequestSessionId($request);
 
         if (self::hasValidDocToken($request) && is_string($queryParams['doc_token'] ?? null)) {
             $incoming = trim($queryParams['doc_token']);
@@ -242,10 +240,12 @@ final readonly class OpenApiDocController
             $canReuse = $strictActorTier === null
                 || $strictActorTier->isPanel()
                 || $incomingScope === $strictActorTier->value;
-            $docToken = $canReuse ? $incoming : self::generateDocToken(null, $strictActorTier->value, $actorUserId);
+            $docToken = $canReuse
+                ? $incoming
+                : self::generateDocToken(null, $strictActorTier->value, $actorUserId, $reqSessId);
         } else {
             $scope = OpenApiDocAccessGuard::resolveSessionTokenScope($actorTier, $tier, $isAllTiers);
-            $docToken = $scope !== '' ? self::generateDocToken(null, $scope, $actorUserId) : '';
+            $docToken = $scope !== '' ? self::generateDocToken(null, $scope, $actorUserId, $reqSessId) : '';
         }
 
         if ($docToken === '') {

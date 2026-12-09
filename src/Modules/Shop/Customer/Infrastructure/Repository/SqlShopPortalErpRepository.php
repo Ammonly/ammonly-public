@@ -20,6 +20,7 @@ use PDO;
 final readonly class SqlShopPortalErpRepository
 {
     private const string SQL_FROM_OPEN = 'FROM `';
+    private const string SQL_AND_SPECIAL_ACCESS = ' AND `special_access` = 1';
     private string $tablePrefix;
 
     public function __construct(
@@ -53,7 +54,7 @@ final readonly class SqlShopPortalErpRepository
         }
         $ordersTable = $this->ordersTable();
         $cols = SqlTableSchemaHelper::getTableColumns($this->pdo, $ordersTable);
-        $access = isset($cols['special_access']) ? ' AND `special_access` = 1' : '';
+        $access = isset($cols['special_access']) ? self::SQL_AND_SPECIAL_ACCESS : '';
         $stmt = $this->pdo->prepare(
             "SELECT `id` FROM `{$ordersTable}` WHERE `id` = :oid AND `user_id` = :uid{$access} LIMIT 1"
         );
@@ -249,6 +250,33 @@ final readonly class SqlShopPortalErpRepository
     public function fetchUpcomingAppointments(int $customerId): array
     {
         return $this->appointmentsRepo()->fetchUpcomingAppointments($customerId);
+    }
+
+    public function countActiveFutureAppointments(int $customerId, string $nowStr): int
+    {
+        return $this->appointmentsRepo()->countActiveFutureAppointments($customerId, $nowStr);
+    }
+
+    public function isCustomerEmailVerified(int $customerId): bool
+    {
+        return $this->isEmailVerified($customerId);
+    }
+
+    public function hasPaidCustomerOrder(int $customerId): bool
+    {
+        $ordersTable = $this->tablePrefix . 'mod_orders_records';
+        $cols = SqlTableSchemaHelper::getTableColumns($this->pdo, $ordersTable);
+        if ($customerId <= 0 || $cols === []) {
+            return false;
+        }
+        $payClause = isset($cols['payment_status']) ? " AND `payment_status` = 'paid'" : '';
+        $accClause = isset($cols['special_access']) ? self::SQL_AND_SPECIAL_ACCESS : '';
+        $stmt = $this->pdo->prepare(
+            "SELECT `id` FROM `{$ordersTable}` WHERE `user_id` = :uid{$payClause}{$accClause} LIMIT 1"
+        );
+        $stmt->execute([':uid' => $customerId]);
+
+        return $stmt->fetchColumn() !== false;
     }
 
     /** @return array{0: list<int>, 1: list<int>} */

@@ -11,6 +11,8 @@ defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 use App\Core\Security\Password\CompromisedPasswordValidatorInterface;
 use App\Core\Security\Password\HibpCompromisedPasswordValidator;
 use App\Core\Security\Password\PasswordStrengthValidator;
+use App\Core\Security\Password\PasswordTimingEqualizer;
+use App\Core\Settings\Infrastructure\Service\RuntimeSettingResolver;
 use App\Core\Tier\Application\Service\TierPrefixResolver;
 use App\Core\Tier\Domain\Model\AppTier;
 use App\Core\Time\Domain\Contract\NtpTimeSyncServiceInterface;
@@ -55,6 +57,7 @@ final readonly class PasswordResetService implements PasswordResetServiceInterfa
     private SqlPasswordResetRepository $tokenRepository;
     private PasswordStrengthValidator $strengthValidator;
     private string $tablePrefix;
+    private PDO $pdo;
 
     public function __construct(
         PDO $pdo,
@@ -67,6 +70,7 @@ final readonly class PasswordResetService implements PasswordResetServiceInterfa
         ?PasswordStrengthValidator $strengthValidator = null,
         private ?AccountUnlockService $unlockService = null
     ) {
+        $this->pdo = $pdo;
         $this->tablePrefix = $tablePrefix ?? (new TierPrefixResolver())->resolvePrefix();
         $this->timeService = $timeService ?? new NtpTimeSyncService($pdo);
         $this->mailSender = $mailSender ?? new SystemMailSenderService($pdo, null, null, $this->tablePrefix);
@@ -89,26 +93,30 @@ final readonly class PasswordResetService implements PasswordResetServiceInterfa
         $genericMessage = self::GENERIC_SUCCESS_MESSAGE;
 
         if ($cleanInput === '' || strtolower($cleanInput) === self::SYSTEM_USERNAME) {
+            PasswordTimingEqualizer::equalize($cleanInput, PasswordTimingEqualizer::BCRYPT_DIGEST);
             return ['success' => true, 'message' => $genericMessage];
         }
 
         $activeTier = $this->resolveActiveTier();
         $userType = $this->canonicalUserTypeForTier($activeTier);
         $user = $this->userRepository->findByUsernameOrEmail($cleanInput);
+        $now = $this->timeService->getAdjustedDateTime();
 
         if (
             $user === null
             || !$user->isActive()
             || strtolower($user->getUsername()) === self::SYSTEM_USERNAME
             || !$user->allowsLocalPasswordLogin()
+            || $this->isAccountResetThrottled((int) $user->getId(), $now)
         ) {
+            PasswordTimingEqualizer::equalize($cleanInput, PasswordTimingEqualizer::BCRYPT_DIGEST);
             return ['success' => true, 'message' => $genericMessage];
         }
 
         $rawToken = bin2hex(random_bytes(32));
         $tokenHash = hash('sha256', $rawToken);
-        $now = $this->timeService->getAdjustedDateTime();
-        $expiresAt = $now->add(new DateInterval('PT' . self::TOKEN_LIFETIME_MINUTES . 'M'));
+        $ttlMinutes = $this->resolveTokenTtlMinutes();
+        $expiresAt = $now->add(new DateInterval('PT' . $ttlMinutes . 'M'));
 
         $this->tokenRepository->insertResetToken(
             userId: (int) $user->getId(),
@@ -134,7 +142,7 @@ final readonly class PasswordResetService implements PasswordResetServiceInterfa
                 'reset_token'            => $encodedToken,
                 'user_name'              => $user->getUsername(),
                 'reset_url'              => $resetUrl,
-                'token_lifetime_minutes' => (string) self::TOKEN_LIFETIME_MINUTES,
+                'token_lifetime_minutes' => (string) $ttlMinutes,
                 'expires_at'             => $expiresAt->format('Y-m-d H:i:s'),
                 'ip_address'             => $ipAddress,
             ],
@@ -142,6 +150,30 @@ final readonly class PasswordResetService implements PasswordResetServiceInterfa
         );
 
         return ['success' => true, 'message' => $genericMessage];
+    }
+
+    private function resolveTokenTtlMinutes(): int
+    {
+        $configured = RuntimeSettingResolver::getInt(
+            'auth.password_reset_token_ttl_minutes', $this->pdo, $this->tablePrefix, 120
+        );
+
+        return max(5, min(120, $configured));
+    }
+
+    private function isAccountResetThrottled(int $userId, DateTimeImmutable $now): bool
+    {
+        $maxPerHour = max(1, RuntimeSettingResolver::getInt(
+            'auth.password_reset_max_per_hour', $this->pdo, $this->tablePrefix, 50
+        ));
+        try {
+            return $this->tokenRepository->countRecentRequestsForUser(
+                $userId, $now->sub(new DateInterval('PT1H'))
+            ) >= $maxPerHour;
+        } catch (Exception $e) {
+            error_log('[PasswordResetService] Reset throttle probe failed: ' . $e->getMessage());
+            return false;
+        }
     }
 
     /** {@inheritdoc} */

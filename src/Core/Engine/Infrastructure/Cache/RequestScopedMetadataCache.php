@@ -236,25 +236,35 @@ final class RequestScopedMetadataCache implements
     }
 
     /** {@inheritdoc} */
-    public function findAllUserOptions(?string $tablePrefix = null): array
+    public function findAllUserOptions(?string $tablePrefix = null, ?PermissionContext $context = null): array
     {
-        $key = $tablePrefix ?? 'default';
+        $key = ($tablePrefix ?? 'default') . self::buildContextSuffix($context);
         if (!isset($this->userOptionsCache[$key])) {
-            $this->userOptionsCache[$key] = $this->inner->findAllUserOptions($tablePrefix);
+            $this->userOptionsCache[$key] = $this->inner->findAllUserOptions($tablePrefix, $context);
         }
 
         return $this->userOptionsCache[$key];
     }
 
     /** {@inheritdoc} */
-    public function findAllStructureOptions(?string $tablePrefix = null): array
+    public function findAllStructureOptions(?string $tablePrefix = null, ?PermissionContext $context = null): array
     {
-        $key = $tablePrefix ?? 'default';
+        $key = ($tablePrefix ?? 'default') . self::buildContextSuffix($context);
         if (!isset($this->structureOptionsCache[$key])) {
-            $this->structureOptionsCache[$key] = $this->inner->findAllStructureOptions($tablePrefix);
+            $this->structureOptionsCache[$key] = $this->inner->findAllStructureOptions($tablePrefix, $context);
         }
 
         return $this->structureOptionsCache[$key];
+    }
+
+    private static function buildContextSuffix(?PermissionContext $context): string
+    {
+        if ($context === null) {
+            return '';
+        }
+        $ownerFlag = $context->ownerScopeEnabled ? '1' : '0';
+
+        return '_' . $context->getCacheScopeKey() . '_p' . ($context->actorProfileId ?? 0) . '_o' . $ownerFlag;
     }
 
     /** {@inheritdoc} */

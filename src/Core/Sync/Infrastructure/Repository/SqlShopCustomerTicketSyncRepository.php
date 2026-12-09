@@ -9,6 +9,7 @@ namespace App\Core\Sync\Infrastructure\Repository;
 defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
 use App\Core\Engine\Infrastructure\Schema\SqlTableSchemaHelper;
+use App\Core\Sync\Infrastructure\Security\ShopToCrmCorrelationOwnershipGuard;
 use App\Core\Tier\Domain\Model\AppTier;
 use PDO;
 
@@ -131,6 +132,19 @@ final readonly class SqlShopCustomerTicketSyncRepository
         return ($id !== false && (int) $id > 0) ? (int) $id : null;
     }
 
+    public function findCrmTicketIdByShopTicketId(int $shopTicketId): ?int
+    {
+        return ShopToCrmCorrelationOwnershipGuard::findCrmTicketIdByShopTicketId($this->pool->crm(), $shopTicketId);
+    }
+
+    public function isCrmTicketOwnedByShopSource(
+        int $crmTicketId, int $shopTicketId, string $ticketNo, int $crmCompanyId, bool $alreadyMapped
+    ): bool {
+        return ShopToCrmCorrelationOwnershipGuard::isCrmTicketOwnedByShopSource(
+            $this->pool->crm(), $crmTicketId, $shopTicketId, $ticketNo, $crmCompanyId, $alreadyMapped
+        );
+    }
+
     /** @return array<string, mixed>|null */
     public function findShopCompanyRow(?int $shopCompanyId, ?int $orderId): ?array
     {
@@ -174,7 +188,7 @@ final readonly class SqlShopCustomerTicketSyncRepository
         if ($existingCrmId !== null && $existingCrmId > 0) {
             $crmPdo->prepare(
                 "UPDATE `{$crmPrefix}mod_tickets_records` SET `subject` = :subj, `description` = :descr, "
-                . '`priority` = :prio, `category` = :cat WHERE `id` = :id'
+                . '`priority` = :prio, `category` = :cat WHERE `id` = :id AND `special_access` = 1'
             )->execute([
                 ':subj'  => $data['subject'],
                 ':descr' => $data['description'],
@@ -195,6 +209,7 @@ final readonly class SqlShopCustomerTicketSyncRepository
             'company_id'         => $data['company_id'],
             'contract_id'        => $data['contract_id'] ?? null,
             'sold_item_id'       => $data['sold_item_id'] ?? null,
+            'shop_ticket_id'     => $data['shop_ticket_id'] ?? null,
             'channel'            => 'portal',
             'first_response_due' => $data['first_response_due'] ?? null,
             'resolution_due'     => $data['resolution_due'] ?? null,

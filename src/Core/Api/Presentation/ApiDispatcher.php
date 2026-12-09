@@ -37,8 +37,10 @@ use App\Core\ModuleBuilder\Presentation\Api\ModuleBuilderApiController;
 use App\Core\Preference\Presentation\Api\UserPreferencesApiController;
 use App\Core\Search\Presentation\Api\{GlobalSearchApiController, SearchSettingsApiController};
 use App\Core\Security\{
-    Middleware\CsrfMiddleware, Middleware\RateLimiterMiddleware, StepUp\Middleware\SudoModeMiddleware,
-    StepUp\Policy\HighRiskAdminSudoGate, StepUp\Presentation\Api\SudoApiController,
+    Middleware\CsrfMiddleware, Middleware\RateLimiterMiddleware,
+    StepUp\Exception\MfaStepUpRequiredException, StepUp\Http\MfaStepUpResponseBuilder,
+    StepUp\Middleware\SudoModeMiddleware, StepUp\Policy\HighRiskAdminSudoGate,
+    StepUp\Policy\ProfileMfaStepUpEnforcer, StepUp\Presentation\Api\SudoApiController,
 };
 use App\Core\Settings\Presentation\Api\SettingsApiController;
 use App\Core\Sync\Application\Service\SyncExecutionContext;
@@ -290,6 +292,7 @@ readonly class ApiDispatcher
         PermissionContext $context,
         ?\Closure $domainFallback = null,
     ): ResponseInterface {
+        $context = ProfileMfaStepUpEnforcer::enrichContextFromRequest($context, $req, $this->sudoMiddleware);
         $req = $req->withAttribute('permission_context', $context);
         $normPath = $this->publicRouteResolver->normalizeApiPath($path);
         $profileRepo = $this->resolveProfileMfaRepository();
@@ -301,19 +304,23 @@ readonly class ApiDispatcher
             );
         }
 
-        return HighRiskAdminSudoGate::guardIfRequired(
-            $this->sudoMiddleware,
-            $normPath,
-            $req,
-            fn(): ResponseInterface => $this->controlPlaneRouteGroup->route($normPath, $req, $context)
-                ?? $this->engineRouteGroup->route($normPath, $req, $context)
-                ?? $this->commerceRouteGroup->route($normPath, $req, $context)
-                ?? $this->invoicesRouteGroup->route($normPath, $req, $context)
-                ?? $this->systemRouteGroup->route($normPath, $req, $context)
-                ?? ($domainFallback !== null ? $domainFallback($req) : null)
-                ?? $this->jsonError($this->factory, 'API endpoint not found.', 404),
-            $profileRepo
-        );
+        try {
+            return HighRiskAdminSudoGate::guardIfRequired(
+                $this->sudoMiddleware,
+                $normPath,
+                $req,
+                fn(): ResponseInterface => $this->controlPlaneRouteGroup->route($normPath, $req, $context)
+                    ?? $this->engineRouteGroup->route($normPath, $req, $context)
+                    ?? $this->commerceRouteGroup->route($normPath, $req, $context)
+                    ?? $this->invoicesRouteGroup->route($normPath, $req, $context)
+                    ?? $this->systemRouteGroup->route($normPath, $req, $context)
+                    ?? ($domainFallback !== null ? $domainFallback($req) : null)
+                    ?? $this->jsonError($this->factory, 'API endpoint not found.', 404),
+                $profileRepo
+            );
+        } catch (MfaStepUpRequiredException $e) {
+            return MfaStepUpResponseBuilder::buildFromException($this->factory, $e, $req);
+        }
     }
 
     private function resolveProfileMfaRepository(): ProfileMfaPermissionRepositoryInterface|null|false

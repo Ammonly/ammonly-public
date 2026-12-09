@@ -182,12 +182,20 @@ final readonly class MfaTotpService implements MfaTotpServiceInterface
     /** {@inheritdoc} */
     public function generateRecoveryCodes(int $count = 8): array
     {
+        $rawHexLen = \App\Core\Settings\Infrastructure\Service\RuntimeSettingResolver::getInt(
+            'auth.mfa_recovery_code_hex_length', null, null, 32
+        );
+        $hexLen = max(16, min(32, $rawHexLen));
+        if ($hexLen % 2 !== 0) {
+            $hexLen++;
+        }
+        $byteLen = intdiv($hexLen, 2);
         $codes = [];
         for ($i = 0; $i < $count; $i++) {
-            $raw = bin2hex(random_bytes(5));
-            $formatted = strtoupper(substr($raw, 0, 5) . '-' . substr($raw, 5, 5));
-            $codes[] = $formatted;
+            $raw = strtoupper(bin2hex(random_bytes($byteLen)));
+            $codes[] = implode('-', str_split($raw, 4));
         }
+
         return $codes;
     }
 

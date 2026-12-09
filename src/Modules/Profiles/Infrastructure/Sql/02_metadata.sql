@@ -50,6 +50,8 @@ VALUES
  NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, 1, 1),
 (83, 'status', 'prof.status', 'Status', 6001, 1, 1, 1, 0, 0, 0, 30,
  161, NULL, NULL, NULL, NULL, NULL, NULL, NULL, 'active', NULL, 1, 1),
+(83, 'is_default', 'prof.is_default', 'Default', 5001, 1, 1, 0, 0, 0, 0, 32,
+ NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, '0', NULL, 1, 1),
 (83, 'require_mfa', 'prof.require_mfa', 'Require MFA', 5001, 1, 1, 0, 0, 0, 0, 35,
  NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, '0', NULL, 1, 1),
 (83, 'description', 'prof.description', 'Description', 1002, 0, 0, 0, 0, 0, 0, 1000,
@@ -104,51 +106,58 @@ ON DUPLICATE KEY UPDATE `label` = VALUES(`label`);
 
 -- 5. Default Profiles Seeding Per Tier
 INSERT INTO `p_mod_profiles_records`
-(`id`, `tier_id`, `name`, `code`, `description`, `status`, `special_access`, `created_by`, `owner`)
+(`id`, `tier_id`, `name`, `code`, `description`, `is_default`, `status`, `special_access`, `created_by`, `owner`)
 VALUES
 (1, 1, 'Administrator', 'admin', 'Platform administrator profile with full access to all panel modules and fields',
- 'active', 1, 1, 1),
+ 1, 'active', 1, 1, 1),
 (2, 1, 'Viewer', 'readonly', 'Read-only platform profile with view-only permissions',
- 'active', 1, 1, 1)
+ 0, 'active', 1, 1, 1)
 ON DUPLICATE KEY UPDATE
     `name` = VALUES(`name`),
     `description` = VALUES(`description`),
+    `is_default` = VALUES(`is_default`),
     `special_access` = VALUES(`special_access`);
 
 INSERT INTO `h_mod_profiles_records`
-(`id`, `tier_id`, `name`, `code`, `description`, `app_profile`, `status`, `special_access`, `created_by`, `owner`)
+(`id`, `tier_id`, `name`, `code`, `description`, `is_default`, `app_profile`, `status`, `special_access`,
+ `created_by`, `owner`)
 VALUES
 (1, 2, 'Helpdesk Administrator', 'admin', 'Helpdesk administrator profile with full access to support modules',
- 'user', 'active', 1, 1, 1),
+ 1, 'user', 'active', 1, 1, 1),
 (2, 2, 'Support Viewer', 'readonly', 'Read-only support profile with view-only permissions',
- 'user', 'active', 1, 1, 1)
+ 0, 'user', 'active', 1, 1, 1)
 ON DUPLICATE KEY UPDATE
     `name` = VALUES(`name`),
     `description` = VALUES(`description`),
+    `is_default` = VALUES(`is_default`),
     `special_access` = VALUES(`special_access`);
 
 INSERT INTO `c_mod_profiles_records`
-(`id`, `tier_id`, `name`, `code`, `description`, `app_profile`, `status`, `special_access`, `created_by`, `owner`)
+(`id`, `tier_id`, `name`, `code`, `description`, `is_default`, `app_profile`, `status`, `special_access`,
+ `created_by`, `owner`)
 VALUES
 (1, 3, 'CRM Administrator', 'admin', 'CRM administrator profile with full access to business modules and fields',
- 'user', 'active', 1, 1, 1),
+ 1, 'user', 'active', 1, 1, 1),
 (2, 3, 'CRM Viewer', 'readonly', 'Read-only CRM profile with view-only permissions',
- 'user', 'active', 1, 1, 1)
+ 0, 'user', 'active', 1, 1, 1)
 ON DUPLICATE KEY UPDATE
     `name` = VALUES(`name`),
     `description` = VALUES(`description`),
+    `is_default` = VALUES(`is_default`),
     `special_access` = VALUES(`special_access`);
 
 INSERT INTO `s_mod_profiles_records`
-(`id`, `tier_id`, `name`, `code`, `description`, `app_profile`, `status`, `special_access`, `created_by`, `owner`)
+(`id`, `tier_id`, `name`, `code`, `description`, `is_default`, `app_profile`, `status`, `special_access`,
+ `created_by`, `owner`)
 VALUES
 (1, 4, 'Storefront Customer', 'admin', 'Storefront customer profile with standard e-commerce permissions',
- 'user', 'active', 1, 1, 1),
+ 1, 'user', 'active', 1, 1, 1),
 (2, 4, 'Storefront Guest', 'readonly', 'Read-only storefront profile with view-only permissions',
- 'user', 'active', 1, 1, 1)
+ 0, 'user', 'active', 1, 1, 1)
 ON DUPLICATE KEY UPDATE
     `name` = VALUES(`name`),
     `description` = VALUES(`description`),
+    `is_default` = VALUES(`is_default`),
     `special_access` = VALUES(`special_access`);
 
 -- 6. Seed Profile Modules Access

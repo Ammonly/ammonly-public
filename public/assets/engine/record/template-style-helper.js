@@ -304,32 +304,43 @@
             }
         });
 
+        const buildStorefrontPreviewQs = function (cleanCode) {
+            const tokEl = document.querySelector?.('[data-preview-token]');
+            const pvTok = tokEl?.getAttribute?.('data-preview-token') || '';
+            const recId = tokEl?.getAttribute?.('data-record-id') || '';
+            const idPart = /^\d+$/.test(recId) && Number(recId) > 0
+                ? `template_style=${encodeURIComponent(recId)}&`
+                : '';
+            const tokPart = pvTok ? `&pv_token=${encodeURIComponent(pvTok)}` : '';
+            return `${idPart}shop_theme=${encodeURIComponent(cleanCode)}${tokPart}`;
+        };
+
         const updatePreviewUrls = function (viewType, cleanCode, isSfTheme) {
             const isTierShell = viewType === 'tier_shell';
+            const isValidCode = /^[a-z0-9_.-]{2,80}$/i.test(cleanCode);
             selectsRow.classList.toggle('d-none', !isSfTheme);
-            if (isSfTheme && /^[a-z0-9_.-]{2,80}$/i.test(cleanCode)) {
-                const tokEl = document.querySelector?.('[data-preview-token]');
-                const pvTok = tokEl?.getAttribute?.('data-preview-token') || '';
-                const tokPart = pvTok ? `&pv_token=${encodeURIComponent(pvTok)}` : '';
-                const qs = `shop_theme=${encodeURIComponent(cleanCode)}${tokPart}`;
+            if (isSfTheme && isValidCode) {
+                const qs = buildStorefrontPreviewQs(cleanCode);
                 previewBtn.href = `/shop?${qs}&tp=1`;
                 themePreviewBtn.href = `/shop?${qs}`;
                 themePreviewBtn.className = 'btn btn-sm btn-primary';
                 inlineIframeBtn.className = 'btn btn-sm btn-outline-secondary';
                 if (!iframeWrap.classList.contains('d-none')) iframe.src = `/shop?${qs}`;
-            } else if (isTierShell && /^[a-z0-9_.-]{2,80}$/i.test(cleanCode)) {
+                return;
+            }
+            if (isTierShell && isValidCode) {
                 const basePath = document.body?.dataset?.basePath || '';
                 const dashUrl = `${basePath}/dashboard?theme=${encodeURIComponent(cleanCode)}`;
                 previewBtn.href = `${dashUrl}&tp=1`;
                 themePreviewBtn.href = dashUrl;
                 themePreviewBtn.className = 'btn btn-sm btn-primary';
                 inlineIframeBtn.className = 'btn btn-sm btn-outline-secondary';
-            } else {
-                previewBtn.href = VIEW_TYPE_PREVIEW_URLS[viewType] || '/shop?tp=1';
-                themePreviewBtn.href = '/shop';
-                themePreviewBtn.className = 'btn btn-sm btn-primary d-none';
-                inlineIframeBtn.className = 'btn btn-sm btn-outline-secondary d-none';
+                return;
             }
+            previewBtn.href = VIEW_TYPE_PREVIEW_URLS[viewType] || '/shop?tp=1';
+            themePreviewBtn.href = '/shop';
+            themePreviewBtn.className = 'btn btn-sm btn-primary d-none';
+            inlineIframeBtn.className = 'btn btn-sm btn-outline-secondary d-none';
         };
 
         let dynamicControls = {};

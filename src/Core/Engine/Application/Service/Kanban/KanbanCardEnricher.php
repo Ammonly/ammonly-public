@@ -372,8 +372,10 @@ final readonly class KanbanCardEnricher
         string $module,
         string $fieldKey
     ): bool {
-        return $context === null || $guard === null || $module === ''
-            || $guard->canField($context, $module, $fieldKey, 'read');
+        return $context !== null
+            && $guard !== null
+            && $module !== ''
+            && $guard->canField($context, $module, $fieldKey, 'read');
     }
 
     private function resolveTable(string $suffix): string

@@ -103,9 +103,14 @@ final readonly class QueryParameterGuardMiddleware implements MiddlewareInterfac
             return [$request, []];
         }
 
+        $isShopTier = $this->isActiveRequestOnShop($request);
         $purged = [];
         foreach ($cookies as $cookieName => $cookieValue) {
             $nameStr = (string) $cookieName;
+            if ($isShopTier && $this->isForeignInternalTierSessionCookie($nameStr)) {
+                unset($cookies[$nameStr]);
+                continue;
+            }
             if (!$this->isCookieAllowedAndValid($nameStr, $cookieValue)) {
                 unset($cookies[$nameStr]);
                 if (preg_match(self::SAFE_KEY_PATTERN, $nameStr) === 1) {
@@ -115,15 +120,18 @@ final readonly class QueryParameterGuardMiddleware implements MiddlewareInterfac
         }
 
         return [
-            $purged !== [] ? $request->withCookieParams($cookies) : $request,
+            $cookies !== $request->getCookieParams() ? $request->withCookieParams($cookies) : $request,
             $purged,
         ];
     }
 
     private function isCookieAllowedAndValid(string $cookieName, mixed $value): bool
     {
-        $isAllowedSession = in_array($cookieName, self::ALLOWED_SESSION_COOKIES, true)
-            || array_any(AppTier::cases(), static fn(AppTier $t): bool => $t->sessionCookieName() === $cookieName);
+        $normalizedSessionName = str_starts_with($cookieName, AppTier::HOST_COOKIE_PREFIX)
+            ? substr($cookieName, strlen(AppTier::HOST_COOKIE_PREFIX))
+            : $cookieName;
+        $isAllowedSession = in_array($normalizedSessionName, self::ALLOWED_SESSION_COOKIES, true)
+            || array_any(AppTier::cases(), static fn(AppTier $t): bool => $t->matchesSessionCookieName($cookieName));
         if ($isAllowedSession || $cookieName === 'ammonly_cart_id') {
             return $cookieName === 'ammonly_cart_id'
                 ? (is_string($value) && preg_match('/^[a-f\d]{32}$/', $value) === 1)
@@ -321,5 +329,34 @@ final readonly class QueryParameterGuardMiddleware implements MiddlewareInterfac
 
         $response->getBody()->write((string) json_encode($payload, JSON_UNESCAPED_SLASHES));
         return $response;
+    }
+
+    private function isActiveRequestOnShop(ServerRequestInterface $request): bool
+    {
+        $attr = $request->getAttribute('app_tier')
+            ?? $request->getAttribute('tier')
+            ?? $request->getAttribute('request_tier');
+        if ($attr instanceof AppTier || (is_string($attr) && $attr !== '')) {
+            $slug = $attr instanceof AppTier ? $attr->value : strtolower(trim($attr));
+
+            return $slug === AppTier::shop()->value;
+        }
+        if (defined('AMMONLY_APP_PROFILE')) {
+            return strtolower(trim((string) AMMONLY_APP_PROFILE)) === AppTier::shop()->value;
+        }
+        $path = $request->getUri()->getPath();
+
+        return $path === '/shop' || str_starts_with($path, '/shop/') || str_starts_with($path, '/api/v1/shop/');
+    }
+
+    private function isForeignInternalTierSessionCookie(string $cookieName): bool
+    {
+        foreach (AppTier::cases() as $tier) {
+            if (!$tier->isShop() && $tier->matchesSessionCookieName($cookieName)) {
+                return true;
+            }
+        }
+
+        return false;
     }
 }

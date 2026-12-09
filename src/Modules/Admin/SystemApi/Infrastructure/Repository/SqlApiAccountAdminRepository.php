@@ -51,9 +51,13 @@ final readonly class SqlApiAccountAdminRepository implements ApiAccountAdminRepo
     public function findById(int $tierId, int $accountId): ?array
     {
         $table = $this->resolvePrefix($tierId) . 'core_api_key_records';
+        $secretSelect = $this->hasSecretHashColumn($table)
+            ? '(`secret_hash` IS NOT NULL AND `secret_hash` <> \'\') AS `has_client_secret`'
+            : '0 AS `has_client_secret`';
         $stmt = $this->pdo->prepare(
             "SELECT `id`, `name`, `api_plane`, `bound_user_id`, `profile_id`, `access_id`, `ownership_mode`,
-                    `key_prefix`, `mtls_fingerprint`, `allowed_ips_json`, `scopes`, `rate_limit`,
+                    `key_prefix`, {$secretSelect},
+                    `mtls_fingerprint`, `allowed_ips_json`, `scopes`, `rate_limit`,
                     `max_records_per_hour`, `expires_at`, `last_used_at`, `is_system_account`, `is_active`,
                     `description`, `special_access`, `tier_id`, `owner`, `created_by`, `created_at`, `updated_at`
              FROM `{$table}`
@@ -71,9 +75,13 @@ final readonly class SqlApiAccountAdminRepository implements ApiAccountAdminRepo
     public function listByTier(int $tierId): array
     {
         $table = $this->resolvePrefix($tierId) . 'core_api_key_records';
+        $secretSelect = $this->hasSecretHashColumn($table)
+            ? '(`secret_hash` IS NOT NULL AND `secret_hash` <> \'\') AS `has_client_secret`'
+            : '0 AS `has_client_secret`';
         $stmt = $this->pdo->prepare(
             "SELECT `id`, `name`, `api_plane`, `bound_user_id`, `profile_id`, `access_id`, `ownership_mode`,
-                    `key_prefix`, `mtls_fingerprint`, `allowed_ips_json`, `rate_limit`, `max_records_per_hour`,
+                    `key_prefix`, {$secretSelect},
+                    `mtls_fingerprint`, `allowed_ips_json`, `rate_limit`, `max_records_per_hour`,
                     `expires_at`, `last_used_at`, `is_system_account`, `is_active`, `special_access`, `tier_id`
              FROM `{$table}`
              WHERE `special_access` IN (0, 1, 2)
@@ -85,6 +93,26 @@ final readonly class SqlApiAccountAdminRepository implements ApiAccountAdminRepo
         $stmt->closeCursor();
 
         return $rows;
+    }
+
+    private function hasSecretHashColumn(string $table): bool
+    {
+        if ((string) $this->pdo->getAttribute(PDO::ATTR_DRIVER_NAME) !== 'sqlite') {
+            return true;
+        }
+        try {
+            $stmt = $this->pdo->query("PRAGMA table_info(`{$table}`)");
+            $rows = $stmt !== false ? $stmt->fetchAll(PDO::FETCH_ASSOC) : [];
+
+            return array_any(
+                $rows,
+                static fn(mixed $r): bool => is_array($r) && ($r['name'] ?? '') === 'secret_hash'
+            );
+        } catch (PDOException $e) {
+            error_log('[SqlApiAccountAdminRepository] column probe notice: ' . $e->getMessage());
+
+            return false;
+        }
     }
 
     public function listBindingOptions(int $tierId): array
@@ -231,8 +259,17 @@ final readonly class SqlApiAccountAdminRepository implements ApiAccountAdminRepo
         string $keyPrefix,
         string $keyHash,
         ?string $secretHash,
+        bool $preserveExistingSecret = false,
     ): void {
         $table = $this->resolvePrefix($tierId) . 'core_api_key_records';
+        if ($preserveExistingSecret) {
+            $stmt = $this->pdo->prepare(
+                "UPDATE `{$table}` SET `key_prefix` = :pfx, `key_hash` = :khash WHERE `id` = :id"
+            );
+            $stmt->execute(['id' => $accountId, 'pfx' => $keyPrefix, 'khash' => $keyHash]);
+
+            return;
+        }
         $stmt = $this->pdo->prepare(
             "UPDATE `{$table}`
              SET `key_prefix` = :pfx, `key_hash` = :khash, `secret_hash` = :shash

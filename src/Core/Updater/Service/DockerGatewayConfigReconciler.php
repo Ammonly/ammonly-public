@@ -248,7 +248,9 @@ final readonly class DockerGatewayConfigReconciler
     /** @return array<string, string> */
     private static function extractSubdomainServerMap(string $existingNginx): array
     {
-        $pattern = '/server\s*\{[^{}]*?listen\s+443\b.*?\bserver_name\s+([^;\r\n]+);.*?'
+        $noNextServer = '(?:(?!\bserver\s*\{).)*?';
+        $pattern = '/\bserver\s*\{' . $noNextServer . '\blisten\s+443\b' . $noNextServer
+            . '\bserver_name\s+([^;\r\n]+);' . $noNextServer
             . '\bfastcgi_param\s+AMMONLY_APP_PROFILE\s+([a-z][a-z0-9_-]{0,31})\s*;/s';
         if (preg_match_all($pattern, $existingNginx, $matches, PREG_SET_ORDER) <= 0) {
             return [];
@@ -266,12 +268,19 @@ final readonly class DockerGatewayConfigReconciler
 
     private static function extractSingleServerHost(string $existingNginx): string
     {
-        if (preg_match('/listen\s+443\b[^;]*;.*?\bserver_name\s+([^;\r\n]+);/s', $existingNginx, $bm) !== 1) {
-            return 'localhost';
+        $noNextServer = '(?:(?!\bserver\s*\{).)*?';
+        $pattern = '/\bserver\s*\{' . $noNextServer . '\blisten\s+443\b[^;]*;' . $noNextServer
+            . '\bserver_name\s+([^;\r\n]+);/s';
+        if (preg_match_all($pattern, $existingNginx, $matches) > 0) {
+            foreach ($matches[1] as $clause) {
+                $host = self::firstNonCatchAllHost($clause);
+                if ($host !== '') {
+                    return $host;
+                }
+            }
         }
-        $host = self::firstNonCatchAllHost($bm[1]);
 
-        return $host !== '' ? $host : 'localhost';
+        return 'localhost';
     }
 
     /** @param array<string, string> $domains */
@@ -287,7 +296,7 @@ final readonly class DockerGatewayConfigReconciler
     {
         foreach (preg_split('/\s+/', trim($serverNameClause)) ?: [] as $cand) {
             $clean = self::stripPortAndTrim($cand);
-            if ($clean !== '' && $clean !== '_') {
+            if ($clean !== '' && $clean !== '_' && $clean !== 'ingress') {
                 return $clean;
             }
         }

@@ -31,16 +31,16 @@ final class PowChallengeService
     private array $consumedChallenges = [];
 
     /**
-     * @param string                   $secretKey         HMAC secret key for signing challenges.
-     * @param int                      $defaultComplexity Default maximum iteration number (`maxnumber`).
-     * @param int                      $defaultTtlSeconds Challenge validity window in seconds.
-     * @param NonceCacheInterface|null $nonceCache        Optional distributed cache for replay protection.
+     * @param string              $secretKey         HMAC secret key for signing challenges.
+     * @param NonceCacheInterface $nonceCache        Mandatory shared nonce cache for cross-request replay protection.
+     * @param int                 $defaultComplexity Default maximum iteration number (`maxnumber`).
+     * @param int                 $defaultTtlSeconds Challenge validity window in seconds.
      */
     public function __construct(
         private readonly string $secretKey,
+        private readonly NonceCacheInterface $nonceCache,
         private readonly int $defaultComplexity = self::DIFFICULTY_MODERATE,
-        private readonly int $defaultTtlSeconds = 300,
-        private readonly ?NonceCacheInterface $nonceCache = null
+        private readonly int $defaultTtlSeconds = 300
     ) {
         if (trim($this->secretKey) === '') {
             throw new InvalidArgumentException('PoW secret key must not be empty.');
@@ -167,10 +167,7 @@ final class PowChallengeService
     private function consumeChallenge(string $challenge, int $expiresAt, int $currentTime): bool
     {
         $remainingTtl = max(1, $expiresAt - $currentTime);
-        if (
-            $this->nonceCache !== null
-            && !$this->nonceCache->recordNonce('pow_' . $challenge, $remainingTtl)
-        ) {
+        if (!$this->nonceCache->recordNonce('pow_' . $challenge, $remainingTtl)) {
             return false;
         }
 

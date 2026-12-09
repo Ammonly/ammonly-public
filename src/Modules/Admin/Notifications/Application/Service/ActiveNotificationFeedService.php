@@ -32,7 +32,8 @@ final readonly class ActiveNotificationFeedService
         string $languageCode = '*',
         bool $isAuthenticated = false,
         ?int $userId = null,
-        ?DateTimeImmutable $now = null
+        ?DateTimeImmutable $now = null,
+        string $identitySpace = 'staff'
     ): array {
         $effectiveNow = $now ?? new DateTimeImmutable();
         $normLang = $this->normalizeLocale($languageCode);
@@ -49,7 +50,7 @@ final readonly class ActiveNotificationFeedService
             if (!$this->matchesPublishWindow($row, $effectiveNow)) {
                 continue;
             }
-            if (!$this->matchesViewAccess($row, $isAuthenticated, $userId)) {
+            if (!$this->matchesViewAccess($row, $isAuthenticated, $userId, $identitySpace)) {
                 continue;
             }
             $matched[] = $row;
@@ -65,9 +66,10 @@ final readonly class ActiveNotificationFeedService
         string $languageCode = '*',
         bool $isAuthenticated = false,
         ?int $userId = null,
-        ?DateTimeImmutable $now = null
+        ?DateTimeImmutable $now = null,
+        string $identitySpace = 'staff'
     ): int {
-        $items = $this->getActiveNotifications('bell', $languageCode, $isAuthenticated, $userId, $now);
+        $items = $this->getActiveNotifications('bell', $languageCode, $isAuthenticated, $userId, $now, $identitySpace);
         $unread = 0;
         foreach ($items as $row) {
             if ((int) ($row['is_read'] ?? 0) === 0) {
@@ -138,19 +140,25 @@ final readonly class ActiveNotificationFeedService
     /**
      * @param array<string, mixed> $row
      */
-    private function matchesViewAccess(array $row, bool $isAuthenticated, ?int $userId): bool
-    {
+    private function matchesViewAccess(
+        array $row,
+        bool $isAuthenticated,
+        ?int $userId,
+        string $identitySpace = 'staff'
+    ): bool {
         $access = strtolower(trim((string) ($row['view_access'] ?? 'guest')));
+        $isStaffSpace = strtolower(trim($identitySpace)) === 'staff';
 
         return match ($access) {
-            '', 'guest', 'all'       => true,
-            'guest_only'             => !$isAuthenticated,
+            '', 'guest', 'all'        => true,
+            'guest_only'              => !$isAuthenticated,
             'public', 'authenticated' => $isAuthenticated,
-            'private'                => $isAuthenticated
+            'private'                 => $isStaffSpace
+                && $isAuthenticated
                 && $userId !== null
                 && $userId > 0
                 && $this->isOwnerOrCoOwner($row, $userId),
-            default                  => false,
+            default                   => false,
         };
     }
 

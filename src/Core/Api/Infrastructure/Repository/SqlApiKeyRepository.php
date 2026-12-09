@@ -62,9 +62,9 @@ final readonly class SqlApiKeyRepository implements ApiKeyRepositoryInterface
     {
         $tableName = $this->tablePrefix . self::TABLE_SUFFIX;
         $sql = "SELECT `id`, `name`, `api_plane`, `bound_user_id`, `profile_id`, `access_id`, `ownership_mode`,
-                       `key_prefix`, `key_hash`, `mtls_fingerprint`, `allowed_ips_json`, `scopes`, `rate_limit`,
-                       `max_records_per_hour`, `expires_at`, `last_used_at`, `is_system_account`, `is_active`,
-                       `special_access`, `tier_id`, `owner`, `created_by`
+                       `key_prefix`, `key_hash`, `secret_hash`, `mtls_fingerprint`, `allowed_ips_json`, `scopes`,
+                       `rate_limit`, `max_records_per_hour`, `expires_at`, `last_used_at`, `is_system_account`,
+                       `is_active`, `special_access`, `tier_id`, `owner`, `created_by`
                 FROM `{$tableName}`
                 WHERE `is_system_account` = 1
                   AND `is_active` = 1
@@ -115,7 +115,7 @@ final readonly class SqlApiKeyRepository implements ApiKeyRepositoryInterface
     {
         $stmt = $this->pdo->prepare(
             "SELECT k.`id`, k.`name`, k.`api_plane`, k.`bound_user_id`, k.`profile_id`, k.`access_id`,
-                    k.`ownership_mode`, k.`key_prefix`, k.`key_hash`, k.`mtls_fingerprint`,
+                    k.`ownership_mode`, k.`key_prefix`, k.`key_hash`, k.`secret_hash`, k.`mtls_fingerprint`,
                     k.`allowed_ips_json`, k.`scopes`, k.`rate_limit`, k.`max_records_per_hour`,
                     k.`expires_at`, k.`last_used_at`, k.`is_system_account`, k.`is_active`,
                     k.`special_access`, k.`tier_id`, k.`owner`, k.`created_by`,
@@ -166,9 +166,9 @@ final readonly class SqlApiKeyRepository implements ApiKeyRepositoryInterface
         try {
             $stmt = $this->pdo->prepare(
                 "SELECT `id`, `name`, `api_plane`, `bound_user_id`, `profile_id`, `access_id`, `ownership_mode`,
-                        `key_prefix`, `key_hash`, `mtls_fingerprint`, `allowed_ips_json`, `scopes`, `rate_limit`,
-                        `max_records_per_hour`, `expires_at`, `last_used_at`, `is_system_account`, `is_active`,
-                        `special_access`, `tier_id`, `owner`, `created_by`
+                        `key_prefix`, `key_hash`, `secret_hash`, `mtls_fingerprint`, `allowed_ips_json`, `scopes`,
+                        `rate_limit`, `max_records_per_hour`, `expires_at`, `last_used_at`, `is_system_account`,
+                        `is_active`, `special_access`, `tier_id`, `owner`, `created_by`
                  FROM `{$tableName}`
                  WHERE `is_active` = 1 AND `special_access` = 1 AND `key_hash` = :hash
                  LIMIT 1"
@@ -289,6 +289,7 @@ final readonly class SqlApiKeyRepository implements ApiKeyRepositoryInterface
             specialAccess: isset($row['special_access']) && is_numeric($row['special_access'])
                 ? (int) $row['special_access']
                 : 1,
+            secretHash: $this->parseNullableNonEmptyString($row['secret_hash'] ?? null),
         );
     }
 
@@ -298,9 +299,6 @@ final readonly class SqlApiKeyRepository implements ApiKeyRepositoryInterface
      */
     private function resolvePlaneAndOwnership(array $row): array
     {
-        if (($row['name'] ?? '') === 'cluster_panel_bridge' && (int) ($row['tier_id'] ?? 0) === 1) {
-            return [ApiPlane::System, ApiOwnershipMode::User, true];
-        }
         $plane = ApiPlane::tryFromSegment((string) ($row['api_plane'] ?? 'user')) ?? ApiPlane::User;
         $rawMode = isset($row['ownership_mode']) ? (string) $row['ownership_mode'] : null;
 

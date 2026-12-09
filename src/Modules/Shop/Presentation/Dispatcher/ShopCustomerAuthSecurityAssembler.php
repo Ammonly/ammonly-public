@@ -155,7 +155,8 @@ final readonly class ShopCustomerAuthSecurityAssembler
             mfaService: $auth['mfa'] ?? null, mfaTicketIssuer: $sso?->mfaTicketIssuer,
             ssoProviderRepository: $sso?->providerRepository, lockoutManager: $lockoutManager,
             failedAttemptRecorder: $attemptRecorder, registrationMailer: $auth['regMailer'] ?? null,
-            translator: $auth['translator'] ?? null
+            translator: $auth['translator'] ?? null,
+            emailVerification: self::createEmailVerificationService($s['pdo'])
         );
     }
 }

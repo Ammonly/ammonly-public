@@ -8,6 +8,7 @@ namespace App\Modules\Shop\Catalog\Application\Service;
 
 defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
+use App\Core\Settings\Infrastructure\Service\RuntimeSettingResolver;
 use App\Modules\Shop\Catalog\Domain\Model\Category;
 use App\Modules\Shop\Catalog\Domain\Model\ShopSupplier;
 
@@ -73,8 +74,15 @@ final readonly class ShopCatalogFilterUrlHelper
         if (!is_array($queryParams['attr'] ?? null)) {
             return [];
         }
+        $maxFilters = max(1, min(30, (int) RuntimeSettingResolver::getFloat(
+            'shop.catalog_max_attr_filters',
+            default: 10.0
+        )));
         foreach ($queryParams['attr'] as $k => $v) {
-            $cleanK = preg_replace('/[^a-z0-9_-]/i', '', (string) $k) ?? '';
+            if (count($attrs) >= $maxFilters) {
+                break;
+            }
+            $cleanK = substr(preg_replace('/[^a-z0-9_-]/i', '', (string) $k) ?? '', 0, 64);
             if ($cleanK === '') {
                 continue;
             }
@@ -276,12 +284,19 @@ final readonly class ShopCatalogFilterUrlHelper
         } elseif (is_scalar($raw)) {
             $candidates = [(string) $raw];
         }
+        $maxValues = max(1, min(30, (int) RuntimeSettingResolver::getFloat(
+            'shop.catalog_max_attr_values',
+            default: 10.0
+        )));
         $out = [];
         foreach ($candidates as $item) {
+            if (count($out) >= $maxValues) {
+                break;
+            }
             if (!is_scalar($item)) {
                 continue;
             }
-            $trimmed = trim((string) $item);
+            $trimmed = mb_substr(trim((string) $item), 0, 128);
             if ($trimmed !== '' && !in_array($trimmed, $out, true)) {
                 $out[] = $trimmed;
             }

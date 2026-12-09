@@ -54,16 +54,27 @@ final readonly class DiscountApplicationService
         if ($dto->discountCode === '' || $dto->discountName === '') {
             throw new InvalidArgumentException('Discount code and name are required.');
         }
+        $type = DiscountType::tryFrom($dto->discountType);
+        if ($type === null) {
+            throw new InvalidArgumentException('Invalid discount type.');
+        }
+        if (
+            !is_finite($dto->discountValue)
+            || $dto->discountValue < 0.0
+            || ($type === DiscountType::PERCENT && $dto->discountValue > 100.0)
+        ) {
+            throw new InvalidArgumentException('Discount value is out of allowed range.');
+        }
 
         $discountRate = new DiscountRate(
-            id: $dto->id,
+            id: ($dto->id !== null && $dto->id > 0) ? $dto->id : null,
             discountCode: $dto->discountCode,
             discountName: $dto->discountName,
-            discountType: DiscountType::from($dto->discountType),
+            discountType: $type,
             discountValue: $dto->discountValue,
             isDefault: $dto->isDefault,
             isActive: $dto->isActive,
-            owner: $owner,
+            owner: max(1, $owner),
         );
 
         return $this->discountRepository->save($discountRate);

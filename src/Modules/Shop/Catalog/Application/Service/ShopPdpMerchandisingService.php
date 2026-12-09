@@ -8,11 +8,14 @@ namespace App\Modules\Shop\Catalog\Application\Service;
 
 defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
+use App\Core\Security\Mail\UnconfirmedRecipientMailGuard;
+use App\Core\Settings\Infrastructure\Service\RuntimeSettingResolver;
 use App\Modules\Shop\Catalog\Domain\Model\Product;
 use App\Modules\Shop\Catalog\Domain\Model\ShopService;
 use App\Modules\Shop\Catalog\Infrastructure\Repository\SqlShopPdpAndComparisonRepository;
 use App\Modules\Shop\Checkout\Application\Service\ShopInputSanitizer;
 use App\Shared\Utils\JsonArrayHelper;
+use Closure;
 use PDO;
 
 /**
@@ -24,10 +27,14 @@ final readonly class ShopPdpMerchandisingService
 {
     private SqlShopPdpAndComparisonRepository $repository;
 
+    /**
+     * @param ?Closure(string, int, string, string): void $doiConfirmationSender
+     */
     public function __construct(
         private PDO $pdo,
         private ?ShopCatalogService $catalogService = null,
-        ?SqlShopPdpAndComparisonRepository $repository = null
+        ?SqlShopPdpAndComparisonRepository $repository = null,
+        private ?Closure $doiConfirmationSender = null
     ) {
         $this->repository = $repository ?? new SqlShopPdpAndComparisonRepository($pdo);
     }
@@ -150,21 +157,59 @@ final readonly class ShopPdpMerchandisingService
     }
 
     /**
-     * Subscribes a customer email to a Back-in-Stock notification when boolean `is_for_sale` becomes `1`.
+     * Subscribes a customer email to a Back-in-Stock notification when an out-of-stock item becomes available.
      */
     public function subscribeBackInStockAlert(
         int $productId,
         string $rawEmail,
         ?int $variantId = null,
-        string $locale = 'pl'
+        string $locale = 'en',
+        bool $isVerifiedCustomer = false
     ): bool {
-        if ($productId <= 0) {
+        if ($productId <= 0 || $this->repository->isTargetCurrentlyInStock($productId, $variantId)) {
             return false;
         }
         $email = ShopInputSanitizer::sanitizeEmail($rawEmail);
-        $lang = substr(strtolower(trim($locale)) ?: 'pl', 0, 12);
+        $lang = substr(strtolower(trim($locale)) ?: 'en', 0, 12);
+        $requireGuestDoi = RuntimeSettingResolver::getBool('shop.stock_alert_require_guest_doi', default: true);
+        if ($isVerifiedCustomer || !$requireGuestDoi) {
+            return $this->repository->upsertBackInStockAlert($productId, $email, $variantId, $lang, true, null);
+        }
 
-        return $this->repository->upsertBackInStockAlert($productId, $email, $variantId, $lang);
+        return $this->subscribeGuestDoiAlert($productId, $email, $variantId, $lang);
+    }
+
+    public function confirmBackInStockAlert(string $rawToken): bool
+    {
+        $clean = strtolower(trim($rawToken));
+        if (preg_match('/^[a-f0-9]{64}$/', $clean) !== 1) {
+            return false;
+        }
+
+        return $this->repository->confirmBackInStockAlertByTokenHash(hash('sha256', $clean), gmdate('Y-m-d H:i:s'));
+    }
+
+    private function subscribeGuestDoiAlert(int $productId, string $email, ?int $variantId, string $lang): bool
+    {
+        $existing = $this->repository->findStockAlertState($productId, $email);
+        $alreadyArmed = $existing !== null && $existing['is_notified'] === 0 && $existing['confirmed_at'] !== null;
+        if ($alreadyArmed || !UnconfirmedRecipientMailGuard::tryAcquire($email, 'shop_stock_alert_doi')) {
+            return true;
+        }
+        $rawToken = bin2hex(random_bytes(32));
+        $saved = $this->repository->upsertBackInStockAlert(
+            $productId,
+            $email,
+            $variantId,
+            $lang,
+            false,
+            hash('sha256', $rawToken)
+        );
+        if ($saved && $this->doiConfirmationSender !== null) {
+            ($this->doiConfirmationSender)($email, $productId, $rawToken, $lang);
+        }
+
+        return $saved;
     }
 
     /**

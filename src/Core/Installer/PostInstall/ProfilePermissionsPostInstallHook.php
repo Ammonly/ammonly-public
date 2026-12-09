@@ -151,10 +151,21 @@ final class ProfilePermissionsPostInstallHook implements PostInstallHookInterfac
         $dupClause = $isSqlite
             ? ''
             : ' ON DUPLICATE KEY UPDATE `access_level` = VALUES(`access_level`), `tier_id` = VALUES(`tier_id`)';
-
-        $sql = "{$verb} {$accessTable} (`module_id`, `module_name`, `tier_id`, `access_level`) " .
-            "SELECT `id`, `name`, {$tierId}, 'public_read' FROM {$modulesTable} " .
-            "WHERE `is_active` = 1{$dupClause}";
+        $hasAccessId = \App\Core\Engine\Infrastructure\Schema\SqlTableSchemaHelper::hasColumn(
+            $pdo,
+            $prefix . 'core_access_modules',
+            'access_id'
+        );
+        if ($hasAccessId) {
+            $fullAccessId = self::resolveDictionaryIdByCode($pdo, $prefix . 'mod_access_records', 'admin_full') ?? 1;
+            $sql = "{$verb} {$accessTable} (`access_id`, `module_id`, `module_name`, `tier_id`, `access_level`) "
+                . "SELECT {$fullAccessId}, `id`, `name`, {$tierId}, 'public_read' FROM {$modulesTable} "
+                . "WHERE `is_active` = 1{$dupClause}";
+        } else {
+            $sql = "{$verb} {$accessTable} (`module_id`, `module_name`, `tier_id`, `access_level`) "
+                . "SELECT `id`, `name`, {$tierId}, 'public_read' FROM {$modulesTable} "
+                . "WHERE `is_active` = 1{$dupClause}";
+        }
         $pdo->exec($sql);
     }
 
@@ -246,6 +257,10 @@ final class ProfilePermissionsPostInstallHook implements PostInstallHookInterfac
                 );
             }
         }
+        $pdo->exec(
+            "{$ignoreVerb} {$actionsTable} (`profile_id`, `tier_id`, `module_name`, `action_name`, `is_permitted`) "
+            . "VALUES (1, {$tierId}, '', 'add_widget', 1), (1, {$tierId}, 'workflows', 'manage', 1)"
+        );
     }
 
     private function activateKeylessDemoIntegrations(PDO $pdo, string $prefix): void
@@ -295,11 +310,15 @@ final class ProfilePermissionsPostInstallHook implements PostInstallHookInterfac
             $prefix . 'core_field_records', $prefix . 'core_profile_fields', $prefix . 'core_profile_actions',
         ];
         if (\App\Core\Installer\Service\TierCatalogTableSyncHelper::isBaseTable($pdo, $acc)) {
-            \App\Core\Installer\Service\TierCatalogTableSyncHelper::execSafe(
-                $pdo,
-                "{$verb} `{$acc}` (`module_id`, `module_name`, `tier_id`, `access_level`) "
-                . "SELECT `id`, `name`, {$tierExpr}, 'public_read' FROM `{$modTable}` WHERE `is_active` = 1"
-            );
+            $hasAid = \App\Core\Engine\Infrastructure\Schema\SqlTableSchemaHelper::hasColumn($pdo, $acc, 'access_id');
+            $fullAid = self::resolveDictionaryIdByCode($pdo, $prefix . 'mod_access_records', 'admin_full') ?? 1;
+            $accSql = $hasAid
+                ? "{$verb} `{$acc}` (`access_id`, `module_id`, `module_name`, `tier_id`, `access_level`) "
+                    . "SELECT {$fullAid}, `id`, `name`, {$tierExpr}, 'public_read' FROM `{$modTable}` "
+                    . 'WHERE `is_active` = 1'
+                : "{$verb} `{$acc}` (`module_id`, `module_name`, `tier_id`, `access_level`) "
+                    . "SELECT `id`, `name`, {$tierExpr}, 'public_read' FROM `{$modTable}` WHERE `is_active` = 1";
+            \App\Core\Installer\Service\TierCatalogTableSyncHelper::execSafe($pdo, $accSql);
         }
         if (\App\Core\Installer\Service\TierCatalogTableSyncHelper::isBaseTable($pdo, $pMod)) {
             $cols = '(`profile_id`, `module_id`, `module_name`, `tier_id`, '
@@ -326,11 +345,35 @@ final class ProfilePermissionsPostInstallHook implements PostInstallHookInterfac
             $sql = str_contains($actCols, '`tier_id`')
                 ? "{$verb} `{$pAct}` (`profile_id`, `tier_id`, `module_name`, `action_name`, `is_permitted`) VALUES "
                     . "(1, {$tid}, '', 'api_documentation', 1), (1, {$tid}, '', 'ai_chat', 1), "
+                    . "(1, {$tid}, '', 'add_widget', 1), (1, {$tid}, 'workflows', 'manage', 1), "
                     . "(2, {$tid}, '', 'api_documentation', 1), (2, {$tid}, '', 'ai_chat', 1)"
                 : "{$verb} `{$pAct}` (`profile_id`, `action_name`, `is_permitted`) VALUES "
-                    . "(1, 'api_documentation', 1), (1, 'ai_chat', 1), "
+                    . "(1, 'api_documentation', 1), (1, 'ai_chat', 1), (1, 'add_widget', 1), "
                     . "(2, 'api_documentation', 1), (2, 'ai_chat', 1)";
             \App\Core\Installer\Service\TierCatalogTableSyncHelper::execSafe($pdo, $sql);
         }
+    }
+
+    private static function resolveDictionaryIdByCode(PDO $pdo, string $tableName, string $code): ?int
+    {
+        if (!\App\Core\Installer\Service\TierCatalogTableSyncHelper::isBaseTable($pdo, $tableName)) {
+            return null;
+        }
+        $resolved = null;
+        try {
+            $quoted = SqlIdentifierValidator::quote($tableName);
+            $stmt = $pdo->prepare(
+                "SELECT `id` FROM {$quoted} WHERE `code` = :code AND `special_access` = 1 ORDER BY `id` ASC LIMIT 1"
+            );
+            if ($stmt !== false && $stmt->execute([':code' => $code])) {
+                $id = $stmt->fetchColumn();
+                $stmt->closeCursor();
+                $resolved = ($id !== false && (int) $id > 0) ? (int) $id : null;
+            }
+        } catch (PDOException $e) {
+            error_log($e->getMessage());
+        }
+
+        return $resolved;
     }
 }

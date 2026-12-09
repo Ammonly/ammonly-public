@@ -9,10 +9,12 @@ namespace App\Modules\Tax\Presentation\Api;
 defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
 use App\Core\Engine\Application\Security\PermissionGuard;
+use App\Core\Engine\Domain\Model\PermissionContext;
 use App\Modules\Tax\Application\DTO\TaxRuleDto;
 use App\Modules\Tax\Application\Service\TaxApplicationService;
 use App\Modules\Tax\Domain\Model\TaxRule;
 use App\Shared\Infrastructure\Http\ApiResponseTrait;
+use App\Shared\Infrastructure\Validation\RequestValidationService;
 use Nyholm\Psr7\Factory\Psr17Factory;
 use Psr\Http\Message\ResponseInterface;
 use Psr\Http\Message\ServerRequestInterface;
@@ -26,14 +28,15 @@ final readonly class TaxRulesApiController
     use ApiResponseTrait;
     use TaxApiAuthorizationTrait;
 
-    /**
-     * TaxRulesApiController constructor.
-     */
+    private RequestValidationService $validationService;
+
     public function __construct(
         private TaxApplicationService $taxService,
         private Psr17Factory $psr17Factory,
         private ?PermissionGuard $permissionGuard = null,
+        ?RequestValidationService $validationService = null,
     ) {
+        $this->validationService = $validationService ?? new RequestValidationService();
     }
 
     /**
@@ -91,25 +94,7 @@ final readonly class TaxRulesApiController
             return $denied;
         }
 
-        $body = $this->parseJsonBody($request);
-
-        try {
-            $dto = TaxRuleDto::fromArray($body);
-            $saved = $this->taxService->saveTaxRule($dto);
-
-            return $this->jsonResponse(
-                $this->psr17Factory,
-                ['success' => true, 'data' => $saved->toArray()],
-                201
-            );
-        } catch (Exception $e) {
-            error_log('[TaxRulesApiController] ' . $e->getMessage());
-            return $this->jsonResponse(
-                $this->psr17Factory,
-                ['success' => false, 'error' => 'Failed to save tax rule.'],
-                400
-            );
-        }
+        return $this->persistRule($request, null, 201);
     }
 
     /**
@@ -122,14 +107,25 @@ final readonly class TaxRulesApiController
             return $denied;
         }
 
-        $id = (int) ($request->getAttribute('id') ?? 0);
-        $body = $this->parseJsonBody($request);
+        return $this->persistRule($request, (int) ($request->getAttribute('id') ?? 0), 200);
+    }
 
+    private function persistRule(ServerRequestInterface $request, ?int $id, int $status): ResponseInterface
+    {
+        $body = $this->validationService->extractSanitizedBody($request);
         try {
             $dto = TaxRuleDto::fromArray($body, $id);
-            $saved = $this->taxService->saveTaxRule($dto);
+            $validation = $this->validationService->validateDto($dto);
+            if (!$validation->isValid) {
+                return $this->jsonResponse(
+                    $this->psr17Factory,
+                    ['success' => false, 'error' => $validation->getFirstError() ?? 'Validation failed.'],
+                    400
+                );
+            }
+            $saved = $this->taxService->saveTaxRule($dto, $this->resolveActorOwner($request));
 
-            return $this->jsonResponse($this->psr17Factory, ['success' => true, 'data' => $saved->toArray()]);
+            return $this->jsonResponse($this->psr17Factory, ['success' => true, 'data' => $saved->toArray()], $status);
         } catch (Exception $e) {
             error_log('[TaxRulesApiController] ' . $e->getMessage());
             return $this->jsonResponse(
@@ -154,5 +150,12 @@ final readonly class TaxRulesApiController
         $success = $this->taxService->deleteTaxRule($id);
 
         return $this->jsonResponse($this->psr17Factory, ['success' => $success]);
+    }
+
+    private function resolveActorOwner(ServerRequestInterface $request): int
+    {
+        $ctx = $request->getAttribute('permission_context') ?? $request->getAttribute(PermissionContext::class);
+
+        return ($ctx instanceof PermissionContext && $ctx->actorUserId > 0) ? $ctx->actorUserId : 1;
     }
 }

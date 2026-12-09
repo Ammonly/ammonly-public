@@ -63,10 +63,12 @@ final readonly class WidgetMapQueryService
             throw new PermissionDeniedException(sprintf('Access denied to module "%s".', $module->name));
         }
 
+        $allFields = $this->metadataRepository->findFields($module->id);
         $fields = array_values(array_filter(
-            $this->metadataRepository->findFields($module->id),
+            $allFields,
             static fn(FieldMetadata $f): bool => $guard->canField($context, $module->name, $f->fieldKey, 'read')
         ));
+        $params['_security_fields'] = $allFields;
         $geoSource = (string) ($params['geo_source'] ?? self::SOURCE_DIRECT);
         $limit = max(1, min(self::MAX_LIMIT, (int) ($params['limit'] ?? self::DEFAULT_LIMIT)));
 
@@ -261,9 +263,8 @@ final readonly class WidgetMapQueryService
         $applyOwner = $guard->shouldApplyOwnerScope($module, $context);
 
         try {
-            $colFilters = WidgetMapIpGeoQueryHelper::extractColumnFilters($params);
             $filterSql = $this->buildSavedFilterSql(
-                $module, $fields, $filterId, $colFilters, $context, $applyOwner, $bindings
+                $module, $fields, $filterId, $params, $context, $applyOwner, $bindings
             );
         } catch (Exception $e) {
             error_log($e->getMessage());
@@ -349,24 +350,28 @@ final readonly class WidgetMapQueryService
 
     /**
      * @param array<int, FieldMetadata> $fields
-     * @param array<string, string>     $columnFilters
+     * @param array<string, mixed>      $params
      * @param array<string, mixed>      $bindings
      */
     private function buildSavedFilterSql(
         ModuleMetadata    $module,
         array             $fields,
         ?int              $filterId,
-        array             $columnFilters,
+        array             $params,
         PermissionContext $context,
         bool              $applyOwner,
-        array             &$bindings
+        array             &$bindings,
     ): string {
         $filter = $this->metadataRepository->findFilter($module->id, $filterId);
         if ($filter->scope === 'private' && $filter->owner !== null && $filter->owner !== $context->actorUserId) {
             return self::SQL_DENY_ALL;
         }
 
-        [$whereClause, $filterParams] = $this->filterBuilder->buildWhere(
+        $columnFilters = WidgetMapIpGeoQueryHelper::extractColumnFilters($params);
+        $secFields = is_array($params['_security_fields'] ?? null) && $params['_security_fields'] !== []
+            ? $params['_security_fields']
+            : $fields;
+        [$whereClause, $filterParams] = $this->filterBuilder->withSecurityFields($secFields)->buildWhere(
             $module,
             $fields,
             $filter,

@@ -77,6 +77,8 @@ VALUES
  NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, 1, 1),
 (230, 'status', 'acc.status', 'Status', 6001, 1, 1, 1, 0, 0, 0, 30,
  161, NULL, NULL, NULL, NULL, NULL, NULL, NULL, 'active', NULL, 1, 1),
+(230, 'is_default', 'acc.is_default', 'Default', 5001, 1, 1, 0, 0, 0, 0, 32,
+ NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, '0', NULL, 1, 1),
 (230, 'description', 'acc.description', 'Description', 1002, 0, 0, 0, 0, 0, 0, 1000,
  NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, 1, 1),
 (230, 'special_access', 'acc.special_access', 'Access', 6001, 1, 1, 0, 0, 1, 1, 960,

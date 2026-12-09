@@ -29,15 +29,20 @@ final readonly class SyncHubPayloadDto
     /** @var list<string> */
     public const array ALLOWED_OPERATIONS = ['create', 'update', 'upsert', 'delete'];
 
-    /** @var list<string> */
-    public const array ALLOWED_MODULES = [
-        'assets', 'calendar', 'carts', 'categories', 'comments', 'companies', 'contacts', 'contracts',
-        'documents', 'emails', 'inquiries', 'invoices', 'knowledge_base', 'leads', 'newsletter',
-        'opportunities', 'orders', 'payments', 'product_attributes', 'products', 'projects', 'quotes',
-        'shipments', 'shop_appointments', 'shop_cart', 'shop_carts', 'shop_companies', 'shop_complaint_comments',
-        'shop_complaints', 'shop_contacts', 'shop_customers', 'shop_inquiries', 'shop_newsletter', 'shop_orders',
-        'shop_quotes', 'shop_returns', 'shop_ticket_comments', 'shop_tickets', 'sold_items', 'tasks',
-        'tickets', 'users', 'work_time',
+    /** @var list<string> Identity and control-plane modules strictly excluded from generic CRUD sync/inbox. */
+    public const array FORBIDDEN_IDENTITY_AND_SECURITY_MODULES = [
+        'access',
+        'actions',
+        'integrations',
+        'modules',
+        'profiles',
+        'security_lockouts',
+        'settings_parameters',
+        'sso_providers',
+        'system_api',
+        'system_users',
+        'updates',
+        'users',
     ];
 
     /**
@@ -50,7 +55,6 @@ final readonly class SyncHubPayloadDto
         #[Required(message: 'module_name is required.')]
         #[Length(min: 2, max: 64)]
         #[Regex(self::MODULE_PATTERN, message: 'module_name contains invalid characters.')]
-        #[In(values: self::ALLOWED_MODULES, message: 'module_name is not an allowed synchronization module.')]
         public string $moduleName = '',
         #[Integer(
             min: 1,

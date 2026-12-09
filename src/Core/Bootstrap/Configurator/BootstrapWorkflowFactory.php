@@ -66,7 +66,9 @@ final readonly class BootstrapWorkflowFactory
             $workflowRepo,
             $controlService,
             $authorizer,
-            $context->psr17Factory
+            $context->psr17Factory,
+            null,
+            $permissionGuard
         );
 
         return new WorkflowApiController(

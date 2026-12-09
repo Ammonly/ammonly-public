@@ -84,12 +84,35 @@ final readonly class CrmIdentityResolverService
             : max(1, $this->fallbackOwnerId);
     }
 
+    public function findMappedCrmCompanyId(int $shopCompanyId): ?int
+    {
+        return $this->resolveMappedCrmId(
+            'shop_companies',
+            $shopCompanyId,
+            AppTier::crm()->moduleTable('companies'),
+            'companies'
+        );
+    }
+
+    public function findExistingCompanyId(string $name, string $vatId): ?int
+    {
+        $cleanName = trim($name);
+        $normVat = self::normalizeVat($vatId);
+        $noInput = $cleanName === '' && $normVat === '';
+        if ($noInput || $this->pdoStore === null || !$this->pdoStore->canResolveCompanies()) {
+            return null;
+        }
+
+        return $this->pdoStore->findExistingCompanyId($cleanName, $normVat);
+    }
+
     /** @param array<string, mixed> $cleanData */
     public function resolveOrCreateCompany(
         string $name,
         string $vatId,
         array $cleanData = [],
-        ?int $shopCompanyId = null
+        ?int $shopCompanyId = null,
+        bool $isSharedOnCreate = true,
     ): ?int {
         $crmCompaniesTable = AppTier::crm()->moduleTable('companies');
         $mapped = $this->resolveMappedCrmId('shop_companies', $shopCompanyId, $crmCompaniesTable, 'companies');
@@ -105,7 +128,7 @@ final readonly class CrmIdentityResolverService
 
         $sanitized = self::stripSensitiveKeys($cleanData);
         $crmId = $this->pdoStore !== null && $this->pdoStore->canResolveCompanies()
-            ? $this->pdoStore->resolveOrCreateCompany($cleanName, $vatId, $normVat, $sanitized)
+            ? $this->pdoStore->resolveOrCreateCompany($cleanName, $vatId, $normVat, $sanitized, $isSharedOnCreate)
             : $this->remoteClient?->resolveOrCreateCompany(
                 $cleanName,
                 $vatId,

@@ -44,6 +44,27 @@ final readonly class RemoteInstanceApiClient implements RemoteInstanceApiClientI
     }
 
     /**
+     * Explicit factory for automated Panel -> Tier System-plane (`S2S`) transport without human actor attribution.
+     */
+    public static function forSystemPlane(
+        int $timeoutSeconds = self::DEFAULT_TIMEOUT_SECONDS,
+        ?TierCryptographicSigner $tierSigner = null,
+        ?Closure $curlAvailableChecker = null,
+        ?Closure $curlTransport = null,
+        ?Closure $dnsResolver = null,
+    ): self {
+        return new self(
+            timeoutSeconds: $timeoutSeconds,
+            actorContext: null,
+            actorTokenSigner: null,
+            tierSigner: $tierSigner,
+            curlAvailableChecker: $curlAvailableChecker,
+            curlTransport: $curlTransport,
+            dnsResolver: $dnsResolver,
+        );
+    }
+
+    /**
      * Returns an immutable copy bound to an explicit authenticated PermissionContext.
      */
     public function withActorContext(?PermissionContext $actorContext): self
@@ -59,47 +80,34 @@ final readonly class RemoteInstanceApiClient implements RemoteInstanceApiClientI
         );
     }
 
-    /**
-     * {@inheritdoc}
-     */
     public function get(UserInstance $instance, string $endpoint, array $queryParams = []): array
     {
-        $url = $this->buildUrl($instance, $endpoint, $queryParams);
-        return $this->executeRequest('GET', $url, $this->resolveToken($instance));
+        return $this->executeRequest(
+            'GET', $this->buildUrl($instance, $endpoint, $queryParams), $this->resolveToken($instance)
+        );
     }
 
-    /**
-     * {@inheritdoc}
-     */
     public function post(UserInstance $instance, string $endpoint, array $payload = []): array
     {
-        $url = $this->buildUrl($instance, $endpoint);
-        return $this->executeRequest('POST', $url, $this->resolveToken($instance), $payload);
+        return $this->executeRequest(
+            'POST', $this->buildUrl($instance, $endpoint), $this->resolveToken($instance), $payload
+        );
     }
 
-    /**
-     * {@inheritdoc}
-     */
     public function put(UserInstance $instance, string $endpoint, array $payload = []): array
     {
-        $url = $this->buildUrl($instance, $endpoint);
-        return $this->executeRequest('PUT', $url, $this->resolveToken($instance), $payload);
+        return $this->executeRequest(
+            'PUT', $this->buildUrl($instance, $endpoint), $this->resolveToken($instance), $payload
+        );
     }
 
-    /**
-     * {@inheritdoc}
-     */
     public function delete(UserInstance $instance, string $endpoint): array
     {
-        $url = $this->buildUrl($instance, $endpoint);
-        return $this->executeRequest('DELETE', $url, $this->resolveToken($instance));
+        return $this->executeRequest(
+            'DELETE', $this->buildUrl($instance, $endpoint), $this->resolveToken($instance)
+        );
     }
 
-    /**
-     * Requires an explicit per-instance Bearer token; never falls back to Panel SYSTEM_API_TOKEN.
-     *
-     * @throws RemoteInstanceApiException When the instance bearer token is empty.
-     */
     private function resolveToken(UserInstance $instance): string
     {
         $token = trim($instance->apiBearerToken);
@@ -110,11 +118,7 @@ final readonly class RemoteInstanceApiClient implements RemoteInstanceApiClientI
         return $token;
     }
 
-    /**
-     * Builds full target URL from base URL, relative endpoint, and query params.
-     *
-     * @param array<string, mixed> $queryParams Query parameters array.
-     */
+    /** @param array<string, mixed> $queryParams */
     private function buildUrl(UserInstance $instance, string $endpoint, array $queryParams = []): string
     {
         $base = rtrim($instance->apiBaseUrl, '/');
@@ -134,18 +138,9 @@ final readonly class RemoteInstanceApiClient implements RemoteInstanceApiClientI
         return $url;
     }
 
-    /**
-     * Executes SSRF-pinned cURL HTTP request with Bearer authorization and JSON payload handling.
-     *
-     * @param array<string, mixed>|null $payload Optional body payload.
-     * @return array<string, mixed> Parsed response array.
-     * @throws RemoteInstanceApiException On missing cURL extension, network, or HTTP error.
-     */
+    /** @param array<string, mixed>|null $payload @return array<string, mixed> */
     private function executeRequest(
-        string $method,
-        string $url,
-        string $bearerToken,
-        ?array $payload = null
+        string $method, string $url, string $bearerToken, ?array $payload = null
     ): array {
         $headers = [
             'Accept: application/json',

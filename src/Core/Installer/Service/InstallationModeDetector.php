@@ -10,26 +10,27 @@ defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
 use App\Core\Database\FallbackPdoResolver;
 use App\Core\Tier\Domain\Model\AppTier;
-use App\Core\Updater\Command\SystemUpdateConsoleCommand;
-use App\Core\Updater\Dto\UpdateManifestDto;
-use App\Core\Updater\Exception\UpdaterException;
-use App\Core\Updater\Security\ZipSecurityGuard;
-use App\Core\Updater\Service\DeclarativeSchemaSynchronizer;
-use App\Core\Updater\Service\PostUpdateFinalizerService;
-use App\Core\Updater\Service\UpdateStatePersistenceService;
-use App\Core\Updater\Validator\ManifestValidator;
+use App\Core\Updater\{
+    Command\SystemUpdateConsoleCommand, Contract\KeyRingInterface, Dto\KeyRingEntryDto, Dto\UpdateManifestDto,
+    Exception\UpdaterException, Security\KeyRing\JsonFileKeyRing, Security\KeyRing\KeyRingRotationService,
+    Security\ZipSecurityGuard, Service\DeclarativeSchemaSynchronizer, Service\PostUpdateFinalizerService,
+    Service\UpdateStatePersistenceService, Validator\ManifestValidator,
+};
 use App\Shared\Infrastructure\Config\InstanceConfigPaths;
 use Exception;
 use PDO;
-use Symfony\Component\Console\Input\ArrayInput;
-use Symfony\Component\Console\Output\ConsoleOutput;
-use Symfony\Component\Console\Output\OutputInterface;
+use Symfony\Component\Console\{Input\ArrayInput, Output\ConsoleOutput, Output\OutputInterface};
 use Yiisoft\Files\FileHelper;
 use ZipArchive;
 
 /**
  * Automatically detects whether a CLI invocation targets a brand-new installation
  * or an in-place upgrade of an already installed Ammonly instance.
+ *
+ * @phpstan-type ModeDetection array{
+ *     mode:string, package_path:?string, installed_version:?string,
+ *     manifest_version:?string, manifest_from_version:?string
+ * }
  */
 final readonly class InstallationModeDetector
 {
@@ -48,13 +49,7 @@ final readonly class InstallationModeDetector
 
     /**
      * @param array<string, mixed> $options
-     * @return array{
-     *     mode: string,
-     *     package_path: ?string,
-     *     installed_version: ?string,
-     *     manifest_version: ?string,
-     *     manifest_from_version: ?string
-     * }
+     * @return ModeDetection
      */
     public function detect(array $options): array
     {
@@ -66,11 +61,8 @@ final readonly class InstallationModeDetector
 
         if (!$isInstalled || ($isAgentOrBlueprint && $isForce && $pkgPath === null)) {
             return [
-                'mode' => self::MODE_FRESH_INSTALL,
-                'package_path' => $pkgPath,
-                'installed_version' => null,
-                'manifest_version' => null,
-                'manifest_from_version' => null,
+                'mode' => self::MODE_FRESH_INSTALL, 'package_path' => $pkgPath,
+                'installed_version' => null, 'manifest_version' => null, 'manifest_from_version' => null,
             ];
         }
 
@@ -89,10 +81,8 @@ final readonly class InstallationModeDetector
         }
 
         return [
-            'mode' => $mode,
-            'package_path' => $mode === self::MODE_PACKAGE_UPGRADE ? $pkgPath : null,
-            'installed_version' => $installedVersion,
-            'manifest_version' => $rootManifest?->version,
+            'mode' => $mode, 'package_path' => $mode === self::MODE_PACKAGE_UPGRADE ? $pkgPath : null,
+            'installed_version' => $installedVersion, 'manifest_version' => $rootManifest?->version,
             'manifest_from_version' => $rootManifest?->fromVersion,
         ];
     }
@@ -106,15 +96,18 @@ final readonly class InstallationModeDetector
     /**
      * Unpacks a verified universal release `.zip` into an uninitialized target directory prior to fresh installation.
      */
-    public function unpackFreshPackage(string $packagePath): bool
-    {
+    public function unpackFreshPackage(
+        string $packagePath,
+        bool $allowUnsigned = false,
+        ?KeyRingInterface $keyRingOverride = null,
+    ): bool {
         $resolved = $this->resolvePackageFilePath($packagePath);
         if (!is_file($resolved)) {
             fwrite(STDERR, sprintf("Error: Release package archive not found: '%s'.\n", $packagePath));
             return false;
         }
         try {
-            (new ZipSecurityGuard())->validateArchive($resolved);
+            $this->verifyFreshPackageArchive($resolved, $allowUnsigned, $keyRingOverride);
             $tmpDir = sys_get_temp_dir() . '/ammonly_fresh_unpack_' . bin2hex(random_bytes(6));
             FileHelper::ensureDirectory($tmpDir, 0700);
             try {
@@ -136,14 +129,39 @@ final readonly class InstallationModeDetector
         }
     }
 
+    private function verifyFreshPackageArchive(
+        string $resolvedZipPath,
+        bool $allowUnsigned,
+        ?KeyRingInterface $keyRingOverride,
+    ): void {
+        $security = new ZipSecurityGuard();
+        if ($allowUnsigned) {
+            $security->validateArchive($resolvedZipPath);
+            return;
+        }
+        $initialRing = $keyRingOverride ?? $this->resolveBundledKeyRing();
+        if ($initialRing === null) {
+            throw new UpdaterException(
+                'Trusted release keyring is missing. Pass --allow-unsigned only for local development builds.'
+            );
+        }
+        $effectiveRing = (new KeyRingRotationService())->verifyEnvelopeAndRotateIfPresent(
+            $resolvedZipPath, $initialRing, $security, [KeyRingEntryDto::ROLE_RELEASE], null, true
+        );
+        $manifest = (new UpdateStatePersistenceService($this->rootDir))->readManifestFromZip($resolvedZipPath);
+        if ($manifest->isHotfix()) {
+            throw new UpdaterException('Hotfix archives cannot be used for fresh installation.');
+        }
+        $validator = new ManifestValidator(keyRing: $effectiveRing, requireSignature: true);
+        $errors = $validator->validate($manifest, null, 0, null);
+        if ($errors !== []) {
+            throw new UpdaterException('Release manifest verification failed: ' . implode('; ', $errors));
+        }
+        PostUpdateFinalizerService::verifyArchivePackageBindings($manifest, $resolvedZipPath);
+    }
+
     /**
-     * @param array{
-     *     mode: string,
-     *     package_path: ?string,
-     *     installed_version: ?string,
-     *     manifest_version: ?string,
-     *     manifest_from_version: ?string
-     * } $detection
+     * @param ModeDetection        $detection
      * @param array<string, mixed> $options
      */
     public function handleInstalledInstanceAction(array $detection, array $options, ?OutputInterface $out = null): int
@@ -203,6 +221,9 @@ final readonly class InstallationModeDetector
         if (isset($options['db-admin-pass']) && is_string($options['db-admin-pass'])) {
             $inputParams['--db-admin-pass'] = $options['db-admin-pass'];
         }
+        if (isset($options['insecure-cli-secrets'])) {
+            $inputParams['--insecure-cli-secrets'] = true;
+        }
 
         $input = new ArrayInput($inputParams);
         $input->setInteractive(!$force);
@@ -212,13 +233,7 @@ final readonly class InstallationModeDetector
     }
 
     /**
-     * @param array{
-     *     mode: string,
-     *     package_path: ?string,
-     *     installed_version: ?string,
-     *     manifest_version: ?string,
-     *     manifest_from_version: ?string
-     * } $detection
+     * @param ModeDetection        $detection
      * @param array<string, mixed> $options
      */
     private function runUnpackedInPlaceReconciliation(array $detection, array $options): int
@@ -229,8 +244,14 @@ final readonly class InstallationModeDetector
             return 1;
         }
         $allowJump = isset($options['allow-unsupported-jump']);
+        $allowUnsigned = isset($options['allow-unsigned']);
         $profile = $this->resolveActiveProfile($options);
-        $validator = new ManifestValidator(requireSignature: false, allowUnsupportedJump: $allowJump);
+        $keyRing = $allowUnsigned ? null : $this->resolveBundledKeyRing();
+        $validator = new ManifestValidator(
+            keyRing: $keyRing,
+            requireSignature: !$allowUnsigned,
+            allowUnsupportedJump: $allowJump
+        );
         $errors = $validator->validate($manifest, $detection['installed_version'], 1, $profile, $allowJump);
         if ($errors !== []) {
             fwrite(STDERR, 'Error: In-place upgrade blocked — ' . implode('; ', $errors) . "\n");
@@ -338,6 +359,24 @@ final readonly class InstallationModeDetector
         $data = $raw !== '' && json_validate($raw) ? json_decode($raw, true) : null;
 
         return is_array($data) ? UpdateManifestDto::fromArray($data) : null;
+    }
+
+    private function resolveBundledKeyRing(): ?JsonFileKeyRing
+    {
+        $candidates = [
+            rtrim($this->rootDir, '/\\') . '/config/updater/keyring.json',
+            dirname(__DIR__, 4) . '/config/updater/keyring.json',
+        ];
+        foreach ($candidates as $path) {
+            if (!is_link($path) && is_file($path) && is_readable($path)) {
+                $ring = JsonFileKeyRing::fromFile($path);
+                if ($ring->getAllKeys() !== []) {
+                    return $ring;
+                }
+            }
+        }
+
+        return null;
     }
 
     private function restoreExecutablePermissions(): void

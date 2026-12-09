@@ -15,7 +15,7 @@ use App\Core\Security\Encryption\EncryptionServiceInterface;
 use App\Core\Security\Http\SsrfGuard;
 use App\Core\Settings\Infrastructure\Service\RuntimeSettingResolver;
 use App\Core\Tier\Application\Service\TierPrefixResolver;
-use App\Core\Tier\Domain\Model\AppTier;
+use App\Modules\Mail\Application\Service\Security\MailboxSecretCipher;
 use Exception;
 use InvalidArgumentException;
 use PDO;
@@ -29,7 +29,6 @@ final readonly class SystemMailSenderService implements SystemMailSenderServiceI
 {
     private const string SYSTEM_EMAIL = 'noreply@localhost.invalid';
     private const string DEFAULT_FROM_NAME = 'Ammonly System';
-    private const string WHERE_ACTIVE_EMAIL = '`email` = :email AND `status` = "active"';
     private const array ALLOWED_SMTP_PORTS = [25, 465, 587, 1025, 2525];
 
     private EncryptionServiceInterface $encryption;
@@ -167,14 +166,13 @@ final readonly class SystemMailSenderService implements SystemMailSenderServiceI
         $targetEmail = $configuredEmail !== '' ? $configuredEmail : self::SYSTEM_EMAIL;
         $prefix = $this->tablePrefix ?? (new TierPrefixResolver())->resolvePrefix();
 
-        $resolved = ($configuredEmail !== '' ? $this->probeMailboxConfig($prefix, $configuredEmail) : null)
-            ?? $this->probeSmtpServerTable($prefix)
-            ?? $this->probeMailboxConfig($prefix, $targetEmail);
+        $resolved = $this->probeSmtpServerTable($prefix);
         if ($resolved !== null) {
             return $resolved;
         }
 
         return [
+            'prefix'     => $prefix,
             'host'       => (string) ($_ENV['SYSTEM_SMTP_HOST'] ?? ''),
             'port'       => (int) ($_ENV['SYSTEM_SMTP_PORT'] ?? 465),
             'encryption' => (string) ($_ENV['SYSTEM_SMTP_ENCRYPTION'] ?? 'ssl'),
@@ -206,14 +204,16 @@ final readonly class SystemMailSenderService implements SystemMailSenderServiceI
             if (!is_array($row) || !isset($row['host']) || trim((string) $row['host']) === '') {
                 return null;
             }
+            $smtpId = (int) ($row['id'] ?? 0);
             $username = (string) ($row['username'] ?? '');
 
             return [
+                'prefix'     => $prefix,
                 'host'       => trim((string) $row['host']),
                 'port'       => (int) ($row['port'] ?? 465),
                 'encryption' => (string) ($row['security'] ?? 'ssl'),
                 'username'   => $username,
-                'password'   => $this->decryptSecret((string) ($row['password'] ?? '')),
+                'password'   => $this->decryptSmtpSecret((string) ($row['password'] ?? ''), $prefix, $smtpId),
                 'from_email' => (string) (($row['from_email'] ?? '') !== '' ? $row['from_email'] : $username),
                 'from_name'  => (string) (
                     ($row['from_name'] ?? '') !== '' ? $row['from_name'] : self::DEFAULT_FROM_NAME
@@ -225,49 +225,13 @@ final readonly class SystemMailSenderService implements SystemMailSenderServiceI
         }
     }
 
-    /** @return array<string, mixed>|null */
-    private function probeMailboxConfig(string $prefix, string $targetEmail): ?array
+    private function decryptSmtpSecret(string $raw, string $prefix, int $smtpId): string
     {
-        $cols = '`id`, `email`, `from_name`, `username`, `password`, `smtp_host`, `smtp_port`, '
-            . '`smtp_encryption`, `smtp_username`, `smtp_password`, `smtp_from_email`, `smtp_from_name`';
-        $tbl = $prefix . 'mod_user_mailboxes_records';
-        $result = null;
-
-        try {
-            $quotedTbl = SqlIdentifierValidator::quote($tbl);
-            $sql = "SELECT {$cols} FROM {$quotedTbl} WHERE " . self::WHERE_ACTIVE_EMAIL . ' LIMIT 1';
-            $stmt = $this->pdo->prepare($sql);
-            $row = false;
-            if ($stmt !== false) {
-                $stmt->execute([':email' => $targetEmail]);
-                $row = $stmt->fetch(PDO::FETCH_ASSOC);
-            }
-            if (is_array($row)) {
-                $rawPwd = (string) ($row['smtp_password'] ?? $row['password'] ?? '');
-                $result = [
-                    'host'       => (string) ($row['smtp_host'] ?? ''),
-                    'port'       => (int) ($row['smtp_port'] ?? 465),
-                    'encryption' => (string) ($row['smtp_encryption'] ?? 'ssl'),
-                    'username'   => (string) ($row['smtp_username'] ?? $targetEmail),
-                    'password'   => $this->decryptSecret($rawPwd),
-                    'from_email' => (string) ($row['smtp_from_email'] ?? $row['email'] ?? $targetEmail),
-                    'from_name'  => (string) ($row['smtp_from_name'] ?? $row['from_name'] ?? self::DEFAULT_FROM_NAME),
-                ];
-            }
-        } catch (Exception $e) {
-            error_log('[SystemMailSenderService] probeMailboxConfig notice: ' . $e->getMessage());
-        }
-
-        return $result;
-    }
-
-    private function decryptSecret(string $raw): string
-    {
-        if ($raw === '' || !$this->encryption->isEncrypted($raw)) {
-            return $raw;
+        if ($raw === '' || $smtpId <= 0) {
+            return '';
         }
         try {
-            return $this->encryption->decrypt($raw);
+            return MailboxSecretCipher::decryptSmtp($this->encryption, $raw, $prefix, $smtpId);
         } catch (Exception $e) {
             error_log('[SystemMailSenderService] Secret decryption failed: ' . $e->getMessage());
             return '';
@@ -277,15 +241,30 @@ final readonly class SystemMailSenderService implements SystemMailSenderServiceI
     /** @param array<string, mixed> $config */
     private function createSmtpTransport(array $config): TransportInterface
     {
+        $prefix = (string) ($config['prefix'] ?? $this->tablePrefix ?? (new TierPrefixResolver())->resolvePrefix());
+        $enc = strtolower(trim((string) ($config['encryption'] ?? 'ssl')));
+        $requireTls = RuntimeSettingResolver::getInt('mail.system_smtp_require_tls', $this->pdo, $prefix, 1) === 1;
+        if ($requireTls && ($enc === 'none' || $enc === 'plain')) {
+            throw new InvalidArgumentException(
+                'Unencrypted system SMTP transport is forbidden while mail.system_smtp_require_tls is enabled.'
+            );
+        }
+
         $host = (string) $config['host'];
         $port = (int) $config['port'];
         [$pinnedHost, $cleanHost] = $this->resolveSafeSmtpEndpoint($host, $port);
-        $transport = new EsmtpTransport($pinnedHost, $port, strtolower((string) $config['encryption']) === 'ssl');
+        $useImplicitTls = $enc === 'ssl' || ($port === 465 && $enc !== 'none' && $enc !== 'tls' && $enc !== 'starttls');
+        $transport = new EsmtpTransport($pinnedHost, $port, $useImplicitTls);
         $stream = $transport->getStream();
         if ($stream instanceof \Symfony\Component\Mailer\Transport\Smtp\Stream\SocketStream) {
             $stream->setStreamOptions([
                 'ssl' => ['peer_name' => $cleanHost, 'SNI_enabled' => true, 'verify_peer' => true],
             ]);
+        }
+        if ($enc === 'none' || $enc === 'plain') {
+            $transport->setAutoTls(false);
+        } elseif (!$useImplicitTls) {
+            $transport->setRequireTls(true);
         }
         $username = (string) $config['username'];
         if ($username !== '') {

@@ -114,7 +114,20 @@ final readonly class ShopCatalogComparisonWebController
         $current = ShopProductComparisonService::parseIds(
             (string) ($request->getCookieParams()[self::COOKIE_COMPARE] ?? '')
         );
-        $updated = $clearAll ? [] : ShopProductComparisonService::toggleId($current, $productId);
+        $visitorCtx = StorefrontWebContextHelper::buildVisitorContext($request, $this->sessionManager, $this->session);
+        $policy = new \App\Core\Security\Tier\Policy\StorefrontViewAccessPolicy();
+        $isRemoving = in_array($productId, $current, true);
+        if (!$clearAll && !$isRemoving && $productId > 0
+            && !$this->catalogService->isProductVisibleToVisitor($productId, $policy, $visitorCtx)
+        ) {
+            $toggled = $current;
+        } else {
+            $toggled = $clearAll ? [] : ShopProductComparisonService::toggleId($current, $productId);
+        }
+        $updated = array_values(array_filter(
+            $toggled,
+            fn(int $cid): bool => $this->catalogService->isProductVisibleToVisitor($cid, $policy, $visitorCtx)
+        ));
         $cookieValue = implode(',', $updated);
         $isHttps = \App\Core\Security\Http\ClientIpResolver::isHttps($request);
         $setCookie = sprintf(
@@ -126,7 +139,12 @@ final readonly class ShopCatalogComparisonWebController
         $target = $updated !== [] ? '/shop/compare?ids=' . $cookieValue : '/shop/compare';
 
         if ($this->wantsJsonResponse($request)) {
-            $items = ShopCatalogListingEnricher::buildCompareTrayItems($updated, [], $this->catalogService);
+            $items = ShopCatalogListingEnricher::buildCompareTrayItems(
+                $updated,
+                [],
+                $this->catalogService,
+                $visitorCtx
+            );
             $payload = (string) json_encode([
                 'ok'          => true,
                 'ids'         => $updated,

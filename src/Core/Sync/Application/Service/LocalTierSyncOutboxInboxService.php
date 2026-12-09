@@ -8,14 +8,18 @@ namespace App\Core\Sync\Application\Service;
 
 defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
+use App\Core\Database\Security\SqlIdentifierValidator;
 use App\Core\Engine\Application\Service\UniversalCrudServiceInterface;
 use App\Core\Engine\Domain\Model\PermissionContext;
+use App\Core\Sync\Application\DTO\SyncHubPayloadDto;
 use App\Core\Sync\Infrastructure\Repository\SqlCoreSyncInboxRepository;
 use App\Core\Sync\Infrastructure\Repository\SqlCoreSyncOutboxRepository;
 use App\Core\Sync\Infrastructure\Repository\SqlNewsletterSystemSyncRepository;
 use App\Core\Tier\Domain\Model\AppTier;
+use DomainException;
 use Exception;
 use PDO;
+use PDOException;
 
 /**
  * Application Service coordinating tier-local Outbox claiming, idempotent Inbox application,
@@ -25,6 +29,21 @@ use PDO;
  */
 final readonly class LocalTierSyncOutboxInboxService
 {
+    /** @var list<string> Security/identity columns stripped from generic cross-tier sync payloads. */
+    private const array STRIPPED_PRIVILEGE_COLUMNS = [
+        'access_id',
+        'api_key_hash',
+        'auth_mode',
+        'is_ai_agent',
+        'is_superuser',
+        'is_system_account',
+        'mfa_secret',
+        'password_hash',
+        'profile_id',
+        'secret_hash',
+        'totp_secret',
+    ];
+
     public function __construct(
         private PDO $pdo,
         private ?UniversalCrudServiceInterface $crudService = null,
@@ -45,9 +64,12 @@ final readonly class LocalTierSyncOutboxInboxService
      */
     public function applyInboxEvent(AppTier $tier, string $uuid, string $moduleName, array $body): array
     {
+        $normalizedModule = strtolower(trim($moduleName));
+        $this->assertSyncableTargetModule($tier, $normalizedModule);
         $inbox = new SqlCoreSyncInboxRepository($this->pdo, $tier);
         $operation = strtolower(trim((string) ($body['operation'] ?? 'upsert')));
-        $payload = is_array($body['payload'] ?? null) ? $body['payload'] : [];
+        $rawPayload = is_array($body['payload'] ?? null) ? $body['payload'] : [];
+        $payload = $this->sanitizeSyncPayload($rawPayload);
         $sourceTierId = max(1, (int) ($body['source_tier_id'] ?? 1));
         $sourceRecordId = max(0, (int) ($body['source_record_id'] ?? 0));
         $targetRecordId = isset($body['target_record_id']) && (int) $body['target_record_id'] > 0
@@ -61,7 +83,7 @@ final readonly class LocalTierSyncOutboxInboxService
             $reserved = $inbox->reserveEvent([
                 'event_uuid'       => $uuid,
                 'source_tier_id'   => $sourceTierId,
-                'module_name'      => $moduleName,
+                'module_name'      => $normalizedModule,
                 'source_record_id' => $sourceRecordId,
                 'local_record_id'  => $targetRecordId,
                 'operation'        => $operation,
@@ -75,7 +97,7 @@ final readonly class LocalTierSyncOutboxInboxService
 
             $localId = $this->executeLocalMutationInContext(
                 $tier,
-                $moduleName,
+                $normalizedModule,
                 $operation,
                 $targetRecordId,
                 $sourceRecordId,
@@ -210,5 +232,66 @@ final readonly class LocalTierSyncOutboxInboxService
         $id = $repo->upsertTierSubscription($tier, $payload, $targetRecordId);
 
         return $id > 0 ? $id : $targetRecordId;
+    }
+
+    private function assertSyncableTargetModule(AppTier $tier, string $moduleName): void
+    {
+        if (
+            $moduleName === ''
+            || preg_match(SyncHubPayloadDto::MODULE_PATTERN, $moduleName) !== 1
+            || in_array($moduleName, SyncHubPayloadDto::FORBIDDEN_IDENTITY_AND_SECURITY_MODULES, true)
+        ) {
+            throw new DomainException(sprintf(
+                'Module [%s] is forbidden for generic cross-tier inbox synchronization.',
+                $moduleName
+            ));
+        }
+        if (in_array($moduleName, ['newsletter', 'shop_newsletter'], true)) {
+            return;
+        }
+
+        $modulesTable = SqlIdentifierValidator::quote($tier->coreTable('module_records'));
+        try {
+            $stmt = $this->pdo->prepare(
+                "SELECT `is_active`, `is_configuration`, `special_access`
+                 FROM {$modulesTable}
+                 WHERE `name` = :name
+                 LIMIT 1"
+            );
+            $stmt->execute([':name' => $moduleName]);
+            /** @var array<string, mixed>|false $row */
+            $row = $stmt->fetch(PDO::FETCH_ASSOC);
+            $stmt->closeCursor();
+        } catch (PDOException $e) {
+            error_log('[LocalTierSyncOutboxInboxService] module catalog probe notice: ' . $e->getMessage());
+
+            return;
+        }
+
+        if (
+            !is_array($row)
+            || empty($row['is_active'])
+            || ((int) ($row['special_access'] ?? 0)) !== 1
+            || !empty($row['is_configuration'])
+        ) {
+            throw new DomainException(sprintf(
+                'Module [%s] is not an active syncable business module on tier [%s].',
+                $moduleName,
+                $tier->value
+            ));
+        }
+    }
+
+    /**
+     * @param array<string, mixed> $payload
+     * @return array<string, mixed>
+     */
+    private function sanitizeSyncPayload(array $payload): array
+    {
+        foreach (self::STRIPPED_PRIVILEGE_COLUMNS as $forbiddenCol) {
+            unset($payload[$forbiddenCol]);
+        }
+
+        return $payload;
     }
 }

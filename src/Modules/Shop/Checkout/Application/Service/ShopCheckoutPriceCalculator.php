@@ -20,11 +20,10 @@ use App\Modules\Shop\Catalog\Domain\Repository\ShopCatalogRepositoryInterface;
 use App\Modules\Shop\Checkout\Domain\Exception\ShopCheckoutException;
 use App\Modules\Shop\Checkout\Infrastructure\Repository\SqlLiveCartCatalogRefresher;
 use App\Modules\Shop\Checkout\Infrastructure\Repository\SqlShopShippingAndPaymentMethodRepository;
-use App\Modules\Shop\Coupons\Application\DTO\ShopCouponCalculationDto;
-use App\Modules\Shop\Coupons\Application\Service\ShopAutomaticPromotionService;
 use App\Modules\Shop\Tax\Application\DTO\ShopTaxCalculationRequestDto;
 use App\Modules\Shop\Tax\Application\DTO\ShopTaxCalculationResultDto;
 use App\Modules\Shop\Tax\Application\Service\ShopTaxDeterminationService;
+use App\Modules\Shop\Tax\Application\Service\ShopTaxDiscountAllocator;
 use PDO;
 
 /** Service calculating shipping costs, cart tax projections, and discount payload aggregation for checkout. */
@@ -38,10 +37,10 @@ final readonly class ShopCheckoutPriceCalculator
         private ?ShopTaxDeterminationService $taxService = null,
         private ?StorefrontConfigService $configService = null,
         ?StorefrontViewAccessPolicy $accessPolicy = null,
-        private ?ShopAutomaticPromotionService $autoPromo = null,
         ?SqlLiveCartCatalogRefresher $sqlRefresher = null,
         ?SqlShopShippingAndPaymentMethodRepository $methodRepository = null,
-        private ?StorefrontCurrencyService $currencyService = null
+        private ?StorefrontCurrencyService $currencyService = null,
+        private ?PDO $pdo = null
     ) {
         $this->accessPolicy = $accessPolicy ?? new StorefrontViewAccessPolicy();
         $this->sqlRefresher = $sqlRefresher ?? new SqlLiveCartCatalogRefresher($this->accessPolicy);
@@ -192,16 +191,11 @@ final readonly class ShopCheckoutPriceCalculator
         return $indexed;
     }
 
-    /** @param ShopCouponCalculationDto|object|null $couponResult */
     public function calculateShippingCost(
         string $shippingMethod,
-        ?object $couponResult = null,
         float $cartGross = 0.0,
         ?float $lockerPriceOverride = null
     ): float {
-        $hasFreeCoupon = $couponResult !== null
-            && !empty($couponResult->isValid)
-            && !empty($couponResult->isFreeShipping);
         $method = $this->methodRepository->findShippingMethodByCode($shippingMethod)
             ?? ($this->methodRepository->findActiveShippingMethods(true)[0] ?? null);
         $delivType = is_array($method) ? (string) ($method['delivery_type'] ?? '') : '';
@@ -210,7 +204,6 @@ final readonly class ShopCheckoutPriceCalculator
         $freeEligible = is_array($method) && !empty($method['free_shipping_eligible']);
         if (
             $delivType === 'electronic'
-            || $hasFreeCoupon
             || ($threshold > 0.0 && $cartGross >= $threshold && $freeEligible)
         ) {
             return 0.0;
@@ -249,30 +242,19 @@ final readonly class ShopCheckoutPriceCalculator
     }
 
     /**
-     * @param ShopCouponCalculationDto|object|null $cRes
+     * @param ?array<string, mixed> $autoPromo
      * @return array<string, mixed>
      */
     public function buildRecalculatePayload(
         ShopTaxCalculationResultDto $res,
-        ?object $cRes,
-        string $code,
         ?array $autoPromo = null
     ): array {
-        $isValid = $cRes !== null && !empty($cRes->isValid);
-        $isFreeShip = $cRes !== null && !empty($cRes->isFreeShipping);
-        $manualDisc = $isValid ? (float) ($cRes->discountAmountGross ?? 0.0) : 0.0;
-        $autoDisc = (float) ($autoPromo['discount_gross'] ?? 0.0);
-        $useAuto = $autoDisc > $manualDisc;
-        $disc = $useAuto ? $autoDisc : $manualDisc;
-        $adjusted = ShopAutomaticPromotionService::applyDiscountToTaxResult($res, $disc);
-        $msg = null;
-        if ($useAuto && !empty($autoPromo['applied_label'])) {
-            $msg = (string) $autoPromo['applied_label'];
-        } elseif ($cRes !== null) {
-            $msg = $isValid ? ($cRes->successMessage ?? null) : ($cRes->errorMessage ?? null);
-        }
-        $fallbackCode = $code !== '' ? $code : null;
-        $resolvedCode = $useAuto ? ($autoPromo['applied_code'] ?? $fallbackCode) : ($cRes->code ?? $fallbackCode);
+        $disc = (float) ($autoPromo['discount_gross'] ?? 0.0);
+        $adjusted = ShopTaxDiscountAllocator::applyDiscountToTaxResult($res, $disc);
+        $msg = ($disc > 0.0 && !empty($autoPromo['applied_label'])) ? (string) $autoPromo['applied_label'] : null;
+        $resolvedCode = ($disc > 0.0 && !empty($autoPromo['applied_code']))
+            ? (string) $autoPromo['applied_code']
+            : null;
 
         return [
             'subtotal_net'         => $adjusted->subtotalNet,
@@ -287,40 +269,29 @@ final readonly class ShopCheckoutPriceCalculator
             'is_export'            => $adjusted->isExport,
             'legal_exemption_note' => $adjusted->legalExemptionNote,
             'tax_breakdown'        => $adjusted->taxBreakdown,
-            'coupon_code'          => $resolvedCode,
-            'coupon_valid'         => $isValid || $useAuto,
-            'coupon_discount'      => $disc,
-            'coupon_message'       => $msg,
-            'is_free_shipping'     => ($isValid && $isFreeShip)
-                || !empty($autoPromo['is_free_shipping'])
-                || $adjusted->shippingGross <= 0.0,
+            'discount_code'        => $resolvedCode,
+            'discount_gross'       => $disc,
+            'discount_message'     => $msg,
+            'is_free_shipping'     => !empty($autoPromo['is_free_shipping']) || $adjusted->shippingGross <= 0.0,
         ];
     }
 
     /**
-     * @param array<string, mixed>                 $body
-     * @param ShopCouponCalculationDto|object|null $couponResult
+     * @param array<string, mixed> $body
      * @return array<string, mixed>
      */
-    public function calculate(
-        Cart $cart,
-        array $body = [],
-        ?object $couponResult = null,
-        string $couponCode = ''
-    ): array {
-        return $this->recalculate($cart, $body, $couponResult, $couponCode);
+    public function calculate(Cart $cart, array $body = []): array
+    {
+        return $this->recalculate($cart, $body);
     }
 
     /**
-     * @param array<string, mixed>                 $body
-     * @param ShopCouponCalculationDto|object|null $couponResult
+     * @param array<string, mixed> $body
      * @return array<string, mixed>
      */
     public function recalculate(
         Cart $cart,
         array $body = [],
-        ?object $couponResult = null,
-        string $couponCode = '',
         ?float $serverLockerPriceGross = null
     ): array {
         $primaryPhysical = (string) ($this->methodRepository->findActiveShippingMethods(true)[0]['code'] ?? '');
@@ -328,13 +299,10 @@ final readonly class ShopCheckoutPriceCalculator
         $reqMethod = !$cart->isEmpty() && !$cart->hasPhysicalItems()
             ? 'electronic'
             : (string) ($body['shipping_method'] ?? $defaultMethod);
-        $auto = $this->autoPromo?->evaluateAutomaticCartPromotions($cart->totalGross, $cart->items);
-        $effCouponForShip = !empty($auto['is_free_shipping'])
-            ? (object) ['isValid' => true, 'isFreeShipping' => true]
-            : $couponResult;
-        $ship = $this->calculateShippingCost(
-            $reqMethod, $effCouponForShip, $cart->totalGross, $serverLockerPriceGross
-        );
+        $auto = $this->pdo !== null
+            ? ShopTaxDiscountAllocator::evaluateDefaultCatalogDiscount($this->pdo, $cart->totalGross)
+            : null;
+        $ship = $this->calculateShippingCost($reqMethod, $cart->totalGross, $serverLockerPriceGross);
         $defaultPayment = (string) ($this->methodRepository->findActivePaymentMethods()[0]['code'] ?? 'transfer');
         $paymentSurcharge = $this->calculatePaymentSurcharge((string) ($body['payment_method'] ?? $defaultPayment));
         $defaultCountry = $this->configService?->defaultCountry() ?? '';
@@ -343,11 +311,11 @@ final readonly class ShopCheckoutPriceCalculator
         if (!in_array($type, ['b2c', 'b2b'], true)) {
             $type = (!empty($body['is_b2b']) || !empty($body['vat_id'])) ? 'b2b' : 'b2c';
         }
-        [$taxCart, $shipConv, $surchargeConv, $couponConv, $autoConv, $currCode] = $this->currencyService !== null
+        [$taxCart, $shipConv, $surchargeConv, $autoConv, $currCode] = $this->currencyService !== null
             ? (new StorefrontCheckoutCurrencyProjector($this->currencyService))->projectCalculationInputs(
-                $cart, (string) ($body['currency'] ?? ''), $ship, $paymentSurcharge, $couponResult, $auto
+                $cart, (string) ($body['currency'] ?? ''), $ship, $paymentSurcharge, $auto
             )
-            : [$cart, $ship, $paymentSurcharge, $couponResult, $auto, $cart->currency];
+            : [$cart, $ship, $paymentSurcharge, $auto, $cart->currency];
         $taxDto = new ShopTaxCalculationRequestDto(
             strtoupper(trim($rawCountry)),
             $type,
@@ -357,8 +325,6 @@ final readonly class ShopCheckoutPriceCalculator
         );
         $payload = $this->buildRecalculatePayload(
             ($this->taxService ?? new ShopTaxDeterminationService())->calculate($taxDto),
-            $couponConv,
-            $couponCode,
             $autoConv
         );
         $payload['payment_surcharge_gross'] = $surchargeConv;

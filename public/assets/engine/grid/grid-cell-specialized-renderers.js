@@ -284,9 +284,11 @@
         },
 
         relation_polymorphic: function (val, key, record, _relModule, _moduleName, canViewRel) {
+            const isUnlinked = Boolean(record?.[key + "_unlinked"]);
+            if (isUnlinked && !record?.[key + "_label"]) return document.createTextNode("-");
             const { modStr, idStr, text } = resolvePolymorphicTarget(val, key, record);
             if (text === "" || text === "-") return document.createTextNode("-");
-            if (canViewRel === false || canViewRel === 0) {
+            if (canViewRel === false || canViewRel === 0 || isUnlinked) {
                 return Object.assign(document.createElement("span"), { textContent: text });
             }
             if (!/^[a-z0-9_-]+$/i.test(modStr) || !/^\d+$/.test(idStr)) return document.createTextNode(text);

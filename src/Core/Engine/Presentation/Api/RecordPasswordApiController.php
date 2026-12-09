@@ -41,6 +41,7 @@ final readonly class RecordPasswordApiController
     private RequestValidationService $validationService;
     private ?UserPasswordTargetInspectorInterface $targetInspector;
     private RecordPasswordAuthorizationPolicy $authPolicy;
+    private ?\App\Modules\Security\Application\Service\AccountLockoutManager $lockoutManager;
 
     public function __construct(
         private ResponseFactoryInterface $factory,
@@ -59,6 +60,7 @@ final readonly class RecordPasswordApiController
         $this->validationService = $validationService ?? new RequestValidationService();
         $this->targetInspector = $targetInspector
             ?? EnginePresentationWiringFactory::resolveUserPasswordTargetInspector($repoOrPdo);
+        $this->lockoutManager = EnginePresentationWiringFactory::resolveAccountLockoutManager($repoOrPdo);
         $this->authPolicy = new RecordPasswordAuthorizationPolicy(
             $permissionGuard,
             $this->passwordRepository,
@@ -101,7 +103,7 @@ final readonly class RecordPasswordApiController
             ], 422);
         }
 
-        $credError = $this->verifyChangeCredentials($effectiveModule, $id, $context, $dto);
+        $credError = $this->verifyChangeCredentials($request, $effectiveModule, $id, $context, $dto);
         if ($credError !== null) {
             return $credError;
         }
@@ -110,6 +112,7 @@ final readonly class RecordPasswordApiController
     }
 
     private function verifyChangeCredentials(
+        ServerRequestInterface $request,
         string $effectiveModule,
         int $id,
         PermissionContext $context,
@@ -118,19 +121,30 @@ final readonly class RecordPasswordApiController
         if ($this->passwordRepository === null) {
             return $this->jsonResponse(['error' => 'Database connection unavailable.'], 500);
         }
+        $actorId = max(0, $context->actorUserId);
+        $identifier = 'actor:' . $actorId;
+        if ($actorId > 0 && $this->lockoutManager?->checkActiveLockout($identifier, $actorId) !== null) {
+            return $this->jsonResponse([
+                'error' => 'Account is temporarily locked due to multiple failed password attempts.',
+            ], 423);
+        }
         $isSelf = $this->authPolicy->isSelfTarget($effectiveModule, $id, $context);
-        if ($isSelf) {
-            return ($dto->currentPassword === ''
-                || !$this->passwordRepository->verifyCurrentPassword($effectiveModule, $id, $dto->currentPassword))
-                ? $this->jsonResponse(['error' => 'Current password is required and must be valid.'], 403)
-                : null;
+        $verified = $isSelf
+            ? ($dto->currentPassword !== ''
+                && $this->passwordRepository->verifyCurrentPassword($effectiveModule, $id, $dto->currentPassword))
+            : $this->authPolicy->verifyOperatorCredentials($context, $dto->currentPassword, $dto->mfaCode);
+        if (!$verified && $actorId > 0 && $dto->currentPassword !== '') {
+            $ip = \App\Core\Security\Http\ClientIpResolver::fromEnvironment()->resolve($request);
+            $this->lockoutManager?->logAndEvaluateFailedPasswordCheck(
+                $identifier, $ip, $request->getHeaderLine('User-Agent'), $actorId, $context->actorTierId
+            );
         }
 
-        return $this->authPolicy->verifyOperatorCredentials($context, $dto->currentPassword, $dto->mfaCode)
-            ? null
-            : $this->jsonResponse([
-                'error' => 'Step-up re-authentication or valid operator current password is required.',
-            ], 403);
+        $errorMessage = $isSelf
+            ? 'Current password is required and must be valid.'
+            : 'Step-up re-authentication or valid operator current password is required.';
+
+        return $verified ? null : $this->jsonResponse(['error' => $errorMessage], 403);
     }
 
     /** Checks candidate password for known data breaches via Have I Been Pwned integration. */

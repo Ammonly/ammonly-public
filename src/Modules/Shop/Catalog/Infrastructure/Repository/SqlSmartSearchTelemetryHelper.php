@@ -11,6 +11,7 @@ defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 use App\Core\Database\Security\SqlIdentifierValidator;
 use App\Core\Database\Security\SqlParameterSanitizer;
 use App\Core\Engine\Infrastructure\Schema\SqlTableSchemaHelper;
+use App\Core\Settings\Infrastructure\Service\RuntimeSettingResolver;
 use App\Core\Tier\Domain\Model\AppTier;
 use App\Modules\Shop\Catalog\Application\Service\ShopSearchNormalizer;
 use DateTimeImmutable;
@@ -75,6 +76,43 @@ final readonly class SqlSmartSearchTelemetryHelper
             if ($upd->rowCount() === 0) {
                 $this->pdo->prepare("INSERT INTO {$quoted} {$cols} VALUES (:l, :nq, :rq, 1, :now)")->execute($params);
             }
+        }
+        $this->pruneZeroResultsTelemetry($quoted);
+    }
+
+    private function pruneZeroResultsTelemetry(string $quotedTable): void
+    {
+        $retDays = max(1, min(3650, (int) RuntimeSettingResolver::getFloat(
+            'shop.search_zero_results_retention_days',
+            $this->pdo,
+            $this->safePrefix,
+            90.0
+        )));
+        $maxRows = max(50, min(100000, (int) RuntimeSettingResolver::getFloat(
+            'shop.search_zero_results_max_rows',
+            $this->pdo,
+            $this->safePrefix,
+            5000.0
+        )));
+        $cutoff = (new DateTimeImmutable('-' . $retDays . ' days'))->format(self::SQL_DT_FMT);
+        try {
+            $this->pdo->prepare("DELETE FROM {$quotedTable} WHERE `last_searched_at` < :cutoff")
+                ->execute([':cutoff' => $cutoff]);
+            $total = (int) $this->pdo->query("SELECT COUNT(*) FROM {$quotedTable}")->fetchColumn();
+            if ($total > $maxRows) {
+                $excess = $total - $maxRows;
+                $idsStmt = $this->pdo->query(
+                    "SELECT `id` FROM {$quotedTable} ORDER BY `hits_count` ASC, `last_searched_at` ASC LIMIT {$excess}"
+                );
+                $rawIds = $idsStmt !== false ? $idsStmt->fetchAll(PDO::FETCH_COLUMN) : [];
+                $ids = array_values(array_map('intval', $rawIds));
+                if ($ids !== []) {
+                    $inList = implode(',', $ids);
+                    $this->pdo->exec("DELETE FROM {$quotedTable} WHERE `id` IN ({$inList})");
+                }
+            }
+        } catch (\PDOException $e) {
+            error_log('[SqlSmartSearchTelemetryHelper] pruneZeroResultsTelemetry failed: ' . $e->getMessage());
         }
     }
 

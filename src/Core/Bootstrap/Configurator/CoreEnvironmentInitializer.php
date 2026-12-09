@@ -99,7 +99,7 @@ final class CoreEnvironmentInitializer implements ResettableCacheInterface
             : (string) ($_SERVER['REQUEST_URI'] ?? '');
         $activeTier = $tierResolver->resolveTier($tierContext);
         $userPrefix = $activeTier->prefix();
-        $sqlMetadataRepo = new SqlMetadataRepository($pdo, null, null, null, $userPrefix);
+        $sqlMetadataRepo = new SqlMetadataRepository($pdo, null, null, null, $userPrefix, $sec->permissionGuard);
         $persistentMetadataCache = new PersistentMetadataCache($sqlMetadataRepo, $cache, 3600);
 
         $tierPathResolver = new \App\Core\Tier\Application\Service\TierStoragePathResolver();

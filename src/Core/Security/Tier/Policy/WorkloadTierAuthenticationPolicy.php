@@ -10,7 +10,6 @@ defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
 use App\Core\Security\Tier\Contract\TierAuthenticationPolicyInterface;
 use App\Core\Tier\Domain\Model\AppTier;
-use App\Shared\Infrastructure\Config\ApiAuthConfigLoader;
 use Psr\Http\Message\ServerRequestInterface;
 
 /**
@@ -61,7 +60,6 @@ final readonly class WorkloadTierAuthenticationPolicy implements TierAuthenticat
 
     public function __construct(
         private AppTier $workloadTier,
-        private ?string $systemApiToken = null,
     ) {
     }
 
@@ -120,8 +118,6 @@ final readonly class WorkloadTierAuthenticationPolicy implements TierAuthenticat
             '/' . $slug . '/assets/',
             '/assets/',
             '/public/',
-            '/calendar/rsvp/',
-            '/' . $slug . '/calendar/rsvp/',
             self::PORTAL_PREFIX,
             '/' . $slug . self::PORTAL_PREFIX,
             self::API_V1_PREFIX . 'portal/',
@@ -130,8 +126,6 @@ final readonly class WorkloadTierAuthenticationPolicy implements TierAuthenticat
             self::API_V1_PREFIX . $slug . '/integrations/',
             '/api/webservice/',
             '/' . $slug . '/api/webservice/',
-            self::DAV_PREFIX,
-            '/' . $slug . self::DAV_PREFIX,
         ];
     }
 
@@ -147,14 +141,8 @@ final readonly class WorkloadTierAuthenticationPolicy implements TierAuthenticat
 
     public function isValidApiToken(string $token, ServerRequestInterface $request): bool
     {
-        unset($request);
-        if ($token === '') {
-            return false;
-        }
-        $expectedToken = ($this->systemApiToken !== null && $this->systemApiToken !== '')
-            ? $this->systemApiToken
-            : ApiAuthConfigLoader::getSystemApiToken();
+        unset($token, $request);
 
-        return $expectedToken !== '' && hash_equals($expectedToken, $token);
+        return false;
     }
 }

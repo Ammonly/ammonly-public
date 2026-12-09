@@ -11,10 +11,12 @@ defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 use App\Core\Sync\Application\Handler\ShopCartSyncTargetHandler;
 use App\Core\Sync\Application\Handler\ShopErpMirrorSyncTargetHandler;
 use App\Core\Sync\Application\Handler\ShopInquirySyncTargetHandler;
+use App\Core\Sync\Application\Handler\ShopReviewSyncTargetHandler;
 use App\Core\Sync\Application\Service\CrmIdentityResolverService;
 use App\Core\Sync\Application\Service\ShopCartCrmSyncService;
 use App\Core\Sync\Application\Service\ShopErpMirrorSyncService;
 use App\Core\Sync\Application\Service\ShopInquiryCrmSyncService;
+use App\Core\Sync\Application\Service\ShopReviewCrmSyncService;
 use App\Core\Sync\Application\Service\ShopSalesSyncAuditRecorder;
 use App\Core\Sync\Application\Service\ShopToCrmSyncOutboxWorker;
 use App\Core\Sync\Application\Task\ReconcileShopCartsAndInquiriesTask;
@@ -24,10 +26,12 @@ use App\Core\Sync\Domain\Repository\SyncAuditRepositoryInterface;
 use App\Core\Sync\Domain\Repository\SyncIdentityMapRepositoryInterface;
 use App\Core\Sync\Domain\Service\ShopCartCrmPayloadBuilder;
 use App\Core\Sync\Domain\Service\ShopInquiryCrmPayloadBuilder;
+use App\Core\Sync\Domain\Service\ShopReviewCrmPayloadBuilder;
 use App\Core\Sync\Infrastructure\Repository\SqlDeclarativeSyncProfileReader;
 use App\Core\Sync\Infrastructure\Repository\SqlShopCartSyncRepository;
 use App\Core\Sync\Infrastructure\Repository\SqlShopCustomerSyncHelper;
 use App\Core\Sync\Infrastructure\Repository\SqlShopInquirySyncRepository;
+use App\Core\Sync\Infrastructure\Repository\SqlShopReviewSyncRepository;
 use App\Core\Sync\Infrastructure\Repository\SqlShopSalesSyncSchemaInspector;
 use PDO;
 use Psr\Container\ContainerInterface;
@@ -58,6 +62,8 @@ final class ShopSalesSyncDefinitions
                 => new ShopInquiryCrmPayloadBuilder($c->get(DeclarativeSyncCatalogReaderInterface::class)),
             ShopCartCrmPayloadBuilder::class => static fn(ContainerInterface $c): ShopCartCrmPayloadBuilder
                 => new ShopCartCrmPayloadBuilder($c->get(DeclarativeSyncCatalogReaderInterface::class)),
+            ShopReviewCrmPayloadBuilder::class => static fn(): ShopReviewCrmPayloadBuilder
+                => new ShopReviewCrmPayloadBuilder(),
             SqlShopInquirySyncRepository::class => static fn(ContainerInterface $c): SqlShopInquirySyncRepository
                 => new SqlShopInquirySyncRepository(
                     $c->get(PDO::class),
@@ -65,6 +71,11 @@ final class ShopSalesSyncDefinitions
                 ),
             SqlShopCartSyncRepository::class => static fn(ContainerInterface $c): SqlShopCartSyncRepository
                 => new SqlShopCartSyncRepository(
+                    $c->get(PDO::class),
+                    $c->get(SqlShopSalesSyncSchemaInspector::class)
+                ),
+            SqlShopReviewSyncRepository::class => static fn(ContainerInterface $c): SqlShopReviewSyncRepository
+                => new SqlShopReviewSyncRepository(
                     $c->get(PDO::class),
                     $c->get(SqlShopSalesSyncSchemaInspector::class)
                 ),
@@ -94,6 +105,19 @@ final class ShopSalesSyncDefinitions
                 => new ShopInquirySyncTargetHandler($c->get(ShopInquiryCrmSyncService::class)),
             ShopCartSyncTargetHandler::class => static fn(ContainerInterface $c): ShopCartSyncTargetHandler
                 => new ShopCartSyncTargetHandler($c->get(ShopCartCrmSyncService::class)),
+            ShopReviewCrmSyncService::class => static fn(ContainerInterface $c): ShopReviewCrmSyncService
+                => new ShopReviewCrmSyncService(
+                    $c->get(SqlShopReviewSyncRepository::class),
+                    $c->get(SqlShopSalesSyncSchemaInspector::class),
+                    $c->get(CrmIdentityResolverService::class),
+                    $c->get(SyncIdentityMapRepositoryInterface::class),
+                    $c->get(SyncAuditRepositoryInterface::class),
+                    $c->get(ShopSalesSyncAuditRecorder::class),
+                    $c->get(ShopReviewCrmPayloadBuilder::class),
+                    self::opt($c, \App\Core\Sync\Application\Service\SyncOwnershipResolverService::class)
+                ),
+            ShopReviewSyncTargetHandler::class => static fn(ContainerInterface $c): ShopReviewSyncTargetHandler
+                => new ShopReviewSyncTargetHandler($c->get(ShopReviewCrmSyncService::class)),
             ShopErpMirrorSyncService::class => static fn(ContainerInterface $c): ShopErpMirrorSyncService
                 => ShopErpMirrorSyncService::createFromPdo($c->get(PDO::class)),
             ShopErpMirrorSyncTargetHandler::class => static fn(ContainerInterface $c): ShopErpMirrorSyncTargetHandler

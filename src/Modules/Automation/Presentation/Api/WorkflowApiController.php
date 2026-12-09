@@ -14,6 +14,7 @@ use App\Core\Engine\Application\Service\UniversalCrudServiceInterface;
 use App\Core\Engine\Domain\Model\PermissionContext;
 use App\Core\Http\Application\Service\FileDownloadService;
 use App\Core\Tier\Application\Service\TierPrefixResolver;
+use App\Modules\Automation\Application\Security\WorkflowGraphDefinitionGuard;
 use App\Modules\Automation\Application\Service\WorkflowDagEngine;
 use App\Modules\Automation\Application\Service\WorkflowPackageSerializer;
 use App\Modules\Automation\Application\Service\WorkflowSummaryBuilder;
@@ -92,17 +93,13 @@ final readonly class WorkflowApiController
         if ($err !== null || $workflow === null) {
             return $err ?? $this->jsonError($this->psr17, self::ERROR_WORKFLOW_NOT_FOUND, 404);
         }
-        $guardErr = !isset($payload['graph_data'])
-            ? $this->jsonError($this->psr17, 'Missing graph_data payload.', 422)
-            : ($this->recordAuthorizer->assertTargetModuleAccess($workflow->targetModule, $ctx, true)
-                ?? $this->recordAuthorizer->assertGraphActionsAuthorized($payload['graph_data'], $ctx));
-        if ($guardErr !== null) {
-            return $guardErr;
+        [$canonicalGraph, $guardErr] = $this->recordAuthorizer->normalizeAndAuthorizeGraph(
+            $payload['graph_data'] ?? null, $workflow->targetModule, $ctx
+        );
+        if ($guardErr !== null || $canonicalGraph === null) {
+            return $guardErr ?? $this->jsonError($this->psr17, 'Missing graph_data payload.', 422);
         }
-        $raw = is_string($payload['graph_data'])
-            ? $payload['graph_data']
-            : (string) json_encode($payload['graph_data']);
-        $this->workflowRepo->saveGraph($id, $raw, $raw);
+        $this->workflowRepo->saveGraph($id, $canonicalGraph, $canonicalGraph);
 
         return $this->jsonSuccess($this->psr17, ['message' => 'Workflow graph persisted successfully.', 'id' => $id]);
     }
@@ -217,7 +214,7 @@ final readonly class WorkflowApiController
         }
         try {
             $normalized = $this->serializer->importFromString($rawContent, $format);
-            $targetErr = $this->recordAuthorizer->assertWorkflowDefinitionAllowed($normalized, $context);
+            $targetErr = $this->recordAuthorizer->normalizeAndAuthorizeDefinition($normalized, $context);
             if ($targetErr === null) {
                 $normalized['actor_id'] = $context->actorUserId;
                 $savedId = $this->workflowRepo->saveWorkflowDefinition($normalized, $targetId);
@@ -247,7 +244,7 @@ final readonly class WorkflowApiController
             return $denied;
         }
         $normalized = $this->serializer->buildFromWizardPayload($payload);
-        $targetErr = $this->recordAuthorizer->assertWorkflowDefinitionAllowed($normalized, $context);
+        $targetErr = $this->recordAuthorizer->normalizeAndAuthorizeDefinition($normalized, $context);
         if ($targetErr !== null) {
             return $targetErr;
         }
@@ -268,8 +265,13 @@ final readonly class WorkflowApiController
         if ($err !== null || $workflow === null || $nodeId === '') {
             return $err ?? $this->jsonError($this->psr17, 'Missing node_id for pinData.', 422);
         }
-        $pinData = is_array($payload['pin_data'] ?? null) ? $payload['pin_data'] : null;
+        $rawPin = is_array($payload['pin_data'] ?? null) ? $payload['pin_data'] : null;
+        $pinData = WorkflowGraphDefinitionGuard::sanitizePinPayload($rawPin);
         $normalized = $this->serializer->updatePinData($workflow, $nodeId, $pinData);
+        $pinErr = $this->recordAuthorizer->normalizeAndAuthorizeDefinition($normalized, $ctx);
+        if ($pinErr !== null) {
+            return $pinErr;
+        }
         $normalized['actor_id'] = $ctx->actorUserId;
         $this->workflowRepo->saveWorkflowDefinition($normalized, $id);
 
@@ -298,7 +300,7 @@ final readonly class WorkflowApiController
         }
         try {
             $normalized = $this->serializer->buildFromBlueprint($blueprintKey);
-            $targetErr = $this->recordAuthorizer->assertWorkflowDefinitionAllowed($normalized, $context);
+            $targetErr = $this->recordAuthorizer->normalizeAndAuthorizeDefinition($normalized, $context);
             if ($targetErr !== null) {
                 $response = $targetErr;
             } else {
@@ -324,10 +326,12 @@ final readonly class WorkflowApiController
         if ($err !== null || $workflow === null) {
             return $err ?? $this->jsonError($this->psr17, self::ERROR_WORKFLOW_NOT_FOUND, 404);
         }
+        $rawRuns = $this->workflowRepo->findRecentRuns($id, 25);
+        $runs = $this->recordAuthorizer->sanitizeMonitorRuns($workflow, $rawRuns, $context);
 
         return $this->jsonSuccess($this->psr17, [
             'workflow_id' => $id, 'name' => $workflow->name, 'total_runs' => $workflow->totalRuns,
-            'last_run_at' => $workflow->lastRunAt, 'runs' => $this->workflowRepo->findRecentRuns($id, 25),
+            'last_run_at' => $workflow->lastRunAt, 'runs' => $runs,
         ]);
     }
 

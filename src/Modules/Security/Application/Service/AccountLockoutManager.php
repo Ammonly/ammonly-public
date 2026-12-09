@@ -18,15 +18,12 @@ use App\Modules\Security\Domain\Exception\UnauthorizedUnlockException;
 use App\Modules\Security\Domain\Model\AccountLockout;
 use App\Modules\Security\Domain\Model\LockoutType;
 use App\Modules\Security\Domain\Repository\AccountLockoutRepositoryInterface;
+use App\Modules\User\Domain\Model\AuthAttemptLog;
+use App\Modules\User\Domain\Model\AuthFailureReason;
 use App\Modules\User\Domain\Repository\UserRepositoryInterface;
 use DateTimeImmutable;
 
-/**
- * AccountLockoutManager Application Service.
- *
- * Coordinates adaptive lockout evaluation, threshold enforcement,
- * and administrative unlocking per NIST SP 800-63B and OWASP ASVS 5.0.
- */
+/** Coordinates adaptive lockout evaluation, threshold enforcement, and administrative unlocking. */
 final readonly class AccountLockoutManager
 {
     private const string KEY_ENABLED = 'auth_lockout_enabled';
@@ -129,19 +126,14 @@ final readonly class AccountLockoutManager
         return $attempts >= $this->getIpThreshold();
     }
 
-    /**
-     * Resolves the active lockout for a given subject, automatically expiring it if timed out.
-     */
+    /** Resolves active lockout for a subject, automatically expiring it if timed out. */
     public function getActiveLockout(
-        string $subjectType,
-        int $subjectId,
-        ?DateTimeImmutable $now = null
+        string $subjectType, int $subjectId, ?DateTimeImmutable $now = null
     ): ?AccountLockout {
         $lockout = $this->lockoutRepository->findActiveLockout($subjectType, $subjectId);
         if ($lockout === null) {
             return null;
         }
-
         if ($lockout->hasExpired($now)) {
             $lockout->expire();
             $this->lockoutRepository->save($lockout);
@@ -151,18 +143,14 @@ final readonly class AccountLockoutManager
         return $lockout;
     }
 
-    /**
-     * Resolves active lockout by login identifier, expiring it if timed out.
-     */
+    /** Resolves active lockout by login identifier, expiring it if timed out. */
     public function getActiveLockoutByIdentifier(
-        string $loginIdentifier,
-        ?DateTimeImmutable $now = null
+        string $loginIdentifier, ?DateTimeImmutable $now = null
     ): ?AccountLockout {
         $lockout = $this->lockoutRepository->findActiveLockoutByIdentifier($loginIdentifier);
         if ($lockout === null) {
             return null;
         }
-
         if ($lockout->hasExpired($now)) {
             $lockout->expire();
             $this->lockoutRepository->save($lockout);
@@ -172,14 +160,9 @@ final readonly class AccountLockoutManager
         return $lockout;
     }
 
-    /**
-     * Resolves active lockout by login identifier or known subject ID, expiring it if timed out.
-     */
+    /** Resolves active lockout by login identifier or known subject ID, expiring it if timed out. */
     public function resolveActiveLockout(
-        string $loginIdentifier,
-        ?int $knownUserId = null,
-        string $subjectType = 'user',
-        ?DateTimeImmutable $now = null
+        string $loginIdentifier, ?int $knownUserId = null, string $subjectType = 'user', ?DateTimeImmutable $now = null
     ): ?AccountLockout {
         $lockout = $this->getActiveLockoutByIdentifier($loginIdentifier, $now);
         if ($lockout === null && $knownUserId !== null && $knownUserId > 0) {
@@ -189,12 +172,7 @@ final readonly class AccountLockoutManager
         return $lockout;
     }
 
-    /**
-     * Checks if an account is currently locked.
-     *
-     * A lock always ends at its original `locked_until`: an attempt against a locked account never prolongs it,
-     * otherwise anyone who knows a login could keep the account locked forever with one request per period (#55).
-     */
+    /** Checks if an account is currently locked (never prolongs an active `locked_until` window). */
     public function checkActiveLockout(
         string $loginIdentifier,
         ?int $knownUserId = null,
@@ -207,12 +185,34 @@ final readonly class AccountLockoutManager
     }
 
     /**
-     * Records a failed password attempt and triggers the account lockout once the threshold is reached.
-     *
-     * Failures are counted per subject when the account is known, so alternating username / e-mail spellings of
-     * one account share a single budget (#56). Authenticated sessions survive a password brute-force lockout: the
-     * attacker proved nothing, and revoking them would let anyone log an administrator out (#55).
+     * Logs a failed current-password verification attempt and evaluates adaptive account lockout (`#188`).
      */
+    public function logAndEvaluateFailedPasswordCheck(
+        string $loginIdentifier,
+        string $ipAddress,
+        ?string $userAgent,
+        ?int $knownUserId,
+        int $actorTierId = 1,
+        string $subjectType = 'user',
+    ): ?AccountLockout {
+        $cleanUa = substr(strip_tags((string) ($userAgent ?: 'Web')), 0, 512);
+        $this->userRepository->logAuthAttempt(new AuthAttemptLog(
+            userId: $knownUserId,
+            status: false,
+            failureReason: AuthFailureReason::INVALID_PASSWORD->value,
+            ipAddress: $ipAddress,
+            userAgent: $cleanUa,
+            loginIdentifier: $loginIdentifier !== '' ? $loginIdentifier : null,
+            actorTierId: $actorTierId,
+            eventType: 'password_check'
+        ));
+
+        return $this->recordFailedAttemptAndEvaluate(
+            $loginIdentifier, $ipAddress, $cleanUa, $knownUserId, $subjectType
+        );
+    }
+
+    /** Records a failed password attempt and triggers the account lockout once the threshold is reached. */
     public function recordFailedAttemptAndEvaluate(
         string $loginIdentifier,
         string $ipAddress,
@@ -232,12 +232,7 @@ final readonly class AccountLockoutManager
         )[0];
     }
 
-    /**
-     * Records a failed MFA verification attempt and triggers the account lockout once the threshold is reached.
-     *
-     * An MFA failure follows a correct password, so the credentials are presumed compromised and a newly triggered
-     * lockout also revokes the subject's sessions.
-     */
+    /** Records a failed MFA verification attempt and revokes sessions when newly locked. */
     public function recordFailedMfaAttemptAndEvaluate(
         string $loginIdentifier,
         string $ipAddress,

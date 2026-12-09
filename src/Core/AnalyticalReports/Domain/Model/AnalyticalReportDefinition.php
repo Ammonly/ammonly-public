@@ -61,6 +61,7 @@ final readonly class AnalyticalReportDefinition
         public int $maxRows = 5000,
         public bool $respectOwnerScope = true,
         public ?string $ownerColumn = 't.owner',
+        public string $requiredTool = '',
     ) {
         if (preg_match('/^[a-zA-Z0-9_-]{1,64}$/', $this->key) !== 1) {
             throw new AnalyticalReportException(sprintf('Invalid analytical report key "%s".', $this->key));
@@ -127,6 +128,7 @@ final readonly class AnalyticalReportDefinition
             maxRows: max(1, min(50000, (int) ($data['max_rows'] ?? 5000))),
             respectOwnerScope: (bool) ($data['respect_owner_scope'] ?? true),
             ownerColumn: $ownerCol,
+            requiredTool: trim((string) ($data['required_tool'] ?? '')),
         );
     }
 

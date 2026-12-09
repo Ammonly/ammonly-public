@@ -10,7 +10,6 @@ defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
 use App\Core\Security\Tier\Contract\TierAuthenticationPolicyInterface;
 use App\Core\Tier\Domain\Model\AppTier;
-use App\Shared\Infrastructure\Config\ApiAuthConfigLoader;
 use Psr\Http\Message\ServerRequestInterface;
 
 /**
@@ -48,11 +47,9 @@ final readonly class CrmAuthenticationPolicy implements TierAuthenticationPolicy
         '/crm/assets/',
         '/assets/',
         '/public/',
-        '/calendar/rsvp/',
-        '/crm/calendar/rsvp/',
     ];
 
-    public function __construct(private ?string $systemApiToken = null)
+    public function __construct()
     {
     }
 
@@ -93,14 +90,8 @@ final readonly class CrmAuthenticationPolicy implements TierAuthenticationPolicy
 
     public function isValidApiToken(string $token, ServerRequestInterface $request): bool
     {
-        if ($token === '') {
-            return false;
-        }
+        unset($token, $request);
 
-        $expectedToken = ($this->systemApiToken !== null && $this->systemApiToken !== '')
-            ? $this->systemApiToken
-            : ApiAuthConfigLoader::getSystemApiToken();
-
-        return $expectedToken !== '' && hash_equals($expectedToken, $token);
+        return false;
     }
 }

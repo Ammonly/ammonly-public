@@ -15,27 +15,20 @@ use App\Core\Engine\Infrastructure\Schema\SqlTableSchemaHelper;
 use App\Core\Sync\Application\Script\WorkflowSyncScriptRegistry;
 use App\Core\Tier\Application\Service\TierPrefixResolver;
 use App\Core\Tier\Domain\Model\AppTier;
-use App\Modules\Automation\Domain\Model\Workflow;
-use App\Modules\Automation\Domain\Model\WorkflowExecutionContext;
+use App\Modules\Automation\Application\Security\WorkflowOwnerContextResolver;
+use App\Modules\Automation\Domain\Model\{Workflow, WorkflowExecutionContext};
 use Exception;
 use PDO;
 
-/**
- * Workflow DAG Action Execution Handler.
- *
- * Coordinates execution of action nodes, resolves n8n-style dynamic expressions (`{{ $json.field }}`),
- * and delegates specialized operations to dedicated handlers.
- *
- * @package App\Modules\Automation\Application\Service\Dag
- */
+/** Coordinates workflow DAG action node execution, dynamic expressions, and owner capability checks. */
 final readonly class WorkflowActionExecutor
 {
     /** @var list<string> System and security columns forbidden from workflow field mutation. */
-    private const array PROTECTED_COLUMNS = [
+    public const array PROTECTED_COLUMNS = [
         'id', 'password_hash', 'is_superuser', 'profile_id', 'access_id', 'owner', 'co_owners',
         'created_by', 'special_access', 'is_locked', 'mfa_secret', 'mfa_enabled', 'is_mfa_enabled',
-        'mfa_recovery_codes', 'api_key_hash', 'token_hash', 'scopes', 'company_id', 'role',
-        'auth_mode', 'is_system',
+        'mfa_recovery_codes', 'two_factor_secret', 'api_key_hash', 'token_hash', 'remember_token',
+        'reset_token_hash', 'unlock_token_hash', 'scopes', 'company_id', 'role', 'auth_mode', 'is_system',
     ];
 
     /** @var list<string> Read-only or in-memory node types permitted to run during dry-run. */
@@ -53,6 +46,7 @@ final readonly class WorkflowActionExecutor
     private WorkflowSyncScriptRegistry $syncScriptRegistry;
     private WorkflowExpressionResolver $expressionResolver;
     private WorkflowDataTransformActionHandler $dataTransformHandler;
+    private WorkflowOwnerContextResolver $ownerResolver;
 
     public function __construct(
         private ?PDO $pdo = null,
@@ -76,6 +70,7 @@ final readonly class WorkflowActionExecutor
         $this->syncScriptRegistry = new WorkflowSyncScriptRegistry();
         $this->expressionResolver = $expressionResolver ?? new WorkflowExpressionResolver();
         $this->dataTransformHandler = new WorkflowDataTransformActionHandler($this->expressionResolver);
+        $this->ownerResolver = new WorkflowOwnerContextResolver($this->pdo, $this->tablePrefix);
     }
 
     /**
@@ -102,11 +97,9 @@ final readonly class WorkflowActionExecutor
         $params = is_array($resolved) ? $resolved : [];
         $params['_node_id'] = $nodeId;
 
-        if ($execContext->dryRun && !in_array($nodeType, self::DRY_RUN_SAFE_NODES, true)) {
-            return $execContext->withNodeOutput($nodeId, [
-                'status'    => 'dry_run_skipped',
-                'node_type' => $nodeType,
-            ]);
+        $skipStatus = $this->resolveActionSkipStatus($nodeType, $params, $execContext, $workflow);
+        if ($skipStatus !== null) {
+            return $execContext->withNodeOutput($nodeId, ['status' => $skipStatus, 'node_type' => $nodeType]);
         }
 
         return match ($nodeType) {
@@ -134,7 +127,10 @@ final readonly class WorkflowActionExecutor
                     ->executeCadenceStep($execContext, $params),
             'action_create_comment' => $this->delaySlaHandler->executeActionCreateComment($execContext, $params),
             'node_delay_timer' => $this->delaySlaHandler->executeNodeDelayTimer($execContext, $params),
-            'action_append_email_to_ticket' => $this->delaySlaHandler->executeActionAppendEmailToTicket($execContext),
+            'action_append_email_to_ticket' => $this->delaySlaHandler->executeActionAppendEmailToTicket(
+                $execContext,
+                $params
+            ),
             'action_send_notification' => $this->delaySlaHandler->executeActionSendNotification($execContext, $params),
             'action_sync_script', 'action_execute_sync_pipeline' => $this->executeActionSyncScript($node, $execContext),
             'action_merge_branches', 'node_merge' => $this->dataTransformHandler->executeMergeBranches(
@@ -285,56 +281,35 @@ final readonly class WorkflowActionExecutor
         return $this->ticketHandler->executeActionLookupContact($execContext);
     }
 
-    public function executeActionCreateTicket(WorkflowExecutionContext $execContext): WorkflowExecutionContext
-    {
+    public function executeActionCreateTicket(WorkflowExecutionContext $execContext): WorkflowExecutionContext {
         return $this->ticketHandler->executeActionCreateTicket($execContext);
     }
-
-    public function generateTicketNumber(): string
-    {
+    public function generateTicketNumber(): string {
         return $this->ticketHandler->generateTicketNumber();
     }
-
     /** @param array<string, mixed> $params */
     public function executeActionSendEmailTemplate(
-        WorkflowExecutionContext $execContext,
-        array $params
-    ): WorkflowExecutionContext {
-        return $this->emailHandler->executeActionSendEmailTemplate($execContext, $params);
-    }
-
+        WorkflowExecutionContext $execContext, array $params
+    ): WorkflowExecutionContext { return $this->emailHandler->executeActionSendEmailTemplate($execContext, $params); }
     /** @return array<string, mixed>|null */
-    public function loadActiveEmailTemplate(string $tplCode): ?array
-    {
+    public function loadActiveEmailTemplate(string $tplCode): ?array {
         return $this->emailHandler->loadActiveEmailTemplate($tplCode);
     }
-
     /** @param array<string, string> $vars */
-    public function renderTemplateText(string $text, array $vars, bool $escapeHtml = true): string
-    {
+    public function renderTemplateText(string $text, array $vars, bool $escapeHtml = true): string {
         return $this->emailHandler->renderTemplateText($text, $vars, $escapeHtml);
     }
-
     /** @param array<string, mixed> $params */
     public function executeActionGeneratePdf(
-        WorkflowExecutionContext $execContext,
-        array $params
-    ): WorkflowExecutionContext {
-        return $this->documentHandler->executeActionGeneratePdf($execContext, $params);
-    }
-
+        WorkflowExecutionContext $execContext, array $params
+    ): WorkflowExecutionContext { return $this->documentHandler->executeActionGeneratePdf($execContext, $params); }
     /** @param array<string, mixed> $params */
     public function executeActionSendEmailWithPdf(
-        WorkflowExecutionContext $execContext,
-        array $params
-    ): WorkflowExecutionContext {
-        return $this->documentHandler->executeActionSendEmailWithPdf($execContext, $params);
-    }
-
+        WorkflowExecutionContext $execContext, array $params
+    ): WorkflowExecutionContext { return $this->documentHandler->executeActionSendEmailWithPdf($execContext, $params); }
     /** @param array<string, mixed> $params */
     public function executeActionArchiveToDocuments(
-        WorkflowExecutionContext $execContext,
-        array $params
+        WorkflowExecutionContext $execContext, array $params
     ): WorkflowExecutionContext {
         return $this->documentHandler->executeActionArchiveToDocuments($execContext, $params);
     }
@@ -391,5 +366,21 @@ final readonly class WorkflowActionExecutor
             : $execContext->currentData;
 
         return $execContext->withCurrentData($updatedData)->withNodeOutput($nodeId, $trace);
+    }
+
+    /** @param array<string, mixed> $params */
+    private function resolveActionSkipStatus(
+        string $nodeType,
+        array $params,
+        WorkflowExecutionContext $execContext,
+        Workflow $workflow,
+    ): ?string {
+        if ($execContext->dryRun && !in_array($nodeType, self::DRY_RUN_SAFE_NODES, true)) {
+            return 'dry_run_skipped';
+        }
+
+        return $this->ownerResolver->canExecuteActionNode($nodeType, $params, $execContext, $workflow)
+            ? null
+            : 'blocked_by_owner_guard';
     }
 }

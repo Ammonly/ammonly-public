@@ -95,19 +95,25 @@ final readonly class UserProfileApiController
 
         $dto = $validation->dto;
         $currentToken = $this->resolveCurrentSessionToken($dto->keepCurrentSession);
+        $clientIp = \App\Core\Security\Http\ClientIpResolver::fromEnvironment()->resolve($request);
         $result = $this->profileService->changePassword(
             $userId,
             $dto->currentPassword,
             $dto->newPassword,
             $dto->confirmPassword,
-            $currentToken
+            $currentToken,
+            ['ip' => $clientIp, 'ua' => $request->getHeaderLine('User-Agent')]
         );
 
         if ($result['success'] && $dto->keepCurrentSession && isset($result['password_fingerprint'])) {
             $this->session->set('password_fingerprint', $result['password_fingerprint']);
         }
 
-        $status = $result['success'] ? 200 : 400;
+        $status = match (true) {
+            $result['success']         => 200,
+            !empty($result['locked'])  => 423,
+            default                    => 400,
+        };
         $body = $result['success'] ? ['message' => $result['message']] : ['error' => $result['message']];
 
         return $this->jsonResponse($this->psr17Factory, $body, $status);

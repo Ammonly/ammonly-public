@@ -362,8 +362,13 @@ final readonly class TierCmsWebController implements ExtendedCmsRouteActionHandl
     private function buildVisitorContext(ServerRequestInterface $req): array
     {
         $raw = $req->getAttribute('visitor_context');
+        $ctx = is_array($raw) ? $raw : ['is_authenticated' => !$this->tier->isStorefront(), 'user_id' => null];
+        $perm = $req->getAttribute('permission_context');
+        if ($perm instanceof \App\Core\Engine\Domain\Model\PermissionContext && !isset($ctx['permission_context'])) {
+            $ctx['permission_context'] = $perm;
+        }
 
-        return is_array($raw) ? $raw : ['is_authenticated' => !$this->tier->isStorefront(), 'user_id' => null];
+        return $ctx;
     }
 
     private function extractMenuRoute(ServerRequestInterface $req): ?MenuRouteNodeInterface

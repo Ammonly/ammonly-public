@@ -11,6 +11,7 @@ defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 use App\Core\Engine\Application\Security\FieldVisibilityPolicyInterface;
 use App\Core\Engine\Application\Security\PermissionGuard;
 use App\Core\Engine\Application\Security\Support\HelpdeskTenantKeyPolicy;
+use App\Core\Engine\Application\Security\Support\KnowledgeBaseVisibilityPolicy;
 use App\Core\Engine\Application\Security\Support\RecordCapabilityEvaluator;
 use App\Core\Engine\Domain\Exception\PermissionDeniedException;
 use App\Core\Engine\Domain\Model\FieldMetadata;
@@ -88,6 +89,14 @@ final readonly class UniversalRecordSecurityPolicy implements FieldVisibilityPol
             $this->assertHelpdeskCompanyIsolation($module, $snapshot, $context);
         }
 
+        KnowledgeBaseVisibilityPolicy::assertReadableSnapshot(
+            $module,
+            $context,
+            $this->guard,
+            $snapshot,
+            $isOwnerOrCoOwner
+        );
+
         if (!$this->guard->shouldApplyOwnerScope($module, $context)) {
             return;
         }
@@ -113,12 +122,32 @@ final readonly class UniversalRecordSecurityPolicy implements FieldVisibilityPol
     public function filterHiddenReadFields(string $moduleName, array $record, PermissionContext $context): array
     {
         foreach (array_keys($record) as $key) {
-            if ($key !== 'id' && !$this->guard->canField($context, $moduleName, (string) $key, 'read')) {
+            $strKey = (string) $key;
+            if ($strKey === 'id') {
+                continue;
+            }
+            $checkKey = $this->resolveReadFieldCheckKey($strKey, $record);
+            if (!$this->guard->canField($context, $moduleName, $checkKey, 'read')) {
                 unset($record[$key]);
             }
         }
 
         return $record;
+    }
+
+    /** @param array<string, mixed> $record */
+    private function resolveReadFieldCheckKey(string $key, array $record): string
+    {
+        foreach (['_unlinked', '_labels', '_label', '_avatar', '_badge'] as $suffix) {
+            if (str_ends_with($key, $suffix)) {
+                $base = substr($key, 0, -strlen($suffix));
+                if ($base !== '' && ($suffix === '_unlinked' || array_key_exists($base, $record))) {
+                    return $base;
+                }
+            }
+        }
+
+        return $key;
     }
 
     /**

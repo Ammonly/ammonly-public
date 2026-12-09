@@ -41,7 +41,7 @@ final readonly class UniversalRecordMergeService
         'is_locked', 'locked_by', 'locked_at', 'tier_id', 'mfa_secret', 'api_key', 'token_hash',
     ];
 
-    private PermissionGuard $permissionGuard;
+    private ?PermissionGuard $permissionGuard;
     private RecordMergeRelationRelinker $relinker;
 
     public function __construct(
@@ -49,7 +49,7 @@ final readonly class UniversalRecordMergeService
         ?PermissionGuard $permissionGuard = null,
         ?RecordMergeRelationRelinker $relinker = null,
     ) {
-        $this->permissionGuard = $permissionGuard ?? new PermissionGuard();
+        $this->permissionGuard = $permissionGuard;
         $this->relinker = $relinker ?? new RecordMergeRelationRelinker($pdo);
     }
 
@@ -125,11 +125,15 @@ final readonly class UniversalRecordMergeService
     {
         if (
             !$context->isAuthenticated()
+            || $this->permissionGuard === null
             || !$this->permissionGuard->canView($context, $moduleName, $moduleName)
             || !$this->permissionGuard->canAction($context, 'merge_records', $moduleName)
         ) {
             throw new PermissionDeniedException('You do not have permission to merge records in this module.');
         }
+        $this->permissionGuard->assertActionMfaStepUp($context, 'merge_records', $moduleName);
+        $this->permissionGuard->assertOperationMfaStepUp($context, $moduleName, 'edit');
+        $this->permissionGuard->assertOperationMfaStepUp($context, $moduleName, 'delete');
     }
 
     /** @return array<string, mixed> */
@@ -187,7 +191,7 @@ final readonly class UniversalRecordMergeService
         }
 
         $subject = $record + ['module_name' => $moduleName];
-        if (!$this->permissionGuard->canRecord($context, $subject, 'edit')) {
+        if ($this->permissionGuard === null || !$this->permissionGuard->canRecord($context, $subject, 'edit')) {
             throw new PermissionDeniedException('Edit permission denied for merge target record.');
         }
         if ($requireDelete && !$this->permissionGuard->canRecord($context, $subject, 'delete')) {
@@ -232,7 +236,10 @@ final readonly class UniversalRecordMergeService
             if (!in_array($col, self::ALLOWED_OVERRIDES, true)) {
                 continue;
             }
-            if (!$this->permissionGuard->canField($context, $moduleName, $col, 'write')) {
+            if (
+                $this->permissionGuard === null
+                || !$this->permissionGuard->canField($context, $moduleName, $col, 'write')
+            ) {
                 throw new PermissionDeniedException(sprintf('Write permission denied for override field "%s".', $col));
             }
             if (SqlTableSchemaHelper::hasColumn($this->pdo, $tableName, $col)) {

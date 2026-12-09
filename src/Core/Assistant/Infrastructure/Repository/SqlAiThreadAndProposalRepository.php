@@ -303,7 +303,7 @@ final readonly class SqlAiThreadAndProposalRepository
     public function advanceDoubleConfirmStep(AppTier $tier, int $proposalId): void
     {
         $quoted = SqlIdentifierValidator::quote($tier->prefix() . 'mod_ai_proposals_records');
-        $this->pdo->prepare("UPDATE {$quoted} SET `confirmation_step` = 1 WHERE `id` = :id")
+        $this->pdo->prepare("UPDATE {$quoted} SET `confirmation_step` = 1 WHERE `id` = :id AND `status` = 'pending'")
             ->execute([':id' => $proposalId]);
     }
 
@@ -322,7 +322,7 @@ final readonly class SqlAiThreadAndProposalRepository
         $confirmedAt = $status === 'confirmed' ? gmdate('Y-m-d H:i:s') : null;
         $stmt = $this->pdo->prepare(
             "UPDATE {$quoted} SET `status` = :st, `selected_options_json` = :opts, "
-            . '`result_json` = :res, `confirmed_at` = :cat WHERE `id` = :id'
+            . "`result_json` = :res, `confirmed_at` = :cat WHERE `id` = :id AND `status` = 'pending'"
         );
         $stmt->execute([
             ':st'   => $status,

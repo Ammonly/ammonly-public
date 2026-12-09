@@ -10,6 +10,7 @@ defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
 use App\Core\Database\Security\SqlIdentifierValidator;
 use App\Core\Engine\Application\Persistence\CoOwnerSnapshotColumn;
+use App\Core\Engine\Application\Query\Clause\UniversalFilterClauseBuilder;
 use App\Core\Engine\Application\Query\Clause\UniversalFilterClauseBuilderInterface;
 use App\Core\Engine\Application\Security\PermissionGuard;
 use App\Core\Engine\Domain\Exception\PermissionDeniedException;
@@ -77,11 +78,21 @@ final class WidgetAggregationQueryBuilder
         array $fields,
         string $fieldKey,
         array $params,
-        string $intervalParam = 'date_interval'
+        string $intervalParam = 'date_interval',
+        ?PermissionContext $context = null,
     ): array {
         $alias = SqlIdentifierValidator::assertIdentifier($module->tableAlias);
         $field = $this->dimensionResolver->findFieldByKey($fields, $fieldKey);
-        if ($field === null && !in_array($fieldKey, self::ALLOWED_SYSTEM_DIMENSION_COLUMNS, true)) {
+        $isAllowedSystem = in_array($fieldKey, self::ALLOWED_SYSTEM_DIMENSION_COLUMNS, true);
+        $isDeniedByGuard = $context !== null
+            && $this->guard !== null
+            && $fieldKey !== 'id'
+            && !$this->guard->canField($context, $module->name, $fieldKey, 'read');
+        if (
+            $isDeniedByGuard
+            || ($field === null && !$isAllowedSystem)
+            || ($field !== null && \App\Core\Engine\Domain\Policy\SecretUiTypePolicy::isSecretField($field))
+        ) {
             throw new InvalidArgumentException(
                 sprintf('Unknown or unauthorized widget dimension field "%s".', $fieldKey)
             );
@@ -171,8 +182,9 @@ final class WidgetAggregationQueryBuilder
     /**
      * Builds WHERE clause combining filter rules, user scopes, and time ranges.
      *
-     * @param array<int, FieldMetadata> $fields
-     * @param array<string, mixed>      $params
+     * @param array<int, FieldMetadata>      $fields
+     * @param array<string, mixed>           $params
+     * @param array<int, FieldMetadata>|null $securityFields
      * @return array{0: string, 1: array<string, mixed>}
      * @throws PermissionDeniedException
      */
@@ -181,7 +193,8 @@ final class WidgetAggregationQueryBuilder
         array $fields,
         FilterMetadata $filter,
         array $params,
-        PermissionContext $context
+        PermissionContext $context,
+        ?array $securityFields = null,
     ): array {
         if (!$context->isAuthenticated() || $this->guard === null) {
             throw new PermissionDeniedException(
@@ -193,8 +206,11 @@ final class WidgetAggregationQueryBuilder
         $columnFilters = $this->extractColumnFilters($params);
         $gridRequest = new GridRequest(1, 100, filters: $columnFilters);
         $applyOwner = $this->guard->shouldApplyOwnerScope($module, $context);
+        $effectiveBuilder = ($securityFields !== null && $this->filterBuilder instanceof UniversalFilterClauseBuilder)
+            ? $this->filterBuilder->withSecurityFields($securityFields)
+            : $this->filterBuilder;
 
-        [$whereSql, $queryParams] = $this->filterBuilder->buildWhere(
+        [$whereSql, $queryParams] = $effectiveBuilder->buildWhere(
             $module,
             $fields,
             $filter,

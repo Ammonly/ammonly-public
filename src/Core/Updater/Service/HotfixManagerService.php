@@ -62,19 +62,15 @@ final readonly class HotfixManagerService
         $state = new UpdateStatePersistenceService($this->projectRoot, $this->pdo, null, $tier);
         $security = $this->securityGuard ?? new ZipSecurityGuard();
         $staged = $state->stageUploadedZipForInspection(
-            $sourceZipPath,
-            $clientFilename,
-            $actorId,
+            $sourceZipPath, $clientFilename, $actorId,
             UpdateStatePersistenceService::DEFAULT_STAGING_TTL_SECONDS,
-            $sourceType,
-            $sourceReference
+            $sourceType, $sourceReference, UpdateStatePersistenceService::KIND_HOTFIX
         );
 
         try {
             $effectiveRing = (new KeyRingRotationService())->verifyEnvelopeAndRotateIfPresent(
-                $staged['zip'],
-                $this->keyRing,
-                $security
+                $staged['zip'], $this->keyRing, $security,
+                [KeyRingEntryDto::ROLE_RELEASE, KeyRingEntryDto::ROLE_HOTFIX], null, $this->requireSignature
             );
             $manifest = $state->readManifestFromZip($staged['zip']);
         } catch (Exception $e) {
@@ -146,15 +142,13 @@ final readonly class HotfixManagerService
     ): array {
         $tier = $this->resolveEffectiveTier($explicitTier);
         $state = new UpdateStatePersistenceService($this->projectRoot, $this->pdo, null, $tier);
-        $staged = $state->resolveStagedToken($stagingToken, $actorId);
+        $staged = $state->resolveStagedToken($stagingToken, $actorId, UpdateStatePersistenceService::KIND_HOTFIX);
 
         try {
             return $this->applyHotfixArchive($staged['zip'], [
-                'source_type'      => $staged['source_type'],
+                'source_type' => $staged['source_type'],
                 'source_reference' => $staged['source_reference'] ?? $staged['filename'],
-                'actor_id'         => $actorId,
-                'applied_by'       => $appliedBy,
-                'target_tier'      => $tier->value,
+                'actor_id' => $actorId, 'applied_by' => $appliedBy, 'target_tier' => $tier->value,
             ]);
         } finally {
             $state->cleanStagingForToken($staged['dir']);
@@ -193,11 +187,8 @@ final readonly class HotfixManagerService
             $report('inspect', 'Validating hotfix archive, envelope, and manifest...');
             $keyringFile = $this->resolveWritableKeyringPath();
             $effectiveRing = (new KeyRingRotationService())->verifyEnvelopeAndRotateIfPresent(
-                $snapshot['zip'],
-                $this->keyRing,
-                $security,
-                [KeyRingEntryDto::ROLE_RELEASE, KeyRingEntryDto::ROLE_HOTFIX],
-                null
+                $snapshot['zip'], $this->keyRing, $security,
+                [KeyRingEntryDto::ROLE_RELEASE, KeyRingEntryDto::ROLE_HOTFIX], null, $this->requireSignature
             );
             $manifest = $state->readManifestFromZip($snapshot['zip']);
             if (!$manifest->isHotfix()) {
@@ -264,15 +255,9 @@ final readonly class HotfixManagerService
         $backupPath = $runCtx['rollback']->createPreUpdateBackup($backupManifest, $backupsDir);
         [$dbBackup, $sqlBackupPath] = $manifest->requiresSchemaSync
             ? PostUpdateFinalizerService::createSelectiveTierBackup(
-                $this->pdo,
-                $this->postUpdateFinalizer,
-                null,
-                $runCtx['tier'],
-                'hotfix_' . $patchId,
-                $backupsDir,
-                $report
-            )
-            : [null, null];
+                $this->pdo, $this->postUpdateFinalizer, null, $runCtx['tier'],
+                'hotfix_' . $patchId, $backupsDir, $report
+            ) : [null, null];
         $packageHash = hash_file('sha256', $runCtx['zip']) ?: null;
         $rawSize = max(0, (int) (@filesize($runCtx['zip']) ?: 0));
         $packageSize = $rawSize > 0 ? $rawSize : null;
@@ -298,6 +283,7 @@ final readonly class HotfixManagerService
 
             $doneMsg = sprintf('Hotfix %s applied (version stays v%s).', $patchId, $runCtx['current_version']);
             $report('completed', $doneMsg);
+            $this->persistAppliedHotfixManifestCopy($runCtx['staging_dir'], $patchId);
             $durationMs = (int) round((hrtime(true) - $runCtx['started_ns']) / 1_000_000);
 
             $recordId = 0;
@@ -388,6 +374,17 @@ final readonly class HotfixManagerService
     {
         return $this->patchRepository
             ?? ($this->pdo !== null ? new SqlSystemPatchRepository($this->pdo, $tier->prefix()) : null);
+    }
+    private function persistAppliedHotfixManifestCopy(string $stagingDir, string $patchId): void
+    {
+        $src = is_file($stagingDir . '/manifest.json') ? $stagingDir . '/manifest.json' : null;
+        $safeId = (string) preg_replace('/[^\w.-]/', '_', trim($patchId));
+        if ($src === null || $safeId === '') {
+            return;
+        }
+        $destDir = $this->projectRoot . '/storage/updates/hotfix_manifests';
+        AtomicFileWriter::ensureSafeDirectory($destDir);
+        @copy($src, $destDir . '/' . $safeId . '.json');
     }
     private function resolveWritableKeyringPath(): ?string
     {

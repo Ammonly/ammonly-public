@@ -14,6 +14,7 @@ use InvalidArgumentException;
 
 use App\Core\Security\Password\CompromisedPasswordValidatorInterface;
 use App\Core\Security\Password\HibpCompromisedPasswordValidator;
+use App\Modules\Security\Application\Service\AccountLockoutManager;
 
 /**
  * User Profile Application Service.
@@ -29,15 +30,10 @@ final readonly class UserProfileService
     private const string SYSTEM_USERNAME = 'system';
     private CompromisedPasswordValidatorInterface $compromisedValidator;
 
-    /**
-     * UserProfileService constructor.
-     *
-     * @param UserRepositoryInterface                    $userRepository       User repository contract.
-     * @param CompromisedPasswordValidatorInterface|null $compromisedValidator Optional compromised password validator.
-     */
     public function __construct(
         private UserRepositoryInterface $userRepository,
-        ?CompromisedPasswordValidatorInterface $compromisedValidator = null
+        ?CompromisedPasswordValidatorInterface $compromisedValidator = null,
+        private ?AccountLockoutManager $lockoutManager = null,
     ) {
         $this->compromisedValidator = $compromisedValidator ?? new HibpCompromisedPasswordValidator();
     }
@@ -78,19 +74,35 @@ final readonly class UserProfileService
      * @param string $confirmPassword Repeated new plain password.
      * @return array{success: bool, message: string, password_fingerprint?: string} Result structure.
      */
+    /**
+     * @param array{ip?: string, ua?: string} $clientMeta
+     * @return array{success: bool, message: string, locked?: bool, password_fingerprint?: string}
+     */
     public function changePassword(
         int $userId,
         string $currentPassword,
         string $newPassword,
         string $confirmPassword,
-        ?string $keepSessionToken = null
+        ?string $keepSessionToken = null,
+        array $clientMeta = [],
     ): array {
         $user = $this->userRepository->findById($userId);
+        if ($user !== null) {
+            $activeLockout = $this->lockoutManager?->checkActiveLockout($user->getUsername(), (int) $user->getId());
+            if ($activeLockout !== null) {
+                return [
+                    'success' => false,
+                    'locked'  => true,
+                    'message' => 'Account is temporarily locked due to multiple failed password attempts.',
+                ];
+            }
+        }
         $validationError = $this->checkPasswordChangeEligibility(
             $user,
             $currentPassword,
             $newPassword,
-            $confirmPassword
+            $confirmPassword,
+            $clientMeta
         );
         if ($validationError !== null) {
             return ['success' => false, 'message' => $validationError];
@@ -111,11 +123,13 @@ final readonly class UserProfileService
         return $response;
     }
 
+    /** @param array{ip?: string, ua?: string} $clientMeta */
     private function checkPasswordChangeEligibility(
         ?User $user,
         string $currentPassword,
         string $newPassword,
-        string $confirmPassword
+        string $confirmPassword,
+        array $clientMeta = [],
     ): ?string {
         if ($user === null) {
             return 'User account not found.';
@@ -125,7 +139,9 @@ final readonly class UserProfileService
             return 'System account password cannot be modified.';
         }
 
-        return $this->validatePasswordChange($user, $currentPassword, $newPassword, $confirmPassword);
+        return $this->validatePasswordChange(
+            $user, $currentPassword, $newPassword, $confirmPassword, $clientMeta
+        );
     }
 
     /**
@@ -157,13 +173,20 @@ final readonly class UserProfileService
     /**
      * Validates current password and match with confirmation.
      */
+    /** @param array{ip?: string, ua?: string} $clientMeta */
     private function validatePasswordChange(
         User $user,
         string $currentPassword,
         string $newPassword,
-        string $confirmPassword
+        string $confirmPassword,
+        array $clientMeta = [],
     ): ?string {
         if (!$user->verifyPassword($currentPassword)) {
+            $ipAddress = $clientMeta['ip'] ?? '127.0.0.1';
+            $userAgent = $clientMeta['ua'] ?? '';
+            $this->lockoutManager?->logAndEvaluateFailedPasswordCheck(
+                $user->getUsername(), $ipAddress, $userAgent, (int) $user->getId()
+            );
             return 'Current password is incorrect.';
         }
         if ($newPassword !== $confirmPassword) {

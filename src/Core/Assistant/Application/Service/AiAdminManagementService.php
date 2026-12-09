@@ -18,6 +18,7 @@ use App\Core\Assistant\Domain\Model\AiIntegrationConfig;
 use App\Core\Assistant\Infrastructure\Repository\SqlAiChatAuditLogger;
 use App\Core\Assistant\Infrastructure\Repository\SqlAiIntegrationRepository;
 use App\Core\Assistant\Infrastructure\Repository\SqlAiThreadAndProposalRepository;
+use App\Core\Engine\Domain\Model\PermissionContext;
 use App\Core\Tier\Domain\Model\AppTier;
 
 /**
@@ -93,6 +94,7 @@ final readonly class AiAdminManagementService
         int $integrationId,
         AiUserProvisionDto $dto,
         int $actorUserId,
+        ?PermissionContext $actorContext = null,
     ): array {
         return $this->userProvisioner->provisionLinkedAiUser($tier, $integrationId, [
             'username'               => $dto->username,
@@ -104,7 +106,7 @@ final readonly class AiAdminManagementService
             'company_id'             => $dto->companyId,
             'visibility_scope'       => $dto->visibilityScope,
             'enable_chat_on_profile' => $dto->enableChatOnProfile,
-        ], $actorUserId);
+        ], $actorUserId, $actorContext);
     }
 
     /**

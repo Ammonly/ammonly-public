@@ -153,11 +153,11 @@ final readonly class GridWidgetApiController
             $rt['metadata']->findGridRelationsByModule($module->id),
             static fn($rel): bool => $rel->id === $relationId
         );
-        if ($matched === null || !$this->accessGuard->canViewRelation($matched, $context)) {
-            return $this->errorResponse(
-                $matched === null ? 'Widget relation not found.' : 'Access denied to auth telemetry.',
-                $matched === null ? 404 : 403
-            );
+        if ($matched === null || !$matched->isVisibleToActor($context->actorUserId, $context->actorStructureIds)) {
+            return $this->errorResponse('Widget relation not found.', 404);
+        }
+        if (!$this->accessGuard->canViewRelation($matched, $context)) {
+            return $this->errorResponse('Access denied to auth telemetry.', 403);
         }
         $userLayout = $rt['layout']->resolveUserLayoutState(
             $context->actorUserId, $scope->preferenceModuleKey($moduleName), $rt['layout']->extractDeviceClass($request)

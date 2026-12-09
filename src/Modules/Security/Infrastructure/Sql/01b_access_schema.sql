@@ -11,6 +11,7 @@ CREATE TABLE IF NOT EXISTS `p_mod_access_records` (
   `name`           VARCHAR(128) NOT NULL,
   `code`           VARCHAR(64) DEFAULT NULL,
   `description`    VARCHAR(255) DEFAULT NULL,
+  `is_default`     TINYINT(1) UNSIGNED NOT NULL DEFAULT 0,
   `status`         VARCHAR(32) NOT NULL DEFAULT 'active',
   `special_access` TINYINT(3) UNSIGNED NOT NULL DEFAULT 1,
   `created_at`     DATETIME(6) NOT NULL DEFAULT CURRENT_TIMESTAMP(6),
@@ -24,6 +25,7 @@ CREATE TABLE IF NOT EXISTS `p_mod_access_records` (
   UNIQUE KEY `uk_access_name_tier` (`name`, `tier_id`),
   UNIQUE KEY `uk_access_code_tier` (`code`, `tier_id`),
   KEY `idx_access_status` (`special_access`, `status`),
+  KEY `idx_access_default` (`tier_id`, `is_default`, `special_access`),
   KEY `idx_access_tier` (`tier_id`),
   KEY `idx_p_mod_access_records_shared` (`is_shared`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
@@ -118,37 +120,45 @@ CREATE TABLE IF NOT EXISTS `s_core_access_user_owners` LIKE `p_core_access_user_
 
 -- Default Access Definitions Seeding Per Tier
 INSERT INTO `p_mod_access_records`
-(`id`, `tier_id`, `name`, `code`, `description`, `status`, `special_access`, `created_by`, `owner`, `owner_type`)
+(`id`, `tier_id`, `name`, `code`, `description`, `is_default`, `status`, `special_access`,
+ `created_by`, `owner`, `owner_type`)
 VALUES
 (1, 1, 'Full Access (Administrator)', 'admin_full',
- 'Unrestricted full access to all platform records', 'active', 1, 1, 1, 'user'),
+ 'Unrestricted full access to all platform records', 1, 'active', 1, 1, 1, 'user'),
 (2, 1, 'Standard Access', 'standard',
- 'Access to own records and records within own team / organizational unit', 'active', 1, 1, 1, 'user')
-ON DUPLICATE KEY UPDATE `name` = VALUES(`name`), `description` = VALUES(`description`);
+ 'Access to own records and records within own team / organizational unit', 0, 'active', 1, 1, 1, 'user')
+ON DUPLICATE KEY UPDATE `name` = VALUES(`name`), `description` = VALUES(`description`),
+ `is_default` = VALUES(`is_default`);
 
 INSERT INTO `h_mod_access_records`
-(`id`, `tier_id`, `name`, `code`, `description`, `status`, `special_access`, `created_by`, `owner`, `owner_type`)
+(`id`, `tier_id`, `name`, `code`, `description`, `is_default`, `status`, `special_access`,
+ `created_by`, `owner`, `owner_type`)
 VALUES
 (1, 2, 'Helpdesk Full Access', 'admin_full',
- 'Unrestricted full access to all helpdesk records', 'active', 1, 1, 1, 'user'),
+ 'Unrestricted full access to all helpdesk records', 1, 'active', 1, 1, 1, 'user'),
 (2, 2, 'Support Team Access', 'standard',
- 'Access to own support tickets and records within own support unit', 'active', 1, 1, 1, 'user')
-ON DUPLICATE KEY UPDATE `name` = VALUES(`name`), `description` = VALUES(`description`);
+ 'Access to own support tickets and records within own support unit', 0, 'active', 1, 1, 1, 'user')
+ON DUPLICATE KEY UPDATE `name` = VALUES(`name`), `description` = VALUES(`description`),
+ `is_default` = VALUES(`is_default`);
 
 INSERT INTO `c_mod_access_records`
-(`id`, `tier_id`, `name`, `code`, `description`, `status`, `special_access`, `created_by`, `owner`, `owner_type`)
+(`id`, `tier_id`, `name`, `code`, `description`, `is_default`, `status`, `special_access`,
+ `created_by`, `owner`, `owner_type`)
 VALUES
 (1, 3, 'CRM Full Access', 'admin_full',
- 'Unrestricted full access to all CRM business records', 'active', 1, 1, 1, 'user'),
+ 'Unrestricted full access to all CRM business records', 1, 'active', 1, 1, 1, 'user'),
 (2, 3, 'CRM Standard Access', 'standard',
- 'Access to own CRM records and records within own department', 'active', 1, 1, 1, 'user')
-ON DUPLICATE KEY UPDATE `name` = VALUES(`name`), `description` = VALUES(`description`);
+ 'Access to own CRM records and records within own department', 0, 'active', 1, 1, 1, 'user')
+ON DUPLICATE KEY UPDATE `name` = VALUES(`name`), `description` = VALUES(`description`),
+ `is_default` = VALUES(`is_default`);
 
 INSERT INTO `s_mod_access_records`
-(`id`, `tier_id`, `name`, `code`, `description`, `status`, `special_access`, `created_by`, `owner`, `owner_type`)
+(`id`, `tier_id`, `name`, `code`, `description`, `is_default`, `status`, `special_access`,
+ `created_by`, `owner`, `owner_type`)
 VALUES
 (1, 4, 'Storefront Full Access', 'admin_full',
- 'Full access to storefront catalog and customer orders', 'active', 1, 1, 1, 'user'),
+ 'Full access to storefront catalog and customer orders', 0, 'active', 1, 1, 1, 'user'),
 (2, 4, 'Customer Own Records Access', 'standard',
- 'Access strictly to customer own storefront orders, returns, and complaints', 'active', 1, 1, 1, 'user')
-ON DUPLICATE KEY UPDATE `name` = VALUES(`name`), `description` = VALUES(`description`);
+ 'Access strictly to customer own storefront orders, returns, and complaints', 1, 'active', 1, 1, 1, 'user')
+ON DUPLICATE KEY UPDATE `name` = VALUES(`name`), `description` = VALUES(`description`),
+ `is_default` = VALUES(`is_default`);

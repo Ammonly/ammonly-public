@@ -14,6 +14,8 @@ use App\Core\Engine\Domain\Model\FilterMetadata;
 use App\Core\Engine\Domain\Model\ModuleMetadata;
 use App\Core\Engine\Domain\Model\PermissionContext;
 use App\Core\Engine\Domain\Repository\MetadataRepositoryInterface;
+use App\Core\Settings\Infrastructure\Service\RuntimeSettingResolver;
+use App\Core\Tier\Domain\Service\TierRegistry;
 use PDO;
 
 /**
@@ -24,6 +26,7 @@ use PDO;
 final readonly class WidgetComplexAggregationCalculator
 {
     private const string SQL_WHERE_PREFIX = 'WHERE ';
+    public const int MAX_FILTER_SERIES_CEILING = 50;
 
     public function __construct(
         private PDO $pdo,
@@ -47,7 +50,8 @@ final readonly class WidgetComplexAggregationCalculator
         ModuleMetadata $module,
         array $fields,
         array $params,
-        PermissionContext $context
+        PermissionContext $context,
+        array $allSecurityFields = [],
     ): array {
         $filterId = isset($params['filter_id']) ? (int) $params['filter_id'] : null;
         try {
@@ -59,12 +63,14 @@ final readonly class WidgetComplexAggregationCalculator
             return ['labels' => [], 'datasets' => []];
         }
 
+        $secFields = $allSecurityFields !== [] ? $allSecurityFields : $fields;
         [$whereSql, $queryParams] = $this->queryBuilder->buildWhereClause(
             $module,
             $fields,
             $filter,
             $params,
-            $context
+            $context,
+            $secFields
         );
 
         $groupByFieldKey = (string) ($params['group_by_field'] ?? 'status');
@@ -75,14 +81,16 @@ final readonly class WidgetComplexAggregationCalculator
             $fields,
             $groupByFieldKey,
             $params,
-            'date_interval'
+            'date_interval',
+            $context
         );
         [$splitExpr, $splitByField] = $this->queryBuilder->resolveDimensionExpression(
             $module,
             $fields,
             $splitByFieldKey,
             $params,
-            'split_date_interval'
+            'split_date_interval',
+            $context
         );
 
         $whereParts = $whereSql !== '' ? [$whereSql] : [];
@@ -174,12 +182,27 @@ final readonly class WidgetComplexAggregationCalculator
         ModuleMetadata $module,
         array $fields,
         array $params,
-        PermissionContext $context
+        PermissionContext $context,
+        array $allSecurityFields = [],
     ): array {
-        $filterIds = (array) (
+        $rawFilterIds = (array) (
             $params['filter_ids'] ?? $params['combine_filters'] ?? $params['multi_filter_combine'] ?? []
         );
-        if (empty($filterIds)) {
+        $maxSeries = RuntimeSettingResolver::getInt(
+            'widget.max_filter_series',
+            $this->pdo,
+            TierRegistry::extractTablePrefix($module->tableName),
+            self::MAX_FILTER_SERIES_CEILING
+        );
+        $filterIds = array_slice(
+            array_values(array_unique(array_filter(
+                array_map(static fn(mixed $v): int => is_numeric($v) ? (int) $v : 0, $rawFilterIds),
+                static fn(int $id): bool => $id > 0
+            ))),
+            0,
+            $maxSeries
+        );
+        if ($filterIds === []) {
             return ['labels' => [], 'datasets' => []];
         }
 
@@ -188,7 +211,9 @@ final readonly class WidgetComplexAggregationCalculator
             $module,
             $fields,
             $groupByFieldKey,
-            $params
+            $params,
+            'date_interval',
+            $context
         );
         $metricExpr = $this->queryBuilder->buildMetricExpression(
             $module->tableAlias,
@@ -202,12 +227,13 @@ final readonly class WidgetComplexAggregationCalculator
         $allLabels = [];
         $colorIdx = 0;
 
+        $secParams = $params + ['_security_fields' => $allSecurityFields !== [] ? $allSecurityFields : $fields];
         foreach ($filterIds as $fId) {
             $res = $this->fetchFilterAggregatedRows(
                 $module,
                 $fields,
                 (int) $fId,
-                $params,
+                $secParams,
                 $context,
                 $groupExpr,
                 $metricExpr
@@ -279,12 +305,16 @@ final readonly class WidgetComplexAggregationCalculator
             return null;
         }
 
+        $secFields = is_array($params['_security_fields'] ?? null) && $params['_security_fields'] !== []
+            ? $params['_security_fields']
+            : $fields;
         [$whereSql, $queryParams] = $this->queryBuilder->buildWhereClause(
             $module,
             $fields,
             $filter,
             $params,
-            $context
+            $context,
+            $secFields
         );
 
         $whereParts = $whereSql !== '' ? [$whereSql] : [];

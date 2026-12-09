@@ -8,6 +8,7 @@ namespace App\Modules\Shop\Presentation\Block;
 
 defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
+use App\Core\Settings\Infrastructure\Service\RuntimeSettingResolver;
 use App\Core\Template\Application\Service\StorefrontPackageTemplateResolver;
 use App\Core\Template\Application\Service\StorefrontPreviewTokenService;
 use App\Core\Template\Infrastructure\Twig\AbstractAttributeTwigExtension;
@@ -39,10 +40,22 @@ final class SafeStorefrontUrlTwigExtension extends AbstractAttributeTwigExtensio
         return SafeStorefrontUrlFilter::sanitize($url, $fallback);
     }
 
-    #[AsTwigFunction('storefront_preview_token')]
-    public function issuePreviewToken(int $templateId = 0, string $code = '*'): string
-    {
-        return $this->previewTokenService->sign($templateId, $code, 14400);
+    /** @param array<string, mixed> $context */
+    #[AsTwigFunction('storefront_preview_token', needsContext: true)]
+    public function issuePreviewToken(
+        array $context,
+        int $templateId = 0,
+        string $code = '',
+        string $purpose = StorefrontPreviewTokenService::DEFAULT_PURPOSE,
+    ): string {
+        $currentUser = is_array($context['current_user'] ?? null) ? $context['current_user'] : [];
+        $actorId = (int) ($currentUser['id'] ?? $context['current_user_id'] ?? 0);
+        if ($templateId <= 0 || $actorId <= 0 || $code === '*') {
+            return '';
+        }
+        $ttl = RuntimeSettingResolver::getInt('storefront.preview_token_ttl_seconds');
+
+        return $this->previewTokenService->sign($templateId, $code, $ttl, null, $actorId, $purpose);
     }
 
     /**

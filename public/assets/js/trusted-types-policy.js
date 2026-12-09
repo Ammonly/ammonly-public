@@ -4,18 +4,52 @@
 
 /**
  * @file trusted-types-policy.js
- * @description Registers W3C Trusted Types policies for Ammonly to prevent DOM XSS at browser engine level.
+ * @description Registers W3C Trusted Types allowlist policies for Ammonly to prevent DOM XSS and DOM clobbering.
  * @module Security/TrustedTypes
  */
 
 (function () {
-    if (typeof globalThis.trustedTypes === 'undefined' || !globalThis.trustedTypes.createPolicy) {
-        return;
-    }
+    if (typeof globalThis.trustedTypes === 'undefined' || !globalThis.trustedTypes.createPolicy) return;
 
-    const DROP_TAGS = new Set([
-        'script', 'style', 'iframe', 'frame', 'frameset', 'object', 'embed',
-        'applet', 'base', 'link', 'meta', 'svg', 'math', 'template', 'noscript',
+    const CONTENT_ALLOWED_TAGS = new Set([
+        'a', 'abbr', 'b', 'blockquote', 'br', 'caption', 'code', 'col', 'colgroup', 'dd', 'del', 'details', 'dfn',
+        'div', 'dl', 'dt', 'em', 'figcaption', 'figure', 'h1', 'h2', 'h3', 'h4', 'h5', 'h6', 'hr', 'i', 'img', 'ins',
+        'kbd', 'li', 'mark', 'ol', 'p', 'pre', 'q', 's', 'samp', 'section', 'small', 'span', 'strong', 'sub',
+        'summary', 'sup', 'table', 'tbody', 'td', 'tfoot', 'th', 'thead', 'time', 'tr', 'u', 'ul', 'var', 'wbr',
+    ]);
+    const UI_ALLOWED_TAGS = new Set([
+        ...CONTENT_ALLOWED_TAGS, 'article', 'aside', 'button', 'datalist', 'fieldset', 'footer', 'form', 'header',
+        'input', 'label', 'legend', 'main', 'meter', 'nav', 'optgroup', 'option', 'output', 'progress', 'select',
+        'textarea',
+    ]);
+    const CONTENT_ALLOWED_ATTRS = new Set([
+        'alt', 'class', 'colspan', 'datetime', 'dir', 'height', 'href', 'lang', 'rel', 'role', 'rowspan', 'scope',
+        'src', 'style', 'target', 'title', 'width',
+    ]);
+    const UI_ALLOWED_ATTRS = new Set([
+        ...CONTENT_ALLOWED_ATTRS, 'accept', 'action', 'autocomplete', 'checked', 'cols', 'disabled', 'enctype', 'for',
+        'hidden', 'id', 'inputmode', 'list', 'max', 'maxlength', 'method', 'min', 'minlength', 'multiple', 'name',
+        'novalidate', 'open', 'pattern', 'placeholder', 'readonly', 'required', 'rows', 'sandbox', 'selected', 'size',
+        'step', 'tabindex', 'type', 'value', 'wrap',
+    ]);
+    const RESERVED_CLOBBER_NAMES = new Set([
+        '__proto__', 'action', 'ammonlydebug', 'ammonlyhtmxbridge', 'ammonlysafedirector', 'ammonlyutils',
+        'attributes', 'checkvalidity', 'constructor', 'createpolicy', 'defaultpolicy', 'document', 'domparser',
+        'dompurify', 'elements', 'fetch', 'forms', 'getcsrftoken', 'globalthis', 'htmx', 'innerhtml', 'length',
+        'location', 'method', 'nodetype', 'origin', 'outerhtml', 'parentnode', 'prototype', 'remove',
+        'removeattribute', 'reportvalidity', 'reset', 'sanitize', 'self', 'submit', 'tagname', 'target', 'top',
+        'trustedtypes', 'window',
+    ]);
+    const SAFE_CSS_PROPS = new Set([
+        'align-items', 'background', 'background-color', 'border', 'border-bottom', 'border-color', 'border-left',
+        'border-radius', 'border-right', 'border-style', 'border-top', 'border-width', 'color', 'cursor', 'display',
+        'flex', 'flex-direction', 'flex-grow', 'flex-shrink', 'flex-wrap', 'font-family', 'font-size', 'font-style',
+        'font-weight', 'gap', 'grid-column', 'grid-row', 'height', 'justify-content', 'letter-spacing', 'line-height',
+        'list-style', 'margin', 'margin-bottom', 'margin-left', 'margin-right', 'margin-top', 'max-height',
+        'max-width', 'min-height', 'min-width', 'object-fit', 'opacity', 'overflow', 'overflow-wrap', 'overflow-x',
+        'overflow-y', 'padding', 'padding-bottom', 'padding-left', 'padding-right', 'padding-top', 'table-layout',
+        'text-align', 'text-decoration', 'text-overflow', 'text-transform', 'vertical-align', 'white-space', 'width',
+        'word-break',
     ]);
 
     const URL_ATTRS = new Set(['href', 'src', 'action', 'formaction', 'xlink:href', 'srcdoc']);
@@ -35,24 +69,33 @@
     ]);
     const HTMX_JSON_ATTRS = new Set(['hx-vals', 'hx-headers', 'data-hx-vals', 'data-hx-headers']);
     const SAFE_HTMX_ATTRS = new Set([
-        'hx-swap', 'hx-swap-oob', 'hx-target', 'hx-trigger', 'hx-select', 'hx-select-oob',
-        'hx-include', 'hx-indicator', 'hx-sync', 'hx-push-url', 'hx-replace-url', 'hx-params',
-        'hx-encoding', 'hx-boost', 'hx-confirm', 'hx-disabled-elt', 'hx-disinherit',
-        'hx-inherit', 'hx-preserve', 'hx-validate',
+        'hx-swap', 'hx-swap-oob', 'hx-target', 'hx-trigger', 'hx-select', 'hx-select-oob', 'hx-include',
+        'hx-indicator', 'hx-sync', 'hx-push-url', 'hx-replace-url', 'hx-params', 'hx-encoding', 'hx-boost',
+        'hx-confirm', 'hx-disabled-elt', 'hx-disinherit', 'hx-inherit', 'hx-preserve', 'hx-validate',
         'data-hx-swap', 'data-hx-swap-oob', 'data-hx-target', 'data-hx-trigger', 'data-hx-select',
-        'data-hx-select-oob', 'data-hx-include', 'data-hx-indicator', 'data-hx-sync',
-        'data-hx-push-url', 'data-hx-replace-url', 'data-hx-params', 'data-hx-encoding',
-        'data-hx-boost', 'data-hx-confirm', 'data-hx-disabled-elt', 'data-hx-disinherit',
-        'data-hx-inherit', 'data-hx-preserve', 'data-hx-validate',
+        'data-hx-select-oob', 'data-hx-include', 'data-hx-indicator', 'data-hx-sync', 'data-hx-push-url',
+        'data-hx-replace-url', 'data-hx-params', 'data-hx-encoding', 'data-hx-boost', 'data-hx-confirm',
+        'data-hx-disabled-elt', 'data-hx-disinherit', 'data-hx-inherit', 'data-hx-preserve', 'data-hx-validate',
     ]);
+    const BAD_CSS_VALUE_RE = /(expression|url\s*\(|javascript\s*:|vbscript\s*:|@import|-moz-binding)/i;
     let isParsingInertDom = false;
 
-    /** Checks whether an absolute URL matches the current document origin. */
+    function captureTrustedDomPurifyRef() {
+        const desc = Object.getOwnPropertyDescriptor(globalThis, 'DOMPurify');
+        const cand = desc && Object.prototype.hasOwnProperty.call(desc, 'value') ? desc.value : null;
+        if (!cand || (typeof cand !== 'object' && typeof cand !== 'function')) return null;
+        const isDomNode = typeof cand.nodeType === 'number'
+            || typeof cand.tagName === 'string'
+            || (typeof globalThis.Element === 'function' && cand instanceof globalThis.Element)
+            || (typeof globalThis.HTMLCollection === 'function' && cand instanceof globalThis.HTMLCollection);
+        return !isDomNode && typeof cand.sanitize === 'function' ? cand : null;
+    }
+
+    const TRUSTED_DOMPURIFY = captureTrustedDomPurifyRef();
+
     function isSameOriginUrl(rawUrl) {
         const origin = globalThis.location?.origin;
-        if (!origin) {
-            return false;
-        }
+        if (!origin) return false;
         try {
             return new URL(rawUrl, origin).origin === origin;
         } catch {
@@ -60,17 +103,12 @@
         }
     }
 
-    /** Checks whether a URL attribute value uses a safe protocol (same-origin for form actions). */
     function isSafeAttributeUrl(attrName, rawValue) {
         const str = String(rawValue ?? '');
-        if (attrName === 'srcdoc' || /[\u0000-\u001F\u007F\\]/.test(str)) {
-            return false;
-        }
+        if (attrName === 'srcdoc' || attrName === 'formaction' || /[\u0000-\u001F\u007F\\]/.test(str)) return false;
         const normalized = str.trim().toLowerCase();
         const isSafeRel = normalized.startsWith('/') && !normalized.startsWith('//') && !normalized.startsWith('/\\');
-        if (normalized === '' || normalized.startsWith('#') || isSafeRel) {
-            return true;
-        }
+        if (normalized === '' || normalized.startsWith('#') || isSafeRel) return true;
         if (FORM_ACTION_ATTRS.has(attrName)) {
             return (normalized.startsWith('https:') || normalized.startsWith('http:')) && isSameOriginUrl(str.trim());
         }
@@ -81,33 +119,35 @@
             || /^data:image\/(?:png|jpeg|webp|gif);base64,/i.test(normalized);
     }
 
-    const BAD_CSS_RE = /(expression|javascript\s*:|vbscript\s*:|@import|-moz-binding)/i;
+    function isAllowedInlineStyle(rawStyle) {
+        const text = String(rawStyle ?? '').trim();
+        if (text === '') return true;
+        if (/[\u0000-\u001F\u007F\\]/.test(text) || BAD_CSS_VALUE_RE.test(text)) return false;
+        for (const decl of text.split(';').map((d) => d.trim()).filter(Boolean)) {
+            const colonIdx = decl.indexOf(':');
+            const prop = colonIdx > 0 ? decl.slice(0, colonIdx).trim().toLowerCase() : '';
+            if (!prop || (!prop.startsWith('--') && !SAFE_CSS_PROPS.has(prop))) return false;
+        }
+        return true;
+    }
 
     function escapeFallbackHtmlEntities(raw) {
-        return raw.replace(/[<>&"']/g, function (ch) {
-            return ({ '<': '&lt;', '>': '&gt;', '&': '&amp;', '"': '&quot;', "'": '&#39;' })[ch] || ch;
-        });
+        return raw.replace(/[<>&"']/g, (ch) => (
+            ({ '<': '&lt;', '>': '&gt;', '&': '&amp;', '"': '&quot;', "'": '&#39;' })[ch] || ch
+        ));
     }
 
     function isSafeSameOriginPath(rawValue) {
         const str = String(rawValue ?? '');
-        if (/[\u0000-\u001F\u007F\\]/.test(str)) {
-            return false;
-        }
+        if (/[\u0000-\u001F\u007F\\]/.test(str)) return false;
         const normalized = str.trim().toLowerCase();
-        if (normalized.startsWith('/') && !normalized.startsWith('//') && !normalized.startsWith('/\\')) {
-            return true;
-        }
+        if (normalized.startsWith('/') && !normalized.startsWith('//') && !normalized.startsWith('/\\')) return true;
         return (normalized.startsWith('https:') || normalized.startsWith('http:')) && isSameOriginUrl(str.trim());
     }
 
     function isAllowedHtmxAttribute(lowerName, rawValue) {
-        if (HTMX_URL_ATTRS.has(lowerName)) {
-            return isSafeSameOriginPath(rawValue);
-        }
-        if (HTMX_JSON_ATTRS.has(lowerName)) {
-            return /^\s*\{[\s\S]*\}\s*$/.test(String(rawValue ?? ''));
-        }
+        if (HTMX_URL_ATTRS.has(lowerName)) return isSafeSameOriginPath(rawValue);
+        if (HTMX_JSON_ATTRS.has(lowerName)) return /^\s*\{[\s\S]*\}\s*$/.test(String(rawValue ?? ''));
         return SAFE_HTMX_ATTRS.has(lowerName);
     }
 
@@ -118,8 +158,7 @@
                 const cp = Number.parseInt(hex || dec, hex ? 16 : 10);
                 return cp > 0 && cp <= 0x10ffff ? String.fromCodePoint(cp) : m;
             }
-            const map = { quot: '"', apos: "'", amp: '&', lt: '<', gt: '>' };
-            return map[String(named).toLowerCase()] || m;
+            return ({ quot: '"', apos: "'", amp: '&', lt: '<', gt: '>' })[String(named).toLowerCase()] || m;
         });
     }
 
@@ -129,26 +168,18 @@
             return false;
         }
         const cspMatch = str.match(/<meta\s+[^>]*http-equiv\s*=\s*["']Content-Security-Policy["'][^>]*>/i);
-        if (!cspMatch) {
-            return false;
-        }
+        if (!cspMatch) return false;
         const contentMatch = cspMatch[0].match(/\bcontent\s*=\s*(?:"([^"]*)"|'([^']*)')/i);
         const policy = decodeHtmlAttrEntities(contentMatch?.[1] ?? contentMatch?.[2] ?? '').toLowerCase();
-        if (policy.includes('\u0000') || policy.includes('<') || policy.includes('>')) {
-            return false;
-        }
-        const hasDefaultNone = /\bdefault-src\s+'none'/.test(policy);
+        if (policy.includes('\u0000') || policy.includes('<') || policy.includes('>')) return false;
         const scriptMatch = policy.match(/\bscript-src\s+([^;]+)/);
-        const scriptLocked = !scriptMatch || scriptMatch[1].trim() === "'none'";
-        return hasDefaultNone && scriptLocked;
+        return /\bdefault-src\s+'none'/.test(policy) && (!scriptMatch || scriptMatch[1].trim() === "'none'");
     }
 
     function readElAttr(el, lowerName) {
         if (typeof el.getAttribute === 'function') {
             const val = el.getAttribute(lowerName);
-            if (val !== null && val !== undefined) {
-                return val;
-            }
+            if (val !== null && val !== undefined) return val;
         }
         const found = Array.from(el.attributes || []).find((a) => a.name.toLowerCase() === lowerName);
         return found ? found.value : null;
@@ -156,44 +187,46 @@
 
     function isSafeHtmxSandboxedIframe(el) {
         const rawSandbox = readElAttr(el, 'sandbox');
-        if (rawSandbox === null) {
-            return false;
-        }
+        if (rawSandbox === null) return false;
         const tokens = String(rawSandbox).trim().toLowerCase().split(/\s+/).filter(Boolean);
-        if (tokens.some((tok) => !SAFE_IFRAME_SANDBOX_TOKENS.has(tok))) {
-            return false;
-        }
+        if (tokens.some((tok) => !SAFE_IFRAME_SANDBOX_TOKENS.has(tok))) return false;
         const rawSrc = readElAttr(el, 'src');
         const rawSrcdoc = readElAttr(el, 'srcdoc');
-        if (rawSrc !== null && !isSafeSameOriginPath(rawSrc)) {
-            return false;
-        }
-        if (rawSrcdoc !== null && !isSafeSandboxedSrcdoc(rawSrcdoc)) {
-            return false;
-        }
-        return rawSrc !== null || rawSrcdoc !== null;
+        const srcOk = rawSrc === null || isSafeSameOriginPath(rawSrc);
+        const srcdocOk = rawSrcdoc === null || isSafeSandboxedSrcdoc(rawSrcdoc);
+        return srcOk && srcdocOk && (rawSrc !== null || rawSrcdoc !== null);
     }
 
-    function isForbiddenAttribute(lowerName, rawValue, allowSafeHtmx = false, allowSafeSrcdoc = false) {
-        if (lowerName.startsWith('on')) {
-            return true;
+    function isClobberingIdentifier(lowerName, rawValue) {
+        if (lowerName !== 'id' && lowerName !== 'name') return false;
+        const normalized = String(rawValue ?? '').trim().toLowerCase();
+        return normalized === '' || RESERVED_CLOBBER_NAMES.has(normalized);
+    }
+
+    function isAllowedBaseAttrName(lowerName, allowUiControls, allowSafeHtmx) {
+        if (lowerName.startsWith('aria-')) return /^aria-[a-z0-9-]+$/.test(lowerName);
+        if (lowerName.startsWith('data-') && !lowerName.startsWith('data-hx-')) {
+            if (!allowUiControls || (!allowSafeHtmx && lowerName === 'data-auto-submit')) return false;
+            return /^data-[a-z0-9_:-]+$/.test(lowerName);
         }
+        return (allowUiControls ? UI_ALLOWED_ATTRS : CONTENT_ALLOWED_ATTRS).has(lowerName);
+    }
+
+    function isAllowedAttribute(lowerName, rawValue, opts) {
+        if (lowerName.startsWith('on')) return false;
         if (lowerName.startsWith('hx-') || lowerName.startsWith('data-hx-')) {
-            return !(allowSafeHtmx && isAllowedHtmxAttribute(lowerName, rawValue));
+            return Boolean(opts.allowSafeHtmx && isAllowedHtmxAttribute(lowerName, rawValue));
         }
-        if (lowerName === 'srcdoc') {
-            return !(allowSafeSrcdoc && isSafeSandboxedSrcdoc(rawValue));
-        }
-        if (URL_ATTRS.has(lowerName) && !isSafeAttributeUrl(lowerName, rawValue)) {
-            return true;
-        }
-        return lowerName === 'style' && BAD_CSS_RE.test(rawValue);
+        if (lowerName === 'srcdoc') return Boolean(opts.allowSafeSrcdoc && isSafeSandboxedSrcdoc(rawValue));
+        const baseOk = isAllowedBaseAttrName(lowerName, opts.allowUiControls, opts.allowSafeHtmx)
+            && !isClobberingIdentifier(lowerName, rawValue)
+            && (!URL_ATTRS.has(lowerName) || isSafeAttributeUrl(lowerName, rawValue));
+        return baseOk && (lowerName !== 'style' || isAllowedInlineStyle(rawValue));
     }
 
-    function sanitizeElementAttributes(el, allowSafeHtmx = false, allowSafeSrcdoc = false) {
+    function sanitizeElementAttributes(el, opts) {
         for (const attr of Array.from(el.attributes)) {
-            const lowerName = attr.name.toLowerCase();
-            if (isForbiddenAttribute(lowerName, attr.value, allowSafeHtmx, allowSafeSrcdoc)) {
+            if (!isAllowedAttribute(attr.name.toLowerCase(), attr.value, opts)) {
                 el.removeAttribute(attr.name);
             }
         }
@@ -206,28 +239,9 @@
         { pattern: /^\s*<col\b/i, open: '<table><colgroup>', close: '</colgroup></table>', sel: 'colgroup' },
     ];
 
-    function resolveTableWrapper(raw) {
-        for (const entry of TABLE_CONTEXT_WRAPPERS) {
-            if (entry.pattern.test(raw)) {
-                return entry;
-            }
-        }
-        return null;
-    }
-
-    /**
-     * Sanitizes an HTML string via native DOMParser allowlist traversal when DOMPurify is unavailable.
-     * Preserves valid HTML5 table fragments (<tr>, <td>, <tbody>, etc.) by parsing inside a <table> context.
-     *
-     * @param {string} raw Untrusted HTML string.
-     * @returns {string} Sanitized HTML string.
-     */
-    function sanitizeViaDomParser(raw, allowSafeHtmx = false) {
-        if (typeof globalThis.DOMParser === 'undefined') {
-            return escapeFallbackHtmlEntities(raw);
-        }
-
-        const wrapper = resolveTableWrapper(raw);
+    function sanitizeViaDomParser(raw, allowSafeHtmx = false, allowUiControls = false) {
+        if (typeof globalThis.DOMParser === 'undefined') return escapeFallbackHtmlEntities(raw);
+        const wrapper = TABLE_CONTEXT_WRAPPERS.find((entry) => entry.pattern.test(raw)) || null;
         const markup = wrapper ? `${wrapper.open}${raw}${wrapper.close}` : raw;
         const parser = new globalThis.DOMParser();
         let doc = null;
@@ -237,74 +251,52 @@
         } finally {
             isParsingInertDom = false;
         }
-        if (!doc?.body) {
-            return '';
-        }
-
-        const container = wrapper ? doc.body.querySelector(wrapper.sel) : doc.body;
-        if (!container) {
-            return '';
-        }
-
+        const container = wrapper ? doc?.body?.querySelector(wrapper.sel) : doc?.body;
+        if (!container) return '';
+        const allowedTags = allowUiControls ? UI_ALLOWED_TAGS : CONTENT_ALLOWED_TAGS;
         for (const el of Array.from(container.querySelectorAll('*'))) {
             const tag = el.tagName ? el.tagName.toLowerCase() : '';
             if (tag === 'iframe' && allowSafeHtmx && isSafeHtmxSandboxedIframe(el)) {
-                sanitizeElementAttributes(el, allowSafeHtmx, true);
-            } else if (DROP_TAGS.has(tag)) {
+                sanitizeElementAttributes(el, { allowUiControls: true, allowSafeHtmx, allowSafeSrcdoc: true });
+            } else if (!allowedTags.has(tag)) {
                 el.remove();
             } else {
-                sanitizeElementAttributes(el, allowSafeHtmx, false);
+                sanitizeElementAttributes(el, { allowUiControls, allowSafeHtmx, allowSafeSrcdoc: false });
             }
         }
-
         return container.innerHTML;
     }
 
-    /** Sanitizes HTML content using DOMPurify when available, or DOMParser allowlist fallback. */
-    function sanitizeHTML(input) {
-        const raw = String(input);
-        if (isParsingInertDom) {
-            return raw;
-        }
-        if (typeof globalThis.DOMPurify !== 'undefined' && globalThis.DOMPurify.sanitize) {
-            return globalThis.DOMPurify.sanitize(raw, {
-                ALLOW_DATA_ATTR: false,
-                FORBID_TAGS: ['script', 'iframe', 'object', 'embed', 'form', 'base', 'meta', 'link'],
-                FORBID_ATTR: [
-                    'hx-get', 'hx-post', 'hx-put', 'hx-delete', 'hx-patch',
-                    'hx-trigger', 'hx-on', 'hx-swap', 'hx-target', 'hx-vals', 'hx-headers',
-                ],
-            });
-        }
-
-        return sanitizeViaDomParser(raw, false);
+    function runPurifySanitize(raw, allowUiControls) {
+        return TRUSTED_DOMPURIFY.sanitize(raw, {
+            ALLOWED_TAGS: Array.from(allowUiControls ? UI_ALLOWED_TAGS : CONTENT_ALLOWED_TAGS),
+            ALLOWED_ATTR: Array.from(allowUiControls ? UI_ALLOWED_ATTRS : CONTENT_ALLOWED_ATTRS),
+            ALLOW_ARIA_ATTR: true,
+            ALLOW_DATA_ATTR: false,
+            FORBID_TAGS: ['script', 'iframe', 'object', 'embed', 'base', 'meta', 'link'],
+            FORBID_ATTR: [
+                'formaction', 'hx-get', 'hx-post', 'hx-put', 'hx-delete', 'hx-patch',
+                'hx-trigger', 'hx-on', 'hx-swap', 'hx-target', 'hx-vals', 'hx-headers',
+            ],
+        });
     }
 
-    /**
-     * Default policy HTML sanitizer: preserves HTMX 2.0's internal `<template class="internal-htmx-wrapper">`
-     * envelope on `Document.parseHTMLUnsafe`/`DOMParser.parseFromString` while sanitizing its inner fragment.
-     *
-     * @param {string} input Candidate HTML string.
-     * @param {string} [_typeName] Trusted Types expected type name.
-     * @param {string} [sinkName] Browser sink identifier (e.g. `Document parseHTMLUnsafe`, `Element innerHTML`).
-     * @returns {string} Sanitized HTML string.
-     */
+    function sanitizeHTML(input) {
+        const raw = String(input);
+        if (isParsingInertDom) return raw;
+        return TRUSTED_DOMPURIFY ? runPurifySanitize(raw, false) : sanitizeViaDomParser(raw, false, false);
+    }
+
     function sanitizeDefaultHTML(input, _typeName, sinkName) {
         const raw = String(input);
-        if (isParsingInertDom) {
-            return raw;
-        }
-        if (SRCDOC_SINKS.has(sinkName) && isSafeSandboxedSrcdoc(raw)) {
-            return raw;
-        }
+        if (isParsingInertDom || (SRCDOC_SINKS.has(sinkName) && isSafeSandboxedSrcdoc(raw))) return raw;
         const isHtmxEnvelope = raw.startsWith(HTMX_WRAPPER_OPEN) && raw.endsWith(HTMX_WRAPPER_CLOSE);
         const sinkAllowed = typeof sinkName !== 'string' || sinkName === '' || HTMX_PARSE_SINKS.has(sinkName);
         if (isHtmxEnvelope && sinkAllowed) {
             const inner = raw.slice(HTMX_WRAPPER_OPEN.length, -HTMX_WRAPPER_CLOSE.length);
-            return `${HTMX_WRAPPER_OPEN}${sanitizeViaDomParser(inner, true)}${HTMX_WRAPPER_CLOSE}`;
+            return `${HTMX_WRAPPER_OPEN}${sanitizeViaDomParser(inner, true, true)}${HTMX_WRAPPER_CLOSE}`;
         }
-
-        return sanitizeHTML(raw);
+        return TRUSTED_DOMPURIFY ? runPurifySanitize(raw, true) : sanitizeViaDomParser(raw, false, true);
     }
 
     function parseTrustedScriptOrigins() {
@@ -314,44 +306,27 @@
             ?.getAttribute?.('content') || '';
         for (const token of String(raw).split(/\s+/)) {
             const candidate = token.trim().toLowerCase();
-            if (/^https:\/\/[a-z0-9.-]+(?::\d+)?$/.test(candidate)) {
-                origins.add(candidate);
-            }
+            if (/^https:\/\/[a-z0-9.-]+(?::\d+)?$/.test(candidate)) origins.add(candidate);
         }
         return origins;
     }
 
     const TRUSTED_SCRIPT_ORIGINS = parseTrustedScriptOrigins();
 
-    /**
-     * Validates that script URLs are same-origin or match a server-declared HTTPS script origin.
-     *
-     * @param {string} input Candidate script URL.
-     * @returns {string} Safe script URL.
-     * @throws {TypeError} If URL is cross-origin and not server-authorized.
-     */
     function sanitizeScriptURL(input) {
         const urlStr = String(input);
         try {
             const parsed = new URL(urlStr, globalThis.location.origin);
-            if (
-                parsed.origin === globalThis.location.origin ||
-                (parsed.protocol === 'https:' && TRUSTED_SCRIPT_ORIGINS.has(parsed.origin.toLowerCase()))
-            ) {
+            if (parsed.origin === globalThis.location.origin
+                || (parsed.protocol === 'https:' && TRUSTED_SCRIPT_ORIGINS.has(parsed.origin.toLowerCase()))) {
                 return parsed.href;
             }
         } catch (err) {
             globalThis.AmmonlyDebug?.(err);
         }
-
         throw new TypeError('[TrustedTypes] Cross-origin script URL blocked: ' + urlStr);
     }
 
-    /**
-     * Blocks dynamic execution of raw script strings.
-     *
-     * @throws {TypeError}
-     */
     function blockDynamicScript() {
         throw new TypeError('[TrustedTypes] Dynamic script string execution is blocked by policy.');
     }

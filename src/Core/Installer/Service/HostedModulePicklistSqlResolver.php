@@ -31,7 +31,7 @@ final readonly class HostedModulePicklistSqlResolver
     /** @var list<string> Panel profile dictionary files, in dependency order (records before values). */
     private const array PANEL_PROFILE_DICTIONARY_FILES = [
         '09_picklists.sql', '10_picklist_values.sql',
-        '10_a_picklist_values_core.sql', '10_b_picklist_values_domain.sql',
+        '10_a_picklist_values_core.sql', '10_b_picklist_values_domain.sql', '66_actions.sql',
     ];
 
     public function __construct(
@@ -61,6 +61,9 @@ final readonly class HostedModulePicklistSqlResolver
             natsort($moduleFiles);
             array_push($candidates, ...array_filter($moduleFiles, self::isMetadataSqlFile(...)));
         }
+        $crmPicklists = glob($root . '/src/Modules/User/*/Infrastructure/Sql/*picklist*.sql') ?: [];
+        natsort($crmPicklists);
+        array_push($candidates, ...array_filter($crmPicklists, self::isMetadataSqlFile(...)));
         $known = array_flip(array_map(self::normalizePath(...), $collectedFiles));
         $files = [];
         foreach ($candidates as $file) {
@@ -138,6 +141,13 @@ final readonly class HostedModulePicklistSqlResolver
             $candidates = [
                 $root . '/src/Modules/Shop/Catalog/Infrastructure/Sql/04_sections.sql',
                 $root . '/src/Modules/Shop/Catalog/Infrastructure/Sql/05_fields.sql',
+                $root . '/src/Modules/User/Invoices/Infrastructure/Sql/04_picklists.sql',
+                $root . '/src/Modules/User/Invoices/Infrastructure/Sql/03a_fields_invoices.sql',
+                $root . '/src/Modules/User/Reviews/Infrastructure/Sql/04_picklists.sql',
+                $root . '/src/Modules/User/Reviews/Infrastructure/Sql/02_sections.sql',
+                $root . '/src/Modules/User/Reviews/Infrastructure/Sql/03_fields.sql',
+                $root . '/src/Modules/User/Reviews/Infrastructure/Sql/05_relations.sql',
+                $root . '/src/Modules/User/Reviews/Infrastructure/Sql/06_filters.sql',
             ];
         } elseif ($tier->isShop()) {
             $candidates = [

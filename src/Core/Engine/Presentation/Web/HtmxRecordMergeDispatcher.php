@@ -17,6 +17,8 @@ use App\Core\Engine\Domain\Model\PermissionContext;
 use App\Core\Engine\Presentation\Web\Dto\RecordLockToggleDto;
 use App\Core\Engine\Presentation\Web\Dto\RecordMergeRequestDto;
 use App\Core\Engine\Presentation\Web\Dto\TicketSplitRequestDto;
+use App\Core\Security\StepUp\Exception\MfaStepUpRequiredException;
+use App\Core\Security\StepUp\Http\MfaStepUpResponseBuilder;
 use App\Shared\Infrastructure\Validation\RequestValidationService;
 use Exception;
 use InvalidArgumentException;
@@ -142,10 +144,11 @@ final readonly class HtmxRecordMergeDispatcher
             return $this->createJsonResponse(['error' => self::ERR_VALIDATION, 'errors' => $validated->errors], 422);
         }
 
-        return $this->runRecordMerge($moduleName, $moduleMeta, $gw, $validated->dto, $ctx);
+        return $this->runRecordMerge($r, $moduleName, $moduleMeta, $gw, $validated->dto, $ctx);
     }
 
     private function runRecordMerge(
+        ServerRequestInterface $r,
         string $moduleName,
         ModuleMetadata $moduleMeta,
         HtmxEngineExtendedActionGateway $gw,
@@ -162,17 +165,19 @@ final readonly class HtmxRecordMergeDispatcher
                 $dto->resolvedFieldOverrides()
             );
 
-            return $this->createJsonResponse(['status' => 'ok', 'data' => $result], 200)
+            $response = $this->createJsonResponse(['status' => 'ok', 'data' => $result], 200)
                 ->withHeader('HX-Trigger', (string) json_encode(['recordsMerged' => $result]));
+        } catch (MfaStepUpRequiredException $e) {
+            $response = MfaStepUpResponseBuilder::buildFromException($this->parent->getFactory(), $e, $r);
         } catch (PermissionDeniedException $e) {
             error_log('[HtmxRecordMergeDispatcher] Record merge denied: ' . $e->getMessage());
-
-            return $this->createJsonResponse(['error' => self::ERR_FORBIDDEN], 403);
+            $response = $this->createJsonResponse(['error' => self::ERR_FORBIDDEN], 403);
         } catch (InvalidArgumentException $e) {
             error_log('[HtmxRecordMergeDispatcher] Record merge invalid input: ' . $e->getMessage());
-
-            return $this->createJsonResponse(['error' => 'Invalid merge request parameters.'], 422);
+            $response = $this->createJsonResponse(['error' => 'Invalid merge request parameters.'], 422);
         }
+
+        return $response;
     }
 
     private function handleLockToggle(
@@ -215,14 +220,16 @@ final readonly class HtmxRecordMergeDispatcher
                 'unlock' => $lockService->unlockRecord($moduleName, $moduleMeta->tableName, $recordId, $ctx),
                 default  => $lockService->toggleLock($moduleName, $moduleMeta->tableName, $recordId, $ctx),
             };
-
-            return $this->createJsonResponse(['status' => 'ok', 'data' => $result], 200)
+            $response = $this->createJsonResponse(['status' => 'ok', 'data' => $result], 200)
                 ->withHeader('HX-Trigger', (string) json_encode(['recordLockChanged' => $result]));
+        } catch (MfaStepUpRequiredException $e) {
+            $response = MfaStepUpResponseBuilder::buildFromException($this->parent->getFactory(), $e, $r);
         } catch (PermissionDeniedException $e) {
             error_log('[HtmxRecordMergeDispatcher] Record lock denied: ' . $e->getMessage());
-
-            return $this->createJsonResponse(['error' => self::ERR_FORBIDDEN], 403);
+            $response = $this->createJsonResponse(['error' => self::ERR_FORBIDDEN], 403);
         }
+
+        return $response;
     }
 
     private function handleTicketSplit(
@@ -310,10 +317,11 @@ final readonly class HtmxRecordMergeDispatcher
             return $this->createJsonResponse(['error' => self::ERR_VALIDATION, 'errors' => $validated->errors], 422);
         }
 
-        return $this->runTicketSplit($moduleName, $moduleMeta, $ticketId, $gw, $validated->dto, $ctx);
+        return $this->runTicketSplit($r, $moduleName, $moduleMeta, $ticketId, $gw, $validated->dto, $ctx);
     }
 
     private function runTicketSplit(
+        ServerRequestInterface $r,
         string $moduleName,
         ModuleMetadata $moduleMeta,
         int $ticketId,
@@ -329,18 +337,19 @@ final readonly class HtmxRecordMergeDispatcher
                 $dto->toPayloadArray(),
                 $ctx
             );
-
-            return $this->createJsonResponse(['status' => 'ok', 'data' => $result], 201)
+            $response = $this->createJsonResponse(['status' => 'ok', 'data' => $result], 201)
                 ->withHeader('HX-Trigger', (string) json_encode(['ticketSplitCreated' => $result]));
+        } catch (MfaStepUpRequiredException $e) {
+            $response = MfaStepUpResponseBuilder::buildFromException($this->parent->getFactory(), $e, $r);
         } catch (PermissionDeniedException $e) {
             error_log('[HtmxRecordMergeDispatcher] Ticket split denied: ' . $e->getMessage());
-
-            return $this->createJsonResponse(['error' => self::ERR_FORBIDDEN], 403);
+            $response = $this->createJsonResponse(['error' => self::ERR_FORBIDDEN], 403);
         } catch (InvalidArgumentException $e) {
             error_log('[HtmxRecordMergeDispatcher] Ticket split invalid input: ' . $e->getMessage());
-
-            return $this->createJsonResponse(['error' => 'Invalid ticket split parameters.'], 422);
+            $response = $this->createJsonResponse(['error' => 'Invalid ticket split parameters.'], 422);
         }
+
+        return $response;
     }
 
     private function resolveModuleMetadata(string $moduleName): ?ModuleMetadata

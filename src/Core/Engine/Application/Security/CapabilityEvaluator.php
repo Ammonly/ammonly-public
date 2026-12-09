@@ -74,11 +74,25 @@ final readonly class CapabilityEvaluator
             return false;
         }
 
-        return $this->profileRepo !== null
+        $allowed = $this->profileRepo !== null
             ? ($context->actorProfileId !== null
                 && $context->actorProfileId > 0
                 && $this->profileRepo->canViewModule($context->actorProfileId, $targetModule))
-            : ($this->accessRepo !== null && $this->accessRepo->getModuleLevel($targetModule)->isPublic());
+            : $this->isModulePublicForContext($targetModule, $context->actorAccessId);
+
+        return $allowed;
+    }
+
+    private function isModulePublicForContext(string $moduleName, ?int $actorAccessId): bool
+    {
+        if ($this->accessRepo === null) {
+            return false;
+        }
+        $level = $actorAccessId !== null
+            ? $this->accessRepo->getModuleLevel($moduleName, $actorAccessId)
+            : $this->accessRepo->getModuleLevel($moduleName);
+
+        return $level->isPublic();
     }
 
     /**

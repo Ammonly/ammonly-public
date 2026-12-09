@@ -8,11 +8,13 @@ namespace App\Core\Template\Presentation\Web;
 
 defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
-use App\Core\Security\Path\SafeStoragePathResolver;
+use App\Core\Bootstrap\Dispatcher\ActiveTierRequestResolver;
 use App\Core\Template\Application\Service\StorefrontColorTokenResolver;
 use App\Core\Template\Application\Service\StorefrontPreviewTokenService;
+use App\Core\Template\Application\Service\ThemeTokensStaticFilePersister;
 use App\Core\Template\Application\Service\TierShellTemplateResolver;
-use App\Shared\Infrastructure\Filesystem\SafeDirectory;
+use App\Core\Tier\Application\Service\TierPrefixResolver;
+use App\Core\Tier\Domain\Model\AppTier;
 use Psr\Http\Message\ResponseFactoryInterface;
 use Psr\Http\Message\ResponseInterface;
 use Psr\Http\Message\ServerRequestInterface;
@@ -55,14 +57,23 @@ final readonly class TierThemeTokensCssController
         $expectedHash = $this->shellResolver !== null
             ? $this->shellResolver->resolveShellVersionHash($templateId, $hasValidPreview)
             : '';
-        if (!$hasValidPreview && $this->isMismatchedVersionSlug($versionSlug, $expectedHash)) {
-            return $this->buildCanonicalRedirectOrNotFound($request, $templateId, $versionSlug, $expectedHash);
+        $tier = $this->shellResolver?->getTier() ?? $this->resolveFallbackTier($request);
+        $tierSeg = rtrim($tier->prefix(), '_') ?: 'p';
+        $mismatched = !$hasValidPreview && ThemeTokensStaticFilePersister::isMismatchedVersionSlug(
+            $versionSlug, $tierSeg, $templateId, $expectedHash
+        );
+        if ($mismatched) {
+            return $this->buildCanonicalRedirectOrNotFound($request, $tierSeg, $templateId, $expectedHash);
         }
 
         $css = StorefrontColorTokenResolver::buildTierShellTokensCss($templateId, $styleConfig);
-        $isPinnedVersion = !$hasValidPreview && $this->hasMatchingPinnedVersion($query, $versionSlug, $expectedHash);
+        $isPinnedVersion = !$hasValidPreview && ThemeTokensStaticFilePersister::hasMatchingPinnedVersion(
+            $query, $versionSlug, $tierSeg, $templateId, $expectedHash
+        );
         if ($isPinnedVersion) {
-            $this->persistStaticTokenFile($versionSlug, $css);
+            ThemeTokensStaticFilePersister::persistAndPrune(
+                $this->publicCacheDir, $versionSlug, $tierSeg, $templateId, $expectedHash, $css
+            );
         }
         $publicCache = $isPinnedVersion ? self::IMMUTABLE_CACHE : self::DEFAULT_CACHE;
         $cacheControl = $hasValidPreview ? self::NO_STORE_CACHE : $publicCache;
@@ -76,35 +87,20 @@ final readonly class TierThemeTokensCssController
         return $response;
     }
 
-    private function isMismatchedVersionSlug(?string $versionSlug, string $expectedHash): bool
-    {
-        if ($versionSlug === null || $versionSlug === '' || $expectedHash === '') {
-            return false;
-        }
-        if ($expectedHash === '__missing__') {
-            return true;
-        }
-        $pos = strrpos($versionSlug, '-');
-        $requestedHash = $pos !== false ? substr($versionSlug, $pos + 1) : '';
-
-        return $requestedHash === '' || !hash_equals($expectedHash, $requestedHash);
-    }
-
     private function buildCanonicalRedirectOrNotFound(
         ServerRequestInterface $request,
+        string $tierSeg,
         int $templateId,
-        ?string $versionSlug,
         string $expectedHash,
     ): ResponseInterface {
-        if ($expectedHash === '__missing__') {
+        $canonical = ThemeTokensStaticFilePersister::computeCanonicalSlug($tierSeg, $templateId, $expectedHash);
+        if ($canonical === null) {
             return $this->responseFactory->createResponse(404)
                 ->withHeader('Cache-Control', self::NO_STORE_CACHE)
                 ->withHeader('X-Content-Type-Options', 'nosniff');
         }
-        $tierSeg = ($versionSlug !== null && preg_match('/^([a-z]+)-\d+-/', $versionSlug, $m) === 1) ? $m[1] : 'p';
         $dir = rtrim(str_replace('\\', '/', dirname($request->getUri()->getPath())), '/');
-        $canonicalPath = ($dir !== '' && $dir !== '.' ? $dir : '/assets/theme-tokens')
-            . '/' . $tierSeg . '-' . $templateId . '-' . $expectedHash . '.css';
+        $canonicalPath = ($dir !== '' && $dir !== '.' ? $dir : '/assets/theme-tokens') . '/' . $canonical . '.css';
 
         return $this->responseFactory->createResponse(302)
             ->withHeader('Location', $canonicalPath)
@@ -112,36 +108,15 @@ final readonly class TierThemeTokensCssController
             ->withHeader('X-Content-Type-Options', 'nosniff');
     }
 
-    /** @param array<string, mixed> $query */
-    private function hasMatchingPinnedVersion(array $query, ?string $versionSlug, string $expectedHash): bool
+    private function resolveFallbackTier(ServerRequestInterface $request): AppTier
     {
-        if ($versionSlug !== null && $versionSlug !== '') {
-            return $expectedHash !== '__missing__';
-        }
-        $ver = is_string($query['v'] ?? null) ? trim($query['v']) : '';
-        if ($ver === '' || $ver === '1' || $expectedHash === '__missing__') {
-            return false;
+        $attr = $request->getAttribute('app_tier')
+            ?? $request->getAttribute('tier')
+            ?? $request->getAttribute('request_tier');
+        if ($attr instanceof AppTier || (is_string($attr) && $attr !== '')) {
+            return ActiveTierRequestResolver::resolve($request);
         }
 
-        return $expectedHash === '' || hash_equals($expectedHash, $ver);
-    }
-
-    private function persistStaticTokenFile(?string $versionSlug, string $css): void
-    {
-        if (
-            $this->publicCacheDir === null
-            || $versionSlug === null
-            || preg_match('/^[a-z]+-\d+-[a-f0-9]{6,32}$/', $versionSlug) !== 1
-        ) {
-            return;
-        }
-        $dir = rtrim($this->publicCacheDir, '/\\');
-        if (!SafeDirectory::ensureIfWritable($dir, 0755)) {
-            return;
-        }
-        $target = SafeStoragePathResolver::resolveWritable($dir, $versionSlug . '.css');
-        if ($target !== null) {
-            SafeDirectory::writeFileAtomically($target, $css, 0644, 0755);
-        }
+        return (new TierPrefixResolver())->resolveTier($request->getUri()->getPath());
     }
 }

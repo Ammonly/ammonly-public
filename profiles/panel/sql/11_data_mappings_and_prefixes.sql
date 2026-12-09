@@ -223,6 +223,7 @@ SELECT
         WHEN 'opportunities' THEN 'S'
         WHEN 'inquiries' THEN 'INQ'
         WHEN 'carts' THEN 'CRT'
+        WHEN 'reviews' THEN 'REV'
         WHEN 'products' THEN 'PR'
         WHEN 'services' THEN 'US'
         WHEN 'digitals' THEN 'CY'
@@ -240,7 +241,7 @@ SELECT
     END,
     '',
     CASE
-        WHEN m.`name` = 'inquiries' THEN '{PREFIX}-{NUMBER}'
+        WHEN m.`name` IN ('inquiries', 'reviews') THEN '{PREFIX}-{NUMBER}'
         WHEN m.`name` = 'invoices' THEN '{PREFIX}/{picklist:buyer_entity_type}/{NUMBER}'
         ELSE '{PREFIX}{NUMBER}'
     END,

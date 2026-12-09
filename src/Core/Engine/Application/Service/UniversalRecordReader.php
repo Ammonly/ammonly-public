@@ -96,7 +96,7 @@ final readonly class UniversalRecordReader
             $snapshot,
             $module->tableName
         );
-        $snapshot = $this->enricher->enrichSingleRecord($snapshot, $fields, $this->persistence->getPdo());
+        $snapshot = $this->enricher->enrichSingleRecord($snapshot, $fields, $this->persistence->getPdo(), $context);
         $snapshot = $this->projectDeclaredReadColumns($snapshot, $fields);
         $snapshot = $this->securityPolicy->filterHiddenReadFields($moduleName, $snapshot, $context);
 

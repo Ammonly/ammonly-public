@@ -253,7 +253,8 @@ final readonly class MailStylesheetSanitizer
         }
 
         if (preg_match('/(?:-webkit-)?image-set\s*\(/i', $decl) === 1) {
-            if (!$allowRemoteImages && preg_match('#(?:https?:)?//#i', $decl) === 1) {
+            $remoteRx = '/(?:https?:|\/\/|\b(?!cid:|data:)[a-z][a-z0-9+.-]*:)/i';
+            if (!$allowRemoteImages && preg_match($remoteRx, $decl) === 1) {
                 $hasBlockedImages = true;
             }
             $decl = (string) preg_replace('/(?:-webkit-)?image-set\s*\([^;]*\)/i', 'none', $decl);
@@ -285,13 +286,17 @@ final readonly class MailStylesheetSanitizer
 
         $isEmbedded = preg_match(self::SAFE_DATA_IMAGE_REGEX, $rawUrl) === 1
             || str_starts_with(strtolower($rawUrl), 'cid:');
-        $isRemote = preg_match('#^(?:https?:)?//#i', $rawUrl) === 1;
+        $isRemote = !$isEmbedded && (
+            str_starts_with($rawUrl, '//')
+            || preg_match('/^[a-z][a-z0-9+.-]*:/i', $rawUrl) === 1
+        );
         if ($isRemote && !$allowRemoteImages) {
             $hasBlockedImages = true;
             return 'none';
         }
+        $isAllowedRemote = $isRemote && preg_match('/^(?:https?:|\/\/)/i', $rawUrl) === 1;
 
-        return ($isEmbedded || $isRemote)
+        return ($isEmbedded || ($allowRemoteImages && $isAllowedRemote))
             ? 'url("' . str_replace(['"', "'", '(', ')'], '', $rawUrl) . '")'
             : 'none';
     }

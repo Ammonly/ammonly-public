@@ -360,7 +360,8 @@ final readonly class PlatformFeaturesBootstrapProvider
             $storageService,
             $pdfGuard,
             $crudService,
-            $pdfContextFactory
+            $pdfContextFactory,
+            $pdfRepo
         );
         $mailTemplateRepo = $pdo !== null
             ? new SqlMailTemplateRepository($pdo, $pdfPrefix, null, $tierContextService)

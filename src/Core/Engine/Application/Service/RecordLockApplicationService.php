@@ -32,13 +32,13 @@ final readonly class RecordLockApplicationService
 {
     private const string ERR_TARGET_NOT_FOUND = 'Target record does not exist.';
 
-    private PermissionGuard $permissionGuard;
+    private ?PermissionGuard $permissionGuard;
 
     public function __construct(
         private PDO $pdo,
         ?PermissionGuard $permissionGuard = null,
     ) {
-        $this->permissionGuard = $permissionGuard ?? new PermissionGuard();
+        $this->permissionGuard = $permissionGuard;
     }
 
     /**
@@ -53,14 +53,17 @@ final readonly class RecordLockApplicationService
         PermissionContext $context,
     ): array {
         $record = $this->assertActorAndFetchAuthorizedRecord($moduleName, $tableName, $recordId, $context);
-        if (!$this->permissionGuard->canAction($context, 'lock_record', $moduleName)) {
+        $guard = $this->requirePermissionGuard($moduleName);
+        if (!$guard->canAction($context, 'lock_record', $moduleName)) {
             throw new PermissionDeniedException('You do not have permission to lock records in this module.');
         }
+        $guard->assertActionMfaStepUp($context, 'lock_record', $moduleName);
+        $guard->assertOperationMfaStepUp($context, $moduleName, 'edit');
 
         $owner = (int) ($record['owner'] ?? 0);
         $coOwners = JsonArrayHelper::toIntList($record['co_owners'] ?? []);
         $isAssigned = $owner === $context->actorUserId || in_array($context->actorUserId, $coOwners, true);
-        $canForce = $this->permissionGuard->canAction($context, 'force_unlock_record', $moduleName);
+        $canForce = $guard->canAction($context, 'force_unlock_record', $moduleName);
 
         if (!$isAssigned && !$canForce) {
             throw new PermissionDeniedException('Only the assigned owner or co-owner can lock this record.');
@@ -104,17 +107,20 @@ final readonly class RecordLockApplicationService
         PermissionContext $context,
     ): array {
         $record = $this->assertActorAndFetchAuthorizedRecord($moduleName, $tableName, $recordId, $context);
+        $guard = $this->requirePermissionGuard($moduleName);
         $lockedBy = (int) ($record['locked_by'] ?? 0);
         $owner = (int) ($record['owner'] ?? 0);
         $isHolder = ($lockedBy > 0 && $lockedBy === $context->actorUserId)
             || ($lockedBy === 0 && $owner === $context->actorUserId);
-        $canForce = $this->permissionGuard->canAction($context, 'force_unlock_record', $moduleName);
+        $canForce = $guard->canAction($context, 'force_unlock_record', $moduleName);
 
         if (!$isHolder && !$canForce) {
             throw new PermissionDeniedException(
                 'Only the user who locked this record or an authorized supervisor can unlock it.'
             );
         }
+        $guard->assertActionMfaStepUp($context, $isHolder ? 'lock_record' : 'force_unlock_record', $moduleName);
+        $guard->assertOperationMfaStepUp($context, $moduleName, 'edit');
 
         $safeTable = SqlIdentifierValidator::quote($tableName);
         $stmt = $this->pdo->prepare(
@@ -154,6 +160,7 @@ final readonly class RecordLockApplicationService
         if (!$context->isAuthenticated()) {
             throw PermissionDeniedException::superuserRequired($moduleName);
         }
+        $guard = $this->requirePermissionGuard($moduleName);
         CrossTierBoundaryGuard::assertModuleTierBoundary($moduleName, $context);
         $this->assertLockableTable($tableName, $context);
 
@@ -164,12 +171,21 @@ final readonly class RecordLockApplicationService
         if (array_key_exists('special_access', $record) && (int) $record['special_access'] !== 1) {
             throw new PermissionDeniedException('Cannot lock or unlock an inactive or hidden record.');
         }
-        $this->assertHelpdeskCompanyScope($tableName, $moduleName, $record, $context);
-        if (!$this->permissionGuard->canRecord($context, $record + ['module_name' => $moduleName], 'edit')) {
+        $this->assertHelpdeskCompanyScope($tableName, $moduleName, $record, $context, $guard);
+        if (!$guard->canRecord($context, $record + ['module_name' => $moduleName], 'edit')) {
             throw PermissionDeniedException::ownerRequired($moduleName, (int) ($record['owner'] ?? 0));
         }
 
         return $record;
+    }
+
+    private function requirePermissionGuard(string $moduleName): PermissionGuard
+    {
+        if ($this->permissionGuard === null) {
+            throw PermissionDeniedException::superuserRequired($moduleName);
+        }
+
+        return $this->permissionGuard;
     }
 
     private function assertLockableTable(string $tableName, PermissionContext $context): void
@@ -194,6 +210,7 @@ final readonly class RecordLockApplicationService
         string $moduleName,
         array $record,
         PermissionContext $context,
+        PermissionGuard $guard,
     ): void {
         $helpdesk = AppTier::helpdesk();
         $isHd = TierRegistry::extractTablePrefix($tableName) === $helpdesk->prefix()
@@ -201,7 +218,7 @@ final readonly class RecordLockApplicationService
         if (
             !$isHd
             || !array_key_exists('company_id', $record)
-            || $this->permissionGuard->canView($context, 'all_companies', $moduleName)
+            || $guard->canView($context, 'all_companies', $moduleName)
         ) {
             return;
         }

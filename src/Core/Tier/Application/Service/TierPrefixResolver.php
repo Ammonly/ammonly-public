@@ -126,8 +126,12 @@ final class TierPrefixResolver implements TierPrefixResolverInterface
         }
         $segments = explode('/', ltrim($normalized, '/'), 2);
         $firstSegment = $segments[0] ?? '';
+        $canonical = $firstSegment !== '' ? AppTier::tryFrom($firstSegment) : null;
+        if ($canonical !== null || $firstSegment === '') {
+            return $canonical;
+        }
 
-        return AppTier::tryFrom($firstSegment) ?? AppTier::tryFromProfile($firstSegment);
+        return array_find(AppTier::cases(), static fn(AppTier $t): bool => $t->folderName() === $firstSegment);
     }
 
     private function resolveTierFromAlias(string $clean): ?AppTier

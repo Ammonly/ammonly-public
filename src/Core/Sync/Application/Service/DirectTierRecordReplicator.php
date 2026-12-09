@@ -9,6 +9,7 @@ namespace App\Core\Sync\Application\Service;
 defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
 use App\Core\Sync\Domain\DTO\SyncIdentityMapPayloadDto;
+use App\Core\Sync\Domain\Policy\SyncReplicationFieldAllowlist;
 use App\Core\Sync\Domain\Repository\RecordSyncAuditRepositoryInterface;
 use Exception;
 
@@ -19,16 +20,6 @@ use Exception;
  */
 final readonly class DirectTierRecordReplicator
 {
-    private const array DIRECT_EXCLUDED_COLUMNS = [
-        'id', 'created_at', 'updated_at', 'owner', 'owner_type', 'created_by',
-        'updated_by', 'co_owners', 'shared_with', 'is_superuser', 'password',
-        'password_hash', 'mfa_secret', 'mfa_recovery_codes', 'backup_codes',
-        'session_token', 'recovery_token', 'activation_token', 'reset_token',
-        'remember_token', 'api_key', 'api_secret', 'access_token', 'refresh_token',
-        'auth_token', 'secret_key', 'private_key', 'signing_key',
-        'is_private', 'internal_note', 'internal_cost', 'cost',
-    ];
-
     private const array RELATIONAL_FK_MAP = [
         'company_id'  => 'companies',
         'contact_id'  => 'contacts',
@@ -101,7 +92,12 @@ final readonly class DirectTierRecordReplicator
         string $dstTable,
         int $srcId,
     ): array {
-        [$srcRow, $copyCols, $skipReason] = $this->prepareDirectReplicationColumns($srcTable, $dstTable, $srcId);
+        [$srcRow, $copyCols, $skipReason] = $this->prepareDirectReplicationColumns(
+            $moduleName,
+            $srcTable,
+            $dstTable,
+            $srcId
+        );
         if ($skipReason !== null || $srcRow === null) {
             return [null, [], $skipReason ?? 'Skipped'];
         }
@@ -173,8 +169,12 @@ final readonly class DirectTierRecordReplicator
     }
 
     /** @return array{0: array<string, mixed>|null, 1: list<string>, 2: string|null} */
-    private function prepareDirectReplicationColumns(string $srcTable, string $dstTable, int $srcId): array
-    {
+    private function prepareDirectReplicationColumns(
+        string $moduleName,
+        string $srcTable,
+        string $dstTable,
+        int $srcId,
+    ): array {
         $srcRow = $this->auditRepo->fetchTableRow($srcTable, $srcId);
         if ($srcRow === null) {
             return [null, [], 'Source record not found'];
@@ -183,13 +183,9 @@ final readonly class DirectTierRecordReplicator
         if ($dstCols === []) {
             return [null, [], 'Target table unavailable'];
         }
-        $copyCols = array_values(array_filter(
-            $dstCols,
-            static fn(string $c): bool => !in_array(strtolower($c), self::DIRECT_EXCLUDED_COLUMNS, true)
-                && array_key_exists($c, $srcRow)
-        ));
+        $copyCols = SyncReplicationFieldAllowlist::filterDirectReplicationColumns($moduleName, $dstCols, $srcRow);
 
-        return $copyCols !== [] ? [$srcRow, $copyCols, null] : [null, [], 'No shared columns'];
+        return $copyCols !== [] ? [$srcRow, $copyCols, null] : [null, [], 'No allowlisted columns'];
     }
 
     /**

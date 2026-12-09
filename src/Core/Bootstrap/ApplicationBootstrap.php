@@ -355,7 +355,7 @@ final class ApplicationBootstrap
         ActiveHttpRequestContext::set($request);
         try {
             $this->sessionSecurityValidator->validate($request);
-            if ($this->session->getName() === AppTier::panel()->sessionCookieName()) {
+            if (AppTier::panel()->matchesSessionCookieName($this->session->getName())) {
                 (new \App\Core\Tier\Application\Service\AdminTierContextService($this->session))
                     ->getActiveTier($request);
             }

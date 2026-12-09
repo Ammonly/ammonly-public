@@ -8,11 +8,13 @@ namespace App\Modules\Shop\Newsletter\Application\Service;
 
 defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
+use App\Core\Settings\Infrastructure\Service\RuntimeSettingResolver;
 use App\Core\Sync\Application\Service\ShopSyncOutboxService;
 use App\Core\Sync\Domain\Service\NewsletterCategoryMergeEngine;
 use App\Modules\Shop\Application\Service\StorefrontConfigService;
 use App\Modules\Shop\Newsletter\Application\DTO\ShopNewsletterSubscribeDto;
 use App\Modules\Shop\Newsletter\Domain\Repository\ShopNewsletterRepositoryInterface;
+use App\Modules\Shop\Newsletter\Infrastructure\Repository\SqlShopNewsletterRepository;
 
 /**
  * Independent Storefront Newsletter subscription & 24h Double Opt-In confirmation service.
@@ -65,31 +67,16 @@ final readonly class ShopNewsletterService
         $existing = $dto->honeypot === '' ? $this->repository->findByEmail($dto->email) : null;
         $now = gmdate(self::TS_FORMAT);
 
-        $blocked = $existing !== null && !$this->canProceedWithVerification($existing, $dto->email);
-        if ($dto->honeypot !== '' || $blocked) {
-            if ($dto->honeypot !== '') {
-                $this->tokenService->performDummyAntiEnumerationWork($dto->email);
-            }
-            return ['accepted' => true, 'status_code' => 'accepted'];
-        }
-
         $activeCats = $existing !== null ? $this->decodeList($existing['categories'] ?? '[]') : [];
         $newToConfirm = array_values(array_diff($requested, $activeCats));
-        $isBlockedRow = $existing !== null && (int) ($existing['special_access'] ?? 1) !== 1;
-        if ($isBlockedRow || ($existing !== null && $newToConfirm === [])) {
-            $this->tokenService->performDummyAntiEnumerationWork($dto->email);
+        if (!$this->isRequestDispatchable($dto, $existing, $newToConfirm, $now)) {
             return ['accepted' => true, 'status_code' => 'accepted'];
         }
 
-        $subId = $this->persistPendingSubscription(
-            $existing,
-            $dto,
-            $activeCats,
-            $newToConfirm,
-            $effectiveLocale,
-            $now
-        );
-        $token = $this->issueDoiToken($subId, $newToConfirm, $now);
+        $subId = $this->persistPendingSubscription($existing, $dto, $newToConfirm, $effectiveLocale, $now);
+        $token = $this->issueDoiToken($subId, $newToConfirm, [
+            'language_code' => $effectiveLocale, 'source' => $dto->source, 'consent_version' => self::CONSENT_VERSION,
+        ]);
         $this->logCategoriesAction(
             $subId, $dto->email, $newToConfirm, 'doi_requested', $dto->source, $catalog, $clientIp
         );
@@ -100,13 +87,38 @@ final readonly class ShopNewsletterService
         $this->mailerService->sendDoiConfirmationEmail(
             $dto->email, $greetingName, $token['raw'], $labels, $effectiveLocale, $requestHost, $scope
         );
-        $this->outboxService?->enqueueImmediateSync(
-            'shop_newsletter',
-            $subId,
-            $existing === null ? 'create' : 'update'
-        );
+        if ($existing === null) { $this->outboxService?->enqueueImmediateSync('shop_newsletter', $subId, 'create'); }
 
         return ['accepted' => true, 'status_code' => 'accepted'];
+    }
+
+    /**
+     * @param array<string, mixed>|null $existing
+     * @param list<string>              $newToConfirm
+     */
+    private function isRequestDispatchable(
+        ShopNewsletterSubscribeDto $dto,
+        ?array $existing,
+        array $newToConfirm,
+        string $now
+    ): bool {
+        if ($dto->honeypot !== '') {
+            $this->tokenService->performDummyAntiEnumerationWork($dto->email);
+            return false;
+        }
+        if ($existing === null) {
+            return true;
+        }
+        $allowed = $this->canProceedWithVerification($existing, $dto->email);
+        if ($allowed) {
+            $isBlocked = (int) ($existing['special_access'] ?? 1) !== 1;
+            $allowed = !$isBlocked && $newToConfirm !== [] && $this->hasOpenTokenBudget((int) $existing['id'], $now);
+            if (!$allowed) {
+                $this->tokenService->performDummyAntiEnumerationWork($dto->email);
+            }
+        }
+
+        return $allowed;
     }
 
     /** @return array{valid: bool, reason: string, masked_email: string, categories: list<string>} */
@@ -151,16 +163,13 @@ final readonly class ShopNewsletterService
             $existingActive,
             $this->mergeEngine->extractActiveCategories($mergedStates)
         )));
-
-        $this->repository->updateSubscription($subId, [
-            'categories'           => $mergedActive,
-            'pending_categories'   => array_values(array_diff($existingPending, $tokenCats)),
-            'category_states_json' => $mergedStates,
-            'status'               => NewsletterCategoryMergeEngine::STATUS_SUBSCRIBED,
-            'confirmed_at'         => $now,
-            'unsubscribed_at'      => null,
-            'updated_at'           => $now,
-        ]);
+        $updates = array_merge([
+            'categories' => $mergedActive,
+            'pending_categories' => array_values(array_diff($existingPending, $tokenCats)),
+            'category_states_json' => $mergedStates, 'status' => NewsletterCategoryMergeEngine::STATUS_SUBSCRIBED,
+            'confirmed_at' => $now, 'unsubscribed_at' => null, 'updated_at' => $now,
+        ], array_filter($this->decodeMetadata($row['metadata_json'] ?? null), static fn(string $v): bool => $v !== ''));
+        $this->repository->updateSubscription($subId, $updates);
 
         $catalog = $this->repository->fetchActiveCategories();
         $this->logCategoriesAction(
@@ -216,71 +225,68 @@ final readonly class ShopNewsletterService
 
     /**
      * @param array<string, mixed>|null $existing
-     * @param list<string>              $activeCats
      * @param list<string>              $newToConfirm
      */
     private function persistPendingSubscription(
-        ?array $existing,
-        ShopNewsletterSubscribeDto $dto,
-        array $activeCats,
-        array $newToConfirm,
-        string $locale,
-        string $now
+        ?array $existing, ShopNewsletterSubscribeDto $dto, array $newToConfirm, string $locale, string $now
     ): int {
         if ($existing === null) {
             return $this->repository->insertSubscription([
-                'email'                     => $dto->email,
-                'first_name'                => $dto->firstName,
-                'last_name'                 => $dto->lastName,
-                'categories'                => [],
-                'pending_categories'        => $newToConfirm,
-                'category_states_json'      => [],
-                'status'                    => NewsletterCategoryMergeEngine::STATUS_PENDING,
-                'source'                    => $dto->source,
-                'language_code'             => $locale,
-                'consent_version'           => self::CONSENT_VERSION,
-                'subscribed_at'             => $now,
-                'last_verification_sent_at' => $now,
-                'created_at'                => $now,
-                'updated_at'                => $now,
+                'email' => $dto->email, 'first_name' => $dto->firstName, 'last_name' => $dto->lastName,
+                'categories' => [], 'pending_categories' => $newToConfirm, 'category_states_json' => [],
+                'status' => NewsletterCategoryMergeEngine::STATUS_PENDING, 'source' => $dto->source,
+                'language_code' => $locale, 'consent_version' => self::CONSENT_VERSION,
+                'subscribed_at' => $now, 'last_verification_sent_at' => $now,
+                'created_at' => $now, 'updated_at' => $now,
             ]);
         }
-
         $subId = (int) $existing['id'];
-        $pending = array_values(array_unique(array_merge(
-            $this->decodeList($existing['pending_categories'] ?? '[]'),
-            $newToConfirm
-        )));
-        $status = $activeCats !== []
-            ? NewsletterCategoryMergeEngine::STATUS_SUBSCRIBED
-            : NewsletterCategoryMergeEngine::STATUS_PENDING;
-
-        $this->repository->updateSubscription($subId, [
-            'pending_categories'        => $pending,
-            'status'                    => $status,
-            'source'                    => $dto->source,
-            'language_code'             => $locale,
-            'consent_version'           => self::CONSENT_VERSION,
-            'last_verification_sent_at' => $now,
-            'updated_at'                => $now,
-        ]);
+        // Security invariant (#229): never overwrite subscriber preferences before DOI link confirmation.
+        $this->repository->updateSubscription($subId, ['last_verification_sent_at' => $now, 'updated_at' => $now]);
 
         return $subId;
     }
 
+    private function hasOpenTokenBudget(int $subscriptionId, string $now): bool
+    {
+        if (!$this->repository instanceof SqlShopNewsletterRepository) {
+            return true;
+        }
+        $maxOpen = max(1, min(10, (int) RuntimeSettingResolver::getFloat(
+            'shop.newsletter_max_open_doi_tokens',
+            default: 3.0
+        )));
+
+        return $this->repository->countOpenTokens($subscriptionId, self::PURPOSE_DOI, $now) < $maxOpen;
+    }
+
     /**
-     * @param list<string> $categories
+     * @param list<string>         $categories
+     * @param array<string, mixed> $metadata
      * @return array{raw: string, hash: string}
      */
-    private function issueDoiToken(int $subscriptionId, array $categories, string $now): array
+    private function issueDoiToken(int $subscriptionId, array $categories, array $metadata): array
     {
-        $this->repository->revokeActiveTokens($subscriptionId, self::PURPOSE_DOI, $now);
         $token = $this->tokenService->generateSingleUseToken();
-        $ttlHours = max(1, $this->configService->newsletterDoiTtlHours());
-        $expiresAt = gmdate(self::TS_FORMAT, time() + $ttlHours * 3600);
-        $this->repository->createToken($subscriptionId, self::PURPOSE_DOI, $token['hash'], $categories, $expiresAt);
+        $expiresAt = gmdate(self::TS_FORMAT, time() + max(1, $this->configService->newsletterDoiTtlHours()) * 3600);
+        $this->repository->createToken(
+            $subscriptionId, self::PURPOSE_DOI, $token['hash'], $categories, $expiresAt, $metadata
+        );
 
         return $token;
+    }
+
+    /** @return array{language_code: string, source: string, consent_version: string} */
+    private function decodeMetadata(mixed $raw): array
+    {
+        $arr = is_string($raw) && $raw !== '' ? json_decode($raw, true) : null;
+        $map = is_array($arr) ? $arr : [];
+
+        return [
+            'language_code'   => trim((string) ($map['language_code'] ?? '')),
+            'source'          => trim((string) ($map['source'] ?? '')),
+            'consent_version' => trim((string) ($map['consent_version'] ?? '')),
+        ];
     }
 
     /** @return array<string, mixed>|null */
@@ -321,28 +327,16 @@ final readonly class ShopNewsletterService
      * @param array<string, array{code: string, label: string}> $catalog
      */
     private function logCategoriesAction(
-        int $subId,
-        string $email,
-        array $codes,
-        string $action,
-        string $source,
-        array $catalog,
-        ?string $clientIp
+        int $subId, string $email, array $codes, string $action, string $source, array $catalog, ?string $clientIp
     ): void {
         $emailHash = $this->tokenService->hashIdentifierForAudit($email);
         $ipHash = ($clientIp !== null && trim($clientIp) !== '')
-            ? $this->tokenService->hashIdentifierForAudit($clientIp)
-            : null;
+            ? $this->tokenService->hashIdentifierForAudit($clientIp) : null;
         foreach ($codes as $code) {
             $this->repository->appendConsentLog([
-                'subscription_id'        => $subId,
-                'email_hash'             => $emailHash,
-                'category_code'          => $code,
-                'action'                 => $action,
-                'source'                 => $source,
-                'consent_label_snapshot' => $catalog[$code]['label'] ?? null,
-                'consent_version'        => self::CONSENT_VERSION,
-                'ip_hash'                => $ipHash,
+                'subscription_id' => $subId, 'email_hash' => $emailHash, 'category_code' => $code,
+                'action' => $action, 'source' => $source, 'consent_label_snapshot' => $catalog[$code]['label'] ?? null,
+                'consent_version' => self::CONSENT_VERSION, 'ip_hash' => $ipHash,
             ]);
         }
     }

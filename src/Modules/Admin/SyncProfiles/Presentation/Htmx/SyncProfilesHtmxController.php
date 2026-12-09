@@ -22,12 +22,7 @@ use Psr\Http\Message\ResponseInterface;
 use Psr\Http\Message\ServerRequestInterface;
 use Twig\Environment as TwigEnvironment;
 
-/**
- * HTMX Controller for the 4-Step Synchronization Profile Configuration Studio (`#1061`).
- *
- * Manages module qualification (Step 1), 2-column field mapping (Step 2), per-direction
- * ownership & `shared_with` policies (Step 3), and zero-mutation Dry-Run simulation (Step 4).
- */
+/** HTMX Controller for the 4-Step Synchronization Profile Configuration Studio (`#1061`). */
 final readonly class SyncProfilesHtmxController
 {
     private const string CONTENT_TYPE_HTML = 'text/html; charset=utf-8';
@@ -51,8 +46,10 @@ final readonly class SyncProfilesHtmxController
         }
 
         $profile = $this->profileRepo->findById($profileId);
-        if ($profile === null) {
-            return $this->htmlResponse('<div class="alert alert-danger m-3">Sync profile not found.</div>', 404);
+        if ($profile === null || !$this->canAccessLoadedProfile($request, $profile, false)) {
+            return $profile === null
+                ? $this->htmlResponse('<div class="alert alert-danger m-3">Sync profile not found.</div>', 404)
+                : $this->htmlResponse(self::ALERT_ACCESS_DENIED_HTML, 403);
         }
 
         $params = $request->getQueryParams();
@@ -65,35 +62,32 @@ final readonly class SyncProfilesHtmxController
         $dstTierCode = $profile->targetTier !== '' ? $profile->targetTier : 'helpdesk';
         $catalog = $this->studioService->fetchStudioCatalog($srcTierCode, $dstTierCode);
         $simulationResult = $simRecordId > 0
-            ? $this->studioService->simulateDryRun($selectedModule, $simRecordId, $simDir)
+            ? $this->studioService->simulateDryRun(
+                $selectedModule,
+                $simRecordId,
+                $simDir,
+                $this->resolvePanelActorContext($request),
+                $this->permissionGuard
+            )
             : null;
+        $ownershipPolicy = $this->studioService->resolveOwnershipPolicy($selectedModule);
 
-        $html = $this->twig->render('modules/sync_profiles/partials/widget_content.twig', [
-            'profile'                  => $profile,
-            'modules'                  => $modules,
-            'selected_module'          => $selectedModule,
-            'active_step'              => $activeStep,
-            'ownership_policy'         => $this->studioService->resolveOwnershipPolicy($selectedModule),
-            'simulation_result'        => $simulationResult,
-            'source_tier'              => $srcTierCode,
-            'target_tier'              => $dstTierCode,
-            'available_tiers'          => $catalog['available_tiers'],
-            'available_source_modules' => $catalog['source_modules'],
-            'available_target_modules' => $catalog['target_modules'],
-            'crm_fields'               => $modData['crm_fields'],
-            'helpdesk_fields'          => $modData['helpdesk_fields'],
-            'mappings'                 => $modData['mappings'],
-            'unmapped_crm'             => $modData['unmapped_crm'],
-            'unmapped_helpdesk'        => $modData['unmapped_helpdesk'],
-        ]);
-
-        return $this->htmlResponse($html);
+        return $this->htmlResponse($this->twig->render('modules/sync_profiles/partials/widget_content.twig', [
+            'profile' => $profile, 'modules' => $modules, 'selected_module' => $selectedModule,
+            'active_step' => $activeStep, 'ownership_policy' => $ownershipPolicy,
+            'simulation_result' => $simulationResult, 'source_tier' => $srcTierCode, 'target_tier' => $dstTierCode,
+            'available_tiers' => $catalog['available_tiers'], 'available_source_modules' => $catalog['source_modules'],
+            'available_target_modules' => $catalog['target_modules'], 'crm_fields' => $modData['crm_fields'],
+            'helpdesk_fields' => $modData['helpdesk_fields'], 'mappings' => $modData['mappings'],
+            'unmapped_crm' => $modData['unmapped_crm'], 'unmapped_helpdesk' => $modData['unmapped_helpdesk'],
+        ]));
     }
 
     public function addModule(ServerRequestInterface $request, int $profileId): ResponseInterface
     {
-        if (!$this->canAccess($request, true, $profileId)) {
-            return $this->htmlResponse(self::ALERT_ACCESS_DENIED_HTML, 403);
+        $denied = $this->authorizeProfileAction($request, $profileId, true);
+        if ($denied !== null) {
+            return $denied;
         }
 
         $val = (new RequestValidationService())->validateRequest($request, AddSyncModulePairRequestDto::class);
@@ -117,28 +111,23 @@ final readonly class SyncProfilesHtmxController
 
     public function deleteModule(ServerRequestInterface $request, int $profileId, int $moduleId): ResponseInterface
     {
-        if (!$this->canAccess($request, true)) {
-            return $this->htmlResponse(self::ALERT_ACCESS_DENIED_HTML, 403);
-        }
-
-        $this->studioService->deleteModulePair($profileId, $moduleId);
-        return $this->renderWidget($request, $profileId);
+        return $this->mutateAndRender(
+            $request, $profileId, fn() => $this->studioService->deleteModulePair($profileId, $moduleId)
+        );
     }
 
     public function toggleModule(ServerRequestInterface $request, int $profileId, int $moduleId): ResponseInterface
     {
-        if (!$this->canAccess($request, true)) {
-            return $this->htmlResponse(self::ALERT_ACCESS_DENIED_HTML, 403);
-        }
-
-        $this->studioService->toggleModule($profileId, $moduleId);
-        return $this->renderWidget($request, $profileId);
+        return $this->mutateAndRender(
+            $request, $profileId, fn() => $this->studioService->toggleModule($profileId, $moduleId)
+        );
     }
 
     public function updateModule(ServerRequestInterface $request, int $profileId, int $moduleId): ResponseInterface
     {
-        if (!$this->canAccess($request, true, $profileId)) {
-            return $this->htmlResponse(self::ALERT_ACCESS_DENIED_HTML, 403);
+        $denied = $this->authorizeProfileAction($request, $profileId, true);
+        if ($denied !== null) {
+            return $denied;
         }
 
         $body = (array) ($request->getParsedBody() ?? []);
@@ -164,18 +153,16 @@ final readonly class SyncProfilesHtmxController
 
     public function autoMapFields(ServerRequestInterface $request, int $profileId, int $moduleId): ResponseInterface
     {
-        if (!$this->canAccess($request, true, $profileId)) {
-            return $this->htmlResponse(self::ALERT_ACCESS_DENIED_HTML, 403);
-        }
-        $this->studioService->autoMapFields($profileId, $moduleId);
-
-        return $this->renderWidget($request, $profileId);
+        return $this->mutateAndRender(
+            $request, $profileId, fn() => $this->studioService->autoMapFields($profileId, $moduleId)
+        );
     }
 
     public function addFieldMapping(ServerRequestInterface $request, int $profileId, int $moduleId): ResponseInterface
     {
-        if (!$this->canAccess($request, true, $profileId)) {
-            return $this->htmlResponse(self::ALERT_ACCESS_DENIED_HTML, 403);
+        $denied = $this->authorizeProfileAction($request, $profileId, true);
+        if ($denied !== null) {
+            return $denied;
         }
 
         $body = (array) ($request->getParsedBody() ?? []);
@@ -187,51 +174,42 @@ final readonly class SyncProfilesHtmxController
         $isBi = ($direction === 'bidirectional' || ($direction === '' && !empty($body['is_bidirectional']))) ? 1 : 0;
 
         $this->studioService->addFieldMapping(
-            $profileId,
-            $moduleId,
-            $srcField,
-            $dstField,
-            $transType,
-            $transRule,
-            $isBi
+            $profileId, $moduleId, $srcField, $dstField, $transType, $transRule, $isBi
         );
 
         return $this->renderWidget($request, $profileId);
     }
 
     public function toggleFieldDirection(
-        ServerRequestInterface $request,
-        int $profileId,
-        int $fieldId
+        ServerRequestInterface $request, int $profileId, int $fieldId
     ): ResponseInterface {
-        if (!$this->canAccess($request, true, $profileId)) {
-            return $this->htmlResponse(self::ALERT_ACCESS_DENIED_HTML, 403);
-        }
-        $this->studioService->toggleFieldDirection($profileId, $fieldId);
-
-        return $this->renderWidget($request, $profileId);
+        return $this->mutateAndRender(
+            $request, $profileId, fn() => $this->studioService->toggleFieldDirection($profileId, $fieldId)
+        );
     }
 
     public function deleteFieldMapping(ServerRequestInterface $request, int $profileId, int $fieldId): ResponseInterface
     {
-        if (!$this->canAccess($request, true, $profileId)) {
-            return $this->htmlResponse(self::ALERT_ACCESS_DENIED_HTML, 403);
+        return $this->mutateAndRender(
+            $request, $profileId, fn() => $this->studioService->deleteFieldMapping($profileId, $fieldId)
+        );
+    }
+
+    private function mutateAndRender(
+        ServerRequestInterface $request, int $profileId, callable $mutation
+    ): ResponseInterface {
+        $denied = $this->authorizeProfileAction($request, $profileId, true);
+        if ($denied !== null) {
+            return $denied;
         }
-        $this->studioService->deleteFieldMapping($profileId, $fieldId);
+        $mutation();
 
         return $this->renderWidget($request, $profileId);
     }
 
     /**
      * @param list<array<string, mixed>> $modules
-     * @return array{
-     *     selected_module: array<string, mixed>|null,
-     *     crm_fields: list<array<string, mixed>>,
-     *     helpdesk_fields: list<array<string, mixed>>,
-     *     mappings: list<array<string, mixed>>,
-     *     unmapped_crm: list<array<string, mixed>>,
-     *     unmapped_helpdesk: list<array<string, mixed>>
-     * }
+     * @return array<string, mixed>
      */
     private function resolveSelectedModuleData(array $modules, ?int $selectedModuleId): array
     {
@@ -256,12 +234,8 @@ final readonly class SyncProfilesHtmxController
         }
 
         return [
-            'selected_module'   => null,
-            'crm_fields'        => [],
-            'helpdesk_fields'   => [],
-            'mappings'          => [],
-            'unmapped_crm'      => [],
-            'unmapped_helpdesk' => [],
+            'selected_module' => null, 'crm_fields' => [], 'helpdesk_fields' => [],
+            'mappings' => [], 'unmapped_crm' => [], 'unmapped_helpdesk' => [],
         ];
     }
 
@@ -288,23 +262,60 @@ final readonly class SyncProfilesHtmxController
         return [$selectedModuleId, $activeStep, $simRecordId, $simDir];
     }
 
-    private function canAccess(ServerRequestInterface $request, bool $isMutating, ?int $profileId = null): bool
+    private function authorizeProfileAction(
+        ServerRequestInterface $request,
+        int $profileId,
+        bool $isMutating
+    ): ?ResponseInterface {
+        if (!$this->canAccess($request, $isMutating)) {
+            return $this->htmlResponse(self::ALERT_ACCESS_DENIED_HTML, 403);
+        }
+        $profile = $this->profileRepo->findById($profileId);
+        if ($profile === null) {
+            return $this->htmlResponse('<div class="alert alert-danger m-3">Sync profile not found.</div>', 404);
+        }
+
+        return $this->canAccessLoadedProfile($request, $profile, $isMutating)
+            ? null
+            : $this->htmlResponse(self::ALERT_ACCESS_DENIED_HTML, 403);
+    }
+
+    private function canAccess(ServerRequestInterface $request, bool $isMutating): bool
+    {
+        $ctx = $this->resolvePanelActorContext($request);
+
+        return $ctx !== null && $this->hasModulePermission($ctx, $isMutating);
+    }
+
+    private function canAccessLoadedProfile(
+        ServerRequestInterface $request,
+        \App\Core\Sync\Domain\Model\SyncProfile $profile,
+        bool $isMutating
+    ): bool {
+        $ctx = $this->resolvePanelActorContext($request);
+        if ($ctx === null || $this->permissionGuard === null) {
+            return false;
+        }
+
+        return $this->permissionGuard->canRecord($ctx, [
+            'id'             => $profile->id,
+            'owner'          => $profile->owner,
+            'special_access' => $profile->specialAccess,
+            'module_name'    => self::MODULE_NAME,
+        ], $isMutating ? 'edit' : 'view');
+    }
+
+    private function resolvePanelActorContext(ServerRequestInterface $request): ?PermissionContext
     {
         if (!$this->resolveActiveTier($request)->isPanel() || $this->permissionGuard === null) {
-            return false;
+            return null;
         }
         $ctxAttr = $request->getAttribute('permission_context');
         $ctx = $ctxAttr instanceof PermissionContext ? $ctxAttr : $this->contextFactory?->createFromRequest($request);
-        $validPanelActor = $ctx instanceof PermissionContext
+
+        return ($ctx instanceof PermissionContext
             && $ctx->isAuthenticated()
-            && $ctx->actorTierId === AppTier::panel()->tierId();
-
-        $op = $isMutating ? 'edit' : 'view';
-
-        return $validPanelActor
-            && $this->hasModulePermission($ctx, $isMutating)
-            && ($profileId === null
-                || $this->permissionGuard->canRecord($ctx, ['id' => $profileId], $op));
+            && $ctx->actorTierId === AppTier::panel()->tierId()) ? $ctx : null;
     }
 
     private function hasModulePermission(PermissionContext $ctx, bool $isMutating): bool

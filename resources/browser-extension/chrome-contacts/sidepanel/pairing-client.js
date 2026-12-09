@@ -5,7 +5,7 @@
 /**
  * @file sidepanel/pairing-client.js
  * @description Cross-browser WebExtensions runtime messenger and `AMMONLY-BEXT-v1:` pairing token client
- * supporting universal Firefox `.xpi` dynamic origin permission requests and `storage.local` pairing.
+ * enforcing HTTPS-only Ammonly origins and explicit host confirmation before creating or replacing pairings.
  */
 (function (root) {
     const TOKEN_PREFIX = "AMMONLY-BEXT-v1:";
@@ -65,7 +65,7 @@
         try {
             const parsed = JSON.parse(decodeBase64UrlUtf8(trimmed.slice(TOKEN_PREFIX.length)));
             const urlObj = new URL(String(parsed?.crm_origin || ""));
-            if (urlObj.protocol !== "https:" && urlObj.protocol !== "http:") {
+            if (urlObj.protocol !== "https:") {
                 return null;
             }
             const pairingId = String(parsed?.pairing_id || "").trim();
@@ -74,7 +74,7 @@
                 return null;
             }
             return {
-                schema_version: 1,
+                schema_version: 2,
                 crm_origin: urlObj.origin,
                 pairing_id: pairingId,
                 pairing_key: pairingKey,
@@ -84,6 +84,35 @@
         } catch {
             return null;
         }
+    }
+
+    function extractHostSafely(origin) {
+        try {
+            return new URL(String(origin)).host;
+        } catch {
+            return String(origin || "");
+        }
+    }
+
+    async function confirmPairingHost(targetOrigin, alwaysPrompt) {
+        const currentResp = await sendRuntimeMessage({ type: "AMMONLY_GET_PAIRING_CONFIG" });
+        const existingOrigin = String(currentResp?.config?.crm_origin || "").trim();
+        const needsConfirmation = Boolean(existingOrigin) || alwaysPrompt;
+        if (!needsConfirmation) {
+            return { ok: true };
+        }
+        if (typeof root.confirm !== "function") {
+            return { ok: false, reason: "CONFIRMATION_REQUIRED" };
+        }
+        const targetHost = extractHostSafely(targetOrigin);
+        let promptText = `Pair Ammonly browser extension with host "${targetHost}"?`;
+        if (existingOrigin && existingOrigin !== targetOrigin) {
+            promptText = `Replace existing Ammonly pairing (${extractHostSafely(existingOrigin)})`
+                + ` with host "${targetHost}"?`;
+        } else if (existingOrigin) {
+            promptText = `Overwrite existing Ammonly pairing for host "${targetHost}"?`;
+        }
+        return root.confirm(promptText) ? { ok: true } : { ok: false, reason: "USER_CANCELLED" };
     }
 
     async function requestOriginPermission(crmOrigin) {
@@ -112,6 +141,10 @@
         if (!config) {
             return { ok: false, reason: "INVALID_TOKEN" };
         }
+        const confirmed = await confirmPairingHost(config.crm_origin, false);
+        if (!confirmed.ok) {
+            return confirmed;
+        }
         const permOk = await requestOriginPermission(config.crm_origin);
         if (!permOk) {
             return { ok: false, reason: "PERMISSION_DENIED" };
@@ -120,7 +153,7 @@
         if (!saved?.ok) {
             return { ok: false, reason: "SAVE_FAILED" };
         }
-        return { ok: true, config };
+        return { ok: true, config: saved.config || config };
     }
 
     async function probeActiveTabForPairingOffer(tabId) {
@@ -172,8 +205,12 @@
         } catch {
             return { ok: false, reason: "INVALID_TAB_URL" };
         }
-        if (tabUrl.protocol !== "https:" && tabUrl.protocol !== "http:") {
-            return { ok: false, reason: "UNSUPPORTED_PROTOCOL" };
+        if (tabUrl.protocol !== "https:") {
+            return { ok: false, reason: "HTTPS_REQUIRED" };
+        }
+        const confirmed = await confirmPairingHost(tabUrl.origin, true);
+        if (!confirmed.ok) {
+            return confirmed;
         }
         const permOk = await requestOriginPermission(tabUrl.origin);
         if (!permOk) {
@@ -188,7 +225,7 @@
         if (!saved?.ok) {
             return { ok: false, reason: "SAVE_FAILED" };
         }
-        return { ok: true, config };
+        return { ok: true, config: saved.config || config };
     }
 
     const exported = {

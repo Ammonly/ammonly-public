@@ -117,7 +117,9 @@ final readonly class GridTabsQueryService implements GridTabsQueryServiceInterfa
             ? $resolvedTabId
             : null;
 
-        $tabs = [$this->buildPrimaryTab($targetModuleName, $targetModule, $contextView, $activeTabId === null)];
+        $tabs = [
+            $this->buildPrimaryTab($targetModuleName, $targetModule, $contextView, $activeTabId === null, $context),
+        ];
         $canManageSystem = $this->guard !== null
             && $this->guard->canAction($context, 'manage_system_filters', 'engine');
 
@@ -174,9 +176,10 @@ final readonly class GridTabsQueryService implements GridTabsQueryServiceInterfa
         ?ModuleMetadata $module,
         string $contextView,
         bool $isActive,
+        PermissionContext $context,
     ): GridTabDto {
         $moduleId = $module !== null ? $module->id : 0;
-        $count = $this->countPrimaryActiveWidgets($moduleId);
+        $count = $this->countPrimaryActiveWidgets($moduleId, $context->actorUserId);
         $defaultIcon = $contextView === 'dashboard' ? 'bi bi-speedometer2' : 'bi bi-grid-1x2';
         $icon = ($module !== null && $module->iconClass !== '') ? $module->iconClass : $defaultIcon;
 
@@ -251,12 +254,13 @@ final readonly class GridTabsQueryService implements GridTabsQueryServiceInterfa
         try {
             $relTable = $this->tablePrefix . 'core_relation_grid_records';
             $hasRelTabId = SqlTableSchemaHelper::hasColumn($this->pdo, $relTable, 'tab_id');
+            $visSql = $hasRelTabId ? $this->buildVisiblePlacementSqlClause($relTable, 'rg', ':uid_vis') : '';
             $qtTabs = SqlIdentifierValidator::quote($tabsTable);
             $qtRel = SqlIdentifierValidator::quote($relTable);
             $coSelect = ', ' . (new CoOwnerSnapshotColumn())->selectOrNull($this->pdo, $tabsTable, '`t`');
             $countExpr = $hasRelTabId
                 ? "(SELECT COUNT(*) FROM {$qtRel} rg
-                    WHERE rg.`tab_id` = t.`id` AND rg.`module_id` = t.`module_id` AND rg.`is_active` = 1)"
+                    WHERE rg.`tab_id` = t.`id` AND rg.`module_id` = t.`module_id` AND rg.`is_active` = 1{$visSql})"
                 : '0';
             $sql = "SELECT t.`id`, t.`name`, t.`label`, t.`icon_class`, t.`owner`, t.`is_shared`, t.`is_default`"
                 . "{$coSelect}, {$countExpr} AS `widget_count`
@@ -266,7 +270,11 @@ final readonly class GridTabsQueryService implements GridTabsQueryServiceInterfa
                    ORDER BY t.`sort_order` ASC, t.`id` ASC";
             $stmt = $this->pdo->prepare($sql);
             $rows = [];
-            if ($stmt !== false && $stmt->execute([':mid' => $moduleId, ':uid' => $context->actorUserId])) {
+            $bind = [':mid' => $moduleId, ':uid' => $context->actorUserId];
+            if ($visSql !== '') {
+                $bind[':uid_vis'] = $context->actorUserId;
+            }
+            if ($stmt !== false && $stmt->execute($bind)) {
                 /** @var list<array<string, mixed>> $fetched */
                 $fetched = $stmt->fetchAll(PDO::FETCH_ASSOC) ?: [];
                 $structIds = $this->resolveActorStructureIds($context);
@@ -339,7 +347,7 @@ final readonly class GridTabsQueryService implements GridTabsQueryServiceInterfa
         return array_any($rows, static fn(array $r): bool => (int) ($r['id'] ?? 0) === $tabId);
     }
 
-    private function countPrimaryActiveWidgets(int $moduleId): int
+    private function countPrimaryActiveWidgets(int $moduleId, int $actorUserId = 0): int
     {
         if ($moduleId <= 0) {
             return 0;
@@ -348,19 +356,31 @@ final readonly class GridTabsQueryService implements GridTabsQueryServiceInterfa
             $relTable = $this->tablePrefix . 'core_relation_grid_records';
             $qtRel = SqlIdentifierValidator::quote($relTable);
             $tabClause = SqlTableSchemaHelper::hasColumn($this->pdo, $relTable, 'tab_id')
-                ? ' AND (`tab_id` IS NULL OR `tab_id` = 0)'
+                ? ' AND (rg.`tab_id` IS NULL OR rg.`tab_id` = 0)'
                 : '';
+            $visSql = $this->buildVisiblePlacementSqlClause($relTable, 'rg');
             $stmt = $this->pdo->prepare(
-                "SELECT COUNT(*) FROM {$qtRel} WHERE `module_id` = :mod_id AND `is_active` = 1{$tabClause}"
+                "SELECT COUNT(*) FROM {$qtRel} rg WHERE rg.`module_id` = :mod_id AND rg.`is_active` = 1"
+                . "{$tabClause}{$visSql}"
             );
+            $params = $visSql !== '' ? [':mod_id' => $moduleId, ':uid' => $actorUserId] : [':mod_id' => $moduleId];
 
-            return ($stmt !== false && $stmt->execute([':mod_id' => $moduleId]))
-                ? (int) $stmt->fetchColumn()
-                : 0;
+            return ($stmt !== false && $stmt->execute($params)) ? (int) $stmt->fetchColumn() : 0;
         } catch (Exception $e) {
             error_log('[GridTabsQueryService] Error counting widgets: ' . $e->getMessage());
             return 0;
         }
+    }
+
+    private function buildVisiblePlacementSqlClause(string $relTable, string $alias, string $uidParam = ':uid'): string
+    {
+        if (SqlTableSchemaHelper::hasColumn($this->pdo, $relTable, 'is_private')) {
+            return " AND ({$alias}.`is_private` = 0 OR {$alias}.`owner` = {$uidParam})";
+        }
+
+        return SqlTableSchemaHelper::hasColumn($this->pdo, $relTable, 'owner')
+            ? " AND ({$alias}.`owner` <= 1 OR {$alias}.`owner` = {$uidParam})"
+            : '';
     }
 
     private function findModuleSafely(string $moduleName): ?ModuleMetadata

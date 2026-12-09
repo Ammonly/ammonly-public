@@ -31,17 +31,6 @@ use RuntimeException;
  */
 final class PostUpdateFinalizerService
 {
-    /**
-     * PostUpdateFinalizerService constructor.
-     *
-     * @param string $projectRoot Application root directory.
-     * @param PDO|null $pdo Optional database connection for schema and tier synchronization.
-     * @param DeclarativeSchemaSynchronizer|null $schemaSynchronizer Optional declarative schema synchronizer.
-     * @param TierPhysicalTableSynchronizer|null $tierSynchronizer Optional multi-tier table synchronizer.
-     * @param bool $publishModuleAssets Whether to publish and prune module frontend assets.
-     * @param string $profile Target portal profile for module asset publishing.
-     * @param MetadataCatalogSyncService|null $metadataSyncService Optional declarative metadata catalog sync service.
-     */
     private bool $isolateSubprocess = false;
     private ?string $dbAdminUser = null;
     private ?string $dbAdminPass = null;
@@ -176,6 +165,7 @@ final class PostUpdateFinalizerService
         $metadataSynced = $this->runMetadataSynchronization();
         $tiersSynced = $this->runTierSynchronization($metadataSynced);
         $this->backfillCoOwnerTables();
+        $this->migrateMailCredentialAad();
         $this->synchronizeRecordScopeIndexes();
         $this->synchronizeSearchIndexes();
         $this->runExtensionOverlayProvisioning();
@@ -335,6 +325,21 @@ final class PostUpdateFinalizerService
                 error_log('PostUpdateFinalizerService co-owner backfill notice: ' . $e->getMessage());
             }
         }
+    }
+
+    private function migrateMailCredentialAad(): void
+    {
+        if ($this->pdo === null) {
+            return;
+        }
+        $tiers = (string) $this->pdo->getAttribute(PDO::ATTR_DRIVER_NAME) === 'sqlite'
+            ? AppTier::cases()
+            : $this->locallyHostedTiers($this->pdo);
+        \App\Modules\Mail\Application\Service\Security\MailCredentialAadMigrationService::migrateHostedTiers(
+            $this->pdo,
+            $this->projectRoot,
+            $tiers
+        );
     }
 
     /** Ensures isolated workload nodes without `p_*` tables receive `idx_scope_<hash>` indexes on update. */

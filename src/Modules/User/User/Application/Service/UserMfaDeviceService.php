@@ -184,7 +184,10 @@ final readonly class UserMfaDeviceService implements UserMfaDeviceServiceInterfa
     {
         $clean = trim($code);
         $isTotp = (bool) preg_match('/^\d{6,8}$/', $clean);
-        $isRecovery = (bool) preg_match('/^(?:[A-Za-z0-9]{5}-[A-Za-z0-9]{5}|[A-Za-z0-9]{10})$/', $clean);
+        $isRecovery = (bool) preg_match(
+            \App\Modules\User\Application\DTO\MfaVerifyRequestDto::RECOVERY_CODE_REGEX,
+            $clean
+        );
 
         if ($isTotp && $this->verifyAgainstTotpDevices($userId, $clean)) {
             return SessionAuthMethod::PasswordLogin;

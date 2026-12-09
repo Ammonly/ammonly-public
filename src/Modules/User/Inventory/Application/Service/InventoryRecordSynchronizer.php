@@ -8,16 +8,25 @@ namespace App\Modules\Inventory\Application\Service;
 
 defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
+use App\Core\Api\Application\Security\BusinessRecordStateLockGuard;
 use App\Core\Database\Security\SqlIdentifierValidator;
+use App\Core\Engine\Application\Persistence\RecordSecurityRowReader;
 use App\Core\Engine\Application\Security\PermissionGuard;
 use App\Core\Engine\Application\Service\InventoryApplicationService;
+use App\Core\Engine\Application\Service\InventoryCalculationService;
+use App\Core\Engine\Application\Service\UniversalCrudServiceInterface;
+use App\Core\Engine\Domain\Exception\PermissionDeniedException;
+use App\Core\Engine\Domain\Model\FieldMetadata;
 use App\Core\Engine\Domain\Model\PermissionContext;
 use App\Core\Engine\Domain\Repository\MetadataRepositoryInterface;
+use App\Core\Engine\Infrastructure\Schema\SqlTableSchemaHelper;
 use App\Core\Instance\Application\Service\InstanceContextManagerInterface;
 use App\Core\Instance\Application\Service\RemoteInstanceEngineGatewayInterface;
 use App\Core\Instance\Domain\Model\UserInstance;
+use App\Core\Settings\Infrastructure\Service\RuntimeSettingResolver;
 use App\Core\Sync\Application\Service\ShopOrderCrmSyncService;
 use App\Core\Tier\Domain\Model\AppTier;
+use App\Core\Tier\Domain\Service\TierRegistry;
 use PDO;
 
 /**
@@ -27,9 +36,10 @@ final class InventoryRecordSynchronizer
 {
     private const array EXCLUDED_KEYS = [
         'id', 'owner', 'owner_type', 'co_owners', 'special_access', 'is_locked',
-        'created_by', 'order_status', 'created_at', 'updated_at', 'subtotal',
-        'tax_total', 'discount_total', 'grand_total', 'items', 'previous_currency',
-        'recalculate_currency_prices', '_csrf', '_token', 'is_fullscreen',
+        'is_immutable', 'created_by', 'order_status', 'invoice_status', 'payment_status',
+        'quote_stage', 'quote_status', 'ksef_number', 'ksef_sync_status', 'created_at',
+        'updated_at', 'subtotal', 'tax_total', 'discount_total', 'grand_total', 'items',
+        'previous_currency', 'recalculate_currency_prices', '_csrf', '_token', 'is_fullscreen',
     ];
 
     public function __construct(
@@ -39,14 +49,11 @@ final class InventoryRecordSynchronizer
         private readonly ?InstanceContextManagerInterface $instanceContextManager = null,
         private readonly ?ShopOrderCrmSyncService $shopOrderSync = null,
         private readonly ?PermissionGuard $permissionGuard = null,
+        private readonly ?UniversalCrudServiceInterface $crudService = null,
     ) {
     }
 
-    /**
-     * Updates remote parent record with fields submitted from form.
-     *
-     * @param array<string, mixed> $body
-     */
+    /** @param array<string, mixed> $body */
     public function syncParentRecordFieldsRemote(
         UserInstance $instance,
         string $moduleName,
@@ -66,26 +73,18 @@ final class InventoryRecordSynchronizer
         $module = $this->metadataRepository->findModule($moduleName);
         $moduleFields = $this->metadataRepository->findFields((int) $module->id);
         $allowedFieldKeys = $this->extractAllowedFieldKeys($moduleFields, $moduleName, $context);
+        $parentData = array_filter(
+            $body,
+            static fn(mixed $v, int|string $k): bool => isset($allowedFieldKeys[(string) $k]) && !is_array($v),
+            ARRAY_FILTER_USE_BOTH
+        );
 
-        $parentData = [];
-        foreach ($body as $k => $v) {
-            if (isset($allowedFieldKeys[$k]) && !is_array($v)) {
-                $parentData[$k] = $v;
-            }
+        if ($parentData !== []) {
+            $this->remoteGateway->updateRecord($instance, $moduleName, $recordId, $parentData);
         }
-
-        if ($parentData === []) {
-            return;
-        }
-
-        $this->remoteGateway->updateRecord($instance, $moduleName, $recordId, $parentData);
     }
 
-    /**
-     * Updates local parent record with fields submitted from form (enforcing mass-assignment & field CBAC).
-     *
-     * @param array<string, mixed> $body
-     */
+    /** @param array<string, mixed> $body */
     public function syncParentRecordFieldsFromForm(
         object $module,
         int $recordId,
@@ -93,25 +92,52 @@ final class InventoryRecordSynchronizer
         ?PermissionContext $context = null
     ): void {
         $tableName = (string) ($module->tableName ?? '');
-        if ($this->pdo === null || $tableName === '' || $this->isContextDenied($context)) {
+        if ($tableName === '' || $this->isContextDenied($context)) {
             return;
         }
-
         SqlIdentifierValidator::assertIdentifier($tableName);
         $moduleName = (string) ($module->name ?? '');
         $moduleFields = $this->metadataRepository->findFields((int) ($module->id ?? 0));
-        $allowedFieldKeys = $this->extractAllowedFieldKeys($moduleFields, $moduleName, $context);
-        $parentData = $this->filterWritableParentData($body, $allowedFieldKeys);
-
+        $parentData = $this->filterWritableParentData(
+            $body,
+            $this->extractAllowedFieldKeys($moduleFields, $moduleName, $context)
+        );
         if ($parentData === []) {
             return;
         }
+        if ($this->crudService !== null && $context !== null && $moduleName !== '') {
+            $this->crudService->update($moduleName, $recordId, $parentData, $context);
+            return;
+        }
+        if ($this->pdo !== null) {
+            $this->assertParentRecordNotLocked($this->pdo, $moduleName, $tableName, $recordId, $context);
+            $this->executeParentUpdate($this->pdo, $tableName, $recordId, $parentData);
+            $this->syncShopOrderIfApplicable($this->pdo, $moduleName, $tableName, $recordId);
+        }
+    }
 
-        $this->executeParentUpdate($this->pdo, $tableName, $recordId, $parentData);
-
-        if ($moduleName === 'orders' || $tableName === AppTier::crm()->moduleTable('orders')) {
-            ($this->shopOrderSync ?? ShopOrderCrmSyncService::createFromPdo($this->pdo))
-                ->syncCrmOrderStatusToShop($recordId, null);
+    private function assertParentRecordNotLocked(
+        PDO $pdo,
+        string $moduleName,
+        string $tableName,
+        int $recordId,
+        ?PermissionContext $context
+    ): void {
+        $cols = array_keys(SqlTableSchemaHelper::getTableColumns($pdo, $tableName));
+        $row = (new RecordSecurityRowReader())->fetch($pdo, $tableName, $recordId, $cols);
+        if ($row === null) {
+            return;
+        }
+        $prefix = TierRegistry::extractTablePrefix(strtolower($tableName)) ?? '';
+        $reason = (new BusinessRecordStateLockGuard($pdo, $prefix))
+            ->detectMutationBlockReason($moduleName, $row, 'edit_items', [], [], $context, $this->permissionGuard);
+        if ($reason !== null) {
+            throw new PermissionDeniedException(sprintf(
+                'Record #%d in module "%s" is locked (%s).',
+                $recordId,
+                $moduleName,
+                $reason
+            ));
         }
     }
 
@@ -151,20 +177,11 @@ final class InventoryRecordSynchronizer
         }
         $isSqlite = (string) $pdo->getAttribute(PDO::ATTR_DRIVER_NAME) === 'sqlite';
         $setClauses[] = $isSqlite ? "`updated_at` = datetime('now')" : '`updated_at` = CURRENT_TIMESTAMP(6)';
-
-        $upSql = "UPDATE `{$tableName}` SET " . implode(', ', $setClauses) . " WHERE `id` = :record_id";
-        $upStmt = $pdo->prepare($upSql);
-        $upStmt->execute($bindings);
+        $upSql = "UPDATE `{$tableName}` SET " . implode(', ', $setClauses) . ' WHERE `id` = :record_id';
+        $pdo->prepare($upSql)->execute($bindings);
     }
 
-    /**
-     * @param string                           $moduleName
-     * @param int                              $moduleId
-     * @param int                              $recordId
-     * @param mixed                            $fields
-     * @param InventoryApplicationService      $inventoryService
-     * @return array<int, array<string, mixed>>
-     */
+    /** @return array<int, array<string, mixed>> */
     public function loadRecordItems(
         string $moduleName,
         int $moduleId,
@@ -175,7 +192,6 @@ final class InventoryRecordSynchronizer
     ): array {
         if ($recordId <= 0) {
             $fields = $inventoryService->getInventoryFields($moduleId);
-
             return [];
         }
         if ($this->instanceContextManager?->isRemote() && $this->remoteGateway !== null) {
@@ -193,12 +209,8 @@ final class InventoryRecordSynchronizer
     }
 
     /**
-     * @param object                           $module
-     * @param string                           $moduleName
-     * @param int                              $recordId
      * @param array<int, array<string, mixed>> $items
      * @param array<string, mixed>             $body
-     * @param InventoryApplicationService      $inventoryService
      */
     public function persistSavedItems(
         object $module,
@@ -223,32 +235,29 @@ final class InventoryRecordSynchronizer
         $this->syncParentRecordFieldsFromForm($module, $recordId, $body, $context);
     }
 
-    /**
-     * Recalculates and synchronizes parent document totals after line item deletion.
-     */
     public function syncAfterItemDeleted(
         object $module,
         int $recordId,
         InventoryApplicationService $inventoryService,
-        \App\Core\Engine\Application\Service\InventoryCalculationService $calculationService,
+        InventoryCalculationService $calculationService,
         ?PermissionContext $context = null
     ): void {
         if ($recordId <= 0 || $this->isContextDenied($context)) {
             return;
         }
-
         $tableName = (string) ($module->tableName ?? '');
         if ($this->pdo === null || $tableName === '' || !SqlIdentifierValidator::isValid($tableName)) {
             return;
         }
-
-        $remainingItems = $inventoryService->getRecordItems((int) ($module->id ?? 0), $recordId, $context);
-        $baseCurrency = \App\Core\Settings\Infrastructure\Service\RuntimeSettingResolver::getString(
-            'default_currency',
+        $this->assertParentRecordNotLocked(
             $this->pdo,
-            null,
-            'PLN'
+            (string) ($module->name ?? ''),
+            $tableName,
+            $recordId,
+            $context
         );
+        $remainingItems = $inventoryService->getRecordItems((int) ($module->id ?? 0), $recordId, $context);
+        $baseCurrency = RuntimeSettingResolver::getString('default_currency', $this->pdo, null, '');
         [$docCurrency, $docRate] = $this->resolveParentCurrencyAndRate(
             $this->pdo,
             $tableName,
@@ -266,7 +275,7 @@ final class InventoryRecordSynchronizer
         int $recordId,
         string $fallbackCurrency
     ): array {
-        $cols = \App\Core\Engine\Infrastructure\Schema\SqlTableSchemaHelper::getTableColumns($pdo, $tableName);
+        $cols = SqlTableSchemaHelper::getTableColumns($pdo, $tableName);
         $sel = [];
         foreach (['currency', 'currency_code', 'exchange_rate'] as $c) {
             if (isset($cols[$c])) {
@@ -291,9 +300,7 @@ final class InventoryRecordSynchronizer
         return [$currency !== '' ? $currency : $fallbackCurrency, $rate];
     }
 
-    /**
-     * @param array<int, array<string, mixed>> $items
-     */
+    /** @param array<int, array<string, mixed>> $items */
     private function updateParentDocumentTotals(
         PDO $pdo,
         object $module,
@@ -301,46 +308,38 @@ final class InventoryRecordSynchronizer
         int $recordId,
         array $items
     ): void {
-        $cols = \App\Core\Engine\Infrastructure\Schema\SqlTableSchemaHelper::getTableColumns($pdo, $tableName);
+        $cols = SqlTableSchemaHelper::getTableColumns($pdo, $tableName);
         if (!isset($cols['subtotal'], $cols['grand_total'])) {
             return;
         }
-
-        $subtotal = 0.0;
-        $taxTotal = 0.0;
-        $discountTotal = 0.0;
-        $grandTotal = 0.0;
+        [$subtotal, $taxTotal, $discountTotal, $grandTotal] = [0.0, 0.0, 0.0, 0.0];
         foreach ($items as $item) {
             $subtotal += (float) ($item['net_amount'] ?? 0.0);
             $taxTotal += (float) ($item['tax_amount'] ?? 0.0);
             $discountTotal += (float) ($item['discount_amount'] ?? 0.0);
             $grandTotal += (float) ($item['gross_amount'] ?? 0.0);
         }
-
         $setParts = [
-            '`subtotal` = :subtotal',
-            '`tax_total` = :tax_total',
-            '`discount_total` = :discount_total',
-            '`grand_total` = :grand_total',
+            '`subtotal` = :subtotal', '`tax_total` = :tax_total',
+            '`discount_total` = :discount_total', '`grand_total` = :grand_total',
         ];
         if (isset($cols['updated_at'])) {
             $isSqlite = (string) $pdo->getAttribute(PDO::ATTR_DRIVER_NAME) === 'sqlite';
             $setParts[] = $isSqlite ? "`updated_at` = datetime('now')" : '`updated_at` = CURRENT_TIMESTAMP(6)';
         }
-
         $accessClause = isset($cols['special_access']) ? ' AND `special_access` = 1' : '';
         $sql = 'UPDATE `' . $tableName . '` SET ' . implode(', ', $setParts)
             . " WHERE `id` = :record_id{$accessClause}";
-        $stmt = $pdo->prepare($sql);
-        $stmt->execute([
-            ':subtotal'       => round($subtotal, 2),
-            ':tax_total'      => round($taxTotal, 2),
-            ':discount_total' => round($discountTotal, 2),
-            ':grand_total'    => round($grandTotal, 2),
-            ':record_id'      => $recordId,
+        $pdo->prepare($sql)->execute([
+            ':subtotal' => round($subtotal, 2), ':tax_total' => round($taxTotal, 2),
+            ':discount_total' => round($discountTotal, 2), ':grand_total' => round($grandTotal, 2),
+            ':record_id' => $recordId,
         ]);
+        $this->syncShopOrderIfApplicable($pdo, (string) ($module->name ?? ''), $tableName, $recordId);
+    }
 
-        $moduleName = (string) ($module->name ?? '');
+    private function syncShopOrderIfApplicable(PDO $pdo, string $moduleName, string $tableName, int $recordId): void
+    {
         if ($moduleName === 'orders' || $tableName === AppTier::crm()->moduleTable('orders')) {
             ($this->shopOrderSync ?? ShopOrderCrmSyncService::createFromPdo($pdo))
                 ->syncCrmOrderStatusToShop($recordId, null);
@@ -348,7 +347,7 @@ final class InventoryRecordSynchronizer
     }
 
     /**
-     * @param list<\App\Core\Engine\Domain\Model\FieldMetadata> $fields
+     * @param list<FieldMetadata> $fields
      * @return array<string, bool>
      */
     private function extractAllowedFieldKeys(

@@ -37,7 +37,7 @@ final readonly class ShopOrderCrmSyncService
 
     public function __construct(
         private ShopOrderSyncRepositoryInterface $repository,
-        ?SyncIdentityMapRepositoryInterface $identityMap = null,
+        private ?SyncIdentityMapRepositoryInterface $identityMap = null,
         ?SyncAuditRepositoryInterface $auditRepository = null,
         ?ShopOrderStatusSyncMapper $statusMapper = null,
         ?ShopOrderCrmPayloadBuilder $payloadBuilder = null,
@@ -156,25 +156,34 @@ final readonly class ShopOrderCrmSyncService
         if ($shopOrderId > 0) {
             SyncExecutionContext::enter('shop_orders', $shopOrderId);
         }
-
+        $result = null;
         try {
-            $existingCrmId = isset($order['crm_order_id']) && (int) $order['crm_order_id'] > 0
-                ? (int) $order['crm_order_id']
-                : $this->repository->findCrmOrderIdByNumber($orderNumber);
-
-            $currencyId = $this->repository->resolveCrmCurrencyId((string) ($order['currency'] ?? ''));
-            $resolvedOwn = $this->applyResolvedOrderOwnership($order);
-            $header = $this->payloadBuilder->buildHeaderPayload($order, $items, $orderNumber, $currencyId);
-            $crmOrderId = $this->upsertHeaderSuppressed($header, $existingCrmId);
-            if ($crmOrderId > 0) {
-                $this->persistOrderSharedEmailsIfAny($crmOrderId, $resolvedOwn);
-                $inventoryRows = $this->payloadBuilder->buildInventoryRows($order, $items);
-                $this->finalizeSyncedCrmOrder(
-                    $crmOrderId, $shopOrderId, $orderNumber, $existingCrmId, $started, $header, $inventoryRows
-                );
+            [$allowed, $existingCrmId] = $this->resolveAuthoritativeExistingCrmOrderId(
+                $order, $shopOrderId, $orderNumber
+            );
+            if (!$allowed) {
+                error_log(sprintf(
+                    '[ShopOrderCrmSyncService] Blocked Shop->CRM order retargeting (shop_order_id=%d, num=%s).',
+                    $shopOrderId,
+                    $orderNumber
+                ));
+            } else {
+                $currencyId = $this->repository->resolveCrmCurrencyId((string) ($order['currency'] ?? ''));
+                $resolvedOwn = $this->applyResolvedOrderOwnership($order);
+                $header = $this->payloadBuilder->buildHeaderPayload($order, $items, $orderNumber, $currencyId);
+                if ($shopOrderId > 0) {
+                    $header['shop_order_id'] = $shopOrderId;
+                }
+                $crmOrderId = $this->upsertHeaderSuppressed($header, $existingCrmId);
+                if ($crmOrderId > 0) {
+                    $this->persistOrderSharedEmailsIfAny($crmOrderId, $resolvedOwn);
+                    $inventoryRows = $this->payloadBuilder->buildInventoryRows($order, $items);
+                    $this->finalizeSyncedCrmOrder(
+                        $crmOrderId, $shopOrderId, $orderNumber, $existingCrmId, $started, $header, $inventoryRows
+                    );
+                    $result = $crmOrderId;
+                }
             }
-
-            return $crmOrderId > 0 ? $crmOrderId : null;
         } catch (PDOException $e) {
             error_log('[ShopOrderCrmSyncService] Shop -> CRM order sync failed: ' . $e->getMessage());
             if ($shopOrderId > 0) {
@@ -182,12 +191,13 @@ final readonly class ShopOrderCrmSyncService
                     'shop', 'crm', 'shop_orders', $shopOrderId, 'create', $e->getMessage()
                 );
             }
-            return null;
         } finally {
             if ($shopOrderId > 0) {
                 SyncExecutionContext::leave('shop_orders', $shopOrderId);
             }
         }
+
+        return $result;
     }
 
     /**
@@ -273,5 +283,64 @@ final readonly class ShopOrderCrmSyncService
                 'crm', 'orders', $crmOrderId, $resolvedOwn['shared_with']
             );
         }
+    }
+
+    /**
+     * @param array<string, mixed> $order
+     * @return array{0: bool, 1: ?int}
+     */
+    private function resolveAuthoritativeExistingCrmOrderId(
+        array $order, int $shopOrderId, string $orderNumber
+    ): array {
+        $claimedId = isset($order['crm_order_id']) && (int) $order['crm_order_id'] > 0
+            ? (int) $order['crm_order_id'] : null;
+        $mappedId = $this->resolveBoundCrmOrderId($shopOrderId);
+        if ($mappedId !== null) {
+            $crmRow = $this->repository->findCrmOrderById($mappedId);
+            $active = ($claimedId === null || $claimedId === $mappedId)
+                && ($crmRow === null || !isset($crmRow['special_access']) || (int) $crmRow['special_access'] === 1);
+
+            return $active ? [true, $mappedId] : [false, null];
+        }
+
+        $candidateId = $claimedId ?? $this->repository->findCrmOrderIdByNumber($orderNumber);
+        if ($candidateId === null) {
+            return [true, null];
+        }
+        $otherShopId = $this->identityMap?->resolveTargetId('crm', 'orders', $candidateId, 'shop', 'shop_orders');
+        $owned = ($otherShopId === null || ($shopOrderId > 0 && $otherShopId === $shopOrderId))
+            && $this->isUnmappedCrmOrderCandidateOwnedByShop($candidateId, $shopOrderId, $orderNumber);
+
+        return $owned ? [true, $candidateId] : [false, null];
+    }
+
+    private function resolveBoundCrmOrderId(int $shopOrderId): ?int
+    {
+        if ($shopOrderId <= 0) {
+            return null;
+        }
+        $mapped = $this->identityMap?->resolveTargetId('shop', 'shop_orders', $shopOrderId, 'crm', 'orders');
+        if ($mapped !== null) {
+            return $mapped;
+        }
+
+        return $this->repository instanceof SqlShopOrderSyncRepository
+            ? $this->repository->findCrmOrderIdByShopOrderId($shopOrderId)
+            : null;
+    }
+
+    private function isUnmappedCrmOrderCandidateOwnedByShop(
+        int $candidateId, int $shopOrderId, string $orderNumber
+    ): bool {
+        $crmRow = $this->repository->findCrmOrderById($candidateId);
+        if ($crmRow === null || (isset($crmRow['special_access']) && (int) $crmRow['special_access'] !== 1)) {
+            return false;
+        }
+        if (array_key_exists('shop_order_id', $crmRow)) {
+            return $shopOrderId > 0 && (int) ($crmRow['shop_order_id'] ?? 0) === $shopOrderId;
+        }
+
+        return ($crmRow['order_source'] ?? '') === 'shop_sync'
+            && (string) ($crmRow['order_number'] ?? '') === $orderNumber;
     }
 }

@@ -9,15 +9,15 @@ namespace App\Core\Updater\Service;
 defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
 use App\Core\Tier\Domain\Model\AppTier;
-use App\Core\Updater\Dto\UpdateManifestDto;
-use App\Core\Updater\Infrastructure\Repository\SqlSystemPatchRepository;
-use App\Core\Updater\Security\ZipSecurityGuard;
+use App\Core\Updater\Contract\KeyRingInterface;
+use App\Core\Updater\Dto\{KeyRingEntryDto, UpdateManifestDto};
+use App\Core\Updater\Security\{InstalledTrustChainVerifier, ZipSecurityGuard};
 use Exception;
 use PDO;
 
 /**
- * Verifies on-disk SHA-256 file integrity (`dm-verity` analogue) against the installed release manifest
- * and active manual hotfix overrides (`{prefix}core_system_patches`).
+ * Verifies on-disk SHA-256 file integrity (`dm-verity` analogue) against the signed installed release manifest,
+ * root-signed TUF keyring rotations, and signed active manual hotfix manifests (`{prefix}core_system_patches`).
  *
  * @phpstan-type IntegrityReport array{
  *     tier: string,
@@ -30,6 +30,7 @@ use PDO;
  *     overridden_by_hotfix: list<string>,
  *     healthy: bool
  * }
+ * @phpstan-type HotfixOverrideItem array{sha256: ?string, deleted: bool, valid: bool}
  * @package App\Core\Updater\Service
  */
 final readonly class FileIntegrityVerifierService
@@ -40,17 +41,23 @@ final readonly class FileIntegrityVerifierService
         'Dockerfile', 'README.md', 'SECURITY.md', 'SUPPORT.md', 'composer.json', 'composer.lock',
         'install.sh', 'sbom.cdx.json', '.gitattributes', '.gitignore',
     ];
+    private const string REL_LIVE_KEYRING = 'config/updater/keyring.json';
+    private const string REL_BOOT_KEYRING = 'config/updater/tuf_bootstrap_keyring.json';
 
     private bool $isContainerRuntime;
+    private InstalledTrustChainVerifier $trustVerifier;
 
     public function __construct(
         private string $projectRoot,
         private ?PDO $pdo = null,
         private ZipSecurityGuard $securityGuard = new ZipSecurityGuard(),
         ?bool $isContainerRuntime = null,
+        ?KeyRingInterface $keyRing = null,
+        private ?bool $requireSignedBaseline = null,
     ) {
         $this->isContainerRuntime = $isContainerRuntime
             ?? (is_file('/.dockerenv') || is_file('/run/.containerenv'));
+        $this->trustVerifier = new InstalledTrustChainVerifier($projectRoot, $keyRing, $requireSignedBaseline);
     }
 
     /** @return IntegrityReport */
@@ -59,7 +66,9 @@ final readonly class FileIntegrityVerifierService
         $stateService = new UpdateStatePersistenceService($this->projectRoot, $this->pdo, null, $explicitTier);
         $tier = $stateService->getActiveTier();
         $manifest = $stateService->loadInstalledManifest();
-        [$hotfixOverrides, $activeHotfixCount] = $this->collectActiveHotfixOverrides($tier);
+        [$trustedRing, $keyringTampered] = $this->trustVerifier->resolveTrustedKeyRing();
+        [$hotfixOverrides, $activeHotfixCount] = $this->trustVerifier
+            ->collectActiveHotfixOverrides($this->pdo, $tier, $trustedRing);
 
         if ($manifest === null) {
             return [
@@ -68,18 +77,43 @@ final readonly class FileIntegrityVerifierService
                 'baseline_version'      => $stateService->resolveCurrentVersion(),
                 'active_hotfixes_count' => $activeHotfixCount,
                 'verified_files'        => 0,
-                'modified_files'        => [],
+                'modified_files'        => $keyringTampered ? [self::REL_LIVE_KEYRING] : [],
                 'missing_files'         => [],
                 'overridden_by_hotfix'  => array_keys($hotfixOverrides),
-                'healthy'               => true,
+                'healthy'               => !$keyringTampered,
             ];
         }
 
-        return $this->verifyAgainstManifest($tier, $manifest, $hotfixOverrides, $activeHotfixCount);
+        $mustVerifyBaseline = $trustedRing !== null || $this->requireSignedBaseline === true;
+        if ($mustVerifyBaseline && !$this->trustVerifier->isManifestSignatureTrusted(
+            $manifest,
+            $trustedRing,
+            [KeyRingEntryDto::ROLE_RELEASE]
+        )) {
+            $badFiles = ['storage/updates/installed_manifest_' . $tier->value . '.json'];
+            if ($keyringTampered) {
+                $badFiles[] = self::REL_LIVE_KEYRING;
+            }
+            sort($badFiles);
+
+            return [
+                'tier'                  => $tier->value,
+                'baseline_available'    => true,
+                'baseline_version'      => $manifest->version,
+                'active_hotfixes_count' => $activeHotfixCount,
+                'verified_files'        => 0,
+                'modified_files'        => $badFiles,
+                'missing_files'         => [],
+                'overridden_by_hotfix'  => [],
+                'healthy'               => false,
+            ];
+        }
+
+        return $this->verifyAgainstManifest($tier, $manifest, $hotfixOverrides, $activeHotfixCount, $keyringTampered);
     }
 
     /**
-     * @param array<string, true> $hotfixOverrides
+     * @param array<string, HotfixOverrideItem> $hotfixOverrides
      * @return IntegrityReport
      */
     private function verifyAgainstManifest(
@@ -87,91 +121,126 @@ final readonly class FileIntegrityVerifierService
         UpdateManifestDto $manifest,
         array $hotfixOverrides,
         int $activeHotfixCount,
+        bool $keyringTampered,
     ): array {
-        $verified = 0;
-        $modified = [];
-        $missing = [];
-        $overridden = [];
+        $counters = [
+            'verified'   => 0,
+            'modified'   => $keyringTampered ? [self::REL_LIVE_KEYRING] : [],
+            'missing'    => [],
+            'overridden' => [],
+        ];
+        /** @var array<string, true> $checkedHotfixPaths */
+        $checkedHotfixPaths = [];
 
         foreach ($manifest->filesAddOrUpdate as $item) {
             $relPath = ltrim(str_replace('\\', '/', $item['target_path']), '/');
             if ($relPath === '') {
                 continue;
             }
-            $this->recordManifestItemStatus(
-                $relPath,
-                strtolower(trim($item['sha256'])),
-                $hotfixOverrides,
-                $verified,
-                $modified,
-                $missing,
-                $overridden
-            );
+            if (isset($hotfixOverrides[$relPath])) {
+                $checkedHotfixPaths[$relPath] = true;
+            }
+            $this->recordManifestItemStatus($relPath, strtolower(trim($item['sha256'])), $hotfixOverrides, $counters);
         }
 
         foreach ($manifest->filesDelete as $rawDelPath) {
             $delPath = ltrim(str_replace('\\', '/', $rawDelPath), '/');
             if ($delPath !== '' && !isset($hotfixOverrides[$delPath]) && $this->doesSafeFileExist($delPath)) {
-                $modified[] = $delPath;
+                $counters['modified'][] = $delPath;
             }
         }
 
-        sort($modified);
-        sort($missing);
-        sort($overridden);
+        foreach ($hotfixOverrides as $hfPath => $override) {
+            if (!isset($checkedHotfixPaths[$hfPath])) {
+                $this->evaluateHotfixOverride($hfPath, $override, $counters);
+            }
+        }
+
+        sort($counters['modified']);
+        sort($counters['missing']);
+        sort($counters['overridden']);
+        $modUnique = array_values(array_unique($counters['modified']));
+        $missUnique = array_values(array_unique($counters['missing']));
 
         return [
             'tier'                  => $tier->value,
             'baseline_available'    => true,
             'baseline_version'      => $manifest->version,
             'active_hotfixes_count' => $activeHotfixCount,
-            'verified_files'        => $verified,
-            'modified_files'        => array_values(array_unique($modified)),
-            'missing_files'         => array_values(array_unique($missing)),
-            'overridden_by_hotfix'  => array_values(array_unique($overridden)),
-            'healthy'               => $modified === [] && $missing === [],
+            'verified_files'        => $counters['verified'],
+            'modified_files'        => $modUnique,
+            'missing_files'         => $missUnique,
+            'overridden_by_hotfix'  => array_values(array_unique($counters['overridden'])),
+            'healthy'               => $modUnique === [] && $missUnique === [],
         ];
     }
 
     /**
-     * @param array<string, true> $hotfixOverrides
-     * @param list<string>        $modified
-     * @param list<string>        $missing
-     * @param list<string>        $overridden
+     * @param array<string, HotfixOverrideItem> $hotfixOverrides
+     * @param array{verified:int, modified:list<string>, missing:list<string>, overridden:list<string>} $counters
      */
     private function recordManifestItemStatus(
         string $relPath,
         string $expectedSha,
         array $hotfixOverrides,
-        int &$verified,
-        array &$modified,
-        array &$missing,
-        array &$overridden,
+        array &$counters,
     ): void {
         if (isset($hotfixOverrides[$relPath])) {
-            $overridden[] = $relPath;
-            $verified++;
+            $this->evaluateHotfixOverride($relPath, $hotfixOverrides[$relPath], $counters);
+
             return;
         }
         $status = $this->checkExpectedFile($relPath, $expectedSha);
         if ($status === 'ok') {
-            $verified++;
+            $counters['verified']++;
         } elseif ($status === 'missing') {
             if (!$this->isOptionalUnmountedContainerMetadata($relPath)
                 && !ZipSecurityGuard::isOptionalMutableGitkeepPath($relPath)
             ) {
-                $missing[] = $relPath;
+                $counters['missing'][] = $relPath;
             }
         } else {
-            $modified[] = $relPath;
+            $counters['modified'][] = $relPath;
+        }
+    }
+
+    /**
+     * @param HotfixOverrideItem $override
+     * @param array{verified:int, modified:list<string>, missing:list<string>, overridden:list<string>} $counters
+     */
+    private function evaluateHotfixOverride(string $relPath, array $override, array &$counters): void
+    {
+        if (!$override['valid']) {
+            $counters['modified'][] = $relPath;
+
+            return;
+        }
+        if ($override['deleted']) {
+            if ($this->doesSafeFileExist($relPath)) {
+                $counters['modified'][] = $relPath;
+            } else {
+                $counters['overridden'][] = $relPath;
+                $counters['verified']++;
+            }
+
+            return;
+        }
+        $status = $this->checkExpectedFile($relPath, (string) ($override['sha256'] ?? ''));
+        if ($status === 'ok') {
+            $counters['overridden'][] = $relPath;
+            $counters['verified']++;
+        } elseif ($status === 'missing') {
+            $counters['missing'][] = $relPath;
+        } else {
+            $counters['modified'][] = $relPath;
         }
     }
 
     private function checkExpectedFile(string $relPath, string $expectedSha256): string
     {
         try {
-            $absPath = $relPath === 'config/updater/keyring.json'
-                ? $this->resolveSafeKeyringPath()
+            $absPath = in_array($relPath, [self::REL_LIVE_KEYRING, self::REL_BOOT_KEYRING], true)
+                ? $this->resolveSafeKeyringPath(basename($relPath))
                 : $this->securityGuard->assertSafePath($this->projectRoot, $relPath);
         } catch (Exception $e) {
             error_log('[FileIntegrityVerifierService] Unsafe path rejected: ' . $e->getMessage());
@@ -182,28 +251,17 @@ final readonly class FileIntegrityVerifierService
             return 'missing';
         }
         $actualSha = hash_file('sha256', $absPath);
-        $matches = (is_string($actualSha) && hash_equals($expectedSha256, strtolower($actualSha)))
-            || ($relPath === 'config/updater/keyring.json' && $this->isRotatedTufKeyring($absPath));
+        $matches = ($expectedSha256 !== '' && is_string($actualSha)
+            && hash_equals($expectedSha256, strtolower($actualSha)))
+            || ($relPath === self::REL_LIVE_KEYRING
+                && $this->trustVerifier->isVerifiedRotatedTufKeyring($absPath));
 
         return $matches ? 'ok' : 'modified';
     }
 
-    private function resolveSafeKeyringPath(): string
+    private function resolveSafeKeyringPath(string $filename): string
     {
-        $configDir = $this->securityGuard->assertSafePath($this->projectRoot, 'config/updater');
-
-        return $configDir . '/keyring.json';
-    }
-
-    private function isRotatedTufKeyring(string $absPath): bool
-    {
-        $raw = (string) @file_get_contents($absPath);
-        $decoded = $raw !== '' && json_validate($raw) ? json_decode($raw, true) : null;
-
-        return is_array($decoded)
-            && isset($decoded['keyring_version'])
-            && is_numeric($decoded['keyring_version'])
-            && (int) $decoded['keyring_version'] > 1;
+        return $this->securityGuard->assertSafePath($this->projectRoot, 'config/updater') . '/' . $filename;
     }
 
     private function isOptionalUnmountedContainerMetadata(string $relPath): bool
@@ -223,37 +281,6 @@ final readonly class FileIntegrityVerifierService
             error_log('[FileIntegrityVerifierService] Delete check skipped: ' . $e->getMessage());
 
             return false;
-        }
-    }
-
-    /** @return array{0: array<string, true>, 1: int} */
-    private function collectActiveHotfixOverrides(AppTier $tier): array
-    {
-        if ($this->pdo === null) {
-            return [[], 0];
-        }
-        try {
-            $repo = new SqlSystemPatchRepository($this->pdo, $tier->prefix());
-            $overrides = [];
-            $activeCount = 0;
-            foreach ($repo->listPatches(1, 100)['items'] as $patch) {
-                if (!in_array($patch->status, ['active', 'health_warning'], true)) {
-                    continue;
-                }
-                $activeCount++;
-                foreach ($patch->touchedFiles as $touched) {
-                    $norm = ltrim(str_replace('\\', '/', $touched), '/');
-                    if ($norm !== '') {
-                        $overrides[$norm] = true;
-                    }
-                }
-            }
-
-            return [$overrides, $activeCount];
-        } catch (Exception $e) {
-            error_log('[FileIntegrityVerifierService] Hotfix query skipped: ' . $e->getMessage());
-
-            return [[], 0];
         }
     }
 }

@@ -41,55 +41,95 @@ final readonly class SqlRichMediaIntegrationRepository implements RichMediaInteg
         $this->prefix = rtrim($resolved, '_') . '_';
     }
 
-    public function findActiveIntegration(string $driver): ?array
+    /**
+     * @param list<string> $allowedDrivers Optional allowlist of normalized `driver` slugs enforced even on ID lookup.
+     * @return array{api_url: string, api_key: string, config: array<string, mixed>, driver: string}|null
+     */
+    public function findActiveIntegration(string $driver, array $allowedDrivers = []): ?array
     {
         $cleanDriver = strtolower(trim($driver));
         if ($cleanDriver === '' || !$this->pdo instanceof PDO) {
             return null;
         }
+        $normalizedAllowed = array_values(array_filter(
+            array_map(static fn(string $d): string => strtolower(trim($d)), $allowedDrivers),
+            static fn(string $d): bool => $d !== ''
+        ));
 
-        return $this->queryIntegrationRow($cleanDriver);
+        return $this->queryIntegrationRow($cleanDriver, $normalizedAllowed);
     }
 
-    /** @return array{api_url: string, api_key: string, config: array<string, mixed>}|null */
-    private function queryIntegrationRow(string $driver): ?array
+    /**
+     * @param list<string> $allowedDrivers
+     * @return array{api_url: string, api_key: string, config: array<string, mixed>, driver: string}|null
+     */
+    private function queryIntegrationRow(string $driver, array $allowedDrivers): ?array
     {
         $tableName = $this->prefix . 'mod_integrations_records';
         $cols = SqlTableSchemaHelper::getTableColumns($this->pdo, $tableName);
         if ($cols === []) {
             return null;
         }
-        $result = null;
         try {
-            $quoted = SqlIdentifierValidator::quote($tableName);
-            $selectKey = isset($cols['api_key']) ? ', `api_key`' : '';
-            $selectCfg = isset($cols['config_parameters']) ? ', `config_parameters`' : '';
-            $accessFilter = isset($cols['special_access']) ? ' AND `special_access` = 1' : '';
-            $isIdLookup = ctype_digit($driver) && (int) $driver > 0;
-            $whereCol = $isIdLookup ? '`id` = :lookup' : '`driver` = :lookup';
-            $stmt = $this->pdo?->prepare(
-                "SELECT `api_url`{$selectKey}{$selectCfg} FROM {$quoted} "
-                . "WHERE {$whereCol} AND `status` = 'active'{$accessFilter} ORDER BY `id` ASC LIMIT 1"
-            );
-            $paramVal = $isIdLookup ? (int) $driver : $driver;
-            $row = ($stmt !== false && $stmt !== null && $stmt->execute([':lookup' => $paramVal]))
-                ? $stmt->fetch(PDO::FETCH_ASSOC)
-                : false;
-            if (is_array($row)) {
-                $rawCfg = isset($row['config_parameters']) && is_string($row['config_parameters'])
-                    ? JsonArrayHelper::decode($row['config_parameters'])
-                    : [];
-                $result = [
-                    'api_url' => trim((string) ($row['api_url'] ?? '')),
-                    'api_key' => $this->decryptApiKey($row['api_key'] ?? null),
-                    'config'  => $rawCfg,
-                ];
-            }
+            $row = $this->fetchActiveIntegrationRow($tableName, $cols, $driver);
+
+            return is_array($row) ? $this->hydrateVerifiedRow($row, $driver, $allowedDrivers) : null;
         } catch (Exception $e) {
             error_log('[SqlRichMediaIntegrationRepository] Query failed: ' . $e->getMessage());
+
+            return null;
+        }
+    }
+
+    /**
+     * @param array<string, mixed> $cols
+     * @return array<string, mixed>|false
+     */
+    private function fetchActiveIntegrationRow(string $tableName, array $cols, string $driver): array|false
+    {
+        $quoted = SqlIdentifierValidator::quote($tableName);
+        $selectDriver = isset($cols['driver']) ? ', `driver`' : '';
+        $selectKey = isset($cols['api_key']) ? ', `api_key`' : '';
+        $selectCfg = isset($cols['config_parameters']) ? ', `config_parameters`' : '';
+        $accessFilter = isset($cols['special_access']) ? ' AND `special_access` = 1' : '';
+        $isIdLookup = ctype_digit($driver) && (int) $driver > 0;
+        $whereCol = $isIdLookup ? '`id` = :lookup' : '`driver` = :lookup';
+        $stmt = $this->pdo?->prepare(
+            "SELECT `api_url`{$selectDriver}{$selectKey}{$selectCfg} FROM {$quoted} "
+            . "WHERE {$whereCol} AND `status` = 'active'{$accessFilter} ORDER BY `id` ASC LIMIT 1"
+        );
+        $paramVal = $isIdLookup ? (int) $driver : $driver;
+        if ($stmt === false || $stmt === null || !$stmt->execute([':lookup' => $paramVal])) {
+            return false;
         }
 
-        return $result;
+        $row = $stmt->fetch(PDO::FETCH_ASSOC);
+
+        return is_array($row) ? $row : false;
+    }
+
+    /**
+     * @param array<string, mixed> $row
+     * @param list<string>         $allowedDrivers
+     * @return array{api_url: string, api_key: string, config: array<string, mixed>, driver: string}|null
+     */
+    private function hydrateVerifiedRow(array $row, string $driver, array $allowedDrivers): ?array
+    {
+        $fallbackDriver = ctype_digit($driver) ? '' : $driver;
+        $rowDriver = strtolower(trim((string) ($row['driver'] ?? $fallbackDriver)));
+        if ($allowedDrivers !== [] && ($rowDriver === '' || !in_array($rowDriver, $allowedDrivers, true))) {
+            return null;
+        }
+        $rawCfg = isset($row['config_parameters']) && is_string($row['config_parameters'])
+            ? JsonArrayHelper::decode($row['config_parameters'])
+            : [];
+
+        return [
+            'driver'  => $rowDriver,
+            'api_url' => trim((string) ($row['api_url'] ?? '')),
+            'api_key' => $this->decryptApiKey($row['api_key'] ?? null),
+            'config'  => $rawCfg,
+        ];
     }
 
     private function decryptApiKey(mixed $rawKey): string

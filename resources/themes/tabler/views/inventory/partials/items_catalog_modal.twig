@@ -66,7 +66,9 @@
                                     data-sku="{{ catItem.sku|default('')|e('html_attr') }}"
                                     data-barcode="{{ catItem.barcode|default('')|e('html_attr') }}"
                                     data-price="{{ catItem.price }}"
-                                    data-purchase-price="{{ catItem.purchase_price|default('0.00') }}"
+                                    {% if catItem.purchase_price is defined and catItem.purchase_price is not null %}
+                                    data-purchase-price="{{ catItem.purchase_price }}"
+                                    {% endif %}
                                     data-unit="{{ catItem.unit|default('szt') }}"
                                     data-quantity-format="{{ catItem.quantity_format|default('decimal_2') }}"
                                     data-tax="{{ catItem.tax|default(default_tax_percent|default(0)) }}"
@@ -119,7 +121,10 @@
                                                 data-name="{{ catItem.name|e('html_attr') }}"
                                                 data-barcode="{{ catItem.barcode|default('')|e('html_attr') }}"
                                                 data-price="{{ catItem.price }}"
-                                                data-purchase-price="{{ catItem.purchase_price|default('0.00') }}"
+                                                {% if catItem.purchase_price is defined
+                                                    and catItem.purchase_price is not null %}
+                                                data-purchase-price="{{ catItem.purchase_price }}"
+                                                {% endif %}
                                                 data-unit="{{ catItem.unit|default('szt') }}"
                                                 data-quantity-format="{{
                                                     catItem.quantity_format|default('decimal_2')

@@ -203,6 +203,7 @@ SELECT
         WHEN 'opportunities' THEN 'S'
         WHEN 'inquiries' THEN 'INQ'
         WHEN 'carts' THEN 'CRT'
+        WHEN 'reviews' THEN 'REV'
         WHEN 'products' THEN 'PR'
         WHEN 'services' THEN 'US'
         WHEN 'digitals' THEN 'CY'
@@ -218,7 +219,7 @@ SELECT
         ELSE UPPER(LEFT(m.`name`, 2))
     END,
     '',
-    CASE WHEN m.`name` = 'inquiries' THEN '{PREFIX}-{NUMBER}' ELSE '{PREFIX}{NUMBER}' END,
+    CASE WHEN m.`name` IN ('inquiries', 'reviews') THEN '{PREFIX}-{NUMBER}' ELSE '{PREFIX}{NUMBER}' END,
     5, 1, 1, 1, 'never', 1, 'active', 1, 1, 1
 FROM `c_core_field_records` f
 INNER JOIN `c_core_module_records` m ON m.`id` = f.`module_id`

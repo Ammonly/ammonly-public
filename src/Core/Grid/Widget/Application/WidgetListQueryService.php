@@ -104,8 +104,9 @@ final readonly class WidgetListQueryService implements WidgetListQueryServiceInt
             return $this->emptyListResult($module->name);
         }
 
+        $rawFields = $this->metadataRepository->findFields($module->id);
         $allFields = array_values(array_filter(
-            $this->metadataRepository->findFields($module->id),
+            $rawFields,
             fn(FieldMetadata $f): bool => $this->guard->canField($context, $module->name, $f->fieldKey, 'read')
         ));
 
@@ -133,7 +134,7 @@ final readonly class WidgetListQueryService implements WidgetListQueryServiceInt
 
         /** @var GridResult $gridResult */
         $gridResult = $this->queryBuilder->buildAndExecute(
-            $module, $allFields, $filter, $gridRequest, $context, $applyOwner
+            $module, $allFields, $filter, $gridRequest, $context, $applyOwner, $rawFields
         );
         $selectedFields = $this->selectVisibleColumns($allFields, $filter, $params);
         $routeUrl = $this->resolveListRouteUrl($module, $filterId, $columnFilters);

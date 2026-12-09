@@ -8,6 +8,7 @@ namespace App\Core\Security\StepUp\Middleware;
 
 defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
+use App\Core\Security\StepUp\Http\MfaStepUpResponseBuilder;
 use App\Core\Security\StepUp\ReAuthenticationServiceInterface;
 use Psr\Http\Message\ResponseFactoryInterface;
 use Psr\Http\Message\ResponseInterface;
@@ -140,37 +141,7 @@ final readonly class SudoModeMiddleware implements MiddlewareInterface
 
     public function buildMfaDecisionResponse(ServerRequestInterface $request, bool $enrolled): ResponseInterface
     {
-        $response = $this->responseFactory->createResponse(403)
-            ->withHeader('Content-Type', 'application/json');
-
-        if ($request->hasHeader('HX-Request')) {
-            $hxEvent = $enrolled ? '{"requireMfaStepUp":true}' : '{"requireMfaEnrollment":true}';
-            $response = $response->withHeader('HX-Trigger', $hxEvent);
-        }
-
-        $payload = $enrolled
-            ? [
-                'status'              => false,
-                'success'             => false,
-                'error'               => 'MFA_STEP_UP_REQUIRED',
-                'message'             => 'Enter your one-time MFA verification code to confirm this operation.',
-                'require_sudo'        => true,
-                'require_mfa_step_up' => true,
-                'window_seconds'      => 300,
-            ]
-            : [
-                'status'                 => false,
-                'success'                => false,
-                'error'                  => 'MFA_ENROLLMENT_REQUIRED',
-                'message'                => 'This operation requires Multi-Factor Authentication (MFA). '
-                    . 'Enable MFA in your account security settings first.',
-                'require_mfa_enrollment' => true,
-            ];
-
-        $encoded = json_encode($payload, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE);
-        $response->getBody()->write($encoded !== false ? $encoded : '{"error":"MFA_STEP_UP_REQUIRED"}');
-
-        return $response;
+        return MfaStepUpResponseBuilder::build($this->responseFactory, $enrolled, $request);
     }
 
     /**

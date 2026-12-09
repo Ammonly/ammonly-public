@@ -77,6 +77,8 @@ final readonly class SystemModulesLifecycleHandler
         $tableName = $this->resolveValidatedTableName($data, $prefix, $cleanName);
         if ($tableName !== null) {
             $data['table_name'] = $tableName;
+        } else {
+            unset($data['table_name']);
         }
     }
 
@@ -152,12 +154,35 @@ final readonly class SystemModulesLifecycleHandler
     {
         $rawTableName = trim((string) ($data['table_name'] ?? ''));
         if ($rawTableName !== '') {
-            return SqlIdentifierValidator::assertIdentifier($rawTableName, 'table_name');
+            SqlIdentifierValidator::assertIdentifier($rawTableName, 'table_name');
         }
         if (($data['type'] ?? 'crud') === 'dynamic') {
+            if ($rawTableName !== '') {
+                throw new InvalidArgumentException('Dynamic modules must not declare a physical table_name.');
+            }
             return null;
         }
 
+        $canonical = $this->deriveCanonicalModuleTableName($prefix, $cleanName);
+        if ($rawTableName !== '' && $rawTableName !== $canonical) {
+            throw new InvalidArgumentException(sprintf(
+                'Custom table_name "%s" is forbidden; expected canonical "%s".',
+                $rawTableName,
+                $canonical
+            ));
+        }
+        if ($this->tableManager->tableExists($canonical)) {
+            throw new InvalidArgumentException(sprintf(
+                'Target table "%s" already exists and cannot be adopted by a new module.',
+                $canonical
+            ));
+        }
+
+        return $canonical;
+    }
+
+    private function deriveCanonicalModuleTableName(string $prefix, string $cleanName): string
+    {
         $maxSlugLen = 64 - strlen("{$prefix}mod__records");
         $slug = trim(substr($cleanName, 0, $maxSlugLen), '_') ?: 'mod';
 
@@ -225,10 +250,23 @@ final readonly class SystemModulesLifecycleHandler
         );
 
         $tableName = $basic->tableName;
-        $this->provisioningService->runWithDdlRole(function () use ($tableName, $definition): void {
-            if (!$this->tableManager->tableExists($tableName)) {
-                $this->tableManager->createTable($definition);
-            }
+        [, , $expectedPrefix] = $this->resolveTierMetadata($basic->tier);
+        $expectedCanonical = $this->deriveCanonicalModuleTableName($expectedPrefix, $basic->name);
+        if ($tableName !== $expectedCanonical) {
+            throw new InvalidArgumentException(sprintf(
+                'Module table "%s" does not match canonical tier table "%s".',
+                $tableName,
+                $expectedCanonical
+            ));
+        }
+        if ($this->tableManager->tableExists($tableName)) {
+            throw new InvalidArgumentException(sprintf(
+                'Target table "%s" already exists and cannot be adopted by a new module.',
+                $tableName
+            ));
+        }
+        $this->provisioningService->runWithDdlRole(function () use ($definition): void {
+            $this->tableManager->createTable($definition);
         });
         $this->provisioningService->grantTableDmlToTierUser($tableName);
         $secMap = $this->schemaManager->insertSections($moduleId, [$defaultSection], $userId, $now);

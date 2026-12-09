@@ -68,4 +68,6 @@ return [
     'actor_user_id'         => 'Użytkownik inicjujący',
     'Occurred At'           => 'Data wystąpienia',
     'occurred_at'           => 'Data wystąpienia',
+    'Editable When Record Locked' => 'Edytowalne mimo blokady rekordu',
+    'is_editable_when_locked'     => 'Edytowalne mimo blokady rekordu',
 ];

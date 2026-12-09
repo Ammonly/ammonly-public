@@ -29,7 +29,8 @@ final readonly class ShopCustomerAccountService
     public function __construct(
         private ShopCustomerRepositoryInterface $customerRepository,
         private ?StorefrontConfigService $configService = null,
-        private ?ShopSyncOutboxService $outboxService = null
+        private ?ShopSyncOutboxService $outboxService = null,
+        private ?\App\Modules\Security\Application\Service\AccountLockoutManager $lockoutManager = null,
     ) {
     }
 
@@ -65,18 +66,32 @@ final readonly class ShopCustomerAccountService
             termsAcceptedAt: $dto->termsAccepted ? new DateTimeImmutable() : null,
             emailVerified: false
         );
-        $created = $this->customerRepository->create($customer);
-        $this->outboxService?->enqueueImmediateSync('shop_customer', $created->id, 'create');
 
-        return $created;
+        return $this->customerRepository->create($customer);
     }
 
     /**
      * Authenticates customer credentials.
      *
-     * Accounts with `status !== 'active'` (including `'virtual'`, `'inactive'`, `'blocked'`) are strictly blocked.
+     * Accounts with `status !== 'active'` or unconfirmed e-mail ownership (when required by policy) are blocked.
      */
     public function authenticate(string $email, string $password): ?ShopCustomer
+    {
+        $customer = $this->authenticatePasswordOnly($email, $password);
+        $requireVerified = $this->configService?->requireEmailVerificationBeforeLogin() ?? true;
+        if ($customer === null || ($requireVerified && !$customer->emailVerified)) {
+            return null;
+        }
+
+        $this->customerRepository->updateLastLogin($customer->id);
+
+        return $customer;
+    }
+
+    /**
+     * Verifies password credentials without updating `last_login_at`, allowing atomic token-bound e-mail confirmation.
+     */
+    public function authenticatePasswordOnly(string $email, string $password): ?ShopCustomer
     {
         $customer = $this->customerRepository->findByEmail($email);
         if ($customer === null || !$customer->canAuthenticateWithPassword()) {
@@ -85,13 +100,7 @@ final readonly class ShopCustomerAccountService
             return null;
         }
 
-        if (!password_verify($password, $customer->passwordHash)) {
-            return null;
-        }
-
-        $this->customerRepository->updateLastLogin($customer->id);
-
-        return $customer;
+        return password_verify($password, $customer->passwordHash) ? $customer : null;
     }
 
     /**
@@ -146,11 +155,12 @@ final readonly class ShopCustomerAccountService
      *
      * Sessions opened before the proof are ended: whoever registered the address is not necessarily its owner.
      */
-    public function confirmEmailOwnership(int $customerId): void
+    public function confirmEmailOwnership(int $customerId, ?string $keepSessionToken = null): void
     {
         $this->promoteVerifiedGuestStatus($customerId);
         if ($this->customerRepository->markEmailVerified($customerId)) {
-            $this->customerRepository->revokeOtherSessions($customerId);
+            $this->customerRepository->revokeOtherSessions($customerId, $keepSessionToken);
+            $this->outboxService?->enqueueImmediateSync('shop_customer', $customerId, 'create');
         }
     }
 
@@ -177,7 +187,9 @@ final readonly class ShopCustomerAccountService
     public function updateProfile(
         int $customerId,
         ShopCustomerProfileUpdateDto $dto,
-        ?string $currentSessionToken = null
+        ?string $currentSessionToken = null,
+        string $ipAddress = '127.0.0.1',
+        string $userAgent = '',
     ): ShopCustomer {
         $customer = $this->customerRepository->findById($customerId);
         if ($customer === null) {
@@ -207,22 +219,8 @@ final readonly class ShopCustomerAccountService
             $customer->accountType = 'b2b';
         }
 
-        $passwordChanged = false;
-        if ($dto->newPassword !== '') {
-            if ($dto->currentPassword === ''
-                || !password_verify($dto->currentPassword, $customer->passwordHash)) {
-                throw new InvalidArgumentException('Current password is required to set a new password.');
-            }
-            $minLen = $this->configService?->passwordMinLength()
-                ?? StorefrontOperationalPolicy::MIN_PASSWORD_LENGTH_FLOOR;
-            if (strlen($dto->newPassword) < $minLen) {
-                throw new InvalidArgumentException(
-                    sprintf('New password must be at least %d characters long.', $minLen)
-                );
-            }
-            $customer->passwordHash = password_hash($dto->newPassword, PASSWORD_DEFAULT);
-            $passwordChanged = true;
-        }
+        $passwordChanged = $dto->newPassword !== ''
+            && $this->applyNewPasswordRotation($customer, $dto, $ipAddress, $userAgent);
 
         $this->customerRepository->update($customer);
         $this->outboxService?->enqueueImmediateSync('shop_customer', $customer->id, 'update');
@@ -231,6 +229,35 @@ final readonly class ShopCustomerAccountService
         }
 
         return $customer;
+    }
+
+    private function applyNewPasswordRotation(
+        ShopCustomer $customer,
+        ShopCustomerProfileUpdateDto $dto,
+        string $ipAddress,
+        string $userAgent,
+    ): bool {
+        if ($this->lockoutManager?->checkActiveLockout($customer->email, $customer->id) !== null) {
+            throw new InvalidArgumentException(
+                'Account is temporarily locked due to multiple failed password attempts.'
+            );
+        }
+        if ($dto->currentPassword === '' || !password_verify($dto->currentPassword, $customer->passwordHash)) {
+            $this->lockoutManager?->logAndEvaluateFailedPasswordCheck(
+                $customer->email, $ipAddress, $userAgent, $customer->id, 4
+            );
+            throw new InvalidArgumentException('Current password is required to set a new password.');
+        }
+        $minLen = $this->configService?->passwordMinLength()
+            ?? StorefrontOperationalPolicy::MIN_PASSWORD_LENGTH_FLOOR;
+        if (strlen($dto->newPassword) < $minLen) {
+            throw new InvalidArgumentException(
+                sprintf('New password must be at least %d characters long.', $minLen)
+            );
+        }
+        $customer->passwordHash = password_hash($dto->newPassword, PASSWORD_DEFAULT);
+
+        return true;
     }
 
     /**

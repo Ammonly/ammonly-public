@@ -155,6 +155,29 @@ final readonly class ShopNewsletterMailerService
     }
 
     /**
+     * Builds the canonical Storefront RFC 8058 One-Click Unsubscribe URL shared across Shop and CRM campaigns.
+     */
+    public static function buildRfc8058OneClickUrl(string $baseUrl, string $signedOneClickToken): string
+    {
+        return rtrim($baseUrl, '/')
+            . '/shop/newsletter/one-click-unsubscribe?token='
+            . rawurlencode($signedOneClickToken);
+    }
+
+    /**
+     * Formats RFC 8058 One-Click Unsubscribe MIME headers (`List-Unsubscribe` + `List-Unsubscribe-Post`).
+     *
+     * @return array{List-Unsubscribe: string, List-Unsubscribe-Post: string}
+     */
+    public static function formatRfc8058Headers(string $oneClickUrl): array
+    {
+        return [
+            'List-Unsubscribe'      => '<' . $oneClickUrl . '>',
+            'List-Unsubscribe-Post' => 'List-Unsubscribe=One-Click',
+        ];
+    }
+
+    /**
      * Builds RFC 8058 One-Click Unsubscribe headers (`List-Unsubscribe` + `List-Unsubscribe-Post`).
      *
      * @return array<string, string>
@@ -162,12 +185,8 @@ final readonly class ShopNewsletterMailerService
     public function buildRfc8058Headers(string $baseUrl, string $email, string $scope = '*'): array
     {
         $signed = $this->tokenService->createOneClickToken($email, $scope);
-        $oneClickUrl = rtrim($baseUrl, '/') . '/shop/newsletter/one-click-unsubscribe?token=' . rawurlencode($signed);
 
-        return [
-            'List-Unsubscribe'      => '<' . $oneClickUrl . '>',
-            'List-Unsubscribe-Post' => 'List-Unsubscribe=One-Click',
-        ];
+        return self::formatRfc8058Headers(self::buildRfc8058OneClickUrl($baseUrl, $signed));
     }
 
     public function resolveSafeBaseUrl(?string $requestHost = null): string

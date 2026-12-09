@@ -113,4 +113,14 @@ return [
     'Injects Google Tag Manager (GTM-*) or Google Tag (G-* / GT-* / AW-*) into <head> with CSP & Consent Mode.' =>
         'Wstrzykuje Google Tag Manager (GTM-*) lub Google Tag (G-* / GT-* / AW-*) '
         . 'do sekcji <head> z obsługą CSP i Consent Mode.',
+    'Record State Lock & Transition Policy' => 'Polityka blokady rekordu i przejść statusów',
+    'Lock record editing on this status' => 'Blokuj edycję rekordu na tym statusie',
+    'Irreversible status lock' => 'Blokada nieodwracalna statusu',
+    'Required Transition Capability' => 'Wymagane uprawnienie do ustawienia statusu',
+    'Required Unlock Capability' => 'Wymagane uprawnienie do zdjęcia blokady statusu',
+    'Editable Field Exceptions on This Status' => 'Wyjątki pól edytowalnych na tym statusie',
+    'e.g. approve_invoice' => 'np. approve_invoice',
+    'e.g. reopen_record' => 'np. reopen_record',
+    'e.g. payment_status, paid_amount, paid_date' => 'np. payment_status, paid_amount, paid_date',
+    'Locks Record' => 'Blokuje rekord',
 ];

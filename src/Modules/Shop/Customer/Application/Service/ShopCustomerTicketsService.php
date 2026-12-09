@@ -8,6 +8,7 @@ namespace App\Modules\Shop\Customer\Application\Service;
 
 defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
+use App\Core\Settings\Infrastructure\Service\RuntimeSettingResolver;
 use App\Core\Sync\Application\Service\ShopSyncOutboxService;
 use App\Modules\Shop\Customer\Application\DTO\ShopCustomerTicketCreateDto;
 use App\Modules\Shop\Customer\Domain\Model\ShopCustomer;
@@ -195,9 +196,7 @@ final readonly class ShopCustomerTicketsService
             'sold_item_id' => null, 'crm_sold_item_id' => null,
         ];
         $orderId = ($dto->orderId !== null && $dto->orderId > 0) ? $dto->orderId : null;
-        if (strtolower(trim($dto->category)) === 'return' && $orderId === null) {
-            throw new InvalidArgumentException('Product return requires selecting the related order.');
-        }
+        $this->assertAllowedTicketCategory($dto->category, $orderId);
         if ($orderId !== null) {
             $ord = $this->ticketsRepository->findOwnedOrderSummary($customerId, $shopCompanyId, $orderId);
             if ($ord === null) {
@@ -230,6 +229,21 @@ final readonly class ShopCustomerTicketsService
         }
 
         return $resolved;
+    }
+
+    private function assertAllowedTicketCategory(string $category, ?int $orderId): void
+    {
+        if (strtolower(trim($category)) !== 'return') {
+            return;
+        }
+        if (!RuntimeSettingResolver::getBool('shop.ticket_return_category_enabled', default: false)) {
+            throw new InvalidArgumentException(
+                'Order cancellations and returns are accepted exclusively via e-mail.'
+            );
+        }
+        if ($orderId === null) {
+            throw new InvalidArgumentException('Product return requires selecting the related order.');
+        }
     }
 
     /**

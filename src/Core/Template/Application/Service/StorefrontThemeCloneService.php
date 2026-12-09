@@ -14,6 +14,7 @@ use App\Core\Security\Cryptography\TierSignaturePayload;
 use App\Core\Security\Path\SafeStoragePathResolver;
 use App\Core\Template\Application\Importer\TemplateManifestAndAssetParser;
 use App\Core\Template\Application\Importer\TemplatePackageImportException;
+use App\Core\Template\Application\Security\ThemeStylesheetSecurityValidator;
 use App\Core\Template\Infrastructure\Repository\ClonedStorefrontThemeDatabasePersister;
 use App\Core\Tier\Application\Service\ClusterPeerKeyStore;
 use App\Core\Tier\Application\Service\TierStoragePathResolver;
@@ -33,9 +34,6 @@ final readonly class StorefrontThemeCloneService
 {
     private const string SLUG_PATTERN = '/^[a-z0-9][a-z0-9_-]{1,47}$/';
     private const string SAFE_OVERRIDE_PATTERN = '/^(?:partials|cms)\/[a-z0-9_\/-]+\.twig$/';
-    private const string UNSAFE_CSS_RX = '/(?:@import\s+(?:url\s*\(\s*)?[\'"]?(?:https?:|\/\/|data:)|'
-        . 'url\s*\(\s*[\'"]?\s*(?:https?:|\/\/|javascript:|vbscript:|data\s*:\s*text\/html)|'
-        . 'expression\s*\(|-moz-binding\s*:|behavior\s*:)/i';
     private const array RESERVED_STOREFRONT_SLUGS = [
         'storefront_pro',
         'storefront_atelier',
@@ -165,9 +163,9 @@ final readonly class StorefrontThemeCloneService
 
     private function assertSafeCustomCss(string $customCss): void
     {
-        if ($customCss !== '' && preg_match(self::UNSAFE_CSS_RX, $customCss) === 1) {
+        if ($customCss !== '' && !ThemeStylesheetSecurityValidator::isSafeStylesheet($customCss)) {
             throw new TemplatePackageImportException(
-                'Custom CSS contains forbidden external @import or script URI expressions.',
+                'Custom CSS contains forbidden external @import, remote URL, or script URI expressions.',
                 422
             );
         }

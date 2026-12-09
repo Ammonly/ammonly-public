@@ -17,7 +17,9 @@
 {% set email_msg_id = record.message_id|default('') %}
 {% set email_direction = record.direction|default('inbound') %}
 {% set email_status = record.email_status|default('received') %}
-{% set email_html = record[field.fieldKey]|default(record.body_html|default('')) %}
+{% set raw_email_html = record[field.fieldKey]|default(record.body_html|default('')) %}
+{% set allowRemoteImages = allow_images|default(false) %}
+{% set email_html = raw_email_html ? (raw_email_html|sanitize_mail_html(allowRemoteImages)) : '' %}
 {% set email_text = record.body_text|default('') %}
 
 <section class="email-viewer-preview-card card border border-secondary-subtle shadow-sm rounded mb-3 overflow-hidden"
@@ -138,7 +140,6 @@
     <div class="card-body p-0 bg-body position-relative d-flex flex-column email-viewer-preview-card__body"
          id="email-viewer-body-container-{{ email_id }}">
         {% if email_html %}
-            {% set allowRemoteImages = allow_images|default(false) %}
             {% set iframeSrcdoc %}
                 <!DOCTYPE html>
                 <html lang="en" dir="auto" data-theme="light">
@@ -148,14 +149,14 @@
                     <title>{{ email_subject|e('html') }}</title>
                     {% if allowRemoteImages %}
                     <meta http-equiv="Content-Security-Policy"
-                          content="default-src 'none'; style-src 'unsafe-inline' http: https:;{{- ' ' -}}
-                                   img-src https: http: data: cid:; media-src https: http: data:;{{- ' ' -}}
-                                   font-src data: http: https:; script-src 'none'; object-src 'none';{{- ' ' -}}
+                          content="default-src 'none'; style-src 'self' 'unsafe-inline' data:;{{- ' ' -}}
+                                   font-src 'self' data:; img-src https: http: data: cid:;{{- ' ' -}}
+                                   media-src https: http: data:; script-src 'none'; object-src 'none';{{- ' ' -}}
                                    frame-src 'none'; base-uri 'none'; form-action 'none';">
                     {% else %}
                     <meta http-equiv="Content-Security-Policy"
-                          content="default-src 'none'; style-src 'unsafe-inline' http: https:;{{- ' ' -}}
-                                   img-src data: cid:; media-src 'none'; font-src data: http: https:;{{- ' ' -}}
+                          content="default-src 'none'; style-src 'self' 'unsafe-inline' data:;{{- ' ' -}}
+                                   font-src 'self' data:; img-src data: cid:; media-src 'none';{{- ' ' -}}
                                    script-src 'none'; object-src 'none'; frame-src 'none';{{- ' ' -}}
                                    base-uri 'none'; form-action 'none';">
                     {% endif %}

@@ -10,6 +10,7 @@ defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
 use App\Core\Database\Security\SqlIdentifierValidator;
 use App\Core\Engine\Infrastructure\Schema\SqlTableSchemaHelper;
+use App\Core\Settings\Infrastructure\Service\RuntimeSettingResolver;
 use App\Core\Tier\Application\Service\TierPrefixResolver;
 use App\Core\Tier\Domain\Model\AppTier;
 use App\Modules\Dav\Domain\Model\DavDevice;
@@ -26,8 +27,10 @@ use PDO;
 final readonly class SqlDavDeviceRepository implements DavDeviceRepositoryInterface
 {
     private const int TOUCH_DEBOUNCE_SECONDS = 300;
+    private const int DEFAULT_SETUP_TOKEN_TTL_MINUTES = 30;
     private const string DATE_FORMAT_SQL = 'Y-m-d H:i:s';
     private const string COL_SPECIAL_ACCESS = 'special_access';
+    private const string COL_TOKEN_EXPIRES_AT = 'token_expires_at';
 
     private string $tablePrefix;
 
@@ -59,7 +62,7 @@ final readonly class SqlDavDeviceRepository implements DavDeviceRepositoryInterf
         $quotedTable = SqlIdentifierValidator::quote($rawTable);
         $accessCol = $this->resolveDeviceAccessColumn($rawTable);
         $userJoin = $this->buildActiveUserJoinSql();
-        $sql = "SELECT d.id, d.user_id, d.device_name, d.device_type, d.sync_token,
+        $sql = "SELECT d.id, d.user_id, d.device_name, d.device_type,
                        d.last_sync_at, d.`{$accessCol}` AS is_active, d.created_at
                 FROM {$quotedTable} d{$userJoin}
                 WHERE d.user_id = :uid AND d.`{$accessCol}` = 1
@@ -73,7 +76,7 @@ final readonly class SqlDavDeviceRepository implements DavDeviceRepositoryInterf
 
         $devices = [];
         foreach ($rows as $row) {
-            $devices[] = $this->mapRowToDevice($row);
+            $devices[] = $this->mapRowToDevice($row, '');
         }
 
         return $devices;
@@ -85,7 +88,9 @@ final readonly class SqlDavDeviceRepository implements DavDeviceRepositoryInterf
         $rawTable = $this->tablePrefix . 'mod_dav_devices';
         $quotedTable = SqlIdentifierValidator::quote($rawTable);
         $accessCol = $this->resolveDeviceAccessColumn($rawTable);
-        $token = bin2hex(random_bytes(24));
+        $hasExpiryCol = SqlTableSchemaHelper::hasColumn($this->pdo, $rawTable, self::COL_TOKEN_EXPIRES_AT);
+        $rawToken = bin2hex(random_bytes(24));
+        $tokenHash = hash('sha256', $rawToken);
         $cleanName = trim($deviceName);
         if ($cleanName === '') {
             $cleanName = match (strtolower($deviceType)) {
@@ -103,19 +108,44 @@ final readonly class SqlDavDeviceRepository implements DavDeviceRepositoryInterf
 
         $now = new DateTimeImmutable();
         $nowSql = $now->format(self::DATE_FORMAT_SQL);
-        $sql = "INSERT INTO {$quotedTable}
-                (user_id, device_name, device_type, sync_token, `{$accessCol}`, created_at, updated_at)
-                VALUES (:uid, :dname, :dtype, :token, 1, :created_at, :updated_at)";
+        $ttlMinutes = max(1, RuntimeSettingResolver::getInt(
+            'dav.setup_token_ttl_minutes',
+            $this->pdo,
+            $this->tablePrefix,
+            self::DEFAULT_SETUP_TOKEN_TTL_MINUTES
+        ));
+        $expiresSql = $now->modify("+{$ttlMinutes} minutes")->format(self::DATE_FORMAT_SQL);
+
+        if ($hasExpiryCol) {
+            $sql = "INSERT INTO {$quotedTable}
+                    (user_id, device_name, device_type, sync_token, token_expires_at,
+                     `{$accessCol}`, created_at, updated_at)
+                    VALUES (:uid, :dname, :dtype, :token_hash, :expires_at, 1, :created_at, :updated_at)";
+            $params = [
+                ':uid'        => $userId,
+                ':dname'      => $cleanName,
+                ':dtype'      => $cleanType,
+                ':token_hash' => $tokenHash,
+                ':expires_at' => $expiresSql,
+                ':created_at' => $nowSql,
+                ':updated_at' => $nowSql,
+            ];
+        } else {
+            $sql = "INSERT INTO {$quotedTable}
+                    (user_id, device_name, device_type, sync_token, `{$accessCol}`, created_at, updated_at)
+                    VALUES (:uid, :dname, :dtype, :token_hash, 1, :created_at, :updated_at)";
+            $params = [
+                ':uid'        => $userId,
+                ':dname'      => $cleanName,
+                ':dtype'      => $cleanType,
+                ':token_hash' => $tokenHash,
+                ':created_at' => $nowSql,
+                ':updated_at' => $nowSql,
+            ];
+        }
 
         $stmt = $this->pdo->prepare($sql);
-        $stmt->execute([
-            ':uid'        => $userId,
-            ':dname'      => $cleanName,
-            ':dtype'      => $cleanType,
-            ':token'      => $token,
-            ':created_at' => $nowSql,
-            ':updated_at' => $nowSql,
-        ]);
+        $stmt->execute($params);
 
         $id = (int) $this->pdo->lastInsertId();
 
@@ -124,7 +154,7 @@ final readonly class SqlDavDeviceRepository implements DavDeviceRepositoryInterf
             userId: $userId,
             deviceName: $cleanName,
             deviceType: $cleanType,
-            syncToken: $token,
+            syncToken: $rawToken,
             lastSyncAt: null,
             isActive: true,
             createdAt: $now
@@ -134,12 +164,20 @@ final readonly class SqlDavDeviceRepository implements DavDeviceRepositoryInterf
     /** {@inheritdoc} */
     public function delete(int $deviceId, int $userId): bool
     {
-        $quotedTable = SqlIdentifierValidator::quote($this->tablePrefix . 'mod_dav_devices');
-        $sql = "DELETE FROM {$quotedTable} WHERE id = :id AND user_id = :uid";
+        $rawTable = $this->tablePrefix . 'mod_dav_devices';
+        $quotedTable = SqlIdentifierValidator::quote($rawTable);
+        $accessCol = $this->resolveDeviceAccessColumn($rawTable);
+        $revokedVal = $accessCol === self::COL_SPECIAL_ACCESS ? 3 : 0;
+        $nowSql = (new DateTimeImmutable())->format(self::DATE_FORMAT_SQL);
+        $sql = "UPDATE {$quotedTable}
+                SET `{$accessCol}` = :revoked, updated_at = :updated_at
+                WHERE id = :id AND user_id = :uid AND `{$accessCol}` = 1";
         $stmt = $this->pdo->prepare($sql);
         $stmt->execute([
-            ':id'  => $deviceId,
-            ':uid' => $userId,
+            ':revoked'    => $revokedVal,
+            ':updated_at' => $nowSql,
+            ':id'         => $deviceId,
+            ':uid'        => $userId,
         ]);
 
         return $stmt->rowCount() > 0;
@@ -155,23 +193,33 @@ final readonly class SqlDavDeviceRepository implements DavDeviceRepositoryInterf
         $rawTable = $this->tablePrefix . 'mod_dav_devices';
         $quotedTable = SqlIdentifierValidator::quote($rawTable);
         $accessCol = $this->resolveDeviceAccessColumn($rawTable);
+        $hasExpiryCol = SqlTableSchemaHelper::hasColumn($this->pdo, $rawTable, self::COL_TOKEN_EXPIRES_AT);
         $userJoin = $this->buildActiveUserJoinSql();
+        $tokenHash = hash('sha256', $token);
+        $expiryClause = $hasExpiryCol
+            ? ' AND (d.token_expires_at IS NULL OR d.token_expires_at > :now)'
+            : '';
         $sql = "SELECT d.id, d.user_id, d.device_name, d.device_type, d.sync_token,
                        d.last_sync_at, d.`{$accessCol}` AS is_active, d.created_at
                 FROM {$quotedTable} d{$userJoin}
-                WHERE d.sync_token = :token AND d.`{$accessCol}` = 1
+                WHERE d.sync_token = :token_hash AND d.`{$accessCol}` = 1{$expiryClause}
                 LIMIT 1";
 
+        $params = [':token_hash' => $tokenHash];
+        if ($hasExpiryCol) {
+            $params[':now'] = (new DateTimeImmutable())->format(self::DATE_FORMAT_SQL);
+        }
+
         $stmt = $this->pdo->prepare($sql);
-        $stmt->execute([':token' => $token]);
+        $stmt->execute($params);
 
         /** @var array<string, mixed>|false $row */
         $row = $stmt->fetch(PDO::FETCH_ASSOC);
-        if (!is_array($row) || !hash_equals((string) ($row['sync_token'] ?? ''), $token)) {
+        if (!is_array($row) || !hash_equals((string) ($row['sync_token'] ?? ''), $tokenHash)) {
             return null;
         }
 
-        return $this->mapRowToDevice($row);
+        return $this->mapRowToDevice($row, $token);
     }
 
     /** {@inheritdoc} */
@@ -229,7 +277,7 @@ final readonly class SqlDavDeviceRepository implements DavDeviceRepositoryInterf
     }
 
     /** @param array<string, mixed> $row */
-    private function mapRowToDevice(array $row): DavDevice
+    private function mapRowToDevice(array $row, string $exposedToken): DavDevice
     {
         $lastSync = isset($row['last_sync_at']) && is_string($row['last_sync_at']) && $row['last_sync_at'] !== ''
             ? new DateTimeImmutable($row['last_sync_at'])
@@ -244,9 +292,9 @@ final readonly class SqlDavDeviceRepository implements DavDeviceRepositoryInterf
             userId: (int) $row['user_id'],
             deviceName: (string) $row['device_name'],
             deviceType: (string) $row['device_type'],
-            syncToken: (string) $row['sync_token'],
+            syncToken: $exposedToken,
             lastSyncAt: $lastSync,
-            isActive: (bool) $row['is_active'],
+            isActive: ((int) ($row['is_active'] ?? 0)) === 1,
             createdAt: $createdAt
         );
     }

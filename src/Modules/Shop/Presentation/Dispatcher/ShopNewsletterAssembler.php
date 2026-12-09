@@ -9,8 +9,11 @@ namespace App\Modules\Shop\Presentation\Dispatcher;
 defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
 use App\Core\Bootstrap\Configurator\BootstrapRouteDispatcher;
+use App\Core\Cache\Adapter\ApcuWithFileFallbackCache;
 use App\Core\Security\Captcha\PowChallengeService;
 use App\Core\Security\Cryptography\AppSecretKeyResolver;
+use App\Core\Security\Cryptography\Psr16NonceCache;
+use App\Core\Settings\Infrastructure\Service\RuntimeSettingResolver;
 use App\Core\Sync\Application\Service\ShopSyncOutboxService;
 use App\Core\Sync\Infrastructure\Repository\SqlShopSyncOutboxRepository;
 use App\Core\Tier\Domain\Model\AppTier;
@@ -29,12 +32,14 @@ use App\Modules\Shop\Newsletter\Infrastructure\Repository\SqlShopNewsletterRepos
 use App\Modules\Shop\Newsletter\Presentation\Api\ShopNewsletterApiController;
 use App\Modules\Shop\Newsletter\Presentation\Web\ShopNewsletterWebController;
 use App\Modules\Shop\Privacy\Presentation\Web\ShopPrivacyHttpResponder;
+use App\Shared\Infrastructure\Config\InstanceConfigPaths;
 use App\Shared\Infrastructure\Security\TrustedDomainService;
 use App\Shared\Infrastructure\Validation\RequestValidationService;
 use PDO;
 use Psr\Http\Message\ResponseFactoryInterface;
 use Twig\Environment as TwigEnvironment;
 use Twig\Loader\ArrayLoader;
+use Yiisoft\Cache\File\FileCache;
 use Yiisoft\Translator\TranslatorInterface;
 
 /**
@@ -67,7 +72,8 @@ final class ShopNewsletterAssembler
         BootstrapRouteDispatcher $d,
         array $services,
         ?TranslatorInterface $translator = null,
-        ?ShopSyncOutboxService $outboxService = null
+        ?ShopSyncOutboxService $outboxService = null,
+        bool $isShopContext = true
     ): array {
         $twig = $d->twig ?? new TwigEnvironment(new ArrayLoader([]));
         $repository = new SqlShopNewsletterRepository($pdo, AppTier::shop()->prefix());
@@ -103,16 +109,7 @@ final class ShopNewsletterAssembler
             outboxService: $outbox
         );
 
-        $powService = AppSecretKeyResolver::resolveMasterKey(['SHOP_NEWSLETTER_SECRET']) !== null
-            ? new PowChallengeService(
-                AppSecretKeyResolver::resolveDomainSigningKey(
-                    'ammonly-shop-newsletter-pow-v1',
-                    ['SHOP_NEWSLETTER_SECRET']
-                ),
-                PowChallengeService::DIFFICULTY_EASY,
-                600
-            )
-            : null;
+        [$powService, $enforcePow] = self::buildPowConfiguration($isShopContext ? $pdo : null);
 
         $responder = new ShopPrivacyHttpResponder(
             $twig,
@@ -131,7 +128,7 @@ final class ShopNewsletterAssembler
             $responder,
             new RequestValidationService(),
             $powService,
-            false,
+            $enforcePow,
             $services['config']
         );
         $routeDispatcher = new ShopNewsletterRouteDispatcher(
@@ -144,7 +141,9 @@ final class ShopNewsletterAssembler
             $d->psr17Factory,
             $newsletterService,
             $unsubscribeService,
-            $services['config']
+            $services['config'],
+            $powService,
+            $enforcePow
         );
 
         return [
@@ -174,12 +173,58 @@ final class ShopNewsletterAssembler
             new TrustedDomainService()
         );
         $outbox = $outboxService ?? new ShopSyncOutboxService(new SqlShopSyncOutboxRepository($pdo), $pdo);
+        [$powService, $enforcePow] = self::buildPowConfiguration($pdo);
 
         return new ShopNewsletterApiController(
             $responseFactory,
             new ShopNewsletterService($repo, $tok, $mailer, $cfg, outboxService: $outbox),
             new ShopNewsletterUnsubscribeService($repo, $tok, $mailer, $cfg, outboxService: $outbox),
-            $cfg
+            $cfg,
+            $powService,
+            $enforcePow
         );
+    }
+
+    /** @return array{0: ?PowChallengeService, 1: bool} */
+    private static function buildPowConfiguration(?PDO $pdo): array
+    {
+        $prefix = AppTier::shop()->prefix();
+        $enforce = RuntimeSettingResolver::getBool('shop.newsletter_pow_enabled', $pdo, $prefix, true);
+        if (AppSecretKeyResolver::resolveMasterKey(['SHOP_NEWSLETTER_SECRET']) === null) {
+            return [null, false];
+        }
+        $rawDiff = (int) RuntimeSettingResolver::getFloat('shop.newsletter_pow_difficulty', $pdo, $prefix, 3.0);
+        $complexity = $rawDiff >= 10
+            ? min(500000, $rawDiff)
+            : match (max(1, min(6, $rawDiff))) {
+                1 => 5000,
+                2 => 15000,
+                3 => PowChallengeService::DIFFICULTY_EASY,
+                4 => PowChallengeService::DIFFICULTY_MODERATE,
+                5 => PowChallengeService::DIFFICULTY_HARD,
+                default => 200000,
+            };
+        $ttl = min(3600, max(60, (int) RuntimeSettingResolver::getFloat(
+            'shop.newsletter_pow_ttl_seconds',
+            $pdo,
+            $prefix,
+            600.0
+        )));
+        $nonceDir = rtrim(InstanceConfigPaths::rootDir(), '/\\') . '/storage/runtime/pow_nonces';
+        $nonceCache = new Psr16NonceCache(
+            new ApcuWithFileFallbackCache((new FileCache($nonceDir))->withDirectoryLevel(0)),
+            $nonceDir
+        );
+        $pow = new PowChallengeService(
+            AppSecretKeyResolver::resolveDomainSigningKey(
+                'ammonly-shop-newsletter-pow-v1',
+                ['SHOP_NEWSLETTER_SECRET']
+            ),
+            $nonceCache,
+            $complexity,
+            $ttl
+        );
+
+        return [$pow, $enforce];
     }
 }

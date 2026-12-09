@@ -13,20 +13,18 @@ use App\Core\Engine\Application\Security\PermissionContextFactory;
 use App\Core\Engine\Application\Security\PermissionGuard;
 use App\Core\Engine\Domain\Model\PermissionContext;
 use App\Core\Tier\Domain\Model\AppTier;
-use App\Modules\Map\Application\Service\MapAccessGuardHelper;
-use App\Modules\Map\Application\Service\MapGeocodingService;
-use App\Modules\Map\Application\Service\MapGpxExportService;
-use App\Modules\Map\Application\Service\MapRoutingService;
-use App\Modules\Map\Application\Service\MapSpatialQueryService;
+use App\Modules\Map\Application\Service\{
+    MapAccessGuardHelper, MapGeocodingService, MapGpxExportService,
+    MapRoutingService, MapSpatialQueryService, MapTileProxyService,
+};
 use App\Modules\Map\Domain\Model\GeoPoint;
 use App\Modules\Map\Domain\Repository\IpGeolocationServiceInterface;
 use App\Modules\Map\Infrastructure\Provider\SmartMapLoadBalancer;
-use Psr\Http\Message\ResponseFactoryInterface;
-use Psr\Http\Message\ResponseInterface;
-use Psr\Http\Message\ServerRequestInterface;
+use Psr\Http\Message\{ResponseFactoryInterface, ResponseInterface, ServerRequestInterface};
 
 /**
- * Map REST API Controller with fail-closed authentication, CBAC, BOLA, and input bounds across all 9 actions.
+ * Map REST API Controller with fail-closed authentication, CBAC (`canView` + `geocode` action),
+ * BOLA, server-side raster tile proxy, and input bounds across all 10 actions.
  */
 final readonly class MapApiController
 {
@@ -42,6 +40,7 @@ final readonly class MapApiController
     private MapSpatialQueryService $spatialQueryService;
     private ?PermissionGuard $guard;
     private MapGpxExportService $gpxService;
+    private MapTileProxyService $tileProxyService;
     private bool $hasDb;
 
     public function __construct(
@@ -55,6 +54,7 @@ final readonly class MapApiController
         ?PermissionGuard $permissionGuard = null,
         private ?PermissionContextFactory $contextFactory = null,
         ?MapGpxExportService $gpxService = null,
+        ?MapTileProxyService $tileProxyService = null,
     ) {
         $this->hasDb = $this->db !== null || $spatialQueryService !== null;
         $this->guard = MapAccessGuardHelper::resolveGuard($permissionGuard, $this->db);
@@ -62,11 +62,12 @@ final readonly class MapApiController
         $this->spatialQueryService = $spatialQueryService
             ?? new MapSpatialQueryService($pdo, $this->ipGeoService, $this->guard);
         $this->gpxService = $gpxService ?? new MapGpxExportService();
+        $this->tileProxyService = $tileProxyService ?? new MapTileProxyService($this->responseFactory, $loadBalancer);
     }
 
     public function actionGeocode(ServerRequestInterface $request, ?PermissionContext $ctx = null): ResponseInterface
     {
-        $auth = $this->requireMapsAccess($request, $ctx);
+        $auth = $this->requireMapsGeocodeAccess($request, $ctx);
         if ($auth instanceof ResponseInterface) {
             return $auth;
         }
@@ -85,7 +86,7 @@ final readonly class MapApiController
 
     public function actionReverse(ServerRequestInterface $request, ?PermissionContext $ctx = null): ResponseInterface
     {
-        $auth = $this->requireMapsAccess($request, $ctx);
+        $auth = $this->requireMapsGeocodeAccess($request, $ctx);
         if ($auth instanceof ResponseInterface) {
             return $auth;
         }
@@ -104,7 +105,7 @@ final readonly class MapApiController
 
     public function actionRoute(ServerRequestInterface $request, ?PermissionContext $ctx = null): ResponseInterface
     {
-        $auth = $this->requireMapsAccess($request, $ctx);
+        $auth = $this->requireMapsGeocodeAccess($request, $ctx);
         if ($auth instanceof ResponseInterface) {
             return $auth;
         }
@@ -122,7 +123,7 @@ final readonly class MapApiController
 
     public function actionTrip(ServerRequestInterface $request, ?PermissionContext $ctx = null): ResponseInterface
     {
-        $auth = $this->requireMapsAccess($request, $ctx);
+        $auth = $this->requireMapsGeocodeAccess($request, $ctx);
         if ($auth instanceof ResponseInterface) {
             return $auth;
         }
@@ -154,19 +155,12 @@ final readonly class MapApiController
 
         $error = $this->validateNearbyPreconditions($lat, $lon, $module)
             ?? (!$this->isModuleAuthorized($ctx, $module)
-                ? $this->jsonResponse(['error' => self::ERROR_ACCESS_DENIED], 403)
-                : null);
+                ? $this->jsonResponse(['error' => self::ERROR_ACCESS_DENIED], 403) : null);
         if ($error !== null) {
             return $error;
         }
         $result = $this->spatialQueryService->findNearbyRecords(
-            (float) $lat,
-            (float) $lon,
-            $radiusKm,
-            $module,
-            $limit,
-            $ctx,
-            $this->guard
+            (float) $lat, (float) $lon, $radiusKm, $module, $limit, $ctx, $this->guard
         );
 
         return $result !== null
@@ -189,8 +183,7 @@ final readonly class MapApiController
         );
         $error = $this->validateDbAndModule($module, true)
             ?? (!$this->isModuleAuthorized($ctx, $module)
-                ? $this->jsonResponse(['error' => self::ERROR_ACCESS_DENIED], 403)
-                : null);
+                ? $this->jsonResponse(['error' => self::ERROR_ACCESS_DENIED], 403) : null);
         if ($error !== null) {
             return $error;
         }
@@ -202,8 +195,7 @@ final readonly class MapApiController
     }
 
     public function actionProviders(
-        ?ServerRequestInterface $request = null,
-        ?PermissionContext $context = null
+        ?ServerRequestInterface $request = null, ?PermissionContext $context = null
     ): ResponseInterface {
         $ctx = $this->requireMapsAccess($request, $context);
         if ($ctx instanceof ResponseInterface) {
@@ -215,9 +207,19 @@ final readonly class MapApiController
             : $this->jsonResponse($this->loadBalancer->exportTileTemplates());
     }
 
+    public function actionTile(
+        string $provider, string $theme, int $z, int $x, int $y,
+        ?ServerRequestInterface $request = null, ?PermissionContext $context = null
+    ): ResponseInterface {
+        $ctx = $this->requireMapsAccess($request, $context);
+
+        return $ctx instanceof ResponseInterface
+            ? $ctx
+            : $this->tileProxyService->proxyTile($provider, $theme, $z, $x, $y);
+    }
+
     public function actionHierarchy(
-        ServerRequestInterface $request,
-        ?PermissionContext $context = null
+        ServerRequestInterface $request, ?PermissionContext $context = null
     ): ResponseInterface {
         $ctx = $this->requireMapsAccess($request, $context);
         if ($ctx instanceof ResponseInterface) {
@@ -272,24 +274,16 @@ final readonly class MapApiController
         if (!$numeric) {
             return null;
         }
-        $oLat = (float) trim($o[0]);
-        $oLon = (float) trim($o[1]);
-        $dLat = (float) trim($d[0]);
-        $dLon = (float) trim($d[1]);
-        if (
-            !$this->gpxService->isValidCoordinate($oLat, $oLon)
-            || !$this->gpxService->isValidCoordinate($dLat, $dLon)
-        ) {
-            return null;
-        }
+        [$oLat, $oLon, $dLat, $dLon] = [(float) $o[0], (float) $o[1], (float) $d[0], (float) $d[1]];
 
-        return [new GeoPoint($oLat, $oLon), new GeoPoint($dLat, $dLon)];
+        $validCoords = $this->gpxService->isValidCoordinate($oLat, $oLon)
+            && $this->gpxService->isValidCoordinate($dLat, $dLon);
+
+        return $validCoords ? [new GeoPoint($oLat, $oLon), new GeoPoint($dLat, $dLon)] : null;
     }
 
     private function validateHierarchyPreconditions(
-        PermissionContext $ctx,
-        string $module,
-        int $id
+        PermissionContext $ctx, string $module, int $id
     ): ?ResponseInterface {
         if (!$this->hasDb) {
             return $this->jsonResponse(['error' => self::ERROR_DB_NOT_CONFIGURED], 500);
@@ -299,13 +293,24 @@ final readonly class MapApiController
         }
 
         return !$this->isModuleAuthorized($ctx, $module)
+            ? $this->jsonResponse(['error' => self::ERROR_ACCESS_DENIED], 403) : null;
+    }
+
+    private function requireMapsGeocodeAccess(
+        ?ServerRequestInterface $request, ?PermissionContext $context
+    ): PermissionContext|ResponseInterface {
+        $ctx = $this->requireMapsAccess($request, $context);
+        if ($ctx instanceof ResponseInterface) {
+            return $ctx;
+        }
+
+        return ($this->guard === null || !$this->guard->canAction($ctx, 'geocode', 'maps'))
             ? $this->jsonResponse(['error' => self::ERROR_ACCESS_DENIED], 403)
-            : null;
+            : $ctx;
     }
 
     private function requireMapsAccess(
-        ?ServerRequestInterface $request,
-        ?PermissionContext $context
+        ?ServerRequestInterface $request, ?PermissionContext $context
     ): PermissionContext|ResponseInterface {
         $ctx = $this->resolveContext($request, $context);
         if ($ctx === null || !$ctx->isAuthenticated()) {
@@ -341,8 +346,7 @@ final readonly class MapApiController
         }
 
         return !in_array($module, self::SUPPORTED_SPATIAL_MODULES, true)
-            ? $this->jsonResponse(['error' => self::ERROR_UNSUPPORTED_MODULE], 400)
-            : null;
+            ? $this->jsonResponse(['error' => self::ERROR_UNSUPPORTED_MODULE], 400) : null;
     }
 
     private function validateDbAndModule(string $module, bool $allowLogsAuth): ?ResponseInterface
@@ -353,14 +357,11 @@ final readonly class MapApiController
         $isAllowed = ($allowLogsAuth && $module === 'logs_auth')
             || in_array($module, self::SUPPORTED_SPATIAL_MODULES, true);
 
-        return !$isAllowed
-            ? $this->jsonResponse(['error' => self::ERROR_UNSUPPORTED_MODULE], 400)
-            : null;
+        return !$isAllowed ? $this->jsonResponse(['error' => self::ERROR_UNSUPPORTED_MODULE], 400) : null;
     }
 
     private function resolveContext(
-        ?ServerRequestInterface $request,
-        ?PermissionContext $context = null
+        ?ServerRequestInterface $request, ?PermissionContext $context = null
     ): ?PermissionContext {
         $attr = $request !== null
             ? ($request->getAttribute(PermissionContext::class) ?? $request->getAttribute('permission_context'))
@@ -373,9 +374,8 @@ final readonly class MapApiController
             return $this->contextFactory->createFromRequest($request);
         }
         $session = SecurityAndTemplateConfigurator::getActiveSession();
-        $hasFallback = $session !== null || is_array($request->getAttribute('user'));
 
-        return $hasFallback
+        return ($session !== null || is_array($request->getAttribute('user')))
             ? MapAccessGuardHelper::createContextFromStorage($request, $session, $this->db)
             : null;
     }

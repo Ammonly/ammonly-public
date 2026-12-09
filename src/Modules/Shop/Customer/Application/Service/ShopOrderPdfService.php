@@ -13,9 +13,9 @@ use App\Modules\Pdf\Infrastructure\Driver\MinimalBinaryPdfFallbackDriver;
 use App\Modules\Pdf\Infrastructure\Driver\PdfRendererDriverInterface;
 use App\Modules\Shop\Application\Service\StorefrontConfigService;
 use App\Modules\Shop\Checkout\Domain\Exception\OrderNotFoundException;
-use App\Modules\Shop\Coupons\Application\Service\ShopAutomaticPromotionService;
 use App\Modules\Shop\Customer\Domain\Repository\ShopCustomerRepositoryInterface;
 use App\Modules\Shop\Tax\Application\Service\ShopTaxDeterminationService;
+use App\Modules\Shop\Tax\Application\Service\ShopTaxDiscountAllocator;
 use App\Shared\Utils\JsonArrayHelper;
 use RuntimeException;
 use Twig\Environment;
@@ -315,7 +315,7 @@ final readonly class ShopOrderPdfService
         }
 
         if ($discountGross > 0.0 && $itemBuckets !== []) {
-            $itemBuckets = ShopAutomaticPromotionService::allocateDiscountAcrossVatBuckets(
+            $itemBuckets = ShopTaxDiscountAllocator::allocateDiscountAcrossVatBuckets(
                 $itemBuckets,
                 $discountGross
             );

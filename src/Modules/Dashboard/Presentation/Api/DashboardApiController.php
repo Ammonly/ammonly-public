@@ -235,7 +235,7 @@ final readonly class DashboardApiController implements DashboardApiControllerInt
                 'message' => 'Authentication required.',
             ], 401);
         }
-        if ($this->permissionGuard !== null && !$this->permissionGuard->canView($context, $module)) {
+        if ($this->permissionGuard === null || !$this->permissionGuard->canView($context, $module)) {
             return $this->buildJsonResponse($this->responseFactory, [
                 'status'  => false,
                 'message' => 'Permission denied.',

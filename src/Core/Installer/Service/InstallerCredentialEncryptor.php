@@ -10,6 +10,8 @@ defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
 use App\Core\Database\Security\SqlIdentifierValidator;
 use App\Core\Security\Encryption\AesGcmEncryptionService;
+use App\Core\Security\Encryption\EncryptionException;
+use App\Modules\Mail\Application\Service\Security\MailboxSecretCipher;
 use PDO;
 
 /**
@@ -63,19 +65,21 @@ class InstallerCredentialEncryptor
         $smtpUpd = $pdo->prepare("UPDATE {$quotedTable} SET `password` = :pwd WHERE `id` = :id");
 
         foreach ($smtpRows as $sRow) {
+            $smtpId = (int) $sRow['id'];
             $fullLogin = trim((string) $sRow['username']);
             $rawPass = $this->resolvePlaintextPassword(
                 $fullLogin,
                 (string) $sRow['password'],
                 $encryption,
+                MailboxSecretCipher::buildSmtpAad($prefix, $smtpId),
                 $mailAccounts,
                 $defaultMailPass
             );
             if ($rawPass === null) {
                 continue;
             }
-            $encrypted = $encryption->encrypt($rawPass);
-            $smtpUpd->execute([':pwd' => $encrypted, ':id' => (int) $sRow['id']]);
+            $encrypted = MailboxSecretCipher::encryptSmtp($encryption, $rawPass, $prefix, $smtpId);
+            $smtpUpd->execute([':pwd' => $encrypted, ':id' => $smtpId]);
         }
     }
 
@@ -107,22 +111,24 @@ class InstallerCredentialEncryptor
         );
 
         foreach ($mboxRows as $mRow) {
+            $mboxId = (int) $mRow['id'];
             $fullEmail = trim((string) $mRow['email']);
             $rawPass = $this->resolvePlaintextPassword(
                 $fullEmail,
                 (string) $mRow['password'],
                 $encryption,
+                MailboxSecretCipher::buildAad($prefix, $mboxId),
                 $mailAccounts,
                 $defaultMailPass
             );
             if ($rawPass === null) {
                 continue;
             }
-            $encrypted = $encryption->encrypt($rawPass);
+            $encrypted = MailboxSecretCipher::encrypt($encryption, $rawPass, $prefix, $mboxId);
             $mboxUpd->execute([
                 ':pwd'  => $encrypted,
                 ':spwd' => $encrypted,
-                ':id'   => (int) $mRow['id'],
+                ':id'   => $mboxId,
             ]);
         }
     }
@@ -136,6 +142,7 @@ class InstallerCredentialEncryptor
         string $accountKey,
         string $storedPass,
         AesGcmEncryptionService $encryption,
+        string $expectedAad,
         array $mailAccounts,
         string $defaultMailPass,
     ): ?string {
@@ -145,11 +152,28 @@ class InstallerCredentialEncryptor
             return $explicit;
         }
         if ($encryption->isEncrypted($storedPass)) {
-            return null;
+            return $this->extractLegacyUnboundPlaintext($storedPass, $encryption, $expectedAad);
         }
         $candidate = $storedPass !== '' ? $storedPass : $defaultMailPass;
 
         return $candidate !== '' ? $candidate : null;
+    }
+
+    private function extractLegacyUnboundPlaintext(
+        string $storedPass,
+        AesGcmEncryptionService $encryption,
+        string $expectedAad,
+    ): ?string {
+        try {
+            $encryption->decrypt($storedPass, $expectedAad);
+            return null;
+        } catch (EncryptionException) {
+            try {
+                return $encryption->decrypt($storedPass, '');
+            } catch (EncryptionException) {
+                return null;
+            }
+        }
     }
 
     /**

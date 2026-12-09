@@ -165,7 +165,11 @@ final readonly class UniversalJoinClauseBuilder
             : $filter->defaultSort;
 
         foreach ($fields as $field) {
-            if ($field->fieldKey === $requested && $field->isSortable) {
+            if (
+                $field->fieldKey === $requested
+                && $field->isSortable
+                && !\App\Core\Engine\Domain\Policy\SecretUiTypePolicy::isSecretField($field)
+            ) {
                 if ($field->fieldKey === CoOwnerSnapshotColumn::COLUMN) {
                     break;
                 }

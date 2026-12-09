@@ -192,6 +192,72 @@
                                            maxlength="500"
                                            placeholder="{{ 'Exit criteria or operator guidance...'|trans }}">
                                 </div>
+                                <div class="col-12 border-top pt-3 mt-2">
+                                    <div class="small text-secondary text-uppercase fw-semibold mb-2">
+                                        {{ 'Record State Lock & Transition Policy'|trans }}
+                                    </div>
+                                    <div class="row g-3">
+                                        <div class="col-12 col-md-6">
+                                            <div class="form-check form-switch">
+                                                <input class="form-check-input"
+                                                       type="checkbox"
+                                                       id="val-modal-locks-record-edit"
+                                                       name="locks_record_edit">
+                                                <label class="form-check-label fw-medium"
+                                                       for="val-modal-locks-record-edit">
+                                                    {{ 'Lock record editing on this status'|trans }}
+                                                </label>
+                                            </div>
+                                        </div>
+                                        <div class="col-12 col-md-6">
+                                            <div class="form-check form-switch">
+                                                <input class="form-check-input"
+                                                       type="checkbox"
+                                                       id="val-modal-lock-irreversible"
+                                                       name="is_lock_irreversible">
+                                                <label class="form-check-label fw-medium"
+                                                       for="val-modal-lock-irreversible">
+                                                    {{ 'Irreversible status lock'|trans }}
+                                                </label>
+                                            </div>
+                                        </div>
+                                        <div class="col-12 col-md-6">
+                                            <label for="val-modal-required-transition-action"
+                                                   class="form-label fw-medium">
+                                                {{ 'Required Transition Capability'|trans }}
+                                            </label>
+                                            <input type="text"
+                                                   class="form-control font-monospace"
+                                                   id="val-modal-required-transition-action"
+                                                   name="required_transition_action"
+                                                   maxlength="64"
+                                                   placeholder="{{ 'e.g. approve_invoice'|trans }}">
+                                        </div>
+                                        <div class="col-12 col-md-6">
+                                            <label for="val-modal-unlock-action" class="form-label fw-medium">
+                                                {{ 'Required Unlock Capability'|trans }}
+                                            </label>
+                                            <input type="text"
+                                                   class="form-control font-monospace"
+                                                   id="val-modal-unlock-action"
+                                                   name="unlock_action"
+                                                   maxlength="64"
+                                                   placeholder="{{ 'e.g. reopen_record'|trans }}">
+                                        </div>
+                                        <div class="col-12">
+                                            <label for="val-modal-lock-exempt-fields" class="form-label fw-medium">
+                                                {{ 'Editable Field Exceptions on This Status'|trans }}
+                                            </label>
+                                            <input type="text"
+                                                   class="form-control font-monospace"
+                                                   id="val-modal-lock-exempt-fields"
+                                                   name="lock_exempt_fields"
+                                                   placeholder="{{
+                                                       'e.g. payment_status, paid_amount, paid_date'|trans
+                                                   }}">
+                                        </div>
+                                    </div>
+                                </div>
                             </div>
                         </div>
                     </div>

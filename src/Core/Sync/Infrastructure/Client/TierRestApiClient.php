@@ -9,6 +9,7 @@ namespace App\Core\Sync\Infrastructure\Client;
 defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
 use App\Core\Sync\Infrastructure\Client\Dto\TierApiResponse;
+use App\Core\Sync\Infrastructure\Security\ClusterPeerTransportPolicy;
 use App\Core\Sync\Infrastructure\Security\SyncPeerHmacSigner;
 use App\Shared\Http\SafeUriParser;
 use Psr\Http\Message\ResponseInterface;
@@ -47,15 +48,7 @@ final class TierRestApiClient implements TierRestApiClientInterface
         }
 
         if ($this->baseUrl !== null && $this->baseUrl !== '') {
-            $parsed = SafeUriParser::parse($this->baseUrl);
-            $scheme = $parsed->scheme ?? '';
-            $host = strtolower(trim($parsed->host ?? '', '[]'));
-            if (!in_array($scheme, ['http', 'https'], true)) {
-                throw new \InvalidArgumentException('TierRestApiClient: Invalid URL scheme.');
-            }
-            if (\App\Core\Security\Http\SsrfGuard::isCloudMetadataTarget($host)) {
-                throw new \InvalidArgumentException('TierRestApiClient: SSRF blocked cloud metadata.');
-            }
+            ClusterPeerTransportPolicy::assertValidPeerBaseUrl($this->baseUrl);
         }
     }
 
@@ -299,12 +292,10 @@ final class TierRestApiClient implements TierRestApiClientInterface
     private function configureSslVerification(\CurlHandle $ch, string $url): void
     {
         $host = strtolower(trim(SafeUriParser::extractHost($url) ?? '', '[]'));
-        $isLocalHost = in_array($host, ['localhost', '127.0.0.1', '::1', 'ingress', 'app_panel'], true)
+        $isLocalHost = ClusterPeerTransportPolicy::isAllowedInternalHttpHost($host)
             || str_ends_with($host, '.test')
             || str_ends_with($host, '.local');
-        $rawEnv = $_ENV['APP_ENV'] ?? ($_SERVER['APP_ENV'] ?? (getenv('APP_ENV') ?: 'prod'));
-        $appEnv = strtolower(trim((string) $rawEnv));
-        $verifySsl = !(in_array($appEnv, ['dev', 'test'], true) && $isLocalHost);
+        $verifySsl = !(ClusterPeerTransportPolicy::isDevOrTestEnvironment() && $isLocalHost);
 
         curl_setopt($ch, CURLOPT_SSL_VERIFYPEER, $verifySsl);
         curl_setopt($ch, CURLOPT_SSL_VERIFYHOST, $verifySsl ? 2 : 0);

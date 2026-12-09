@@ -15,22 +15,12 @@
 
     function escapeHtml(text) {
         if (!text) return '';
-        return String(text)
-            .replaceAll('&', '&amp;')
-            .replaceAll('<', '&lt;')
-            .replaceAll('>', '&gt;')
-            .replaceAll('"', '&quot;')
-            .replaceAll("'", '&#039;');
+        return String(text).replaceAll('&', '&amp;').replaceAll('<', '&lt;')
+            .replaceAll('>', '&gt;').replaceAll('"', '&quot;').replaceAll("'", '&#039;');
     }
 
     function slugify(text) {
-        if (!text) return '';
-        return text
-            .toLowerCase()
-            .trim()
-            .split(/[^a-z0-9]+/i)
-            .filter(Boolean)
-            .join('_');
+        return text ? text.toLowerCase().trim().split(/[^a-z0-9]+/i).filter(Boolean).join('_') : '';
     }
 
     function handleLabelInput(e) {
@@ -112,6 +102,7 @@
         if (defInput) defInput.checked = false;
         if (actInput) actInput.checked = true;
         if (editInput) editInput.checked = true;
+        populateStageAndLockFields({});
 
         if (globalThis.AmmonlyPicklistIconPicker) {
             globalThis.AmmonlyPicklistIconPicker.selectColor('', updateLivePreview);
@@ -140,6 +131,7 @@
         if (editInput) {
             editInput.checked = item.is_editable !== undefined ? Boolean(item.is_editable) : true;
         }
+        populateStageAndLockFields(item);
 
         if (globalThis.AmmonlyPicklistIconPicker) {
             globalThis.AmmonlyPicklistIconPicker.selectColor(item.color || '', updateLivePreview);
@@ -147,33 +139,82 @@
         }
     }
 
+    function populateStageAndLockFields(item) {
+        const setVal = (id, v) => {
+            const el = document.getElementById(id);
+            if (el) el.value = v ?? '';
+        };
+        const setChk = (id, v) => {
+            const el = document.getElementById(id);
+            if (el) el.checked = Boolean(Number(v) === 1 || v === true);
+        };
+        setVal('val-modal-stage-category', item.stage_category || 'open');
+        setVal('val-modal-default-probability', item.default_probability ?? '');
+        setVal('val-modal-sla-max-hours', item.sla_max_hours ?? '');
+        setVal('val-modal-requires-reason-picklist-id', item.requires_reason_picklist_id ?? '');
+        setVal('val-modal-stage-hint', item.stage_hint || '');
+        setChk('val-modal-locks-record-edit', item.locks_record_edit);
+        setChk('val-modal-lock-irreversible', item.is_lock_irreversible);
+        setVal('val-modal-required-transition-action', item.required_transition_action || '');
+        setVal('val-modal-unlock-action', item.unlock_action || '');
+        let exemptList = [];
+        if (Array.isArray(item.lock_exempt_fields)) {
+            exemptList = item.lock_exempt_fields;
+        } else if (typeof item.lock_exempt_fields_json === 'string' && item.lock_exempt_fields_json.trim() !== '') {
+            try {
+                const parsed = JSON.parse(item.lock_exempt_fields_json);
+                if (Array.isArray(parsed)) exemptList = parsed;
+            } catch { exemptList = []; }
+        }
+        setVal('val-modal-lock-exempt-fields', exemptList.join(', '));
+    }
+
+    function readTrimmed(id) {
+        const el = document.getElementById(id);
+        return el ? el.value.trim() : '';
+    }
+
+    function readFlag(id) {
+        const el = document.getElementById(id);
+        return el?.checked ? 1 : 0;
+    }
+
+    function readNullableInt(id) {
+        const raw = readTrimmed(id);
+        return raw !== '' ? Number.parseInt(raw, 10) : null;
+    }
+
     function buildValuePayload(label) {
-        const value = document.getElementById('val-modal-value')?.value.trim();
-        const shortCode = document.getElementById('val-modal-short-code')?.value.trim();
-        const color = document.getElementById('val-modal-color')?.value.trim();
-        const icon = document.getElementById('val-modal-icon')?.value.trim();
-        const isDefault = document.getElementById('val-modal-default')?.checked ? 1 : 0;
-        const isActive = document.getElementById('val-modal-active')?.checked ? 1 : 0;
-        const isEditable = document.getElementById('val-modal-editable')?.checked ? 1 : 0;
+        const rawExempt = readTrimmed('val-modal-lock-exempt-fields');
+        const exemptFields = rawExempt !== ''
+            ? rawExempt.split(/[\s,;]+/).map((s) => s.trim()).filter(Boolean)
+            : [];
 
         return {
-            label: label,
-            value: value,
-            short_code: shortCode || null,
-            color: color || null,
-            icon_class: icon || null,
-            is_default: isDefault,
-            is_active: isActive,
-            is_editable: isEditable
+            label,
+            value: readTrimmed('val-modal-value'),
+            short_code: readTrimmed('val-modal-short-code') || null,
+            color: readTrimmed('val-modal-color') || null,
+            icon_class: readTrimmed('val-modal-icon') || null,
+            is_default: readFlag('val-modal-default'),
+            is_active: readFlag('val-modal-active'),
+            is_editable: readFlag('val-modal-editable'),
+            stage_category: readTrimmed('val-modal-stage-category') || 'open',
+            default_probability: readNullableInt('val-modal-default-probability'),
+            sla_max_hours: readNullableInt('val-modal-sla-max-hours'),
+            requires_reason_picklist_id: readNullableInt('val-modal-requires-reason-picklist-id'),
+            stage_hint: readTrimmed('val-modal-stage-hint') || null,
+            locks_record_edit: readFlag('val-modal-locks-record-edit'),
+            is_lock_irreversible: readFlag('val-modal-lock-irreversible'),
+            required_transition_action: readTrimmed('val-modal-required-transition-action') || null,
+            unlock_action: readTrimmed('val-modal-unlock-action') || null,
+            lock_exempt_fields: exemptFields,
         };
     }
 
     function hideValueModal() {
         const modalEl = document.getElementById('modal-picklist-val-form');
-        if (modalEl && globalThis.bootstrap) {
-            const modal = globalThis.bootstrap.Modal.getInstance(modalEl);
-            modal?.hide();
-        }
+        if (modalEl && globalThis.bootstrap) globalThis.bootstrap.Modal.getInstance(modalEl)?.hide();
     }
 
     async function handleSaveValue(picklistId, csrfToken, onSuccess) {
@@ -273,10 +314,7 @@
 
     function hideDeleteModal() {
         const modalEl = document.getElementById('modal-picklist-val-delete');
-        if (modalEl && globalThis.bootstrap) {
-            const modal = globalThis.bootstrap.Modal.getInstance(modalEl);
-            modal?.hide();
-        }
+        if (modalEl && globalThis.bootstrap) globalThis.bootstrap.Modal.getInstance(modalEl)?.hide();
     }
 
     async function handleConfirmDelete(picklistId, csrfToken, onSuccess) {
@@ -350,15 +388,7 @@
     }
 
     globalThis.AmmonlyPicklistModal = {
-        handleLabelInput,
-        slugify,
-        updateLivePreview,
-        openValueModal,
-        handleSaveValue,
-        openDeleteModal,
-        handleConfirmDelete,
-        showToastNotification,
-        escapeHtml,
-        getBadgeClass,
+        handleLabelInput, slugify, updateLivePreview, openValueModal, handleSaveValue,
+        openDeleteModal, handleConfirmDelete, showToastNotification, escapeHtml, getBadgeClass,
     };
 })();

@@ -8,9 +8,10 @@ namespace App\Modules\Shop\Customer\Application\Service;
 
 defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
+use App\Core\Security\Mail\UnconfirmedRecipientMailGuard;
+use App\Core\Settings\Infrastructure\Service\RuntimeSettingResolver;
 use App\Modules\Shop\Customer\Domain\Model\ShopCustomer;
 use App\Modules\Shop\Customer\Domain\Repository\ShopCustomerRepositoryInterface;
-use DateTimeImmutable;
 
 /**
  * Provisions or resolves storefront customer identities during unauthenticated guest inquiries.
@@ -25,10 +26,13 @@ use DateTimeImmutable;
 final readonly class ShopGuestCustomerProvisioner
 {
     public const int GUEST_ACTIVATION_TTL_MINUTES = 1440;
+    public const string MODE_NONE = 'none';
+    public const string MODE_OPT_IN_EMAIL = 'opt_in_email';
 
     public function __construct(
         private ShopCustomerRepositoryInterface $customerRepository,
-        private ?ShopCustomerRegistrationMailerService $registrationMailer = null
+        private ?ShopCustomerRegistrationMailerService $registrationMailer = null,
+        private ?string $guestAccountMode = null
     ) {
     }
 
@@ -69,17 +73,45 @@ final readonly class ShopGuestCustomerProvisioner
             );
         }
 
-        $existing = $cleanEmail !== '' ? $this->customerRepository->findByEmail($cleanEmail) : null;
-        if ($existing !== null) {
-            return $this->resolveExistingGuestOrRegistered(
-                $existing,
-                $cleanEmail,
-                $cleanFirst,
-                $cleanLast,
-                $cleanPhone
-            );
+        if ($this->resolveEffectiveGuestMode() !== self::MODE_OPT_IN_EMAIL) {
+            return [
+                'customer_id'            => null,
+                'email'                  => $cleanEmail,
+                'first_name'             => $cleanFirst,
+                'last_name'              => $cleanLast,
+                'full_name'              => $this->composeFullName($cleanFirst, $cleanLast, $cleanEmail),
+                'phone'                  => $cleanPhone,
+                'should_send_activation' => false,
+                'guest_customer'         => null,
+            ];
         }
 
+        $existing = $cleanEmail !== '' ? $this->customerRepository->findByEmail($cleanEmail) : null;
+
+        return $existing !== null
+            ? $this->resolveExistingGuestOrRegistered($existing, $cleanEmail, $cleanFirst, $cleanLast, $cleanPhone)
+            : $this->buildProvisionedUnverifiedGuestResult($cleanEmail, $cleanFirst, $cleanLast, $cleanPhone, $locale);
+    }
+
+    /**
+     * @return array{
+     *     customer_id: int,
+     *     email: string,
+     *     first_name: string,
+     *     last_name: string,
+     *     full_name: string,
+     *     phone: ?string,
+     *     should_send_activation: true,
+     *     guest_customer: ShopCustomer
+     * }
+     */
+    private function buildProvisionedUnverifiedGuestResult(
+        string $cleanEmail,
+        string $cleanFirst,
+        string $cleanLast,
+        ?string $cleanPhone,
+        string $locale
+    ): array {
         $created = $this->createUnverifiedGuest($cleanEmail, $cleanFirst, $cleanLast, $cleanPhone, $locale);
 
         return [
@@ -107,6 +139,9 @@ final readonly class ShopGuestCustomerProvisioner
         ?string $requestHost = null
     ): bool {
         if (!$shouldSendActivation || $guestCustomer === null || $this->registrationMailer === null) {
+            return false;
+        }
+        if (!UnconfirmedRecipientMailGuard::tryAcquire($guestCustomer->email, 'shop_guest_inquiry_activation')) {
             return false;
         }
 
@@ -257,12 +292,22 @@ final readonly class ShopGuestCustomerProvisioner
             accountType: 'b2c',
             isActive: true,
             locale: $normLocale,
-            termsAcceptedAt: new DateTimeImmutable(),
+            termsAcceptedAt: null,
             authMode: 'local_and_sso',
             status: ShopCustomer::STATUS_UNVERIFIED_GUEST
         );
 
         return $this->customerRepository->create($guest);
+    }
+
+    private function resolveEffectiveGuestMode(): string
+    {
+        $raw = strtolower(trim(
+            $this->guestAccountMode
+            ?? RuntimeSettingResolver::getString('shop.inquiry_guest_account_mode', default: self::MODE_NONE)
+        ));
+
+        return $raw === self::MODE_OPT_IN_EMAIL ? self::MODE_OPT_IN_EMAIL : self::MODE_NONE;
     }
 
     private function composeFullName(string $first, string $last, string $fallbackEmail): string

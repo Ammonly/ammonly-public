@@ -127,6 +127,7 @@
 
         {# Right: Toolbar with + widget button and 3-dots settings #}
         <div class="d-flex align-items-center gap-2 ms-auto flex-shrink-0 pb-1">
+            {% if can_add_widget|default(false) %}
             <button type="button"
                     class="btn btn-icon btn-sm btn-primary btn-open-widget-builder shadow-sm"
                     id="btn-add-widget-dashboard"
@@ -138,6 +139,7 @@
                     aria-label="{{ 'add_widget'|trans('action')|default('Add widget') }}">
                 <i class="bi bi-plus-lg fs-5" aria-hidden="true"></i>
             </button>
+            {% endif %}
             <div class="dropdown">
                 <button type="button"
                         class="btn btn-icon btn-sm btn-ghost-secondary"
@@ -212,6 +214,7 @@
                         <p class="text-secondary small mb-3">
                             {{ 'gridstack_ready_desc'|trans('app')|default('12-column grid is ready.') }}
                         </p>
+                        {% if can_add_widget|default(false) %}
                         <button type="button"
                                 class="btn btn-primary btn-sm btn-open-widget-builder"
                                 data-bs-toggle="modal"
@@ -221,6 +224,7 @@
                             <i class="bi bi-plus-lg me-1" aria-hidden="true"></i>
                             {{ 'add_widget_to_grid'|trans('action')|default('Add widget to grid') }}
                         </button>
+                        {% endif %}
                     </div>
                 </div>
             </div>

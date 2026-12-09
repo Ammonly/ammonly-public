@@ -19,6 +19,8 @@ CREATE TABLE IF NOT EXISTS `p_core_field_records` (
     `is_unique`         TINYINT(1)    NOT NULL DEFAULT 0,
     `is_system`         TINYINT(1)    NOT NULL DEFAULT 0,
     `is_readonly`       TINYINT(1)    NOT NULL DEFAULT 0,
+    `is_editable_when_locked` TINYINT(1) NOT NULL DEFAULT 0
+        COMMENT 'Whether field remains editable when record is locked by picklist status',
     `is_title`          TINYINT(1)    NOT NULL DEFAULT 0
         COMMENT 'Whether field acts as primary record title and link',
     `is_subtitle`       TINYINT(1)    NOT NULL DEFAULT 0

@@ -35,6 +35,7 @@ CREATE TABLE IF NOT EXISTS `h_mod_tickets_records` (
   `csat_rating` tinyint(3) unsigned DEFAULT NULL COMMENT 'Satisfaction score 1-5',
   `csat_comment` text DEFAULT NULL,
   `csat_token` varchar(128) DEFAULT NULL,
+  `csat_token_issued_at` datetime DEFAULT NULL,
   `csat_submitted_at` datetime DEFAULT NULL,
   `is_locked` tinyint(1) NOT NULL DEFAULT 0,
   `locked_by` int(10) unsigned DEFAULT NULL,

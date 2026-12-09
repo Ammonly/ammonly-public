@@ -197,25 +197,16 @@ if (!function_exists('acquireGateReplayLock')) {
     }
 }
 
+$gateAutoload = dirname(__DIR__, 2) . '/vendor/autoload.php';
+if (is_file($gateAutoload)) {
+    require_once $gateAutoload;
+}
+
 if (!function_exists('resolveGateClientIp')) {
+    /** @param array<string, mixed> $server */
     function resolveGateClientIp(array $server): string
     {
-        $remoteAddr = trim((string) ($server['REMOTE_ADDR'] ?? '127.0.0.1'));
-        if (filter_var($remoteAddr, FILTER_VALIDATE_IP) === false) {
-            return '127.0.0.1';
-        }
-        $resolvedIp = $remoteAddr;
-        $trustedRaw = trim((string) (getenv('AMMONLY_TRUSTED_PROXIES') ?: ''));
-        $trustedList = $trustedRaw !== '' ? array_filter(array_map('trim', explode(',', $trustedRaw))) : [];
-        if (in_array($remoteAddr, $trustedList, true)) {
-            $xff = trim((string) ($server['HTTP_X_FORWARDED_FOR'] ?? ''));
-            $firstIp = $xff !== '' ? trim(explode(',', $xff, 2)[0]) : '';
-            if ($firstIp !== '' && filter_var($firstIp, FILTER_VALIDATE_IP) !== false) {
-                $resolvedIp = $firstIp;
-            }
-        }
-
-        return $resolvedIp;
+        return \App\Core\Security\Http\ClientIpResolver::fromEnvironment()->resolveServerParams($server);
     }
 }
 

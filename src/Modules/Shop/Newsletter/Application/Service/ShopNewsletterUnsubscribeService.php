@@ -81,12 +81,8 @@ final readonly class ShopNewsletterUnsubscribeService
         }
 
         $this->mailerService->sendUnsubscribeConfirmationEmail(
-            $dto->email,
-            (string) ($existing['first_name'] ?? ''),
-            $token['raw'],
-            $labels,
-            $effectiveLocale,
-            $requestHost
+            $dto->email, (string) ($existing['first_name'] ?? ''), $token['raw'],
+            $labels, $effectiveLocale, $requestHost
         );
 
         return ['accepted' => true];
@@ -156,18 +152,13 @@ final readonly class ShopNewsletterUnsubscribeService
         $removed = array_values(array_diff($currentActive, $keep));
         $action = $keep === [] ? 'global_unsubscribed' : 'category_unsubscribed';
 
-        $newStatus = $this->persistCategoryOptOut(
-            $subId,
-            $row,
-            $keep,
-            [
-                'logged_codes' => $removed !== [] ? $removed : ['*'],
-                'action'       => $action,
-                'source'       => $source,
-                'now'          => $now,
-                'client_ip'    => $clientIp,
-            ]
-        );
+        $newStatus = $this->persistCategoryOptOut($subId, $row, $keep, [
+            'logged_codes' => $removed !== [] ? $removed : ['*'],
+            'action'       => $action,
+            'source'       => $source,
+            'now'          => $now,
+            'client_ip'    => $clientIp,
+        ]);
 
         return ['updated' => true, 'status' => $newStatus, 'remaining_categories' => $keep];
     }
@@ -184,31 +175,26 @@ final readonly class ShopNewsletterUnsubscribeService
             $this->tokenService->performDummyAntiEnumerationWork($signedToken);
             return false;
         }
-
         $claims = $this->tokenService->verifyOneClickToken($signedToken);
-        if ($claims === null) {
+        $existing = $claims !== null ? $this->repository->findByEmail($claims['email']) : null;
+        if (
+            $claims === null
+            || ($existing !== null && $this->isSignedTokenSupersededByResubscription($existing, $claims['issued_at']))
+        ) {
             return false;
         }
-
-        $existing = $this->repository->findByEmail($claims['email']);
         if ($existing !== null) {
             $currentActive = $this->decodeList($existing['categories'] ?? '[]');
             $keep = $claims['scope'] === '*'
                 ? []
                 : array_values(array_diff($currentActive, [$claims['scope']]));
-
-            $this->persistCategoryOptOut(
-                (int) $existing['id'],
-                $existing,
-                $keep,
-                [
-                    'logged_codes' => [$claims['scope']],
-                    'action'       => 'rfc8058_one_click',
-                    'source'       => 'rfc8058',
-                    'now'          => gmdate(self::TS_FORMAT),
-                    'client_ip'    => $clientIp,
-                ]
-            );
+            $this->persistCategoryOptOut((int) $existing['id'], $existing, $keep, [
+                'logged_codes' => [$claims['scope']],
+                'action'       => 'rfc8058_one_click',
+                'source'       => 'rfc8058',
+                'now'          => gmdate(self::TS_FORMAT),
+                'client_ip'    => $clientIp,
+            ]);
         }
 
         return true;
@@ -253,13 +239,8 @@ final readonly class ShopNewsletterUnsubscribeService
 
         $catalog = $this->repository->fetchActiveCategories();
         $this->appendLogs(
-            $subId,
-            (string) $row['email'],
-            $auditCtx['logged_codes'],
-            $auditCtx['action'],
-            $source,
-            $catalog,
-            $auditCtx['client_ip']
+            $subId, (string) $row['email'], $auditCtx['logged_codes'],
+            $auditCtx['action'], $source, $catalog, $auditCtx['client_ip']
         );
         $this->outboxService?->enqueueImmediateSync('shop_newsletter', $subId, 'update');
 
@@ -330,8 +311,27 @@ final readonly class ShopNewsletterUnsubscribeService
             return null;
         }
         $existing = $this->repository->findByEmail($claims['email']);
+        if (
+            $existing === null
+            || (int) ($existing['special_access'] ?? 1) !== 1
+            || $this->isSignedTokenSupersededByResubscription($existing, $claims['issued_at'])
+        ) {
+            return null;
+        }
 
-        return ($existing !== null && (int) ($existing['special_access'] ?? 1) === 1) ? $existing : null;
+        return $existing;
+    }
+
+    /** @param array<string, mixed> $subscriberRow */
+    private function isSignedTokenSupersededByResubscription(array $subscriberRow, int $issuedAt): bool
+    {
+        $confirmedRaw = trim((string) ($subscriberRow['confirmed_at'] ?? ''));
+        if ($confirmedRaw === '') {
+            return false;
+        }
+        $confirmedSec = strtotime(substr($confirmedRaw, 0, 19) . ' UTC');
+
+        return $confirmedSec !== false && $issuedAt < $confirmedSec;
     }
 
     /**

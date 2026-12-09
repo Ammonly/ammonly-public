@@ -60,8 +60,9 @@ final readonly class SpfRecordEvaluator
                 continue;
             }
             $matched = $this->matchMechanism($token, $senderIp, $currentDomain, $dnsLookups, $visited);
-            if ($matched !== null) {
-                return $matched;
+            $verdict = $dnsLookups > self::MAX_SPF_DNS_LOOKUPS ? 'unverified' : $matched;
+            if ($verdict !== null) {
+                return $verdict;
             }
         }
 
@@ -69,7 +70,7 @@ final readonly class SpfRecordEvaluator
             return $this->evaluateNestedDomain($redirectTarget, $senderIp, $dnsLookups, $visited);
         }
 
-        return null;
+        return $dnsLookups > self::MAX_SPF_DNS_LOOKUPS ? 'unverified' : null;
     }
 
     /** @param array<string, bool> $visited */
@@ -84,7 +85,7 @@ final readonly class SpfRecordEvaluator
         $verdict = $this->resolveQualifierVerdict($qualifier);
 
         if ($mechanism === 'all') {
-            return $qualifier === '+' ? 'pass' : null;
+            return $verdict;
         }
         if (str_starts_with($mechanism, 'include:')) {
             return $this->matchIncludeMechanism(substr($mechanism, 8), $verdict, $senderIp, $dnsLookups, $visited);
@@ -105,13 +106,14 @@ final readonly class SpfRecordEvaluator
         return ['+', $rawToken];
     }
 
-    private function resolveQualifierVerdict(string $qualifier): ?string
+    private function resolveQualifierVerdict(string $qualifier): string
     {
-        if ($qualifier === '-') {
-            return 'fail';
-        }
-
-        return $qualifier === '+' ? 'pass' : null;
+        return match ($qualifier) {
+            '-'     => 'fail',
+            '~'     => 'softfail',
+            '?'     => 'neutral',
+            default => 'pass',
+        };
     }
 
     /** @param array<string, bool> $visited */

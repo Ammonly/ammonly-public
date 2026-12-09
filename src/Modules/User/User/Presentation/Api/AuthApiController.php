@@ -89,24 +89,18 @@ final readonly class AuthApiController
 
         if ($this->lockoutManager !== null && $this->lockoutManager->isIpBlocked($ip)) {
             $this->logFailedAuth($request, $dto->email, null, AuthFailureReason::BLOCKED_IP);
-            return $this->jsonError(
-                $this->responseFactory,
-                'Too many failed login attempts from this IP address. Please try again later.',
-                429
-            );
+            $err = 'Too many failed login attempts from this IP address. Please try again later.';
+            return $this->jsonError($this->responseFactory, $err, 429);
         }
 
         return $this->authenticateAndDispatch($request, $dto, $ip);
     }
 
     private function authenticateAndDispatch(
-        ServerRequestInterface $request,
-        LoginRequestDto $dto,
-        string $ip
+        ServerRequestInterface $request, LoginRequestDto $dto, string $ip
     ): ResponseInterface {
         $normalizedInput = strtolower(trim($dto->email));
-        $isSystem = $normalizedInput === self::SYSTEM_USERNAME
-            || $normalizedInput === 'system@localhost.invalid';
+        $isSystem = $normalizedInput === self::SYSTEM_USERNAME || $normalizedInput === 'system@localhost.invalid';
         $user = (!$isSystem && $dto->email !== '')
             ? ($this->userRepository->findByEmail($dto->email)
                 ?? $this->userRepository->findByUsernameOrEmail($dto->email))
@@ -145,22 +139,15 @@ final readonly class AuthApiController
     }
 
     private function logFailedAuth(
-        ServerRequestInterface $request,
-        string $loginInput,
-        ?User $user,
-        AuthFailureReason $reason
+        ServerRequestInterface $request, string $loginInput, ?User $user, AuthFailureReason $reason
     ): void {
         $userId = ($reason !== AuthFailureReason::INVALID_LOGIN && $user !== null) ? $user->getId() : null;
         $this->logAuthAttemptRecord($request, $loginInput, $userId, false, $reason->value);
     }
 
     private function logAuthAttemptRecord(
-        ServerRequestInterface $request,
-        string $loginInput,
-        ?int $userId,
-        bool $status,
-        int $failureReason,
-        string $eventType = 'login',
+        ServerRequestInterface $request, string $loginInput, ?int $userId, bool $status,
+        int $failureReason, string $eventType = 'login',
     ): int {
         $tier = $this->resolveTier($request);
         $userAgent = (string) ($request->getHeaderLine('User-Agent') ?: 'API-Client');
@@ -203,7 +190,14 @@ final readonly class AuthApiController
     ): ResponseInterface {
         $userId = (int) $user->getId();
         $tier = $this->resolveTier($request);
-        $methods = $this->resolveEnrolledMfaMethods($userId);
+        $methods = $this->resolveEnrolledMfaMethods($user);
+        if ($methods === null) {
+            return $this->jsonError(
+                $this->responseFactory,
+                'Multi-factor authentication verification is temporarily unavailable.',
+                503
+            );
+        }
 
         if ($methods !== []) {
             $this->session?->remove('mfa_pending_auth_method');
@@ -237,18 +231,27 @@ final readonly class AuthApiController
         return $this->buildJsonResponse($this->responseFactory, $responseBody, 200);
     }
 
-    /** @return list<string> */
-    private function resolveEnrolledMfaMethods(int $userId): array
+    /** @return list<string>|null Returns null when MFA factor state cannot be verified (fail-close `#220`). */
+    private function resolveEnrolledMfaMethods(User $user): ?array
     {
-        $methods = [];
-        if ($this->mfaService !== null && $this->mfaService->hasActiveMfa($userId)) {
-            $methods[] = 'totp';
+        $userId = (int) $user->getId();
+        if ($user->isMfaEnabled() && $this->mfaService === null && $this->webAuthnRepository === null) {
+            return null;
         }
-        if ($this->webAuthnRepository !== null && $this->webAuthnRepository->hasActiveCredentials($userId)) {
-            $methods[] = 'webauthn';
-        }
+        try {
+            $methods = [];
+            if ($this->mfaService !== null && $this->mfaService->hasActiveMfa($userId)) {
+                $methods[] = 'totp';
+            }
+            if ($this->webAuthnRepository !== null && $this->webAuthnRepository->hasActiveCredentials($userId)) {
+                $methods[] = 'webauthn';
+            }
 
-        return $methods;
+            return ($user->isMfaEnabled() && $methods === []) ? null : $methods;
+        } catch (\Exception $e) {
+            error_log('[AuthApiController] MFA factor lookup failed (fail-close): ' . $e->getMessage());
+            return null;
+        }
     }
 
     private function resolveTier(ServerRequestInterface $request): AppTier
@@ -304,7 +307,7 @@ final readonly class AuthApiController
 
         return $this->buildJsonResponse($this->responseFactory, [
             'status' => true, 'success' => true, 'message' => 'Logout successful', 'data' => null,
-        ], 200);
+        ], 200)->withHeader('Clear-Site-Data', '"storage"');
     }
 
     /** Handles authenticated user profile info retrieval via API. */

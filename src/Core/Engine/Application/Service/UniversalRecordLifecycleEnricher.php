@@ -11,7 +11,7 @@ defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 use App\Core\Access\Application\Service\DefaultUserRoleAssignmentResolver;
 use App\Core\Assistant\Application\Context\AiExecutionAttributionContext;
 use App\Core\Engine\Application\{
-    Persistence\UniversalPersistenceManager, Security\PermissionGuard,
+    Persistence\UniversalPersistenceManager, Security\PermissionGuard, Security\PostHookPayloadSanitizer,
     Transformer\PolymorphicRelationTransformer, Validator\FieldDefinitionUiTypeValidator
 };
 use App\Core\Engine\Domain\{
@@ -73,9 +73,8 @@ final readonly class UniversalRecordLifecycleEnricher
     ): array {
         if ($module->isContactModule()) { $this->enrichContactFormattedName($data, $input); }
         $this->avatarGenerator->ensureUserAvatar($moduleName, $data);
-        if ($this->workflowEngine !== null) {
-            $data = $this->workflowEngine->executeBeforeHook($moduleName, 'before_create', $data, null, $context);
-        }
+        $data = (new PostHookPayloadSanitizer($this->guard, new UniversalRecordSecurityPolicy($this->guard)))
+            ->runBeforeCreate($this->workflowEngine, $module, $fields, $data, $context);
         if ($module->isFieldDefinitionModule()) { $this->fieldsHandler->prepareCreate($data, $input, $context); }
         if ($module->isModuleCatalog()) { $this->modulesHandler->prepareCreate($data, $input); }
         if ($module->isIntegrationModule()) { $this->processIntegrationLifecycle($data, null, $module->tableName); }

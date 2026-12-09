@@ -72,6 +72,7 @@ final readonly class FieldMetadataHydrator
             uitypeIconClass:  self::nullableString($row['uitype_icon_class'] ?? null),
             isSearchableType: (bool) ($row['is_searchable_type'] ?? false),
             supportsPlaceholder: isset($row['supports_placeholder']) ? (bool) $row['supports_placeholder'] : true,
+            isEditableWhenLocked: (bool) ($row['is_editable_when_locked'] ?? false),
         );
     }
 
@@ -183,6 +184,7 @@ final readonly class FieldMetadataHydrator
             'icon_class'          => $meta->getIconClass(),
             'is_searchable_type'  => $meta->isSearchableType,
             'supports_placeholder' => $meta->supportsPlaceholder,
+            'is_editable_when_locked' => $meta->isEditableWhenLocked,
             'form_display_mode'   => $meta->getFormDisplayMode(),
             'is_hero_display'     => $meta->isHeroDisplay(),
         ];

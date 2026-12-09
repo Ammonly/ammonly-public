@@ -14,11 +14,14 @@ CREATE TABLE IF NOT EXISTS `s_mod_stock_alerts_records` (
   `language_code` varchar(12) NOT NULL DEFAULT 'en',
   `is_notified` tinyint(1) NOT NULL DEFAULT 0,
   `notified_at` datetime(6) DEFAULT NULL,
+  `confirmed_at` datetime(6) DEFAULT NULL,
+  `confirm_token_hash` varchar(64) DEFAULT NULL,
   `special_access` tinyint(3) unsigned NOT NULL DEFAULT 1,
   `created_at` datetime(6) NOT NULL DEFAULT current_timestamp(6),
   PRIMARY KEY (`id`),
   UNIQUE KEY `uniq_shop_stock_alert` (`product_id`,`email`),
   KEY `idx_shop_stock_alert_pending` (`product_id`,`is_notified`,`special_access`),
+  KEY `idx_shop_stock_alert_token` (`confirm_token_hash`),
   CONSTRAINT `fk_shop_stock_alert_prod` FOREIGN KEY (`product_id`)
     REFERENCES `s_mod_products_records` (`id`) ON DELETE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;

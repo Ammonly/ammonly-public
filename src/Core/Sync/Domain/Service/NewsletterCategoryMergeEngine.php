@@ -27,6 +27,7 @@ final readonly class NewsletterCategoryMergeEngine
     public const string STATUS_BOUNCED = 'bounced';
 
     public const string DEFAULT_CATEGORY = 'shop_news';
+    public const int DEFAULT_CLOCK_SKEW_SECONDS = 300;
 
     /**
      * Parses raw JSON string or array into normalized per-category state entries.
@@ -90,23 +91,37 @@ final readonly class NewsletterCategoryMergeEngine
     }
 
     /**
-     * Merges two category state maps using LWW-Element-Set with Opt-Out Safety on timestamp ties.
+     * Merges two category state maps using LWW-Element-Set with receive-time clamping on remote
+     * timestamps and Opt-Out (`unsubscribed`) priority within the clock-skew tolerance window.
      *
      * @param array<string, array{status: string, updated_at: string, source: string}> $localStates
      * @param array<string, array{status: string, updated_at: string, source: string}> $remoteStates
      * @return array<string, array{status: string, updated_at: string, source: string}>
      */
-    public function mergeStates(array $localStates, array $remoteStates): array
-    {
+    public function mergeStates(
+        array $localStates,
+        array $remoteStates,
+        ?string $referenceNow = null,
+        int $unsubscribeSkewSeconds = self::DEFAULT_CLOCK_SKEW_SECONDS,
+    ): array {
+        $receiveNow = $referenceNow !== null
+            ? $this->normalizeTimestamp($referenceNow)
+            : (new \DateTimeImmutable('now', new \DateTimeZone('UTC')))->format('Y-m-d H:i:s.u');
+        $skewTolerance = max(0, $unsubscribeSkewSeconds);
         $merged = $localStates;
+
         foreach ($remoteStates as $catKey => $remoteEntry) {
+            $clampedRemote = $this->clampEntryTimestamp($remoteEntry, $receiveNow);
             if (!isset($merged[$catKey])) {
-                $merged[$catKey] = $remoteEntry;
+                $merged[$catKey] = $clampedRemote;
                 continue;
             }
-            if ($this->shouldRemoteWin($merged[$catKey], $remoteEntry)) {
-                $merged[$catKey] = $remoteEntry;
-            }
+            $merged[$catKey] = $this->resolveWinningState(
+                $merged[$catKey],
+                $clampedRemote,
+                $receiveNow,
+                $skewTolerance
+            );
         }
 
         ksort($merged);
@@ -260,17 +275,50 @@ final readonly class NewsletterCategoryMergeEngine
     }
 
     /**
+     * @param array{status: string, updated_at: string, source: string} $entry
+     * @return array{status: string, updated_at: string, source: string}
+     */
+    private function clampEntryTimestamp(array $entry, string $receiveNow): array
+    {
+        $norm = $this->normalizeTimestamp($entry['updated_at']);
+        $entry['updated_at'] = strcmp($norm, $receiveNow) > 0 ? $receiveNow : $norm;
+
+        return $entry;
+    }
+
+    /**
      * @param array{status: string, updated_at: string, source: string} $local
      * @param array{status: string, updated_at: string, source: string} $remote
+     * @return array{status: string, updated_at: string, source: string}
      */
-    private function shouldRemoteWin(array $local, array $remote): bool
-    {
-        $cmp = strcmp($remote['updated_at'], $local['updated_at']);
-        if ($cmp !== 0) {
-            return $cmp > 0;
+    private function resolveWinningState(
+        array $local,
+        array $remote,
+        string $receiveNow,
+        int $skewTolerance,
+    ): array {
+        $normLocal = $this->clampEntryTimestamp($local, $receiveNow);
+        $localEpoch = $this->toMicroEpochSeconds($normLocal['updated_at']);
+        $remoteEpoch = $this->toMicroEpochSeconds($remote['updated_at']);
+        $withinSkew = abs($remoteEpoch - $localEpoch) <= (float) $skewTolerance;
+
+        if ($withinSkew && $normLocal['status'] !== $remote['status']) {
+            $winner = $remote['status'] === self::STATUS_UNSUBSCRIBED ? $remote : $normLocal;
+            $winner['updated_at'] = strcmp($remote['updated_at'], $normLocal['updated_at']) > 0
+                ? $remote['updated_at']
+                : $normLocal['updated_at'];
+
+            return $winner;
         }
 
-        return $remote['status'] === self::STATUS_UNSUBSCRIBED && $local['status'] !== self::STATUS_UNSUBSCRIBED;
+        return strcmp($remote['updated_at'], $normLocal['updated_at']) > 0 ? $remote : $normLocal;
+    }
+
+    private function toMicroEpochSeconds(string $normalizedTimestamp): float
+    {
+        $dt = \DateTimeImmutable::createFromFormat('Y-m-d H:i:s.u', $normalizedTimestamp, new \DateTimeZone('UTC'));
+
+        return $dt instanceof \DateTimeImmutable ? (float) $dt->format('U.u') : 0.0;
     }
 
     private function normalizeTimestamp(string $raw): string

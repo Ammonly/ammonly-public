@@ -287,7 +287,7 @@ final class AmmonlyMapApiClient implements MapApiClientInterface
         }
 
         return $this->apiKey !== ''
-            ? sprintf('%s/tile/{z}/{x}/{y}.png?key=%s', $this->apiUrl, urlencode($this->apiKey))
+            ? '/api/v1/maps/tiles/ammonly_local/light/{z}/{x}/{y}.png'
             : sprintf('%s/tile/{z}/{x}/{y}.png', $this->apiUrl);
     }
 
@@ -299,8 +299,41 @@ final class AmmonlyMapApiClient implements MapApiClientInterface
         }
 
         return $this->apiKey !== ''
-            ? sprintf('%s/tile-dark/{z}/{x}/{y}.png?key=%s', $this->apiUrl, urlencode($this->apiKey))
+            ? '/api/v1/maps/tiles/ammonly_local/dark/{z}/{x}/{y}.png'
             : sprintf('%s/tile-dark/{z}/{x}/{y}.png', $this->apiUrl);
+    }
+
+    public function buildUpstreamTileUrl(int $z, int $x, int $y, bool $darkMode = false): string
+    {
+        if ($this->apiUrl === '') {
+            return '';
+        }
+        $segment = $darkMode ? 'tile-dark' : 'tile';
+        $base = sprintf('%s/%s/%d/%d/%d.png', $this->apiUrl, $segment, $z, $x, $y);
+
+        return $this->apiKey !== '' ? $base . '?key=' . urlencode($this->apiKey) : $base;
+    }
+
+    public function fetchTilePng(int $z, int $x, int $y, bool $darkMode = false): ?string
+    {
+        $url = $this->buildUpstreamTileUrl($z, $x, $y, $darkMode);
+        if ($url === '') {
+            return null;
+        }
+        if ($this->httpRequester !== null) {
+            $raw = ($this->httpRequester)($url);
+
+            return is_string($raw) && $raw !== '' ? $raw : null;
+        }
+
+        $payload = null;
+        try {
+            $payload = $this->fetchHttpPayload($url, 'image/png,image/*;q=0.8');
+        } catch (Exception $e) {
+            error_log('Map tile fetch failed: ' . $e->getMessage());
+        }
+
+        return $payload;
     }
 
     public function getApiUrl(): string
@@ -329,7 +362,7 @@ final class AmmonlyMapApiClient implements MapApiClientInterface
         }
     }
 
-    private function fetchHttpPayload(string $url): ?string
+    private function fetchHttpPayload(string $url, string $accept = 'application/json'): ?string
     {
         if (!function_exists('curl_init')) {
             return null;
@@ -343,7 +376,7 @@ final class AmmonlyMapApiClient implements MapApiClientInterface
             CURLOPT_HTTPHEADER     => [
                 "X-API-Key: {$safeApiKey}",
                 'User-Agent: Ammonly-Maps-Client/1.0',
-                'Accept: application/json',
+                "Accept: {$accept}",
             ],
             CURLOPT_ENCODING       => '',
             CURLOPT_TIMEOUT        => 3,

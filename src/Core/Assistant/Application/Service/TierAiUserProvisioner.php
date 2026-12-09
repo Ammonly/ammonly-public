@@ -10,6 +10,9 @@ defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
 use App\Core\Assistant\Domain\Exception\AiCopilotException;
 use App\Core\Database\Security\SqlIdentifierValidator;
+use App\Core\Engine\Application\Security\PermissionGuard;
+use App\Core\Engine\Domain\Exception\PermissionDeniedException;
+use App\Core\Engine\Domain\Model\PermissionContext;
 use App\Core\Engine\Infrastructure\Schema\SqlTableSchemaHelper;
 use App\Core\Tier\Domain\Model\AppTier;
 use App\Modules\Profiles\Infrastructure\Repository\SqlProfileActionPermissionRepository;
@@ -28,6 +31,7 @@ final readonly class TierAiUserProvisioner
 
     public function __construct(
         private PDO $pdo,
+        private ?PermissionGuard $permissionGuard = null,
     ) {
     }
 
@@ -40,6 +44,7 @@ final readonly class TierAiUserProvisioner
         int $integrationId,
         array $spec,
         int $actorUserId,
+        ?PermissionContext $actorContext = null,
     ): array {
         $quotedInteg = SqlIdentifierValidator::quote($currentTier->prefix() . 'mod_integrations_records');
         $usersTable = $currentTier->usersTable();
@@ -55,6 +60,13 @@ final readonly class TierAiUserProvisioner
         $visibility = $this->resolveVisibilityScope($currentTier, $spec);
         $email = sprintf('%s.t%d.i%d@%s', $username, $currentTier->tierId(), $integrationId, self::AI_EMAIL_DOMAIN);
         $normalized = $this->buildNormalizedUserFields($spec, $integRow, $username, $email, $profileId, $visibility);
+        $this->assertActorPrivilegeCeiling(
+            $currentTier,
+            $actorContext,
+            $profileId,
+            (int) $normalized['access_id'],
+            !empty($spec['enable_chat_on_profile'])
+        );
 
         $ownTx = !$this->pdo->inTransaction();
         if ($ownTx) {
@@ -254,6 +266,42 @@ final readonly class TierAiUserProvisioner
     {
         (new SqlProfileActionPermissionRepository($this->pdo, $currentTier->prefix()))
             ->setActionPermission($profileId, 'ai_chat', null, true);
+    }
+
+    private function assertActorPrivilegeCeiling(
+        AppTier $currentTier,
+        ?PermissionContext $actorContext,
+        int $profileId,
+        int $accessId,
+        bool $enableChatOnProfile,
+    ): void {
+        if ($actorContext === null) {
+            return;
+        }
+        if ($this->permissionGuard === null) {
+            throw new AiCopilotException(
+                'Forbidden: Missing authorization guard for AI user provisioning.',
+                'ai_privilege_ceiling',
+                403
+            );
+        }
+        try {
+            $this->permissionGuard->assertDelegatedIdentityCeiling(
+                'integrations',
+                $actorContext,
+                $currentTier->tierId(),
+                $profileId,
+                $accessId,
+                [],
+                $enableChatOnProfile
+            );
+        } catch (PermissionDeniedException) {
+            throw new AiCopilotException(
+                'Forbidden: Requested AI user profile or access rule exceeds actor privilege ceiling.',
+                'ai_privilege_ceiling',
+                403
+            );
+        }
     }
 
     private function sanitizeUsername(string $raw): string

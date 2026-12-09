@@ -10,11 +10,13 @@ defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
 use App\Core\Sync\Infrastructure\Repository\SqlNewsletterSharedConfigRepository;
 use App\Core\Tier\Domain\Model\AppTier;
+use App\Modules\Shop\Newsletter\Application\Service\ShopNewsletterMailerService;
 use App\Modules\Shop\Newsletter\Application\Service\ShopNewsletterTokenService;
 use App\Shared\Http\SafeUriParser;
 use App\Shared\Infrastructure\Config\InstanceConfigPaths;
 use App\Shared\Infrastructure\Security\TrustedDomainService;
 use PDO;
+use UnexpectedValueException;
 
 /**
  * Generates stateless HMAC-SHA256 signed Storefront unsubscribe confirmation links (`365d` TTL)
@@ -59,15 +61,12 @@ final readonly class CrmNewsletterUnsubscribeLinkGenerator
         $oneClickToken = $this->tokenService->createOneClickToken($email, $scope, $issuedAt);
 
         $confirmUrl = $baseUrl . '/shop/newsletter/unsubscribe/confirm?token=' . rawurlencode($confirmToken);
-        $oneClickUrl = $baseUrl . '/api/v1/shop/newsletter/unsubscribe?token=' . rawurlencode($oneClickToken);
+        $oneClickUrl = ShopNewsletterMailerService::buildRfc8058OneClickUrl($baseUrl, $oneClickToken);
 
         return [
             'unsubscribe_confirm_url' => $confirmUrl,
             'one_click_url'           => $oneClickUrl,
-            'headers'                 => [
-                'List-Unsubscribe'      => '<' . $oneClickUrl . '>',
-                'List-Unsubscribe-Post' => 'List-Unsubscribe=One-Click',
-            ],
+            'headers'                 => ShopNewsletterMailerService::formatRfc8058Headers($oneClickUrl),
         ];
     }
 
@@ -80,16 +79,9 @@ final readonly class CrmNewsletterUnsubscribeLinkGenerator
             }
         }
 
-        foreach ($this->trustedDomains->getAllowedDomains() as $domain) {
-            $clean = ltrim($domain, '*.');
-            if ($clean !== '') {
-                $scheme = in_array($clean, ['localhost', '127.0.0.1'], true) ? 'http' : 'https';
-
-                return $scheme . '://' . $clean;
-            }
-        }
-
-        return 'http://localhost';
+        throw new UnexpectedValueException(
+            'Newsletter Storefront base URL (newsletter.storefront_base_url) is not configured or not trusted.'
+        );
     }
 
     /** @return list<string> */
@@ -108,9 +100,11 @@ final readonly class CrmNewsletterUnsubscribeLinkGenerator
             if ($stored !== '') {
                 $candidates[] = $stored;
             }
-            $panelUrl = $config->resolvePanelStorefrontBaseUrl();
-            if ($panelUrl !== '') {
-                $candidates[] = $panelUrl;
+            if ($this->tier->value === AppTier::panel()->value) {
+                $panelUrl = $config->resolvePanelStorefrontBaseUrl();
+                if ($panelUrl !== '') {
+                    $candidates[] = $panelUrl;
+                }
             }
         }
         $topoShop = $this->readShopDomainFromTopology();

@@ -163,9 +163,15 @@ final readonly class AuthSessionEstablisher
 
     public function resolveTier(?ServerRequestInterface $request = null): AppTier
     {
-        $tierAttr = $request?->getAttribute('tier');
-        if ($tierAttr instanceof AppTier) {
-            return $tierAttr;
+        $tierAttr = $request?->getAttribute('app_tier')
+            ?? $request?->getAttribute('tier')
+            ?? $request?->getAttribute('request_tier');
+        $resolved = $tierAttr instanceof AppTier ? $tierAttr : null;
+        if ($resolved === null && is_string($tierAttr) && $tierAttr !== '') {
+            $resolved = AppTier::tryFromProfile($tierAttr);
+        }
+        if ($resolved !== null) {
+            return $resolved;
         }
         if (defined('AMMONLY_APP_PROFILE')) {
             return AppTier::fromProfile((string) AMMONLY_APP_PROFILE);

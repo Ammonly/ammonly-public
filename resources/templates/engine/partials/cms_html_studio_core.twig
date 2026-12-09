@@ -17,7 +17,12 @@
     or (module is defined and module.isWritable() and can_action('edit', module.name)) %}
 {% set active_tier_slug = current_level|default(active_tier|default('panel')) %}
 {% set safe_preview_url = preview_url|default('') %}
-{% set preview_tok = safe_preview_url != '' ? storefront_preview_token(record_id|default(0), '') : '' %}
+{% set is_tpl_preview = safe_preview_url != ''
+    and module.name|default('') == 'view_templates'
+    and record_id|default(0) > 0 %}
+{% set preview_tok = is_tpl_preview
+    ? storefront_preview_token(record_id, record.code|default(''), 'cms_studio')
+    : '' %}
 <section class="cms-visual-studio d-flex flex-column h-100 js-cms-visual-studio"
          id="cms-studio-{{ studio_uid|e('html_attr') }}"
          data-studio-kind="{{ studio_kind|default('page_html')|e('html_attr') }}"

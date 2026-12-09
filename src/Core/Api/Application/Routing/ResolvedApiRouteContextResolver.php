@@ -27,6 +27,7 @@ final readonly class ResolvedApiRouteContextResolver
 {
     private const string API_V1_PREFIX = '/api/v1/';
     private const string SHOP_SEGMENT = 'shop/';
+    private const string USER_LOCALE_SUBPATH = 'user/locale';
 
     /** @var list<string> Legacy `/api/v1/user/*` resource nouns that stay on User plane with `/user/` intact. */
     private const array LEGACY_USER_RESOURCE_PREFIXES = [
@@ -154,7 +155,7 @@ final readonly class ResolvedApiRouteContextResolver
     {
         $firstSeg = explode('/', $rest)[0];
         if ($firstSeg === 'locale') {
-            return [ApiPlane::Guest, self::API_V1_PREFIX . 'user/locale', false];
+            return [ApiPlane::Guest, self::API_V1_PREFIX . self::USER_LOCALE_SUBPATH, false];
         }
         if ($tier === AppTier::from('shop') && $firstSeg === 'account') {
             return [ApiPlane::User, self::API_V1_PREFIX . self::SHOP_SEGMENT . ltrim($rest, '/'), true];
@@ -188,35 +189,67 @@ final readonly class ResolvedApiRouteContextResolver
         return [ApiPlane::System, rtrim($mapped, '/'), true];
     }
 
+    private const string UNMAPPED_GUEST_PATH = '/api/v1/guest/__unmapped__';
+
     private function mapGuestRestToHandlerPath(string $rest, AppTier $tier): string
     {
-        if (
-            $tier === AppTier::from('shop')
-            && !str_starts_with($rest, self::SHOP_SEGMENT)
-            && ($rest === 'cart' || str_starts_with($rest, 'cart/') || str_starts_with($rest, 'orders/'))
-        ) {
-            return self::API_V1_PREFIX . 'shop/guest/' . ltrim($rest, '/');
-        }
-        $shopPrefixes = [
-            'newsletter/', 'products', 'services', 'categories', 'pages',
-            'tax/', 'vat/', 'contact', 'webhooks/',
-        ];
-        if (
-            $tier === AppTier::from('shop')
-            && !str_starts_with($rest, self::SHOP_SEGMENT)
-            && array_any($shopPrefixes, static fn(string $p): bool => $rest === $p || str_starts_with($rest, $p))
-        ) {
-            return self::API_V1_PREFIX . self::SHOP_SEGMENT . ltrim($rest, '/');
+        $cleanRest = trim($rest, '/');
+        if ($tier === AppTier::from('shop')) {
+            $shopMapped = $this->mapShopGuestRest($cleanRest);
+            if ($shopMapped !== null) {
+                return $shopMapped;
+            }
         }
 
         return match (true) {
-            $rest === '' || $rest === 'health' => self::API_V1_PREFIX . 'guest/health',
-            str_starts_with($rest, 'ui/') || str_starts_with($rest, 'security/')
-                => self::API_V1_PREFIX . 'guest/' . $rest,
-            $rest === 'auth/password-reset/request' => self::API_V1_PREFIX . 'auth/forgot-password',
-            $rest === 'auth/password-reset/confirm' => self::API_V1_PREFIX . 'auth/reset-password',
-            default => self::API_V1_PREFIX . ltrim($rest, '/'),
+            $cleanRest === '' || $cleanRest === 'health' => self::API_V1_PREFIX . 'guest/health',
+            $cleanRest === 'ui/bootstrap' || $cleanRest === 'ui/preferences'
+                || $cleanRest === 'security/csp-report'
+                => self::API_V1_PREFIX . 'guest/' . $cleanRest,
+            $cleanRest === 'auth/password-reset/request' => self::API_V1_PREFIX . 'auth/forgot-password',
+            $cleanRest === 'auth/password-reset/confirm' => self::API_V1_PREFIX . 'auth/reset-password',
+            in_array($cleanRest, [
+                'auth/login', 'auth/mfa-verify', 'auth/forgot-password', 'auth/reset-password',
+                'auth/webauthn/options', 'auth/webauthn/verify', 'auth/sso/providers', 'auth/sso/callback',
+                'cluster/handshake', 'logs/js-error', 'logs/csp-violation',
+            ], true) => self::API_V1_PREFIX . $cleanRest,
+            $cleanRest === 'locale' || $cleanRest === self::USER_LOCALE_SUBPATH
+                => self::API_V1_PREFIX . self::USER_LOCALE_SUBPATH,
+            preg_match(
+                '#^auth/sso/[a-z0-9][a-z0-9\-_]{1,62}/(initiate|exchange|acs|metadata\.xml|backchannel-logout|slo)$#',
+                $cleanRest
+            ) === 1 => self::API_V1_PREFIX . $cleanRest,
+            preg_match('#^(?:helpdesk/csat|crm/calendar/rsvp)/[A-Za-z0-9._\-]+$#', $cleanRest) === 1
+                => self::API_V1_PREFIX . $cleanRest,
+            default => self::UNMAPPED_GUEST_PATH,
         };
+    }
+
+    private function mapShopGuestRest(string $cleanRest): ?string
+    {
+        $sub = str_starts_with($cleanRest, self::SHOP_SEGMENT)
+            ? substr($cleanRest, strlen(self::SHOP_SEGMENT))
+            : $cleanRest;
+        $hadShopPrefix = str_starts_with($cleanRest, self::SHOP_SEGMENT);
+
+        $isGuestCartOrOrder = !$hadShopPrefix
+            && ($sub === 'cart' || str_starts_with($sub, 'cart/') || str_starts_with($sub, 'orders/'));
+        if ($isGuestCartOrOrder) {
+            return self::API_V1_PREFIX . 'shop/guest/' . $sub;
+        }
+        $shopPrefixes = [
+            'catalog', 'checkout', 'contact', 'products', 'services', 'categories', 'pages',
+            'positions/', 'newsletter/', 'tax/', 'vat/', 'webhooks/', 'cart', 'orders/',
+        ];
+        $matchesShopPrefix = array_any(
+            $shopPrefixes,
+            static fn(string $p): bool => $sub === rtrim($p, '/') || str_starts_with($sub, $p)
+        );
+        if ($matchesShopPrefix) {
+            return self::API_V1_PREFIX . self::SHOP_SEGMENT . $sub;
+        }
+
+        return null;
     }
 
     private function isLegacyShopPath(string $rawPath): bool
@@ -239,7 +272,7 @@ final readonly class ResolvedApiRouteContextResolver
                 '/api/v1/auth/mfa-verify',
                 '/api/v1/auth/forgot-password',
                 '/api/v1/auth/reset-password',
-                '/api/v1/user/locale',
+                self::API_V1_PREFIX . self::USER_LOCALE_SUBPATH,
                 '/api/v1/cluster/handshake',
                 '/api/v1/logs/js-error',
             ], true)

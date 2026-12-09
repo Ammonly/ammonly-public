@@ -9,6 +9,8 @@ namespace App\Modules\Admin\SyncProfiles\Application\Service;
 defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
 use App\Core\Database\Security\SqlIdentifierValidator;
+use App\Core\Engine\Application\Security\PermissionGuard;
+use App\Core\Engine\Domain\Model\PermissionContext;
 use App\Core\Engine\Infrastructure\Schema\SqlTableSchemaHelper;
 use App\Core\Sync\Application\Service\SyncOwnershipResolverService;
 use App\Core\Tier\Domain\Model\AppTier;
@@ -141,7 +143,9 @@ final readonly class SyncStudioDryRunAndPolicyHelper
     public function simulateDryRun(
         ?array $moduleRow,
         int $sourceRecordId,
-        string $directionMode = 'source_to_target'
+        string $directionMode = 'source_to_target',
+        ?PermissionContext $actorContext = null,
+        ?PermissionGuard $permissionGuard = null,
     ): ?array {
         if ($moduleRow === null || $sourceRecordId <= 0) {
             return null;
@@ -160,7 +164,9 @@ final readonly class SyncStudioDryRunAndPolicyHelper
         $dstMod = (string) ($moduleRow[$dstModKey] ?? 'tickets');
 
         $record = $this->fetchSampleSourceRecord($srcTier, $srcMod, $sourceRecordId);
-        if ($record === null) {
+        $allowed = $record !== null
+            && $this->canActorSimulateSourceRecord($record, $srcMod, $actorContext, $permissionGuard);
+        if (!$allowed) {
             return [
                 'found'         => false,
                 'record_id'     => $sourceRecordId,
@@ -275,6 +281,24 @@ final readonly class SyncStudioDryRunAndPolicyHelper
         }
 
         return $relations;
+    }
+
+    /** @param array<string, mixed> $record */
+    private function canActorSimulateSourceRecord(
+        array $record,
+        string $sourceModule,
+        ?PermissionContext $actorContext,
+        ?PermissionGuard $permissionGuard,
+    ): bool {
+        if ($permissionGuard === null) {
+            return true;
+        }
+        if ($actorContext === null || !$actorContext->isAuthenticated()) {
+            return false;
+        }
+        $cleanMod = preg_replace('/^(shop_|helpdesk_)/', '', strtolower(trim($sourceModule))) ?: $sourceModule;
+
+        return $permissionGuard->canRecord($actorContext, [...$record, 'module_name' => $cleanMod], 'view');
     }
 
     /**

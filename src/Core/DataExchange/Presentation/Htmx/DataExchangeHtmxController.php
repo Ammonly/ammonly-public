@@ -23,6 +23,8 @@ use App\Core\Engine\Application\Security\PermissionGuard;
 use App\Core\Engine\Domain\Model\FieldMetadata;
 use App\Core\Engine\Domain\Model\PermissionContext;
 use App\Core\Engine\Domain\Repository\MetadataRepositoryInterface;
+use App\Core\Security\StepUp\Exception\MfaStepUpRequiredException;
+use App\Core\Security\StepUp\Http\MfaStepUpResponseBuilder;
 use App\Modules\Automation\Queue\Domain\Repository\QueueRepositoryInterface;
 use App\Modules\Documents\Application\Service\DocumentFileValidator;
 use App\Shared\Infrastructure\Validation\RequestValidationService;
@@ -197,7 +199,13 @@ final readonly class DataExchangeHtmxController
             return $this->htmlResponse(self::ERR_INVALID_PARAMS, 422);
         }
 
-        return $this->dispatchValidatedImport($validation->dto, $moduleName, $ctx);
+        try {
+            $response = $this->dispatchValidatedImport($validation->dto, $moduleName, $ctx);
+        } catch (MfaStepUpRequiredException $e) {
+            $response = MfaStepUpResponseBuilder::buildFromException($this->psr17, $e, $request);
+        }
+
+        return $response;
     }
 
     /** Polls progress of an active background import job with strict actor ownership check. */
@@ -237,6 +245,13 @@ final readonly class DataExchangeHtmxController
         }
 
         $config = $dto->toImportMappingConfig($moduleName);
+        if (!$config->isDryRun && $this->permissionGuard !== null) {
+            $this->permissionGuard->assertActionMfaStepUp($ctx, 'import', $moduleName);
+            $this->permissionGuard->assertOperationMfaStepUp($ctx, $moduleName, 'create', $module->name);
+            if ($config->deduplicationStrategy === ImportMappingConfig::STRATEGY_UPDATE_DUPLICATES) {
+                $this->permissionGuard->assertOperationMfaStepUp($ctx, $moduleName, 'edit', $module->name);
+            }
+        }
 
         return ($this->queueRepo !== null && !$config->isDryRun)
             ? $this->enqueueBackgroundImport($module, $moduleName, $tempPath, $config, $ctx)

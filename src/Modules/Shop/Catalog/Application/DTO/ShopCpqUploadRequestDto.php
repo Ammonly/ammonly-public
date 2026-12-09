@@ -20,7 +20,7 @@ final readonly class ShopCpqUploadRequestDto
 {
     public function __construct(
         #[Data('product_id')]
-        #[Integer(min: 0, max: 2147483647)]
+        #[Integer(min: 1, max: 2147483647)]
         public int $productId = 0,
     ) {
     }

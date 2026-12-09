@@ -24,6 +24,7 @@ SELECT
         WHEN 'sold_items' THEN 'SI'
         WHEN 'inquiries' THEN 'INQ'
         WHEN 'carts' THEN 'CRT'
+        WHEN 'reviews' THEN 'REV'
         WHEN 'projects' THEN 'PJ'
         WHEN 'project_tasks' THEN 'ZD'
         WHEN 'documents' THEN 'D'

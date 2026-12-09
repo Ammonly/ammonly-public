@@ -72,9 +72,7 @@ final readonly class StorefrontRequestContextSynchronizer
         $prefs = (new StorefrontVisitorPreferenceResolver($cfg, $currSvc, $this->session))
             ->resolve($request, $denyPrefCookies, $allowed);
         $locale = $prefs['locale'];
-        if ($prefs['requested_locale'] !== null) {
-            $this->persistSessionLocale($prefs['requested_locale']);
-        }
+        if ($prefs['requested_locale'] !== null) { $this->persistSessionLocale($prefs['requested_locale']); }
         if ($prefs['requested_currency'] !== null) {
             $this->persistSessionPreference('shop_currency', $prefs['requested_currency']);
         }
@@ -91,10 +89,12 @@ final readonly class StorefrontRequestContextSynchronizer
         if ($requestedUiTheme !== null) {
             $this->persistSessionPreference(UiPreferencesContract::SESSION_THEME, $requestedUiTheme);
         }
-
         $this->syncActiveTranslatorLocale($locale);
         $customerId = $this->sessionManager?->getAuthenticatedCustomerId($request, $this->session);
-        $visitorContext = ['is_authenticated' => $customerId !== null, 'user_id' => $customerId];
+        $visitorContext = [
+            'is_authenticated' => $customerId !== null, 'user_id' => $customerId,
+            'client_id' => $customerId, 'identity_space' => 'customer',
+        ];
         $seoGlobals = StorefrontBaseUrlResolver::buildSeoViewGlobals($request);
         $menuLangState = StorefrontMultilingualRouteService::resolveMenuLocaleState(
             $this->menuRouter, $path, $normPath,

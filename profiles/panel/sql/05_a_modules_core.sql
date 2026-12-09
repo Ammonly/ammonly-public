@@ -243,6 +243,10 @@ VALUES
  '/htmx/engine/carts/list','bi bi-cart3','1.0.0',1,1,1,'list',
  'Storefront shopping carts with inventory line items and quote/order conversion',
  'c_mod_carts_records','crt','id','[]',1,1),
+(104,'crud','reviews',3,'crm','crm.reviews',0,'Product Reviews','/reviews',
+ '/htmx/engine/reviews/list','bi bi-star-half','1.0.0',1,1,1,'list',
+ 'Storefront customer product reviews, star ratings, moderation, and seller replies',
+ 'c_mod_reviews_records','crev','id','[]',1,1),
 (94,'crud','categories',1,'panel','panel.categories',1,'Categories','/categories',
  '/htmx/engine/categories/list','bi bi-diagram-3','1.0.0',1,1,1,'list',
  'Product and service category hierarchy','p_mod_categories_records','cat','id','[1]',1,1),
@@ -404,10 +408,11 @@ UPDATE `p_core_module_records` SET `is_panel_managed` = 0 WHERE `name` IN (
     'dashboard', 'maps', 'about_licenses', 'about_libraries', 'contacts', 'companies', 'partners', 'tickets',
     'contracts', 'webmail', 'emails', 'quotes', 'orders', 'invoices', 'cost_invoices', 'shop_invoices', 'projects',
     'project_stages', 'project_tasks', 'work_time', 'documents', 'calendar', 'comments', 'opportunities',
-    'products', 'services', 'digitals', 'sold_items', 'knowledge_base', 'inquiries', 'carts', 'shop_inquiries',
-    'shop_tickets', 'process_targets'
+    'products', 'services', 'digitals', 'sold_items', 'knowledge_base', 'inquiries', 'carts', 'reviews',
+    'shop_inquiries', 'shop_tickets', 'process_targets'
 ) OR `id` = 71;
 UPDATE `p_core_module_records` SET `has_kanban` = 1, `kanban_field_name` = 'inquiry_status' WHERE `name` = 'inquiries';
+UPDATE `p_core_module_records` SET `has_kanban` = 1, `kanban_field_name` = 'review_status' WHERE `name` = 'reviews';
 UPDATE `p_core_module_records` SET `has_inventory` = 1, `has_kanban` = 1, `kanban_field_name` = 'cart_status'
 WHERE `name` = 'carts';
 UPDATE `p_core_module_records` SET `has_list` = 0, `has_grid` = 0

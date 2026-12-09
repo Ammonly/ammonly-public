@@ -13,6 +13,7 @@ use App\Core\Engine\Application\Persistence\CoOwnerSnapshotColumn;
 use App\Core\Engine\Application\Security\Support\RecordCapabilityEvaluator;
 use App\Core\Engine\Domain\Model\FieldMetadata;
 use App\Core\Engine\Domain\Model\PermissionContext;
+use App\Core\Engine\Infrastructure\Metadata\SqlModuleCatalogReader;
 use App\Core\Engine\Infrastructure\Schema\SqlTableSchemaHelper;
 use App\Core\Tier\Domain\Service\TierRegistry;
 use PDO;
@@ -34,38 +35,35 @@ final readonly class StandardRelationBatchEnricher
      * @return list<array<string, mixed>>
      */
     public function batchEnrich(
-        PDO $pdo,
-        array $rows,
-        array $relationFields,
-        ?PermissionContext $context = null,
+        PDO $pdo, array $rows, array $relationFields, ?PermissionContext $context = null,
     ): array {
         if ($rows === [] || $relationFields === []) {
             return $rows;
         }
-
-        [$groups, $fieldGroups] = $this->collectTargets($pdo, $rows, $relationFields);
+        $verifyPrejoined = $context !== null && SqlModuleCatalogReader::isRealDriver($pdo);
+        [$groups, $fieldGroups] = $this->collectTargets($pdo, $rows, $relationFields, $verifyPrejoined);
         if ($groups === []) {
             return $rows;
         }
-
         $resolvedByGroup = [];
+        $unlinkedByGroup = [];
         foreach ($groups as $groupKey => $group) {
             $cols = $group['cols'];
-            $resolvedByGroup[$groupKey] = $this->batchLoader->batchLoadFormattedLabels(
-                $pdo,
-                [
-                    'table'  => $group['table'],
-                    'pk'     => $group['pk'],
-                    'cols'   => $cols,
-                    'module' => $group['module'],
-                ],
-                array_values($group['ids']),
-                static fn(array $row): ?string => self::joinLabelColumns($row, $cols),
-                $context
+            $spec = [
+                'table' => $group['table'], 'pk' => $group['pk'],
+                'cols' => $cols, 'module' => $group['module'],
+            ];
+            $res = $this->batchLoader->batchLoadDisplayLabelsAndLinkability(
+                $pdo, $spec, array_values($group['ids']),
+                static fn(array $row): ?string => self::joinLabelColumns($row, $cols), $context
             );
+            $resolvedByGroup[$groupKey] = $res['labels'];
+            $unlinkedByGroup[$groupKey] = $res['unlinked'];
         }
 
-        return $this->applyLabels($rows, $relationFields, $fieldGroups, $resolvedByGroup);
+        return $this->applyLabels(
+            $pdo, $rows, $relationFields, $fieldGroups, $resolvedByGroup, $unlinkedByGroup, $verifyPrejoined
+        );
     }
 
     /**
@@ -78,27 +76,26 @@ final readonly class StandardRelationBatchEnricher
      *     1: array<string, string>
      * }
      */
-    private function collectTargets(PDO $pdo, array $rows, array $relationFields): array
-    {
+    private function collectTargets(
+        PDO $pdo, array $rows, array $relationFields, bool $verifyPrejoined,
+    ): array {
         $groups = [];
         $fieldGroups = [];
         foreach ($relationFields as $field) {
             $spec = $this->parseFieldSpec($field);
-            if ($spec === null) {
-                continue;
+            if ($spec !== null) {
+                $fieldGroups[$field->fieldKey] = $spec['groupKey'];
+                $this->collectFieldIds($pdo, $rows, $field->fieldKey, $spec, $groups, $verifyPrejoined);
             }
-            $fieldGroups[$field->fieldKey] = $spec['groupKey'];
-            $this->collectFieldIds($pdo, $rows, $field->fieldKey, $spec, $groups);
         }
-
         return [$groups, $fieldGroups];
     }
 
     /** @return array{groupKey: string, table: string, pk: string, cols: list<string>, module: string}|null */
     private function parseFieldSpec(FieldMetadata $field): ?array
     {
-        $table = trim($field->relationTable);
-        $pk = $field->relationKey !== '' ? trim($field->relationKey) : 'id';
+        $table = trim((string) $field->relationTable);
+        $pk = ($field->relationKey !== null && $field->relationKey !== '') ? trim($field->relationKey) : 'id';
         $cols = array_values(array_filter(
             array_map('trim', explode(',', (string) $field->relationLabel)),
             static fn(string $c): bool => $c !== '' && SqlIdentifierValidator::isValid($c)
@@ -130,50 +127,65 @@ final readonly class StandardRelationBatchEnricher
         string $fieldKey,
         array $spec,
         array &$groups,
+        bool $verifyPrejoined,
     ): void {
         $labelKey = $fieldKey . '_label';
-        $groupKey = $spec['groupKey'];
+        $checkLinkability = $verifyPrejoined && $this->requiresLinkabilityCheck($fieldKey, $spec);
         $structSpec = $fieldKey === CoOwnerSnapshotColumn::COLUMN
-            ? $this->resolveStructureGroupSpec($pdo, $spec['table'])
-            : null;
+            ? $this->resolveStructureGroupSpec($pdo, $spec['table']) : null;
         foreach ($rows as $row) {
-            if (isset($row[$labelKey]) || !array_key_exists($fieldKey, $row)) {
+            if (!array_key_exists($fieldKey, $row) || (isset($row[$labelKey]) && !$checkLinkability)) {
                 continue;
             }
-            $val = $row[$fieldKey];
-            if ($val === null || $val === '' || $val === []) {
-                continue;
-            }
-            if ($fieldKey === CoOwnerSnapshotColumn::COLUMN) {
-                $parsed = RecordCapabilityEvaluator::extractCoOwnerNamespaces($val);
-                $this->appendValueIds($parsed['users'], $groupKey, $spec, $groups);
-                if ($structSpec !== null && $parsed['structures'] !== []) {
-                    $this->appendValueIds($parsed['structures'], $structSpec['groupKey'], $structSpec, $groups);
-                }
-                continue;
-            }
-            $this->appendValueIds($val, $groupKey, $spec, $groups);
+            $this->collectSingleRowValue($row[$fieldKey], $fieldKey, $spec, $structSpec, $groups);
         }
+    }
+
+    /**
+     * @param array{groupKey: string, table: string, pk: string, cols: list<string>, module: string}      $spec
+     * @param array{groupKey: string, table: string, pk: string, cols: list<string>, module: string}|null $structSpec
+     * @param array<string, array{
+     *     table: string, pk: string, cols: list<string>, module: string, ids: array<string, string>
+     * }> $groups
+     */
+    private function collectSingleRowValue(
+        mixed $val, string $fieldKey, array $spec, ?array $structSpec, array &$groups,
+    ): void {
+        if ($val === null || $val === '' || $val === []) {
+            return;
+        }
+        if ($fieldKey !== CoOwnerSnapshotColumn::COLUMN) {
+            $this->appendValueIds($val, $spec['groupKey'], $spec, $groups);
+            return;
+        }
+        $parsed = RecordCapabilityEvaluator::extractCoOwnerNamespaces($val);
+        $this->appendValueIds($parsed['users'], $spec['groupKey'], $spec, $groups);
+        if ($structSpec !== null && $parsed['structures'] !== []) {
+            $this->appendValueIds($parsed['structures'], $structSpec['groupKey'], $structSpec, $groups);
+        }
+    }
+
+    /** @param array{groupKey: string, table: string, pk: string, cols: list<string>, module: string} $spec */
+    private function requiresLinkabilityCheck(string $fieldKey, array $spec): bool
+    {
+        return $fieldKey !== CoOwnerSnapshotColumn::COLUMN
+            && $spec['module'] !== ''
+            && !str_ends_with($spec['table'], 'mod_users_records')
+            && !str_ends_with($spec['table'], 'mod_structure_records')
+            && !str_contains($spec['table'], '_core_');
     }
 
     /** @return array{groupKey: string, table: string, pk: string, cols: list<string>, module: string}|null */
     private function resolveStructureGroupSpec(PDO $pdo, string $usersTable): ?array
     {
         $prefix = TierRegistry::extractTablePrefix($usersTable);
-        if ($prefix === null) {
+        $structTable = $prefix !== null ? $prefix . 'mod_structure_records' : '';
+        if ($structTable === '' || !SqlTableSchemaHelper::hasColumn($pdo, $structTable, 'name')) {
             return null;
         }
-        $structTable = $prefix . 'mod_structure_records';
-        if (!SqlTableSchemaHelper::hasColumn($pdo, $structTable, 'name')) {
-            return null;
-        }
-
         return [
-            'groupKey' => $structTable . '|id|name|structure',
-            'table'    => $structTable,
-            'pk'       => 'id',
-            'cols'     => ['name'],
-            'module'   => 'structure',
+            'groupKey' => $structTable . '|id|name|structure', 'table' => $structTable,
+            'pk' => 'id', 'cols' => ['name'], 'module' => 'structure',
         ];
     }
 
@@ -181,20 +193,16 @@ final readonly class StandardRelationBatchEnricher
      * @param array{groupKey: string, table: string, pk: string, cols: list<string>, module: string} $spec
      * @param array<string, array{
      *     table: string, pk: string, cols: list<string>, module: string, ids: array<string, string>
-     * }>                                                                                            $groups
+     * }> $groups
      */
     private function appendValueIds(mixed $val, string $groupKey, array $spec, array &$groups): void
     {
-        $items = is_array($val) ? $val : [$val];
-        foreach ($items as $itemVal) {
+        foreach (is_array($val) ? $val : [$val] as $itemVal) {
             $idStr = trim((string) $itemVal);
             if ($idStr !== '' && $idStr !== '0') {
                 $groups[$groupKey] ??= [
-                    'table'  => $spec['table'],
-                    'pk'     => $spec['pk'],
-                    'cols'   => $spec['cols'],
-                    'module' => $spec['module'],
-                    'ids'    => [],
+                    'table' => $spec['table'], 'pk' => $spec['pk'],
+                    'cols' => $spec['cols'], 'module' => $spec['module'], 'ids' => [],
                 ];
                 $groups[$groupKey]['ids'][$idStr] = $idStr;
             }
@@ -202,35 +210,95 @@ final readonly class StandardRelationBatchEnricher
     }
 
     /**
-     * @param list<array<string, mixed>>           $rows
-     * @param list<FieldMetadata>                  $relationFields
-     * @param array<string, string>                $fieldGroups
+     * @param list<array<string, mixed>> $rows
+     * @param list<FieldMetadata> $relationFields
+     * @param array<string, string> $fieldGroups
      * @param array<string, array<string, string>> $resolvedByGroup
+     * @param array<string, array<string, bool>> $unlinkedByGroup
      * @return list<array<string, mixed>>
      */
     private function applyLabels(
-        array $rows,
-        array $relationFields,
-        array $fieldGroups,
-        array $resolvedByGroup,
+        PDO $pdo, array $rows, array $relationFields, array $fieldGroups,
+        array $resolvedByGroup, array $unlinkedByGroup, bool $verifyPrejoined,
     ): array {
+        $existingTables = [];
+        foreach ($relationFields as $field) {
+            $table = trim((string) $field->relationTable);
+            if ($verifyPrejoined && $table !== '' && !isset($existingTables[$table])) {
+                $existingTables[$table] = SqlTableSchemaHelper::tableExists($pdo, $table);
+            }
+        }
         foreach ($rows as &$row) {
             foreach ($relationFields as $field) {
-                $key = $field->fieldKey;
-                $labelKey = $key . '_label';
-                $groupKey = $fieldGroups[$key] ?? null;
-                if ($groupKey === null || isset($row[$labelKey]) || !array_key_exists($key, $row)) {
-                    continue;
-                }
-                $label = $this->resolveFieldDisplayLabel($row[$key], $field, $groupKey, $resolvedByGroup);
-                if ($label !== null) {
-                    $row[$labelKey] = $label;
-                }
+                $this->applySingleFieldLabel(
+                    $row,
+                    $field,
+                    $fieldGroups[$field->fieldKey] ?? null,
+                    $resolvedByGroup,
+                    $unlinkedByGroup,
+                    $verifyPrejoined && ($existingTables[trim((string) $field->relationTable)] ?? false)
+                );
             }
         }
         unset($row);
 
         return $rows;
+    }
+
+    /**
+     * @param array<string, mixed>                 $row
+     * @param array<string, array<string, string>> $resolvedByGroup
+     * @param array<string, array<string, bool>>   $unlinkedByGroup
+     */
+    private function applySingleFieldLabel(
+        array &$row,
+        FieldMetadata $field,
+        ?string $groupKey,
+        array $resolvedByGroup,
+        array $unlinkedByGroup,
+        bool $reconcilePrejoined,
+    ): void {
+        $key = $field->fieldKey;
+        $labelKey = $key . '_label';
+        if ($groupKey === null || !array_key_exists($key, $row)) {
+            return;
+        }
+        $rawVal = $row[$key];
+        if ($rawVal === null || $rawVal === '' || $rawVal === []) {
+            return;
+        }
+        $spec = $this->parseFieldSpec($field);
+        $checkLink = $reconcilePrejoined && $spec !== null && $this->requiresLinkabilityCheck($key, $spec);
+        if (isset($row[$labelKey]) && !$checkLink) {
+            return;
+        }
+        $label = $this->resolveFieldDisplayLabel($rawVal, $field, $groupKey, $resolvedByGroup);
+        if ($label !== null) {
+            $row[$labelKey] = $label;
+            if ($this->isAnyValueUnlinked($rawVal, $unlinkedByGroup[$groupKey] ?? [])) {
+                $row[$key . '_unlinked'] = true;
+            }
+        } elseif ($checkLink) {
+            unset($row[$labelKey]);
+            $row[$key . '_unlinked'] = true;
+        }
+    }
+
+    /** @param array<string, bool> $unlinkedMap */
+    private function isAnyValueUnlinked(mixed $val, array $unlinkedMap): bool
+    {
+        if ($unlinkedMap === []) {
+            return false;
+        }
+        $items = is_array($val) ? $val : [$val];
+        foreach ($items as $itemVal) {
+            $idStr = trim((string) $itemVal);
+            if ($idStr !== '' && !empty($unlinkedMap[$idStr])) {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     /** @param array<string, array<string, string>> $resolvedByGroup */

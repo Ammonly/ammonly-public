@@ -13,35 +13,29 @@ use App\Modules\Shop\Cart\Application\Service\ShopB2bCorporatePolicyService;
 use App\Modules\Shop\Cart\Application\Service\ShopEwalletService;
 use App\Modules\Shop\Cart\Domain\Model\Cart;
 use App\Modules\Shop\Checkout\Domain\Exception\ShopCheckoutException;
-use App\Modules\Shop\Coupons\Application\DTO\ShopCouponCalculationDto;
-use App\Modules\Shop\Coupons\Application\Service\ShopAutomaticPromotionService;
-use App\Modules\Shop\Coupons\Application\Service\ShopDiscountEngineService;
 use App\Modules\Shop\Infrastructure\Repository\SqlStorefrontLayoutRepository;
 use App\Modules\Shop\Tax\Application\DTO\ShopTaxCalculationResultDto;
+use App\Modules\Shop\Tax\Application\Service\ShopTaxDiscountAllocator;
 use PDO;
 
 /**
- * Settles checkout discounts (manual coupon vs automatic promotions), pro-rata Multi-VAT totals,
+ * Settles checkout `#89` default catalog discounts, pro-rata Multi-VAT totals,
  * B2B buyer spend approval gates, B2B Trade Credit (`deferred_invoice`), and eWallet / Loyalty Escrow.
  *
  * @package App\Modules\Shop\Checkout\Application\Service
  */
 final readonly class ShopCheckoutFinancialSettlementService
 {
-    private ShopAutomaticPromotionService $autoPromo;
     private ShopB2bCorporatePolicyService $b2bPolicy;
     private ShopEwalletService $ewallet;
     private StorefrontConfigService $configService;
 
     public function __construct(
         private PDO $pdo,
-        private ?ShopDiscountEngineService $discountEngine = null,
-        ?ShopAutomaticPromotionService $autoPromo = null,
         ?ShopB2bCorporatePolicyService $b2bPolicy = null,
         ?ShopEwalletService $ewallet = null,
         ?StorefrontConfigService $configService = null
     ) {
-        $this->autoPromo = $autoPromo ?? new ShopAutomaticPromotionService($pdo, $discountEngine);
         $this->b2bPolicy = $b2bPolicy ?? new ShopB2bCorporatePolicyService($pdo);
         $this->ewallet = $ewallet ?? new ShopEwalletService($pdo);
         $this->configService = $configService ?? new StorefrontConfigService(new SqlStorefrontLayoutRepository($pdo));
@@ -49,38 +43,15 @@ final readonly class ShopCheckoutFinancialSettlementService
 
     /**
      * @return array{
-     *     coupon_calc: ?ShopCouponCalculationDto,
      *     auto_promo: array{
      *         discount_gross: float, applied_label: ?string, applied_code: ?string, is_free_shipping: bool
-     *     },
-     *     effective_coupon_for_shipping: ?object
+     *     }
      * }
      */
-    public function evaluateCartPromotions(
-        Cart $cart,
-        string $couponCode,
-        ?int $userId,
-        string $customerEmail
-    ): array {
-        $couponCalc = ($couponCode !== '' && $this->discountEngine !== null)
-            ? $this->discountEngine->evaluateCode(
-                $couponCode,
-                $cart->totalGross,
-                $cart->items,
-                $userId,
-                $customerEmail,
-                $cart->currency
-            )
-            : null;
-        $auto = $this->autoPromo->evaluateAutomaticCartPromotions($cart->totalGross, $cart->items);
-        $effShipCoupon = !empty($auto['is_free_shipping'])
-            ? (object) ['isValid' => true, 'isFreeShipping' => true]
-            : $couponCalc;
-
+    public function evaluateCartPromotions(Cart $cart): array
+    {
         return [
-            'coupon_calc'                   => $couponCalc,
-            'auto_promo'                    => $auto,
-            'effective_coupon_for_shipping' => $effShipCoupon,
+            'auto_promo' => ShopTaxDiscountAllocator::evaluateDefaultCatalogDiscount($this->pdo, $cart->totalGross),
         ];
     }
 
@@ -95,26 +66,18 @@ final readonly class ShopCheckoutFinancialSettlementService
      */
     public function applyBestDiscountToTax(
         ShopTaxCalculationResultDto $taxCalc,
-        ?ShopCouponCalculationDto $couponCalc,
-        string $rawCode,
         array $auto
     ): array {
-        $manualDisc = ($couponCalc !== null && $couponCalc->isValid) ? $couponCalc->discountAmountGross : 0.0;
-        $autoDisc = $auto['discount_gross'];
-        $useAuto = $autoDisc > $manualDisc;
-        $disc = $useAuto ? $autoDisc : $manualDisc;
-        $appliedCode = null;
-        if ($useAuto && $auto['applied_code'] !== null && $auto['applied_code'] !== '') {
-            $appliedCode = strtoupper($auto['applied_code']);
-        } elseif ($couponCalc !== null && $couponCalc->isValid && $rawCode !== '') {
-            $appliedCode = strtoupper($rawCode);
-        }
+        $disc = (float) $auto['discount_gross'];
+        $appliedCode = ($disc > 0.0 && $auto['applied_code'] !== null && $auto['applied_code'] !== '')
+            ? strtoupper($auto['applied_code'])
+            : null;
 
         return [
-            'adjusted_tax'   => ShopAutomaticPromotionService::applyDiscountToTaxResult($taxCalc, $disc),
+            'adjusted_tax'   => ShopTaxDiscountAllocator::applyDiscountToTaxResult($taxCalc, $disc),
             'discount_gross' => $disc,
             'applied_code'   => $appliedCode,
-            'used_auto'      => $useAuto,
+            'used_auto'      => $disc > 0.0,
         ];
     }
 
@@ -174,38 +137,16 @@ final readonly class ShopCheckoutFinancialSettlementService
     }
 
     /**
-     * Finalizes coupon/auto-promo redemptions, optional eWallet debit, and 14-day loyalty escrow reward.
+     * Finalizes optional eWallet debit and 14-day loyalty escrow reward.
      *
-     * @param array{
-     *     coupon_calc: ?ShopCouponCalculationDto,
-     *     used_auto: bool,
-     *     applied_code: ?string,
-     *     discount_gross: float
-     * } $promoSettlement
      * @return string Final payment status ('paid' when covered by eWallet, else 'pending').
      */
     public function finalizePostInsertSettlement(
         int $orderId,
         ?int $userId,
-        string $email,
         float $totalGross,
-        bool $useEwallet,
-        array $promoSettlement
+        bool $useEwallet
     ): string {
-        $couponCalc = $promoSettlement['coupon_calc'];
-        $discountGross = $promoSettlement['discount_gross'];
-        if ($promoSettlement['used_auto']) {
-            $this->autoPromo->recordAutoPromotionRedemption($promoSettlement['applied_code'], $discountGross);
-        } elseif ($couponCalc !== null && $couponCalc->isValid && $couponCalc->couponId !== null) {
-            $this->discountEngine?->recordRedemption(
-                $couponCalc->couponId,
-                $userId,
-                $orderId,
-                $discountGross,
-                $email
-            );
-        }
-
         $ewalletUsed = 0.0;
         if ($useEwallet && $userId !== null && $userId > 0 && $totalGross > 0.0) {
             $ewalletUsed = $this->ewallet->debitAvailableBalance($userId, $totalGross, $orderId);

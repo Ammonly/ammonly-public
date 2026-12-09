@@ -256,43 +256,18 @@ if (!$isInstalled && !$isAssetsPath) {
         }
 
         if (!$matchedTier && !isset($response)) {
-            $inferredTier = null;
+            $envProfile = strtolower(trim((string) (
+                $_SERVER['AMMONLY_APP_PROFILE']
+                ?? $_ENV['AMMONLY_APP_PROFILE']
+                ?? (getenv('AMMONLY_APP_PROFILE') ?: '')
+            )));
+            $inferredTier = isset($folderTierMap[$envProfile]) ? $folderTierMap[$envProfile] : null;
             if (
-                preg_match($tierApiPrefixRegex, $safeRelPath, $m)
+                $inferredTier === null
+                && preg_match($tierApiPrefixRegex, $safeRelPath, $m)
                 && isset($folderTierMap[$m[1]])
             ) {
                 $inferredTier = $folderTierMap[$m[1]];
-            } else {
-                $tierHeader = strtolower(trim($request->getHeaderLine('X-App-Tier')));
-                if (isset($folderTierMap[$tierHeader])) {
-                    $inferredTier = $folderTierMap[$tierHeader];
-                } else {
-                    $referer = (string) ($request->getServerParams()['HTTP_REFERER'] ?? '');
-                    if ($referer !== '') {
-                        $refHost = strtolower((string) parse_url($referer, PHP_URL_HOST));
-                        if ($refHost === '' || $refHost === $reqHost) {
-                            $refPath = (string) parse_url($referer, PHP_URL_PATH);
-                            foreach ($folderTierMap as $folderName => $tierInfo) {
-                                $folderPrefix = '/' . $folderName;
-                                if ($refPath === $folderPrefix || str_starts_with($refPath, $folderPrefix . '/')) {
-                                    $inferredTier = $tierInfo;
-                                    break;
-                                }
-                            }
-                        }
-                    }
-                }
-            }
-
-            if ($inferredTier === null) {
-                $envProfile = strtolower(trim((string) (
-                    $_SERVER['AMMONLY_APP_PROFILE']
-                    ?? $_ENV['AMMONLY_APP_PROFILE']
-                    ?? (getenv('AMMONLY_APP_PROFILE') ?: '')
-                )));
-                if (isset($folderTierMap[$envProfile])) {
-                    $inferredTier = $folderTierMap[$envProfile];
-                }
             }
 
             if (

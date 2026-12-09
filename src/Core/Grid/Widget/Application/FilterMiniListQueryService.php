@@ -95,6 +95,7 @@ final readonly class FilterMiniListQueryService
                 $target->readableFields,
                 $params,
                 $context,
+                $target->allFields,
             );
         } catch (InvalidArgumentException $e) {
             throw $e;
@@ -106,6 +107,7 @@ final readonly class FilterMiniListQueryService
     /**
      * @param list<FieldMetadata>  $readableFields
      * @param array<string, mixed> $params
+     * @param list<FieldMetadata>  $allFields
      * @return array{
      *     records: list<array<string, mixed>>,
      *     total: int,
@@ -124,6 +126,7 @@ final readonly class FilterMiniListQueryService
         array $readableFields,
         array $params,
         PermissionContext $context,
+        array $allFields = [],
     ): array {
         $defaultLimit = $filter->perPage > 0 ? min(self::DEFAULT_LIMIT, $filter->perPage) : self::DEFAULT_LIMIT;
         $limit = max(1, min(self::MAX_LIMIT, (int) ($params['limit'] ?? $defaultLimit)));
@@ -147,6 +150,7 @@ final readonly class FilterMiniListQueryService
             || $userScope === 'owner_and_co_owners';
         $effectiveFilter = $this->applyOwnerOnlyCondition($filter, $userScope, $context->actorUserId);
 
+        $securityFields = $allFields !== [] ? $allFields : $this->metadataRepository->findFields($module->id);
         $gridResult = $this->queryBuilder->buildAndExecuteWithoutFacets(
             $module,
             $readableFields,
@@ -154,6 +158,7 @@ final readonly class FilterMiniListQueryService
             $gridRequest,
             $context,
             $applyOwner,
+            $securityFields,
         );
 
         $selectedColumns = $this->selectOrderedColumns($readableFields, $filter, $params);

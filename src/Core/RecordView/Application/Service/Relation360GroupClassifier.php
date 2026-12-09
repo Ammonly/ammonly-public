@@ -23,6 +23,7 @@ final readonly class Relation360GroupClassifier
         'sold_items',
         'inquiries',
         'carts',
+        'reviews',
     ];
 
     private const array FINANCE_DOC_MODULES = [

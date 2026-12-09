@@ -21,14 +21,11 @@ use Exception;
 use PDO;
 
 /**
- * Resolves and caches human-readable display labels for polymorphic relation references
- * with batch table loading, lifecycle/tenant scoping, and actor-segregated cache keys.
- *
- * @package App\Core\Engine\Application\Service
+ * Resolves and caches human-readable display labels for polymorphic relation references.
  */
 final class PolymorphicRelationLabelResolver implements ResettableCacheInterface
 {
-    /** @var list<string> Candidate label columns in priority order. */
+    /** @var list<string> */
     private const array LABEL_KEYS = [
         'invoice_number', 'invoice_no', 'order_number', 'salesorder_no', 'quote_number', 'quote_no',
         'name', 'accountname', 'vendorname', 'title', 'subject', 'ticket_title', 'notes_title',
@@ -37,12 +34,8 @@ final class PolymorphicRelationLabelResolver implements ResettableCacheInterface
         'stage_name', 'projectmilestonename', 'task_name', 'projecttaskname',
         'ticket_no', 'contract_no', 'number', 'code', 'label', 'username',
     ];
-
-    /** @var list<string> Candidate physical columns selected when loading labels. */
-    private const array CANDIDATE_COLUMNS = [
-        ...self::LABEL_KEYS,
-        'first_name', 'last_name', 'firstname', 'lastname',
-    ];
+    /** @var list<string> */
+    private const array CANDIDATE_COLUMNS = [...self::LABEL_KEYS, 'first_name', 'last_name', 'firstname', 'lastname'];
 
     private readonly ScopedRecordLabelBatchLoader $batchLoader;
 
@@ -76,7 +69,18 @@ final class PolymorphicRelationLabelResolver implements ResettableCacheInterface
     public function batchResolveByModules(
         PDO $pdo, array $idsByModule, MetadataRepositoryInterface $metadata, ?PermissionContext $context = null,
     ): array {
-        $result = [];
+        return $this->batchResolveWithLinkability($pdo, $idsByModule, $metadata, $context)['labels'];
+    }
+
+    /**
+     * @param array<string, list<int>> $idsByModule
+     * @return array{labels: array<string, array<int, string>>, unlinked: array<string, array<int, bool>>}
+     */
+    private function batchResolveWithLinkability(
+        PDO $pdo, array $idsByModule, MetadataRepositoryInterface $metadata, ?PermissionContext $context = null,
+    ): array {
+        $labels = [];
+        $unlinked = [];
         foreach ($idsByModule as $moduleName => $ids) {
             $cleanIds = array_values(array_unique(array_filter(
                 array_map('intval', $ids),
@@ -85,13 +89,16 @@ final class PolymorphicRelationLabelResolver implements ResettableCacheInterface
             if ($cleanIds === []) {
                 continue;
             }
-            $moduleLabels = $this->loadModuleLabelsBatch($pdo, $moduleName, $cleanIds, $metadata, $context);
-            if ($moduleLabels !== []) {
-                $result[$moduleName] = $moduleLabels;
+            $res = $this->loadModuleLabelsBatch($pdo, $moduleName, $cleanIds, $metadata, $context);
+            if ($res['labels'] !== []) {
+                $labels[$moduleName] = $res['labels'];
+            }
+            if ($res['unlinked'] !== []) {
+                $unlinked[$moduleName] = $res['unlinked'];
             }
         }
 
-        return $result;
+        return ['labels' => $labels, 'unlinked' => $unlinked];
     }
 
     /**
@@ -104,16 +111,13 @@ final class PolymorphicRelationLabelResolver implements ResettableCacheInterface
         ?PermissionContext $context = null,
     ): array {
         $rows = $this->hydrateFromDedicatedRelationTable($pdo, $rows, $polyFields, $metadata);
-        $neededByModule = $this->collectIdsByModule($rows, $polyFields);
+        $neededByModule = $this->collectIdsByModule($rows, $polyFields, $context !== null);
         if ($neededByModule === []) {
             return $rows;
         }
+        $resolved = $this->batchResolveWithLinkability($pdo, $neededByModule, $metadata, $context);
 
-        return $this->applyLabelsToRows(
-            $rows,
-            $polyFields,
-            $this->batchResolveByModules($pdo, $neededByModule, $metadata, $context)
-        );
+        return $this->applyLabelsToRows($rows, $polyFields, $resolved['labels'], $resolved['unlinked']);
     }
 
     /**
@@ -121,14 +125,14 @@ final class PolymorphicRelationLabelResolver implements ResettableCacheInterface
      * @param list<FieldMetadata>        $polyFields
      * @return array<string, list<int>>
      */
-    private function collectIdsByModule(array $rows, array $polyFields): array
+    private function collectIdsByModule(array $rows, array $polyFields, bool $checkPrepopulated = false): array
     {
         $needed = [];
         foreach ($polyFields as $field) {
             $key = $field->fieldKey;
             $labelKey = $key . '_label';
             foreach ($rows as $row) {
-                if (isset($row[$labelKey])) {
+                if (isset($row[$labelKey]) && !$checkPrepopulated) {
                     continue;
                 }
                 $parsed = PolymorphicRelationTransformer::parse($row[$key] ?? null);
@@ -138,32 +142,31 @@ final class PolymorphicRelationLabelResolver implements ResettableCacheInterface
             }
         }
 
-        $grouped = [];
-        foreach ($needed as $moduleName => $idMap) {
-            $grouped[$moduleName] = array_values($idMap);
-        }
-
-        return $grouped;
+        return array_map('array_values', $needed);
     }
 
     /**
      * @param list<array<string, mixed>>        $rows
      * @param list<FieldMetadata>               $polyFields
      * @param array<string, array<int, string>> $resolved
+     * @param array<string, array<int, bool>>   $unlinked
      * @return list<array<string, mixed>>
      */
-    private function applyLabelsToRows(array $rows, array $polyFields, array $resolved): array
+    private function applyLabelsToRows(array $rows, array $polyFields, array $resolved, array $unlinked = []): array
     {
         foreach ($rows as &$row) {
             foreach ($polyFields as $field) {
                 $key = $field->fieldKey;
                 $labelKey = $key . '_label';
-                if (isset($row[$labelKey])) {
+                $parsed = PolymorphicRelationTransformer::parse($row[$key] ?? null);
+                if ($parsed === null) {
                     continue;
                 }
-                $parsed = PolymorphicRelationTransformer::parse($row[$key] ?? null);
-                if ($parsed !== null && isset($resolved[$parsed['module']][$parsed['id']])) {
+                if (!isset($row[$labelKey]) && isset($resolved[$parsed['module']][$parsed['id']])) {
                     $row[$labelKey] = $resolved[$parsed['module']][$parsed['id']];
+                }
+                if (!empty($unlinked[$parsed['module']][$parsed['id']])) {
+                    $row[$key . '_unlinked'] = true;
                 }
             }
         }
@@ -174,7 +177,7 @@ final class PolymorphicRelationLabelResolver implements ResettableCacheInterface
 
     /**
      * @param list<int> $ids
-     * @return array<int, string>
+     * @return array{labels: array<int, string>, unlinked: array<int, bool>}
      */
     private function loadModuleLabelsBatch(
         PDO $pdo,
@@ -184,29 +187,33 @@ final class PolymorphicRelationLabelResolver implements ResettableCacheInterface
         ?PermissionContext $context,
     ): array {
         $labels = [];
+        $unlinked = [];
         try {
             $mod = $metadata->findModule($moduleName);
             $fields = $metadata->findFields($mod->id);
             $cols = $this->resolveLabelColumns($mod, $fields);
             $pk = $mod->primaryKey !== '' ? $mod->primaryKey : 'id';
-            $loaded = $this->batchLoader->batchLoadFormattedLabels(
+            $loaded = $this->batchLoader->batchLoadDisplayLabelsAndLinkability(
                 $pdo,
                 ['table' => $mod->tableName, 'pk' => $pk, 'cols' => $cols, 'module' => $moduleName],
                 $ids,
                 fn(array $row, string $idKey): string => $this->deriveRowLabel($row, (int) $idKey, $fields),
                 $context
             );
-            foreach ($loaded as $idKey => $label) {
+            foreach ($loaded['labels'] as $idKey => $label) {
                 $intId = (int) $idKey;
                 if ($intId > 0) {
                     $labels[$intId] = $label;
+                    if (!empty($loaded['unlinked'][$idKey])) {
+                        $unlinked[$intId] = true;
+                    }
                 }
             }
         } catch (Exception $e) {
             error_log('Failed to load polymorphic labels batch: ' . $e->getMessage());
         }
 
-        return $labels;
+        return ['labels' => $labels, 'unlinked' => $unlinked];
     }
 
     /**
@@ -342,7 +349,6 @@ final class PolymorphicRelationLabelResolver implements ResettableCacheInterface
         if ($relations !== []) {
             $this->applyResolvedRelations($rows, $relations, $metadata);
         }
-
         return $rows;
     }
 
@@ -356,22 +362,15 @@ final class PolymorphicRelationLabelResolver implements ResettableCacheInterface
         $recordIds = [];
         foreach ($rows as $row) {
             $id = (int) ($row['id'] ?? 0);
-            if ($id <= 0) {
-                continue;
-            }
-            foreach ($polyFields as $field) {
-                if (empty($row[$field->fieldKey])) {
-                    $recordIds[] = $id;
-                    break;
-                }
+            if ($id > 0 && array_any($polyFields, static fn(FieldMetadata $f): bool => empty($row[$f->fieldKey]))) {
+                $recordIds[] = $id;
             }
         }
-
         return $recordIds;
     }
 
     /**
-     * @param list<array<string, mixed>>                                                    $rows
+     * @param list<array<string, mixed>> $rows
      * @param array<int, array<string, array{target_module_id: int, target_record_id: int}>> $relations
      */
     private function applyResolvedRelations(
@@ -379,10 +378,7 @@ final class PolymorphicRelationLabelResolver implements ResettableCacheInterface
     ): void {
         foreach ($rows as &$row) {
             $id = (int) ($row['id'] ?? 0);
-            if (!isset($relations[$id])) {
-                continue;
-            }
-            foreach ($relations[$id] as $relKey => $relData) {
+            foreach ($relations[$id] ?? [] as $relKey => $relData) {
                 if (empty($row[$relKey])) {
                     try {
                         $targetMod = $metadata->findModuleById($relData['target_module_id']);

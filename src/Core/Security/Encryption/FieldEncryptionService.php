@@ -41,6 +41,18 @@ final readonly class FieldEncryptionService
             return $plainText;
         }
 
+        return self::encryptPlaintext($plainText, $customKey, $aad);
+    }
+
+    /**
+     * Encrypts user-supplied plaintext unconditionally without short-circuiting `enc:v1:` prefixes (`#218`).
+     */
+    public static function encryptPlaintext(string $plainText, ?string $customKey = null, string $aad = ''): string
+    {
+        if ($plainText === '') {
+            return '';
+        }
+
         $key = self::resolveKey($customKey);
         $iv = random_bytes(self::IV_LENGTH);
         $tag = '';
@@ -61,6 +73,14 @@ final readonly class FieldEncryptionService
         }
 
         return self::ENCRYPTED_PREFIX . base64_encode($iv . $tag . $cipherRaw);
+    }
+
+    /**
+     * Builds deterministic AEAD Additional Authenticated Data binding a ciphertext to `(moduleId, fieldKey)`.
+     */
+    public static function buildFieldAad(int $moduleId, string $fieldKey): string
+    {
+        return 'uitype1030:' . $moduleId . ':' . $fieldKey;
     }
 
     /**

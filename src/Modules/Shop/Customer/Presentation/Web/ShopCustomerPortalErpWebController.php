@@ -104,9 +104,9 @@ final readonly class ShopCustomerPortalErpWebController
 
     public function bookAppointment(ServerRequestInterface $request): ResponseInterface
     {
-        [, $userId] = $this->resolveSessionAndUser($request);
-        if ($userId === null) {
-            return $this->redirect(self::ROUTE_LOGIN);
+        [, $userId, $denied] = $this->resolveVerifiedOrderSession($request);
+        if ($denied !== null || $userId === null) {
+            return $denied ?? $this->redirect(self::ROUTE_LOGIN);
         }
         $dto = $this->hydrateDto($request);
         try {
@@ -168,17 +168,6 @@ final readonly class ShopCustomerPortalErpWebController
         }
 
         return $res;
-    }
-
-    public function cancelOrder(ServerRequestInterface $request, int $orderId): ResponseInterface
-    {
-        [, $userId, $denied] = $this->resolveVerifiedOrderSession($request, 'shop.cancel_unpaid_order');
-        if ($denied !== null || $userId === null) {
-            return $denied ?? $this->redirect(self::ROUTE_LOGIN);
-        }
-        $this->erpBridge->cancelUnpaidCustomerOrder($orderId, $userId);
-
-        return $this->redirect('/shop/account/orders/' . $orderId);
     }
 
     public function downloadKsefXml(ServerRequestInterface $request, int $orderId): ResponseInterface

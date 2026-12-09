@@ -44,19 +44,23 @@ final readonly class DockerNginxConfigRenderer
             $tier = $desc->name;
             $upstreams[] = "    upstream php_{$tier} {\n        server app_{$tier}:9000;\n        keepalive 16;\n    }";
             $uriMaps[] = $this->renderTierUriMapLine($tier, $desc->routeSegment);
+            $prefixLetter = rtrim($desc->prefix, '_') ?: substr($tier, 0, 1);
+            $uriMaps[] = "        ~^/assets/theme-tokens/{$prefixLetter}-\\d+- php_{$tier};";
         }
 
         $httpRedirects = $this->renderPort80RedirectBlocks($blueprint, $acme);
         $serverBlocks = $blueprint->routingMode === InstallBlueprintDto::ROUTING_SUBDOMAINS
             ? $this->renderSubdomainServers($blueprint)
             : $this->renderSingleDomainServer($blueprint);
+        $defaultBodyMb = $this->rateLimits->defaultMaxBodySizeMb();
 
         return "user nginx;\nworker_processes auto;\npid /var/run/nginx.pid;\n"
             . "error_log /var/log/nginx/error.log warn;\nevents { worker_connections 2048; }\nhttp {\n"
             . "    include /etc/nginx/mime.types;\n    default_type application/octet-stream;\n"
-            . "    server_tokens off;\n    client_max_body_size 128M;\n"
+            . "    server_tokens off;\n    client_max_body_size {$defaultBodyMb}M;\n"
             . $this->rateLimits->renderZones()
             . $this->renderCompressionDirectives()
+            . $this->renderShopCookieSanitizerMaps()
             . implode("\n", $upstreams) . "\n"
             . "    map \$request_uri \$effective_backend {\n" . implode("\n", $uriMaps) . "\n"
             . "        default {$defaultPool};\n    }\n"
@@ -64,7 +68,10 @@ final readonly class DockerNginxConfigRenderer
             . "    server {\n        listen 80 default_server;\n        server_name _;\n{$acme}"
             . "        location / { return 444; }\n    }\n"
             . "    ssl_protocols TLSv1.2 TLSv1.3;\n    ssl_certificate {$certPath};\n"
-            . "    ssl_certificate_key {$keyPath};\n" . $serverBlocks . "}\n";
+            . "    ssl_certificate_key {$keyPath};\n"
+            . "    server {\n        listen 443 ssl default_server;\n        http2 on;\n        server_name _;\n"
+            . "        location / { return 444; }\n    }\n"
+            . $serverBlocks . "}\n";
     }
 
     private function renderCompressionDirectives(): string
@@ -88,6 +95,22 @@ final readonly class DockerNginxConfigRenderer
         ]));
 
         return '        ~^/(' . implode('|', $patterns) . ")(/|\\?|$) php_{$tier};";
+    }
+
+    private function renderShopCookieSanitizerMaps(): string
+    {
+        return "    map \$http_cookie \$cookie_no_panel {\n"
+            . "        '~^(.*)(?:^|;\\s*)(?:__Host-)?ammonly_panel_sess=[^;]*(.*)\$' \"\$1\$2\";\n"
+            . "        default \$http_cookie;\n    }\n"
+            . "    map \$cookie_no_panel \$cookie_no_crm {\n"
+            . "        '~^(.*)(?:^|;\\s*)(?:__Host-)?ammonly_crm_sess=[^;]*(.*)\$' \"\$1\$2\";\n"
+            . "        default \$cookie_no_panel;\n    }\n"
+            . "    map \$cookie_no_crm \$shop_sanitized_cookie {\n"
+            . "        '~^(.*)(?:^|;\\s*)(?:__Host-)?ammonly_helpdesk_sess=[^;]*(.*)\$' \"\$1\$2\";\n"
+            . "        default \$cookie_no_crm;\n    }\n"
+            . "    map \$effective_backend \$forwarded_http_cookie {\n"
+            . "        php_shop \$shop_sanitized_cookie;\n"
+            . "        default  \$http_cookie;\n    }\n";
     }
 
     private function renderPort80RedirectBlocks(InstallBlueprintDto $blueprint, string $acme): string
@@ -125,13 +148,16 @@ final readonly class DockerNginxConfigRenderer
         return array_values(array_unique($hosts));
     }
 
-    private function renderSingleDomainServer(InstallBlueprintDto $blueprint): string
-    {
-        $serverName = $blueprint->baseDomain ?: 'localhost';
+    private function renderSingleDomainServer(
+        InstallBlueprintDto $blueprint,
+        ?string $explicitServerNames = null,
+    ): string {
+        $baseName = $blueprint->baseDomain ?: 'localhost';
+        $serverNames = $explicitServerNames ?? ($baseName === 'ingress' ? 'ingress' : "{$baseName} ingress");
 
         return "    server {\n"
-            . "        listen 443 ssl default_server;\n        http2 on;\n"
-            . "        server_name {$serverName} _;\n"
+            . "        listen 443 ssl;\n        http2 on;\n"
+            . "        server_name {$serverNames};\n"
             . "        root /var/www/html/public;\n        index index.php;\n        autoindex off;\n"
             . $this->renderSecurityHeaders()
             . $this->renderThemeTokensLocation()
@@ -148,15 +174,12 @@ final readonly class DockerNginxConfigRenderer
     private function renderSubdomainServers(InstallBlueprintDto $blueprint): string
     {
         $blocks = [];
-        $isFirst = true;
         foreach ($blueprint->enabledTiers as $rawTier) {
             $tier = DockerTierManifestResolver::assertSafeTierIdentifier($rawTier);
             $domain = $blueprint->tierDomains[$tier] ?? ($tier . '.' . $blueprint->baseDomain);
-            $defaultFlag = $isFirst ? ' default_server' : '';
-            $isFirst = false;
             $profileParam = "            fastcgi_param AMMONLY_APP_PROFILE {$tier};\n";
             $blocks[] = "    server {\n"
-                . "        listen 443 ssl{$defaultFlag};\n        http2 on;\n"
+                . "        listen 443 ssl;\n        http2 on;\n"
                 . "        server_name {$domain};\n"
                 . "        root /var/www/html/public;\n        index index.php;\n        autoindex off;\n"
                 . $this->renderSecurityHeaders()
@@ -169,6 +192,7 @@ final readonly class DockerNginxConfigRenderer
                 . $this->renderFastCgiLocations("php_{$tier}", $profileParam)
                 . "    }\n";
         }
+        $blocks[] = $this->renderSingleDomainServer($blueprint, 'ingress');
 
         return implode('', $blocks);
     }
@@ -225,7 +249,13 @@ final readonly class DockerNginxConfigRenderer
 
     private function renderFastCgiLocations(string $upstream, string $extraParam): string
     {
+        $cookieFilter = match ($upstream) {
+            'php_shop'           => "            fastcgi_param HTTP_COOKIE \$shop_sanitized_cookie;\n",
+            '$effective_backend' => "            fastcgi_param HTTP_COOKIE \$forwarded_http_cookie;\n",
+            default              => '',
+        };
         $base = "            include fastcgi_params;\n"
+            . $cookieFilter
             . "            fastcgi_intercept_errors off;\n"
             . "            error_page 502 504 =503 /__ammonly_503.html;\n"
             . "            fastcgi_pass {$upstream};\n"

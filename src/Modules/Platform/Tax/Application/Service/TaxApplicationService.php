@@ -72,19 +72,27 @@ final readonly class TaxApplicationService
         if ($dto->taxCode === '' || $dto->taxName === '') {
             throw new InvalidArgumentException('Tax code and name are required.');
         }
+        if (!is_finite($dto->ratePercent) || $dto->ratePercent < 0.0 || $dto->ratePercent > 100.0) {
+            throw new InvalidArgumentException('Tax rate percent must be between 0 and 100.');
+        }
+        $calcMode = TaxCalculationMode::tryFrom($dto->calculationMode);
+        $taxStatus = TaxStatus::tryFrom($dto->taxStatus);
+        if ($calcMode === null || $taxStatus === null) {
+            throw new InvalidArgumentException('Invalid tax calculation mode or status.');
+        }
 
         $taxRate = new TaxRate(
-            id: $dto->id,
+            id: ($dto->id !== null && $dto->id > 0) ? $dto->id : null,
             taxCode: $dto->taxCode,
             taxName: $dto->taxName,
             ratePercent: $dto->ratePercent,
-            calculationMode: TaxCalculationMode::from($dto->calculationMode),
-            taxStatus: TaxStatus::from($dto->taxStatus),
+            calculationMode: $calcMode,
+            taxStatus: $taxStatus,
             legalExemptionNote: $dto->legalExemptionNote,
             fiscalCode: $dto->fiscalCode,
             isDefault: $dto->isDefault,
             isActive: $dto->isActive,
-            owner: $owner,
+            owner: max(1, $owner),
         );
 
         return $this->taxRateRepo->save($taxRate);

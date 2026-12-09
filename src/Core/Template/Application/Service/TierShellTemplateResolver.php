@@ -53,6 +53,8 @@ final readonly class TierShellTemplateResolver
         $this->repository = $repository ?? new SqlViewTemplateRepository($this->pdo, $this->tier);
     }
 
+    public function getTier(): AppTier { return $this->tier; }
+
     /**
      * Resolves the active shell template via the 3-step cascade and selects the Twig layout for `$context`.
      *
@@ -356,10 +358,7 @@ final readonly class TierShellTemplateResolver
     /** @return array<string, mixed> */
     private function decodeJsonMap(mixed $raw): array
     {
-        if (!is_string($raw) || trim($raw) === '') {
-            return [];
-        }
-        $decoded = json_decode($raw, true);
+        $decoded = (is_string($raw) && trim($raw) !== '') ? json_decode($raw, true) : null;
 
         return is_array($decoded) ? $decoded : [];
     }

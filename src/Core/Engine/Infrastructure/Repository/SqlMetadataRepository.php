@@ -306,13 +306,13 @@ final readonly class SqlMetadataRepository implements MetadataRepositoryInterfac
             ? array_values(array_filter(array_map('intval', $arr), static fn(int $id): bool => $id > 0)) : [];
     }
 
-    public function findAllUserOptions(?string $p = null): array
+    public function findAllUserOptions(?string $p = null, ?PermissionContext $c = null): array
     {
-        return $this->optionsResolver->findAllUserOptions($p);
+        return $this->optionsResolver->findAllUserOptions($p, 0, $c);
     }
-    public function findAllStructureOptions(?string $p = null): array
+    public function findAllStructureOptions(?string $p = null, ?PermissionContext $c = null): array
     {
-        return $this->optionsResolver->findAllStructureOptions($p);
+        return $this->optionsResolver->findAllStructureOptions($p, $c);
     }
     public function findAllPicklistOptions(?int $m = null): array
     {
@@ -344,9 +344,14 @@ final readonly class SqlMetadataRepository implements MetadataRepositoryInterfac
     {
         $gridTable = "{$this->tablePrefix}core_relation_grid_records";
         $widgetTable = "{$this->tablePrefix}core_widget_records";
-        $tabIdCol = SqlTableSchemaHelper::hasColumn($this->pdo, $gridTable, 'tab_id') ? ', rg.`tab_id`' : '';
+        $optCols = '';
+        foreach (['tab_id', 'owner', 'created_by', 'is_private', 'is_shared', 'shared_with', 'special_access'] as $c) {
+            if (SqlTableSchemaHelper::hasColumn($this->pdo, $gridTable, $c)) {
+                $optCols .= ", rg.`{$c}`";
+            }
+        }
         $sql = "SELECT rg.`id`, rg.`name`, rg.`label`, rg.`module_id`, rg.`widget_id`, rg.`pos_x`, rg.`pos_y`, "
-            . "rg.`width`, rg.`height`, rg.`is_locked`, rg.`widget_params`, rg.`is_active`, rg.`sort_order`{$tabIdCol},"
+            . "rg.`width`, rg.`height`, rg.`is_locked`, rg.`widget_params`, rg.`is_active`, rg.`sort_order`{$optCols},"
             . ' w.`id` AS `w_id`, w.`name` AS `w_name`, w.`label` AS `w_label`, w.`category` AS `w_category`,'
             . ' w.`handler_class` AS `w_handler_class`, w.`default_w` AS `w_default_w`, w.`default_h` AS `w_default_h`,'
             . ' w.`min_w` AS `w_min_w`, w.`max_w` AS `w_max_w`, w.`min_h` AS `w_min_h`, w.`max_h` AS `w_max_h`,'

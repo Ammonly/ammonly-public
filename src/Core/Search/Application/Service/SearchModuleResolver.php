@@ -314,7 +314,9 @@ final readonly class SearchModuleResolver
         }
 
         return $this->accessRepo === null
-            || $this->accessRepo->getModuleLevel($module->name)->isPublic()
+            || ($context->actorAccessId !== null
+                ? $this->accessRepo->getModuleLevel($module->name, $context->actorAccessId)
+                : $this->accessRepo->getModuleLevel($module->name))->isPublic()
             || $module->hasOwnerScope();
     }
 

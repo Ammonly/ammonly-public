@@ -73,9 +73,11 @@
                                 <option value="order_support" {{ curCat == 'order_support' ? 'selected' : '' }}>
                                     {{ 'ticket_cat_order_support'|trans('shop')|default('Order & Delivery Support') }}
                                 </option>
-                                <option value="return" {{ curCat == 'return' ? 'selected' : '' }}>
-                                    {{ 'ticket_cat_return'|trans('shop')|default('Product Return (14 days)') }}
-                                </option>
+                                {% if storefront_config.ticket_return_category_enabled|default(false) %}
+                                    <option value="return" {{ curCat == 'return' ? 'selected' : '' }}>
+                                        {{ 'ticket_cat_return'|trans('shop')|default('Product Return (14 days)') }}
+                                    </option>
+                                {% endif %}
                                 <option value="complaint" {{ curCat == 'complaint' ? 'selected' : '' }}>
                                     {{ 'ticket_cat_complaint'|trans('shop')|default('Warranty Complaint (RMA)') }}
                                 </option>

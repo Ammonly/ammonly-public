@@ -8,12 +8,14 @@ namespace App\Modules\Inventory\Presentation\Htmx;
 
 defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
+use App\Core\Api\Application\Security\BusinessRecordStateLockGuard;
 use App\Core\Engine\Application\Security\PermissionContextFactory;
 use App\Core\Engine\Application\Security\PermissionGuard;
 use App\Core\Engine\Application\Service\InventoryApplicationService;
 use App\Core\Engine\Application\Service\InventoryCalculationService;
 use App\Core\Engine\Application\Service\UniversalCrudService;
 use App\Core\Engine\Application\Service\UniversalCrudServiceInterface;
+use App\Core\Engine\Domain\Exception\ModuleNotFoundException;
 use App\Core\Engine\Domain\Exception\PermissionDeniedException;
 use App\Core\Engine\Domain\Exception\RecordNotFoundException;
 use App\Core\Engine\Domain\Model\PermissionContext;
@@ -38,6 +40,7 @@ final class InventoryItemsHtmxController
     private const string HTML_CONTENT_TYPE = 'text/html; charset=utf-8';
     private const string TEMPLATE_ITEMS_TABLE = 'inventory/partials/items_table.twig';
     private const string MSG_ACCESS_DENIED = 'Access denied.';
+    private const string MSG_MODULE_NOT_FOUND = 'Module not found.';
 
     private readonly InventoryCalculationService $calculationService;
     private readonly InventoryRowHydrator $rowHydrator;
@@ -84,12 +87,11 @@ final class InventoryItemsHtmxController
     /** Renders inventory line items table for a record (GET /htmx/inventory/{module}/{recordId}/items). */
     public function items(ServerRequestInterface $request, string $moduleName, int $recordId): ResponseInterface
     {
-        $denied = $this->authorizeAccess($request, $moduleName, $recordId, 'view', $ctx);
-        if ($denied !== null) {
-            return $denied;
+        $denied = $this->authorizeAccess($request, $moduleName, $recordId, 'view', $ctx, $module);
+        if ($denied !== null || $module === null) {
+            return $denied ?? $this->alertResponse(self::MSG_MODULE_NOT_FOUND, 404);
         }
 
-        $module = $this->metadataRepository->findModule($moduleName);
         if ($recordId <= 0) {
             $fields = $this->inventoryService->getInventoryFields((int) $module->id);
             $items = [$this->calculationService->createDefaultItemRow(10, 'product')];
@@ -103,7 +105,8 @@ final class InventoryItemsHtmxController
         }
 
         $features = $this->viewModelBuilder->detectActiveFeatures();
-        $items = $this->hydrateMissingCatalogNames($items, $features);
+        $effectiveGuard = $this->resolveEffectiveGuard();
+        $items = $this->viewModelBuilder->hydrateMissingCatalogNames($items, $features, $ctx, $effectiveGuard);
         $modes = $this->viewModelBuilder->loadRecordModes((string) $module->tableName, $recordId);
         $modes['enable_discounts'] = $features['discounts'] && $modes['discount_mode'] !== 'disabled';
         $modes['enable_taxes'] = $features['taxes'] && $modes['tax_mode'] !== 'disabled';
@@ -127,7 +130,10 @@ final class InventoryItemsHtmxController
         $envelope = $this->viewModelBuilder->buildContextEnvelope(
             $modes, $currencies, $currencyCode, $exchangeRate, $features, $baseCurrency
         );
-        $viewParams = $this->viewModelBuilder->buildViewParams($module, $recordId, $fields, $calculated, $envelope);
+        $viewParams = $this->viewModelBuilder->buildViewParams(
+            $module, $recordId, $fields, $calculated, $envelope,
+            ['actor_context' => $ctx, 'permission_guard' => $effectiveGuard]
+        );
 
         return $this->htmlResponse($this->twig->render(self::TEMPLATE_ITEMS_TABLE, $viewParams));
     }
@@ -135,16 +141,15 @@ final class InventoryItemsHtmxController
     /** Recalculates items live without saving (POST /htmx/inventory/{module}/{recordId}/calculate). */
     public function calculate(ServerRequestInterface $request, string $moduleName, int $recordId): ResponseInterface
     {
-        $denied = $this->authorizeAccess($request, $moduleName, $recordId, 'view', $ctx);
-        if ($denied !== null) {
-            return $denied;
+        $denied = $this->authorizeAccess($request, $moduleName, $recordId, 'view', $ctx, $module);
+        if ($denied !== null || $module === null) {
+            return $denied ?? $this->alertResponse(self::MSG_MODULE_NOT_FOUND, 404);
         }
 
-        $module = $this->metadataRepository->findModule($moduleName);
         $fields = $this->inventoryService->getInventoryFields($module->id);
         $data = $request->getParsedBody();
         $body = is_array($data) ? $data : [];
-        $rawItems = $this->prepareItemsForCalculation($body);
+        $rawItems = $this->prepareItemsForCalculation($body, $ctx);
 
         $features = $this->viewModelBuilder->detectActiveFeatures();
         $modes = $this->viewModelBuilder->resolveRequestModes(
@@ -167,7 +172,12 @@ final class InventoryItemsHtmxController
             $modes, $currencies, $currencyCode, $exchangeRate, $features
         );
         $viewParams = $this->viewModelBuilder->buildViewParams(
-            $module, $recordId, $fields, $calculated, $envelope, ['is_fullscreen' => !empty($body['is_fullscreen'])]
+            $module, $recordId, $fields, $calculated, $envelope,
+            [
+                'is_fullscreen' => !empty($body['is_fullscreen']),
+                'actor_context' => $ctx,
+                'permission_guard' => $this->resolveEffectiveGuard(),
+            ]
         );
 
         return $this->htmlResponse($this->twig->render(self::TEMPLATE_ITEMS_TABLE, $viewParams));
@@ -176,22 +186,27 @@ final class InventoryItemsHtmxController
     /** Saves line items to database (POST /htmx/inventory/{module}/{recordId}/save-items). */
     public function save(ServerRequestInterface $request, string $moduleName, int $recordId): ResponseInterface
     {
-        $action = $recordId > 0 ? 'edit' : 'create';
-        $denied = $this->authorizeAccess($request, $moduleName, $recordId, $action, $ctx);
-        if ($denied !== null) {
-            return $denied;
-        }
-
         try {
-            $module = $this->metadataRepository->findModule($moduleName);
+            $action = $recordId > 0 ? 'edit' : 'create';
+            $denied = $this->authorizeAccess($request, $moduleName, $recordId, $action, $ctx, $module);
+            if ($denied !== null || $module === null) {
+                return $denied ?? $this->alertResponse(self::MSG_MODULE_NOT_FOUND, 404);
+            }
+
             $data = $request->getParsedBody();
             $body = is_array($data) ? $data : [];
             $submittedItems = (isset($body['items']) && is_array($body['items'])) ? $body['items'] : [];
-            $rawItems = $this->rowHydrator->hydrateItemsFromRequest(
-                $submittedItems, $this->catalogProvider->getCatalogItems()
-            );
-
+            $effectiveGuard = $this->resolveEffectiveGuard();
             $features = $this->viewModelBuilder->detectActiveFeatures();
+            $catalog = $this->catalogProvider->getCatalogItems(
+                $features['products'] ?? false,
+                $features['services'] ?? false,
+                $features['digitals'] ?? false,
+                $ctx,
+                $effectiveGuard
+            );
+            $rawItems = $this->rowHydrator->hydrateItemsFromRequest($submittedItems, $catalog);
+
             $modes = $this->viewModelBuilder->resolveRequestModes(
                 $this->rowHydrator, $this->currencyResolver, $body, $features, $rawItems
             );
@@ -226,7 +241,12 @@ final class InventoryItemsHtmxController
             );
             $viewParams = $this->viewModelBuilder->buildViewParams(
                 $module, $recordId, $fields, $calculated, $envelope,
-                ['saved_success' => true, 'is_fullscreen' => !empty($body['is_fullscreen'])]
+                [
+                    'saved_success' => true,
+                    'is_fullscreen' => !empty($body['is_fullscreen']),
+                    'actor_context' => $ctx,
+                    'permission_guard' => $effectiveGuard,
+                ]
             );
             $triggerPayload = [
                 'recordUpdated' => ['id' => $recordId, 'module' => $moduleName, 'summary' => $calculated['summary']],
@@ -245,7 +265,8 @@ final class InventoryItemsHtmxController
         string $moduleName,
         int $recordId,
         string $action,
-        ?PermissionContext &$resolvedContext = null
+        ?PermissionContext &$resolvedContext = null,
+        ?\App\Core\Engine\Domain\Model\ModuleMetadata &$resolvedModule = null
     ): ?ResponseInterface {
         $attr = $request->getAttribute(PermissionContext::class);
         $resolvedContext = $attr instanceof PermissionContext
@@ -260,9 +281,24 @@ final class InventoryItemsHtmxController
             return $this->alertResponse(self::MSG_ACCESS_DENIED, 403);
         }
 
-        return $recordId > 0
-            ? $this->authorizeCrudRecordAccess($guard, $resolvedContext, $moduleName, $recordId, $action)
-            : null;
+        return $this->assertInventoryModuleSupported($moduleName, $resolvedModule)
+            ?? ($recordId > 0
+                ? $this->authorizeCrudRecordAccess($guard, $resolvedContext, $moduleName, $recordId, $action)
+                : null);
+    }
+
+    private function assertInventoryModuleSupported(
+        string $moduleName,
+        ?\App\Core\Engine\Domain\Model\ModuleMetadata &$resolvedModule = null
+    ): ?ResponseInterface {
+        try {
+            $resolvedModule = $this->metadataRepository->findModule($moduleName);
+        } catch (ModuleNotFoundException) {
+            return $this->alertResponse(self::MSG_MODULE_NOT_FOUND, 404);
+        }
+
+        return $resolvedModule->hasInventory
+            ? null : $this->alertResponse('Module does not support inventory items.', 404);
     }
 
     private function isModuleOperationPermitted(
@@ -279,11 +315,8 @@ final class InventoryItemsHtmxController
 
     private function resolveEffectiveGuard(): ?PermissionGuard
     {
-        if ($this->permissionGuard !== null) {
-            return $this->permissionGuard;
-        }
-
-        return $this->crudService instanceof UniversalCrudService ? $this->crudService->getPermissionGuard() : null;
+        return $this->permissionGuard
+            ?? ($this->crudService instanceof UniversalCrudService ? $this->crudService->getPermissionGuard() : null);
     }
 
     private function authorizeCrudRecordAccess(
@@ -291,19 +324,24 @@ final class InventoryItemsHtmxController
     ): ?ResponseInterface {
         try {
             $record = $this->crudService?->read($moduleName, $recordId, $ctx) ?? [];
-            if (isset($record['special_access']) && (int) $record['special_access'] !== 1) {
-                return $this->alertResponse('Record not found.', 404);
-            }
-            $op = $action === 'view' ? 'read' : 'edit';
-
-            return !$guard->canRecord($ctx, $record + ['module_name' => $moduleName], $op)
-                ? $this->alertResponse(self::MSG_ACCESS_DENIED, 403) : null;
         } catch (PermissionDeniedException | RecordNotFoundException $e) {
             $isNotFound = $e instanceof RecordNotFoundException;
             return $this->alertResponse(
                 $isNotFound ? 'Record not found.' : 'Access denied to record.', $isNotFound ? 404 : 403
             );
         }
+        if (isset($record['special_access']) && (int) $record['special_access'] !== 1) {
+            return $this->alertResponse('Record not found.', 404);
+        }
+        $op = $action === 'view' ? 'read' : 'edit';
+        $canRec = $guard->canRecord($ctx, $record + ['module_name' => $moduleName], $op);
+        $isLocked = $op !== 'read'
+            && (new BusinessRecordStateLockGuard())->detectMutationBlockReason(
+                $moduleName, $record, 'edit_items', [], [], $ctx, $guard
+            ) !== null;
+        $msg = $isLocked ? 'Record is locked and cannot be modified.' : self::MSG_ACCESS_DENIED;
+
+        return (!$canRec || $isLocked) ? $this->alertResponse($msg, 403) : null;
     }
 
     private function alertResponse(string $message, int $status): ResponseInterface
@@ -329,10 +367,18 @@ final class InventoryItemsHtmxController
     }
 
     /** @param array<string, mixed> $body @return array<int, array<string, mixed>> */
-    private function prepareItemsForCalculation(array $body): array
+    private function prepareItemsForCalculation(array $body, ?PermissionContext $ctx = null): array
     {
+        $features = $this->viewModelBuilder->detectActiveFeatures();
+        $catalog = $this->catalogProvider->getCatalogItems(
+            $features['products'] ?? false,
+            $features['services'] ?? false,
+            $features['digitals'] ?? false,
+            $ctx,
+            $this->resolveEffectiveGuard()
+        );
         $rawItems = (isset($body['items']) && is_array($body['items'])) ? array_values($body['items']) : [];
-        $rawItems = $this->rowHydrator->hydrateItemsFromRequest($rawItems, $this->catalogProvider->getCatalogItems());
+        $rawItems = $this->rowHydrator->hydrateItemsFromRequest($rawItems, $catalog);
         $rawItems = $this->calculationService->processRowMutations($body, $rawItems);
 
         return $rawItems === []
@@ -346,38 +392,5 @@ final class InventoryItemsHtmxController
         $response->getBody()->write($html);
 
         return $response;
-    }
-
-    /**
-     * @param array<int, array<string, mixed>> $items
-     * @param array<string, bool>              $features
-     * @return array<int, array<string, mixed>>
-     */
-    private function hydrateMissingCatalogNames(array $items, array $features): array
-    {
-        if ($items === []) {
-            return [];
-        }
-        $catalog = $this->catalogProvider->getCatalogItems(
-            $features['products'] ?? false, $features['services'] ?? false, $features['digitals'] ?? false
-        );
-        $byId = [];
-        foreach ($catalog as $cat) {
-            $cid = (int) ($cat['id'] ?? 0);
-            if ($cid > 0) {
-                $byId[((string) ($cat['type'] ?? 'product')) . ':' . $cid] = (string) ($cat['name'] ?? '');
-                $byId[$cid] = (string) ($cat['name'] ?? '');
-            }
-        }
-        foreach ($items as &$row) {
-            $iid = (int) ($row['item_id'] ?? 0);
-            if (trim((string) ($row['item_name'] ?? '')) === '' && $iid > 0) {
-                $itype = (string) ($row['item_type'] ?? 'product');
-                $row['item_name'] = $byId["{$itype}:{$iid}"] ?? $byId[$iid] ?? '';
-            }
-        }
-        unset($row);
-
-        return $items;
     }
 }

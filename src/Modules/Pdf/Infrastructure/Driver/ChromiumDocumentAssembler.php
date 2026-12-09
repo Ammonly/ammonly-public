@@ -9,7 +9,10 @@ namespace App\Modules\Pdf\Infrastructure\Driver;
 defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
 use App\Core\Security\Sanitizer\HtmlSanitizerService;
+use App\Core\Settings\Infrastructure\Service\RuntimeSettingResolver;
 use App\Modules\Pdf\Infrastructure\Repository\SqlPdfMetadataLookupRepository;
+use App\Modules\Pdf\Infrastructure\Security\PdfCssAndUriSanitizer;
+use Closure;
 use DOMDocument;
 use DOMElement;
 use DOMNode;
@@ -45,6 +48,18 @@ final readonly class ChromiumDocumentAssembler
         'src', 'href', 'action', 'data', 'poster', 'background',
         'cite', 'longdesc', 'ping', 'usemap', 'dynsrc', 'lowsrc', 'srcset',
     ];
+
+    /**
+     * @param ?Closure(): bool               $allowRemoteImagesResolver Override for `pdf.allow_verified_remote_images`.
+     * @param ?Closure(string): ?string      $remoteImageFetcher        Optional IP-pinned remote image fetcher.
+     * @param ?Closure(string): list<string> $dnsResolver               Optional DNS resolver for `SsrfGuard`.
+     */
+    public function __construct(
+        private ?Closure $allowRemoteImagesResolver = null,
+        private ?Closure $remoteImageFetcher = null,
+        private ?Closure $dnsResolver = null,
+    ) {
+    }
 
     /**
      * Wraps raw HTML with modern HTML5 doctype, metadata, CSS Paged Media, and watermark.
@@ -269,7 +284,14 @@ CSS;
                 continue;
             }
             if (in_array($lower, self::URI_ATTRIBUTES, true)) {
-                $safeUri = $this->sanitizeUriValue($element->getAttribute($name), $tag, $lower);
+                $safeUri = PdfCssAndUriSanitizer::sanitizeElementUri(
+                    $element->getAttribute($name),
+                    $tag,
+                    $lower,
+                    $this->isVerifiedRemoteImagePrefetchEnabled(),
+                    $this->remoteImageFetcher,
+                    $this->dnsResolver
+                );
                 $element->setAttribute($name, $safeUri);
             }
         }
@@ -281,90 +303,18 @@ CSS;
             || in_array($lowerName, ['srcdoc', 'formaction', 'xlink:href', 'xmlns:xlink'], true);
     }
 
-    private function sanitizeUriValue(string $rawValue, string $tag, string $attr): string
+    private function isVerifiedRemoteImagePrefetchEnabled(): bool
     {
-        $decoded = html_entity_decode($rawValue, ENT_QUOTES | ENT_HTML5, 'UTF-8');
-        $compact = (string) preg_replace('/[\x00-\x20\x7F]+/', '', $decoded);
-        if ($attr === 'srcset' || $compact === '') {
-            return '';
-        }
-        $isRasterDataImg = $tag === 'img' && $attr === 'src' && $this->isSafeRasterDataUri($compact);
-        if (str_starts_with($compact, '#') || $isRasterDataImg) {
-            return $compact;
+        if ($this->allowRemoteImagesResolver !== null) {
+            return (bool) ($this->allowRemoteImagesResolver)();
         }
 
-        return $this->resolvePermittedWebOrRelativeUri($compact, trim($decoded), $tag, $attr);
-    }
-
-    private function resolvePermittedWebOrRelativeUri(
-        string $compact,
-        string $trimmedDecoded,
-        string $tag,
-        string $attr
-    ): string {
-        if ($this->isSafeRelativePath($compact)) {
-            return $compact;
-        }
-        if (preg_match('/^([a-zA-Z][a-zA-Z0-9+.-]*):/', $compact, $m) === 1) {
-            return $this->resolveSchemeUri(strtolower($m[1]), $trimmedDecoded, $tag === 'a' && $attr === 'href');
-        }
-
-        return (
-            !str_contains($compact, ':')
-            && !str_contains($compact, '\\')
-            && !str_starts_with($compact, '//')
-            && !str_contains($compact, '..')
-        )
-            ? $trimmedDecoded
-            : '';
-    }
-
-    private function resolveSchemeUri(string $scheme, string $trimmedDecoded, bool $isAnchorHref): string
-    {
-        $allowed = $isAnchorHref ? ['https', 'http', 'mailto', 'tel'] : ['https', 'http'];
-        if (!in_array($scheme, $allowed, true)) {
-            return '';
-        }
-        if (!$isAnchorHref && !\App\Core\Security\Http\SsrfGuard::isUrlSafe($trimmedDecoded)) {
-            return '';
-        }
-
-        return $trimmedDecoded;
-    }
-
-    private function isSafeRelativePath(string $compact): bool
-    {
-        return str_starts_with($compact, '/')
-            && !str_starts_with($compact, '//')
-            && !str_starts_with($compact, '/\\')
-            && !str_contains($compact, '..');
-    }
-
-    private function isSafeRasterDataUri(string $compact): bool
-    {
-        return preg_match(
-            '/^data:image\/(?:png|jpeg|jpg|gif|webp);base64,[a-z0-9+\/=]+$/i',
-            $compact
-        ) === 1;
+        return RuntimeSettingResolver::getBool('pdf.allow_verified_remote_images', default: false);
     }
 
     private function sanitizeCssText(string $css): string
     {
-        if (trim($css) === '') {
-            return '';
-        }
-        $decoded = (string) preg_replace_callback(
-            '/\\\\([0-9a-fA-F]{1,6})\s?/',
-            static fn(array $m): string => mb_chr((int) hexdec($m[1]), 'UTF-8') ?: '',
-            $css
-        );
-        $cleaned = (string) preg_replace('#/\*.*?\*/#s', '', $decoded);
-        $cleaned = (string) preg_replace('#@import\b[^;{]*(?:;|\{[^}]*\}|$)#is', '', $cleaned);
-        $cleaned = (string) preg_replace('#url\s*\([^)]*\)#is', 'none', $cleaned);
-        $cleaned = (string) preg_replace('#expression\s*\([^)]*\)#is', 'none', $cleaned);
-        $cleaned = (string) preg_replace('#(?:-moz-binding|behavior)\s*:[^;\}]+;?#is', '', $cleaned);
-
-        return trim((string) preg_replace('#</?\s*style[^>]*>#i', '', strip_tags($cleaned)));
+        return PdfCssAndUriSanitizer::sanitizeCss($css);
     }
 
     private function buildWatermarkHtml(string $watermark): string

@@ -53,7 +53,7 @@ final readonly class SharingFieldPolicyService
     }
 
     /**
-     * Builds full sharing governance matrix for the requested tier, seeding missing module rows idempotently.
+     * Builds pure read-only sharing governance matrix for the requested tier without mutating DB state on GET.
      *
      * @return array{
      *     tier: string,
@@ -80,11 +80,7 @@ final readonly class SharingFieldPolicyService
         foreach ($crudModules as $mod) {
             $name = $mod['name'];
             $modId = $mod['id'];
-            $policy = $policies[$name] ?? null;
-            if ($policy === null) {
-                $policy = SharingFieldPolicy::defaultForTier($tierId, $name, $modId);
-                $this->repository->upsertPolicy($policy, null);
-            }
+            $policy = $policies[$name] ?? SharingFieldPolicy::allEnabled($tierId, $name, $modId);
             $rows[] = [
                 'id'                 => $modId,
                 'name'               => $name,
@@ -110,7 +106,7 @@ final readonly class SharingFieldPolicyService
     {
         $tierId = $this->resolveTier($dto->tier)->tierId();
         $existing = $this->repository->findPolicy($tierId, $dto->module_name)
-            ?? SharingFieldPolicy::defaultForTier($tierId, $dto->module_name, max(0, $dto->module_id));
+            ?? SharingFieldPolicy::allEnabled($tierId, $dto->module_name, max(0, $dto->module_id));
         $updated = $existing->withFieldToggled($dto->field, $dto->isEnabled());
         $this->repository->upsertPolicy($updated, $actorUserId);
         $this->cacheInvalidator?->invalidateAll();

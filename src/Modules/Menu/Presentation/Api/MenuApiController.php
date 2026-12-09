@@ -178,10 +178,10 @@ final readonly class MenuApiController
         }
         [$effective, $dto, $sanitized] = $prepared;
         $body = $dto->filterProvidedPayload($sanitized);
-        if (isset($body['target_tier_id']) && !$this->isCrossTierAllowed($effective, (int) $body['target_tier_id'])) {
+        $targetTierId = $this->crossTierProxy->resolveTargetTierId($request, $body, $this->localTierId);
+        if (!$this->isCrossTierAllowed($effective, $targetTierId)) {
             return $this->jsonError($this->responseFactory, self::ERR_CROSS_TIER_MUTATION, 403);
         }
-        $targetTierId = $this->crossTierProxy->resolveTargetTierId($request, $body, $this->localTierId);
 
         return $this->executeMenuMutation(
             fn(): array => $this->crossTierProxy->updateItem($id, $targetTierId, $body, $effective)

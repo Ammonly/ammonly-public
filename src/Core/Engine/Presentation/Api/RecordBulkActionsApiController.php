@@ -149,7 +149,7 @@ final readonly class RecordBulkActionsApiController
 
             return $this->jsonSuccess($this->psr17, $result, 200);
         } catch (\Exception $e) {
-            return $this->handleException($e);
+            return $this->handleException($e, $request);
         }
     }
 
@@ -290,18 +290,38 @@ final readonly class RecordBulkActionsApiController
         if ($rawUpdates !== [] && $sanitized === []) {
             throw new PermissionDeniedException('Insufficient field write permissions for bulk edit.');
         }
-        if ($sanitized !== []) {
+        $this->validateSanitizedBulkTargets($moduleName, $module, $fields, $sanitized, $validatedIds, $context);
+
+        return $sanitized;
+    }
+
+    /**
+     * @param array<int, FieldMetadata> $fields
+     * @param array<string, mixed>      $sanitized
+     * @param list<int>                 $validatedIds
+     */
+    private function validateSanitizedBulkTargets(
+        string $moduleName,
+        ModuleMetadata $module,
+        array $fields,
+        array $sanitized,
+        array $validatedIds,
+        PermissionContext $context
+    ): void {
+        if ($sanitized === []) {
+            return;
+        }
+        foreach ($validatedIds as $targetId) {
+            $snapshot = $targetId > 0 ? $this->crudService->read($moduleName, $targetId, $context) : [];
             $this->crudService->getValidator()->validate(
                 $fields,
                 $sanitized,
                 $module->tableName,
-                $validatedIds[0] ?? -1,
-                [],
+                $targetId,
+                $snapshot,
                 $context
             );
         }
-
-        return $sanitized;
     }
 
     private function shouldPersistBulkField(
@@ -348,8 +368,8 @@ final readonly class RecordBulkActionsApiController
         }
     }
 
-    private function handleException(\Exception $e): ResponseInterface
+    private function handleException(\Exception $e, ?ServerRequestInterface $request = null): ResponseInterface
     {
-        return $this->handleApiException($this->psr17, $e);
+        return $this->handleApiException($this->psr17, $e, $request);
     }
 }

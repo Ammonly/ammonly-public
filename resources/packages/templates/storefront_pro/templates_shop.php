@@ -134,12 +134,12 @@ return [
         'layout_mode' => 'two_columns_8_4',
         'twig_template' => 'shop/cart.twig',
         'style_config_json' => $containerXlPrefix . '"sub_layout":"standard","show_breadcrumbs":true,'
-            . '"show_stepper":true,"show_free_shipping_bar":true,"show_coupon_box":true,"show_trust_badges":true}',
+            . '"show_stepper":true,"show_free_shipping_bar":true,"show_trust_badges":true}',
         'widgets_enabled' => 1,
         'wysiwyg_html' => null,
         'layout_json' => '{"zones":["cart-top","cart_items","cart_summary","cart-sidebar","cart-cross-sell"]}',
         'description' => 'Standard 2-column shopping cart with progress stepper, free shipping bar, '
-            . 'coupon box, and cross-sell zone.',
+            . 'and cross-sell zone.',
         'is_default' => 1,
         'is_active' => 1,
     ],
@@ -204,7 +204,7 @@ return [
         'layout_mode' => 'full_width',
         'twig_template' => 'shop/cart.twig',
         'style_config_json' => $containerXlPrefix . '"sub_layout":"b2b_quick_order","show_breadcrumbs":true,'
-            . '"show_stepper":true,"show_free_shipping_bar":true,"show_coupon_box":true,"show_trust_badges":true}',
+            . '"show_stepper":true,"show_free_shipping_bar":true,"show_trust_badges":true}',
         'widgets_enabled' => 1,
         'wysiwyg_html' => null,
         'layout_json' => '{"zones":["cart-top","b2b_quick_add","cart_items_table","cart_summary","cart-cross-sell"]}',

@@ -9,28 +9,32 @@ namespace App\Core\Api\Application\Security;
 defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
 use App\Core\Api\Domain\Model\TierCompiledManifest;
-use App\Core\Engine\Application\Security\PermissionContextFactory;
-use App\Core\Engine\Application\Security\PermissionGuard;
-use App\Core\Engine\Domain\Model\PermissionContext;
+use App\Core\Bootstrap\Configurator\SecurityAndTemplateConfigurator;
+use App\Core\Engine\{
+    Application\Security\PermissionContextFactory,
+    Application\Security\PermissionGuard,
+    Domain\Model\PermissionContext
+};
 use App\Core\Security\Cryptography\AppSecretKeyResolver;
-use App\Core\Tier\Domain\Model\AppTier;
-use App\Core\Tier\Domain\Model\TierDescriptor;
-use App\Core\Tier\Domain\Service\TierRegistry;
+use App\Core\Settings\Infrastructure\Service\RuntimeSettingResolver;
+use App\Core\Tier\{Domain\Model\AppTier, Domain\Model\TierDescriptor, Domain\Service\TierRegistry};
 use App\Shared\Infrastructure\Config\ApiAuthConfigLoader;
-use Psr\Http\Message\ResponseFactoryInterface;
-use Psr\Http\Message\ResponseInterface;
-use Psr\Http\Message\ServerRequestInterface;
+use Psr\Http\Message\{ResponseFactoryInterface, ResponseInterface, ServerRequestInterface};
 
 /**
  * HKDF-derived `doc_token` signer/verifier and CBAC + tier isolation guard for OpenAPI documentation.
  */
 final readonly class OpenApiDocAccessGuard
 {
-    private const int DOC_TOKEN_TTL = 3600;
+    private const int DEFAULT_DOC_TOKEN_TTL = 3600;
     private const string HKDF_INFO = 'ammonly-openapi-doc-token-v1';
 
-    public static function generateToken(?int $timestamp = null, string $tierScope = 'any', int $userId = 0): string
-    {
+    public static function generateToken(
+        ?int $timestamp = null,
+        string $tierScope = 'any',
+        int $userId = 0,
+        ?string $sessionId = null
+    ): string {
         $secret = self::resolveDerivedSecret();
         $scope = self::normalizeScope($tierScope);
         if ($secret === null || $scope === '') {
@@ -39,36 +43,36 @@ final readonly class OpenApiDocAccessGuard
 
         $ts = $timestamp ?? time();
         $uid = max(0, $userId);
-        $sig = hash_hmac('sha256', "openapi_doc:{$ts}:{$scope}:{$uid}", $secret);
+        $sessBind = self::computeSessionBindingTag($secret, $sessionId ?? self::resolveRequestSessionId(null));
+        $sig = hash_hmac('sha256', "openapi_doc:{$ts}:{$scope}:{$uid}:{$sessBind}", $secret);
 
-        return "{$ts}.{$scope}.{$uid}.{$sig}";
+        return "{$ts}.{$scope}.{$uid}.{$sessBind}.{$sig}";
     }
 
     public static function hasValidToken(ServerRequestInterface $request): bool
     {
         $secret = self::resolveDerivedSecret();
-        $queryParams = $request->getQueryParams();
-        $rawToken = isset($queryParams['doc_token']) && is_string($queryParams['doc_token'])
-            ? trim($queryParams['doc_token'])
+        $rawToken = is_string($request->getQueryParams()['doc_token'] ?? null)
+            ? trim($request->getQueryParams()['doc_token'])
             : '';
         $parts = explode('.', $rawToken);
-        $hasValidShape = $secret !== null
-            && count($parts) === 4
-            && ctype_digit($parts[0])
-            && ctype_digit($parts[2])
-            && $parts[3] !== '';
-        if (!$hasValidShape) {
+        $validShape = $secret !== null && count($parts) === 5
+            && ctype_digit($parts[0]) && ctype_digit($parts[2]) && $parts[3] !== '' && $parts[4] !== '';
+        if (!$validShape) {
             return false;
         }
-
-        [$tsStr, $scope, $uidStr, $sig] = $parts;
+        [$tsStr, $scope, $uidStr, $sessBind, $sig] = $parts;
         if ($scope === '' || self::normalizeScope($scope) !== $scope) {
             return false;
         }
-        $expected = hash_hmac('sha256', "openapi_doc:{$tsStr}:{$scope}:{$uidStr}", $secret);
-        $isFreshAndSigned = abs(time() - (int) $tsStr) <= self::DOC_TOKEN_TTL && hash_equals($expected, $sig);
+        $expected = hash_hmac('sha256', "openapi_doc:{$tsStr}:{$scope}:{$uidStr}:{$sessBind}", $secret);
+        $ttl = RuntimeSettingResolver::getInt('openapi.doc_token_ttl_seconds', maxBound: 86400);
+        $effectiveTtl = $ttl > 0 ? $ttl : self::DEFAULT_DOC_TOKEN_TTL;
 
-        return $isFreshAndSigned && self::isTokenScopeAllowedForRequest($scope, $request);
+        return abs(time() - (int) $tsStr) <= $effectiveTtl
+            && hash_equals($expected, $sig)
+            && self::matchesBoundSessionAndActor($request, $secret, (int) $uidStr, $sessBind)
+            && self::isTokenScopeAllowedForRequest($scope, $request);
     }
 
     public static function authorizeSessionRequest(
@@ -108,23 +112,50 @@ final readonly class OpenApiDocAccessGuard
         if ($request === null || self::hasValidToken($request)) {
             return null;
         }
-        if ($contextFactory !== null || $permissionGuard !== null) {
-            return self::authorizeSessionRequest(
-                $request,
-                $requestedTier,
-                $contextFactory,
-                $permissionGuard,
-                $appProfile,
-                $responseFactory,
-            );
+
+        return self::authorizeSessionRequest(
+            $request, $requestedTier, $contextFactory, $permissionGuard, $appProfile, $responseFactory
+        );
+    }
+
+    public static function resolveRequestSessionId(?ServerRequestInterface $request): ?string
+    {
+        if ($request !== null) {
+            foreach ($request->getCookieParams() as $name => $val) {
+                $cookie = (string) $name;
+                $matches = array_any(
+                    AppTier::cases(),
+                    static fn(AppTier $t): bool => $t->matchesSessionCookieName($cookie)
+                );
+                if ($matches && is_string($val) && trim($val) !== '') {
+                    return trim($val);
+                }
+            }
         }
+        $active = SecurityAndTemplateConfigurator::getActiveSession();
 
-        $actorTier = self::resolveActorTier($request, $appProfile, null);
-        $denial = ($actorTier !== null && !$actorTier->isPanel())
-            ? self::resolveCrossTierDenial($actorTier, $requestedTier)
-            : null;
+        return ($active !== null && $active->isActive()) ? $active->getId() : null;
+    }
 
-        return $denial !== null ? self::forbidden($responseFactory, $denial) : null;
+    private static function computeSessionBindingTag(string $secret, ?string $sessionId): string
+    {
+        $clean = trim((string) $sessionId);
+
+        return $clean === '' ? '0' : substr(hash_hmac('sha256', 'doc_sess:' . $clean, $secret), 0, 16);
+    }
+
+    private static function matchesBoundSessionAndActor(
+        ServerRequestInterface $request, string $secret, int $tokenUserId, string $sessBind
+    ): bool {
+        if ($sessBind !== '0') {
+            $reqSess = self::resolveRequestSessionId($request);
+            if ($reqSess === null || !hash_equals($sessBind, self::computeSessionBindingTag($secret, $reqSess))) {
+                return false;
+            }
+        }
+        $reqActorId = self::resolveActorUserId($request);
+
+        return $tokenUserId <= 0 || $reqActorId <= 0 || $tokenUserId === $reqActorId;
     }
 
     public static function resolveActorTier(
@@ -286,14 +317,10 @@ final readonly class OpenApiDocAccessGuard
             return true;
         }
         $modPrefixes = [
-            '/api/v1/mail'      => ['webmail', 'mail_accounts'],
-            '/api/v1/calendar'  => ['calendar'],
-            '/api/v1/documents' => ['documents'],
-            '/api/v1/comments'  => ['comments'],
-            '/api/v1/mentions'  => ['comments'],
-            '/api/v1/maps'      => ['maps'],
-            '/api/v1/pdf'       => ['pdf_templates'],
-            '/api/v1/tickets'   => ['tickets'],
+            '/api/v1/mail' => ['webmail', 'mail_accounts'], '/api/v1/calendar' => ['calendar'],
+            '/api/v1/documents' => ['documents'], '/api/v1/comments' => ['comments'],
+            '/api/v1/mentions' => ['comments'], '/api/v1/maps' => ['maps'],
+            '/api/v1/pdf' => ['pdf_templates'], '/api/v1/tickets' => ['tickets'],
         ];
         foreach ($modPrefixes as $pfx => $reqMods) {
             if (str_starts_with($path, $pfx)) {
@@ -333,12 +360,10 @@ final readonly class OpenApiDocAccessGuard
     private static function normalizeScope(string $tierScope): string
     {
         $clean = strtolower(trim($tierScope));
-        if ($clean === '*' || $clean === 'any') {
-            return 'any';
+        if ($clean === '*' || $clean === 'any' || $clean === 'all') {
+            return $clean === '*' ? 'any' : $clean;
         }
-        if ($clean === 'all') {
-            return 'all';
-        }
+
         $tier = AppTier::tryFromProfile($clean);
 
         return $tier !== null ? $tier->value : '';
@@ -347,19 +372,13 @@ final readonly class OpenApiDocAccessGuard
     private static function resolveDerivedSecret(): ?string
     {
         $masterKey = AppSecretKeyResolver::resolveMasterKey([
-            'APP_KEY',
-            'AMMONLY_APP_KEY',
-            'AMMONLY_APP_SECRET',
-            'AMMONLY_TIER_KEY_PANEL',
+            'APP_KEY', 'AMMONLY_APP_KEY', 'AMMONLY_APP_SECRET', 'AMMONLY_TIER_KEY_PANEL',
         ]);
         $raw = ($masterKey !== null && trim($masterKey) !== '')
             ? trim($masterKey)
             : trim(ApiAuthConfigLoader::getSystemApiToken());
-        if ($raw === '') {
-            return null;
-        }
 
-        return hash_hkdf('sha256', $raw, 32, self::HKDF_INFO);
+        return $raw !== '' ? hash_hkdf('sha256', $raw, 32, self::HKDF_INFO) : null;
     }
 
     private static function forbidden(ResponseFactoryInterface $factory, string $message): ResponseInterface

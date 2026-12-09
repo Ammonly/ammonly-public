@@ -56,7 +56,8 @@ final readonly class AdministratorSecurityHistoryRouteDispatcher implements Modu
             $twig,
             $this->psr17Factory,
             $service,
-            $permissionGuard
+            $permissionGuard,
+            $adminRepo
         );
     }
 

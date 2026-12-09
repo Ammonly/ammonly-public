@@ -201,10 +201,8 @@ final readonly class SqlMenuTierSyncBuilder
             return [];
         }
         try {
-            $gw = new \App\Core\Instance\Application\Service\RemoteInstanceEngineGateway(
-                new \App\Core\Instance\Infrastructure\Client\RemoteInstanceApiClient()
-            );
-            $res = $gw->fetchList($inst, 'view_templates', new \App\Core\Grid\GridRequest(1, 200));
+            $res = \App\Core\Instance\Infrastructure\Client\RemoteInstanceApiClient::forSystemPlane()
+                ->get($inst, '/system/engine/view_templates/list', ['page' => 1, 'limit' => 200]);
             $list = is_array($res['data']['records'] ?? null) ? $res['data']['records'] : [];
             $unwrap = static fn(mixed $v): mixed => is_array($v) && array_key_exists('raw', $v) ? $v['raw'] : $v;
             return array_values(array_map(static fn(array $r): array => [

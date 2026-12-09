@@ -10,6 +10,7 @@ defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
 use App\Core\Database\Security\SqlIdentifierValidator;
 use App\Core\Tier\Application\Service\TierPrefixResolver;
+use App\Core\Tier\Domain\Model\AppTier;
 use App\Core\Updater\Domain\Service\SystemSerialNumberGenerator;
 use App\Shared\Infrastructure\Config\InstanceConfigWriter;
 use PDO;
@@ -158,19 +159,44 @@ final readonly class SystemTokenAndSettingsInitializer
     private function persistApiTokenSetting(PDO $pdo, string $driver, string $prefix, string $apiToken): void
     {
         $quotedTable = SqlIdentifierValidator::quote($prefix . 'core_settings_records');
-        $sql = $driver === 'sqlite'
-            ? "INSERT OR REPLACE INTO {$quotedTable} "
-                . self::SETTINGS_COLS_BASE
-                . "VALUES ('system_api_token', :token, 'Generated System API Bearer Token', "
-                . "'security', 'App\\Core\\Api\\Middleware\\ApiTokenMiddleware::process()', 1, 1)"
-            : "INSERT INTO {$quotedTable} "
-                . self::SETTINGS_COLS_BASE
-                . "VALUES ('system_api_token', :token, 'Generated System API Bearer Token', "
-                . "'security', 'App\\Core\\Api\\Middleware\\ApiTokenMiddleware::process()', 1, 1) "
-                . 'ON DUPLICATE KEY UPDATE `setting_value` = VALUES(`setting_value`), `used_by` = VALUES(`used_by`)';
+        $pdo->prepare("DELETE FROM {$quotedTable} WHERE `setting_key` = 'system_api_token'")->execute();
+
+        $resolvedTier = AppTier::tryFromPrefix($prefix);
+        if ($resolvedTier !== null && !$resolvedTier->isPanel()) {
+            $pdo->prepare("DELETE FROM {$quotedTable} WHERE `setting_key` = 'system_api_token_hash'")->execute();
+
+            return;
+        }
+
+        $tokenHash = hash('sha256', $apiToken);
+        if ($driver === 'sqlite') {
+            $cols = $this->discoverSqliteColumns($pdo, $quotedTable);
+            $hasFlags = in_array('is_system', $cols, true) && in_array('is_readonly', $cols, true);
+            $sql = $hasFlags
+                ? "INSERT OR REPLACE INTO {$quotedTable} "
+                    . '(`setting_key`, `setting_value`, `value_type`, `is_system`, `is_readonly`, '
+                    . '`description`, `category`, `used_by`, `created_by`, `owner`) '
+                    . "VALUES ('system_api_token_hash', :hash, 'string', 1, 1, "
+                    . "'SHA-256 hash of Panel System API Bearer Token', 'security', "
+                    . "'App\\Core\\Api\\Middleware\\ApiTokenMiddleware::process()', 1, 1)"
+                : "INSERT OR REPLACE INTO {$quotedTable} "
+                    . self::SETTINGS_COLS_BASE
+                    . "VALUES ('system_api_token_hash', :hash, "
+                    . "'SHA-256 hash of Panel System API Bearer Token', 'security', "
+                    . "'App\\Core\\Api\\Middleware\\ApiTokenMiddleware::process()', 1, 1)";
+        } else {
+            $sql = "INSERT INTO {$quotedTable} "
+                . '(`setting_key`, `setting_value`, `value_type`, `is_system`, `is_readonly`, '
+                . '`description`, `category`, `used_by`, `created_by`, `owner`) '
+                . "VALUES ('system_api_token_hash', :hash, 'string', 1, 1, "
+                . "'SHA-256 hash of Panel System API Bearer Token', 'security', "
+                . "'App\\Core\\Api\\Middleware\\ApiTokenMiddleware::process()', 1, 1) "
+                . 'ON DUPLICATE KEY UPDATE `setting_value` = VALUES(`setting_value`), '
+                . '`is_system` = 1, `is_readonly` = 1, `used_by` = VALUES(`used_by`)';
+        }
 
         $stmt = $pdo->prepare($sql);
-        $stmt->execute([':token' => $apiToken]);
+        $stmt->execute([':hash' => $tokenHash]);
     }
 
     /**

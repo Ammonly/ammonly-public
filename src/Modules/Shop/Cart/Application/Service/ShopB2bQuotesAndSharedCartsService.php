@@ -8,7 +8,9 @@ namespace App\Modules\Shop\Cart\Application\Service;
 
 defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
+use App\Core\Api\Application\Security\DeclarativeRecordLockPolicyLoader;
 use App\Core\Sync\Application\Service\ShopSyncOutboxService;
+use App\Core\Tier\Domain\Model\AppTier;
 use App\Modules\Shop\Application\Service\StorefrontConfigService;
 use App\Modules\Shop\Application\Service\StorefrontCurrencyService;
 use App\Modules\Shop\Cart\Domain\Model\Cart;
@@ -135,8 +137,27 @@ final readonly class ShopB2bQuotesAndSharedCartsService
         );
         $this->b2bRepo->markQuoteAccepted($quoteId);
         $this->outboxService?->enqueueImmediateSync('shop_quote', $quoteId, 'update');
+        $picklistLocked = $this->isQuoteStageLockedByPicklist($stage)
+            || $this->isQuoteStageLockedByPicklist('accepted');
 
-        return $this->hydrateLockedItemsIntoCart($items, $baseCurrency, $sessionToken, $userId);
+        return $this->hydrateLockedItemsIntoCart($items, $baseCurrency, $sessionToken, $userId, $picklistLocked);
+    }
+
+    private function isQuoteStageLockedByPicklist(string $stageValue): bool
+    {
+        $lower = strtolower(trim($stageValue));
+        if ($lower === '') {
+            return false;
+        }
+        $loader = new DeclarativeRecordLockPolicyLoader($this->pdo, AppTier::shop()->prefix());
+        $shopMeta = $loader->resolveModuleLockMeta('shop_quotes', ['quote_stage' => $lower], [], []);
+        $fieldSpec = $shopMeta['picklist_fields']['quote_stage']
+            ?? $loader->resolveModuleLockMeta('quotes', ['quote_stage' => $lower], [], [])
+                ['picklist_fields']['quote_stage']
+            ?? ['picklist_id' => 0, 'picklist_name' => 'quote_stage'];
+        $policy = $loader->findOptionPolicy($fieldSpec['picklist_id'], $fieldSpec['picklist_name'], $lower);
+
+        return $policy !== null && $policy['locks_record_edit'];
     }
 
     /**
@@ -288,14 +309,14 @@ final readonly class ShopB2bQuotesAndSharedCartsService
 
     /** @param array<int|string, mixed> $items */
     private function hydrateLockedItemsIntoCart(
-        array $items, string $currency, string $sessionToken, ?int $userId
+        array $items, string $currency, string $sessionToken, ?int $userId, bool $picklistLocked = false
     ): Cart {
         $cart = $this->cartService->clearCart($sessionToken, $userId);
         $cart->currency = $currency;
         $this->cartRepo->save($cart);
         foreach ($items as $it) {
             if (is_array($it)) {
-                $this->cartRepo->addItem($cart, $this->buildLockedCartItem($cart->id, $it));
+                $this->cartRepo->addItem($cart, $this->buildLockedCartItem($cart->id, $it, $picklistLocked));
             }
         }
 
@@ -303,12 +324,15 @@ final readonly class ShopB2bQuotesAndSharedCartsService
     }
 
     /** @param array<string, mixed> $it */
-    private function buildLockedCartItem(int $cartId, array $it): CartItem
+    private function buildLockedCartItem(int $cartId, array $it, bool $picklistLocked = false): CartItem
     {
         $qty = max(1, (int) ($it['quantity'] ?? 1));
         $gross = round((float) ($it['unit_price_gross'] ?? 0.0), 2);
         $net = round((float) ($it['unit_price_net'] ?? 0.0), 2);
         $attrs = ['price_locked' => '1', 'locked_max_qty' => (string) $qty];
+        if ($picklistLocked) {
+            $attrs['picklist_state_locked'] = '1';
+        }
         foreach (['locked_currency', 'locked_unit_price_net', 'locked_unit_price_gross'] as $lk) {
             $val = $it[$lk] ?? null;
             if (is_string($val) && $val !== '') {

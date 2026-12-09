@@ -205,7 +205,12 @@ final readonly class EnginePresentationWiringFactory
         return new BulkActionService(
             new SqlQueueRepository($pdo),
             $crudService->getMetadataRepository(),
-            $pdo
+            $pdo,
+            null,
+            null,
+            $crudService->getPermissionGuard(),
+            $crudService->getEventDispatcher(),
+            $crudService->getWorkflowEngine()
         );
     }
 
@@ -322,6 +327,30 @@ final readonly class EnginePresentationWiringFactory
         ?PermissionGuard $guard = null
     ): ?RecordPinService {
         return $connection instanceof PDO ? new RecordPinService($connection, $guard) : null;
+    }
+
+    public static function resolveAccountLockoutManager(
+        ?object $repoOrPdo
+    ): ?\App\Modules\Security\Application\Service\AccountLockoutManager {
+        if ($repoOrPdo instanceof \App\Modules\Security\Application\Service\AccountLockoutManager) {
+            return $repoOrPdo;
+        }
+        $prefix = (new \App\Core\Tier\Application\Service\TierPrefixResolver())->resolvePrefix();
+        if (
+            !$repoOrPdo instanceof PDO
+            || !\App\Core\Engine\Infrastructure\Schema\SqlTableSchemaHelper::tableExists(
+                $repoOrPdo,
+                $prefix . 'sys_account_lockouts'
+            )
+        ) {
+            return null;
+        }
+
+        return new \App\Modules\Security\Application\Service\AccountLockoutManager(
+            new \App\Modules\Security\Infrastructure\Repository\SqlAccountLockoutRepository($repoOrPdo, $prefix),
+            new \App\Modules\User\Infrastructure\Repository\SqlUserRepository($repoOrPdo, $prefix),
+            new \App\Core\Settings\Infrastructure\Repository\SqlSettingsRepository($repoOrPdo, $prefix)
+        );
     }
 
     private static function extractPdoOrNull(?object $connection, UniversalCrudService $crudService): ?PDO

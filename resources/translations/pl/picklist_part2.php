@@ -125,4 +125,10 @@ return [
     'Logged Out' => 'Wylogowano',
     'Knowledge Base' => 'Baza wiedzy',
     'Site Search' => 'Wyszukiwanie w witrynie',
+    'Review Status' => 'Status opinii',
+    'Review Source' => 'Źródło opinii',
+    'Pending Moderation' => 'Oczekuje na moderację',
+    'Post-Purchase Invite' => 'Zaproszenie po zakupie',
+    'Product review moderation workflow status' => 'Status obiegu moderacji opinii produktowej',
+    'Origination channel of customer product review' => 'Kanał pochodzenia opinii klienta o produkcie',
 ];

@@ -8,38 +8,26 @@ namespace App\Core\Api\Application\Security;
 
 defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
+use App\Core\Engine\Application\Security\PermissionGuard;
 use App\Core\Engine\Domain\Contract\RecordStateLockPolicyInterface;
+use App\Core\Engine\Domain\Model\FieldMetadata;
+use App\Core\Engine\Domain\Model\PermissionContext;
 use App\Core\Installer\Service\WorkspaceExtensionBridge;
 use PDO;
 
 /**
  * Business-State Mutation Lock Guard (`OWASP ASVS 5.0` V8.1.2).
  *
- * Prevents direct API mutations (`PUT`, `PATCH`, `DELETE`) on records that are explicitly locked,
- * archived/deleted in `special_access`, finalized in immutable fiscal/accounting states,
- * or blocked by registered `RecordStateLockPolicyInterface` policies.
+ * Prevents unauthorized mutations (`POST`, `PUT`, `PATCH`, `DELETE`, bulk actions, line-item edits)
+ * on records that are explicitly locked, archived/deleted in `special_access`, locked by declarative
+ * `#19 system_picklists` option policies (honoring dual Field & Picklist-Value exemptions and
+ * transition/unlock CBAC capabilities), or blocked by registered `RecordStateLockPolicyInterface` policies.
  *
  * @package App\Core\Api\Application\Security
  */
 final readonly class BusinessRecordStateLockGuard
 {
-    /** @var list<string> Modules whose issued/closed states are legally/fiscally immutable. */
-    private const array FISCAL_IMMUTABLE_MODULES = [
-        'invoices',
-        'shop_invoices',
-        'credit_notes',
-        'fiscal_receipts',
-    ];
-
-    /** @var list<string> Finalized status values blocking mutation on fiscal modules. */
-    private const array FINALIZED_FISCAL_STATUSES = [
-        'issued',
-        'paid',
-        'fiscalized',
-        'accepted',
-        'closed',
-        'cancelled',
-    ];
+    private DeclarativeRecordStateLockEvaluator $declarativeEvaluator;
 
     /**
      * @param list<RecordStateLockPolicyInterface> $extraPolicies
@@ -48,7 +36,10 @@ final readonly class BusinessRecordStateLockGuard
         private ?PDO $pdo = null,
         private string $tablePrefix = '',
         private array $extraPolicies = [],
+        ?DeclarativeRecordStateLockEvaluator $declarativeEvaluator = null,
     ) {
+        $this->declarativeEvaluator = $declarativeEvaluator
+            ?? new DeclarativeRecordStateLockEvaluator($this->pdo, $this->tablePrefix);
     }
 
     public static function fromHandle(mixed $connection, string $tablePrefix = ''): self
@@ -57,30 +48,53 @@ final readonly class BusinessRecordStateLockGuard
     }
 
     /**
-     * Evaluates whether a persisted record snapshot may be mutated or deleted via API.
+     * Evaluates whether a persisted record snapshot may be mutated or deleted.
      *
-     * @param array<string, mixed> $recordSnapshot
+     * @param array<string, mixed>      $recordSnapshot
+     * @param array<string, mixed>      $proposedChanges
+     * @param array<int, FieldMetadata> $fields
      * @return string|null Machine error reason when locked, or `null` when mutable.
      */
     public function detectMutationBlockReason(
         string $moduleName,
         array $recordSnapshot,
         string $operation = 'edit',
+        array $proposedChanges = [],
+        array $fields = [],
+        ?PermissionContext $context = null,
+        ?PermissionGuard $guard = null,
     ): ?string {
         $isArchivedOrDeleted = $operation !== 'edit_state'
             && isset($recordSnapshot['special_access'])
             && in_array((int) $recordSnapshot['special_access'], [2, 3], true);
 
         $builtInReason = match (true) {
-            !empty($recordSnapshot['is_locked'])                         => 'RECORD_EXPLICITLY_LOCKED',
-            $this->isKsefOrFiscalFinalized($moduleName, $recordSnapshot) => 'RECORD_FISCALLY_FINALIZED',
-            $isArchivedOrDeleted                                         => 'RECORD_ARCHIVED_OR_DELETED',
-            default                                                      => null,
+            !empty($recordSnapshot['is_locked']) && !array_key_exists('is_locked', $proposedChanges)
+                => 'RECORD_EXPLICITLY_LOCKED',
+            $isArchivedOrDeleted => 'RECORD_ARCHIVED_OR_DELETED',
+            default => null,
         };
         if ($builtInReason !== null) {
             return $builtInReason;
         }
 
+        return $this->declarativeEvaluator->evaluate(
+            $moduleName,
+            $recordSnapshot,
+            $operation,
+            $proposedChanges,
+            $fields,
+            $context,
+            $guard
+        ) ?? $this->evaluateExtensionPolicies($moduleName, $recordSnapshot, $operation);
+    }
+
+    /** @param array<string, mixed> $recordSnapshot */
+    private function evaluateExtensionPolicies(
+        string $moduleName,
+        array $recordSnapshot,
+        string $operation,
+    ): ?string {
         $policies = [
             ...$this->extraPolicies,
             ...WorkspaceExtensionBridge::getRecordStateLockPolicies($this->pdo, $this->tablePrefix),
@@ -95,22 +109,5 @@ final readonly class BusinessRecordStateLockGuard
         }
 
         return null;
-    }
-
-    /** @param array<string, mixed> $row */
-    private function isKsefOrFiscalFinalized(string $moduleName, array $row): bool
-    {
-        $ksefRef = trim((string) ($row['ksef_number'] ?? $row['ksef_reference_number'] ?? ''));
-        $ksefStatus = strtolower(trim((string) ($row['ksef_status'] ?? $row['fiscal_status'] ?? '')));
-        if ($ksefRef !== '' || in_array($ksefStatus, ['accepted', 'submitted', 'fiscalized'], true)) {
-            return true;
-        }
-
-        $docStatus = strtolower(trim((string) (
-            $row['invoice_status'] ?? $row['document_status'] ?? $row['status'] ?? ''
-        )));
-
-        return in_array(strtolower(trim($moduleName)), self::FISCAL_IMMUTABLE_MODULES, true)
-            && in_array($docStatus, self::FINALIZED_FISCAL_STATUSES, true);
     }
 }

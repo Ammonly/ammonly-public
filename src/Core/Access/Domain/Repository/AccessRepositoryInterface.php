@@ -21,19 +21,21 @@ use App\Core\Access\Domain\Model\ModuleAccessLevel;
 interface AccessRepositoryInterface
 {
     /**
-     * Retrieves the base access level for a specific module.
+     * Retrieves the base access level for a specific module within an access definition.
      *
-     * @param string $moduleName System module name.
+     * @param string   $moduleName System module name.
+     * @param int|null $accessId   Target access definition ID (null resolves tier default).
      * @return ModuleAccessLevel Configured access level (defaults to PRIVATE).
      */
-    public function getModuleLevel(string $moduleName): ModuleAccessLevel;
+    public function getModuleLevel(string $moduleName, ?int $accessId = null): ModuleAccessLevel;
 
     /**
-     * Retrieves all configured module access levels mapped by module name.
+     * Retrieves all configured module access levels mapped by module name for an access definition.
      *
+     * @param int|null $accessId Target access definition ID (null resolves tier default).
      * @return array<string, ModuleAccessLevel> Keyed map of module access levels.
      */
-    public function getAllModuleLevels(): array;
+    public function getAllModuleLevels(?int $accessId = null): array;
 
     /**
      * Sets or updates the base access level for a module.
@@ -41,8 +43,14 @@ interface AccessRepositoryInterface
      * @param string            $moduleName System module name.
      * @param ModuleAccessLevel $level      Target access tier.
      * @param int|null          $updatedBy  Actor user ID performing the update.
+     * @param int|null          $accessId   Target access definition ID (null resolves tier default).
      */
-    public function setModuleLevel(string $moduleName, ModuleAccessLevel $level, ?int $updatedBy = null): void;
+    public function setModuleLevel(
+        string $moduleName,
+        ModuleAccessLevel $level,
+        ?int $updatedBy = null,
+        ?int $accessId = null
+    ): void;
 
     /**
      * Sets or updates the base access level for multiple modules in batch.
@@ -50,8 +58,14 @@ interface AccessRepositoryInterface
      * @param list<string>      $moduleNames System module names.
      * @param ModuleAccessLevel $level       Target access tier.
      * @param int|null          $updatedBy   Actor user ID performing the update.
+     * @param int|null          $accessId   Target access definition ID (null resolves tier default).
      */
-    public function setModuleLevelsBatch(array $moduleNames, ModuleAccessLevel $level, ?int $updatedBy = null): void;
+    public function setModuleLevelsBatch(
+        array $moduleNames,
+        ModuleAccessLevel $level,
+        ?int $updatedBy = null,
+        ?int $accessId = null
+    ): void;
 
     /**
      * Retrieves all defined access rules for a specific module.

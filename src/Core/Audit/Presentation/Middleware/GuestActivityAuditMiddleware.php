@@ -146,15 +146,17 @@ final readonly class GuestActivityAuditMiddleware implements MiddlewareInterface
 
     private function resolveTier(ServerRequestInterface $request): AppTier
     {
-        $tierAttr = $request->getAttribute('tier');
-        if ($tierAttr instanceof AppTier) {
-            return $tierAttr;
-        }
-        if ($this->defaultTier !== null) {
-            return $this->defaultTier;
+        $tierAttr = $request->getAttribute('app_tier')
+            ?? $request->getAttribute('tier')
+            ?? $request->getAttribute('request_tier');
+        $resolved = $tierAttr instanceof AppTier ? $tierAttr : null;
+        if ($resolved === null && is_string($tierAttr) && $tierAttr !== '') {
+            $resolved = AppTier::tryFromProfile($tierAttr);
         }
 
-        return (new TierPrefixResolver())->resolveTier($request->getUri()->getPath());
+        return $resolved
+            ?? $this->defaultTier
+            ?? (new TierPrefixResolver())->resolveTier($request->getUri()->getPath());
     }
 
     /**

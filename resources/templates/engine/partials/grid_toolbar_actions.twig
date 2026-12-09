@@ -92,6 +92,7 @@
                         aria-label="{{ 'save_as_filter'|trans('action')|default('Save active column filter') }}">
                     <i class="bi bi-funnel-fill text-primary" aria-hidden="true"></i>
                 </button>
+                {% if can_add_widget|default(false) %}
                 <button type="button"
                         class="engine-add-record-btn btn-create-widget-from-list d-none"
                         id="btn-create-widget-from-list-{{ module.name|e('html_attr') }}"
@@ -103,6 +104,7 @@
                             |default('Create widget from active filter') }}">
                     <i class="bi bi-bar-chart-steps text-primary" aria-hidden="true"></i>
                 </button>
+                {% endif %}
                 {% set is_cards_def = module.supportsCards() and module.defaultView == 'cards' %}
                 {% set lbl_cards = 'configure_cards'|trans('action')|default('Configure Business Card') %}
                 {% set lbl_cols = 'customize_columns'|trans('action')|default('Customize columns') %}
@@ -125,6 +127,7 @@
             <div class="{{ (module.hasGrid and (not module.hasList or module.defaultView == 'grid'))
                 ? 'd-flex align-items-end gap-1' : 'd-none' }} engine-grid-actions-group"
                  id="grid-actions-container-{{ module.name|e('html_attr') }}">
+                {% if can_add_widget|default(false) %}
                 <button type="button"
                         class="engine-add-record-btn btn-open-widget-builder"
                         id="btn-add-widget-{{ module.name|e('html_attr') }}"
@@ -135,6 +138,7 @@
                         aria-label="{{ 'add_widget'|trans('action')|default('Add widget to GRID') }}">
                     <i class="bi bi-plus-lg" aria-hidden="true"></i>
                 </button>
+                {% endif %}
                 <div class="dropdown">
                     <button type="button"
                             class="engine-add-record-btn"

@@ -28,19 +28,16 @@ final class StorefrontConfigService implements GoogleTagSettingsProviderInterfac
 {
     private const array FALLBACK_LOCALES = ['en', 'pl'];
     public const array ALLOWED_PRESETS = [
-        'orbital-pro', 'atelier-editorial', 'pulse-bento',
-        'clean-retail', 'industrial-b2b', 'luxury-minimal', 'tech-dark',
+        'orbital-pro', 'atelier-editorial', 'pulse-bento', 'clean-retail',
+        'industrial-b2b', 'luxury-minimal', 'tech-dark',
     ];
     public const string DEFAULT_LOGO_ON_DARK = '/assets/images/brand/ammonly-store-logo-white.svg?v=1.2.0';
     public const string DEFAULT_LOGO_ON_LIGHT = '/assets/images/brand/ammonly-store-logo-dark.svg?v=1.2.0';
     private const string SHOP_PREFIX = '/shop/';
     private const string LEGAL_PREFIX = '/shop/legal/';
-    private const array DEFAULT_SHIPPABLE_COUNTRIES_ROW1 = [
-        'AT', 'BE', 'BG', 'CH', 'CY', 'CZ', 'DE', 'DK', 'EE', 'ES', 'FI', 'FR', 'GB', 'GR', 'HR', 'HU',
-    ];
     /** @var list<string> */
     public const array DEFAULT_SHIPPABLE_COUNTRIES = [
-        ...self::DEFAULT_SHIPPABLE_COUNTRIES_ROW1,
+        'AT', 'BE', 'BG', 'CH', 'CY', 'CZ', 'DE', 'DK', 'EE', 'ES', 'FI', 'FR', 'GB', 'GR', 'HR', 'HU',
         'IE', 'IS', 'IT', 'LI', 'LT', 'LU', 'LV', 'MT', 'NL', 'NO', 'PL', 'PT', 'RO', 'SE', 'SI', 'SK',
     ];
     private const array DEFAULT_EN_SLUGS = [
@@ -82,6 +79,12 @@ final class StorefrontConfigService implements GoogleTagSettingsProviderInterfac
     public function companyCountry(): string { return $this->identity()['company_country']; }
     public function companyCountryDisplay(): string { return $this->identity()['company_country_display']; }
     public function contactEmail(): string { return $this->identity()['contact_email']; }
+    public function returnsEmail(): string {
+        return $this->readString('shop.returns_email', '', '') ?: $this->contactEmail();
+    }
+    public function ticketReturnCategoryEnabled(): bool {
+        return $this->readBool('shop.ticket_return_category_enabled', false);
+    }
     public function contactPhone(): string { return $this->identity()['contact_phone']; }
     public function companyWebsite(): string { return $this->identity()['company_website']; }
     public function supportHours(): string {
@@ -202,6 +205,17 @@ final class StorefrontConfigService implements GoogleTagSettingsProviderInterfac
             ? array_values(array_map('strval', $cfg)) : self::DEFAULT_SHIPPABLE_COUNTRIES;
     }
     public function requireTermsAcceptance(): bool { return $this->readBool('shop.require_terms_acceptance', true); }
+    public function requireEmailVerificationBeforeLogin(): bool {
+        return $this->readBool('shop.require_email_verification_before_login', true);
+    }
+    public function b2bVatLinkMode(): string {
+        $mode = strtolower(trim($this->readString('shop.b2b_vat_link_mode', '', 'manual_crm_approval')));
+        return in_array($mode, ['manual_crm_approval', 'auto_link_verified_email'], true)
+            ? $mode : 'manual_crm_approval';
+    }
+    public function b2bQuoteRepriceOnQuantityChange(): bool {
+        return $this->readBool('shop.b2b_quote_reprice_on_quantity_change', true);
+    }
     public function cookieBannerEnabled(): bool { return $this->readBool('shop.cookie_banner_enabled', true); }
     public function wishlistEnabled(): bool { return $this->readBool('shop.wishlist_enabled', true); }
     public function newsletterDoiTtlHours(): int { return $this->retentionPolicy()->newsletterDoiTtlHours; }
@@ -247,9 +261,6 @@ final class StorefrontConfigService implements GoogleTagSettingsProviderInterfac
     public function abandonedCartMinHours(): int { return $this->op()->abandonedCartMinHours; }
     public function abandonedCartMaxHours(): int { return $this->op()->abandonedCartMaxHours; }
     public function abandonedCartBatchLimit(): int { return $this->op()->abandonedCartBatchLimit; }
-    public function abandonedCartCouponEnabled(): bool { return $this->op()->abandonedCartCouponEnabled; }
-    public function abandonedCartCouponPercent(): float { return $this->op()->abandonedCartCouponPercent; }
-    public function abandonedCartCouponTtlHours(): int { return $this->op()->abandonedCartCouponTtlHours; }
     public function reviewInviteMinDays(): int { return $this->op()->reviewInviteMinDays; }
     public function reviewInviteMaxDays(): int { return $this->op()->reviewInviteMaxDays; }
     public function reviewInviteBatchLimit(): int { return $this->op()->reviewInviteBatchLimit; }
@@ -260,9 +271,7 @@ final class StorefrontConfigService implements GoogleTagSettingsProviderInterfac
     }
     public function privacyUrl(string $loc = 'en'): string { return self::SHOP_PREFIX . $this->privacyPageSlug($loc); }
     public function newsletterUnsubscribeUrl(): string { return '/shop/newsletter/unsubscribe'; }
-    public function withdrawalUrl(string $loc = 'en'): string {
-        return strtolower(trim($loc)) === 'pl' ? '/shop/odstapienie-od-umowy' : '/shop/withdrawal';
-    }
+    public function withdrawalUrl(string $loc = 'en'): string { unset($loc); return ''; }
     public function accessibilityUrl(string $loc = 'en'): string {
         return strtolower(trim($loc)) === 'pl' ? '/shop/deklaracja-dostepnosci' : '/shop/accessibility-statement';
     }
@@ -304,18 +313,18 @@ final class StorefrontConfigService implements GoogleTagSettingsProviderInterfac
         ];
         $ops = $this->operationalPolicy();
         $id = $this->identity();
-        $identityExport = $id;
-        unset($identityExport['logo']);
+        $identityExport = array_diff_key($id, ['logo' => true]);
 
         return array_merge($identityExport, [
             'app_name' => $this->appName(), 'currency' => $this->defaultCurrency(),
-            'price_display_mode' => $this->priceDisplayMode(),
-            'timezone' => $this->timezone(), 'default_locale' => $this->defaultLocale(),
-            'default_country' => $this->defaultCountry(), 'shippable_countries' => $this->shippableCountries(),
-            'allowed_locales' => $this->allowedLocales(), 'display_company_name' => $this->displayCompanyName(),
-            'brand_name' => $this->brandName(), 'company_nip' => $id['company_tax_id'],
-            'support_hours' => $this->supportHours(),
-            'has_seller_address' => $this->hasSellerAddress(), 'has_seller_identity' => $this->hasSellerIdentity(),
+            'price_display_mode' => $this->priceDisplayMode(), 'timezone' => $this->timezone(),
+            'default_locale' => $this->defaultLocale(), 'default_country' => $this->defaultCountry(),
+            'shippable_countries' => $this->shippableCountries(), 'allowed_locales' => $this->allowedLocales(),
+            'display_company_name' => $this->displayCompanyName(), 'brand_name' => $this->brandName(),
+            'company_nip' => $id['company_tax_id'], 'returns_email' => $this->returnsEmail(),
+            'ticket_return_category_enabled' => $this->ticketReturnCategoryEnabled(),
+            'support_hours' => $this->supportHours(), 'has_seller_address' => $this->hasSellerAddress(),
+            'has_seller_identity' => $this->hasSellerIdentity(),
             'free_shipping_threshold' => $this->freeShippingThreshold(),
             'shipping_courier_price' => $this->shippingCourierPrice(),
             'shipping_locker_price' => $this->shippingLockerPrice(),

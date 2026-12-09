@@ -21,10 +21,60 @@ final readonly class DockerComposeStackReconciler
 {
     public const string RELATIVE_COMPOSE_PATH = '/docker-compose.generated.yml';
     public const string INGRESS_IMAGE = 'nginx:1.30.8-alpine';
-    public const string MARIADB_IMAGE = 'mariadb:12.3';
-    public const string GOTENBERG_IMAGE = 'gotenberg/gotenberg:9.12';
+    public const string MARIADB_IMAGE = 'mariadb:12.3.4';
+    public const string GOTENBERG_IMAGE = 'gotenberg/gotenberg:9.12.0';
+    public const string CERTBOT_IMAGE = 'certbot/certbot:v3.3.0';
     public const string APP_TMP_TMPFS = '/tmp:rw,noexec,nosuid,size=128m';
+    public const string GOTENBERG_ALLOW_LIST_FLAG =
+        '--chromium-allow-list=^file:///tmp/.*|^data:image/(?:png|jpeg|jpg|gif|webp);base64,';
+    public const string GOTENBERG_DENY_LIST_FLAG = '--chromium-deny-list=^file:(?!///tmp/).*';
     private const string GOTENBERG_HOME_TMPFS = '/home/gotenberg:rw,noexec,nosuid,size=64m,uid=1001,gid=1001';
+
+    /** @return list<string> */
+    public static function buildPdfNetworkYamlLines(): array
+    {
+        return [
+            "  net_pdf:\n    driver: bridge\n    internal: true\n    name: ammonly_net_pdf",
+        ];
+    }
+
+    public static function resolveImageReference(string $baseImage, ?string $sha256Digest = null): string
+    {
+        $digest = $sha256Digest !== null ? strtolower(trim($sha256Digest)) : '';
+        if ($digest === '') {
+            return $baseImage;
+        }
+        if (preg_match('/\Asha256:[a-f0-9]{64}\z/', $digest) !== 1) {
+            throw new \InvalidArgumentException(sprintf("Invalid Docker image SHA-256 digest '%s'.", $sha256Digest));
+        }
+
+        return $baseImage . '@' . $digest;
+    }
+
+    /** @return list<string> */
+    public static function buildGotenbergServiceYamlLines(?string $gotenbergImage = null): array
+    {
+        return [
+            '  gotenberg:',
+            '    image: ' . ($gotenbergImage ?? self::GOTENBERG_IMAGE),
+            '    container_name: ammonly_gotenberg',
+            '    restart: unless-stopped',
+            '    read_only: true',
+            "    cap_drop:\n      - ALL",
+            "    security_opt:\n      - no-new-privileges:true",
+            "    tmpfs:\n      - " . self::APP_TMP_TMPFS . "\n      - " . self::GOTENBERG_HOME_TMPFS,
+            "    command:\n      - \"gotenberg\"\n      - \"--chromium-disable-javascript=true\"\n"
+                . "      - \"--chromium-host-resolver-rules=MAP * ~NOTFOUND\"\n"
+                . '      - "' . self::GOTENBERG_ALLOW_LIST_FLAG . "\"\n"
+                . '      - "' . self::GOTENBERG_DENY_LIST_FLAG . '"',
+            "    environment:\n      TZ: Europe/Warsaw",
+            "    healthcheck:\n      test: [\"CMD-SHELL\", "
+                . "\"curl -fsS http://127.0.0.1:3000/health >/dev/null || exit 1\"]\n"
+                . "      interval: 15s\n      timeout: 5s\n      retries: 5",
+            "    deploy:\n      resources:\n        limits:\n          cpus: \"1.0\"\n          memory: 1G",
+            "    networks:\n      - net_pdf",
+        ];
+    }
 
     public static function reconcile(string $projectRoot): bool
     {
@@ -83,9 +133,23 @@ final readonly class DockerComposeStackReconciler
     private static function reconcileServiceLine(string $service, string $line): string
     {
         $rules = [
-            ['ingress', '/^(\s{4}image:\s*)nginx:[^\s#]+(.*)$/', self::INGRESS_IMAGE],
-            ['gotenberg', '/^(\s{4}image:\s*)gotenberg\/gotenberg:[^\s#]+(.*)$/', self::GOTENBERG_IMAGE],
-            ['db_mysql', '/^(\s{4}image:\s*)mariadb:12\.[^\s#]+(.*)$/', self::MARIADB_IMAGE],
+            ['ingress', '/^(\s{4}image:\s*)nginx:(?![^\s#]*@sha256:)[^\s#]+(.*)$/', self::INGRESS_IMAGE],
+            [
+                'gotenberg',
+                '/^(\s{4}image:\s*)gotenberg\/gotenberg:(?![^\s#]*@sha256:)[^\s#]+(.*)$/',
+                self::GOTENBERG_IMAGE,
+            ],
+            ['db_mysql', '/^(\s{4}image:\s*)mariadb:12\.(?![^\s#]*@sha256:)[^\s#]+(.*)$/', self::MARIADB_IMAGE],
+            [
+                'gotenberg',
+                '/^(\s{6}-\s*")--chromium-allow-list=[^"]+(".*)$/',
+                self::GOTENBERG_ALLOW_LIST_FLAG,
+            ],
+            [
+                'gotenberg',
+                '/^(\s{6}-\s*")--chromium-deny-list=[^"]+(".*)$/',
+                self::GOTENBERG_DENY_LIST_FLAG,
+            ],
         ];
         foreach ($rules as [$targetSvc, $rx, $replacement]) {
             if ($service === $targetSvc && preg_match($rx, $line, $m) === 1) {

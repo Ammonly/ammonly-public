@@ -151,22 +151,19 @@ final readonly class WebmailRichContentInspector
         $bodySample = $detail->textBody . "\n" . $detail->htmlBody;
 
         return $this->detectPgpCrypto($ct, $bodySample)
-            ?? $this->detectVerifiedSmimeHeaders($detail->headers)
+            ?? $this->detectVerifiedSmimeVerdict($detail)
             ?? $this->detectSmimeCrypto($ct)
             ?? $this->detectAttachedPgpKey($detail->attachments);
     }
 
-    /**
-     * @param array<string, mixed> $headers
-     * @return array{type: string, label: string, badge: string, icon: string}|null
-     */
-    private function detectVerifiedSmimeHeaders(array $headers): ?array
+    /** @return array{type: string, label: string, badge: string, icon: string}|null */
+    private function detectVerifiedSmimeVerdict(MailMessageDetailDto $detail): ?array
     {
-        $status = strtolower(trim((string) ($headers['x-ammonly-smime-status'] ?? '')));
+        $status = strtolower(trim((string) ($detail->smimeStatus ?? '')));
         if ($status === '') {
             return null;
         }
-        $customLabel = trim((string) ($headers['x-ammonly-smime-label'] ?? ''));
+        $customLabel = trim((string) ($detail->smimeLabel ?? ''));
 
         return match ($status) {
             'verified' => [
@@ -180,6 +177,12 @@ final readonly class WebmailRichContentInspector
                 'label' => $customLabel !== '' ? $customLabel : 'S/MIME Valid Signature (Untrusted / Corporate CA)',
                 'badge' => 'info',
                 'icon'  => 'bi-shield-check',
+            ],
+            'email_mismatch' => [
+                'type'  => 'smime_mismatch',
+                'label' => $customLabel !== '' ? $customLabel : 'S/MIME Signer Address Mismatch',
+                'badge' => 'warning',
+                'icon'  => 'bi-shield-exclamation',
             ],
             'decrypted_ok' => [
                 'type'  => 'smime_decrypted',

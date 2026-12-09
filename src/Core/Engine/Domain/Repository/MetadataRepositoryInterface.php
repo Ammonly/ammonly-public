@@ -149,15 +149,16 @@ interface MetadataRepositoryInterface // NOSONAR
      * @param string|null $tablePrefix Optional table prefix override ('p_', 'h_', 'c_', or 's_').
      * @return array<int, array{id: int, label: string, is_active?: int}>
      */
-    public function findAllUserOptions(?string $tablePrefix = null): array;
+    public function findAllUserOptions(?string $tablePrefix = null, ?PermissionContext $context = null): array;
 
     /**
      * Returns a list of all active structure node options for relational dropdowns.
      *
-     * @param string|null $tablePrefix Optional table prefix override ('p_', 'h_', 'c_', or 's_').
+     * @param string|null            $tablePrefix Optional table prefix override ('p_', 'h_', 'c_', or 's_').
+     * @param PermissionContext|null $context     Optional active actor security context.
      * @return array<int, array{id: int, label: string, is_active?: int}>
      */
-    public function findAllStructureOptions(?string $tablePrefix = null): array;
+    public function findAllStructureOptions(?string $tablePrefix = null, ?PermissionContext $context = null): array;
 
     /**
      * Returns a list of all active picklist options, optionally filtered by module ID.

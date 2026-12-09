@@ -98,7 +98,12 @@ final readonly class AboutRequirementsApiController
     private function isAuthorized(ServerRequestInterface $request, ?PermissionContext $context): bool
     {
         $issuerTier = $request->getAttribute('issuer_tier');
-        if ($issuerTier === AppTier::panel() || $issuerTier === AppTier::panel()->value) {
+        $isVerifiedPanelTransport = $request->getAttribute('tier_signature_verified') === true
+            || $request->getAttribute('internal_subrequest') === true;
+        if (
+            $isVerifiedPanelTransport
+            && ($issuerTier === AppTier::panel() || $issuerTier === AppTier::panel()->value)
+        ) {
             return true;
         }
 

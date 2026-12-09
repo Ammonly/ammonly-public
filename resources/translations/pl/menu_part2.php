@@ -61,4 +61,7 @@ return [
     'KSeF Sync Logs' => 'Logi KSeF',
     'Sync Logs' => 'Logi synchronizacji',
     'AI Chat Logs' => 'Logi czatu AI',
+    'Product Reviews' => 'Opinie produktów',
+    'reviews' => 'Opinie produktów',
+    'Reviews' => 'Opinie produktów',
 ];

@@ -143,8 +143,14 @@ final class ShopApiRouteDispatcher implements ResettableCacheInterface
         string $path, string $method, ServerRequestInterface $request
     ): ?ResponseInterface {
         if ($method === 'GET') {
+            $catLimit = max(5, min(5000, (int) \App\Core\Settings\Infrastructure\Service\RuntimeSettingResolver
+                ::getFloat('shop.catalog_rate_limit_per_minute', default: 120.0)));
             return match (true) {
-                $path === '/api/v1/shop/products' => $this->catalogApiController?->listProducts($request),
+                $path === '/api/v1/shop/products' => $this->catalogApiController !== null
+                    ? $this->withRateLimit(
+                        $request, 'shop_api_catalog', $catLimit, $this->catalogApiController->listProducts(...)
+                    )
+                    : null,
                 $path === '/api/v1/shop/categories' => $this->catalogApiController?->listCategories($request),
                 $path === '/api/v1/shop/pages' => $this->pagesApiController?->list($request),
                 $path === '/api/v1/shop/cart/items' => $this->cartCheckoutApiController?->getCartItems($request),

@@ -191,12 +191,12 @@ final readonly class CentralEngineWebController
             $hierarchy      = $this->engineApi->fetchHierarchy($moduleName, $id, $context, $level);
             /** @var ModuleMetadata $module */
             $module         = $moduleContext['module'];
-            $supportsEmails = $module->hasEmailThread;
+            $supportsEmails = $module->supportsEmailThread();
             $linkedEmails   = $supportsEmails
-                ? $this->engineApi->fetchLinkedEmailsForRecord($moduleName, $id, $context)
-                : [];
+                ? $this->engineApi->fetchLinkedEmailsForRecord($moduleName, $id, $context) : [];
             $linkedEmail    = $linkedEmails[0] ?? null;
-            $ticketContext  = $supportsEmails ? $this->engineApi->fetchTicketEmailContext($moduleName, $id) : null;
+            $ticketContext  = $supportsEmails
+                ? $this->engineApi->fetchTicketEmailContext($moduleName, $id, $context) : null;
             $mailboxes      = $supportsEmails ? $this->engineApi->fetchActiveMailboxes($context) : [];
             $widgetsConfig  = $this->widgetsConfigService->resolveModuleConfig(
                 $moduleName, $module->id, $context->actorUserId

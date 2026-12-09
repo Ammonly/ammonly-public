@@ -8,6 +8,8 @@ namespace App\Modules\Shop\Reviews\Application\Service;
 
 defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
+use App\Core\Settings\Infrastructure\Service\RuntimeSettingResolver;
+use App\Core\Sync\Application\Service\ShopSyncOutboxService;
 use App\Modules\Shop\Reviews\Application\DTO\ShopSubmitReviewDto;
 use App\Modules\Shop\Reviews\Infrastructure\Repository\SqlShopReviewRepository;
 use InvalidArgumentException;
@@ -27,7 +29,8 @@ final readonly class ShopProductReviewService
 
     public function __construct(
         PDO|SqlShopReviewRepository $pdoOrRepository,
-        private ?TranslatorInterface $translator = null
+        private ?TranslatorInterface $translator = null,
+        private ?ShopSyncOutboxService $outboxService = null
     ) {
         $this->repository = $pdoOrRepository instanceof SqlShopReviewRepository
             ? $pdoOrRepository
@@ -75,12 +78,25 @@ final readonly class ShopProductReviewService
     {
         $this->validateReviewInput($dto);
         $eligibility = $this->assertCustomerEligibility($dto->productId, $dto->customerId);
-        $resolvedAuthor = $this->resolveAuthorName($dto->customerId, $dto->authorName);
-        $id = $this->repository->insertReviewTransactionally($dto, (int) $eligibility['order_id'], $resolvedAuthor);
+        $resolvedAuthor = $this->resolveAuthorName($dto->customerId);
+        $autoApprove = RuntimeSettingResolver::getBool(
+            'shop.reviews_auto_approve',
+            $this->repository->getPdo(),
+            $this->repository->getTablePrefix(),
+            false
+        );
+        $initialStatus = $autoApprove ? 'approved' : 'pending';
+        $id = $this->repository->insertReviewTransactionally(
+            $dto,
+            (int) $eligibility['order_id'],
+            $resolvedAuthor,
+            $initialStatus
+        );
+        $this->outboxService?->enqueueImmediateSync('shop_review', $id, 'create');
 
         return [
             'id'     => $id,
-            'status' => 'approved',
+            'status' => $initialStatus,
         ];
     }
 
@@ -148,19 +164,26 @@ final readonly class ShopProductReviewService
         return $eligibility;
     }
 
-    private function resolveAuthorName(int $customerId, ?string $authorName): string
+    private function resolveAuthorName(int $customerId): string
     {
-        $resolvedAuthor = trim((string) $authorName);
-        if ($resolvedAuthor !== '') {
-            return mb_substr($resolvedAuthor, 0, 128);
-        }
-
+        $format = strtolower(trim(RuntimeSettingResolver::getString(
+            'shop.reviews_author_format',
+            $this->repository->getPdo(),
+            $this->repository->getTablePrefix(),
+            'first_name_initial'
+        )));
         $custRow = $this->repository->findCustomerProfile($customerId);
-        if ($custRow !== null && !empty($custRow['first_name'])) {
-            $lastInitial = !empty($custRow['last_name'])
-                ? ' ' . mb_substr((string) $custRow['last_name'], 0, 1) . '.'
-                : '';
-            return mb_substr((string) $custRow['first_name'] . $lastInitial, 0, 128);
+        $first = trim((string) ($custRow['first_name'] ?? ''));
+        $last = trim((string) ($custRow['last_name'] ?? ''));
+        if ($first !== '') {
+            $firstInit = mb_strtoupper(mb_substr($first, 0, 1)) . '.';
+            $lastInit = $last !== '' ? mb_strtoupper(mb_substr($last, 0, 1)) . '.' : '';
+            $formatted = match ($format) {
+                'first_name' => $first,
+                'initials'   => trim($firstInit . ' ' . $lastInit),
+                default      => $first . ($lastInit !== '' ? ' ' . $lastInit : ''),
+            };
+            return mb_substr($formatted, 0, 128);
         }
 
         $fallback = 'Verified Customer';

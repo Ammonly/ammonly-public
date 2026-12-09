@@ -369,7 +369,9 @@ final readonly class GridConditionClauseBuilder
     {
         return array_find(
             $fields,
-            static fn(FieldMetadata $field): bool => $field->fieldKey === $columnKey && $field->isFilterable
+            static fn(FieldMetadata $field): bool => $field->fieldKey === $columnKey
+                && $field->isFilterable
+                && !\App\Core\Engine\Domain\Policy\SecretUiTypePolicy::isSecretField($field)
         );
     }
 }

@@ -220,7 +220,11 @@ final readonly class SessionLifecycleArchiver
             : "LEFT(CONCAT('ended:', SHA2(CONCAT(`session`, ':', `id`), 256)), 64)";
         $nowTs = time();
         $durationExpr = self::buildDurationExpression($isSqlite, self::PARAM_NOW_TS);
-        $sql = "UPDATE {$quoted} SET `session` = {$tokenExpr}, `data` = '', "
+        $cols = SqlTableSchemaHelper::getTableColumns($pdo, $table);
+        $hashSet = isset($cols['session_hash']) && !$isSqlite
+            ? '`session_hash` = COALESCE(`session_hash`, SHA2(`session`, 256)), '
+            : '';
+        $sql = "UPDATE {$quoted} SET `session` = {$tokenExpr}, {$hashSet}`data` = '', "
             . "`ended_at` = :ended_at, `end_reason` = :reason, `duration_seconds` = {$durationExpr} "
             . "WHERE {$whereSql} AND `ended_at` IS NULL";
 

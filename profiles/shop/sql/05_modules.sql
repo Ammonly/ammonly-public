@@ -57,10 +57,6 @@ VALUES
 (132, 'dynamic', 'dashboard', 'Dashboard', '/dashboard',
  '/htmx/engine/dashboard/list', 'bi bi-speedometer2', '1.0.0', 1, 0, 1, 'grid', 4, 'shop',
  'Shop storefront operations and analytics dashboard', NULL, NULL, 'id', '[1,4]', 1, 1),
-(133, 'dynamic', 'shop_coupons', 'Coupons', '/shop/coupons',
- '/api/v1/shop/cart/coupon', 'bi bi-ticket-perforated', '1.0.0', 1, 0, 0, 'list', 4, 'shop',
- 'Storefront discount coupons and voucher code management', 's_mod_coupons_records',
- 'cpn', 'id', '[]', 1, 1),
 (134, 'dynamic', 'shop_checkout', 'Shop Checkout', '/checkout',
  '/api/v1/shop/checkout', 'bi bi-credit-card', '1.0.0', 1, 0, 0, 'list', 4, 'shop',
  'Storefront checkout, B2B/B2C order placement and confirmations', 's_mod_orders_records',
@@ -74,8 +70,8 @@ VALUES
  'Storefront payment methods, gateways, fees, B2B credit rules, and IBAN accounts',
  's_mod_payment_methods_records', 'spay', 'id', '[1,4]', 1, 1),
 (137, 'dynamic', 'shop_returns', 'Consumer Returns', '/shop/account/returns',
- '/api/v1/shop/returns', 'bi bi-arrow-return-left', '1.0.0', 1, 0, 0, 'list', 4, 'shop',
- 'Storefront 14-day consumer contract withdrawals and return statements',
+ '/api/v1/shop/returns', 'bi bi-arrow-return-left', '1.0.0', 0, 0, 0, 'list', 4, 'shop',
+ 'Storefront consumer returns mirror synchronized with CRM (disabled for storefront self-service)',
  's_mod_returns_records', 'sret', 'id', '[]', 1, 1),
 (138, 'dynamic', 'shop_complaints', 'RMA Complaints', '/shop/account/complaints',
  '/api/v1/shop/complaints', 'bi bi-wrench-adjustable', '1.0.0', 1, 0, 0, 'list', 4, 'shop',
@@ -113,6 +109,11 @@ ON DUPLICATE KEY UPDATE
 UPDATE `s_core_module_records`
 SET `has_list` = 0, `has_grid` = 0
 WHERE `id` IN (129, 142) OR `name` IN ('shop_inquiries', 'shop_tickets');
+
+UPDATE `s_core_module_records`
+SET `is_active` = 0,
+    `description` = 'Storefront consumer returns mirror synchronized with CRM (disabled for storefront self-service)'
+WHERE `id` = 137 AND `name` = 'shop_returns';
 
 UPDATE `s_core_module_records`
 SET `has_cards` = 1,

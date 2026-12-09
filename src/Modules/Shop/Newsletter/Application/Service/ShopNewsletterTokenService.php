@@ -9,6 +9,7 @@ namespace App\Modules\Shop\Newsletter\Application\Service;
 defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
 use App\Core\Security\Cryptography\AppSecretKeyResolver;
+use App\Core\Settings\Infrastructure\Service\RuntimeSettingResolver;
 use App\Core\Sync\Infrastructure\Repository\SqlNewsletterSharedConfigRepository;
 use App\Core\Tier\Domain\Model\AppTier;
 use PDO;
@@ -25,6 +26,8 @@ final readonly class ShopNewsletterTokenService
     private const string DOMAIN_ONE_CLICK = 'ammonly-shop-newsletter-oneclick-v1';
     private const string DOMAIN_UNSUB_CONFIRM = 'ammonly-shop-newsletter-unsub-confirm-v1';
     private const string DOMAIN_AUDIT_HASH = 'ammonly-shop-newsletter-audit-v1';
+    public const string PURPOSE_ONE_CLICK = 'one_click';
+    public const string PURPOSE_UNSUB_CONFIRM = 'unsub_confirm';
     private const int ONE_CLICK_MAX_AGE_SECONDS = 7776000;
     public const int DEFAULT_UNSUB_CONFIRM_MAX_AGE_SECONDS = 31536000;
 
@@ -81,23 +84,28 @@ final readonly class ShopNewsletterTokenService
      */
     public function createOneClickToken(string $email, string $scope = '*', ?int $issuedAt = null): string
     {
-        return $this->signClaims($email, $scope, $issuedAt, null, $this->resolveOneClickKey());
+        return $this->signClaims($email, $scope, $issuedAt, self::PURPOSE_ONE_CLICK, $this->resolveOneClickKey());
     }
 
     /**
-     * Verifies a stateless RFC 8058 One-Click token in constant time (`hash_equals`).
+     * Verifies a stateless RFC 8058 One-Click token in constant time (`hash_equals`) with explicit purpose binding.
      *
      * @return array{email: string, scope: string, issued_at: int}|null
      */
     public function verifyOneClickToken(
         string $signedToken,
         ?int $now = null,
-        int $maxAgeSeconds = self::ONE_CLICK_MAX_AGE_SECONDS,
+        ?int $maxAgeSeconds = null,
     ): ?array {
+        $effectiveMaxAge = $maxAgeSeconds ?? $this->resolveConfiguredTtlSeconds(
+            'shop.newsletter_one_click_ttl_days',
+            90,
+            self::ONE_CLICK_MAX_AGE_SECONDS
+        );
         $decoded = $this->verifySignedTokenWithKey($signedToken, $this->resolveOneClickKey());
 
-        return $decoded !== null
-            ? $this->validateDecodedClaims($decoded, $now ?? time(), $maxAgeSeconds)
+        return ($decoded !== null && ($decoded['p'] ?? '') === self::PURPOSE_ONE_CLICK)
+            ? $this->validateDecodedClaims($decoded, $now ?? time(), max(60, $effectiveMaxAge))
             : null;
     }
 
@@ -106,7 +114,13 @@ final readonly class ShopNewsletterTokenService
      */
     public function createUnsubscribeConfirmToken(string $email, string $scope = '*', ?int $issuedAt = null): string
     {
-        return $this->signClaims($email, $scope, $issuedAt, 'unsub_confirm', $this->resolveUnsubConfirmKey());
+        return $this->signClaims(
+            $email,
+            $scope,
+            $issuedAt,
+            self::PURPOSE_UNSUB_CONFIRM,
+            $this->resolveUnsubConfirmKey()
+        );
     }
 
     /**
@@ -116,17 +130,33 @@ final readonly class ShopNewsletterTokenService
      */
     public function verifyUnsubscribeConfirmToken(
         string $signedToken,
-        int $maxAgeSeconds = self::DEFAULT_UNSUB_CONFIRM_MAX_AGE_SECONDS,
+        ?int $maxAgeSeconds = null,
         ?int $now = null,
     ): ?array {
         $effectiveNow = $now ?? time();
-        $safeMaxAge = max(60, $maxAgeSeconds);
+        $effectiveMaxAge = $maxAgeSeconds ?? $this->resolveConfiguredTtlSeconds(
+            'newsletter.unsubscribe_link_ttl_days',
+            365,
+            self::DEFAULT_UNSUB_CONFIRM_MAX_AGE_SECONDS
+        );
         $decoded = $this->verifySignedTokenWithKey($signedToken, $this->resolveUnsubConfirmKey());
-        if ($decoded !== null && ($decoded['p'] ?? '') === 'unsub_confirm') {
-            return $this->validateDecodedClaims($decoded, $effectiveNow, $safeMaxAge);
+        if ($decoded !== null && ($decoded['p'] ?? '') === self::PURPOSE_UNSUB_CONFIRM) {
+            return $this->validateDecodedClaims($decoded, $effectiveNow, max(60, $effectiveMaxAge));
         }
 
         return null;
+    }
+
+    private function resolveConfiguredTtlSeconds(string $settingKey, int $defaultDays, int $fallbackSeconds): int
+    {
+        $days = (int) RuntimeSettingResolver::getFloat(
+            $settingKey,
+            $this->pdo,
+            $this->tier?->prefix(),
+            (float) $defaultDays
+        );
+
+        return $days > 0 ? min(3650, $days) * 86400 : $fallbackSeconds;
     }
 
     private function signClaims(

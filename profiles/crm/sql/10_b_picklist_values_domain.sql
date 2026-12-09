@@ -278,6 +278,7 @@ VALUES
 (15002, 150, 'helpdesk', 'Helpdesk', 60, 'warning', 'bi bi-headset', 0, 1, 1, 1),
 (15003, 150, 'storefront', 'Storefront', 70, 'success', 'bi bi-shop', 0, 1, 1, 1),
 (15004, 150, 'webmail', 'Webmail', 80, 'info', 'bi bi-envelope', 0, 1, 1, 1),
+(15005, 150, 'grid_widget', 'Grid & Dashboard Widgets', 90, 'primary', 'bi bi-grid-1x2', 0, 1, 1, 1),
 -- Picklist 151: action_target_type
 (15101, 151, 'global', 'Global (No Record)', 30, 'info', 'bi bi-globe', 0, 1, 1, 1),
 -- Picklist 176: module_default_view

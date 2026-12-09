@@ -253,13 +253,18 @@
 
         entity_reference: function (val, key, record, relationModule, moduleName, canViewRel) {
             const labelKey = key + "_label";
-            const displayVal = record[labelKey] !== undefined && record[labelKey] !== null ? record[labelKey] : val;
+            const isUnlinked = Boolean(record?.[key + "_unlinked"]);
+            const hasLabel = record[labelKey] !== undefined && record[labelKey] !== null && record[labelKey] !== "";
+            if (isUnlinked && !hasLabel) {
+                return document.createTextNode("-");
+            }
+            const displayVal = hasLabel ? record[labelKey] : val;
             const text = formatValue(displayVal).trim();
             if (text === "" || text === "-") {
                 return document.createTextNode("-");
             }
 
-            if (canViewRel === false || canViewRel === 0) {
+            if (canViewRel === false || canViewRel === 0 || isUnlinked) {
                 return document.createTextNode(text);
             }
 

@@ -99,9 +99,13 @@ return [
         'secondary' => $hexSecondary, 'dark' => '#1e293b',
     ],
     'picklist_aliases' => [
-        'ticket_priority' => 'priority',
-        'stage_status'    => 'project_status',
-        'task_status'     => 'project_status',
+        'ticket_priority'       => 'priority',
+        'stage_status'          => 'project_status',
+        'task_status'           => 'project_status',
+        'shop_invoice_status'   => 'invoice_status',
+        'credit_note_status'    => 'invoice_status',
+        'fiscal_receipt_status' => 'invoice_status',
+        'document_status'       => 'invoice_status',
     ],
     'picklists' => [
         'ticket_status' => [
@@ -207,44 +211,26 @@ return [
         'project_status'  => $projectStatusDefaults,
         'stage_status'    => $projectStatusDefaults,
         'task_status'     => $projectStatusDefaults,
-        'work_time_type'  => [
-            'work'            => [
-                'color' => 'primary', 'stage_category' => 'open', 'meta' => ['billing_multiplier' => 1.00],
-            ],
-            'implementation'  => [
-                'color' => 'primary', 'stage_category' => 'open', 'meta' => ['billing_multiplier' => 1.00],
-            ],
-            'consultation'    => [
-                'color' => 'info', 'stage_category' => 'open', 'meta' => ['billing_multiplier' => 1.00],
-            ],
-            'analysis_audit'  => [
-                'color' => 'azure', 'stage_category' => 'open', 'meta' => ['billing_multiplier' => 1.25],
-            ],
-            'maintenance_sla' => [
-                'color' => 'teal', 'stage_category' => 'open', 'meta' => ['billing_multiplier' => 1.00],
-            ],
-            'overtime'        => [
-                'color' => 'warning', 'stage_category' => 'open', 'meta' => ['billing_multiplier' => 1.50],
-            ],
-            'emergency_24_7'  => [
-                'color' => 'danger', 'stage_category' => 'open', 'meta' => ['billing_multiplier' => 2.00],
-            ],
-            'training'        => [
-                'color' => 'purple', 'stage_category' => 'open', 'meta' => ['billing_multiplier' => 1.00],
-            ],
-            'business_trip'   => [
-                'color' => 'info', 'stage_category' => 'open', 'meta' => ['billing_multiplier' => 1.00],
-            ],
-            'break'           => [
+        'work_time_type' => [
+            'work'            => ['color' => 'primary', 'meta' => ['billing_multiplier' => 1.00]],
+            'implementation'  => ['color' => 'primary', 'meta' => ['billing_multiplier' => 1.00]],
+            'consultation'    => ['color' => 'info', 'meta' => ['billing_multiplier' => 1.00]],
+            'analysis_audit'  => ['color' => 'azure', 'meta' => ['billing_multiplier' => 1.25]],
+            'maintenance_sla' => ['color' => 'teal', 'meta' => ['billing_multiplier' => 1.00]],
+            'overtime'        => ['color' => 'warning', 'meta' => ['billing_multiplier' => 1.50]],
+            'emergency_24_7'  => ['color' => 'danger', 'meta' => ['billing_multiplier' => 2.00]],
+            'training'        => ['color' => 'purple', 'meta' => ['billing_multiplier' => 1.00]],
+            'business_trip'   => ['color' => 'info', 'meta' => ['billing_multiplier' => 1.00]],
+            'break' => [
                 'color' => 'secondary', 'stage_category' => 'on_hold', 'meta' => ['billing_multiplier' => 0.00],
             ],
-            'vacation'        => [
+            'vacation' => [
                 'color' => 'success', 'stage_category' => 'on_hold', 'meta' => ['billing_multiplier' => 0.00],
             ],
-            'unpaid_leave'    => [
+            'unpaid_leave' => [
                 'color' => 'dark', 'stage_category' => 'cancelled', 'meta' => ['billing_multiplier' => 0.00],
             ],
-            'sick_leave'      => [
+            'sick_leave' => [
                 'color' => 'danger', 'stage_category' => 'on_hold', 'meta' => ['billing_multiplier' => 0.00],
             ],
         ],
@@ -360,6 +346,47 @@ return [
             ],
             'known_bug'        => ['label' => 'Software Bug', 'color' => 'warning', 'stage_category' => 'open'],
             'rejected'         => ['label' => 'Rejected', 'color' => 'danger', 'stage_category' => 'lost'],
+        ],
+        'invoice_status' => [
+            'draft'            => ['label' => 'Draft', 'color' => 'secondary', 'stage_category' => 'open'],
+            'verification'     => ['label' => 'In Verification', 'color' => 'info', 'stage_category' => 'open'],
+            'pending_approval' => ['label' => 'Pending Approval', 'color' => 'warning', 'stage_category' => 'open'],
+            'accepted'         => [
+                'label' => 'Accepted', 'color' => 'success', 'stage_category' => 'won',
+                'locks_record_edit' => 1, 'required_transition_action' => 'approve_invoice',
+                'lock_exempt_fields' => [
+                    'payment_status', 'paid_amount', 'remaining_amount', 'paid_date', 'is_shared', 'owner', 'co_owners',
+                ],
+                'meta' => ['fiscal_lock' => true],
+            ],
+            'issued'           => [
+                'label' => 'Issued', 'color' => 'success', 'stage_category' => 'won',
+                'locks_record_edit' => 1, 'is_lock_irreversible' => 1, 'required_transition_action' => 'issue_invoice',
+                'lock_exempt_fields' => [
+                    'payment_status', 'paid_amount', 'remaining_amount', 'paid_date', 'is_shared', 'owner', 'co_owners',
+                ],
+                'meta' => ['fiscal_lock' => true],
+            ],
+            'paid'             => [
+                'label' => 'Paid', 'color' => 'success', 'stage_category' => 'won',
+                'locks_record_edit' => 1, 'is_lock_irreversible' => 1,
+                'lock_exempt_fields' => [
+                    'payment_status', 'paid_amount', 'remaining_amount', 'paid_date', 'is_shared', 'owner', 'co_owners',
+                ],
+                'meta' => ['fiscal_lock' => true],
+            ],
+            'fiscalized'       => [
+                'label' => 'Fiscalized', 'color' => 'success', 'stage_category' => 'won',
+                'locks_record_edit' => 1, 'is_lock_irreversible' => 1, 'meta' => ['fiscal_lock' => true],
+            ],
+            'closed'           => [
+                'label' => 'Closed', 'color' => 'dark', 'stage_category' => 'won',
+                'locks_record_edit' => 1, 'is_lock_irreversible' => 1, 'meta' => ['fiscal_lock' => true],
+            ],
+            'cancelled'        => [
+                'label' => 'Cancelled', 'color' => 'danger', 'stage_category' => 'cancelled',
+                'locks_record_edit' => 1, 'is_lock_irreversible' => 1, 'meta' => ['fiscal_lock' => true],
+            ],
         ],
         'newsletter_category' => [
             'shop_news'       => ['label' => 'Notify me about store news'],

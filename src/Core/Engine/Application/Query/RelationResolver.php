@@ -72,7 +72,7 @@ final class RelationResolver implements ResettableCacheInterface
             $safeAlias = SqlIdentifierValidator::assertIdentifier($tableAlias);
             $joinAlias = 'rel_' . $safeFieldKey;
 
-            $joins[] = sprintf(
+            $joinSql = sprintf(
                 'LEFT JOIN `%s` `%s` ON `%s`.`%s` = `%s`.`%s`',
                 $safeRelTable,
                 $joinAlias,
@@ -81,6 +81,10 @@ final class RelationResolver implements ResettableCacheInterface
                 $safeAlias,
                 $safeFieldKey
             );
+            if ($this->pdo !== null && SqlTableSchemaHelper::hasColumn($this->pdo, $safeRelTable, 'special_access')) {
+                $joinSql .= sprintf(' AND `%s`.`special_access` = 1', $joinAlias);
+            }
+            $joins[] = $joinSql;
 
             if ($this->shouldJoinSyncActors($field, $safeRelTable)) {
                 [$actorTier, $actorEntityType] = $this->resolveSyncActorScope();

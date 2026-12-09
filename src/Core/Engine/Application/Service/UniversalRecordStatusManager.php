@@ -14,6 +14,7 @@ use App\Core\Engine\Application\Security\PermissionGuard;
 use App\Core\Engine\Domain\Event\RecordUpdatedEvent;
 use App\Core\Engine\Domain\Exception\PermissionDeniedException;
 use App\Core\Engine\Domain\Model\PermissionContext;
+use App\Core\Engine\Domain\Model\SpecialAccess;
 use App\Core\Engine\Domain\Repository\MetadataRepositoryInterface;
 use InvalidArgumentException;
 use Psr\EventDispatcher\EventDispatcherInterface;
@@ -84,6 +85,9 @@ final readonly class UniversalRecordStatusManager
         $recStatus = isset($snapshot['special_access']) ? (int) $snapshot['special_access'] : null;
 
         $this->guard->assertWriteAccess($module, $context, $ownerId, $coOwners, $ownerType, 'update', $recStatus);
+        $this->guard->assertActionMfaStepUp($context, 'modify_special_access', $moduleName);
+        $mfaOperation = $status === SpecialAccess::DELETED ? 'delete' : 'edit';
+        $this->guard->assertOperationMfaStepUp($context, $moduleName, $mfaOperation, $module->name);
         $payload = ['special_access' => $status];
         if ($this->lifecycleHookRegistry !== null) {
             $this->lifecycleHookRegistry->dispatchBefore(

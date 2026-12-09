@@ -8,10 +8,8 @@ namespace App\Core\Installer\Orchestrator;
 
 defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
-use App\Core\Installer\Dto\DockerTierDescriptor;
-use App\Core\Installer\Dto\InstallBlueprintDto;
-use App\Core\Installer\Service\DockerTierManifestResolver;
-use App\Core\Installer\Service\InstallerFileSystemHelper;
+use App\Core\Installer\Dto\{DockerTierDescriptor, InstallBlueprintDto};
+use App\Core\Installer\Service\{DockerTierManifestResolver, InstallerFileSystemHelper, TopologyApiDomainsResolver};
 use App\Core\Updater\Service\DockerComposeStackReconciler;
 
 /**
@@ -131,6 +129,7 @@ final readonly class DockerStackTemplateGenerator
             $safeTier = DockerTierManifestResolver::assertSafeTierIdentifier($tier);
             $lines[] = "  net_{$safeTier}:\n    driver: bridge\n    name: ammonly_net_{$safeTier}";
         }
+        $lines = array_merge($lines, DockerComposeStackReconciler::buildPdfNetworkYamlLines());
         if ($extNetVar !== null) {
             $lines[] = "  ext_source:\n    external: true\n    name: \${{$extNetVar}}";
         }
@@ -147,7 +146,8 @@ final readonly class DockerStackTemplateGenerator
         foreach ($tiers as $tier) {
             $lines = array_merge($lines, $this->renderAppTierService($tier, $blueprint, $envVars));
         }
-        $lines = array_merge($lines, $this->renderGotenbergService($tiers));
+        $gotenbergImage = $blueprint->resolveDockerImage('gotenberg', self::GOTENBERG_IMAGE);
+        $lines = array_merge($lines, DockerComposeStackReconciler::buildGotenbergServiceYamlLines($gotenbergImage));
 
         return implode("\n", $lines) . "\n";
     }
@@ -182,9 +182,15 @@ final readonly class DockerStackTemplateGenerator
 
         return [
             '  ingress:',
-            '    image: ' . self::INGRESS_IMAGE,
+            '    image: ' . $blueprint->resolveDockerImage('ingress', self::INGRESS_IMAGE),
             '    container_name: ammonly_ingress',
             self::YAML_RESTART_UNLESS_STOPPED,
+            '    read_only: true',
+            "    cap_drop:\n      - ALL",
+            "    cap_add:\n      - NET_BIND_SERVICE\n      - CHOWN\n      - SETGID\n      - SETUID",
+            "    security_opt:\n      - no-new-privileges:true",
+            "    tmpfs:\n      - /var/cache/nginx:rw,noexec,nosuid,size=32m\n"
+                . "      - /var/run:rw,noexec,nosuid,size=16m\n      - /tmp:rw,noexec,nosuid,size=16m",
             "    ports:\n      - \"\${AMMONLY_INGRESS_HTTP_BIND:-80}:80\"\n"
                 . "      - \"\${AMMONLY_INGRESS_HTTPS_BIND:-443}:443\"",
             self::YAML_VOLUMES,
@@ -197,7 +203,7 @@ final readonly class DockerStackTemplateGenerator
             '    depends_on:',
             ...$depLines,
             '  db_mysql:',
-            '    image: ' . self::MARIADB_IMAGE,
+            '    image: ' . $blueprint->resolveDockerImage('mariadb', self::MARIADB_IMAGE),
             '    container_name: ammonly_mysql',
             self::YAML_RESTART_UNLESS_STOPPED,
             "    security_opt:\n      - no-new-privileges:true",
@@ -223,10 +229,7 @@ final readonly class DockerStackTemplateGenerator
         $desc = $this->tierResolver->resolveOrFallback($tier);
         $safeTier = $desc->name;
         $passVar = $desc->sqlPassEnvKey();
-        $appUrl = \App\Core\Installer\Service\TopologyApiDomainsResolver::resolveBlueprintTierAppUrl(
-            $blueprint,
-            $safeTier
-        );
+        $appUrl = TopologyApiDomainsResolver::resolveBlueprintTierAppUrl($blueprint, $safeTier);
         $buildSpec = $desc->usesWorkloadDockerTarget
             ? "    build:\n      context: .\n      target: workload-tier\n"
                 . "      args:\n        AMMONLY_APP_PROFILE: " . $this->yamlQuote($safeTier)
@@ -242,7 +245,7 @@ final readonly class DockerStackTemplateGenerator
             "    cap_drop:\n      - ALL",
             "    security_opt:\n      - no-new-privileges:true",
             "    tmpfs:\n      - " . self::APP_TMP_TMPFS . "\n      - /var/run:rw,noexec,nosuid,size=16m",
-            ...$this->buildAppTierVolumes($desc, $envVars),
+            ...$this->buildAppTierVolumes($desc, $envVars, $blueprint->dockerPanelWritableCode),
             '    environment:',
             '      AMMONLY_APP_PROFILE: ' . $this->yamlQuote($safeTier),
             '      APP_URL: ' . $this->yamlQuote($appUrl),
@@ -254,21 +257,24 @@ final readonly class DockerStackTemplateGenerator
             "      {$passVar}: \${{$passVar}}",
             '      PDF_RENDERER_URL: http://gotenberg:3000',
             ...$this->buildAppTierExtraEnvLines($desc, $allEnabledTiers, $envVars),
-            ...$this->buildAppTierNetworkLines($desc, $allEnabledTiers, $envVars),
+            ...$this->buildAppTierNetworkLines($desc, $envVars),
             "    depends_on:\n      db_mysql:\n        condition: service_healthy\n"
-                . "      gotenberg:\n        condition: service_started",
+                . "      gotenberg:\n        condition: service_healthy",
         ];
     }
 
     /** @param array<string, string> $envVars @return list<string> */
-    private function buildAppTierVolumes(DockerTierDescriptor $desc, array $envVars): array
-    {
+    private function buildAppTierVolumes(
+        DockerTierDescriptor $desc,
+        array $envVars,
+        bool $panelWritableCode,
+    ): array {
         $tier = $desc->name;
         $lines = [
             self::YAML_VOLUMES,
             "      - vol_{$tier}_storage:/var/www/html/storage",
             "      - vol_{$tier}_cluster:/var/www/html/storage/cluster",
-            ...$this->renderSharedCodeMounts($tier),
+            ...$this->renderSharedCodeMounts($tier, $panelWritableCode),
             "      - vol_{$tier}_settings:/var/www/html/config/settings",
             '      - ./storage/topology.php:/var/www/html/storage/topology.php:ro',
         ];
@@ -344,9 +350,9 @@ final readonly class DockerStackTemplateGenerator
     }
 
     /** @return list<string> */
-    private function renderSharedCodeMounts(string $tier): array
+    private function renderSharedCodeMounts(string $tier, bool $panelWritableCode): array
     {
-        $suffix = $tier === 'panel' ? '' : ':ro';
+        $suffix = ($tier === 'panel' && $panelWritableCode) ? '' : ':ro';
 
         return array_map(
             static fn(string $dir): string => "      - ./{$dir}:/var/www/html/{$dir}{$suffix}",
@@ -354,40 +360,21 @@ final readonly class DockerStackTemplateGenerator
         );
     }
 
-    /** @param list<string> $allEnabledTiers @param array<string, string> $envVars @return list<string> */
-    private function buildAppTierNetworkLines(
-        DockerTierDescriptor $desc, array $allEnabledTiers, array $envVars,
-    ): array {
-        $tierNetworks = $desc->isPanel ? $allEnabledTiers : [$desc->name];
-        $lines = [self::YAML_NETWORKS];
-        foreach ($tierNetworks as $netTier) {
-            $lines[] = '      - net_' . DockerTierManifestResolver::assertSafeTierIdentifier($netTier);
-        }
+    /** @param array<string, string> $envVars @return list<string> */
+    private function buildAppTierNetworkLines(DockerTierDescriptor $desc, array $envVars): array
+    {
+        $safeTier = DockerTierManifestResolver::assertSafeTierIdentifier($desc->name);
+        $lines = [
+            self::YAML_NETWORKS,
+            '      - net_' . $safeTier,
+            '      - net_pdf',
+        ];
         if (($desc->isPanel && trim($envVars['AMMONLY_PANEL_EXTERNAL_NETWORK'] ?? '') !== '')
             || ($desc->mountsExtensions && trim($envVars['AMMONLY_EXT_EXTERNAL_NETWORK'] ?? '') !== '')) {
             $lines[] = '      - ext_source';
         }
 
         return $lines;
-    }
-    /** @param list<string> $enabledTiers @return list<string> */
-    private function renderGotenbergService(array $enabledTiers): array
-    {
-        $out = [
-            '  gotenberg:',
-            '    image: ' . self::GOTENBERG_IMAGE,
-            '    container_name: ammonly_gotenberg',
-            self::YAML_RESTART_UNLESS_STOPPED,
-            "    command:\n      - \"gotenberg\"\n      - \"--chromium-disable-javascript=true\"\n"
-                . "      - \"--chromium-host-resolver-rules=MAP * ~NOTFOUND\"\n"
-                . "      - \"--chromium-deny-list=^file:(?!///tmp/).*\"",
-            self::YAML_NETWORKS,
-        ];
-        foreach ($enabledTiers as $tier) {
-            $out[] = '      - net_' . DockerTierManifestResolver::assertSafeTierIdentifier($tier);
-        }
-
-        return $out;
     }
 
     private function yamlQuote(string $value): string

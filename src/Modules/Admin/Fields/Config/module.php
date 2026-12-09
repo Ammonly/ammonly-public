@@ -100,6 +100,12 @@ return [
             'default_value' => '0',
             'sort_order' => 110,
         ],
+        'is_editable_when_locked' => [
+            'label' => 'Editable When Record Locked',
+            'uitype' => 5001,
+            'default_value' => '0',
+            'sort_order' => 115,
+        ],
         'is_system' => [
             'label' => 'System',
             'uitype' => 5001,

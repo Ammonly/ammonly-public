@@ -24,11 +24,7 @@ use SplFileInfo;
 use Yiisoft\Cache\CacheInterface;
 
 /**
- * High-performance Cached Decorator for AccessRepositoryInterface.
- *
- * Implements two-tier caching (in-memory request cache and optional persistent CacheInterface)
- * for module access tiers to eliminate SQL queries during standard user navigation.
- * Automatically invalidates cache strictly after write/recompilation completion.
+ * Two-tier (in-memory request + optional persistent CacheInterface) decorator for AccessRepositoryInterface.
  *
  * @package App\Core\Access\Infrastructure\Cache
  */
@@ -36,25 +32,14 @@ final class CachedAccessRepository implements AccessRepositoryInterface, Request
 {
     private const string CACHE_KEY_LEVELS = 'ammonly_access_module_levels';
 
-    /** @var array<string, ModuleAccessLevel>|null */
-    private ?array $memoryLevels = null;
-
+    /** @var array<string, array<string, ModuleAccessLevel>> */
+    private array $memoryLevels = [];
     /** @var array<string, array{hit: true, val: ?bool}> */
     private array $memoryModuleActions = [];
-
-    /** @var array<string, bool> Shared-owner verdicts; the same few owners repeat across every listed row. */
+    /** @var array<string, bool> */
     private array $memorySharedOwner = [];
-
     private readonly string $cacheKey;
 
-    /**
-     * CachedAccessRepository constructor.
-     *
-     * @param AccessRepositoryInterface $inner               Concrete access repository (e.g. SqlAccessRepository).
-     * @param CacheInterface|null       $cache               Persistent cache interface (optional).
-     * @param string|null               $tierPrefix          Optional tier table prefix for cache isolation.
-     * @param string|null               $runtimeCacheBaseDir Optional runtime cache base directory override.
-     */
     public function __construct(
         private readonly AccessRepositoryInterface $inner,
         private readonly ?CacheInterface           $cache = null,
@@ -67,35 +52,53 @@ final class CachedAccessRepository implements AccessRepositoryInterface, Request
         if ($canonicalPrefix !== $resolved) {
             throw new InvalidArgumentException(sprintf('Invalid tier table prefix: "%s".', $resolved));
         }
-        $cleanPrefix = trim($canonicalPrefix, '_');
-        $this->cacheKey = self::CACHE_KEY_LEVELS . '_' . $cleanPrefix;
+        $this->cacheKey = self::CACHE_KEY_LEVELS . '_' . trim($canonicalPrefix, '_');
     }
 
-    public function getModuleLevel(string $moduleName): ModuleAccessLevel
+    public function getModuleLevel(string $moduleName, ?int $accessId = null): ModuleAccessLevel
     {
-        $levels = $this->loadAllLevels();
+        if ($accessId !== null && $accessId <= 0) {
+            return ModuleAccessLevel::PRIVATE;
+        }
+        $levels = $this->loadAllLevels($accessId);
 
         return $levels[$moduleName] ?? ModuleAccessLevel::PRIVATE;
     }
 
-    public function getAllModuleLevels(): array
+    public function getAllModuleLevels(?int $accessId = null): array
     {
-        return $this->loadAllLevels();
+        return ($accessId !== null && $accessId <= 0) ? [] : $this->loadAllLevels($accessId);
     }
 
-    public function setModuleLevel(string $moduleName, ModuleAccessLevel $level, ?int $updatedBy = null): void
-    {
+    public function setModuleLevel(
+        string $moduleName,
+        ModuleAccessLevel $level,
+        ?int $updatedBy = null,
+        ?int $accessId = null
+    ): void {
         try {
-            $this->inner->setModuleLevel($moduleName, $level, $updatedBy);
+            if ($accessId !== null) {
+                $this->inner->setModuleLevel($moduleName, $level, $updatedBy, $accessId);
+            } else {
+                $this->inner->setModuleLevel($moduleName, $level, $updatedBy);
+            }
         } finally {
             $this->invalidateCache();
         }
     }
 
-    public function setModuleLevelsBatch(array $moduleNames, ModuleAccessLevel $level, ?int $updatedBy = null): void
-    {
+    public function setModuleLevelsBatch(
+        array $moduleNames,
+        ModuleAccessLevel $level,
+        ?int $updatedBy = null,
+        ?int $accessId = null
+    ): void {
         try {
-            $this->inner->setModuleLevelsBatch($moduleNames, $level, $updatedBy);
+            if ($accessId !== null) {
+                $this->inner->setModuleLevelsBatch($moduleNames, $level, $updatedBy, $accessId);
+            } else {
+                $this->inner->setModuleLevelsBatch($moduleNames, $level, $updatedBy);
+            }
         } finally {
             $this->invalidateCache();
         }
@@ -220,11 +223,7 @@ final class CachedAccessRepository implements AccessRepositoryInterface, Request
             return $this->memoryModuleActions[$key]['val'];
         }
         $val = $this->inner->hasModuleActionPermission(
-            $moduleName,
-            $actorUserId,
-            $actorStructureIds,
-            $action,
-            $actorAccessId
+            $moduleName, $actorUserId, $actorStructureIds, $action, $actorAccessId
         );
         $this->memoryModuleActions[$key] = ['hit' => true, 'val' => $val];
 
@@ -233,55 +232,52 @@ final class CachedAccessRepository implements AccessRepositoryInterface, Request
 
     public function resetRequestMemory(): void
     {
-        $this->memoryLevels = null;
+        $this->memoryLevels = [];
         $this->memoryModuleActions = [];
         $this->memorySharedOwner = [];
     }
 
-    /**
-     * Loads all module levels from memory, persistent cache, or inner repository.
-     *
-     * @return array<string, ModuleAccessLevel>
-     */
-    private function loadAllLevels(): array
+    /** @return array<string, ModuleAccessLevel> */
+    private function loadAllLevels(?int $accessId = null): array
     {
-        if ($this->memoryLevels !== null) {
-            return $this->memoryLevels;
+        $scopeKey = $accessId !== null ? ('aid_' . $accessId) : 'default';
+        if (isset($this->memoryLevels[$scopeKey])) {
+            return $this->memoryLevels[$scopeKey];
+        }
+        if ($this->cache === null) {
+            return $this->memoryLevels[$scopeKey] = $this->fetchInnerLevels($accessId);
+        }
+        $psr = $this->cache->psr();
+        $rawBundle = $psr->get($this->cacheKey);
+        $scopes = (is_array($rawBundle) && isset($rawBundle['__scopes']) && is_array($rawBundle['__scopes']))
+            ? $rawBundle['__scopes']
+            : [];
+        if (!isset($scopes[$scopeKey]) || !is_array($scopes[$scopeKey])) {
+            $loaded = $this->fetchInnerLevels($accessId);
+            $scopes[$scopeKey] = array_map(static fn(ModuleAccessLevel $l): string => $l->value, $loaded);
+            $psr->set($this->cacheKey, ['__scopes' => $scopes], 3600);
+            $this->memoryLevels[$scopeKey] = $loaded;
+        } else {
+            $this->memoryLevels[$scopeKey] = $this->deserializeLevels($scopes[$scopeKey]);
         }
 
-        if ($this->cache !== null) {
-            /** @var mixed $cachedRaw */
-            $cachedRaw = $this->cache->getOrSet(
-                $this->cacheKey,
-                fn(): array => $this->serializeLevels($this->inner->getAllModuleLevels()),
-                3600
-            );
-
-            if (is_array($cachedRaw)) {
-                $this->memoryLevels = $this->deserializeLevels($cachedRaw);
-
-                return $this->memoryLevels;
-            }
-        }
-
-        $this->memoryLevels = $this->inner->getAllModuleLevels();
-
-        return $this->memoryLevels;
+        return $this->memoryLevels[$scopeKey];
     }
 
-    /**
-     * Invalidates in-memory cache, targeted persistent cache key, and sandboxed security `.bin` files.
-     */
+    /** @return array<string, ModuleAccessLevel> */
+    private function fetchInnerLevels(?int $accessId): array
+    {
+        return $accessId !== null ? $this->inner->getAllModuleLevels($accessId) : $this->inner->getAllModuleLevels();
+    }
+
+    /** Invalidates in-memory cache, persistent cache key, and sandboxed security `.bin` files. */
     public function invalidateCache(): void
     {
-        $this->memoryLevels = null;
-        $this->memoryModuleActions = [];
-        $this->memorySharedOwner = [];
-        if ($this->cache !== null) {
-            $this->cache->remove($this->cacheKey);
-        }
-        $baseCacheDir = $this->runtimeCacheBaseDir ?? (dirname(__DIR__, 5) . '/storage/runtime/cache');
-        $this->purgeSecurityBinDirectories($baseCacheDir);
+        $this->resetRequestMemory();
+        $this->cache?->remove($this->cacheKey);
+        $this->purgeSecurityBinDirectories(
+            $this->runtimeCacheBaseDir ?? (dirname(__DIR__, 5) . '/storage/runtime/cache')
+        );
     }
 
     private function purgeSecurityBinDirectories(string $baseCacheDir): void
@@ -351,20 +347,6 @@ final class CachedAccessRepository implements AccessRepositoryInterface, Request
                 $lastError ?? 'unknown filesystem error'
             ));
         }
-    }
-
-    /**
-     * @param array<string, ModuleAccessLevel> $levels
-     * @return array<string, string>
-     */
-    private function serializeLevels(array $levels): array
-    {
-        $raw = [];
-        foreach ($levels as $mod => $lvl) {
-            $raw[$mod] = $lvl->value;
-        }
-
-        return $raw;
     }
 
     /**

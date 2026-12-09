@@ -155,7 +155,7 @@ final readonly class KanbanScopeSqlBuilder
             ? SqlTableSchemaHelper::getTableColumns($this->pdo, $fldTable)
             : [];
         $select = array_values(array_filter(
-            ['picklist_id', 'uitype_id'],
+            ['picklist_id', 'uitype_id', 'is_encrypted'],
             static fn(string $c): bool => isset($cols[$c])
         ));
         if (!isset($cols['module_id'], $cols['field_key']) || $select === []) {
@@ -169,10 +169,12 @@ final readonly class KanbanScopeSqlBuilder
             );
             $stmt->execute([':mid' => $moduleId, ':fk' => $fieldKey]);
             $row = $stmt->fetch(PDO::FETCH_ASSOC);
+            $uiId = is_array($row) ? (int) ($row['uitype_id'] ?? 0) : 0;
 
             return is_array($row)
-                && ((int) ($row['picklist_id'] ?? 0) > 0
-                    || in_array((int) ($row['uitype_id'] ?? 0), self::GROUPABLE_UITYPE_IDS, true));
+                && empty($row['is_encrypted'])
+                && !\App\Core\Engine\Domain\Policy\SecretUiTypePolicy::isSecretUiTypeId($uiId)
+                && ((int) ($row['picklist_id'] ?? 0) > 0 || in_array($uiId, self::GROUPABLE_UITYPE_IDS, true));
         } catch (PDOException $e) {
             error_log('[KanbanScopeSqlBuilder::isDeclaredGroupableField] ' . $e->getMessage());
 

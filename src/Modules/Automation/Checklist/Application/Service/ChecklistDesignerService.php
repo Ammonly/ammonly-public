@@ -79,7 +79,9 @@ final readonly class ChecklistDesignerService
             throw new PermissionDeniedException('You do not have permission to create checklist items.');
         }
         [$tier, $prefix] = $this->resolveEffectiveTierAndPrefix($context, $requestedTier);
-        $remote = $this->tryRemotePost($tier, '/engine/checklist/quick-create', [...$input, 'tier' => $tier->value]);
+        $remote = $this->tryRemotePost(
+            $tier, '/engine/checklist/quick-create', [...$input, 'tier' => $tier->value], $context
+        );
 
         return $remote ?? $this->createLocalItem($input, $tier, $prefix, $context);
     }
@@ -97,7 +99,7 @@ final readonly class ChecklistDesignerService
         [$tier, $prefix] = $this->resolveEffectiveTierAndPrefix($context, $requestedTier);
         $remote = $this->tryRemotePost($tier, '/engine/checklist/reorder', [
             'target_module' => $targetModule, 'items' => $items, 'tier' => $tier->value,
-        ]);
+        ], $context);
         if ($remote !== null) {
             return $remote;
         }
@@ -240,7 +242,8 @@ final readonly class ChecklistDesignerService
             'stage_field' => $stageField, 'record_id' => $focusRecordId,
         ], static fn(mixed $val): bool => $val !== null && $val !== '');
 
-        $client = $this->remoteClient ?? new RemoteInstanceApiClient();
+        $base = $this->remoteClient ?? new RemoteInstanceApiClient();
+        $client = $base instanceof RemoteInstanceApiClient ? $base->withActorContext($context) : $base;
         $res = $client->get($instance, '/engine/checklist/designer', $query);
         $data = is_array($res['data'] ?? null) ? $res['data'] : $res;
         $data['permissions'] = $this->buildPermissionsMap($context);
@@ -249,13 +252,19 @@ final readonly class ChecklistDesignerService
     }
 
     /** @param array<string, mixed> $payload @return array<string, mixed>|null */
-    private function tryRemotePost(AppTier $tier, string $endpoint, array $payload): ?array
-    {
+    private function tryRemotePost(
+        AppTier $tier,
+        string $endpoint,
+        array $payload,
+        ?PermissionContext $context = null,
+    ): ?array {
         $instance = $this->resolveCrossTierInstance($tier);
         if ($instance === null) {
             return null;
         }
-        $res = ($this->remoteClient ?? new RemoteInstanceApiClient())->post($instance, $endpoint, $payload);
+        $base = $this->remoteClient ?? new RemoteInstanceApiClient();
+        $client = $base instanceof RemoteInstanceApiClient ? $base->withActorContext($context) : $base;
+        $res = $client->post($instance, $endpoint, $payload);
 
         return is_array($res['data'] ?? null) ? $res['data'] : $res;
     }

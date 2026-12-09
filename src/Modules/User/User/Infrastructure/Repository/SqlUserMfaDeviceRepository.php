@@ -66,8 +66,8 @@ final readonly class SqlUserMfaDeviceRepository implements UserMfaDeviceReposito
 
             return ((int) $stmt->fetchColumn()) > 0;
         } catch (PDOException $e) {
-            error_log('Failed to check MFA tokens: ' . $e->getMessage());
-            return false;
+            error_log('[SqlUserMfaDeviceRepository] Failed to check MFA tokens (fail-close): ' . $e->getMessage());
+            throw $e;
         }
     }
 
@@ -321,6 +321,10 @@ final readonly class SqlUserMfaDeviceRepository implements UserMfaDeviceReposito
         if ($this->webAuthnRepository !== null) {
             return $this->webAuthnRepository->hasActiveCredentials($userId);
         }
+        $tableName = $this->tablePrefix . 'mod_user_webauthn_credentials';
+        if (!\App\Core\Engine\Infrastructure\Schema\SqlTableSchemaHelper::tableExists($this->pdo, $tableName)) {
+            return false;
+        }
 
         try {
             $stmt = $this->pdo->prepare(
@@ -330,8 +334,8 @@ final readonly class SqlUserMfaDeviceRepository implements UserMfaDeviceReposito
 
             return ((int) $stmt->fetchColumn()) > 0;
         } catch (PDOException $e) {
-            error_log('[SqlUserMfaDeviceRepository] WebAuthn active check failed: ' . $e->getMessage());
-            return false;
+            error_log('[SqlUserMfaDeviceRepository] WebAuthn active check failed (fail-close): ' . $e->getMessage());
+            throw $e;
         }
     }
 

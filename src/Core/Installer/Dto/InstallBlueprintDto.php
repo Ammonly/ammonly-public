@@ -33,33 +33,31 @@ final readonly class InstallBlueprintDto
 
     private const string ENV_VAR_NAME_REGEX = '/\A[A-Z_][A-Z0-9_]{1,63}\z/';
     private const string DB_NAME_REGEX = '/\A\w{1,64}\z/';
-
+    private const string SHA256_DIGEST_REGEX = '/\Asha256:[a-f0-9]{64}\z/';
+    private const array ALLOWED_IMAGE_KEYS = ['ingress', 'mariadb', 'gotenberg', 'certbot', 'php'];
     private const string RFC_HOSTNAME_REGEX =
         '/\A(?=.{1,253}\z)(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)*[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\z/';
 
     /** @var list<string> */
     public array $enabledTiers;
-
     public string $baseDomain;
-
     /** @var array<string, string> */
     public array $tierDomains;
-
     /** @var array<string, InstallNodeSpecDto> */
     public array $nodesByTier;
-
     /** @var list<string> */
     public array $languages;
-
     /** @var list<string> */
     public array $templates;
+    public ?string $sshKnownHostsPath;
 
     /**
-     * @param list<string>             $enabledTiers
-     * @param array<string, string>    $tierDomains
+     * @param list<string> $enabledTiers
+     * @param array<string, string> $tierDomains
      * @param list<InstallNodeSpecDto> $nodes
-     * @param list<string>             $languages
-     * @param list<string>             $templates
+     * @param list<string> $languages
+     * @param list<string> $templates
+     * @param array<string, string> $dockerImageDigests
      */
     public function __construct(
         public string $topologyMode,
@@ -88,18 +86,16 @@ final readonly class InstallBlueprintDto
         public string $dbAdminPassEnv = 'AMMONLY_DB_ADMIN_PASS',
         array $languages = [],
         array $templates = [],
+        public bool $dockerPanelWritableCode = false,
+        ?string $sshKnownHostsPath = null,
+        public array $dockerImageDigests = [],
     ) {
         $this->validateModes($topologyMode, $runtimeMode, $routingMode, $tlsMode);
         $this->enabledTiers = $this->normalizeAndValidateTiers($enabledTiers, $topologyMode);
         $this->validateTlsOptions($tlsMode, $tlsEmail, $customCertPath, $customKeyPath);
         $this->validateAdminEmail($adminEmail);
         $this->validateDatabaseAndEnvSettings(
-            $dbHost,
-            $dbPort,
-            $dbName,
-            $dbAdminUser,
-            $adminPasswordEnv,
-            $dbAdminPassEnv
+            $dbHost, $dbPort, $dbName, $dbAdminUser, $adminPasswordEnv, $dbAdminPassEnv
         );
         $this->baseDomain = $this->normalizeBaseDomain($baseDomain);
 
@@ -121,13 +117,19 @@ final readonly class InstallBlueprintDto
         $this->tierDomains = $this->resolveTierDomains($tierDomains, $this->baseDomain, $routingMode, $indexedNodes);
         $this->languages = $this->normalizePackageCodes($languages, 'languages');
         $this->templates = $this->normalizePackageCodes($templates, 'templates');
+        $this->sshKnownHostsPath = $this->normalizeOptionalPath($sshKnownHostsPath, 'ssh_defaults.known_hosts_path');
+        $this->assertValidImageDigests($this->dockerImageDigests);
     }
 
-    /**
-     * Serializes blueprint to clean JSON-compatible array with zero plaintext secrets.
-     *
-     * @return array<string, mixed>
-     */
+    public function resolveDockerImage(string $serviceKey, string $defaultImage): string
+    {
+        $key = strtolower(trim($serviceKey));
+        $digest = isset($this->dockerImageDigests[$key]) ? strtolower(trim($this->dockerImageDigests[$key])) : '';
+
+        return $digest !== '' ? ($defaultImage . '@' . $digest) : $defaultImage;
+    }
+
+    /** @return array<string, mixed> */
     public function toConfigArray(): array
     {
         $nodesOut = [];
@@ -138,39 +140,45 @@ final readonly class InstallBlueprintDto
         return [
             'version' => 1,
             'topology' => [
-                'mode' => $this->topologyMode,
-                'runtime' => $this->runtimeMode,
-                'routing' => $this->routingMode,
-                'base_domain' => $this->baseDomain,
-                'enabled_tiers' => $this->enabledTiers,
+                'mode' => $this->topologyMode, 'runtime' => $this->runtimeMode, 'routing' => $this->routingMode,
+                'base_domain' => $this->baseDomain, 'enabled_tiers' => $this->enabledTiers,
                 'tier_domains' => $this->tierDomains,
             ],
             'security' => [
                 'tls' => [
-                    'mode' => $this->tlsMode,
-                    'email' => $this->tlsEmail,
-                    'cert_path' => $this->customCertPath,
-                    'key_path' => $this->customKeyPath,
+                    'mode' => $this->tlsMode, 'email' => $this->tlsEmail,
+                    'cert_path' => $this->customCertPath, 'key_path' => $this->customKeyPath,
                 ],
                 'configure_ufw' => $this->configureFirewall,
             ],
-            'admin' => [
-                'email' => $this->adminEmail,
-                'password_env' => $this->adminPasswordEnv,
+            'docker' => [
+                'panel_writable_code' => $this->dockerPanelWritableCode,
+                ...($this->dockerImageDigests !== [] ? ['image_digests' => $this->dockerImageDigests] : []),
             ],
+            'ssh_defaults' => ['known_hosts_path' => $this->sshKnownHostsPath],
+            'admin' => ['email' => $this->adminEmail, 'password_env' => $this->adminPasswordEnv],
             'database' => [
-                'host' => $this->dbHost,
-                'port' => $this->dbPort,
-                'name' => $this->dbName,
-                'admin_user' => $this->dbAdminUser,
-                'admin_password_env' => $this->dbAdminPassEnv,
+                'host' => $this->dbHost, 'port' => $this->dbPort, 'name' => $this->dbName,
+                'admin_user' => $this->dbAdminUser, 'admin_password_env' => $this->dbAdminPassEnv,
             ],
-            'packages' => [
-                'languages' => $this->languages,
-                'templates' => $this->templates,
-            ],
+            'packages' => ['languages' => $this->languages, 'templates' => $this->templates],
             'nodes' => $nodesOut,
         ];
+    }
+
+    private function normalizeOptionalPath(?string $rawPath, string $fieldLabel): ?string
+    {
+        if ($rawPath === null) {
+            return null;
+        }
+        if (preg_match('/[\r\n\0]/', $rawPath) === 1) {
+            throw new InvalidArgumentException(
+                sprintf('Path for %s contains illegal control characters.', $fieldLabel)
+            );
+        }
+        $trimmed = trim($rawPath);
+
+        return $trimmed !== '' ? $trimmed : null;
     }
 
     /**
@@ -262,20 +270,14 @@ final readonly class InstallBlueprintDto
         return $ordered;
     }
 
-    private function validateTlsOptions(
-        string $tlsMode,
-        ?string $tlsEmail,
-        ?string $certPath,
-        ?string $keyPath
-    ): void {
-        if (
-            $tlsMode === self::TLS_LETSENCRYPT
+    private function validateTlsOptions(string $tlsMode, ?string $tlsEmail, ?string $certPath, ?string $keyPath): void
+    {
+        if ($tlsMode === self::TLS_LETSENCRYPT
             && ($tlsEmail === null || filter_var(trim($tlsEmail), FILTER_VALIDATE_EMAIL) === false)
         ) {
             throw new InvalidArgumentException("Valid contact email is required for 'letsencrypt' TLS mode.");
         }
-        if (
-            $tlsMode === self::TLS_CUSTOM_PEM
+        if ($tlsMode === self::TLS_CUSTOM_PEM
             && ($certPath === null || trim($certPath) === '' || $keyPath === null || trim($keyPath) === '')
         ) {
             throw new InvalidArgumentException("Certificate and private key paths are required for 'custom-pem'.");
@@ -290,12 +292,7 @@ final readonly class InstallBlueprintDto
     }
 
     private function validateDatabaseAndEnvSettings(
-        string $dbHost,
-        int $dbPort,
-        string $dbName,
-        string $dbAdminUser,
-        string $adminPasswordEnv,
-        string $dbAdminPassEnv
+        string $dbHost, int $dbPort, string $dbName, string $dbAdminUser, string $adminPassEnv, string $dbPassEnv,
     ): void {
         if ($dbPort < 1 || $dbPort > 65535) {
             throw new InvalidArgumentException(sprintf("Invalid database port '%d'.", $dbPort));
@@ -311,25 +308,34 @@ final readonly class InstallBlueprintDto
         if (!$isValidHost) {
             throw new InvalidArgumentException(sprintf("Invalid database host '%s'.", $dbHost));
         }
-        if (preg_match(self::ENV_VAR_NAME_REGEX, $adminPasswordEnv) !== 1) {
-            throw new InvalidArgumentException(
-                sprintf("Invalid admin password environment variable '%s'.", $adminPasswordEnv)
-            );
+        if (preg_match(self::ENV_VAR_NAME_REGEX, $adminPassEnv) !== 1) {
+            throw new InvalidArgumentException(sprintf("Invalid admin password env variable '%s'.", $adminPassEnv));
         }
-        if (preg_match(self::ENV_VAR_NAME_REGEX, $dbAdminPassEnv) !== 1) {
-            throw new InvalidArgumentException(
-                sprintf("Invalid database password environment variable '%s'.", $dbAdminPassEnv)
-            );
+        if (preg_match(self::ENV_VAR_NAME_REGEX, $dbPassEnv) !== 1) {
+            throw new InvalidArgumentException(sprintf("Invalid database password env variable '%s'.", $dbPassEnv));
+        }
+    }
+
+    /** @param array<string, string> $rawDigests */
+    private function assertValidImageDigests(array $rawDigests): void
+    {
+        foreach ($rawDigests as $rawKey => $rawVal) {
+            $key = strtolower(trim((string) $rawKey));
+            $val = strtolower(trim((string) $rawVal));
+            if ($val === '') {
+                continue;
+            }
+            if (!in_array($key, self::ALLOWED_IMAGE_KEYS, true) || preg_match(self::SHA256_DIGEST_REGEX, $val) !== 1) {
+                throw new InvalidArgumentException(
+                    sprintf("Invalid Docker image digest override for '%s': '%s'.", $rawKey, $rawVal)
+                );
+            }
         }
     }
 
     private function normalizeBaseDomain(string $rawBaseDomain): string
     {
-        if ($rawBaseDomain === '') {
-            return '';
-        }
-
-        return $this->assertValidHostname($rawBaseDomain, 'base_domain');
+        return $rawBaseDomain === '' ? '' : $this->assertValidHostname($rawBaseDomain, 'base_domain');
     }
 
     private function assertValidHostname(string $rawHostname, string $fieldLabel): string

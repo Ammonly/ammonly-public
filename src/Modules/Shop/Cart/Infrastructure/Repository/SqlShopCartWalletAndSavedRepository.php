@@ -14,7 +14,7 @@ use App\Modules\Shop\Cart\Domain\Model\CartItem;
 use PDO;
 
 /**
- * PDO persistence repository for eWallet accounts/ledgers, Gift Cards, cart coupon persistence,
+ * PDO persistence repository for eWallet accounts/ledgers, Gift Cards, `#89` default catalog discount lookup,
  * Save-for-Later items, and bulk SKU lookup.
  */
 final readonly class SqlShopCartWalletAndSavedRepository
@@ -157,35 +157,22 @@ final readonly class SqlShopCartWalletAndSavedRepository
         return true;
     }
 
-    public function hasCartCouponColumn(): bool
+    /** @return ?array<string, mixed> */
+    public function fetchActiveDefaultDiscountRow(): ?array
     {
-        $cols = SqlTableSchemaHelper::getTableColumns($this->pdo, $this->tablePrefix . 'mod_cart_records');
-
-        return isset($cols['coupon_code']);
-    }
-
-    public function updateCartCouponCode(int $cartId, ?string $couponCode): void
-    {
-        if (!$this->hasCartCouponColumn() || $cartId <= 0) {
-            return;
+        $discountsTable = $this->tablePrefix . 'mod_discounts_records';
+        $cols = SqlTableSchemaHelper::getTableColumns($this->pdo, $discountsTable);
+        if (!isset($cols['discount_type'], $cols['discount_value'])) {
+            return null;
         }
-        $upd = $this->pdo->prepare(
-            "UPDATE `{$this->tablePrefix}mod_cart_records` SET `coupon_code` = :c WHERE `id` = :id"
+        $stmt = $this->pdo->query(
+            "SELECT `discount_code`, `discount_name`, `discount_type`, `discount_value` FROM `{$discountsTable}` "
+            . 'WHERE `is_default` = 1 AND `is_active` = 1 AND `special_access` = 1 '
+            . 'ORDER BY `discount_value` DESC LIMIT 1'
         );
-        $upd->execute([':c' => $couponCode, ':id' => $cartId]);
-    }
+        $row = $stmt !== false ? $stmt->fetch(PDO::FETCH_ASSOC) : false;
 
-    public function fetchCartCouponCode(int $cartId): string
-    {
-        if (!$this->hasCartCouponColumn() || $cartId <= 0) {
-            return '';
-        }
-        $stmt = $this->pdo->prepare(
-            "SELECT `coupon_code` FROM `{$this->tablePrefix}mod_cart_records` WHERE `id` = :id LIMIT 1"
-        );
-        $stmt->execute([':id' => $cartId]);
-
-        return trim((string) ($stmt->fetchColumn() ?: ''));
+        return is_array($row) ? $row : null;
     }
 
     public function hasSavedItemsTable(): bool

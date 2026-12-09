@@ -14,7 +14,6 @@ use App\Core\Updater\Dto\UpdateManifestDto;
 use App\Core\Updater\Exception\UpdaterException;
 use App\Core\Updater\Infrastructure\Repository\SqlSystemVersionRepository;
 use App\Core\Updater\Security\ZipSecurityGuard;
-use App\Core\Updater\Validator\ManifestValidator;
 use Error;
 use Exception;
 use PDO;
@@ -52,21 +51,28 @@ final readonly class TwoPhaseUpdateCoordinatorService
         };
 
         $stateService = new UpdateStatePersistenceService($this->projectRoot, $this->pdo, null, $tier);
-        $staged = $stateService->resolveStagedToken($stagingToken, $actorId);
+        $staged = $stateService->resolveStagedToken(
+            $stagingToken,
+            $actorId,
+            UpdateStatePersistenceService::KIND_RELEASE
+        );
+        $snapshot = $stateService->createImmutableStagingSnapshot($staged['zip']);
         $security = new ZipSecurityGuard();
         $fileOps = new FileOperationsService($this->projectRoot, $security);
         $rollback = new RollbackService($this->projectRoot, $security);
         $stagingDir = $this->projectRoot . '/storage/updates/staging_' . bin2hex(random_bytes(8));
 
         try {
-            $log('inspect', 'Validating staged update archive and Ed25519 manifest...');
-            $security->validateArchive($staged['zip']);
-            $manifest = $stateService->readManifestFromZip($staged['zip']);
-            $currentVersion = $stateService->resolveCurrentVersion();
-            $this->assertValidManifest($manifest, $currentVersion, $stateService->resolveCurrentEpoch(), $tier->value);
+            $verified = (new StagedReleasePackageVerifier(
+                $this->projectRoot,
+                $this->keyRing,
+                $this->requireSignature,
+            ))->verifyReleaseArchive($snapshot['zip'], $snapshot['sig'], $stateService, $security, $log);
+            $manifest = $verified['manifest'];
+            $currentVersion = $verified['current_version'];
 
             $log('staging', 'Extracting verified archive to isolated staging directory...');
-            $fileOps->extractToStaging($staged['zip'], $stagingDir);
+            $fileOps->extractToStaging($snapshot['zip'], $stagingDir);
 
             $lock = $this->maintenanceLock ?? new MaintenanceModeLockService($this->projectRoot);
             $lock->acquire($manifest->version);
@@ -78,6 +84,7 @@ final readonly class TwoPhaseUpdateCoordinatorService
             ]);
         } finally {
             $fileOps->cleanStaging($stagingDir);
+            $fileOps->cleanStaging($snapshot['dir']);
             $stateService->cleanStagingForToken($staged['dir']);
         }
     }
@@ -357,19 +364,6 @@ final readonly class TwoPhaseUpdateCoordinatorService
             'applied_by' => (string) ($state['applied_by'] ?? 'panel:updater'),
             'execution_log' => $log,
         ];
-    }
-
-    private function assertValidManifest(
-        UpdateManifestDto $manifest,
-        ?string $currentVersion,
-        int $currentEpoch,
-        string $activeTier,
-    ): void {
-        $validator = new ManifestValidator(keyRing: $this->keyRing, requireSignature: $this->requireSignature);
-        $errors = $validator->validate($manifest, $currentVersion, $currentEpoch, $activeTier);
-        if ($errors !== []) {
-            throw new UpdaterException('Manifest validation failed: ' . implode('; ', $errors));
-        }
     }
 
     private function resolveFinalizeStateFile(string $token): string

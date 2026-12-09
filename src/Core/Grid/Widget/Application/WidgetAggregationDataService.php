@@ -89,12 +89,13 @@ final readonly class WidgetAggregationDataService implements WidgetAggregationDa
                 return $empty;
             }
 
+            $rawFields = $this->metadataRepository->findFields($module->id);
             $fields = array_values(array_filter(
-                $this->metadataRepository->findFields($module->id),
+                $rawFields,
                 fn(FieldMetadata $f): bool => $this->guard->canField($context, $module->name, $f->fieldKey, 'read')
             ));
 
-            $result = $this->dispatchChartComputation($module, $fields, $params, $context);
+            $result = $this->dispatchChartComputation($module, $fields, $params, $context, $rawFields);
         } catch (Exception $e) {
             error_log('[WidgetAggregationDataService] Chart computation failed: ' . $e->getMessage());
             $result = $empty;
@@ -141,17 +142,17 @@ final readonly class WidgetAggregationDataService implements WidgetAggregationDa
     }
 
     /**
-     * Dispatches aggregation calculation based on widget configuration modes.
-     *
      * @param array<int, FieldMetadata> $fields
      * @param array<string, mixed>      $params
+     * @param array<int, FieldMetadata> $allSecurityFields
      * @return array<string, mixed>
      */
     private function dispatchChartComputation(
         ModuleMetadata $module,
         array $fields,
         array $params,
-        PermissionContext $context
+        PermissionContext $context,
+        array $allSecurityFields = [],
     ): array {
         $filtersMode = (string) ($params['filters_mode'] ?? 'single');
         $splitByFieldKey = (string) ($params['split_by_field'] ?? '');
@@ -162,28 +163,40 @@ final readonly class WidgetAggregationDataService implements WidgetAggregationDa
             || !empty($params['filter_ids']);
 
         if ($hasMultiFilters) {
-            return $this->complexCalculator->computeMultiFilterCombinedData($module, $fields, $params, $context);
+            return $this->complexCalculator->computeMultiFilterCombinedData(
+                $module,
+                $fields,
+                $params,
+                $context,
+                $allSecurityFields
+            );
         }
 
         if ($splitByFieldKey !== '') {
-            return $this->complexCalculator->computeTwoDimensionalData($module, $fields, $params, $context);
+            return $this->complexCalculator->computeTwoDimensionalData(
+                $module,
+                $fields,
+                $params,
+                $context,
+                $allSecurityFields
+            );
         }
 
-        return $this->computeSingleFilterData($module, $fields, $params, $context);
+        return $this->computeSingleFilterData($module, $fields, $params, $context, $allSecurityFields);
     }
 
     /**
-     * Computes 1D chart data (single filter + single GROUP BY dimension).
-     *
      * @param array<int, FieldMetadata> $fields
      * @param array<string, mixed>      $params
+     * @param array<int, FieldMetadata> $allSecurityFields
      * @return array<string, mixed>
      */
     private function computeSingleFilterData(
         ModuleMetadata $module,
         array $fields,
         array $params,
-        PermissionContext $context
+        PermissionContext $context,
+        array $allSecurityFields = [],
     ): array {
         $rawFilterId = $params['filter_id'] ?? $params['source_filter_id'] ?? null;
         $filterId = $rawFilterId !== null ? (int) $rawFilterId : null;
@@ -197,7 +210,8 @@ final readonly class WidgetAggregationDataService implements WidgetAggregationDa
             $fields,
             $filter,
             $params,
-            $context
+            $context,
+            $allSecurityFields !== [] ? $allSecurityFields : null
         );
 
         $groupByFieldKey = (string) ($params['group_by_field'] ?? 'status');
@@ -366,7 +380,9 @@ final readonly class WidgetAggregationDataService implements WidgetAggregationDa
             $module,
             $fields,
             $groupByFieldKey,
-            $params
+            $params,
+            'date_interval',
+            $context
         );
 
         return [$groupExpr, $groupByField, null];

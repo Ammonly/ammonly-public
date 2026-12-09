@@ -21,7 +21,6 @@ use App\Modules\Shop\Checkout\Domain\Repository\ShopOrderRepositoryInterface;
 use App\Modules\Shop\Checkout\Infrastructure\Repository\SqlShopCheckoutLogisticsRepository;
 use App\Modules\Shop\Checkout\Infrastructure\Repository\SqlShopOrderRepository;
 use App\Modules\Shop\Checkout\Infrastructure\Repository\SqlShopShippingAndPaymentMethodRepository;
-use App\Modules\Shop\Coupons\Application\Service\ShopDiscountEngineService;
 use App\Modules\Shop\Infrastructure\Repository\SqlStorefrontLayoutRepository;
 use App\Modules\Shop\Tax\Application\DTO\ShopTaxCalculationRequestDto;
 use App\Modules\Shop\Tax\Application\Service\ShopTaxDeterminationService;
@@ -51,7 +50,6 @@ final readonly class ShopCheckoutService
         ?ShopOrderEntityResolver $entityResolver = null,
         ?ShopTaxDeterminationService $taxService = null,
         ?ShopOrderRepositoryInterface $orderRepo = null,
-        private ?ShopDiscountEngineService $discountEngine = null,
         private ?StorefrontConfigService $configService = null,
         private ?ShopCatalogRepositoryInterface $catalogRepo = null,
         ?SqlShopShippingAndPaymentMethodRepository $methodRepo = null
@@ -101,7 +99,7 @@ final readonly class ShopCheckoutService
             throw new ShopCheckoutException('Order could not be completed.', 0, $e);
         }
 
-        (new ShopCheckoutFinancialSettlementService($this->pdo, $this->discountEngine))
+        (new ShopCheckoutFinancialSettlementService($this->pdo))
             ->dispatchPostOrderNotificationsAndDigitals($order, $cust);
 
         return $order;
@@ -186,11 +184,11 @@ final readonly class ShopCheckoutService
         $matrix ??= new ShopShippingMatrixAndPaymentService(
             $this->pdo, '', null, null, $this->methodRepo, $this->effectiveConfig
         );
-        $settlement = new ShopCheckoutFinancialSettlementService($this->pdo, $this->discountEngine);
+        $settlement = new ShopCheckoutFinancialSettlementService($this->pdo);
         $currencySvc = new StorefrontCurrencyService($this->pdo, $this->effectiveConfig);
         $priceCalc = new ShopCheckoutPriceCalculator(
             $this->taxService, $this->configService ?? $this->effectiveConfig,
-            null, null, null, $this->methodRepo, $currencySvc
+            null, null, $this->methodRepo, $currencySvc, $this->pdo
         );
         $priceCalc->refreshLiveCartItems($cart, $this->pdo, $this->catalogRepo, $userId ?? $cart->userId);
 
@@ -211,11 +209,10 @@ final readonly class ShopCheckoutService
         $defaultPay = (string) ($this->methodRepo->findActivePaymentMethods($c['orderType'])[0]['code'] ?? 'transfer');
         $paymentMethod = strtolower(trim((string) ($formData['payment_method'] ?? $defaultPay)));
         $payMeta = $matrix->assertAndResolvePaymentMethod($paymentMethod, $c['orderType'], $cart->totalGross);
-        $couponCode = trim((string) ($formData['coupon_code'] ?? ''));
-        $promos = $settlement->evaluateCartPromotions($cart, $couponCode, $authUserId, $c['email']);
+        $promos = $settlement->evaluateCartPromotions($cart);
         $lockerPrice = isset($logistics['locker_price_gross']) ? (float) $logistics['locker_price_gross'] : null;
         $baseShipCost = $priceCalc->calculateShippingCost(
-            $shippingMethod, $promos['effective_coupon_for_shipping'], $cart->totalGross, $lockerPrice
+            $shippingMethod, $cart->totalGross, $lockerPrice
         );
         $baseSurcharge = (float) ($payMeta['surcharge_fee_gross'] ?? 0.0);
         $baseShippingTotal = round($baseShipCost + $baseSurcharge, 2);
@@ -223,9 +220,7 @@ final readonly class ShopCheckoutService
             countryCode: $c['country'], customerType: $c['orderType'], vatId: $vatId,
             items: $priceCalc->mapCartItemsToTaxPayload($cart), shippingCostGross: $baseShippingTotal
         ));
-        $baseDisc = $settlement->applyBestDiscountToTax(
-            $baseTaxCalc, $promos['coupon_calc'], $couponCode, $promos['auto_promo']
-        );
+        $baseDisc = $settlement->applyBestDiscountToTax($baseTaxCalc, $promos['auto_promo']);
         $basePayableGross = $baseDisc['adjusted_tax']->totalGross;
         $matrix->assertPaymentOrderBounds($payMeta, round($basePayableGross - $baseSurcharge, 2));
         $settlement->enforceB2bPolicyAndCredit(
@@ -240,7 +235,6 @@ final readonly class ShopCheckoutService
                 'order_type'          => $c['orderType'],
                 'vat_id'              => $vatId,
                 'base_shipping_total' => $baseShippingTotal,
-                'coupon_code'         => $couponCode,
                 'promos'              => $promos,
                 'base_disc'           => $baseDisc,
             ]
@@ -290,11 +284,7 @@ final readonly class ShopCheckoutService
             && $authUserId !== null
             && (!empty($formData['use_ewallet']) || !empty($formData['useEwallet']));
         $payStatus = $settlement->finalizePostInsertSettlement(
-            $orderId, $authUserId, $c['email'], $basePayableGross, $useEwallet,
-            [
-                'coupon_calc' => $promos['coupon_calc'], 'used_auto' => $discRes['used_auto'],
-                'applied_code' => $discRes['applied_code'], 'discount_gross' => $baseDisc['discount_gross'],
-            ]
+            $orderId, $authUserId, $basePayableGross, $useEwallet
         );
         $settlement->persistAddressBookIfEligible($authUserId, $cart->hasPhysicalItems(), $cleanData, $formData);
         $settlement->bookHybridServiceSlotIfRequested($authUserId, $orderId, $cart, $formData);

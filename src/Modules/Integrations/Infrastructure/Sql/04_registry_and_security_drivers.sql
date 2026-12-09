@@ -13,5 +13,44 @@ VALUES
 (9641, 182, 'google_safe_browsing', 'Google Safe Browsing', 160, 'danger', 'bi bi-shield-check', 0, 1, 1, 1),
 (9642, 182, 'virustotal', 'VirusTotal API v3 (Multi-Scanner)', 162, 'danger', 'bi bi-bug', 0, 1, 1, 1),
 (9643, 182, 'urlhaus', 'URLhaus (Malware URL Checker)', 164, 'warning', 'bi bi-link-45deg', 0, 1, 1, 1),
-(9644, 182, 'haveibeenpwned', 'Have I Been Pwned (Pwned Passwords)', 166, 'warning', 'bi bi-incognito', 0, 1, 1, 1)
+(9644, 182, 'haveibeenpwned', 'Have I Been Pwned (Pwned Passwords)', 166, 'warning', 'bi bi-incognito', 0, 1, 1, 1),
+(9645, 182, 'caldav_carddav', 'CalDAV / CardDAV Groupware Server', 168, 'primary', 'bi bi-calendar2-check', 0, 1, 1, 1)
 ON DUPLICATE KEY UPDATE `label` = VALUES(`label`), `sort_order` = VALUES(`sort_order`);
+
+INSERT INTO `p_mod_integrations_records`
+(`id`, `name`, `driver`, `status`, `setup_status`, `integration_type`, `category`, `target_tiers`,
+ `api_key`, `api_url`, `config_parameters`, `documentation_url`, `setup_guide`,
+ `last_tested_at`, `last_test_status`, `last_test_response`, `created_by`, `owner`)
+VALUES
+(20, 'CalDAV / CardDAV Groupware Synchronization', 'caldav_carddav',
+ 'inactive', 'requires_configuration', 'api', 'email', 'panel,crm',
+ NULL, NULL,
+ '{"timeout_seconds":10,"calendar_collection":"Calendar/personal","contacts_collection":"Contacts/personal"}',
+ NULL,
+ CONCAT('Disabled by default (zero outbound DAV traffic). Configure the CalDAV/CardDAV server base URL ',
+   'in Endpoint URL and per-user mailbox credentials in #57 Mailboxes before setting Status to Active.'),
+ NULL, 'pending', NULL, 1, 1)
+ON DUPLICATE KEY UPDATE
+  `name` = VALUES(`name`),
+  `driver` = VALUES(`driver`),
+  `target_tiers` = VALUES(`target_tiers`),
+  `setup_status` = IF(`setup_status` = 'configured', 'configured', VALUES(`setup_status`));
+
+INSERT INTO `c_mod_integrations_records`
+(`id`, `name`, `driver`, `status`, `setup_status`, `integration_type`, `category`, `target_tiers`,
+ `api_key`, `api_url`, `config_parameters`, `documentation_url`, `setup_guide`,
+ `last_tested_at`, `last_test_status`, `last_test_response`, `created_by`, `owner`)
+VALUES
+(20, 'CalDAV / CardDAV Groupware Synchronization', 'caldav_carddav',
+ 'inactive', 'requires_configuration', 'api', 'email', 'panel,crm',
+ NULL, NULL,
+ '{"timeout_seconds":10,"calendar_collection":"Calendar/personal","contacts_collection":"Contacts/personal"}',
+ NULL,
+ CONCAT('Disabled by default (zero outbound DAV traffic). Configure the CalDAV/CardDAV server base URL ',
+   'in Endpoint URL and per-user mailbox credentials in #57 Mailboxes before setting Status to Active.'),
+ NULL, 'pending', NULL, 1, 1)
+ON DUPLICATE KEY UPDATE
+  `name` = VALUES(`name`),
+  `driver` = VALUES(`driver`),
+  `target_tiers` = VALUES(`target_tiers`),
+  `setup_status` = IF(`setup_status` = 'configured', 'configured', VALUES(`setup_status`));

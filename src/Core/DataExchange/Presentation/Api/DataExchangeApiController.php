@@ -20,6 +20,8 @@ use App\Core\DataExchange\Application\Service\ImportStagingPathResolver;
 use App\Core\DataExchange\Domain\Repository\ImportJobRepositoryInterface;
 use App\Core\Engine\Application\Security\PermissionGuard;
 use App\Core\Engine\Domain\Model\PermissionContext;
+use App\Core\Security\StepUp\Exception\MfaStepUpRequiredException;
+use App\Core\Security\StepUp\Http\MfaStepUpResponseBuilder;
 use App\Shared\Infrastructure\Http\ApiResponseTrait;
 use App\Shared\Infrastructure\Validation\RequestValidationService;
 use Exception;
@@ -168,7 +170,7 @@ final readonly class DataExchangeApiController
             );
         }
 
-        return $this->executeImportForDto($validation->dto, $moduleName, $ctx);
+        return $this->executeImportForDto($request, $validation->dto, $moduleName, $ctx);
     }
 
     /**
@@ -227,6 +229,7 @@ final readonly class DataExchangeApiController
     }
 
     private function executeImportForDto(
+        ServerRequestInterface $request,
         ImportExecuteRequestDto $dto,
         string $moduleName,
         PermissionContext $ctx
@@ -243,11 +246,14 @@ final readonly class DataExchangeApiController
                 $dto->toImportMappingConfig($moduleName),
                 $ctx
             );
-
-            return $this->jsonSuccess($this->psr17, $result->toArray());
+            $response = $this->jsonSuccess($this->psr17, $result->toArray());
+        } catch (MfaStepUpRequiredException $e) {
+            $response = MfaStepUpResponseBuilder::buildFromException($this->psr17, $e, $request);
         } catch (Exception $e) {
-            return $this->jsonError($this->psr17, DatabaseErrorSanitizer::sanitizeMessage($e), 400);
+            $response = $this->jsonError($this->psr17, DatabaseErrorSanitizer::sanitizeMessage($e), 400);
         }
+
+        return $response;
     }
 
     private function resolveSafeImportFilePath(string $rawFilePath, PermissionContext $ctx): ?string

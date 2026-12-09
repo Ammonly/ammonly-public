@@ -63,6 +63,16 @@ CREATE TABLE IF NOT EXISTS `p_core_picklist_value_records` (
     `meta_json` LONGTEXT CHARACTER SET utf8mb4 COLLATE utf8mb4_bin NULL DEFAULT NULL
         CHECK (json_valid(`meta_json`)),
     `stage_hint`  VARCHAR(500)  NULL DEFAULT NULL,
+    `locks_record_edit` TINYINT(1) UNSIGNED NOT NULL DEFAULT 0
+        COMMENT 'Blocks record edits, line-item mutations, and deletion while active',
+    `is_lock_irreversible` TINYINT(1) UNSIGNED NOT NULL DEFAULT 0
+        COMMENT 'Blocks transitioning out of this status once persisted',
+    `required_transition_action` VARCHAR(64) NULL DEFAULT NULL
+        COMMENT 'Optional CBAC action capability required to enter this status',
+    `unlock_action` VARCHAR(64) NULL DEFAULT NULL
+        COMMENT 'Optional CBAC action capability required to exit this locked status',
+    `lock_exempt_fields_json` LONGTEXT CHARACTER SET utf8mb4 COLLATE utf8mb4_bin NULL DEFAULT NULL
+        CHECK (json_valid(`lock_exempt_fields_json`)),
     `is_default`        TINYINT(1)    NOT NULL DEFAULT 0,
     `is_editable`       TINYINT(1)    NOT NULL DEFAULT 1,
     `is_active`         TINYINT(1)    NOT NULL DEFAULT 1,

@@ -190,6 +190,9 @@ class InitialUserTableWriter implements ResettableCacheInterface
     {
         $quotedTable = SqlIdentifierValidator::quote($table);
         $tableCols = $this->getTableColumns($pdo, $table);
+        if (!array_key_exists('email_verified_at', $data) && ((int) ($data['special_access'] ?? 1)) === 1) {
+            $data['email_verified_at'] = $data['created_at'] ?? date('Y-m-d H:i:s');
+        }
         unset($data['co_owners']);
         $payload = array_intersect_key($data, array_flip($tableCols));
         if (empty($payload)) {

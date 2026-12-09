@@ -1,0 +1,62 @@
+{# For full copyright and license information, please see the LICENSE.md file. #}
+{#
+  @file resources/templates/shop/catalog/stock_alert_confirm.twig
+  @description Scanner-safe GET/POST Double Opt-In confirmation view for Back-in-Stock alerts.
+#}
+{% extends 'shop/layout.twig' %}
+
+{% block title %}
+    {{- 'stock_alert_confirm_title'|trans('shop')|default('Confirm Availability Alert') -}}
+{% endblock %}
+
+{% block content %}
+<div class="container-xl py-4 py-md-5">
+    <div class="row justify-content-center">
+        <div class="col-12 col-md-8 col-lg-6">
+            <div class="shop-surface-card p-4 p-md-5 rounded-4 text-center" role="region" aria-live="polite">
+                {% if submit_done|default(false) and confirmed|default(false) %}
+                    <i class="bi bi-check-circle-fill fs-1 text-success d-block mb-3" aria-hidden="true"></i>
+                    <h1 class="h4 fw-bold shop-text-heading mb-2">
+                        {{ 'stock_alert_confirmed_heading'|trans('shop')|default('Availability alert confirmed') }}
+                    </h1>
+                    <p class="shop-text-muted mb-4">
+                        {{ 'stock_alert_confirmed_desc'|trans('shop')|default(
+                            'We will notify you by e-mail as soon as this product is back in stock.'
+                        ) }}
+                    </p>
+                    <a href="/shop" class="btn btn-shop-primary px-4">
+                        {{ 'newsletter_back_to_store'|trans('shop')|default('Back to Store') }}
+                    </a>
+                {% elseif not submit_done|default(false) and token|default('') != '' %}
+                    <i class="bi bi-bell fs-1 text-primary d-block mb-3" aria-hidden="true"></i>
+                    <h1 class="h4 fw-bold shop-text-heading mb-2">
+                        {{ 'stock_alert_confirm_title'|trans('shop')|default('Confirm Availability Alert') }}
+                    </h1>
+                    <p class="shop-text-muted mb-4">
+                        {{ 'stock_alert_confirm_prompt'|trans('shop')|default(
+                            'Confirm your request to receive a one-time restock notification.'
+                        ) }}
+                    </p>
+                    <form action="/shop/stock-alert/confirm" method="POST">
+                        {{ csrf_field() }}
+                        <input type="hidden" name="token" value="{{ token|e('html_attr') }}">
+                        <button type="submit" class="btn btn-shop-primary w-100 py-2 fw-semibold">
+                            {{ 'stock_alert_confirm_btn'|trans('shop')|default('Confirm notification') }}
+                        </button>
+                    </form>
+                {% else %}
+                    <i class="bi bi-clock-history fs-1 text-warning d-block mb-3" aria-hidden="true"></i>
+                    <h1 class="h4 fw-bold shop-text-heading mb-2">
+                        {{ 'newsletter_token_expired_heading'|trans('shop')|default(
+                            'Confirmation link invalid or already used'
+                        ) }}
+                    </h1>
+                    <a href="/shop" class="btn btn-shop-primary px-4 mt-2">
+                        {{ 'newsletter_back_to_store'|trans('shop')|default('Back to Store') }}
+                    </a>
+                {% endif %}
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}

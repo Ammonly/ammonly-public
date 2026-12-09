@@ -77,7 +77,7 @@ final readonly class SqlFacetedOptionsResolver
 
         $result = [];
         foreach ($fields as $field) {
-            if (!$field->isFilterable) {
+            if (!$field->isFilterable || \App\Core\Engine\Domain\Policy\SecretUiTypePolicy::isSecretField($field)) {
                 continue;
             }
             if (
@@ -136,7 +136,7 @@ final readonly class SqlFacetedOptionsResolver
         return $this->relationHelper->resolveRelationOptions($field, $module, $context);
     }
 
-    /** @return array<int, array{id: int, label: string, is_active: int, is_superuser?: int}> */
+    /** @return array<int, array{id: int, label: string, is_active: int}> */
     public function findAllUserOptions(
         ?string $tablePrefix = null,
         int $maxRows = 0,
@@ -162,7 +162,7 @@ final readonly class SqlFacetedOptionsResolver
 
     /**
      * @param array<string, int> $params
-     * @return array<int, array{id: int, label: string, is_active: int, is_superuser?: int}>
+     * @return array<int, array{id: int, label: string, is_active: int}>
      */
     private function queryUserOptions(
         string $table,
@@ -175,12 +175,12 @@ final readonly class SqlFacetedOptionsResolver
             $safeTable = SqlIdentifierValidator::quote($table);
             $whereClause = $whereSql !== '' ? " WHERE {$whereSql}" : '';
             $sql = 'SELECT `id`, `username` AS `label`, '
-                . '(CASE WHEN `status` = \'active\' AND `special_access` = 1 THEN 1 ELSE 0 END) AS `is_active`, '
-                . "`is_superuser` FROM {$safeTable}{$whereClause} "
+                . '(CASE WHEN `status` = \'active\' AND `special_access` = 1 THEN 1 ELSE 0 END) AS `is_active` '
+                . "FROM {$safeTable}{$whereClause} "
                 . "ORDER BY `is_active` DESC, `username` ASC LIMIT {$limit}";
             $stmt = $this->pdo->prepare($sql);
             $stmt->execute($params);
-            /** @var array<int, array{id: int, label: string, is_active: int, is_superuser?: int}> $rows */
+            /** @var array<int, array{id: int, label: string, is_active: int}> $rows */
             $rows = $stmt->fetchAll(PDO::FETCH_ASSOC);
             $stmt->closeCursor();
             $result = is_array($rows) ? $rows : [];
@@ -208,7 +208,7 @@ final readonly class SqlFacetedOptionsResolver
     /**
      * Merges Panel actor registry entries in O(U + S) using a hash-set lookup.
      *
-     * @param array<int, array{id: int, label: string, is_active: int, is_superuser?: int}> $result
+     * @param array<int, array{id: int, label: string, is_active: int}> $result
      */
     private function mergeSyncActors(array &$result, int $limit): void
     {
@@ -219,8 +219,8 @@ final readonly class SqlFacetedOptionsResolver
         }
 
         try {
-            $syncSql = 'SELECT `entity_id` AS `id`, `full_name` AS `label`, 1 AS `is_active`, '
-                . "0 AS `is_superuser` FROM `{$panelPrefix}core_sync_actors` ORDER BY `full_name` ASC "
+            $syncSql = 'SELECT `entity_id` AS `id`, `full_name` AS `label`, 1 AS `is_active` '
+                . "FROM `{$panelPrefix}core_sync_actors` ORDER BY `full_name` ASC "
                 . "LIMIT {$remaining}";
             $syncStmt = $this->pdo->query($syncSql);
             if ($syncStmt === false) {
@@ -239,7 +239,6 @@ final readonly class SqlFacetedOptionsResolver
                         'id' => $sId,
                         'label' => (string) ($sRow['label'] ?? ''),
                         'is_active' => 1,
-                        'is_superuser' => 0,
                     ];
                     $existingIdSet[$sId] = true;
                 }

@@ -304,7 +304,7 @@ final class SqlAccountLockoutRepository implements AccountLockoutRepositoryInter
         $instance = SystemLevelResolver::resolveCrossTierInstance($tier?->value);
 
         return $instance !== null
-            ? (new RemoteInstanceApiClient())->get($instance, '/security/lockouts', $query)
+            ? RemoteInstanceApiClient::forSystemPlane()->get($instance, '/security/lockouts', $query)
             : null;
     }
 

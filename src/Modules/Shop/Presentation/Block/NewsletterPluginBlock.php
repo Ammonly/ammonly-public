@@ -86,7 +86,7 @@ final readonly class NewsletterPluginBlock implements BlockInterface
             'current_locale' => $locale,
             'form_source'    => (string) ($options['source'] ?? 'shop_plugin'),
             'privacy_href'   => $this->configService?->privacyUrl($locale) ?? ($base . '/privacy-policy'),
-            'pow_challenge'  => $this->powChallengeService?->createChallenge(PowChallengeService::DIFFICULTY_EASY),
+            'pow_challenge'  => $this->powChallengeService?->createChallenge(),
         ]);
         if ($twigHtml !== null) {
             return $twigHtml;

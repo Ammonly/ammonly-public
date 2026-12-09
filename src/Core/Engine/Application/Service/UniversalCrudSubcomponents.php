@@ -86,7 +86,7 @@ final readonly class UniversalCrudSubcomponents
         $levelResolver = $collaborators->systemLevelResolver
             ?? ($overrides['systemLevelResolver'] ?? new SystemLevelResolver($persistence->getPdo()));
 
-        $enricher = $overrides['enricher'] ?? new UniversalRecordEnricher($metadata, $transformers);
+        $enricher = $overrides['enricher'] ?? new UniversalRecordEnricher($metadata, $transformers, null, $guard);
         $calSvc = $overrides['calendarService'] ?? new UniversalCalendarService($metadata, $guard, $persistence);
         $polySvc = $overrides['polymorphicService'] ?? new UniversalPolymorphicRelationService();
         $cleanupSvc = $overrides['fieldCleanupService'] ?? new UniversalFieldCleanupService($persistence);

@@ -8,6 +8,7 @@ namespace App\Modules\User\Presentation\Web;
 
 defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
+use App\Core\Security\Http\LoginErrorCodeAllowlist;
 use App\Core\Security\Sso\Domain\Repository\SsoProviderRepositoryInterface;
 use App\Core\Template\Application\Service\TierShellTemplateResolver;
 use App\Core\Theme\Domain\Contract\UiPreferencesContract;
@@ -33,22 +34,6 @@ readonly class AuthController
     private const string TEMPLATE_MFA_VERIFY = 'auth/mfa_verify.twig';
 
     private const string MSG_INVALID_LOGIN = 'Invalid login or password.';
-
-    /** @var array<string, string> Strict allowlist of query error codes mapped to safe server-side messages. */
-    private const array ALLOWED_LOGIN_ERROR_CODES = [
-        'session_expired'               => 'Your session has expired. Please sign in again.',
-        'invalid_credentials'           => self::MSG_INVALID_LOGIN,
-        'account_locked'                => 'Account is temporarily locked due to multiple failed login attempts.',
-        'sso_failed'                    => 'Single sign-on authentication failed. Please try again.',
-        'sso_ip_blocked'                => 'Too many failed login attempts from this IP. Please try again later.',
-        'sso_initiation_failed'         => 'Unable to start single sign-on authentication.',
-        'sso_idp_denied'                => 'Authentication was cancelled or denied by the identity provider.',
-        'sso_invalid_callback'          => 'Invalid single sign-on callback response.',
-        'sso_authentication_failed'     => 'Single sign-on authentication failed. Please try again.',
-        'sso_invalid_saml_response'     => 'Invalid SAML authentication response.',
-        'sso_saml_validation_failed'    => 'SAML authentication validation failed.',
-        'sso_step_up_identity_mismatch' => 'Re-authentication identity did not match your active session.',
-    ];
 
     private AuthSessionEstablisher $sessionEstablisher;
     private RequestValidationService $validationService;
@@ -84,8 +69,7 @@ readonly class AuthController
     ): ResponseInterface {
         $prefs = $this->resolveSessionGuestPrefs($request);
         UiPreferencesContract::persistQueryOverrides($request, $this->session);
-        $rawErrorCode = strtolower(trim((string) (($request?->getQueryParams() ?? [])['error'] ?? '')));
-        $safeError = self::ALLOWED_LOGIN_ERROR_CODES[$rawErrorCode] ?? null;
+        $safeError = LoginErrorCodeAllowlist::message(($request?->getQueryParams() ?? [])['error'] ?? null);
 
         $response = $this->htmlResponse($this->twig->render(
             self::TEMPLATE_LOGIN,
@@ -280,6 +264,7 @@ readonly class AuthController
         );
 
         return $this->redirect($this->sessionEstablisher->resolveBasePath($request) . self::ROUTE_LOGIN)
+            ->withHeader('Clear-Site-Data', '"storage"')
             ->withAddedHeader('Set-Cookie', $expireCookie);
     }
 

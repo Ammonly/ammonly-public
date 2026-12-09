@@ -26,6 +26,7 @@ final readonly class SmimeCryptoService
      * @return array{
      *     verified: bool,
      *     integrityValid: bool,
+     *     emailMatchesFrom: bool,
      *     signerEmail: ?string,
      *     signerCn: ?string,
      *     signerCertPem: ?string,
@@ -33,8 +34,11 @@ final readonly class SmimeCryptoService
      *     label: string
      * }
      */
-    public function verifySignedMessage(string $rawMime, ?string $caBundlePath = null): array
-    {
+    public function verifySignedMessage(
+        string $rawMime,
+        ?string $caBundlePath = null,
+        ?string $expectedFromEmail = null,
+    ): array {
         if (trim($rawMime) === '' || !function_exists('openssl_pkcs7_verify')) {
             return $this->buildUnverifiedResult('S/MIME signature could not be verified');
         }
@@ -52,22 +56,28 @@ final readonly class SmimeCryptoService
             }
 
             $signerPem = trim((string) @file_get_contents($certOut));
-            [$email, $cn] = $this->extractCertificateIdentity($signerPem);
-            $label = $trustedOk
-                ? 'S/MIME Verified Digital Signature'
-                : 'S/MIME Valid Signature (Untrusted / Corporate CA)';
-            if ($email !== null) {
-                $label .= ' (' . $email . ')';
+            [$email, $cn, $authorizedEmails] = $this->extractCertificateIdentity($signerPem);
+            $normFrom = $this->normalizeEmailForComparison($expectedFromEmail ?? '');
+            $emailMatches = $normFrom === '' || in_array($normFrom, $authorizedEmails, true);
+            $fullyVerified = $trustedOk && $emailMatches;
+            $label = $this->resolveSignatureLabel($fullyVerified, $trustedOk, $emailMatches, $email);
+
+            $badge = 'warning';
+            if ($fullyVerified) {
+                $badge = 'success';
+            } elseif ($emailMatches) {
+                $badge = 'info';
             }
 
             return [
-                'verified'       => $trustedOk,
-                'integrityValid' => true,
-                'signerEmail'    => $email,
-                'signerCn'       => $cn,
-                'signerCertPem'  => $signerPem !== '' ? $signerPem : null,
-                'badge'          => $trustedOk ? 'success' : 'info',
-                'label'          => $label,
+                'verified'         => $fullyVerified,
+                'integrityValid'   => true,
+                'emailMatchesFrom' => $emailMatches,
+                'signerEmail'      => $email,
+                'signerCn'         => $cn,
+                'signerCertPem'    => $signerPem !== '' ? $signerPem : null,
+                'badge'            => $badge,
+                'label'            => $label,
             ];
         } finally {
             $this->wipeTempFiles([$inFile, $certOut]);
@@ -209,29 +219,92 @@ final readonly class SmimeCryptoService
         return [$envelope, $innerMime];
     }
 
-    /** @return array{0: ?string, 1: ?string} */
+    /** @return array{0: ?string, 1: ?string, 2: list<string>} */
     private function extractCertificateIdentity(string $certPem): array
     {
         if (trim($certPem) === '') {
-            return [null, null];
+            return [null, null, []];
         }
         $parsed = @openssl_x509_parse($certPem);
         if (!is_array($parsed)) {
-            return [null, null];
+            return [null, null, []];
         }
         $subject = is_array($parsed['subject'] ?? null) ? $parsed['subject'] : [];
-        $email = isset($subject['emailAddress']) && is_string($subject['emailAddress'])
-            ? $subject['emailAddress']
-            : null;
+        $emails = self::extractAuthorizedEmailsFromParsedCert($parsed);
+        $primaryEmail = $emails[0] ?? null;
         $cn = isset($subject['CN']) && is_string($subject['CN']) ? $subject['CN'] : null;
 
-        return [$email, $cn];
+        return [$primaryEmail, $cn, $emails];
+    }
+
+    /**
+     * @param array<string, mixed> $parsed
+     * @return list<string>
+     */
+    public static function extractAuthorizedEmailsFromParsedCert(array $parsed): array
+    {
+        $emails = [];
+        $subject = is_array($parsed['subject'] ?? null) ? $parsed['subject'] : [];
+        $rawSubjEmail = $subject['emailAddress'] ?? null;
+        $candidates = [];
+        if (is_array($rawSubjEmail)) {
+            $candidates = $rawSubjEmail;
+        } elseif (is_string($rawSubjEmail)) {
+            $candidates = [$rawSubjEmail];
+        }
+        $ext = is_array($parsed['extensions'] ?? null) ? $parsed['extensions'] : [];
+        $san = is_string($ext['subjectAltName'] ?? null) ? $ext['subjectAltName'] : '';
+        if ($san !== '' && preg_match_all('/(?:^|,)\s*email:([^,\s]+)/i', $san, $m)) {
+            $candidates = array_merge($candidates, $m[1]);
+        }
+        foreach ($candidates as $cand) {
+            $norm = strtolower(trim((string) $cand));
+            if ($norm !== '' && !in_array($norm, $emails, true)) {
+                $emails[] = $norm;
+            }
+        }
+
+        return $emails;
+    }
+
+    private function normalizeEmailForComparison(string $raw): string
+    {
+        $trimmed = trim($raw);
+        if (preg_match('/<([^>]+)>/', $trimmed, $m) === 1) {
+            $trimmed = trim($m[1]);
+        }
+
+        return strtolower(trim($trimmed));
+    }
+
+    private function resolveSignatureLabel(
+        bool $fullyVerified,
+        bool $trustedOk,
+        bool $emailMatches,
+        ?string $email
+    ): string {
+        if ($fullyVerified) {
+            $base = 'S/MIME Verified Digital Signature';
+        } elseif (!$emailMatches) {
+            $base = 'S/MIME Signer Address Mismatch';
+        } else {
+            $base = 'S/MIME Valid Signature (Untrusted / Corporate CA)';
+        }
+        if ($email !== null) {
+            $base .= ' (' . $email . ')';
+        }
+        if ($trustedOk && !$emailMatches) {
+            $base .= ' — does not match From header';
+        }
+
+        return $base;
     }
 
     /**
      * @return array{
      *     verified: bool,
      *     integrityValid: bool,
+     *     emailMatchesFrom: bool,
      *     signerEmail: ?string,
      *     signerCn: ?string,
      *     signerCertPem: ?string,
@@ -242,13 +315,14 @@ final readonly class SmimeCryptoService
     private function buildUnverifiedResult(string $label): array
     {
         return [
-            'verified'       => false,
-            'integrityValid' => false,
-            'signerEmail'    => null,
-            'signerCn'       => null,
-            'signerCertPem'  => null,
-            'badge'          => 'danger',
-            'label'          => $label,
+            'verified'         => false,
+            'integrityValid'   => false,
+            'emailMatchesFrom' => false,
+            'signerEmail'      => null,
+            'signerCn'         => null,
+            'signerCertPem'    => null,
+            'badge'            => 'danger',
+            'label'            => $label,
         ];
     }
 

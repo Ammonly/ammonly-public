@@ -63,9 +63,12 @@ final readonly class ShopCmsExtendedRenderer
         array $commonCtx, array $visitorCtx, string $lang
     ): ResponseInterface {
         $eid = $route?->targetEntityId();
-        $hero = ($eid !== null && $eid > 0) ? $this->pageService->getPageById($eid) : null;
+        $rawHero = ($eid !== null && $eid > 0) ? $this->pageService->getPageById($eid) : null;
+        $hero = ($rawHero !== null && $this->pageService->isPageAccessible(
+            $rawHero, $this->accessPolicy, $visitorCtx, $this->catalogService
+        )) ? $rawHero : null;
         $featured = $this->pageService->filterAccessiblePages(
-            $this->pageService->getFeaturedArticles($lang, 6), $this->accessPolicy, $visitorCtx
+            $this->pageService->getFeaturedArticles($lang, 6), $this->accessPolicy, $visitorCtx, $this->catalogService
         );
         $cats = $this->catalogService?->filterAccessibleCategories(
             $this->catalogService->getAllCategories(), $this->accessPolicy, $visitorCtx
@@ -152,7 +155,7 @@ final readonly class ShopCmsExtendedRenderer
         $visitorCtx = is_array($renderCtx['visitor'] ?? null) ? $renderCtx['visitor'] : [];
         $lang = (string) ($renderCtx['lang'] ?? '*');
         $pool = $this->pageService->filterAccessiblePages(
-            $this->pageService->getNavigationPages($lang), $this->accessPolicy, $visitorCtx
+            $this->pageService->getNavigationPages($lang), $this->accessPolicy, $visitorCtx, $this->catalogService
         );
         $ctx = $this->assembler->buildTaggedItemsContext($req, $pool, $tagSlug, $route, [
             'all_cats'    => $this->catalogService?->getAllCategories() ?? [],
@@ -181,7 +184,7 @@ final readonly class ShopCmsExtendedRenderer
         $visitorCtx = is_array($renderCtx['visitor'] ?? null) ? $renderCtx['visitor'] : [];
         $lang = (string) ($renderCtx['lang'] ?? '*');
         $pool = $this->pageService->filterAccessiblePages(
-            $this->pageService->getNavigationPages($lang), $this->accessPolicy, $visitorCtx
+            $this->pageService->getNavigationPages($lang), $this->accessPolicy, $visitorCtx, $this->catalogService
         );
         $ctx = $this->assembler->buildArchiveContext($req, $pool, $year, $month, $route, [
             'all_cats'    => $this->catalogService?->getAllCategories() ?? [],
@@ -195,12 +198,19 @@ final readonly class ShopCmsExtendedRenderer
         );
     }
 
-    /** @param array<string, mixed> $commonCtx */
+    /** @param array<string, mixed> $commonCtx @param array<string, mixed> $visitorCtx */
     public function renderContactCard(
-        ServerRequestInterface $req, ?MenuRouteNodeInterface $route, ?int $tplId, array $commonCtx, string $prefix
+        ServerRequestInterface $req, ?MenuRouteNodeInterface $route, ?int $tplId, array $commonCtx, string $prefix,
+        array $visitorCtx = []
     ): ResponseInterface {
         $eid = $route?->targetEntityId();
-        $page = ($eid !== null && $eid > 0) ? $this->pageService->getPageById($eid) : null;
+        $rawPage = ($eid !== null && $eid > 0) ? $this->pageService->getPageById($eid) : null;
+        $effVisitor = $visitorCtx !== []
+            ? $visitorCtx
+            : ['is_authenticated' => !empty($commonCtx['customer']), 'identity_space' => 'customer'];
+        $page = ($rawPage !== null && $this->pageService->isPageAccessible(
+            $rawPage, $this->accessPolicy, $effVisitor, $this->catalogService
+        )) ? $rawPage : null;
         $ctx = $this->assembler->buildContactCardContext($page, $route, $prefix);
 
         return $this->renderShopCms(
@@ -303,7 +313,9 @@ final readonly class ShopCmsExtendedRenderer
             return StorefrontWebContextHelper::createHtmlResponse($this->responseFactory, '', 200);
         }
         $html = $this->twig->render('shop/partials/search_suggestions.twig', [
-            'search_results' => $finder->search($query, $lang, $customerId !== null, $customerId, 4),
+            'search_results' => $finder->search(
+                $query, $lang, $customerId !== null, $customerId, 4, recordTelemetry: false
+            ),
         ]);
 
         return StorefrontWebContextHelper::createHtmlResponse($this->responseFactory, $html, 200);

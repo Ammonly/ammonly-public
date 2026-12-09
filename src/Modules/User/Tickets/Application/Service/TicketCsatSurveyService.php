@@ -9,6 +9,7 @@ namespace App\Modules\User\Tickets\Application\Service;
 defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
 use App\Core\Engine\Infrastructure\Schema\SqlTableSchemaHelper;
+use App\Core\Settings\Infrastructure\Service\RuntimeSettingResolver;
 use App\Core\Tier\Domain\Model\AppTier;
 use DateTimeImmutable;
 use Exception;
@@ -24,9 +25,11 @@ final readonly class TicketCsatSurveyService
     private const int MAX_COMMENT_LENGTH = 2000;
     private const int SURVEY_TTL_SECONDS = 2592000;
     private const string COL_CSAT_TOKEN = 'csat_token';
+    private const string COL_CSAT_TOKEN_ISSUED_AT = 'csat_token_issued_at';
     private const string COL_CSAT_RATING = 'csat_rating';
     private const string COL_CSAT_SUBMITTED_AT = 'csat_submitted_at';
     private const string COL_RESOLVED_AT = 'resolved_at';
+    private const string COL_CREATED_AT = 'created_at';
     private const string COL_SPECIAL_ACCESS = 'special_access';
 
     public function __construct(
@@ -37,40 +40,41 @@ final readonly class TicketCsatSurveyService
     /**
      * Generates and persists a cryptographic `csat_token` for an active ticket in CRM or Helpdesk.
      */
-    public function ensureSurveyToken(string $tableName, int $ticketId): string
+    public function ensureSurveyToken(string $tableName, int $ticketId, ?DateTimeImmutable $now = null): string
     {
         if (!preg_match('/^\w+$/', $tableName) || $ticketId <= 0) {
             return '';
         }
-
-        $hasSpecialAccess = SqlTableSchemaHelper::hasColumn($this->pdo, $tableName, self::COL_SPECIAL_ACCESS);
-        $accessClause = $hasSpecialAccess ? ' AND `special_access` = 1' : '';
-        $stmt = $this->pdo->prepare(
-            "SELECT `id`, `csat_token` FROM `{$tableName}` WHERE `id` = :id{$accessClause} LIMIT 1"
-        );
+        $accessSql = SqlTableSchemaHelper::hasColumn($this->pdo, $tableName, self::COL_SPECIAL_ACCESS)
+            ? ' AND `special_access` = 1' : '';
+        $hasIssued = SqlTableSchemaHelper::hasColumn($this->pdo, $tableName, self::COL_CSAT_TOKEN_ISSUED_AT);
+        $sel = $hasIssued ? '`id`, `csat_token`, `csat_token_issued_at`' : '`id`, `csat_token`';
+        $stmt = $this->pdo->prepare("SELECT {$sel} FROM `{$tableName}` WHERE `id` = :id{$accessSql} LIMIT 1");
         $stmt->execute([':id' => $ticketId]);
         $row = $stmt->fetch(PDO::FETCH_ASSOC);
         if (!is_array($row)) {
             return '';
         }
-
-        $existing = isset($row[self::COL_CSAT_TOKEN]) ? trim((string) $row[self::COL_CSAT_TOKEN]) : '';
-        if ($existing === '') {
-            $existing = bin2hex(random_bytes(24));
-            $upd = $this->pdo->prepare(
-                "UPDATE `{$tableName}` SET `csat_token` = :token WHERE `id` = :id{$accessClause}"
-            );
-            $upd->execute([':token' => $existing, ':id' => $ticketId]);
+        $token = trim((string) ($row[self::COL_CSAT_TOKEN] ?? ''));
+        $issued = trim((string) ($row[self::COL_CSAT_TOKEN_ISSUED_AT] ?? ''));
+        if ($token === '' || ($hasIssued && $issued === '')) {
+            $token = $token !== '' ? $token : bin2hex(random_bytes(24));
+            $setIssued = $hasIssued ? ', `csat_token_issued_at` = :issued_at' : '';
+            $params = $hasIssued
+                ? [
+                    ':token' => $token, ':id' => $ticketId,
+                    ':issued_at' => ($now ?? new DateTimeImmutable())->format('Y-m-d H:i:s'),
+                ]
+                : [':token' => $token, ':id' => $ticketId];
+            $this->pdo->prepare(
+                "UPDATE `{$tableName}` SET `csat_token` = :token{$setIssued} WHERE `id` = :id{$accessSql}"
+            )->execute($params);
         }
 
-        return $existing;
+        return $token;
     }
 
-    /**
-     * Builds the 5 signed rating URLs (`1..5` stars) for embedding in `HD_TICKET_RESOLVED_CSAT` email templates.
-     *
-     * @return array<int, string> Map of star rating (`1..5`) to relative or absolute URL.
-     */
+    /** @return array<int, string> */
     public function buildRatingLinks(string $token, string $baseUrl = ''): array
     {
         $prefix = rtrim($baseUrl, '/');
@@ -83,38 +87,24 @@ final readonly class TicketCsatSurveyService
     }
 
     /**
-     * Records a customer's CSAT rating (`1..5`) and optional comment across Helpdesk and CRM ticket tables.
-     *
      * @return array{
      *     success: bool, already_submitted: bool, invalid_comment: bool,
      *     ticket_no: ?string, rating: int, comment: ?string
      * }
      */
     public function submitRatingByToken(
-        string $token,
-        int $rating,
-        ?string $comment = null,
-        ?DateTimeImmutable $now = null,
+        string $token, int $rating, ?string $comment = null, ?DateTimeImmutable $now = null,
     ): array {
         $cleanToken = trim($token);
         $trimmedComment = $comment !== null ? trim($comment) : '';
         $isInvalidComment = mb_strlen($trimmedComment) > self::MAX_COMMENT_LENGTH;
-        if (
-            $cleanToken === ''
-            || strlen($cleanToken) < self::MIN_TOKEN_LENGTH
-            || $rating < 1
-            || $rating > 5
-            || $isInvalidComment
-        ) {
+        $invalid = $cleanToken === '' || strlen($cleanToken) < self::MIN_TOKEN_LENGTH
+            || $rating < 1 || $rating > 5 || $isInvalidComment;
+        $referenceNow = $now ?? new DateTimeImmutable();
+        $matched = $invalid ? null : $this->findActiveTicketRowByToken($cleanToken, $referenceNow);
+        if ($matched === null) {
             return $this->buildFailureResult($isInvalidComment);
         }
-
-        $referenceNow = $now ?? new DateTimeImmutable();
-        $matched = $this->findActiveTicketRowByToken($cleanToken, $referenceNow);
-        if ($matched === null) {
-            return $this->buildFailureResult();
-        }
-
         [$matchedTable, $row] = $matched;
 
         return $this->isAlreadySubmitted($row)
@@ -122,24 +112,16 @@ final readonly class TicketCsatSurveyService
             : $this->persistSubmission($matchedTable, $row, $rating, $trimmedComment, $referenceNow);
     }
 
-    /**
-     * Looks up a ticket by CSAT token without mutating rating state (safe for GET landing render).
-     *
-     * @return array{ticket_no: string, rating: int, comment: null, already_submitted: bool}|null
-     */
+    /** @return array{ticket_no: string, rating: int, comment: null, already_submitted: bool}|null */
     public function findSurveyByToken(string $token, ?DateTimeImmutable $now = null): ?array
     {
         $cleanToken = trim($token);
-        if ($cleanToken === '' || strlen($cleanToken) < self::MIN_TOKEN_LENGTH) {
-            return null;
-        }
-
-        $referenceNow = $now ?? new DateTimeImmutable();
-        $matched = $this->findActiveTicketRowByToken($cleanToken, $referenceNow);
+        $matched = ($cleanToken === '' || strlen($cleanToken) < self::MIN_TOKEN_LENGTH)
+            ? null
+            : $this->findActiveTicketRowByToken($cleanToken, $now ?? new DateTimeImmutable());
         if ($matched === null) {
             return null;
         }
-
         [, $row] = $matched;
 
         return [
@@ -203,7 +185,14 @@ final readonly class TicketCsatSurveyService
         }
 
         $cols = ['`id`', '`ticket_no`', '`csat_token`'];
-        foreach ([self::COL_CSAT_RATING, self::COL_CSAT_SUBMITTED_AT, self::COL_RESOLVED_AT] as $optionalCol) {
+        $optionalCols = [
+            self::COL_CSAT_TOKEN_ISSUED_AT,
+            self::COL_CSAT_RATING,
+            self::COL_CSAT_SUBMITTED_AT,
+            self::COL_RESOLVED_AT,
+            self::COL_CREATED_AT,
+        ];
+        foreach ($optionalCols as $optionalCol) {
             if (SqlTableSchemaHelper::hasColumn($this->pdo, $table, $optionalCol)) {
                 $cols[] = "`{$optionalCol}`";
             }
@@ -238,14 +227,24 @@ final readonly class TicketCsatSurveyService
     /** @param array<string, mixed> $row */
     private function isSurveyExpired(array $row, DateTimeImmutable $referenceNow): bool
     {
-        $rawResolved = isset($row[self::COL_RESOLVED_AT]) ? trim((string) $row[self::COL_RESOLVED_AT]) : '';
-        if ($rawResolved === '') {
-            return false;
+        $anchor = '';
+        foreach ([self::COL_CSAT_TOKEN_ISSUED_AT, self::COL_RESOLVED_AT, self::COL_CREATED_AT] as $col) {
+            $candidate = isset($row[$col]) ? trim((string) $row[$col]) : '';
+            if ($candidate !== '') {
+                $anchor = $candidate;
+                break;
+            }
+        }
+        if ($anchor === '') {
+            return array_key_exists(self::COL_CSAT_TOKEN_ISSUED_AT, $row);
         }
 
+        $ttlDays = RuntimeSettingResolver::getInt('tickets.csat_survey_ttl_days', $this->pdo, null, 365);
+        $ttlSeconds = $ttlDays > 0 ? $ttlDays * 86400 : self::SURVEY_TTL_SECONDS;
         try {
-            $resolvedAt = new DateTimeImmutable($rawResolved);
-            return ($referenceNow->getTimestamp() - $resolvedAt->getTimestamp()) > self::SURVEY_TTL_SECONDS;
+            $issuedOrResolvedAt = new DateTimeImmutable($anchor);
+
+            return ($referenceNow->getTimestamp() - $issuedOrResolvedAt->getTimestamp()) > $ttlSeconds;
         } catch (Exception) {
             return true;
         }

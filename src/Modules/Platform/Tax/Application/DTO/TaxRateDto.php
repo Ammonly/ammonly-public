@@ -54,8 +54,11 @@ final readonly class TaxRateDto
      */
     public static function fromArray(array $data, ?int $id = null): self
     {
+        $rawId = $id ?? ($data['id'] ?? null);
+        $resolvedId = ($rawId !== null && $rawId !== '' && (int) $rawId > 0) ? (int) $rawId : null;
+
         return new self(
-            id: $id ?? (isset($data['id']) ? (int) $data['id'] : null),
+            id: $resolvedId,
             taxCode: trim((string) ($data['tax_code'] ?? ($data['taxCode'] ?? ''))),
             taxName: trim((string) ($data['tax_name'] ?? ($data['taxName'] ?? ''))),
             ratePercent: (float) ($data['rate_percent'] ?? ($data['ratePercent'] ?? 0.0)),

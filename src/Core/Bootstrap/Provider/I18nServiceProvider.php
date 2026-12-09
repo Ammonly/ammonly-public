@@ -62,7 +62,8 @@ final class I18nServiceProvider implements ServiceProviderInterface
                 $psr17,
                 new \App\Core\Settings\Infrastructure\Repository\SqlSettingsRepository($pdo),
                 permissionGuard: $permissionGuard,
-                contextFactory: $contextFactory
+                contextFactory: $contextFactory,
+                catalogRepository: new \App\Core\Settings\Infrastructure\Repository\SqlSettingsCatalogRepository($pdo)
             ),
 
             LocaleContext::class => static fn(

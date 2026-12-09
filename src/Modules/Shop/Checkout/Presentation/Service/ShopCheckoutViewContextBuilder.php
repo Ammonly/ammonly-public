@@ -17,19 +17,17 @@ use App\Modules\Shop\Application\Service\{
 };
 use App\Modules\Shop\Cart\Application\Service\{ShopB2bCorporatePolicyService, ShopEwalletService};
 use App\Modules\Shop\Cart\Domain\Model\Cart;
-use App\Modules\Shop\Cart\Infrastructure\Repository\SqlShopCartWalletAndSavedRepository;
 use App\Modules\Shop\Catalog\Application\Service\ShopCatalogService;
 use App\Modules\Shop\Checkout\Application\Service\{
     ShopCheckoutPriceCalculator, ShopOrderEntityResolver,
     ShopShippingMatrixAndPaymentService, StorefrontCheckoutCurrencyProjector
 };
 use App\Modules\Shop\Checkout\Infrastructure\Repository\SqlShopShippingAndPaymentMethodRepository;
-use App\Modules\Shop\Coupons\Application\Service\{ShopAutomaticPromotionService, ShopDiscountEngineService};
 use App\Modules\Shop\Customer\Application\Service\ShopCustomerAddressBookService;
 use App\Modules\Shop\Customer\Domain\Model\ShopCustomer;
 use App\Modules\Shop\Infrastructure\Repository\{SqlShopIntegrationConfigRepository, SqlStorefrontLayoutRepository};
 use App\Modules\Shop\Presentation\Service\StorefrontThemeModeResolver;
-use App\Modules\Shop\Tax\Application\Service\ShopTaxDeterminationService;
+use App\Modules\Shop\Tax\Application\Service\{ShopTaxDeterminationService, ShopTaxDiscountAllocator};
 use PDO;
 use Psr\Http\Message\ServerRequestInterface;
 use Yiisoft\Session\SessionInterface;
@@ -54,7 +52,6 @@ final readonly class ShopCheckoutViewContextBuilder
         private ShopCatalogService $catalogService,
         private ?ViewTemplateResolverService $templateResolver = null,
         private ?StorefrontConfigService $configService = null,
-        private ?ShopDiscountEngineService $discountEngine = null,
         private ?SessionInterface $session = null,
         private ?TranslatorInterface $translator = null
     ) {
@@ -63,10 +60,10 @@ final readonly class ShopCheckoutViewContextBuilder
     /** @return array<string, string> */
     public function buildInitialFormData(?ShopCustomer $customer, Cart $cart, ?string $defaultCountry = null): array
     {
-        $carriedCoupon = $this->resolveEffectiveCouponCode('', $cart);
+        unset($cart);
         $fallbackCountry = ($defaultCountry !== null && $defaultCountry !== '')
             ? $defaultCountry : $this->effectiveConfig()->defaultCountry();
-        $base = $carriedCoupon !== '' ? ['coupon_code' => $carriedCoupon] : [];
+        $base = [];
         if ($fallbackCountry !== '') {
             $base['country'] = $fallbackCountry;
         }
@@ -90,26 +87,6 @@ final readonly class ShopCheckoutViewContextBuilder
             'company_name' => (string) ($def['company_name'] ?? $customer->companyName ?? ''),
             'vat_id' => (string) ($def['vat_id'] ?? $customer->vatId ?? ''), 'order_type' => $orderType,
         ]);
-    }
-
-    public function resolveEffectiveCouponCode(string $postedRaw, Cart $cart): string
-    {
-        $posted = trim($postedRaw);
-        $sess = trim((string) ($this->session?->get('applied_coupon') ?? ''));
-        $candidate = $posted !== '' ? $posted : $sess;
-        if ($candidate !== '') {
-            return $candidate;
-        }
-
-        return $cart->id > 0
-            ? (new SqlShopCartWalletAndSavedRepository($this->pdo))->fetchCartCouponCode($cart->id) : '';
-    }
-
-    public function persistCartCouponCode(int $cartId, ?string $couponCode): void
-    {
-        if ($cartId > 0) {
-            (new SqlShopCartWalletAndSavedRepository($this->pdo))->updateCartCouponCode($cartId, $couponCode);
-        }
     }
 
     /**
@@ -259,22 +236,12 @@ final readonly class ShopCheckoutViewContextBuilder
         ))->evaluateCartLogistics($cart);
         $requiresDigital = (new ShopOrderEntityResolver($this->pdo))->cartRequiresDigitalConsent($cart);
         $ewallet = $customer !== null ? (new ShopEwalletService($this->pdo))->getWalletSummary($customer->id) : null;
-        $couponCode = $this->resolveEffectiveCouponCode((string) ($formData['coupon_code'] ?? ''), $cart);
-        if ($couponCode !== '' && empty($formData['coupon_code'])) {
-            $formData['coupon_code'] = $couponCode;
-        }
-        $previewEmail = $customer !== null ? $customer->email : 'guest-cart-preview@local.invalid';
-        $couponCalc = ($couponCode !== '' && $this->discountEngine !== null)
-            ? $this->discountEngine->evaluateCode(
-                $couponCode, $cart->totalGross, $cart->items, $customer?->id, $previewEmail
-            ) : null;
-        $autoPromoSvc = new ShopAutomaticPromotionService($this->pdo, $this->discountEngine);
-        $autoPromo = $autoPromoSvc->evaluateAutomaticCartPromotions($cart->totalGross, $cart->items);
+        $autoPromo = ShopTaxDiscountAllocator::evaluateDefaultCatalogDiscount($this->pdo, $cart->totalGross);
         $lockerPrice = isset($logistics['locker_price_gross']) ? (float) $logistics['locker_price_gross'] : null;
         $calcBody = array_merge($formData, ['currency' => $currSnap['code']]);
         $checkoutCalc = (new ShopCheckoutPriceCalculator(
-            new ShopTaxDeterminationService(pdo: $this->pdo), $cfg, null, $autoPromoSvc, null, $methodRepo, $currencySvc
-        ))->recalculate($cart, $calcBody, $couponCalc, $couponCode, $lockerPrice);
+            new ShopTaxDeterminationService(pdo: $this->pdo), $cfg, null, null, $methodRepo, $currencySvc, $this->pdo
+        ))->recalculate($cart, $calcBody, $lockerPrice);
         $viewCart = $currencySvc->projectCartToCurrency($cart, $currSnap['code']);
         [$shipMethods, $payMethods, $logisticsView] = (new StorefrontCheckoutCurrencyProjector($currencySvc))
             ->projectCheckoutCatalogs(
@@ -298,7 +265,7 @@ final readonly class ShopCheckoutViewContextBuilder
             'shipping_methods' => $shipMethods, 'payment_methods' => $payMethods,
             'categories' => $this->catalogService->getAllCategories(), 'customer' => $customer,
             'customer_addresses' => $addrs, 'logistics' => $logisticsView, 'corporate_status' => $corp,
-            'ewallet_summary' => $ewallet, 'coupon_calc' => $couponCalc, 'auto_promo' => $autoPromo,
+            'ewallet_summary' => $ewallet, 'auto_promo' => $autoPromo,
             'checkout_calc' => $checkoutCalc, 'form_data' => $formData,
             'field_errors' => $this->normalizeFieldErrors($errors), 'error_msg' => $errorMsg,
             'view_template' => $resolved, 'style_config' => $this->resolveCheckoutStyleConfig($request, $resolved),

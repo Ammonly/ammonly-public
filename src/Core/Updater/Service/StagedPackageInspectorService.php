@@ -71,7 +71,8 @@ final readonly class StagedPackageInspectorService
             $actorId,
             UpdateStatePersistenceService::DEFAULT_STAGING_TTL_SECONDS,
             $sourceType,
-            $sourceReference
+            $sourceReference,
+            UpdateStatePersistenceService::KIND_RELEASE
         );
 
         try {
@@ -80,7 +81,8 @@ final readonly class StagedPackageInspectorService
                 $this->keyRing,
                 $security,
                 [KeyRingEntryDto::ROLE_RELEASE],
-                null
+                null,
+                $this->requireSignature
             );
             $manifest = $stateService->readManifestFromZip($staged['zip']);
             $uncompressedBytes = $this->sumArchiveUncompressedBytes($staged['zip']);
@@ -117,6 +119,10 @@ final readonly class StagedPackageInspectorService
         $envReport = $checker->checkEnvironment();
         if (!$envReport['passed']) {
             $validationErrors[] = 'One or more pre-update server environment checks failed.';
+            if ($this->hasReadOnlyCodeMountCheck($envReport['checks'])) {
+                $validationErrors[] = 'Read-only container code mounts detected; finalize code apply on the host via '
+                    . './install.sh --package=' . $staged['filename'] . '.';
+            }
         }
 
         $schemaChanges = $this->estimateSchemaChangesCount($staged['zip'], $manifest, $staged['dir']);
@@ -355,5 +361,21 @@ final readonly class StagedPackageInspectorService
             pdo: $this->pdo,
             archiveSizeBytes: $archiveSizeBytes
         );
+    }
+
+    /** @param list<array{name: string, passed: bool, current: string, required: string}> $checks */
+    private function hasReadOnlyCodeMountCheck(array $checks): bool
+    {
+        foreach ($checks as $check) {
+            if (
+                in_array($check['name'], ['writable_src', 'writable_public', 'writable_bin', 'writable_vendor'], true)
+                && !$check['passed']
+                && $check['current'] === 'read-only'
+            ) {
+                return true;
+            }
+        }
+
+        return false;
     }
 }

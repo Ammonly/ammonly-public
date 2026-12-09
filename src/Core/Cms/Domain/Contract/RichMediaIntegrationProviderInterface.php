@@ -15,7 +15,7 @@ defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 interface RichMediaIntegrationProviderInterface
 {
     /**
-     * @return array{api_url: string, api_key: string, config: array<string, mixed>}|null
+     * @return array{api_url: string, api_key: string, config: array<string, mixed>, driver?: string}|null
      */
     public function findActiveIntegration(string $driver): ?array;
 }

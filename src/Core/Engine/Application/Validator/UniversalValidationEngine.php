@@ -40,6 +40,7 @@ final readonly class UniversalValidationEngine
     private StructuralIntegrityValidator $structuralValidator;
     private UiTypeValidator $uiTypeValidator;
     private FieldRulesValidator $fieldRulesValidator;
+    private RelationTargetAccessValidator $relationTargetValidator;
 
     /**
      * UniversalValidationEngine constructor.
@@ -66,6 +67,7 @@ final readonly class UniversalValidationEngine
         );
         $this->uiTypeValidator = $uiTypeValidator ?? new UiTypeValidator(null, $guard);
         $this->fieldRulesValidator = $fieldRulesValidator ?? new FieldRulesValidator();
+        $this->relationTargetValidator = new RelationTargetAccessValidator($this->pdo, $guard);
     }
 
     /**
@@ -103,7 +105,15 @@ final readonly class UniversalValidationEngine
             }
 
             $value = $data[$field->fieldKey] ?? null;
-            $error = $this->validateField($field, $value, $payload, $table, $recordId, $permContext);
+            $error = $this->validateField($field, $value, $payload, $table, $recordId, $permContext)
+                ?? $this->relationTargetValidator->validateField(
+                    $field,
+                    $value,
+                    $table,
+                    $recordId,
+                    $contextData,
+                    $permContext
+                );
 
             if ($error !== null) {
                 $errors[$field->fieldKey] = $error;

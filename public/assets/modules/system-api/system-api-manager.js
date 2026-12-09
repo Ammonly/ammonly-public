@@ -83,13 +83,15 @@
         const keyInput = document.getElementById("issued-raw-api-key");
         const secWrap = document.getElementById("issued-secret-wrap");
         const secInput = document.getElementById("issued-raw-secret");
+        const rawKey = data.raw_api_key || data.api_key || "";
+        const rawSecret = data.raw_client_secret || data.client_secret || "";
         if (keyInput) {
-            keyInput.value = String(data.raw_api_key || "");
+            keyInput.value = String(rawKey);
         }
         if (secWrap && secInput) {
-            const hasSec = Boolean(data.raw_client_secret);
+            const hasSec = Boolean(rawSecret);
             secWrap.classList.toggle("d-none", !hasSec);
-            secInput.value = hasSec ? String(data.raw_client_secret) : "";
+            secInput.value = hasSec ? String(rawSecret) : "";
         }
         showModalById("modal-system-api-secret");
     }
@@ -239,15 +241,19 @@
         );
     }
 
-    async function handleRowAction(ctx, action, id) {
+    async function handleRowAction(ctx, action, id, secretMode) {
         if (action === "inspect") {
             await openStudioInspector(ctx, id);
             return;
         }
         const qs = "?tier=" + encodeURIComponent(ctx.currentTier());
         if (action === "rotate") {
+            const mode = secretMode || "keep";
             const url = ctx.apiBase("/api-accounts/" + id + "/rotate-secret" + qs);
-            const r = await apiJson(url, "POST", { rotate_client_secret: true });
+            const r = await apiJson(url, "POST", {
+                secret_mode: mode,
+                rotate_client_secret: mode === "rotate",
+            });
             if (r.ok && r.body && r.body.data) {
                 openIssuedCredentialModal(r.body.data);
                 await loadStudioTierData(ctx);
@@ -309,7 +315,7 @@
             ctx.tbody.addEventListener("click", function (ev) {
                 const btn = ev.target.closest("button[data-action]");
                 if (btn) {
-                    handleRowAction(ctx, btn.dataset.action, btn.dataset.id);
+                    handleRowAction(ctx, btn.dataset.action, btn.dataset.id, btn.dataset.secretMode);
                 }
             });
         }

@@ -265,17 +265,24 @@ final readonly class InboundEmailSyncService implements InboundEmailSyncServiceI
                 if ($minTimestamp > 0 && $msgSummary->dateTimestamp > 0 && $msgSummary->dateTimestamp < $minTimestamp) {
                     continue;
                 }
-
-                $detail = $driver->getMessageDetail($mailbox->folderInbox, $msgSummary->uid, false);
-                $result = $this->matcherService->processIngestion($mailbox, $detail, $dryRun);
-                unset($detail);
-
-                if ($result['status'] === 'imported') {
-                    $imported++;
-                } elseif ($result['status'] === 'duplicate_merged') {
-                    $merged++;
+                try {
+                    $detail = $driver->getMessageDetail($mailbox->folderInbox, $msgSummary->uid, false);
+                    $result = $this->matcherService->processIngestion($mailbox, $detail, $dryRun);
+                    unset($detail);
+                    if ($result['status'] === 'imported') {
+                        $imported++;
+                    } elseif ($result['status'] === 'duplicate_merged') {
+                        $merged++;
+                    }
+                    unset($result);
+                } catch (Exception $msgErr) {
+                    error_log(sprintf(
+                        '[InboundEmailSyncService] Skipping malformed message UID %s in mailbox %s: %s',
+                        $msgSummary->uid,
+                        $mailbox->email,
+                        $msgErr->getMessage()
+                    ));
                 }
-                unset($result);
                 \App\Core\Memory\Application\Service\RuntimeMemoryCleaner::reclaimUnusedHeap();
             }
         } finally {

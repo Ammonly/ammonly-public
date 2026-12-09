@@ -8,6 +8,7 @@ namespace App\Modules\Dashboard\Presentation\Web;
 
 defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
+use App\Core\Engine\Application\Security\PermissionGuard;
 use App\Core\Engine\Domain\Exception\PermissionDeniedException;
 use App\Core\Engine\Domain\Model\PermissionContext;
 use App\Core\Grid\Widget\Application\Service\GridTabsQueryService;
@@ -47,6 +48,7 @@ final readonly class DashboardWebController
         ?string $tablePrefix = null,
         private ?AdminTierContextServiceInterface $tierContextService = null,
         ?WidgetTierContextResolver $tierResolver = null,
+        private ?PermissionGuard $guard = null,
     ) {
         $this->tablePrefix = $tablePrefix ?? (new TierPrefixResolver())->resolvePrefix();
         $this->tierResolver = $tierResolver ?? new WidgetTierContextResolver();
@@ -102,6 +104,9 @@ final readonly class DashboardWebController
             'active_instance'     => $this->instanceContextManager?->getActiveInstance(),
             'current_level'       => $scope->tier->value,
             'show_tier_switcher'  => $showTierSwitcher,
+            'can_add_widget'      => $this->guard !== null
+                ? $this->guard->canAction($context, 'add_widget', 'dashboard')
+                : $context->isAuthenticated(),
             'request'             => $request,
         ]);
 

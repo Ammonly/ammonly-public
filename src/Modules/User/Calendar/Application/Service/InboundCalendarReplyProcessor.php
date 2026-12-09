@@ -8,6 +8,7 @@ namespace App\Modules\Calendar\Application\Service;
 
 defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
+use App\Core\Settings\Infrastructure\Service\RuntimeSettingResolver;
 use App\Core\Tier\Application\Service\TierPrefixResolver;
 use App\Modules\Calendar\Domain\Repository\CalendarAttendeeRepositoryInterface;
 use App\Modules\Calendar\Infrastructure\Repository\SqlCalendarAttendeeRepository;
@@ -33,6 +34,8 @@ final readonly class InboundCalendarReplyProcessor
     private const string PARTSTAT_TENTATIVE = 'tentative';
 
     private CalendarAttendeeRepositoryInterface $repository;
+    private ?PDO $pdo;
+    private string $resolvedPrefix;
 
     public function __construct(
         private CalendarInvitationServiceInterface $invitationService,
@@ -40,6 +43,8 @@ final readonly class InboundCalendarReplyProcessor
         ?string $tablePrefix = null,
         ?CalendarAttendeeRepositoryInterface $repository = null
     ) {
+        $this->pdo = $pdo;
+        $this->resolvedPrefix = $tablePrefix ?? (new TierPrefixResolver())->resolvePrefix();
         if ($repository !== null) {
             $this->repository = $repository;
             return;
@@ -51,8 +56,7 @@ final readonly class InboundCalendarReplyProcessor
             );
         }
 
-        $resolvedPrefix = $tablePrefix ?? (new TierPrefixResolver())->resolvePrefix();
-        $this->repository = new SqlCalendarAttendeeRepository($pdo, $resolvedPrefix);
+        $this->repository = new SqlCalendarAttendeeRepository($pdo, $this->resolvedPrefix);
     }
 
     /**
@@ -63,10 +67,26 @@ final readonly class InboundCalendarReplyProcessor
      * @param list<string> $icsContents List of raw iCalendar strings found in email parts or attachments.
      * @return array{handled: bool, calendar_id?: int, status?: string, uid?: string}
      */
-    public function processInboundReply(string $fromEmail, string $subject, array $icsContents): array
-    {
+    public function processInboundReply(
+        string $fromEmail,
+        string $subject,
+        array $icsContents,
+        string $spfStatus = 'none',
+        string $dkimStatus = 'none',
+        string $dmarcStatus = 'none',
+    ): array {
         $senderEmail = strtolower(trim($fromEmail));
-        if ($senderEmail === '' || !filter_var($senderEmail, FILTER_VALIDATE_EMAIL)) {
+        $policy = strtolower(trim(RuntimeSettingResolver::getString(
+            'mail.inbound_calendar_rsvp_policy',
+            $this->pdo,
+            $this->resolvedPrefix,
+            'ics_verified_sender'
+        )));
+        if (
+            $senderEmail === ''
+            || !filter_var($senderEmail, FILTER_VALIDATE_EMAIL)
+            || !$this->isSenderAuthenticatedForRsvp($policy, $spfStatus, $dkimStatus, $dmarcStatus)
+        ) {
             return ['handled' => false];
         }
 
@@ -84,8 +104,27 @@ final readonly class InboundCalendarReplyProcessor
                 }
             }
         }
+        $allowSubjectFallback = $policy === 'ics_or_subject_verified_sender';
 
-        return $this->tryProcessSubjectFallback($subject, $senderEmail) ?? ['handled' => false];
+        return ($allowSubjectFallback ? $this->tryProcessSubjectFallback($subject, $senderEmail) : null)
+            ?? ['handled' => false];
+    }
+
+    private function isSenderAuthenticatedForRsvp(
+        string $policy,
+        string $spfStatus,
+        string $dkimStatus,
+        string $dmarcStatus,
+    ): bool {
+        if (in_array($policy, ['disabled', 'off'], true)) {
+            return false;
+        }
+        $spf = strtolower(trim($spfStatus));
+        $dkim = strtolower(trim($dkimStatus));
+        $dmarc = strtolower(trim($dmarcStatus));
+        $hasFailure = in_array($spf, ['fail', 'softfail'], true) || $dkim === 'fail' || $dmarc === 'fail';
+
+        return !$hasFailure && ($spf === 'pass' || $dkim === 'pass' || $dmarc === 'pass');
     }
 
     /**

@@ -56,7 +56,13 @@ final readonly class BootstrapCommentsFactory
         );
         $commentRollupService = new CommentHierarchyRollupService($context->pdo, $context->prefix);
         $commentMentionParser = new CommentMentionParserService();
-        $commentAttachmentService = new CommentAttachmentService($sqlCommentRepo);
+        $commentAttachmentService = new CommentAttachmentService(
+            $sqlCommentRepo,
+            null,
+            $context->appProfile,
+            null,
+            $context->pdo
+        );
         $commentService = new CommentService(
             $sqlCommentRepo,
             $commentRollupService,

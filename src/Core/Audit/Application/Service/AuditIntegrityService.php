@@ -125,15 +125,29 @@ readonly class AuditIntegrityService
         return $this->repository->fetchLatestHash($validTable, self::GENESIS_HASH, $prefixOverride);
     }
 
+    public static function computeCheckpointHmac(
+        string $secretKey,
+        string $prefix,
+        string $tableName,
+        int $lastPrunedId,
+        string $lastPrunedHash,
+    ): string {
+        $payload = sprintf(
+            'audit_checkpoint:v1:%s:%s:%d:%s',
+            rtrim($prefix, '_'),
+            $tableName,
+            $lastPrunedId,
+            $lastPrunedHash
+        );
+
+        return hash_hmac('sha256', $payload, $secretKey);
+    }
+
     /**
-     * Verifies the cryptographic integrity of an allowlisted audit table's hash chain.
+     * Verifies the cryptographic integrity of an allowlisted audit table's entire hash chain in batches,
+     * starting from the HMAC-verified retention checkpoint (or GENESIS_HASH when unpruned).
      *
      * Never exposes expected HMAC-SHA256 digests in violation messages (prevents signing oracle).
-     *
-     * @param string      $tableName      Allowlisted audit table name without prefix.
-     * @param int         $limit          Maximum records to verify.
-     * @param string|null $prefixOverride Optional table prefix override.
-     * @return IntegrityVerificationResult Verification outcome report.
      */
     public function verifyTableChain(
         string $tableName,
@@ -141,31 +155,30 @@ readonly class AuditIntegrityService
         ?string $prefixOverride = null
     ): IntegrityVerificationResult {
         $validTable = SqlIdentifierValidator::assertWhitelisted($tableName, self::ALLOWED_TABLES);
+        $effectivePrefix = $prefixOverride !== null
+            ? SqlIdentifierValidator::assertIdentifier($prefixOverride, 'table_prefix')
+            : $this->prefix;
+        $batchSize = max(1, min(5000, $limit));
         $violations = [];
         $verifiedCount = 0;
         $latestHash = null;
 
         try {
-            $rows = $this->repository->fetchChainRecords($validTable, $limit, $prefixOverride);
-            $expectedPrevHash = self::GENESIS_HASH;
-
-            foreach ($rows as $row) {
-                $id = (int) $row['id'];
-                $prevHash = (string) ($row['prev_hash'] ?? '');
-                $recordHash = (string) ($row['record_hash'] ?? '');
-
-                if (!hash_equals($expectedPrevHash, $prevHash)) {
-                    $violations[] = "Record #{$id}: Broken chain linkage detected.";
-                }
-
-                $computed = $this->computeRowHash($prevHash, $row);
-                if (!hash_equals($computed, $recordHash)) {
-                    $violations[] = "Record #{$id}: Cryptographic signature verification failed.";
-                }
-
-                $expectedPrevHash = $recordHash;
-                $latestHash = $recordHash;
-                $verifiedCount++;
+            [$cursorId, $expectedPrevHash, $cpViolation] = $this->resolveStartingChainAnchor(
+                $validTable,
+                $effectivePrefix,
+                $prefixOverride
+            );
+            if ($cpViolation !== null) {
+                $violations[] = $cpViolation;
+            } else {
+                [$verifiedCount, $latestHash, $violations] = $this->verifyChainBatches(
+                    $validTable,
+                    $batchSize,
+                    $prefixOverride,
+                    $cursorId,
+                    $expectedPrevHash
+                );
             }
         } catch (PDOException $e) {
             error_log('[AuditIntegrityService] ' . $e->getMessage());
@@ -179,6 +192,71 @@ readonly class AuditIntegrityService
             violations:    $violations,
             latestHash:    $latestHash
         );
+    }
+
+    /** @return array{0: int, 1: string, 2: ?string} */
+    private function resolveStartingChainAnchor(
+        string $validTable,
+        string $effectivePrefix,
+        ?string $prefixOverride,
+    ): array {
+        $checkpoint = $this->repository->fetchChainCheckpoint($validTable, $prefixOverride);
+        if ($checkpoint === null) {
+            return [0, self::GENESIS_HASH, null];
+        }
+        $expectedSig = self::computeCheckpointHmac(
+            $this->secretKey,
+            $effectivePrefix,
+            $validTable,
+            $checkpoint['last_pruned_id'],
+            $checkpoint['last_pruned_hash']
+        );
+        if (!hash_equals($expectedSig, strtolower($checkpoint['checkpoint_hmac']))) {
+            return [0, self::GENESIS_HASH, 'Checkpoint: Cryptographic signature verification failed.'];
+        }
+
+        return [$checkpoint['last_pruned_id'], $checkpoint['last_pruned_hash'], null];
+    }
+
+    /** @return array{0: int, 1: ?string, 2: list<string>} */
+    private function verifyChainBatches(
+        string $validTable,
+        int $batchSize,
+        ?string $prefixOverride,
+        int $cursorId,
+        string $expectedPrevHash,
+    ): array {
+        $verifiedCount = 0;
+        $latestHash = $expectedPrevHash !== self::GENESIS_HASH ? $expectedPrevHash : null;
+        $violations = [];
+        do {
+            $rows = $this->repository->fetchChainRecords($validTable, $batchSize, $prefixOverride, $cursorId);
+            if ($rows === []) {
+                break;
+            }
+            $lastIdInBatch = $cursorId;
+            foreach ($rows as $row) {
+                $id = (int) $row['id'];
+                $prevHash = (string) ($row['prev_hash'] ?? '');
+                $recordHash = (string) ($row['record_hash'] ?? '');
+                if (!hash_equals($expectedPrevHash, $prevHash)) {
+                    $violations[] = "Record #{$id}: Broken chain linkage detected.";
+                }
+                if (!hash_equals($this->computeRowHash($prevHash, $row), $recordHash)) {
+                    $violations[] = "Record #{$id}: Cryptographic signature verification failed.";
+                }
+                $expectedPrevHash = $recordHash;
+                $latestHash = $recordHash;
+                $lastIdInBatch = $id;
+                $verifiedCount++;
+            }
+            if ($lastIdInBatch <= $cursorId) {
+                break;
+            }
+            $cursorId = $lastIdInBatch;
+        } while (count($rows) === $batchSize);
+
+        return [$verifiedCount, $latestHash, $violations];
     }
 
     /** @param array<string, mixed> $row */

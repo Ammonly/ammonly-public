@@ -103,7 +103,7 @@
             : "";
 
         const actionsCount = Number(Array.isArray(m.actions) ? m.actions.length : (m.actions_count || 0));
-        const actionsBtn = m.is_crud && actionsCount > 0
+        const actionsBtn = actionsCount > 0
             ? `<button type="button" class="btn btn-sm btn-outline-primary py-0 px-2 btn-toggle-actions"
                        data-target="actions-subrow-${safeModName}"
                        title="${__t("Module actions (")}${actionsCount})"

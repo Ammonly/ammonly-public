@@ -73,20 +73,36 @@ final class CoOwnerClauseBuilder implements ResettableCacheInterface
         if (count(self::$probeRowExistsCache[$pdoKey] ?? []) >= 128) {
             self::$probeRowExistsCache[$pdoKey] = [];
         }
-        $exists = false;
-        try {
-            $stmt = $this->pdo->prepare("SELECT 1 FROM `{$table}` WHERE {$whereSql} LIMIT 1");
-            if ($stmt !== false && $stmt->execute($bindings)) {
-                $exists = $stmt->fetchColumn() !== false;
-                $stmt->closeCursor();
-            }
-        } catch (\PDOException) {
-            $exists = false;
+        $exists = $this->runExistsProbe($this->pdo, $table, $whereSql, $bindings);
+        if ($exists !== null) {
+            self::$probeRowExistsCache[$pdoKey][$cacheKey] = $exists;
+            RuntimeMemoryRegistry::register(self::class);
         }
-        self::$probeRowExistsCache[$pdoKey][$cacheKey] = $exists;
-        RuntimeMemoryRegistry::register(self::class);
 
-        return $exists;
+        // The probe only lets callers skip a clause. On error keep every clause (deny rules included), uncached.
+        return $exists ?? true;
+    }
+
+    /**
+     * @param list<int|string> $bindings
+     * @return bool|null Null when the probe query failed.
+     */
+    private function runExistsProbe(PDO $pdo, string $table, string $whereSql, array $bindings): ?bool
+    {
+        try {
+            $stmt = $pdo->prepare("SELECT 1 FROM `{$table}` WHERE {$whereSql} LIMIT 1");
+            if ($stmt === false || !$stmt->execute($bindings)) {
+                return false;
+            }
+            $exists = $stmt->fetchColumn() !== false;
+            $stmt->closeCursor();
+
+            return $exists;
+        } catch (\PDOException $e) {
+            error_log('[CoOwnerClauseBuilder::runExistsProbe] ' . $e->getMessage());
+
+            return null;
+        }
     }
 
     public static function resetMemoryState(): void

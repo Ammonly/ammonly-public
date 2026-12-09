@@ -83,9 +83,12 @@ trait CentralEngineEmailLinkDelegateTrait
     }
 
     /** @return array<string, mixed>|null */
-    public function fetchTicketEmailContext(string|int $moduleOrId, ?int $recordId = null): ?array
-    {
-        return $this->emailLinkService->fetchTicketEmailContext($moduleOrId, $recordId);
+    public function fetchTicketEmailContext(
+        string|int $moduleOrId,
+        ?int $recordId = null,
+        ?PermissionContext $ctx = null,
+    ): ?array {
+        return $this->emailLinkService->fetchTicketEmailContext($moduleOrId, $recordId, $ctx);
     }
 
     /** @return array<int, array<string, mixed>> */

@@ -77,8 +77,14 @@ final readonly class HiddenWidgetQueryService implements HiddenWidgetQueryServic
             throw new PermissionDeniedException(sprintf('Access denied to module "%s".', $targetModule->name));
         }
 
-        $relTable = SqlIdentifierValidator::quote($this->tablePrefix . 'core_relation_grid_records');
+        $rawRelTable = $this->tablePrefix . 'core_relation_grid_records';
+        $relTable = SqlIdentifierValidator::quote($rawRelTable);
         $widgetTable = SqlIdentifierValidator::quote($this->tablePrefix . 'core_widget_records');
+        $hasPriv = \App\Core\Engine\Infrastructure\Schema\SqlTableSchemaHelper::hasColumn(
+            $this->pdo,
+            $rawRelTable,
+            'is_private'
+        );
         $sql = "
             SELECT r.`id`, r.`name`, r.`label`, r.`module_id`, r.`widget_id`,
                    r.`pos_x`, r.`pos_y`, r.`width`, r.`height`, r.`widget_params`,
@@ -94,9 +100,14 @@ final readonly class HiddenWidgetQueryService implements HiddenWidgetQueryServic
         $canViewAll = $this->guard->canView($context, 'hidden_record', $targetModule->name);
 
         if (!$canViewAll) {
-            $sql .= ' AND (r.`created_by` = :user_id OR r.`owner` = :owner_id)';
-            $params[':user_id'] = $context->actorUserId;
-            $params[':owner_id'] = $context->actorUserId;
+            $sql .= ' AND r.`owner` = :owner_id_own';
+            $params[':owner_id_own'] = $context->actorUserId;
+        } elseif ($hasPriv) {
+            $sql .= ' AND (r.`is_private` = 0 OR r.`owner` = :owner_id_priv)';
+            $params[':owner_id_priv'] = $context->actorUserId;
+        } else {
+            $sql .= ' AND (r.`owner` <= 1 OR r.`owner` = :owner_id_legacy)';
+            $params[':owner_id_legacy'] = $context->actorUserId;
         }
 
         $sql .= ' ORDER BY r.`id` DESC';

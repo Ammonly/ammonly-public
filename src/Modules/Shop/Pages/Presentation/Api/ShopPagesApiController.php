@@ -28,6 +28,9 @@ final readonly class ShopPagesApiController
 {
     use ApiResponseTrait;
 
+    private const int DEFAULT_PER_PAGE = 25;
+    private const int MAX_PER_PAGE = 100;
+
     private StorefrontViewAccessPolicy $viewAccessPolicy;
 
     public function __construct(
@@ -42,20 +45,28 @@ final readonly class ShopPagesApiController
     }
 
     /**
-     * Retrieves all active pages accessible to the caller for storefront navigation or mobile clients.
+     * Retrieves paginated active pages accessible to the caller without full body HTML or internal ownership fields.
      */
     public function list(?ServerRequestInterface $request = null): ResponseInterface
     {
         $visitorCtx = $this->resolveVisitorContext($request);
         $allCategories = $this->catalogService?->getAllCategories() ?? [];
-        $pages = array_values(array_filter(
+        $accessible = array_values(array_filter(
             $this->pageService->getNavigationPages(),
             fn(ShopPage $p): bool => $this->isPageAccessible($p, $allCategories, $visitorCtx)
         ));
+        $query = $request?->getQueryParams() ?? [];
+        $page = max(1, (int) ($query['page'] ?? 1));
+        $perPage = max(1, min(self::MAX_PER_PAGE, (int) ($query['per_page'] ?? self::DEFAULT_PER_PAGE)));
+        $total = count($accessible);
+        $paged = array_slice($accessible, ($page - 1) * $perPage, $perPage);
         $payload = [
-            'success' => true,
-            'count'   => count($pages),
-            'data'    => array_map(static fn(ShopPage $p): array => $p->toArray(), $pages),
+            'success'  => true,
+            'count'    => count($paged),
+            'total'    => $total,
+            'page'     => $page,
+            'per_page' => $perPage,
+            'data'     => array_map(static fn(ShopPage $p): array => $p->toPublicSummaryArray(), $paged),
         ];
 
         return $this->createJsonResponse($payload, 200);
@@ -79,7 +90,7 @@ final readonly class ShopPagesApiController
 
         return $this->createJsonResponse([
             'success' => true,
-            'data'    => $page->toArray(),
+            'data'    => $page->toPublicDetailArray(),
         ], 200);
     }
 
@@ -89,7 +100,7 @@ final readonly class ShopPagesApiController
      */
     private function isPageAccessible(ShopPage $page, array $allCategories, array $visitorCtx): bool
     {
-        if (!$this->viewAccessPolicy->canAccess($page->viewAccess, $visitorCtx, $page->toArray())) {
+        if (!$this->viewAccessPolicy->canAccess($page->viewAccess, $visitorCtx, $page->toAccessRow())) {
             return false;
         }
         if ($this->catalogService === null) {

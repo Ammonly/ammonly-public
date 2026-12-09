@@ -8,6 +8,7 @@ namespace App\Core\Engine\Application\Service;
 
 defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
+use App\Core\Api\Application\Security\BusinessRecordStateLockGuard;
 use App\Core\Database\Security\SqlIdentifierValidator;
 use App\Core\Engine\Application\Persistence\RecordSecurityRowReader;
 use App\Core\Engine\Application\Security\CrossTierBoundaryGuard;
@@ -15,6 +16,7 @@ use App\Core\Engine\Application\Security\PermissionGuard;
 use App\Core\Engine\Domain\Exception\PermissionDeniedException;
 use App\Core\Engine\Domain\Model\ModuleMetadata;
 use App\Core\Engine\Domain\Model\PermissionContext;
+use App\Core\Engine\Infrastructure\Schema\SqlTableSchemaHelper;
 use App\Core\Tier\Domain\Model\AppTier;
 use App\Core\Tier\Domain\Service\TierRegistry;
 use InvalidArgumentException;
@@ -115,6 +117,26 @@ final readonly class InventoryParentAccessGuard
         if (!$activeGuard->canRecord($actorContext, $subject, $operation)) {
             throw PermissionDeniedException::superuserRequired($module->name);
         }
+        if ($operation !== self::OP_READ) {
+            $prefix = TierRegistry::extractTablePrefix(strtolower($module->tableName)) ?? '';
+            $lockReason = (new BusinessRecordStateLockGuard($pdo, $prefix))->detectMutationBlockReason(
+                $module->name,
+                $parentRow,
+                'edit_items',
+                [],
+                [],
+                $actorContext,
+                $activeGuard
+            );
+            if ($lockReason !== null) {
+                throw new PermissionDeniedException(sprintf(
+                    'Line items of record #%d in module "%s" cannot be modified (%s).',
+                    $recordId,
+                    $module->name,
+                    $lockReason
+                ));
+            }
+        }
     }
 
     /**
@@ -180,7 +202,9 @@ final readonly class InventoryParentAccessGuard
         SqlIdentifierValidator::assertIdentifier($pkColumn, 'primary key column');
 
         try {
-            return (new RecordSecurityRowReader())->fetch($pdo, $baseTable, $recordId, [], $pkColumn);
+            $extraCols = array_keys(SqlTableSchemaHelper::getTableColumns($pdo, $baseTable));
+
+            return (new RecordSecurityRowReader())->fetch($pdo, $baseTable, $recordId, $extraCols, $pkColumn);
         } catch (PDOException $e) {
             error_log('[InventoryParentAccessGuard] Parent snapshot lookup failed: ' . $e->getMessage());
 

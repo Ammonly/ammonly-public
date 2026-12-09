@@ -54,7 +54,8 @@ final readonly class SmartSearchFinderService
         string $languageCode = '*',
         bool $isAuthenticated = false,
         ?int $userId = null,
-        int $limitPerGroup = 10
+        int $limitPerGroup = 10,
+        bool $recordTelemetry = true
     ): array {
         $cleanQuery = trim($query);
         if ($cleanQuery === '') {
@@ -73,6 +74,8 @@ final readonly class SmartSearchFinderService
         $visitorContext = [
             'is_authenticated' => $isAuthenticated,
             'user_id'          => $userId,
+            'client_id'        => $userId,
+            'identity_space'   => 'customer',
         ];
         $categoryMap = $this->indexCategoryAccessRows($this->repository->findAllCategoryAccessRows());
 
@@ -81,7 +84,7 @@ final readonly class SmartSearchFinderService
         $products = $this->searchProducts($cleanQuery, $safeLimit, $visitorContext, $categoryMap, $languageCode);
         $services = $this->searchServices($cleanQuery, $safeLimit, $visitorContext, $categoryMap);
         $allItems = array_merge($articles, $categories, $products, $services);
-        if ($allItems === []) {
+        if ($allItems === [] && $recordTelemetry) {
             $this->repository->recordZeroResultQuery($cleanQuery, $languageCode !== '*' ? $languageCode : 'en');
         }
 

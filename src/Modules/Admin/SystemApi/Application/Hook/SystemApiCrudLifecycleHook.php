@@ -10,12 +10,17 @@ defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
 use App\Core\Tier\Domain\Service\TierRegistry;
 use App\Core\Api\Domain\Model\ApiPlane;
+use App\Core\Engine\Application\Security\PermissionGuard;
 use App\Core\Engine\Domain\Contract\RecordLifecycleHookInterface;
 use App\Core\Engine\Domain\Event\RecordLifecycleHookContext;
+use App\Core\Engine\Domain\Exception\PermissionDeniedException;
 use App\Core\Engine\Domain\Exception\ValidationException;
+use App\Core\Engine\Domain\Model\PermissionContext;
 use App\Core\Tier\Domain\Model\AppTier;
+use App\Modules\Admin\SystemApi\Application\Service\ApiAccountProvisioningService;
 use App\Modules\Admin\SystemApi\Domain\Repository\ApiAccountAdminRepositoryInterface;
 use App\Modules\Admin\SystemApi\Domain\Repository\SecurityConfigVersionRepositoryInterface;
+use App\Shared\Utils\JsonArrayHelper;
 
 /**
  * Enforces Zero-Trust `system_api` (`#295`) security invariants on standard Universal CRUD mutations.
@@ -33,6 +38,7 @@ final readonly class SystemApiCrudLifecycleHook implements RecordLifecycleHookIn
     public function __construct(
         private ApiAccountAdminRepositoryInterface $accountRepo,
         private SecurityConfigVersionRepositoryInterface $versionRepo,
+        private ?PermissionGuard $permissionGuard = null,
     ) {
     }
 
@@ -53,8 +59,13 @@ final readonly class SystemApiCrudLifecycleHook implements RecordLifecycleHookIn
         $tierId = $this->resolveTargetTierId($context);
 
         return match ($context->phase) {
-            'before_create' => $this->guardAndEnrichCreate($context->payload, $tierId),
-            'before_update' => $this->guardUpdate($context->payload, $context->snapshot ?? [], $tierId),
+            'before_create' => $this->guardAndEnrichCreate($context->payload, $tierId, $context->actorContext),
+            'before_update' => $this->guardUpdate(
+                $context->payload,
+                $context->snapshot ?? [],
+                $tierId,
+                $context->actorContext
+            ),
             'before_delete' => $this->guardDelete($context->snapshot ?? []),
             default         => $this->recordVersionAfter($context, $tierId),
         };
@@ -64,7 +75,7 @@ final readonly class SystemApiCrudLifecycleHook implements RecordLifecycleHookIn
      * @param array<string, mixed> $payload
      * @return array<string, mixed>
      */
-    private function guardAndEnrichCreate(array $payload, int $tierId): array
+    private function guardAndEnrichCreate(array $payload, int $tierId, PermissionContext $actorContext): array
     {
         $plane = strtolower(trim((string) ($payload['api_plane'] ?? 'user')));
         $resolvedPlane = ApiPlane::tryFromSegment($plane);
@@ -81,7 +92,12 @@ final readonly class SystemApiCrudLifecycleHook implements RecordLifecycleHookIn
                 'key_hash' => 'Pre-supplied key_hash values are forbidden on API account creation.',
             ]);
         }
-        $this->assertValidBindings($payload, $tierId, $plane);
+        if (isset($payload['secret_hash']) && trim((string) $payload['secret_hash']) !== '') {
+            throw new ValidationException([
+                'secret_hash' => 'Pre-supplied secret_hash values are forbidden on API account creation.',
+            ]);
+        }
+        $this->assertValidBindings($payload, $tierId, $plane, $actorContext);
 
         $tierCode = (AppTier::tryFromTierId($tierId) ?? AppTier::from('panel'))->value;
         $prefix = sprintf('amk_%s_%s_%s', $tierCode, $plane, bin2hex(random_bytes(3)));
@@ -102,9 +118,20 @@ final readonly class SystemApiCrudLifecycleHook implements RecordLifecycleHookIn
      * @param array<string, mixed> $snapshot
      * @return array<string, mixed>
      */
-    private function guardUpdate(array $payload, array $snapshot, int $tierId): array
-    {
-        $immutable = ['key_hash', 'key_prefix', 'client_secret_hash', 'is_system_account', 'tier_id'];
+    private function guardUpdate(
+        array $payload,
+        array $snapshot,
+        int $tierId,
+        PermissionContext $actorContext,
+    ): array {
+        $immutable = [
+            'key_hash',
+            'key_prefix',
+            'secret_hash',
+            'client_secret_hash',
+            'is_system_account',
+            'tier_id',
+        ];
         foreach ($immutable as $field) {
             if (array_key_exists($field, $payload) && ($snapshot[$field] ?? null) !== $payload[$field]) {
                 throw new ValidationException([$field => "Direct modification of {$field} is forbidden."]);
@@ -129,7 +156,7 @@ final readonly class SystemApiCrudLifecycleHook implements RecordLifecycleHookIn
         }
         $merged = array_merge($snapshot, $payload);
         if (!$isBuiltIn) {
-            $this->assertValidBindings($merged, $tierId, $nextPlane);
+            $this->assertValidBindings($merged, $tierId, $nextPlane, $actorContext);
         }
 
         return $payload;
@@ -149,8 +176,16 @@ final readonly class SystemApiCrudLifecycleHook implements RecordLifecycleHookIn
     }
 
     /** @param array<string, mixed> $data */
-    private function assertValidBindings(array $data, int $tierId, string $plane): void
-    {
+    private function assertValidBindings(
+        array $data,
+        int $tierId,
+        string $plane,
+        PermissionContext $actorContext,
+    ): void {
+        $name = trim((string) ($data['name'] ?? ''));
+        if (ApiAccountProvisioningService::isReservedClusterAccountName($name)) {
+            throw new ValidationException(['name' => 'Account names starting with cluster_ are reserved.']);
+        }
         $profileId = (int) ($data['profile_id'] ?? 0);
         $accessId = (int) ($data['access_id'] ?? 0);
         if ($profileId <= 0 || $accessId <= 0) {
@@ -166,6 +201,26 @@ final readonly class SystemApiCrudLifecycleHook implements RecordLifecycleHookIn
             throw new ValidationException([
                 'bound_user_id' => 'Binding an external API account to a superuser is forbidden.',
             ]);
+        }
+        if ($this->permissionGuard !== null) {
+            $rawScopes = $data['scopes'] ?? [];
+            $decodedScopes = is_string($rawScopes) ? JsonArrayHelper::decode($rawScopes) : $rawScopes;
+            /** @var list<string> $scopes */
+            $scopes = is_array($decodedScopes) ? array_values(array_filter($decodedScopes, 'is_string')) : [];
+            try {
+                $this->permissionGuard->assertDelegatedIdentityCeiling(
+                    'system_api',
+                    $actorContext,
+                    $tierId,
+                    $profileId,
+                    $accessId,
+                    $scopes
+                );
+            } catch (PermissionDeniedException) {
+                throw new ValidationException([
+                    'profile_id' => 'Assigned tier, profile, access rule, or scopes exceed actor capabilities.',
+                ]);
+            }
         }
     }
 

@@ -96,7 +96,10 @@ final readonly class UniversalQueryBuilder
         );
     }
 
-    /** @param array<int, FieldMetadata> $fields */
+    /**
+     * @param array<int, FieldMetadata>      $fields
+     * @param array<int, FieldMetadata>|null $securityFields
+     */
     public function buildAndExecuteWithoutFacets(
         ModuleMetadata $module,
         array $fields,
@@ -104,6 +107,7 @@ final readonly class UniversalQueryBuilder
         GridRequest $gridRequest,
         PermissionContext $context,
         bool $applyOwner,
+        ?array $securityFields = null,
     ): GridResult {
         return $this->executeListQuery(
             $module,
@@ -112,7 +116,7 @@ final readonly class UniversalQueryBuilder
             $gridRequest,
             $context,
             $applyOwner,
-            ['security_fields' => null, 'include_facets' => false]
+            ['security_fields' => $securityFields, 'include_facets' => false]
         );
     }
 
@@ -329,7 +333,8 @@ final readonly class UniversalQueryBuilder
     }
 
     /**
-     * @param array<int, FieldMetadata> $fields
+     * @param array<int, FieldMetadata>      $fields
+     * @param array<int, FieldMetadata>|null $securityFields
      * @return array{ids: array<int, int>, total: int}
      */
     public function fetchOrderedIds(
@@ -339,6 +344,7 @@ final readonly class UniversalQueryBuilder
         GridRequest $gridRequest,
         PermissionContext $context,
         bool $applyOwner,
+        ?array $securityFields = null,
     ): array {
         return $this->navigationExecutor->fetchOrderedIds(
             $module,
@@ -346,13 +352,12 @@ final readonly class UniversalQueryBuilder
             $filter,
             $gridRequest,
             $context,
-            $applyOwner
+            $applyOwner,
+            $securityFields
         );
     }
 
-    /**
-     * @param array<int, FieldMetadata> $fields
-     */
+    /** @param array<int, FieldMetadata> $fields */
     public function findRecordPosition(
         ModuleMetadata $module,
         array $fields,
@@ -370,6 +375,20 @@ final readonly class UniversalQueryBuilder
             $context,
             $applyOwner,
             $recordId
+        );
+    }
+
+    /** @param array<int, FieldMetadata> $securityFields */
+    public function withSecurityFields(array $securityFields): self
+    {
+        return new self(
+            $this->pdo,
+            $this->relationResolver,
+            $this->filterBuilder->withSecurityFields($securityFields),
+            $this->joinBuilder,
+            $this->projectionResolver,
+            $this->countAggregator,
+            $this->orderBuilder
         );
     }
 }

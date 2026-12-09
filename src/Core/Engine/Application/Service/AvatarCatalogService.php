@@ -33,6 +33,7 @@ use PDO;
 final readonly class AvatarCatalogService implements AvatarCatalogServiceInterface
 {
     public const int MAX_SEED_LENGTH = 128;
+    public const int DEFAULT_MAX_GENERATED_FILES = 256;
 
     public const array CATEGORIES = [
         'animals'  => ['name' => 'animals', 'label' => 'Animals (Forest & Pets)', 'icon' => 'bi bi-heart-fill',
@@ -48,6 +49,7 @@ final readonly class AvatarCatalogService implements AvatarCatalogServiceInterfa
     ];
 
     private const string GENERATED_REL_DIR = 'assets/images/avatars/generated';
+    private const string FALLBACK_UPLOADS_REL_DIR = 'uploads/avatars/generated';
 
     private SvgXmlSanitizerServiceInterface $sanitizer;
 
@@ -56,17 +58,17 @@ final readonly class AvatarCatalogService implements AvatarCatalogServiceInterfa
         private ?PDO $pdo = null,
         ?SvgXmlSanitizerServiceInterface $sanitizer = null,
         private ?PermissionGuard $permissionGuard = null,
+        private int $maxGeneratedFiles = self::DEFAULT_MAX_GENERATED_FILES,
     ) {
         $this->sanitizer = $sanitizer ?? new SvgXmlSanitizerService();
     }
 
-    /**
-     * @return array{catalog: array<string, array<string, mixed>>, taken_avatars: list<string>, total_count: int}
-     */
+    /** @return array{catalog: array<string, array<string, mixed>>, taken_avatars: list<string>, total_count: int} */
     public function getCatalog(?int $moduleId = null, ?int $recordId = null, ?PermissionContext $context = null): array
     {
         $catalog = [];
-        $baseAvatarsDir = rtrim($this->publicPath, '/\\') . '/assets/images/avatars';
+        $root = rtrim($this->publicPath, '/\\');
+        $baseAvatarsDir = $root . '/assets/images/avatars';
         $totalCount = 0;
 
         foreach (self::CATEGORIES as $key => $meta) {
@@ -75,16 +77,16 @@ final readonly class AvatarCatalogService implements AvatarCatalogServiceInterfa
             $catalog[$key] = $meta + ['count' => count($avatars), 'avatars' => $avatars];
         }
 
-        $generatedDir = $baseAvatarsDir . '/generated';
-        if (is_dir($generatedDir)) {
-            $genAvatars = $this->scanDirectory($generatedDir, '/' . self::GENERATED_REL_DIR);
-            if ($genAvatars !== []) {
-                $totalCount += count($genAvatars);
-                $catalog['generated'] = [
-                    'name' => 'generated', 'label' => 'Generated', 'icon' => 'bi bi-magic',
-                    'desc' => 'Newly generated unique avatars', 'count' => count($genAvatars), 'avatars' => $genAvatars,
-                ];
-            }
+        $genAvatars = array_values(array_unique(array_merge(
+            $this->scanDirectory($root . '/' . self::GENERATED_REL_DIR, '/' . self::GENERATED_REL_DIR),
+            $this->scanDirectory($root . '/' . self::FALLBACK_UPLOADS_REL_DIR, '/' . self::FALLBACK_UPLOADS_REL_DIR)
+        )));
+        if ($genAvatars !== []) {
+            $totalCount += count($genAvatars);
+            $catalog['generated'] = [
+                'name' => 'generated', 'label' => 'Generated', 'icon' => 'bi bi-magic',
+                'desc' => 'Newly generated unique avatars', 'count' => count($genAvatars), 'avatars' => $genAvatars,
+            ];
         }
 
         return [
@@ -95,12 +97,8 @@ final readonly class AvatarCatalogService implements AvatarCatalogServiceInterfa
     }
 
     /**
-     * Generates a new unique local SVG avatar and persists it strictly via SafeStoragePathResolver.
+     * Generates a deterministic local SVG avatar (overwriting same seed/record slot) and enforces a directory cap.
      *
-     * @param string      $avatarStyle Avatar style category.
-     * @param string|null $seed        Optional seed string (bounded to 128 chars, hashed in filename).
-     * @param int|null    $moduleId    Active module ID for uniqueness checking.
-     * @param int|null    $recordId    Current record ID being edited.
      * @return array{avatar_url: string, style: string, seed: string}
      */
     public function generateAvatar(
@@ -109,8 +107,6 @@ final readonly class AvatarCatalogService implements AvatarCatalogServiceInterfa
         ?int $moduleId = null,
         ?int $recordId = null,
     ): array {
-        unset($moduleId, $recordId);
-
         $allowed = array_keys(self::CATEGORIES);
         $resolvedStyle = in_array($avatarStyle, $allowed, true) ? $avatarStyle : 'animals';
         $trimmedSeed = $seed !== null ? trim($seed) : '';
@@ -119,15 +115,12 @@ final readonly class AvatarCatalogService implements AvatarCatalogServiceInterfa
             : bin2hex(random_bytes(6));
         $svgContent = $this->sanitizer->sanitize($this->generateFallbackSvg($resolvedSeed));
 
-        $this->ensureGeneratedDirectoryExists();
-
-        $seedToken = substr(hash('sha256', $resolvedSeed), 0, 16);
-        $nonce = bin2hex(random_bytes(4));
-        $fileName = sprintf('%s_%s_%s.svg', $resolvedStyle, $seedToken, $nonce);
-        $safeTarget = SafeStoragePathResolver::resolveWritable(
-            $this->publicPath,
-            self::GENERATED_REL_DIR . '/' . $fileName
-        );
+        $targetRelDir = $this->ensureGeneratedDirectoryExists();
+        $slotKey = ($trimmedSeed === '' && $recordId !== null && $recordId > 0)
+            ? sprintf('m%d_r%d', max(0, (int) $moduleId), $recordId)
+            : substr(hash('sha256', $resolvedSeed), 0, 24);
+        $fileName = sprintf('%s_%s.svg', $resolvedStyle, $slotKey);
+        $safeTarget = SafeStoragePathResolver::resolveWritable($this->publicPath, $targetRelDir . '/' . $fileName);
         if ($safeTarget === null) {
             throw new ImageUploadException('Security path validation failure for generated avatar target.');
         }
@@ -136,9 +129,10 @@ final readonly class AvatarCatalogService implements AvatarCatalogServiceInterfa
         if ($written === false) {
             throw new ImageUploadException('Failed to write generated avatar file.');
         }
+        $this->pruneExcessGeneratedFiles(dirname($safeTarget), $safeTarget);
 
         return [
-            'avatar_url' => '/' . self::GENERATED_REL_DIR . '/' . $fileName,
+            'avatar_url' => '/' . $targetRelDir . '/' . $fileName,
             'style'      => $resolvedStyle,
             'seed'       => $resolvedSeed,
         ];
@@ -146,7 +140,6 @@ final readonly class AvatarCatalogService implements AvatarCatalogServiceInterfa
 
     /**
      * Retrieves all taken avatar URLs for the given module or users table within actor tenant scope.
-     * Fails closed returning [] when PermissionContext is null or unauthenticated.
      *
      * @return list<string>
      */
@@ -175,15 +168,24 @@ final readonly class AvatarCatalogService implements AvatarCatalogServiceInterfa
         return array_values(array_unique($taken));
     }
 
-    private function ensureGeneratedDirectoryExists(): void
+    private function ensureGeneratedDirectoryExists(): string
     {
         $realPublic = realpath($this->publicPath);
         if ($realPublic === false || !is_dir($realPublic)) {
             throw new ImageUploadException('Avatar public root directory is unavailable.');
         }
+        foreach ([self::GENERATED_REL_DIR, self::FALLBACK_UPLOADS_REL_DIR] as $relDir) {
+            if ($this->tryCreateSafeSubdir($realPublic, $relDir)) {
+                return $relDir;
+            }
+        }
+        throw new ImageUploadException('Failed to create generated avatar storage directory.');
+    }
 
+    private function tryCreateSafeSubdir(string $realPublic, string $relDir): bool
+    {
         $cursor = rtrim($realPublic, DIRECTORY_SEPARATOR);
-        foreach (explode('/', self::GENERATED_REL_DIR) as $segment) {
+        foreach (explode('/', $relDir) as $segment) {
             $cursor .= DIRECTORY_SEPARATOR . $segment;
             if (is_link($cursor)) {
                 throw new InvalidArgumentException('Generated avatar directory cannot traverse a symbolic link.');
@@ -191,26 +193,50 @@ final readonly class AvatarCatalogService implements AvatarCatalogServiceInterfa
             if (!is_dir($cursor)) {
                 $created = $this->invokeQuietly(static fn(): bool => mkdir($cursor, 0755, false));
                 if (!$created && !is_dir($cursor)) {
-                    throw new ImageUploadException('Failed to create generated avatar storage directory.');
+                    return false;
                 }
             }
         }
+
+        return is_writable($cursor);
+    }
+
+    private function pruneExcessGeneratedFiles(string $dir, string $keepPath): void
+    {
+        $cap = max(1, $this->maxGeneratedFiles);
+        $files = glob($dir . '/*.svg') ?: [];
+        if (count($files) <= $cap) {
+            return;
+        }
+        usort($files, fn(string $a, string $b): int => $this->safeMtime($a) <=> $this->safeMtime($b));
+        $toRemove = count($files) - $cap;
+        foreach ($files as $candidate) {
+            if ($toRemove <= 0) {
+                break;
+            }
+            if ($candidate !== $keepPath && is_file($candidate) && !is_link($candidate)) {
+                $this->invokeQuietly(static fn(): bool => unlink($candidate));
+                --$toRemove;
+            }
+        }
+    }
+
+    private function safeMtime(string $path): int
+    {
+        $mt = is_file($path) ? $this->invokeQuietly(static fn(): int|false => filemtime($path)) : false;
+
+        return is_int($mt) ? $mt : 0;
     }
 
     /** @return list<array{0: string, 1: string}> */
     private function resolveTargetsForUniqueness(?int $moduleId, PermissionContext $context): array
     {
         $tier = AppTier::tryFromTierId($context->actorTierId) ?? (new TierPrefixResolver())->resolveTier();
-        $prefix = $tier->prefix();
+        $resolved = ($moduleId !== null && $this->pdo !== null)
+            ? $this->lookupModuleTarget($tier->prefix(), $moduleId)
+            : null;
 
-        if ($moduleId !== null && $this->pdo !== null) {
-            $resolved = $this->lookupModuleTarget($prefix, $moduleId);
-            if ($resolved !== null) {
-                return [$resolved];
-            }
-        }
-
-        return [[$tier->usersTable(), $tier->usersModuleName()]];
+        return $resolved !== null ? [$resolved] : [[$tier->usersTable(), $tier->usersModuleName()]];
     }
 
     /** @return array{0: string, 1: string}|null */
@@ -219,20 +245,18 @@ final readonly class AvatarCatalogService implements AvatarCatalogServiceInterfa
         if ($this->pdo === null) {
             return null;
         }
-
         try {
             $modTable = SqlIdentifierValidator::quote($prefix . 'core_module_records');
             $stmt = $this->pdo->prepare("SELECT `table_name`, `name` FROM {$modTable} WHERE `id` = :mid LIMIT 1");
             $stmt->execute([':mid' => $moduleId]);
             $row = $stmt->fetch(PDO::FETCH_ASSOC);
-            $tableName = is_array($row) ? (string) ($row['table_name'] ?? '') : '';
-            $moduleName = is_array($row) ? (string) ($row['name'] ?? '') : '';
-            if (
-                $tableName !== ''
-                && SqlIdentifierValidator::isValid($tableName)
-                && str_starts_with(strtolower($tableName), strtolower($prefix))
-            ) {
-                return [$tableName, $moduleName !== '' ? $moduleName : 'users'];
+            $tbl = is_array($row) ? (string) ($row['table_name'] ?? '') : '';
+            $mod = is_array($row) ? (string) ($row['name'] ?? '') : '';
+            $matchesTier = $tbl !== ''
+                && SqlIdentifierValidator::isValid($tbl)
+                && str_starts_with(strtolower($tbl), strtolower($prefix));
+            if ($matchesTier) {
+                return [$tbl, $mod !== '' ? $mod : 'users'];
             }
         } catch (Exception $e) {
             error_log('[AvatarCatalogService] resolveTables error: ' . $e->getMessage());
@@ -241,36 +265,25 @@ final readonly class AvatarCatalogService implements AvatarCatalogServiceInterfa
         return null;
     }
 
-    /**
-     * Fetches distinct assigned avatar URLs from a single table with lifecycle & Helpdesk tenant isolation.
-     *
-     * @return list<string>
-     */
+    /** @return list<string> */
     private function fetchTakenFromTable(
-        string $table,
-        string $moduleName,
-        ?int $recordId,
-        PermissionContext $context,
+        string $table, string $moduleName, ?int $recordId, PermissionContext $context
     ): array {
         if ($this->pdo === null || !SqlIdentifierValidator::isValid($table)) {
             return [];
         }
-
         $quotedTable = SqlIdentifierValidator::quote($table);
         $cols = SqlTableSchemaHelper::getTableColumns($this->pdo, $table);
         $sql = "SELECT DISTINCT `avatar_url` FROM {$quotedTable} WHERE `avatar_url` IS NOT NULL AND `avatar_url` != ''";
-        $params = [];
-
         if (isset($cols['special_access'])) {
             $sql .= ' AND `special_access` = 1';
         }
-
+        $params = [];
         $tenantClause = $this->resolveHelpdeskCompanyClause($table, $cols, $moduleName, $context, $params);
         if ($tenantClause === null) {
             return [];
         }
         $sql .= $tenantClause;
-
         if ($recordId !== null) {
             $sql .= ' AND `id` != :rid';
             $params[':rid'] = $recordId;
@@ -282,14 +295,9 @@ final readonly class AvatarCatalogService implements AvatarCatalogServiceInterfa
     /**
      * @param array<string, mixed> $cols
      * @param array<string, mixed> $params
-     * @return string|null SQL fragment to append, or null to fail closed.
      */
     private function resolveHelpdeskCompanyClause(
-        string $table,
-        array $cols,
-        string $moduleName,
-        PermissionContext $context,
-        array &$params,
+        string $table, array $cols, string $moduleName, PermissionContext $context, array &$params,
     ): ?string {
         $canBypass = $context->actorTierId !== AppTier::from('helpdesk')->tierId()
             || ($this->permissionGuard !== null
@@ -300,12 +308,9 @@ final readonly class AvatarCatalogService implements AvatarCatalogServiceInterfa
         if ($context->actorCompanyId === null || $context->actorCompanyId <= 0) {
             return null;
         }
-
         $params[':cid'] = $context->actorCompanyId;
-        $clause = null;
-        if (isset($cols['company_id'])) {
-            $clause = ' AND `company_id` = :cid';
-        } elseif (str_ends_with(strtolower($table), '_companies_records')) {
+        $clause = isset($cols['company_id']) ? ' AND `company_id` = :cid' : null;
+        if ($clause === null && str_ends_with(strtolower($table), '_companies_records')) {
             $clause = ' AND `id` = :cid';
         }
 
@@ -321,7 +326,6 @@ final readonly class AvatarCatalogService implements AvatarCatalogServiceInterfa
         if ($this->pdo === null) {
             return [];
         }
-
         try {
             $stmt = $this->pdo->prepare($sql);
             $stmt->execute($params);
@@ -341,15 +345,10 @@ final readonly class AvatarCatalogService implements AvatarCatalogServiceInterfa
         if (!is_dir($dir)) {
             return [];
         }
-
         $files = glob($dir . '/*.svg') ?: [];
         sort($files);
-        $result = [];
-        foreach ($files as $file) {
-            $result[] = $webPrefix . '/' . basename($file);
-        }
 
-        return $result;
+        return array_map(static fn(string $file): string => $webPrefix . '/' . basename($file), $files);
     }
 
     private function generateFallbackSvg(string $seed): string

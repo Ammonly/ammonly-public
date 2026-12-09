@@ -10,6 +10,7 @@ defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
 use App\Core\Database\Security\SqlParameterSanitizer;
 use App\Core\Engine\Application\Security\PermissionGuard;
+use App\Core\Engine\Domain\Model\ModuleMetadata;
 use App\Core\Engine\Domain\Model\PermissionContext;
 use App\Core\Engine\Infrastructure\Repository\SqlRecordEmailLinkRepository;
 use App\Core\Engine\Infrastructure\Schema\SqlTableSchemaHelper;
@@ -43,6 +44,12 @@ final readonly class RecordEmailLinkService
         $this->sqlRepo = $this->pdo !== null ? new SqlRecordEmailLinkRepository($this->pdo) : null;
     }
 
+    public static function supportsModule(string $moduleName): bool
+    {
+        return ModuleMetadata::matchesBootstrapCapability($moduleName, 'email_thread')
+            && ModuleMetadata::resolveEmailLinkColumn($moduleName) !== null;
+    }
+
     /** @return array<int, array<string, mixed>> */
     public function fetchLinkedEmailsForRecord(
         string $moduleName,
@@ -53,6 +60,7 @@ final readonly class RecordEmailLinkService
         $filterCol = $this->resolveFilterColumn($moduleName);
         if (
             $this->pdo === null
+            || $filterCol === null
             || $context === null
             || !$context->isAuthenticated()
             || !SqlTableSchemaHelper::hasColumn($this->pdo, $table, $filterCol)
@@ -105,6 +113,7 @@ final readonly class RecordEmailLinkService
         $filterCol = $this->resolveFilterColumn($moduleName);
         if (
             $this->pdo === null
+            || $filterCol === null
             || !SqlTableSchemaHelper::hasColumn($this->pdo, $table, $filterCol)
             || !$this->accessPolicy->canEditEmail($emailId, $context, $guardOverride)
             || !$this->accessPolicy->canAccessTargetRecord($moduleName, $recordId, $context, 'edit', $guardOverride)
@@ -133,6 +142,7 @@ final readonly class RecordEmailLinkService
         $targetCol = $this->resolveFilterColumn($moduleName);
         if (
             $this->pdo === null
+            || $targetCol === null
             || !SqlTableSchemaHelper::hasColumn($this->pdo, $table, $targetCol)
             || !$this->accessPolicy->canEditEmail($emailId, $context, $guardOverride)
             || !$this->accessPolicy->canAccessTargetRecord($moduleName, $recordId, $context, 'edit', $guardOverride)
@@ -159,7 +169,13 @@ final readonly class RecordEmailLinkService
         $moduleName = is_string($moduleOrId) && !is_numeric($moduleOrId) ? $moduleOrId : 'tickets';
         $filterCol = $this->resolveFilterColumn($moduleName);
         $table = $this->tablePrefix . 'mod_emails_records';
-        if ($this->pdo === null || !SqlTableSchemaHelper::hasColumn($this->pdo, $table, $filterCol)) {
+        if (
+            $this->pdo === null
+            || $filterCol === null
+            || $context === null
+            || !$context->isAuthenticated()
+            || !SqlTableSchemaHelper::hasColumn($this->pdo, $table, $filterCol)
+        ) {
             return [];
         }
 
@@ -183,18 +199,31 @@ final readonly class RecordEmailLinkService
     }
 
     /** @return array<string, mixed>|null */
-    public function fetchTicketEmailContext(string|int $moduleOrId, ?int $recordId = null): ?array
-    {
-        if ($this->pdo === null) {
-            return null;
-        }
+    public function fetchTicketEmailContext(
+        string|int $moduleOrId,
+        ?int $recordId = null,
+        ?PermissionContext $context = null,
+    ): ?array {
         $module = is_string($moduleOrId) && !is_numeric($moduleOrId) ? $moduleOrId : 'tickets';
         $id = $recordId ?? (int) $moduleOrId;
+        if (
+            $this->pdo === null
+            || $id <= 0
+            || !self::supportsModule($module)
+            || $context === null
+            || !$context->isAuthenticated()
+            || !$this->accessPolicy->canAccessTargetRecord($module, $id, $context, 'read')
+        ) {
+            return null;
+        }
 
-        return match ($module) {
-            'contacts'  => $this->fetchContactEmailContext($id),
-            'companies' => $this->fetchCompanyEmailContext($id),
-            default     => $this->fetchTicketSpecificEmailContext($id),
+        $filterCol = $this->resolveFilterColumn($module);
+
+        return match ($filterCol) {
+            'contact_id' => $this->fetchContactEmailContext($id),
+            'company_id' => $this->fetchCompanyEmailContext($id),
+            'ticket_id'  => $this->fetchTicketSpecificEmailContext($id),
+            default      => null,
         };
     }
 
@@ -221,13 +250,9 @@ final readonly class RecordEmailLinkService
             : $this->sqlRepo->fetchRows($sql, $params, 'Failed to fetch active mailboxes');
     }
 
-    private function resolveFilterColumn(string $moduleName): string
+    private function resolveFilterColumn(string $moduleName): ?string
     {
-        return match ($moduleName) {
-            'contacts'  => 'contact_id',
-            'companies' => 'company_id',
-            default     => 'ticket_id',
-        };
+        return ModuleMetadata::resolveEmailLinkColumn($moduleName);
     }
 
     private function fetchContactEmailContext(int $id): ?array

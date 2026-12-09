@@ -26,7 +26,7 @@ use Yiisoft\Session\SessionInterface;
 
 /**
  * Handles Cart 2.0 Web actions hydrated strictly via `RequestValidationService`:
- * - `POST /shop/cart/coupon`
+ * - `POST /shop/cart/gift-card`
  * - `POST /shop/cart/quick-order`
  * - `POST /shop/cart/save-for-later` & `POST /shop/cart/move-to-cart`
  * - `GET /shop/cart/quote-pdf`
@@ -47,27 +47,6 @@ final readonly class ShopCartExtendedWebController
         private RequestValidationService $validationService = new RequestValidationService()
     ) {
         $this->pdfDriver = $pdfDriver ?? new ChromiumRendererDriver(new MinimalBinaryPdfFallbackDriver());
-    }
-
-    public function applyCoupon(ServerRequestInterface $request): ResponseInterface
-    {
-        [$token, $isNew, $userId] = $this->resolveContext($request);
-        $cart = $this->cartService->getOrCreateCart($token, $userId);
-        if ($cart->sessionToken !== $token) {
-            $token = $cart->sessionToken;
-            $isNew = true;
-        }
-        $dto = $this->hydrateDto($request);
-        $calc = $this->extendedService->applyOrClearCouponCode($cart, $dto->couponCode, $userId);
-
-        $suffix = '';
-        if ($dto->couponCode !== '' && ($calc === null || !$calc->isValid)) {
-            $suffix = '?coupon_error=1';
-        } elseif ($dto->couponCode !== '') {
-            $suffix = '?coupon_applied=1';
-        }
-
-        return $this->redirectCart($request, $token, $isNew, $suffix);
     }
 
     public function quickOrder(ServerRequestInterface $request): ResponseInterface

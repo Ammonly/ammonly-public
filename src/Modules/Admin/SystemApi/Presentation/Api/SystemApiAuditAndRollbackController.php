@@ -149,12 +149,15 @@ final readonly class SystemApiAuditAndRollbackController
                 $accountId,
                 $dto,
                 $ctx->getAuditActorUserId(),
-                $ctx->requestId
+                $ctx->requestId,
+                $ctx
             );
             $this->invalidationService->invalidateActorsForTier($tier);
             $this->triggerRemoteRebuildIfConfigured($tier);
         } catch (ApiAccountProvisioningException $e) {
-            return $this->jsonError($this->responseFactory, $e->getMessage(), 422);
+            $code = str_starts_with($e->getMessage(), 'Privilege ceiling') ? 403 : 422;
+
+            return $this->jsonError($this->responseFactory, $e->getMessage(), $code);
         }
 
         return $this->jsonSuccess($this->responseFactory, [

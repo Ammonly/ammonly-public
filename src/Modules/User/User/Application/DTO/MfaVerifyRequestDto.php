@@ -21,13 +21,21 @@ use Yiisoft\Validator\Rule\Required;
  */
 final class MfaVerifyRequestDto
 {
+    public const string RECOVERY_CODE_REGEX =
+        '/^(?:[A-Fa-f0-9]{4}(?:-[A-Fa-f0-9]{4}){3,7}|[A-Fa-f0-9]{16,32}'
+        . '|[A-Za-z0-9]{5}-[A-Za-z0-9]{5}|[A-Za-z0-9]{10})$/';
+
+    public const string MFA_CODE_REGEX =
+        '/^(?:\d{6,8}|[A-Fa-f0-9]{4}(?:-[A-Fa-f0-9]{4}){3,7}|[A-Fa-f0-9]{16,32}'
+        . '|[A-Za-z0-9]{5}-[A-Za-z0-9]{5}|[A-Za-z0-9]{10})$/';
+
     #[Required(message: 'Missing MFA ticket or verification code.')]
     #[Length(min: 1, max: 1024)]
     public string $mfaTicket = '';
 
     #[Required(message: 'Missing MFA ticket or verification code.')]
     #[Regex(
-        pattern: '/^(?:\d{6,8}|[A-Za-z0-9]{5}-[A-Za-z0-9]{5}|[A-Za-z0-9]{10})$/',
+        pattern: self::MFA_CODE_REGEX,
         message: 'Invalid MFA verification code.'
     )]
     public string $code = '';

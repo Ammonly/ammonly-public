@@ -41,7 +41,7 @@ final readonly class SystemApiInspectorBootstrapProvider
         return new SystemApiInspectorController(
             $responseFactory,
             $accountRepo,
-            new ApiAccountProvisioningService($accountRepo, $versionRepo),
+            new ApiAccountProvisioningService($accountRepo, $versionRepo, null, $permissionGuard),
             $actorCompiler,
             new ApiManifestInvalidationService($tierCompiler, $actorCompiler),
             new OpenApiSpecFilterService(),
@@ -63,7 +63,7 @@ final readonly class SystemApiInspectorBootstrapProvider
             $responseFactory,
             $accountRepo,
             $versionRepo,
-            new ApiAccountProvisioningService($accountRepo, $versionRepo),
+            new ApiAccountProvisioningService($accountRepo, $versionRepo, null, $permissionGuard),
             new ApiManifestInvalidationService($tierCompiler, $actorCompiler),
             $permissionGuard
         );

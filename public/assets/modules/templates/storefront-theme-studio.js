@@ -169,7 +169,6 @@
         board.dataset.sfStudioInit = "1";
 
         const helpers = ctrl();
-        const pvToken = board.dataset.previewToken || "";
         const apiBase = resolveApiBase(board);
         const urlQs = new globalThis.URLSearchParams(globalThis.location?.search || "");
         const effectiveTier = urlQs.get("tier") || (board.dataset.apiTier === "shop" ? "shop" : "");
@@ -218,12 +217,13 @@
 
         function refreshPreview() {
             const cur = themes.find((item) => Number(item.id) === activeId);
-            const url = helpers.buildPreviewUrl ? helpers.buildPreviewUrl(el, cur, pvToken, true) : "/shop";
+            const curToken = String(cur?._preview_token || "");
+            const url = helpers.buildPreviewUrl ? helpers.buildPreviewUrl(el, cur, curToken, true) : "/shop";
             iframe.src = url;
             if (openTabBtn) openTabBtn.href = url;
             const urlPill = el("sf-studio-preview-url");
             if (urlPill && helpers.buildPreviewUrl) {
-                urlPill.textContent = helpers.buildPreviewUrl(el, cur, pvToken, false);
+                urlPill.textContent = helpers.buildPreviewUrl(el, cur, curToken, false);
             }
         }
 

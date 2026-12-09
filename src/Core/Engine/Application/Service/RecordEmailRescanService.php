@@ -45,7 +45,12 @@ final readonly class RecordEmailRescanService
         int $recordId,
         ?PermissionContext $context = null
     ): int {
-        if ($this->pdo === null) {
+        if (
+            $this->pdo === null
+            || $context === null
+            || !$context->isAuthenticated()
+            || !$this->accessPolicy->canAccessTargetRecord($moduleName, $recordId, $context, 'edit')
+        ) {
             return 0;
         }
 

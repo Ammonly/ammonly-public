@@ -116,18 +116,21 @@ final readonly class BootstrapRouteDispatcherFactory
         $appProfile = (string) ($context['app_profile'] ?? 'admin');
 
         $pdo = $engineFactory->universalCrudService->getPersistenceManager()->getPdo();
+        $contextFactory = new PermissionContextFactory($this->session, $pdo, $appProfile);
+        $permissionGuard = $engineFactory->universalCrudService->getPermissionGuard();
         $openApiDocController = new OpenApiDocController(
             $this->psr17Factory,
             $sec->twig,
             $sec->activeProfile,
-            new \App\Core\Api\Application\Compiler\TierApiCompilerService($pdo)
+            new \App\Core\Api\Application\Compiler\TierApiCompilerService($pdo),
+            $contextFactory,
+            $permissionGuard
         );
         $jsErrorLogApiController = new JsErrorLogApiController(
             $this->psr17Factory,
             $basePath . self::LOGS_SUBPATH,
             $sec->securityAuditLogger
         );
-        $contextFactory = new PermissionContextFactory($this->session, $pdo, $appProfile);
         $authMiddleware = new AuthenticatedOnlyMiddleware($this->currentUser, $this->psr17Factory, $this->session);
         $guestMiddleware = new GuestOnlyMiddleware($this->currentUser, $this->psr17Factory);
         $extra = $this->buildExtraControllers($sec, $appProfile, $pdo, $metadataRepo, $engineFactory);

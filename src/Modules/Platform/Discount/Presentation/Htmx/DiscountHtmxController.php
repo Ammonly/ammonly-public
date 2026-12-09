@@ -14,6 +14,7 @@ use App\Core\Engine\Application\Security\PermissionGuard;
 use App\Core\Engine\Domain\Model\PermissionContext;
 use App\Modules\Discount\Application\DTO\DiscountRateDto;
 use App\Modules\Discount\Application\Service\DiscountApplicationService;
+use App\Shared\Infrastructure\Validation\RequestValidationService;
 use Exception;
 use Nyholm\Psr7\Factory\Psr17Factory;
 use Psr\Http\Message\ResponseInterface;
@@ -28,6 +29,10 @@ final readonly class DiscountHtmxController
 {
     private const string HTML_CONTENT_TYPE = 'text/html; charset=utf-8';
     private const string MODULE_NAME = 'discounts';
+    private const string ERR_SAVE_ALERT =
+        "<div class='alert alert-danger mb-3'>Invalid discount data or save failed.</div>";
+
+    private RequestValidationService $validationService;
 
     public function __construct(
         private DiscountApplicationService $discountService,
@@ -35,7 +40,9 @@ final readonly class DiscountHtmxController
         private Psr17Factory $psr17Factory,
         private ?PermissionGuard $permissionGuard = null,
         private ?SessionInterface $session = null,
+        ?RequestValidationService $validationService = null,
     ) {
+        $this->validationService = $validationService ?? new RequestValidationService();
     }
 
     /**
@@ -82,27 +89,29 @@ final readonly class DiscountHtmxController
      */
     public function rateSave(ServerRequestInterface $request): ResponseInterface
     {
-        if (($denied = $this->authorize($request, 'edit')) !== null) {
+        $body = $this->validationService->extractSanitizedBody($request);
+        $rawId = $request->getAttribute('id') ?? $body['id'] ?? null;
+        $id = ($rawId !== null && $rawId !== '' && (int) $rawId > 0) ? (int) $rawId : null;
+        $action = $id !== null ? 'edit' : 'create';
+        if (($denied = $this->authorize($request, $action, $ctx)) !== null) {
             return $denied;
         }
 
-        $data = $request->getParsedBody();
-        $body = is_array($data) ? $data : [];
-
-        $rawId = $request->getAttribute('id') ?? $body['id'] ?? null;
-        $id = $rawId !== null && $rawId !== '' ? (int) $rawId : null;
-
         try {
             $dto = DiscountRateDto::fromArray($body, $id);
-            $this->discountService->saveDiscount($dto);
+            $validation = $this->validationService->validateDto($dto);
+            if (!$validation->isValid) {
+                throw new \InvalidArgumentException('Validation failed.');
+            }
+            $existingRate = ($dto->id !== null && $dto->id > 0)
+                ? $this->discountService->getDiscount($dto->id) : null;
+            $existingOwner = $existingRate !== null ? $existingRate->owner : 0;
+            $this->discountService->saveDiscount($dto, self::resolveOwnerId($ctx, $existingOwner));
 
             return $this->tabDiscounts($request);
         } catch (Exception $e) {
             error_log('[DiscountHtmxController::rateSave] ' . $e->getMessage());
-            return $this->htmlResponse(
-                "<div class='alert alert-danger mb-3'>Invalid discount data or save failed.</div>",
-                400
-            );
+            return $this->htmlResponse(self::ERR_SAVE_ALERT, 422);
         }
     }
 
@@ -111,7 +120,7 @@ final readonly class DiscountHtmxController
      */
     public function rateToggle(ServerRequestInterface $request): ResponseInterface
     {
-        if (($denied = $this->authorize($request, 'edit')) !== null) {
+        if (($denied = $this->authorize($request, 'edit', $ctx)) !== null) {
             return $denied;
         }
 
@@ -128,10 +137,19 @@ final readonly class DiscountHtmxController
                 isDefault: $rate->isDefault,
                 isActive: !$rate->isActive,
             );
-            $this->discountService->saveDiscount($dto);
+            $this->discountService->saveDiscount($dto, self::resolveOwnerId($ctx, $rate->owner));
         }
 
         return $this->tabDiscounts($request);
+    }
+
+    private static function resolveOwnerId(?PermissionContext $ctx, int $existingOwner = 0): int
+    {
+        if ($existingOwner > 0) {
+            return $existingOwner;
+        }
+
+        return ($ctx !== null && $ctx->actorUserId > 0) ? $ctx->actorUserId : 1;
     }
 
     /**
@@ -149,20 +167,23 @@ final readonly class DiscountHtmxController
         return $this->tabDiscounts($request);
     }
 
-    private function authorize(?ServerRequestInterface $request, ?string $action = null): ?ResponseInterface
-    {
+    private function authorize(
+        ?ServerRequestInterface $request,
+        ?string $action = null,
+        ?PermissionContext &$resolvedCtx = null,
+    ): ?ResponseInterface {
         if ($this->permissionGuard === null) {
             return $this->htmlResponse('Forbidden', 403);
         }
 
         $attrCtx = $request?->getAttribute('permission_context');
-        $ctx = $attrCtx instanceof PermissionContext ? $attrCtx : $this->resolveContext($request);
-        if ($ctx === null || !$ctx->isAuthenticated()) {
+        $resolvedCtx = $attrCtx instanceof PermissionContext ? $attrCtx : $this->resolveContext($request);
+        if ($resolvedCtx === null || !$resolvedCtx->isAuthenticated()) {
             return $this->htmlResponse('Unauthorized', 401);
         }
 
-        $allowed = $this->permissionGuard->canView($ctx, self::MODULE_NAME)
-            && ($action === null || $this->permissionGuard->canAction($ctx, $action, self::MODULE_NAME));
+        $allowed = $this->permissionGuard->canView($resolvedCtx, self::MODULE_NAME)
+            && ($action === null || $this->permissionGuard->canAction($resolvedCtx, $action, self::MODULE_NAME));
 
         return $allowed ? null : $this->htmlResponse('Forbidden', 403);
     }

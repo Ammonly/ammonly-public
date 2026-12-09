@@ -40,11 +40,13 @@ final class SqlShopSalesSyncSchemaInspector
         return [
             $s->moduleTable('product_chats'), $s->moduleTable('product_chat_messages'),
             $s->moduleTable('cart'), $s->moduleTable('cart_items'),
+            $s->moduleTable('reviews'), $s->moduleTable('orders'),
             $s->moduleTable('products'), $s->moduleTable('product_variants'),
             $s->moduleTable('services'), $s->usersTable(),
             $s->moduleTable('contacts'), $s->moduleTable('companies'),
             $c->moduleTable('inquiries'), $c->moduleTable('inquiry_messages'),
             $c->moduleTable('carts'), $c->moduleSubTable('carts_inventory'),
+            $c->moduleTable('reviews'), $c->moduleTable('orders'),
             $c->moduleTable('products'), $c->coreTable('currencies'), $p->coreTable('currencies'),
         ];
     }
@@ -151,40 +153,74 @@ final class SqlShopSalesSyncSchemaInspector
 
     public function resolveCrmProductId(?int $shopProductId): ?int
     {
-        $shopPrefix = AppTier::shop()->prefix();
-        $shopProductsTable = AppTier::shop()->moduleTable('products');
-        if ($shopProductId === null || $shopProductId <= 0 || !$this->tableExists($shopProductsTable)) {
-            return null;
-        }
-        if (!$this->hasColumn(AppTier::shop()->moduleTable('products'), 'crm_product_id')) {
-            return null;
-        }
-        $stmt = $this->pool->shop()->prepare(
-            "SELECT `crm_product_id` FROM `{$shopPrefix}mod_products_records` WHERE `id` = :id LIMIT 1"
+        return $this->lookupShopIdColumn(
+            AppTier::shop()->moduleTable('products'),
+            'crm_product_id',
+            'id',
+            $shopProductId
         );
-        $stmt->execute([':id' => $shopProductId]);
-        $val = $stmt->fetchColumn();
-
-        return ($val !== false && (int) $val > 0) ? (int) $val : null;
     }
 
     public function resolveCrmServiceId(?int $shopServiceId): ?int
     {
-        $shopPrefix = AppTier::shop()->prefix();
-        $shopServicesTable = AppTier::shop()->moduleTable('services');
-        if ($shopServiceId === null || $shopServiceId <= 0 || !$this->tableExists($shopServicesTable)) {
-            return null;
-        }
-        if (!$this->hasColumn(AppTier::shop()->moduleTable('services'), 'crm_service_id')) {
-            return null;
-        }
-        $stmt = $this->pool->shop()->prepare(
-            "SELECT `crm_service_id` FROM `{$shopPrefix}mod_services_records` WHERE `id` = :id LIMIT 1"
+        return $this->lookupShopIdColumn(
+            AppTier::shop()->moduleTable('services'),
+            'crm_service_id',
+            'id',
+            $shopServiceId
         );
-        $stmt->execute([':id' => $shopServiceId]);
-        $val = $stmt->fetchColumn();
+    }
 
-        return ($val !== false && (int) $val > 0) ? (int) $val : null;
+    public function resolveCrmOrderId(?int $shopOrderId): ?int
+    {
+        return $this->lookupShopIdColumn(
+            AppTier::shop()->moduleTable('orders'),
+            'crm_order_id',
+            'id',
+            $shopOrderId
+        );
+    }
+
+    public function resolveShopProductId(?int $crmProductId): ?int
+    {
+        return $this->lookupShopIdColumn(
+            AppTier::shop()->moduleTable('products'),
+            'id',
+            'crm_product_id',
+            $crmProductId
+        );
+    }
+
+    public function resolveShopServiceId(?int $crmServiceId): ?int
+    {
+        return $this->lookupShopIdColumn(
+            AppTier::shop()->moduleTable('services'),
+            'id',
+            'crm_service_id',
+            $crmServiceId
+        );
+    }
+
+    private function lookupShopIdColumn(string $table, string $selectCol, string $whereCol, ?int $value): ?int
+    {
+        if (
+            $value === null
+            || $value <= 0
+            || !$this->tableExists($table)
+            || !$this->hasColumn($table, $selectCol)
+            || !$this->hasColumn($table, $whereCol)
+        ) {
+            return null;
+        }
+        SqlIdentifierValidator::assertIdentifier($selectCol, 'column');
+        SqlIdentifierValidator::assertIdentifier($whereCol, 'column');
+        $stmt = $this->pool->shop()->prepare(
+            "SELECT `{$selectCol}` FROM `{$table}` WHERE `{$whereCol}` = :val LIMIT 1"
+        );
+        $stmt->execute([':val' => $value]);
+        $found = $stmt->fetchColumn();
+
+        return ($found !== false && (int) $found > 0) ? (int) $found : null;
     }
 
     /** @return array<string, mixed>|null */

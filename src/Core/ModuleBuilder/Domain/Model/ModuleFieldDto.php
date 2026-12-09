@@ -108,10 +108,14 @@ final readonly class ModuleFieldDto
         $rawSql = $data['sql_type'] ?? $data['sqlType'] ?? $data['column_type'] ??
             $data['columnType'] ?? 'VARCHAR(255)';
 
+        $uitypeName = (string) ($data['uitype_name'] ?? $data['uitypeName'] ?? $data['uitype'] ?? 'string_input');
+        $isSecret = \App\Core\Engine\Domain\Policy\SecretUiTypePolicy::isSecretUiTypeId($uitypeId)
+            || \App\Core\Engine\Domain\Policy\SecretUiTypePolicy::isSecretUiTypeName($uitypeName);
+
         return new self(
             fieldKey: $key,
             label: $label,
-            uitypeName: (string) ($data['uitype_name'] ?? $data['uitypeName'] ?? $data['uitype'] ?? 'string_input'),
+            uitypeName: $uitypeName,
             id: $id,
             uitypeId: $uitypeId,
             sectionName: $secName,
@@ -120,11 +124,12 @@ final readonly class ModuleFieldDto
             sqlType: (string) $rawSql,
             isMandatory: self::resolveBoolFlag($data, ['is_mandatory', 'isMandatory', 'is_required']),
             isUnique: self::resolveBoolFlag($data, ['is_unique', 'isUnique']),
-            isSortable: self::resolveBoolFlag($data, ['is_sortable', 'isSortable'], true),
-            isFilterable: self::resolveBoolFlag($data, ['is_filterable', 'isFilterable'], true),
+            isSortable: !$isSecret && self::resolveBoolFlag($data, ['is_sortable', 'isSortable'], true),
+            isFilterable: !$isSecret && self::resolveBoolFlag($data, ['is_filterable', 'isFilterable'], true),
             isSummary: self::resolveBoolFlag($data, ['is_summary', 'isSummary']),
             isQuickCreate: self::resolveBoolFlag($data, ['is_quick_create', 'isQuickCreate']),
-            isGlobalSearch: self::resolveBoolFlag($data, ['is_global_search', 'isGlobalSearch', 'isSearchable']),
+            isGlobalSearch: !$isSecret
+                && self::resolveBoolFlag($data, ['is_global_search', 'isGlobalSearch', 'isSearchable']),
             isSystem: self::resolveBoolFlag($data, ['is_system', 'isSystem']),
             isReadonly: self::resolveBoolFlag($data, ['is_readonly', 'isReadonly']),
             defaultValue: self::resolveStringParam($data, 'default_value', 'defaultValue'),

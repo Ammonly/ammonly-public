@@ -78,7 +78,10 @@ VALUES
  NULL, 32, 1, 1, 1, 1, 1),
 (71, NULL, 'ai_chat', 'Use AI Copilot Chat', 'system', 'global',
  'ai-copilot-chat', 'bi bi-stars', 'btn-outline-primary', 0,
- NULL, 255, 1, 1, 1, 1, 1)
+ NULL, 255, 1, 1, 1, 1, 1),
+(74, NULL, 'add_widget', 'Add Widget', 'grid_widget', 'single',
+ 'grid-add-widget', 'bi bi-grid-1x2-fill', 'btn-outline-primary', 0,
+ NULL, 18, 1, 1, 1, 1, 1)
 ON DUPLICATE KEY UPDATE
   `module_id` = VALUES(`module_id`),
   `name` = VALUES(`name`),

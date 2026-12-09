@@ -18,6 +18,8 @@ use App\Core\Engine\Application\Service\KanbanStatusTransitionService;
 use App\Core\Engine\Domain\Model\PermissionContext;
 use App\Core\Engine\Infrastructure\Factory\EnginePresentationWiringFactory;
 use App\Core\Engine\Presentation\Api\Dto\KanbanStatusUpdateRequestDto;
+use App\Core\Security\StepUp\Exception\MfaStepUpRequiredException;
+use App\Core\Security\StepUp\Http\MfaStepUpResponseBuilder;
 use App\Shared\Infrastructure\Http\ApiResponseTrait;
 use App\Shared\Infrastructure\Validation\RequestValidationService;
 use Nyholm\Psr7\Factory\Psr17Factory;
@@ -133,7 +135,13 @@ final readonly class KanbanApiController
         $record = $this->fetchRecord($config, $id, $ctx);
         $recErr = $this->guardTargetRecordEditable($record, $normMod, $ctx);
 
-        return $recErr ?? $this->executeValidatedMove($config, $normMod, $id, $dto, $record ?? [], $ctx);
+        try {
+            $response = $recErr ?? $this->executeValidatedMove($config, $normMod, $id, $dto, $record ?? [], $ctx);
+        } catch (MfaStepUpRequiredException $e) {
+            $response = MfaStepUpResponseBuilder::buildFromException($this->psr17, $e, $request);
+        }
+
+        return $response;
     }
 
     /**

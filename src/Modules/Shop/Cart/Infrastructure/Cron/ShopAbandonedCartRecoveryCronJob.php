@@ -17,7 +17,6 @@ use App\Modules\Shop\Application\Service\StorefrontConfigService;
 use App\Modules\Shop\Cart\Application\Service\ShopAbandonedCartRecoveryService;
 use App\Modules\Shop\Cart\Infrastructure\Repository\SqlShopAbandonedCartRepository;
 use App\Modules\Shop\Cart\Infrastructure\Repository\SqlShopCartRepository;
-use App\Modules\Shop\Coupons\Infrastructure\Repository\SqlShopCouponRepository;
 use App\Modules\Shop\Infrastructure\Repository\SqlStorefrontLayoutRepository;
 use PDO;
 
@@ -81,8 +80,7 @@ final readonly class ShopAbandonedCartRecoveryCronJob implements CronTaskInterfa
             '',
             $transactionalMailer,
             new SqlShopAbandonedCartRepository($pdo),
-            $configService,
-            new SqlShopCouponRepository($pdo)
+            $configService
         );
 
         return [$service, $baseUrl];

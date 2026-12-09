@@ -10,6 +10,7 @@ defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
 use App\Core\Engine\Infrastructure\Schema\SqlTableSchemaHelper;
 use App\Core\Sync\Application\Service\SyncExecutionContext;
+use App\Core\Sync\Infrastructure\Security\ShopToCrmCorrelationOwnershipGuard;
 use App\Core\Tier\Domain\Model\AppTier;
 use App\Shared\Utils\JsonArrayHelper;
 use PDO;
@@ -130,7 +131,22 @@ final class SqlShopErpMirrorSyncRepository
     ): int {
         $crmPdo = $this->pool->crm();
         $quoteNo = (string) $quoteRow['quote_number'];
-        $existingId = $this->findExistingCrmQuoteId($crmPdo, $quoteRow, $quoteNo);
+        $shopQuoteId = (int) ($quoteRow['id'] ?? 0);
+        [$allowed, $existingId, $isCrmOriginated] = ShopToCrmCorrelationOwnershipGuard::resolveQuoteTarget(
+            $crmPdo,
+            $quoteRow,
+            $quoteNo,
+            $shopQuoteId,
+            $crmCompanyId,
+            new SqlSyncIdentityMapRepository($this->pool->panel())
+        );
+        if (!$allowed) {
+            error_log(sprintf(
+                '[SqlShopErpMirrorSyncRepository] Blocked Shop->CRM quote retargeting (shop_quote_id=%d).',
+                $shopQuoteId
+            ));
+            return 0;
+        }
         $items = array_values(JsonArrayHelper::decode((string) ($quoteRow['items_json'] ?? '[]')));
         $desc = (string) json_encode([
             'rfq_notes' => (string) ($quoteRow['rfq_notes'] ?? ''),
@@ -138,18 +154,23 @@ final class SqlShopErpMirrorSyncRepository
         ], JSON_UNESCAPED_UNICODE);
 
         if ($existingId > 0) {
+            $setSql = $isCrmOriginated ? '`quote_stage` = :stg' : '`quote_stage` = :stg, `description` = :dsc';
+            $updParams = [':stg' => (string) $quoteRow['quote_stage'], ':id' => $existingId]
+                + ($isCrmOriginated ? [] : [':dsc' => $desc]);
             $crmPdo->prepare(
-                self::SQL_UPDATE_OPEN . self::crmQuotesTable() . '` SET `quote_stage` = :stg, `description` = :dsc '
-                . 'WHERE `id` = :id'
-            )->execute([':stg' => (string) $quoteRow['quote_stage'], ':dsc' => $desc, ':id' => $existingId]);
+                self::SQL_UPDATE_OPEN . self::crmQuotesTable() . "` SET {$setSql} "
+                . 'WHERE `id` = :id AND `special_access` = 1'
+            )->execute($updParams);
 
             return $existingId;
         }
 
         $currencyCode = (string) ($quoteRow['currency'] ?? 'EUR');
-        $hasCurId = isset(SqlTableSchemaHelper::getTableColumns($crmPdo, self::crmQuotesTable())['currency_id']);
-        $curCol = $hasCurId ? '`currency_id`, ' : '';
-        $curVal = $hasCurId ? ':cur_id, ' : '';
+        $qCols = SqlTableSchemaHelper::getTableColumns($crmPdo, self::crmQuotesTable());
+        $hasCurId = isset($qCols['currency_id']);
+        $hasShopQid = isset($qCols['shop_quote_id']) && $shopQuoteId > 0;
+        $optCols = ($hasCurId ? '`currency_id`, ' : '') . ($hasShopQid ? '`shop_quote_id`, ' : '');
+        $optVals = ($hasCurId ? ':cur_id, ' : '') . ($hasShopQid ? ':sqid, ' : '');
         $params = [
             ':subj' => (string) $quoteRow['subject'], ':qno' => $quoteNo,
             ':stg' => (string) $quoteRow['quote_stage'], ':cid' => $crmCompanyId, ':uid' => $crmContactId,
@@ -162,33 +183,21 @@ final class SqlShopErpMirrorSyncRepository
             $params[':cur_id'] = (new SqlShopCustomerSyncHelper($this->pool->panel(), null, $this->pool))
                 ->resolveCrmCurrencyId($currencyCode);
         }
+        if ($hasShopQid) {
+            $params[':sqid'] = $shopQuoteId;
+        }
         $crmPdo->prepare(
             'INSERT INTO `' . self::crmQuotesTable() . '` '
-            . "(`subject`, `quote_number`, `quote_stage`, `category`, `company_id`, `account_id`, {$curCol}"
+            . "(`subject`, `quote_number`, `quote_stage`, `category`, `company_id`, `account_id`, {$optCols}"
             . '`valid_until`, `currency`, `subtotal`, `tax_total`, `grand_total`, `description`, '
             . '`created_by`, `owner`, `special_access`) '
-            . "VALUES (:subj, :qno, :stg, 'products', :cid, :uid, {$curVal}:vu, :cur, "
+            . "VALUES (:subj, :qno, :stg, 'products', :cid, :uid, {$optVals}:vu, :cur, "
             . ':sub, :tax, :grand, :dsc, :cby, :own, 1)'
         )->execute($params);
         $crmId = (int) $crmPdo->lastInsertId();
         $this->replaceCrmQuoteInventory($crmId, $items, $currencyCode, $ownerId, $catalogMaps);
 
         return $crmId;
-    }
-
-    /** @param array<string, mixed> $quoteRow */
-    private function findExistingCrmQuoteId(PDO $crmPdo, array $quoteRow, string $quoteNo): int
-    {
-        if (!empty($quoteRow['crm_quote_id'])) {
-            return (int) $quoteRow['crm_quote_id'];
-        }
-        $chk = $crmPdo->prepare(
-            'SELECT `id` FROM `' . self::crmQuotesTable() . '` WHERE `quote_number` = :qno LIMIT 1'
-        );
-        $chk->execute([':qno' => $quoteNo]);
-        $found = $chk->fetchColumn();
-
-        return $found !== false ? (int) $found : 0;
     }
 
     /**

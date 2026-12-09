@@ -117,8 +117,9 @@ final readonly class KpiSummaryWidgetRenderer implements WidgetRendererInterface
             throw new PermissionDeniedException(sprintf('Access denied to module "%s".', $module->name));
         }
 
+        $rawFields = $this->metadataRepository->findFields($module->id);
         $fields = array_values(array_filter(
-            $this->metadataRepository->findFields($module->id),
+            $rawFields,
             fn(FieldMetadata $f): bool => $this->guard->canField($context, $module->name, $f->fieldKey, 'read')
         ));
         $metricType = (string) ($params['metric_type'] ?? 'count');
@@ -134,8 +135,10 @@ final readonly class KpiSummaryWidgetRenderer implements WidgetRendererInterface
 
         $filterId = isset($params['filter_id']) ? (int) $params['filter_id'] : null;
         $filter = $this->metadataRepository->findFilter($module->id, $filterId);
-        $currentValue = $this->executeScalarMetric($module, $fields, $filter, $params, $context);
-        $deltaInfo = $this->computePreviousWindowDelta($module, $fields, $filter, $params, $context, $currentValue);
+        $currentValue = $this->executeScalarMetric($module, $fields, $filter, $params, $context, null, $rawFields);
+        $deltaInfo = $this->computePreviousWindowDelta(
+            $module, $fields, $filter, $params, $context, $currentValue, $rawFields
+        );
 
         $colFilters = $this->queryBuilder->extractColumnFilters($params);
         $baseRoute = $module->routeUrl !== '' ? $module->routeUrl : ('/' . str_replace('_', '-', $module->name));
@@ -156,8 +159,10 @@ final readonly class KpiSummaryWidgetRenderer implements WidgetRendererInterface
     }
 
     /**
-     * @param array<int, FieldMetadata> $fields
-     * @param array<string, mixed>      $params
+     * @param array<int, FieldMetadata>                              $fields
+     * @param array<string, mixed>                                   $params
+     * @param array{clause: string, bindings: array<string, mixed>}|null $timeOverride
+     * @param array<int, FieldMetadata>                              $securityFields
      */
     private function executeScalarMetric(
         ModuleMetadata $module,
@@ -165,21 +170,21 @@ final readonly class KpiSummaryWidgetRenderer implements WidgetRendererInterface
         \App\Core\Engine\Domain\Model\FilterMetadata $filter,
         array $params,
         PermissionContext $context,
-        ?string $customTimeClause = null,
-        array $customTimeBindings = [],
+        ?array $timeOverride = null,
+        array $securityFields = [],
     ): float {
         $baseParams = $params;
-        if ($customTimeClause !== null) {
+        if ($timeOverride !== null) {
             $baseParams['time_range'] = 'all';
             $baseParams['date_range'] = 'all';
         }
 
         [$whereSql, $queryParams] = $this->queryBuilder->buildWhereClause(
-            $module, $fields, $filter, $baseParams, $context
+            $module, $fields, $filter, $baseParams, $context, $securityFields !== [] ? $securityFields : null
         );
-        if ($customTimeClause !== null) {
-            $whereSql = $whereSql !== '' ? "({$whereSql}) AND {$customTimeClause}" : $customTimeClause;
-            $queryParams += $customTimeBindings;
+        if ($timeOverride !== null) {
+            $whereSql = $whereSql !== '' ? "({$whereSql}) AND {$timeOverride['clause']}" : $timeOverride['clause'];
+            $queryParams += $timeOverride['bindings'];
         }
 
         $metricExpr = $this->queryBuilder->buildMetricExpression(
@@ -200,6 +205,7 @@ final readonly class KpiSummaryWidgetRenderer implements WidgetRendererInterface
     /**
      * @param array<int, FieldMetadata> $fields
      * @param array<string, mixed>      $params
+     * @param array<int, FieldMetadata> $securityFields
      * @return array{delta_pct: float|null, direction: string, tone: string}
      */
     private function computePreviousWindowDelta(
@@ -209,6 +215,7 @@ final readonly class KpiSummaryWidgetRenderer implements WidgetRendererInterface
         array $params,
         PermissionContext $context,
         float $currentValue,
+        array $securityFields = [],
     ): array {
         $range = (string) ($params['date_range'] ?? $params['time_range'] ?? 'all');
         $days = match ($range) {
@@ -228,10 +235,13 @@ final readonly class KpiSummaryWidgetRenderer implements WidgetRendererInterface
         $prevStart = $currStart->modify("-{$days} days");
         $safeAlias = SqlIdentifierValidator::assertIdentifier($module->tableAlias);
         $prevClause = "`{$safeAlias}`.`created_at` >= :kpi_prev_start AND `{$safeAlias}`.`created_at` < :kpi_prev_end";
-        $prevVal = $this->executeScalarMetric($module, $fields, $filter, $params, $context, $prevClause, [
-            ':kpi_prev_start' => $prevStart->format('Y-m-d H:i:s'),
-            ':kpi_prev_end'   => $currStart->format('Y-m-d H:i:s'),
-        ]);
+        $prevVal = $this->executeScalarMetric($module, $fields, $filter, $params, $context, [
+            'clause'   => $prevClause,
+            'bindings' => [
+                ':kpi_prev_start' => $prevStart->format('Y-m-d H:i:s'),
+                ':kpi_prev_end'   => $currStart->format('Y-m-d H:i:s'),
+            ],
+        ], $securityFields);
 
         if ($prevVal <= 0.0) {
             $pct = $currentValue > 0.0 ? 100.0 : 0.0;

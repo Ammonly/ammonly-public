@@ -8,21 +8,28 @@ namespace App\Modules\Shop\Tax\Infrastructure\Client;
 
 defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
+use App\Core\Cache\Adapter\ApcuWithFileFallbackCache;
 use App\Core\Security\Http\SsrfGuard;
+use App\Core\Settings\Infrastructure\Service\RuntimeSettingResolver;
 use App\Modules\Shop\Infrastructure\Repository\SqlShopIntegrationConfigRepository;
+use App\Shared\Infrastructure\Config\InstanceConfigPaths;
 use Closure;
 use InvalidArgumentException;
+use Psr\SimpleCache\CacheInterface;
+use Yiisoft\Cache\ArrayCache;
+use Yiisoft\Cache\File\FileCache;
 
 /**
  * SSRF-guarded EU VIES VAT verification connector driven strictly by `#80 Integrations`
  * (`s_mod_integrations_records` where `driver = 'vies_vat'` and `status = 'active'`).
  *
- * Returns a safe `false` result without initiating any outbound network request when `vies_vat`
- * is `inactive` or unconfigured, and enforces DNS-pinned `CURLOPT_RESOLVE` options via `SsrfGuard`.
+ * Caches VIES verdicts in PSR-16 (`shop.vies_cache_ttl_seconds`), returns safe `false` when
+ * `inactive` or unconfigured, and enforces DNS-pinned `CURLOPT_RESOLVE` options via `SsrfGuard`.
  */
 final class ConfigurableViesVerifier
 {
     private ?string $lastConsultationNumber = null;
+    private readonly CacheInterface $cache;
 
     /**
      * @param Closure(string, array<string, string>): array<string, mixed>|null $httpTransport
@@ -31,8 +38,16 @@ final class ConfigurableViesVerifier
     public function __construct(
         private readonly ?SqlShopIntegrationConfigRepository $integrationRepo = null,
         private readonly ?Closure $httpTransport = null,
-        private readonly ?Closure $dnsResolver = null
+        private readonly ?Closure $dnsResolver = null,
+        ?CacheInterface $cache = null
     ) {
+        $cacheDir = rtrim(InstanceConfigPaths::rootDir(), '/\\') . '/storage/runtime/vies_cache';
+        $this->cache = $cache ?? ($httpTransport !== null
+            ? new ArrayCache()
+            : new ApcuWithFileFallbackCache(
+                (new FileCache($cacheDir))->withDirectoryLevel(0),
+                'ammonly:vies:'
+            ));
     }
 
     public function lastConsultationNumber(): ?string
@@ -51,22 +66,50 @@ final class ConfigurableViesVerifier
         if ($endpoint === '') {
             return false;
         }
+        $payload = [
+            'countryCode' => strtoupper(trim($countryPrefix)),
+            'vatNumber'   => preg_replace('/[^A-Z0-9]/', '', strtoupper(trim($vatBody))) ?? '',
+        ];
+        $ttl = max(0, min(604800, (int) RuntimeSettingResolver::getFloat(
+            'shop.vies_cache_ttl_seconds',
+            default: 86400.0
+        )));
+        $cacheKey = 'vies_' . hash('sha256', $endpoint . '|' . $payload['countryCode'] . '|' . $payload['vatNumber']);
+        $cachedVerdict = $this->tryReadCachedVerdict($cacheKey, $ttl);
+        if ($cachedVerdict !== null) {
+            return $cachedVerdict;
+        }
 
+        return $this->queryLiveEndpointAndCache($endpoint, $payload, $cacheKey, $ttl);
+    }
+
+    private function tryReadCachedVerdict(string $cacheKey, int $ttl): ?bool
+    {
+        if ($ttl <= 0) {
+            return null;
+        }
+        $cached = $this->cache->get($cacheKey);
+        if (!is_array($cached) || !isset($cached['valid'])) {
+            return null;
+        }
+        $this->lastConsultationNumber = isset($cached['consult']) && is_string($cached['consult'])
+            ? $cached['consult']
+            : null;
+
+        return (bool) $cached['valid'];
+    }
+
+    /** @param array{countryCode: string, vatNumber: string} $payload */
+    private function queryLiveEndpointAndCache(string $endpoint, array $payload, string $cacheKey, int $ttl): bool
+    {
         try {
             $pinnedOptions = SsrfGuard::buildPinnedCurlOptions($endpoint, false, $this->dnsResolver);
         } catch (InvalidArgumentException) {
             return false;
         }
-
-        $payload = [
-            'countryCode' => strtoupper(trim($countryPrefix)),
-            'vatNumber'   => strtoupper(trim($vatBody)),
-        ];
-
         $response = $this->httpTransport !== null
             ? ($this->httpTransport)($endpoint, $payload)
             : $this->executeJsonPost($endpoint, $payload, $pinnedOptions);
-
         $isValid = ($response['valid'] ?? null) === true || ($response['isValid'] ?? null) === true;
         if ($isValid) {
             $consult = trim((string) (
@@ -78,6 +121,10 @@ final class ConfigurableViesVerifier
             $this->lastConsultationNumber = $consult !== ''
                 ? substr($consult, 0, 64)
                 : sprintf('VIES-%s-%s', $payload['countryCode'], date('YmdHis'));
+        }
+        $hasAuthoritativeBool = is_bool($response['valid'] ?? null) || is_bool($response['isValid'] ?? null);
+        if ($ttl > 0 && $hasAuthoritativeBool) {
+            $this->cache->set($cacheKey, ['valid' => $isValid, 'consult' => $this->lastConsultationNumber], $ttl);
         }
 
         return $isValid;

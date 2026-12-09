@@ -87,4 +87,51 @@ final readonly class SqlDefaultUserRoleAssignmentRepository
 
         return $resolved;
     }
+
+    public function resolveDefaultTargetId(string $tableName, ?int $fallbackId = null): ?int
+    {
+        $cols = SqlTableSchemaHelper::getTableColumns($this->pdo, $tableName);
+        if ($cols === []) {
+            return ($fallbackId !== null && $fallbackId > 0) ? $fallbackId : null;
+        }
+        if (isset($cols['is_default'])) {
+            $defaultId = $this->queryDefaultRowId($tableName, $cols);
+            if ($defaultId !== null) {
+                return $defaultId;
+            }
+        }
+
+        return ($fallbackId !== null && $fallbackId > 0)
+            ? $this->validateTargetId($tableName, $fallbackId)
+            : null;
+    }
+
+    /** @param array<string, mixed> $cols */
+    private function queryDefaultRowId(string $tableName, array $cols): ?int
+    {
+        try {
+            $quoted = SqlIdentifierValidator::quote($tableName);
+            $conds = ['`is_default` = 1'];
+            if (isset($cols['special_access'])) {
+                $conds[] = '`special_access` = 1';
+            }
+            if (isset($cols['status'])) {
+                $conds[] = "`status` = 'active'";
+            }
+            $stmt = $this->pdo->query(
+                "SELECT `id` FROM {$quoted} WHERE " . implode(' AND ', $conds) . ' ORDER BY `id` ASC LIMIT 1'
+            );
+            if ($stmt === false) {
+                return null;
+            }
+            $found = $stmt->fetchColumn();
+            $stmt->closeCursor();
+
+            return $found !== false ? (int) $found : null;
+        } catch (PDOException $e) {
+            error_log('[SqlDefaultUserRoleAssignmentRepository] Default lookup error: ' . $e->getMessage());
+
+            return null;
+        }
+    }
 }

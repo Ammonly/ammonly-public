@@ -13,6 +13,8 @@ use App\Core\Security\Encryption\EncryptionException;
 use App\Core\Security\Encryption\EncryptionServiceInterface;
 use App\Core\Security\Encryption\FieldEncryptionException;
 use App\Core\Security\Encryption\FieldEncryptionService;
+use App\Core\Settings\Infrastructure\Service\RuntimeSettingResolver;
+use App\Core\Tier\Application\Service\TierPrefixResolver;
 use App\Core\Tier\Domain\Model\AppTier;
 use Exception;
 use InvalidArgumentException;
@@ -42,7 +44,7 @@ final readonly class SecurityIntegrationConfigLoader
         }
 
         try {
-            $tbl = AppTier::from('panel')->moduleTable('integrations');
+            $tbl = $this->resolveActiveTier()->moduleTable('integrations');
             $sql = "SELECT `driver`, `api_key`, `api_url`, `config_parameters` FROM `{$tbl}` "
                 . "WHERE `status` = 'active' AND `special_access` = 1";
             $rows = $this->fetchRows($sql);
@@ -79,15 +81,28 @@ final readonly class SecurityIntegrationConfigLoader
      */
     public function loadTrustedMailServerHosts(): array
     {
+        $tier = $this->resolveActiveTier();
+        $hosts = [];
+        $configured = RuntimeSettingResolver::getString(
+            'mail.trusted_authserv_ids',
+            $this->extractPdo(),
+            $tier->prefix(),
+            ''
+        );
+        foreach (explode(',', $configured) as $entry) {
+            $clean = strtolower(trim($entry));
+            if ($clean !== '') {
+                $hosts[] = $clean;
+            }
+        }
         if ($this->db === null) {
-            return [];
+            return array_values(array_unique($hosts));
         }
 
         try {
-            $tbl = AppTier::from('panel')->moduleTable('mail_servers');
+            $tbl = $tier->moduleTable('mail_servers');
             $sql = "SELECT `imap_host`, `smtp_host` FROM `{$tbl}` WHERE `special_access` = 1";
             $rows = $this->fetchRows($sql);
-            $hosts = [];
             foreach ($rows as $row) {
                 foreach (['imap_host', 'smtp_host'] as $col) {
                     $h = strtolower(trim((string) ($row[$col] ?? '')));
@@ -96,12 +111,11 @@ final readonly class SecurityIntegrationConfigLoader
                     }
                 }
             }
-
-            return array_values(array_unique($hosts));
         } catch (Exception $e) {
             error_log('[SecurityIntegrationConfigLoader] Mail server hosts lookup failed: ' . $e->getMessage());
-            return [];
         }
+
+        return array_values(array_unique($hosts));
     }
 
     /**
@@ -124,7 +138,7 @@ final readonly class SecurityIntegrationConfigLoader
         }
         $result = null;
         try {
-            $tbl = AppTier::from('panel')->moduleTable('integrations');
+            $tbl = $this->resolveActiveTier()->moduleTable('integrations');
             $row = $this->fetchOAuthRow($tbl, $integrationId);
             if ($row !== null) {
                 $config = $this->decodeConfig($row['config_parameters'] ?? null);
@@ -181,6 +195,26 @@ final readonly class SecurityIntegrationConfigLoader
     public function extractPdo(): ?PDO
     {
         return $this->db instanceof PDO ? $this->db : null;
+    }
+
+    private function resolveActiveTier(): AppTier
+    {
+        $pdo = $this->extractPdo();
+        if ($pdo !== null && ((string) $pdo->getAttribute(PDO::ATTR_DRIVER_NAME)) === 'sqlite') {
+            foreach ([AppTier::crm(), AppTier::panel(), AppTier::helpdesk(), AppTier::shop()] as $cand) {
+                $stmt = $pdo->prepare(
+                    "SELECT 1 FROM sqlite_master WHERE type = 'table' AND name IN (:t1, :t2) LIMIT 1"
+                );
+                if ($stmt !== false && $stmt->execute([
+                    ':t1' => $cand->moduleTable('integrations'),
+                    ':t2' => $cand->moduleTable('mail_servers'),
+                ]) && $stmt->fetchColumn() !== false) {
+                    return $cand;
+                }
+            }
+        }
+
+        return (new TierPrefixResolver(pdo: $pdo))->resolveTier();
     }
 
     /**

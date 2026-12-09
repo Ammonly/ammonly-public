@@ -172,6 +172,10 @@ VALUES
  'ignore_args=On, upload_progress=Off, expose_php=Off', 'Hardened',
  'warning', 'Enforces exception argument redaction and disables legacy session upload progress tracking.',
  'Unhardened directives increase RCE blast radius in backtrace and session serializer subsystems.', 70, 1),
+('security', 'sec_tier_origin_isolation', '4-Tier Browser Origin & Cookie Isolation',
+ 'Subdomain Per-Tier Origins + __Host- Cookies', 'Isolated Origins or Non-Shop Path Lab',
+ 'warning', 'Verifies each tier runs on its own Web Origin (subdomains) with __Host- session cookies over HTTPS.',
+ 'Path-based routing (/panel and /shop on one domain) shares browser origin state if an XSS occurs in Shop.', 80, 1),
 
 ('workload', 'workload_db_size', 'Total SQL Database Size', 'Disk Capacity', 'Available',
  'recommended', 'Total size of table data and indexes in active database.',

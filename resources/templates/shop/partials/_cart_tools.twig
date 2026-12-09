@@ -1,7 +1,7 @@
 {# For full copyright and license information, please see the LICENSE.md file. #}
 {#
   @file resources/templates/shop/partials/_cart_tools.twig
-  @description Cart v2 tools: unified coupon partial, country+postal shipping estimator,
+  @description Cart v2 tools: country+postal shipping estimator,
                eWallet/gift card, B2B collapsible overflow menu (B2B context only), and Save for Later.
 #}
 {% set ct_base = shop_base|default('/shop') %}
@@ -13,13 +13,6 @@
 {% set ct_curr = cart.currency|default(base_currency|default(storefront_config.currency|default(''))) %}
 
 {% if tool_zone|default('sidebar') == 'sidebar' %}
-    {% include 'shop/partials/_coupon_box.twig' with {
-        'mode': 'cart',
-        'applied_coupon_code': applied_coupon_code|default(''),
-        'coupon_error': coupon_error|default(false),
-        'coupon_calc': coupon_calc|default(null)
-    } %}
-
     {% if ewallet_summary is defined and ewallet_summary %}
         <div class="shop-summary-row extra-small">
             <span class="shop-text-muted">

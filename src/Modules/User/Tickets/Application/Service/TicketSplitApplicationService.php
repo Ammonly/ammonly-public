@@ -80,18 +80,12 @@ final readonly class TicketSplitApplicationService
 
         $tierPrefix = str_starts_with($tableName, $helpdeskPrefix) ? $helpdeskPrefix : $crmPrefix;
         [$extractedSubject, $extractedBody] = $this->extractSourceContent(
-            $tierPrefix,
-            $sourceTicketId,
-            $emailId,
-            $commentId
+            $tierPrefix, $sourceTicketId, $emailId, $commentId
         );
-
         $defaultSubject = $extractedSubject !== null && trim($extractedSubject) !== ''
-            ? trim($extractedSubject)
-            : '[Split] ' . (string) ($parent['subject'] ?? 'Ticket');
+            ? trim($extractedSubject) : '[Split] ' . (string) ($parent['subject'] ?? 'Ticket');
         $defaultDescription = $extractedBody !== null && trim($extractedBody) !== ''
-            ? trim($extractedBody)
-            : (string) ($parent['description'] ?? '');
+            ? trim($extractedBody) : (string) ($parent['description'] ?? '');
 
         return [
             'subject'         => mb_substr($defaultSubject, 0, 255),
@@ -120,12 +114,13 @@ final readonly class TicketSplitApplicationService
         $crmPrefix = AppTier::crm()->prefix();
         $moveSource = !isset($payload['move_source']) || (bool) $payload['move_source'];
         $parentTicket = $this->loadAuthorizedSourceTicket(
-            $moduleName,
-            $tableName,
-            $sourceTicketId,
-            $context,
-            $moveSource
+            $moduleName, $tableName, $sourceTicketId, $context, $moveSource
         );
+        $this->permissionGuard?->assertActionMfaStepUp($context, 'split_ticket', $moduleName);
+        $this->permissionGuard?->assertOperationMfaStepUp($context, 'tickets', 'create');
+        if ($moveSource) {
+            $this->permissionGuard?->assertOperationMfaStepUp($context, $moduleName, 'edit');
+        }
         $tierPrefix = str_starts_with($tableName, $helpdeskPrefix) ? $helpdeskPrefix : $crmPrefix;
         $emailId = isset($payload['email_id']) ? (int) $payload['email_id'] : 0;
         $commentId = isset($payload['comment_id']) ? (int) $payload['comment_id'] : 0;
@@ -179,14 +174,8 @@ final readonly class TicketSplitApplicationService
             throw new InvalidArgumentException('Source ticket does not exist.');
         }
 
-        $requiredOperation = $moveSource ? 'edit' : 'read';
-        if (
-            !$this->permissionGuard->canRecord(
-                $context,
-                $parentTicket + ['module_name' => $moduleName],
-                $requiredOperation
-            )
-        ) {
+        $requiredOp = $moveSource ? 'edit' : 'read';
+        if (!$this->permissionGuard->canRecord($context, $parentTicket + ['module_name' => $moduleName], $requiredOp)) {
             throw new PermissionDeniedException('You do not have permission to access the source ticket.');
         }
 
@@ -196,12 +185,8 @@ final readonly class TicketSplitApplicationService
     private function assertTableMatchesActorTier(string $tableName, PermissionContext $context): void
     {
         $tier = AppTier::tryFromTierId($context->actorTierId);
-        $expectedTable = $tier !== null ? $tier->prefix() . 'mod_tickets_records' : '';
-        if (
-            !preg_match(self::IDENTIFIER_PATTERN, $tableName)
-            || $expectedTable === ''
-            || $tableName !== $expectedTable
-        ) {
+        $expected = $tier !== null ? $tier->prefix() . 'mod_tickets_records' : '';
+        if (!preg_match(self::IDENTIFIER_PATTERN, $tableName) || $expected === '' || $tableName !== $expected) {
             throw new PermissionDeniedException('Cross-tier ticket table access is forbidden.');
         }
     }

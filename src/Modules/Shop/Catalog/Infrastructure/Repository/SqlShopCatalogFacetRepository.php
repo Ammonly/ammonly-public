@@ -10,6 +10,7 @@ defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
 use App\Core\Database\Security\SqlParameterSanitizer;
 use App\Core\Engine\Infrastructure\Schema\SqlTableSchemaHelper;
+use App\Core\Settings\Infrastructure\Service\RuntimeSettingResolver;
 use App\Core\Tier\Domain\Model\AppTier;
 use App\Shared\Utils\JsonArrayHelper;
 use PDO;
@@ -58,12 +59,7 @@ final readonly class SqlShopCatalogFacetRepository
         return $this->formatGroupedFacets($grouped);
     }
 
-    /**
-     * Resolves min/max active gross prices for the scoped catalog dual-range slider.
-     *
-     * @param list<int> $supplierIds
-     * @return array{min: float, max: float}
-     */
+    /** @return array{min: float, max: float} @param list<int> $supplierIds */
     public function loadPriceRangeBounds(?int $categoryId = null, array $supplierIds = []): array
     {
         return (new SqlShopCatalogListingMetricsRepository($this->pdo))
@@ -71,31 +67,30 @@ final readonly class SqlShopCatalogFacetRepository
     }
 
     /**
-     * Supports single-value (`attr[k]=v`) and multi-value (`attr[k][]=v1&attr[k][]=v2`) selection:
-     * OR within the same attribute code, AND across distinct attribute codes.
-     *
      * @param array<string, string|list<string>> $selectedAttributes
      * @return list<int>|null
      */
     public function findProductIdsMatchingAttributes(array $selectedAttributes): ?array
     {
-        $shopProductAttributesTable = AppTier::shop()->moduleTable('product_attributes');
         $cleanFilters = $this->sanitizeSelectedAttributes($selectedAttributes);
         if ($cleanFilters === []) {
             return null;
         }
-        if (SqlTableSchemaHelper::getTableColumns($this->pdo, $shopProductAttributesTable) === []) {
+        $attrTable = AppTier::shop()->moduleTable('product_attributes');
+        if (SqlTableSchemaHelper::getTableColumns($this->pdo, $attrTable) === []) {
             return [];
         }
-
+        $variantMatchesByCode = $this->findVariantProductIdsBatch($cleanFilters);
         $matchedSets = [];
         foreach ($cleanFilters as $code => $expectedValues) {
-            $matchedSets[] = $this->findProductIdsForAttributeValues($code, $expectedValues);
+            $matchedSets[] = $this->findProductIdsForAttributeValues(
+                $code, $expectedValues, $variantMatchesByCode[$code] ?? []
+            );
         }
-
         $intersection = array_shift($matchedSets) ?? [];
         foreach ($matchedSets as $set) {
             $intersection = array_values(array_intersect($intersection, $set));
+            if ($intersection === []) { break; }
         }
 
         return $intersection;
@@ -282,82 +277,89 @@ final readonly class SqlShopCatalogFacetRepository
      */
     private function sanitizeSelectedAttributes(array $raw): array
     {
+        $pfx = AppTier::shop()->prefix();
+        $maxFilters = max(1, min(30, (int) RuntimeSettingResolver::getFloat(
+            'shop.catalog_max_attr_filters', $this->pdo, $pfx, 10.0
+        )));
+        $maxValues = max(1, min(30, (int) RuntimeSettingResolver::getFloat(
+            'shop.catalog_max_attr_values', $this->pdo, $pfx, 10.0
+        )));
         $clean = [];
         foreach ($raw as $code => $val) {
-            $cleanCode = preg_replace('/[^a-z0-9_-]/i', '', (string) $code) ?? '';
-            if ($cleanCode === '') {
-                continue;
-            }
-            $candidates = is_array($val) ? $val : [$val];
-            $vals = [];
-            foreach ($candidates as $item) {
-                $cleanVal = trim((string) $item);
-                if ($cleanVal !== '' && !in_array($cleanVal, $vals, true)) {
-                    $vals[] = $cleanVal;
-                }
-            }
-            if ($vals !== []) {
-                $clean[$cleanCode] = $vals;
-            }
+            if (count($clean) >= $maxFilters) { break; }
+            $cleanCode = substr(preg_replace('/[^a-z0-9_-]/i', '', (string) $code) ?? '', 0, 64);
+            $vals = $cleanCode !== '' ? $this->sanitizeAttributeValues($val, $maxValues) : [];
+            if ($vals !== []) { $clean[$cleanCode] = $vals; }
         }
 
         return $clean;
     }
 
-    /**
-     * @param list<string> $expectedValues
-     * @return list<int>
-     */
-    private function findProductIdsForAttributeValues(string $code, array $expectedValues): array
+    /** @return list<string> */
+    private function sanitizeAttributeValues(mixed $val, int $maxValues): array
     {
+        $vals = [];
+        foreach (is_array($val) ? $val : [$val] as $item) {
+            if (count($vals) >= $maxValues) { break; }
+            $cleanVal = mb_substr(trim((string) $item), 0, 128);
+            if ($cleanVal !== '' && !in_array($cleanVal, $vals, true)) { $vals[] = $cleanVal; }
+        }
+
+        return $vals;
+    }
+
+    /** @param list<string> $expectedValues @param list<int> $variantProdIds @return list<int> */
+    private function findProductIdsForAttributeValues(
+        string $code, array $expectedValues, array $variantProdIds = []
+    ): array {
         $shopPrefix = AppTier::shop()->prefix();
         $ids = [];
         $stmt = $this->pdo->prepare(
             "SELECT `product_id`, `options_json` FROM `{$shopPrefix}mod_product_attributes_records` "
-                . "WHERE `attribute_code` = :code"
+            . 'WHERE `attribute_code` = :code'
         );
         $stmt->execute([':code' => $code]);
         foreach ($stmt->fetchAll(PDO::FETCH_ASSOC) as $row) {
             foreach ($this->extractOptionStrings((string) ($row['options_json'] ?? '[]')) as $val) {
-                if ($this->matchesAnyValue($val, $expectedValues)) {
-                    $ids[(int) $row['product_id']] = true;
-                }
+                if ($this->matchesAnyValue($val, $expectedValues)) { $ids[(int) $row['product_id']] = true; }
             }
         }
-        foreach ($this->findVariantProductIds($code, $expectedValues) as $vidProdId) {
-            $ids[$vidProdId] = true;
-        }
+        foreach ($variantProdIds as $vidProdId) { $ids[$vidProdId] = true; }
 
         return array_map('intval', array_keys($ids));
     }
 
-    /**
-     * @param list<string> $expectedValues
-     * @return list<int>
-     */
-    private function findVariantProductIds(string $code, array $expectedValues): array
+    /** @param array<string, list<string>> $cleanFilters @return array<string, list<int>> */
+    private function findVariantProductIdsBatch(array $cleanFilters): array
     {
         $shopPrefix = AppTier::shop()->prefix();
-        $shopProductVariantsTable = AppTier::shop()->moduleTable('product_variants');
-        if (SqlTableSchemaHelper::getTableColumns($this->pdo, $shopProductVariantsTable) === []) {
+        $varTable = AppTier::shop()->moduleTable('product_variants');
+        if ($cleanFilters === [] || SqlTableSchemaHelper::getTableColumns($this->pdo, $varTable) === []) {
             return [];
         }
-        $vStmt = $this->pdo->query(
-            "SELECT `product_id`, `attributes_json` FROM `{$shopPrefix}mod_product_variants_records` "
-                . "WHERE `is_active` = 1"
-        );
-        if ($vStmt === false) {
-            return [];
+        $esc = SqlParameterSanitizer::likeEscapeClause($this->pdo);
+        $likes = [];
+        $params = [];
+        $idx = 0;
+        foreach (array_keys($cleanFilters) as $code) {
+            $ph = ':v_code_' . $idx++;
+            $likes[] = "LOWER(`attributes_json`) LIKE {$ph}{$esc}";
+            $params[$ph] = '%"' . strtolower(SqlParameterSanitizer::escapeLikeWildcards($code)) . '"%';
         }
+        $sql = "SELECT `product_id`, `attributes_json` FROM `{$shopPrefix}mod_product_variants_records` "
+            . 'WHERE `is_active` = 1 AND (' . implode(' OR ', $likes) . ') LIMIT 5000';
+        $vStmt = $this->pdo->prepare($sql);
+        $vStmt->execute($params);
         $matched = [];
         foreach ($vStmt->fetchAll(PDO::FETCH_ASSOC) as $vRow) {
             $map = JsonArrayHelper::decode((string) ($vRow['attributes_json'] ?? '{}'));
-            if ($this->variantMapMatches($map, $code, $expectedValues)) {
-                $matched[] = (int) $vRow['product_id'];
+            $pid = (int) $vRow['product_id'];
+            foreach ($cleanFilters as $code => $expectedValues) {
+                if ($this->variantMapMatches($map, $code, $expectedValues)) { $matched[$code][$pid] = $pid; }
             }
         }
 
-        return $matched;
+        return array_map(static fn(array $pids): array => array_values($pids), $matched);
     }
 
     /** @param array<int|string, mixed> $map @param list<string> $expectedValues */

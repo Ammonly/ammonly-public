@@ -9,9 +9,11 @@ namespace App\Modules\Shop\Application\Service;
 defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
 use App\Core\Cms\Domain\Contract\RichMediaIntegrationProviderInterface;
+use App\Core\Cms\Infrastructure\Repository\SqlRichMediaIntegrationRepository;
 use App\Core\Security\Http\SsrfGuard;
 use App\Core\Security\Path\SafeStoragePathResolver;
 use App\Modules\Shop\Domain\Model\ReleaseFeedSnapshot;
+use App\Shared\Http\SafeUriParser;
 use Closure;
 use InvalidArgumentException;
 
@@ -28,12 +30,21 @@ final readonly class ReleaseFeedFetcherService
     public const int MAX_CACHE_TTL = 86400;
     public const int FAILURE_BACKOFF_SECONDS = 120;
     public const int MAX_RESPONSE_BYTES = 262144;
+    /** @var list<string> */
+    public const array DEFAULT_ALLOWED_DRIVERS = [
+        'release_feed',
+        'github_releases',
+        'github_releases_json',
+        'gitlab_releases',
+        'atom_feed',
+    ];
 
     private string $cacheBaseDir;
 
     /**
      * @param ?Closure(string, array<int, string>): ?string $httpTransport Optional deterministic transport for tests.
      * @param ?Closure(string): list<string>                $dnsResolver   Optional DNS resolver for `SsrfGuard`.
+     * @param list<string>                                  $allowedDrivers Authorized `#80 Integrations` drivers.
      */
     public function __construct(
         private ?RichMediaIntegrationProviderInterface $integrationProvider = null,
@@ -41,6 +52,7 @@ final readonly class ReleaseFeedFetcherService
         ?string $cacheBaseDir = null,
         private ?Closure $httpTransport = null,
         private ?Closure $dnsResolver = null,
+        private array $allowedDrivers = self::DEFAULT_ALLOWED_DRIVERS,
     ) {
         $this->cacheBaseDir = $cacheBaseDir ?? dirname(__DIR__, 5) . '/storage/cache/release_feeds';
     }
@@ -91,20 +103,61 @@ final readonly class ReleaseFeedFetcherService
         if ($lookupKey === '') {
             return $options;
         }
-        $integration = $this->integrationProvider?->findActiveIntegration($lookupKey);
+        $integration = $this->findAuthorizedFeedIntegration($lookupKey);
         if ($integration === null) {
-            return array_merge($options, ['source_url' => '']);
+            return array_merge($options, ['source_url' => '', '_api_key' => '']);
         }
         $cfg = is_array($integration['config'] ?? null) ? $integration['config'] : [];
+        $integrationUrl = trim((string) ($integration['api_url'] ?? ''));
+        $effectiveUrl = trim((string) ($options['source_url'] ?? '')) ?: $integrationUrl;
+        $safeApiKey = $this->matchesConfiguredOrigin($effectiveUrl, $integrationUrl)
+            ? (string) ($integration['api_key'] ?? '')
+            : '';
 
         return array_merge(
             $cfg,
             array_filter($options, static fn(mixed $v): bool => $v !== null && $v !== ''),
             [
-                'source_url' => trim((string) ($options['source_url'] ?? '')) ?: $integration['api_url'],
-                '_api_key'   => $integration['api_key'],
+                'source_url' => $effectiveUrl,
+                '_api_key'   => $safeApiKey,
             ]
         );
+    }
+
+    /** @return array<string, mixed>|null */
+    private function findAuthorizedFeedIntegration(string $lookupKey): ?array
+    {
+        if (!ctype_digit($lookupKey) && !in_array(strtolower($lookupKey), $this->allowedDrivers, true)) {
+            return null;
+        }
+        $integration = $this->integrationProvider instanceof SqlRichMediaIntegrationRepository
+            ? $this->integrationProvider->findActiveIntegration($lookupKey, $this->allowedDrivers)
+            : $this->integrationProvider?->findActiveIntegration($lookupKey);
+        if ($integration === null) {
+            return null;
+        }
+        $rowDriver = strtolower(trim((string) ($integration['driver'] ?? '')));
+
+        return ($rowDriver === '' || in_array($rowDriver, $this->allowedDrivers, true)) ? $integration : null;
+    }
+
+    private function matchesConfiguredOrigin(string $candidateUrl, string $configuredUrl): bool
+    {
+        $cand = trim($candidateUrl) !== '' ? SafeUriParser::parse(trim($candidateUrl)) : null;
+        $cfg = trim($configuredUrl) !== '' ? SafeUriParser::parse(trim($configuredUrl)) : null;
+        if ($cand === null || $cfg === null) {
+            return false;
+        }
+        $candScheme = strtolower((string) ($cand->scheme ?? ''));
+        $cfgScheme = strtolower((string) ($cfg->scheme ?? ''));
+        $candHost = strtolower((string) ($cand->host ?? ''));
+        $cfgHost = strtolower((string) ($cfg->host ?? ''));
+
+        return $candScheme === 'https'
+            && $cfgScheme === 'https'
+            && $candHost !== ''
+            && $candHost === $cfgHost
+            && ($cand->port ?? 443) === ($cfg->port ?? 443);
     }
 
     /**

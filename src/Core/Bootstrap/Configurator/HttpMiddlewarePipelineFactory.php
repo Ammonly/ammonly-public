@@ -15,6 +15,7 @@ use App\Core\Security\Middleware\InputSanitizerMiddleware;
 use App\Core\Security\Middleware\QueryParameterGuardMiddleware;
 use App\Core\Security\Middleware\ScopeResolverMiddleware;
 use App\Core\Security\Middleware\SecurityHeadersMiddleware;
+use App\Core\Security\Middleware\SessionMutationCsrfGuardMiddleware;
 use App\Core\Security\Middleware\SessionSecurityMiddleware;
 use App\Core\Security\Middleware\TrustedProxyMiddleware;
 use App\Core\Template\Presentation\Middleware\HtmlMinifierMiddleware;
@@ -122,6 +123,11 @@ final readonly class HttpMiddlewarePipelineFactory
             $this->localeDetectionMiddleware->process($r, $h);
         $middlewares[] = fn(ServerRequestInterface $r, RequestHandlerInterface $h): ResponseInterface =>
             $this->globalAuthenticationMiddleware->process($r, $h);
+        $sessionCsrfGuard = SessionMutationCsrfGuardMiddleware::fromContainer($container);
+        if ($sessionCsrfGuard !== null) {
+            $middlewares[] = fn(ServerRequestInterface $r, RequestHandlerInterface $h): ResponseInterface =>
+                $sessionCsrfGuard->process($r, $h);
+        }
         if ($this->offlineModeMiddleware !== null) {
             $offline = $this->offlineModeMiddleware;
             $middlewares[] = fn(ServerRequestInterface $r, RequestHandlerInterface $h): ResponseInterface =>

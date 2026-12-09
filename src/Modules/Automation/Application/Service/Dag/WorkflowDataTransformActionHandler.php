@@ -58,7 +58,11 @@ final readonly class WorkflowDataTransformActionHandler
                 $fieldKey = (string) $k;
                 $rawVal = $v;
             }
-            if ($fieldKey === '' || preg_match('/^[a-z0-9_]+$/i', $fieldKey) !== 1) {
+            if (
+                $fieldKey === ''
+                || preg_match('/^[a-z0-9_]+$/i', $fieldKey) !== 1
+                || self::isProtectedField($fieldKey)
+            ) {
                 continue;
             }
             $previousVal = $execContext->currentData[$fieldKey] ?? null;
@@ -183,7 +187,7 @@ final readonly class WorkflowDataTransformActionHandler
     private function applyMergeMode(string $mode, array $current, array $mergedPayloads): array
     {
         if ($mode === 'keep_first' && $mergedPayloads !== []) {
-            $first = reset($mergedPayloads);
+            $first = self::stripProtectedKeys(reset($mergedPayloads));
 
             return array_merge($current, $first);
         }
@@ -193,7 +197,7 @@ final readonly class WorkflowDataTransformActionHandler
             return $current;
         }
         foreach ($mergedPayloads as $payload) {
-            $current = array_merge($current, $payload);
+            $current = array_merge($current, self::stripProtectedKeys($payload));
         }
 
         return $current;
@@ -264,22 +268,12 @@ final readonly class WorkflowDataTransformActionHandler
         WorkflowExecutionContext $execContext,
         ?Workflow                $workflow = null
     ): WorkflowExecutionContext {
-        $current = $execContext->currentData;
         $renameMap = is_array($params['rename_fields'] ?? null) ? $params['rename_fields'] : [];
-        foreach ($renameMap as $from => $to) {
-            $fromKey = (string) $from;
-            $toKey = (string) $to;
-            if ($fromKey !== '' && $toKey !== '' && array_key_exists($fromKey, $current)) {
-                $current[$toKey] = $current[$fromKey];
-                if ($fromKey !== $toKey) {
-                    unset($current[$fromKey]);
-                }
-            }
-        }
+        $current = $this->applyFieldRenames($execContext->currentData, $renameMap);
 
         $computed = is_array($params['computed_fields'] ?? null) ? $params['computed_fields'] : [];
         foreach ($computed as $targetKey => $expr) {
-            if (is_string($targetKey) && $targetKey !== '') {
+            if (is_string($targetKey) && $targetKey !== '' && !self::isProtectedField($targetKey)) {
                 $current[$targetKey] = $this->expressionResolver->resolveValue($expr, $execContext, $workflow);
             }
         }
@@ -305,5 +299,52 @@ final readonly class WorkflowDataTransformActionHandler
                     ),
                 ]],
             ]);
+    }
+
+    /**
+     * @param array<string, mixed> $current
+     * @param array<mixed, mixed>  $renameMap
+     * @return array<string, mixed>
+     */
+    private function applyFieldRenames(array $current, array $renameMap): array
+    {
+        foreach ($renameMap as $from => $to) {
+            $fromKey = (string) $from;
+            $toKey = (string) $to;
+            if (
+                $fromKey === ''
+                || $toKey === ''
+                || self::isProtectedField($toKey)
+                || !array_key_exists($fromKey, $current)
+            ) {
+                continue;
+            }
+            $current[$toKey] = $current[$fromKey];
+            if ($fromKey !== $toKey && !self::isProtectedField($fromKey)) {
+                unset($current[$fromKey]);
+            }
+        }
+
+        return $current;
+    }
+
+    private static function isProtectedField(string $fieldKey): bool
+    {
+        return in_array(strtolower(trim($fieldKey)), WorkflowActionExecutor::PROTECTED_COLUMNS, true);
+    }
+
+    /**
+     * @param array<string, mixed> $payload
+     * @return array<string, mixed>
+     */
+    private static function stripProtectedKeys(array $payload): array
+    {
+        foreach (array_keys($payload) as $key) {
+            if (self::isProtectedField((string) $key)) {
+                unset($payload[$key]);
+            }
+        }
+
+        return $payload;
     }
 }

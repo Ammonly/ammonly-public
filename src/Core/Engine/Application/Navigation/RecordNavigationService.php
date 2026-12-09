@@ -76,7 +76,7 @@ final readonly class RecordNavigationService implements RecordNavigationServiceI
             return new RecordNavigationResult(null, null, 1, 0, 1, 1);
         }
 
-        $fields      = $this->metadata->findFields($module->id);
+        $allFields   = $this->metadata->findFields($module->id);
         $filter      = $this->metadata->findFilter($module->id, $filterId);
         $applyOwner  = $this->guard->shouldApplyOwnerScope($module, $context);
 
@@ -84,8 +84,12 @@ final readonly class RecordNavigationService implements RecordNavigationServiceI
             $effectiveLevel = $safeLevel ?? '';
             $resolvedTable  = $this->systemLevelResolver->resolveTableName($module, $effectiveLevel);
             $module         = $module->withTableName($resolvedTable);
-            $fields         = $this->systemLevelResolver->adaptFieldsForLevel($fields, $effectiveLevel);
+            $allFields      = $this->systemLevelResolver->adaptFieldsForLevel($allFields, $effectiveLevel);
         }
+        $fields = array_values(array_filter(
+            $allFields,
+            fn(FieldMetadata $f): bool => $this->guard->canField($context, $moduleName, $f->fieldKey, 'read')
+        ));
         $contextHash = $this->buildContextHash(
             $moduleName,
             $module->tableName,
@@ -102,7 +106,8 @@ final readonly class RecordNavigationService implements RecordNavigationServiceI
             $request,
             $context,
             $applyOwner,
-            $contextHash
+            $contextHash,
+            $allFields
         );
 
         return $this->computeNavigationResult($scope, $recordId);
@@ -135,7 +140,10 @@ final readonly class RecordNavigationService implements RecordNavigationServiceI
 
         $index = array_search($recordId, $ids, true);
         if ($index === false) {
-            $pos = $this->queryBuilder->findRecordPosition(
+            $posBuilder = $scope->securityFields !== []
+                ? $this->queryBuilder->withSecurityFields($scope->securityFields)
+                : $this->queryBuilder;
+            $pos = $posBuilder->findRecordPosition(
                 $scope->module,
                 $scope->fields,
                 $scope->filter,
@@ -273,7 +281,8 @@ final readonly class RecordNavigationService implements RecordNavigationServiceI
             $scope->filter,
             $pageRequest,
             $scope->context,
-            $scope->applyOwner
+            $scope->applyOwner,
+            $scope->securityFields !== [] ? $scope->securityFields : null
         );
     }
 

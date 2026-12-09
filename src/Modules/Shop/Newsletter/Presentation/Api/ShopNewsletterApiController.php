@@ -9,6 +9,7 @@ namespace App\Modules\Shop\Newsletter\Presentation\Api;
 defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
 use App\Core\Api\Presentation\Controller\AbstractTierApiController;
+use App\Core\Security\Captcha\PowChallengeService;
 use App\Modules\Shop\Application\Service\StorefrontConfigService;
 use App\Modules\Shop\Newsletter\Application\DTO\ShopNewsletterSubscribeDto;
 use App\Modules\Shop\Newsletter\Application\DTO\ShopNewsletterTokenActionDto;
@@ -36,6 +37,8 @@ final readonly class ShopNewsletterApiController extends AbstractTierApiControll
         private ShopNewsletterService $newsletterService,
         private ShopNewsletterUnsubscribeService $unsubscribeService,
         private ?StorefrontConfigService $configService = null,
+        private ?PowChallengeService $powChallengeService = null,
+        private bool $enforcePow = false,
     ) {
         parent::__construct($responseFactory);
     }
@@ -50,6 +53,9 @@ final readonly class ShopNewsletterApiController extends AbstractTierApiControll
                 422,
                 $validation->errors
             );
+        }
+        if (!$this->verifyOptionalPow($validation->dto->powPayload)) {
+            return $this->jsonError($this->responseFactory, 'Proof-of-Work challenge verification failed.', 422);
         }
 
         $result = $this->newsletterService->requestSubscription(
@@ -101,9 +107,17 @@ final readonly class ShopNewsletterApiController extends AbstractTierApiControll
                 $validation->errors
             );
         }
+        return $this->verifyOptionalPow($validation->dto->powPayload)
+            ? $this->dispatchUnsubscribeLinkRequest($request, $validation->dto)
+            : $this->jsonError($this->responseFactory, 'Proof-of-Work challenge verification failed.', 422);
+    }
 
+    private function dispatchUnsubscribeLinkRequest(
+        ServerRequestInterface $request,
+        ShopNewsletterUnsubscribeRequestDto $dto
+    ): ResponseInterface {
         $result = $this->unsubscribeService->requestUnsubscribeLink(
-            $validation->dto,
+            $dto,
             $this->resolveLocale($request),
             $this->resolveClientIp($request),
             $request->getUri()->getHost()
@@ -148,5 +162,14 @@ final readonly class ShopNewsletterApiController extends AbstractTierApiControll
         }
 
         return $this->configService?->newsletterDefaultLanguage() ?? 'en';
+    }
+
+    private function verifyOptionalPow(string $powPayload): bool
+    {
+        if ($this->powChallengeService === null) {
+            return true;
+        }
+
+        return $powPayload === '' ? !$this->enforcePow : $this->powChallengeService->verifySolution($powPayload);
     }
 }

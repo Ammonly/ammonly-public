@@ -125,12 +125,55 @@ final readonly class CommentFileValidatorService
         }
 
         if ($tmpPath !== null && is_file($tmpPath)) {
-            $bytes = SafeFile::read($tmpPath);
-
-            return $this->validateBytesContent($bytes, $ext);
+            return $this->validateFileOnDisk($tmpPath, $ext);
         }
 
         return '';
+    }
+
+    /**
+     * Validates an on-disk file via `finfo::file()` and an 8 KB magic-header probe without loading full file into RAM.
+     */
+    private function validateFileOnDisk(string $tmpPath, string $ext): string
+    {
+        $head = @file_get_contents($tmpPath, false, null, 0, 8192);
+        if (!is_string($head) || $head === '') {
+            throw CommentAttachmentException::forDisallowedExtension($ext);
+        }
+        $finfo = new finfo(FILEINFO_MIME_TYPE);
+        $rawMime = @$finfo->file($tmpPath);
+        $detectedMime = is_string($rawMime) && $rawMime !== '' ? strtolower($rawMime) : self::MIME_OCTET_STREAM;
+        if (
+            in_array($detectedMime, self::FORBIDDEN_MIMES, true)
+            || !in_array($detectedMime, self::EXTENSION_MIME_ALLOWLIST[$ext] ?? [], true)
+        ) {
+            throw CommentAttachmentException::forDisallowedExtension($ext);
+        }
+        $this->assertMagicSignatureMatchesExtension($head, $ext);
+        if (in_array($ext, ['txt', 'csv'], true) && $this->fileContainsNullByte($tmpPath)) {
+            throw CommentAttachmentException::forDisallowedExtension($ext);
+        }
+
+        return $detectedMime;
+    }
+
+    private function fileContainsNullByte(string $path): bool
+    {
+        $fh = @fopen($path, 'rb');
+        if (!is_resource($fh)) {
+            return true;
+        }
+        try {
+            while (!feof($fh)) {
+                $chunk = fread($fh, 65536);
+                if (is_string($chunk) && str_contains($chunk, "\x00")) {
+                    return true;
+                }
+            }
+            return false;
+        } finally {
+            fclose($fh);
+        }
     }
 
     /**

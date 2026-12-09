@@ -32,6 +32,10 @@ use PDO;
 final readonly class WidgetUserRelationJoinHelper
 {
     private const array ALLOWED_FOREIGN_KEYS = ['user_id', 'owner', 'actor_id', 'created_by'];
+    private const array FORBIDDEN_CREDENTIAL_COLUMNS = [
+        'password', 'password_hash', 'mfa_secret', 'mfa_recovery_codes', 'two_factor_secret',
+        'api_key', 'api_key_hash', 'token_hash', 'remember_token', 'reset_token_hash', 'unlock_token_hash', 'salt',
+    ];
     private const array ALLOWED_USER_ATTRIBUTES = [
         'structure_id', 'profile_id', 'company_id', 'account_type', 'is_mfa_enabled', 'status', 'locale',
     ];
@@ -56,6 +60,7 @@ final readonly class WidgetUserRelationJoinHelper
         $userAttr = $m[2];
         if (
             !in_array($fkCol, self::ALLOWED_FOREIGN_KEYS, true)
+            || in_array($userAttr, self::FORBIDDEN_CREDENTIAL_COLUMNS, true)
             || !in_array($userAttr, self::ALLOWED_USER_ATTRIBUTES, true)
         ) {
             throw new InvalidArgumentException(sprintf('Disallowed user relation dimension "%s".', $fieldKey));
@@ -98,6 +103,9 @@ final readonly class WidgetUserRelationJoinHelper
         }
 
         $tierPrefix = self::resolveModuleTierPrefix($module);
+        if (!self::isTargetUserAttributePermitted($tierPrefix, $userAttr, $context, $guard)) {
+            throw new InvalidArgumentException(sprintf('Access denied to user attribute "%s".', $userAttr));
+        }
         $usersTable = $tierPrefix . 'mod_users_records';
         $userCols = SqlTableSchemaHelper::getTableColumns($pdo, $usersTable);
         if (!isset($userCols[$userAttr])) {
@@ -206,6 +214,26 @@ final readonly class WidgetUserRelationJoinHelper
         }
 
         return self::fetchLookupMap($pdo, $tierPrefix . 'mod_companies_records', 'name', $ids);
+    }
+
+    private static function isTargetUserAttributePermitted(
+        string $tierPrefix,
+        string $userAttr,
+        PermissionContext $context,
+        PermissionGuard $guard,
+    ): bool {
+        $isPanel = AppTier::tryFromPrefix($tierPrefix)?->isPanel() === true;
+        $candidates = $isPanel ? ['system_users', 'users'] : ['users'];
+        foreach ($candidates as $usersMod) {
+            if (
+                $guard->canView($context, 'module', $usersMod)
+                && $guard->canField($context, $usersMod, $userAttr, 'read')
+            ) {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     private static function resolveModuleTierPrefix(ModuleMetadata $module): string

@@ -25,12 +25,14 @@ final readonly class ResolvedSavedFilterTarget
      * @param FilterMetadata       $filter         Validated saved filter metadata.
      * @param list<FieldMetadata>  $readableFields Module fields readable by the active actor.
      * @param string               $tablePrefix    Validated SQL table prefix for the active tier.
+     * @param list<FieldMetadata>  $allFields      Unfiltered module fields for security predicate enforcement.
      */
     public function __construct(
         public ModuleMetadata $module,
         public FilterMetadata $filter,
         public array $readableFields,
         public string $tablePrefix,
+        public array $allFields = [],
     ) {
     }
 }

@@ -94,6 +94,21 @@ final readonly class NavigationPositionQueryExecutor
     }
 
     /**
+     * @param array<int, FieldMetadata> $securityFields
+     */
+    public function withSecurityFields(array $securityFields): self
+    {
+        return new self(
+            $this->pdo,
+            $this->relationResolver,
+            $this->filterBuilder->withSecurityFields($securityFields),
+            $this->joinBuilder,
+            $this->orderBuilder,
+            $this->countAggregator,
+        );
+    }
+
+    /**
      * Resolves the 1-based sequential position of a record in the current filtered/sorted query.
      *
      * @param array<int, FieldMetadata> $fields

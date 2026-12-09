@@ -273,7 +273,7 @@ final readonly class BlueprintInstallationCoordinator
             'tiers' => implode(',', $blueprint->enabledTiers), 'topology' => $blueprint->topologyMode,
             'email' => $blueprint->adminEmail, 'pass' => $adminPass, 'host' => $blueprint->dbHost,
             'port' => $blueprint->dbPort, 'db' => $blueprint->dbName, 'db-admin-user' => $blueprint->dbAdminUser,
-            'db-admin-pass' => $dbAdminPass, 'no-cleanup' => true,
+            'db-admin-pass' => $dbAdminPass, 'no-cleanup' => true, '_internal_resolved_secrets' => true,
             '_tier_urls' => TopologyManifestWriter::buildTierUrlsFromManifest($manifest),
         ];
         if ($langs !== '') {

@@ -186,37 +186,43 @@ final readonly class AdministratorSecurityHistoryHtmxController
             return $this->errorResponse(self::ERROR_FORBIDDEN, 401);
         }
 
-        $record = $this->resolveTargetRecord($targetAdminId);
-        $allowed = $this->permissionGuard !== null
-            && $rawCtx->actorTierId === AppTier::panel()->tierId()
-            && $this->hasHistoryCapability($rawCtx)
-            && $this->permissionGuard->canRecord($rawCtx, $record, 'view');
+        if (
+            $this->permissionGuard === null
+            || $this->adminRepository === null
+            || $rawCtx->actorTierId !== AppTier::panel()->tierId()
+            || !$this->hasHistoryCapability($rawCtx)
+        ) {
+            return $this->errorResponse(self::ERROR_FORBIDDEN, 403);
+        }
 
-        return $allowed ? null : $this->errorResponse(self::ERROR_FORBIDDEN, 403);
+        $record = $this->resolveTargetRecord($targetAdminId);
+        if ($record === null) {
+            $denied = $this->errorResponse(self::ERROR_ADMIN_NOT_FOUND, 404);
+        } else {
+            $denied = $this->permissionGuard->canRecord($rawCtx, $record, 'view')
+                ? null
+                : $this->errorResponse(self::ERROR_FORBIDDEN, 403);
+        }
+
+        return $denied;
     }
 
     private function hasHistoryCapability(PermissionContext $ctx): bool
     {
-        if ($this->permissionGuard === null) {
-            return false;
-        }
-
-        return $this->permissionGuard->canView($ctx, 'system_users')
-            || $this->permissionGuard->canView($ctx, 'users')
-            || $this->permissionGuard->canView($ctx, 'auth_log')
-            || $this->permissionGuard->canTool($ctx, 'system_audit');
+        return $this->permissionGuard !== null && $this->permissionGuard->canView($ctx, 'system_users');
     }
 
-    /** @return array<string, mixed> */
-    private function resolveTargetRecord(int $targetAdminId): array
+    /** @return array<string, mixed>|null */
+    private function resolveTargetRecord(int $targetAdminId): ?array
     {
         $admin = $this->adminRepository?->findById($targetAdminId);
         if ($admin === null) {
-            return ['id' => $targetAdminId, 'owner' => $targetAdminId, 'created_by' => $targetAdminId];
+            return null;
         }
 
         return [
             'id'             => $admin->getId(),
+            'module_name'    => 'system_users',
             'owner'          => $admin->getOwner(),
             'created_by'     => $admin->getCreatedBy(),
             'special_access' => $admin->getSpecialAccess(),

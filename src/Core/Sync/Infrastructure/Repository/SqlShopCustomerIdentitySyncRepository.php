@@ -8,9 +8,12 @@ namespace App\Core\Sync\Infrastructure\Repository;
 
 defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
+use App\Core\Engine\Infrastructure\Schema\SqlTableSchemaHelper;
+use App\Core\Settings\Infrastructure\Service\RuntimeSettingResolver;
 use App\Core\Sync\Application\Service\CrmIdentityResolverService;
 use App\Core\Sync\Application\Service\SyncExecutionContext;
 use App\Core\Tier\Domain\Model\AppTier;
+use App\Modules\Shop\Customer\Infrastructure\Repository\SqlShopCustomerEmailVerificationRepository;
 use PDO;
 
 /**
@@ -29,18 +32,22 @@ final readonly class SqlShopCustomerIdentitySyncRepository
     public function syncShopCustomerToCrm(int $shopUserId): ?int
     {
         $shopPrefix = AppTier::shop()->prefix();
-        if (
-            $shopUserId <= 0
-            || !$this->repo->tableExists(AppTier::shop()->moduleTable('users'))
-            || !$this->repo->tableExists(AppTier::crm()->moduleTable('contacts'))
-        ) {
-            return null;
-        }
         $pool = $this->repo->getPool();
         $shopPdo = $pool->shop();
+        $canSync = $shopUserId > 0
+            && $this->repo->tableExists(AppTier::shop()->moduleTable('users'))
+            && $this->repo->tableExists(AppTier::crm()->moduleTable('contacts'))
+            && SqlShopCustomerEmailVerificationRepository::isCustomerEmailVerified($shopPdo, $shopUserId, $shopPrefix);
+        if (!$canSync) {
+            return null;
+        }
+        $uCols = SqlTableSchemaHelper::getTableColumns($shopPdo, "{$shopPrefix}mod_users_records");
+        $b2bVerCol = isset($uCols['b2b_membership_verified'])
+            ? '`b2b_membership_verified`'
+            : '0 AS `b2b_membership_verified`';
         $stmt = $shopPdo->prepare(
             'SELECT `id`, `email`, `first_name`, `last_name`, `phone`, `company_name`, `vat_id`, '
-            . '`company_id`, `account_type`, `special_access` '
+            . "`company_id`, `account_type`, `special_access`, {$b2bVerCol} "
             . "FROM `{$shopPrefix}mod_users_records` WHERE `id` = :id AND `special_access` = 1 LIMIT 1"
         );
         $stmt->execute([':id' => $shopUserId]);
@@ -165,9 +172,26 @@ final readonly class SqlShopCustomerIdentitySyncRepository
         if ($shopCompId === null && $compName === '' && $vatId === '') {
             return [null, null];
         }
-        [$shopCompId, $compName, $vatId] = $this->ensureShopCompanyRow(
-            $shopPdo, $shopCompId, $compName, $vatId, $user, $addr
-        );
+        $isB2bVerified = !empty($user['b2b_membership_verified']);
+        $manualApproval = strtolower(trim(RuntimeSettingResolver::getString(
+            'shop.b2b_vat_link_mode', $shopPdo, $shopPrefix, 'manual_crm_approval'
+        ))) !== 'auto_link_verified_email';
+        $preCollides = $manualApproval
+            && !$isB2bVerified
+            && $this->collidesWithExistingForeignCrmCompany($resolver, $compName, $vatId, $shopCompId);
+        if (!$preCollides) {
+            [$shopCompId, $compName, $vatId] = $this->ensureShopCompanyRow(
+                $shopPdo, $shopCompId, $compName, $vatId, $user, $addr
+            );
+        }
+        if (
+            $preCollides
+            || ($manualApproval
+                && !$isB2bVerified
+                && $this->collidesWithExistingForeignCrmCompany($resolver, $compName, $vatId, $shopCompId))
+        ) {
+            return [null, null];
+        }
         $crmCompId = $compName !== ''
             ? $resolver->resolveOrCreateCompany($compName, $vatId, [
                 'company_street'          => $addr['street'] ?? '',
@@ -177,7 +201,7 @@ final readonly class SqlShopCustomerIdentitySyncRepository
                 'company_country'         => $addr['country_code'] ?? '',
                 'email'                   => $user['email'],
                 'phone'                   => $user['phone'] ?? '',
-            ], $shopCompId)
+            ], $shopCompId, !$manualApproval || $isB2bVerified)
             : null;
         if ($crmCompId !== null && $shopCompId !== null && $this->repo->tableExists($shopCompaniesTable)) {
             $shopPdo->prepare("UPDATE `{$shopPrefix}mod_companies_records` SET `crm_company_id` = :c WHERE `id` = :id")
@@ -185,6 +209,20 @@ final readonly class SqlShopCustomerIdentitySyncRepository
         }
 
         return [$shopCompId, $crmCompId];
+    }
+
+    private function collidesWithExistingForeignCrmCompany(
+        CrmIdentityResolverService $resolver, string $compName, string $vatId, ?int $shopCompId
+    ): bool {
+        $existingCrmId = $resolver->findExistingCompanyId($compName, $vatId);
+        if ($existingCrmId === null) {
+            return false;
+        }
+        $mappedCrmId = ($shopCompId !== null && $shopCompId > 0)
+            ? $resolver->findMappedCrmCompanyId($shopCompId)
+            : null;
+
+        return $mappedCrmId === null || $mappedCrmId !== $existingCrmId;
     }
 
     /**

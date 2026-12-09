@@ -19,11 +19,23 @@ use DateTimeZone;
  */
 final readonly class SettingValueValidator
 {
+    /** @var list<string> Immutable security and cryptographic settings blocked from REST/CRUD mutation. */
+    public const array PROTECTED_SECURITY_KEYS = [
+        'system_api_token',
+        'system_api_token_hash',
+        'system_serial_number',
+    ];
+
     private SettingConstraintCatalog $catalog;
 
     public function __construct(?SettingConstraintCatalog $catalog = null)
     {
         $this->catalog = $catalog ?? new SettingConstraintCatalog();
+    }
+
+    public static function isProtectedSecurityKey(string $key): bool
+    {
+        return in_array(strtolower(trim($key)), self::PROTECTED_SECURITY_KEYS, true);
     }
 
     /**
@@ -35,7 +47,7 @@ final readonly class SettingValueValidator
         string $valueType = SettingConstraintCatalog::TYPE_STRING,
         bool   $isReadonly = false
     ): SettingValidationOutcome {
-        if ($isReadonly) {
+        if ($isReadonly || self::isProtectedSecurityKey($key)) {
             return SettingValidationOutcome::invalid(
                 'SETTING_READONLY',
                 'This parameter is read-only and cannot be modified.'

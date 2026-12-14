@@ -19,6 +19,7 @@ use App\Core\Engine\Application\Security\PermissionGuard;
 use App\Core\Engine\Domain\Model\PermissionContext;
 use App\Core\Security\Path\SafeStoragePathResolver;
 use App\Core\Tier\Domain\Model\AppTier;
+use App\Modules\Profiles\Infrastructure\Repository\SqlProfilePermissionRepository;
 
 /**
  * Level-2 Per-Actor API Compiler (`ActorApiCompilerService`).
@@ -48,6 +49,11 @@ final class ActorApiCompilerService
             '/'
         );
         $this->manifestSigner = $manifestSigner ?? new CompiledApiManifestSigner(null, $this->cacheBaseDir);
+    }
+
+    public function hasPermissionGuard(): bool
+    {
+        return $this->permissionGuard !== null;
     }
 
     /**
@@ -133,16 +139,21 @@ final class ActorApiCompilerService
 
     public function readCurrentActorEpoch(AppTier $tier): int
     {
+        $offset = SqlProfilePermissionRepository::getInProcessMutationEpoch();
         $safeEpochFile = SafeStoragePathResolver::resolve(
             $this->cacheBaseDir,
             'tier_' . $tier->value . '/actor_perm_epoch.txt'
         );
-        if ($safeEpochFile === null || !is_readable($safeEpochFile)) {
-            return 1;
+        $content = $safeEpochFile !== null
+            ? \App\Shared\Infrastructure\Filesystem\SafeDirectory::readFileQuietly($safeEpochFile)
+            : null;
+        if ($content === null) {
+            return 1 + $offset;
         }
-        $raw = trim((string) file_get_contents($safeEpochFile));
+        $raw = trim($content);
+        $diskEpoch = ctype_digit($raw) && (int) $raw > 0 ? (int) $raw : 1;
 
-        return ctype_digit($raw) && (int) $raw > 0 ? (int) $raw : 1;
+        return $diskEpoch + $offset;
     }
 
     private function compileForActorWithManifest(
@@ -349,11 +360,8 @@ final class ActorApiCompilerService
     private function resolveWritableEpochPath(AppTier $tier): ?string
     {
         $tierDir = $this->cacheBaseDir . '/tier_' . $tier->value;
-        if (!is_dir($tierDir)) {
-            $parent = is_dir($this->cacheBaseDir) ? $this->cacheBaseDir : dirname($this->cacheBaseDir);
-            if (!is_dir($parent) || !is_writable($parent) || (!mkdir($tierDir, 0700, true) && !is_dir($tierDir))) {
-                return null;
-            }
+        if (!\App\Shared\Infrastructure\Filesystem\SafeDirectory::ensureIfWritable($tierDir, 0700)) {
+            return null;
         }
 
         return SafeStoragePathResolver::resolveWritable(

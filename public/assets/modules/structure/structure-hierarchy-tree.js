@@ -66,17 +66,11 @@
             || Boolean(document.body?.classList?.contains("theme-wcag"));
     }
 
-    function escapeHtml(value) {
-        if (typeof globalThis.AmmonlyUtils?.escapeHtml === "function") {
-            return globalThis.AmmonlyUtils.escapeHtml(value);
-        }
-        return String(value ?? "")
-            .replaceAll("&", "&amp;")
-            .replaceAll("<", "&lt;")
-            .replaceAll(">", "&gt;")
-            .replaceAll('"', "&quot;")
-            .replaceAll("'", "&#039;");
-    }
+    const escapeHtml = (val) => globalThis.AmmonlyUtils?.escapeHtml
+        ? globalThis.AmmonlyUtils.escapeHtml(val)
+        : String(val ?? "").replace(/[&<>"']/g, (c) => (
+            { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#039;" }[c]
+        ));
 
     function resolveActiveTier() {
         const tierSelect = document.querySelector(".engine-tier-selector, [data-tier-selector]");
@@ -312,10 +306,14 @@
 
         try {
             const tier = resolveActiveTier();
-            const rawUrl = tier ? `/api/v1/structure/tree?tier=${encodeURIComponent(tier)}` : "/api/v1/structure/tree";
+            const rawUrl = "/api/v1/structure/tree";
             const url = globalThis.AmmonlyUtils?.prefixPath?.(rawUrl) || rawUrl;
-            const response = await fetch(url, {
-                headers: { Accept: "application/json", "X-Requested-With": "XMLHttpRequest" }
+            const response = await globalThis.AmmonlyApiClient.raw(url, {
+                headers: {
+                    Accept: "application/json",
+                    "X-Requested-With": "XMLHttpRequest",
+                    ...(tier ? { "X-Admin-Tier": tier } : {}),
+                }
             });
             if (!response.ok) throw new Error(`HTTP ${response.status}`);
             const payload = await response.json();
@@ -385,10 +383,7 @@
     function init(moduleName) {
         if (moduleName) state.moduleName = moduleName;
         loadI18nFromDom();
-        if (!state.initialized) {
-            state.initialized = true;
-            bindToolbarEvents();
-        }
+        if (!state.initialized) { state.initialized = true; bindToolbarEvents(); }
         triggerHierarchyReload();
     }
 

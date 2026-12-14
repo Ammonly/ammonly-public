@@ -218,10 +218,9 @@ final class MailModuleServiceProvider implements ServiceProviderInterface
                 CurrentUser $user,
                 Psr17Factory $psr17,
                 WebmailAuthService $auth,
-                SqlMailRepository $repo,
                 ContainerInterface $c
             ): WebmailWebController => new WebmailWebController(
-                $twig, $user, $psr17, $auth, $repo, null, self::optionalGuard($c), self::optionalContextFactory($c)
+                $twig, $user, $psr17, $auth, null, self::optionalGuard($c), self::optionalContextFactory($c)
             ),
             EmailContextAssociationServiceInterface::class => static fn(
                 PDO $pdo,

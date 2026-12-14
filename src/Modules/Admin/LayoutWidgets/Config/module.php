@@ -17,7 +17,7 @@ return [
     'primary_key' => 'id',
     'version' => '2.0.0',
     'route_url' => '/system/widgets-layout',
-    'api_endpoint' => '/htmx/engine/layout_widgets/list',
+    'api_endpoint' => '/api/v1/engine/layout_widgets/list',
     'icon_class' => 'bi bi-plug',
     'description' => 'Unified UI plugins and CMS layout widgets assigned to template positions across tiers',
     'tier' => 'panel',

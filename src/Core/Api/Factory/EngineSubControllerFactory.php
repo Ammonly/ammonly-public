@@ -73,11 +73,23 @@ final readonly class EngineSubControllerFactory
         $publicDir = dirname(__DIR__, 4) . '/public';
         $psrFactory = $factory instanceof Psr17Factory ? $factory : new Psr17Factory();
 
+        $crud = $engineApi?->getCrudService();
+        $metadataRepo = null;
+        if ($crud !== null) {
+            try {
+                $metadataRepo = $crud->getMetadataRepository();
+            } catch (\UnexpectedValueException) {
+                $metadataRepo = null;
+            }
+        }
+
         return new AvatarApiController(
             new AvatarCatalogService($publicDir, self::extractPdo($engineApi)),
             new AvatarUploadService($publicDir),
             $psrFactory,
-            $guard
+            $guard,
+            metadataRepo: $metadataRepo,
+            crudService: $crud,
         );
     }
 

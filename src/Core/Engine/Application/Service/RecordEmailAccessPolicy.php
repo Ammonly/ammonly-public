@@ -8,13 +8,15 @@ namespace App\Core\Engine\Application\Service;
 
 defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
+use App\Core\Access\Infrastructure\Repository\SqlAccessRepository;
+use App\Core\Database\Security\SqlIdentifierValidator;
 use App\Core\Engine\Application\Persistence\RecordSecurityRowReader;
 use App\Core\Engine\Application\Query\Clause\Filter\RecordsTableCoOwnerPredicate;
-use App\Core\Database\Security\SqlIdentifierValidator;
 use App\Core\Engine\Application\Security\PermissionGuard;
 use App\Core\Engine\Application\Security\Support\RecordCapabilityEvaluator;
 use App\Core\Engine\Domain\Model\PermissionContext;
 use App\Core\Engine\Infrastructure\Schema\SqlTableSchemaHelper;
+use App\Modules\Profiles\Infrastructure\Repository\SqlProfilePermissionRepository;
 use PDO;
 
 /**
@@ -23,12 +25,17 @@ use PDO;
 final readonly class RecordEmailAccessPolicy
 {
     private const string SQL_DENY = ' AND 1 = 0';
+    private ?PermissionGuard $guard;
 
     public function __construct(
         private ?PDO $pdo,
         private string $tablePrefix,
-        private PermissionGuard $guard = new PermissionGuard(),
+        ?PermissionGuard $guard = null,
     ) {
+        $this->guard = $guard ?? ($this->pdo !== null ? new PermissionGuard(
+            new SqlAccessRepository($this->pdo, tablePrefix: $this->tablePrefix),
+            new SqlProfilePermissionRepository($this->pdo, tablePrefix: $this->tablePrefix),
+        ) : null);
     }
 
     /**
@@ -46,7 +53,7 @@ final readonly class RecordEmailAccessPolicy
         if (
             $companySql === self::SQL_DENY
             || !$context->ownerScopeEnabled
-            || $this->guard->canTool($context, 'bypass_owner_scope')
+            || $this->guard?->canTool($context, 'bypass_owner_scope') === true
         ) {
             return $companySql;
         }
@@ -79,7 +86,7 @@ final readonly class RecordEmailAccessPolicy
         if (
             $companySql === self::SQL_DENY
             || !$context->ownerScopeEnabled
-            || $this->guard->canTool($context, 'bypass_owner_scope')
+            || $this->guard?->canTool($context, 'bypass_owner_scope') === true
         ) {
             return $companySql;
         }
@@ -106,11 +113,10 @@ final readonly class RecordEmailAccessPolicy
         ?PermissionContext $context,
         ?PermissionGuard $guardOverride = null
     ): bool {
-        if ($context === null || !$context->isAuthenticated()) {
+        $activeGuard = $guardOverride ?? $this->guard;
+        if ($activeGuard === null || $context === null || !$context->isAuthenticated()) {
             return false;
         }
-
-        $activeGuard = $guardOverride ?? $this->guard;
         $emailRow = ($this->pdo !== null && $emailId > 0)
             ? $this->fetchEmailAuthRow($emailId)
             : null;
@@ -134,10 +140,16 @@ final readonly class RecordEmailAccessPolicy
         string $operation = 'read',
         ?PermissionGuard $guardOverride = null
     ): bool {
-        if ($this->pdo === null || $context === null || !$context->isAuthenticated() || $recordId <= 0) {
+        $activeGuard = $guardOverride ?? $this->guard;
+        if (
+            $activeGuard === null
+            || $this->pdo === null
+            || $context === null
+            || !$context->isAuthenticated()
+            || $recordId <= 0
+        ) {
             return false;
         }
-        $activeGuard = $guardOverride ?? $this->guard;
         $targetTable = $this->tablePrefix . 'mod_' . $moduleName . '_records';
         if (
             !\App\Core\Database\Security\SqlIdentifierValidator::isValid($targetTable)
@@ -165,7 +177,7 @@ final readonly class RecordEmailAccessPolicy
         array &$params,
         string $paramName
     ): string {
-        if ($context->actorTierId !== 2 || $this->guard->canView($context, 'all_companies', 'helpdesk')) {
+        if ($context->actorTierId !== 2 || $this->guard?->canView($context, 'all_companies', 'helpdesk') === true) {
             return '';
         }
         if ($context->actorCompanyId === null || $context->actorCompanyId <= 0) {
@@ -292,7 +304,9 @@ final readonly class RecordEmailAccessPolicy
 
     private function hasSharedWebmailAccess(PermissionContext $context): bool
     {
-        return $this->guard->canView($context, 'webmail', 'webmail')
-            || $this->guard->canView($context, 'emails', 'emails');
+        return $this->guard !== null && (
+            $this->guard->canView($context, 'webmail', 'webmail')
+            || $this->guard->canView($context, 'emails', 'emails')
+        );
     }
 }

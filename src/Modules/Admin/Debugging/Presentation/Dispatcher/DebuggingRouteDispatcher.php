@@ -56,7 +56,7 @@ final readonly class DebuggingRouteDispatcher implements ModuleRouteDispatcherIn
      */
     public function canDispatch(string $path): bool
     {
-        if (!(new TierPrefixResolver())->resolveTier()->isPanel()) {
+        if (!(new TierPrefixResolver())->resolveTier()->isControlPlane()) {
             return false;
         }
 
@@ -72,7 +72,7 @@ final readonly class DebuggingRouteDispatcher implements ModuleRouteDispatcherIn
             return null;
         }
 
-        if (!$this->resolveActiveTier($request)->isPanel()) {
+        if (!$this->resolveActiveTier($request)->isControlPlane()) {
             return ($this->psr17Factory ?? new Psr17Factory())->createResponse(403);
         }
 

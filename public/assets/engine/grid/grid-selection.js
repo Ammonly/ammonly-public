@@ -147,12 +147,11 @@
         const stStatus = st?.recordStatus != null ? String(st.recordStatus) : '';
         const status = domStatus || stStatus;
         const domLevel = document.getElementById(`engine-level-select-${moduleName}`)?.value;
-        const level = st?.level || urlParams.get('level') || urlParams.get('tier') || domLevel || '';
+        const level = st?.level || domLevel || document.body?.dataset?.managedTier || '';
         if (filterId) params.set('filter_id', filterId);
         if (status !== '') params.set('record_status', status);
-        if (level) params.set('level', level);
         appendColumnFilters(params, st, urlParams);
-        return params;
+        return { params, level };
     }
 
     function toggleAllFilter(moduleName) {
@@ -178,8 +177,9 @@
         if (!count || count <= 0) return;
         try {
             const api = resolveListApiUrl(moduleName);
-            const queryParams = buildActiveListQueryParams(moduleName, count);
-            const resp = await fetch(`${api}?${queryParams.toString()}`, {
+            const { params: queryParams, level } = buildActiveListQueryParams(moduleName, count);
+            const resp = await globalThis.AmmonlyApiClient.raw(`${api}?${queryParams.toString()}`, {
+                ...(level ? { tier: level } : {}),
                 headers: { 'Accept': 'application/json', 'X-Requested-With': 'XMLHttpRequest' },
             });
             if (resp.ok) {
@@ -218,8 +218,9 @@
         if (state.isAllFilterSelected && state.totalFilterCount > state.selectedIds.size) {
             try {
                 const api = resolveListApiUrl(moduleName);
-                const queryParams = buildActiveListQueryParams(moduleName, 10000);
-                const resp = await fetch(`${api}?${queryParams.toString()}`, {
+                const { params: queryParams, level } = buildActiveListQueryParams(moduleName, 10000);
+                const resp = await globalThis.AmmonlyApiClient.raw(`${api}?${queryParams.toString()}`, {
+                    ...(level ? { tier: level } : {}),
                     headers: { 'Accept': 'application/json', 'X-Requested-With': 'XMLHttpRequest' },
                 });
                 if (resp.ok) {

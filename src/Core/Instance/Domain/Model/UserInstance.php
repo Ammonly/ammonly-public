@@ -8,6 +8,8 @@ namespace App\Core\Instance\Domain\Model;
 
 defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
+use App\Shared\Http\SafeUriParser;
+
 /**
  * User Instance Domain Model representing a connected remote user application.
  *
@@ -72,5 +74,24 @@ final readonly class UserInstance
             'is_active' => $this->isActive,
             'description' => $this->description,
         ];
+    }
+
+    /**
+     * Extracts a human-readable host or endpoint label from `apiBaseUrl` for administrative UI banners.
+     */
+    public function resolveHostLabel(): string
+    {
+        $trimmed = trim($this->apiBaseUrl);
+        if ($trimmed !== '') {
+            $parsed = SafeUriParser::parse($trimmed);
+            $host = trim((string) ($parsed->host ?? ''));
+            if ($host !== '') {
+                $port = $parsed->port ?? null;
+
+                return $port !== null ? ($host . ':' . $port) : $host;
+            }
+        }
+
+        return trim($this->name) !== '' ? $this->name : ('instance-' . $this->id);
     }
 }

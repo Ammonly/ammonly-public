@@ -14,7 +14,7 @@ return [
     'table_name' => \App\Core\Tier\Domain\Model\AppTier::from('crm')->moduleTable('orders'),
     'table_alias' => 'ord',
     'route_url' => '/orders',
-    'api_endpoint' => '/htmx/engine/orders/list',
+    'api_endpoint' => '/api/v1/engine/orders/list',
     'icon_class' => 'bi bi-bag-check',
     'description' => 'Customer orders and order fulfillment pipeline',
     'tier' => 'crm',

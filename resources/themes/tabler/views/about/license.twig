@@ -6,7 +6,7 @@
     with an interactive switcher between the official legally binding English version (EN)
     and an explicitly marked unofficial Polish informational translation (PL).
 #}
-{% extends 'layouts/admin_main.twig' %}
+{% extends active_shell_template.twig_template|default('layouts/admin_main.twig') %}
 
 {% block workspace_breadcrumbs %}{% endblock %}
 

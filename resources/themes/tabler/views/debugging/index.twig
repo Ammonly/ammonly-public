@@ -4,7 +4,7 @@
   @file Tabler.io System Debugging & Log Inspection Dashboard
   @description Tier-isolated debugging configuration, safety timers, and live log examination.
 #}
-{% extends 'layouts/admin_main.twig' %}
+{% extends active_shell_template.twig_template|default('layouts/admin_main.twig') %}
 
 {% block title %}
     {{ (page_title|default('Debugging & Logs'))|trans('app')|default('Debugging & Logs')|e('html') }}
@@ -49,7 +49,7 @@
             <button type="button"
                     class="btn btn-sm btn-outline-secondary"
                     hx-get="{{ base_path|default('') }}/htmx/debugging/tier/{{
-                        active_tier|default('panel')|e('html_attr') }}"
+                        active_tier|default(current_level|default(''))|e('html_attr') }}"
                     hx-target="#tier-content-container"
                     hx-indicator="#tier-loading-indicator"
                     title="{{ 'Refresh'|trans('app')|default('Refresh') }}"
@@ -57,11 +57,13 @@
                 <i class="bi bi-arrow-repeat me-1" aria-hidden="true"></i>
                 {{ 'Refresh'|trans('app')|default('Refresh') }}
             </button>
-            <a href="{{ base_path|default('') }}/settings/parameters?tier={{ active_tier|default('panel') }}"
+            {% if can_view('settings_parameters') %}
+            <a href="{{ base_path|default('') }}/settings/parameters"
                class="btn btn-sm btn-outline-secondary">
                 <i class="bi bi-sliders2 me-1" aria-hidden="true"></i>
                 {{ 'Log parameters'|trans }}
             </a>
+            {% endif %}
         </div>
     </div>
 

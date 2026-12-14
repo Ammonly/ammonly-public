@@ -26,6 +26,14 @@
     box-sizing: border-box;
 }
 
+@media (max-width: 575.98px) {
+    .grid-stack-item-content > .card-header:is(.record-detail-card-header, .extension-tabs-toolbar),
+    .grid-stack-item-content > form > .card-header:is(.record-detail-card-header, .extension-tabs-toolbar) {
+        height: auto;
+        max-height: none;
+    }
+}
+
 .widget-header-draggable .card-title,
 .widget-diagnostics-card .card-title,
 .grid-stack-item .card-title,

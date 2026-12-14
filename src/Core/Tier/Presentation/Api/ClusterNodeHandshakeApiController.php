@@ -25,6 +25,7 @@ use App\Core\Tier\Application\Service\NodeClusterIdentityService;
 use App\Core\Tier\Application\Service\TierPrefixResolver;
 use App\Core\Tier\Domain\Model\AppTier;
 use App\Core\Updater\Service\OfflineModeService;
+use App\Shared\Infrastructure\Http\ApiResponseTrait;
 use App\Shared\Infrastructure\Validation\RequestValidationService;
 use Psr\Http\Message\ResponseFactoryInterface;
 use Psr\Http\Message\ResponseInterface;
@@ -39,7 +40,8 @@ use Yiisoft\Cache\File\FileCache;
  */
 final readonly class ClusterNodeHandshakeApiController
 {
-    private const string JSON_CONTENT_TYPE = 'application/json; charset=UTF-8';
+    use ApiResponseTrait;
+
     private const string MODULE_CLUSTER_NODES = 'cluster_nodes';
     private const string MODULE_SERVER_INSTANCES = 'server_instances';
 
@@ -312,7 +314,7 @@ final readonly class ClusterNodeHandshakeApiController
         string $nonce,
         string $signature,
     ): bool {
-        $rawBody = $this->resolveRawBodyForHmac($request);
+        $rawBody = TierSignaturePayload::extractSignableBody($request);
         $signer = new TierCryptographicSigner([AppTier::panel()->value => $signingKey]);
         $rawPath = $request->getUri()->getPath();
         $tierAlt = implode('|', array_map(static fn(string $n) => preg_quote($n, '#'), TierRegistry::names()));
@@ -336,23 +338,6 @@ final readonly class ClusterNodeHandshakeApiController
         return false;
     }
 
-    private function resolveRawBodyForHmac(ServerRequestInterface $request): string
-    {
-        $stream = $request->getBody();
-        $raw = (string) $stream;
-        if ($stream->isSeekable()) {
-            $stream->rewind();
-        }
-        if ($raw !== '') {
-            return $raw;
-        }
-        $parsed = $request->getParsedBody();
-
-        return is_array($parsed) && $parsed !== []
-            ? (string) json_encode($parsed, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE)
-            : '';
-    }
-
     private function resolveLocalTier(ServerRequestInterface $request): AppTier
     {
         $attr = $request->getAttribute('app_tier') ?? $request->getAttribute('request_tier');
@@ -374,10 +359,6 @@ final readonly class ClusterNodeHandshakeApiController
      */
     private function jsonResponse(int $status, array $payload): ResponseInterface
     {
-        $response = $this->responseFactory->createResponse($status)
-            ->withHeader('Content-Type', self::JSON_CONTENT_TYPE);
-        $response->getBody()->write((string) json_encode($payload, JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE));
-
-        return $response;
+        return $this->buildJsonResponse($this->responseFactory, $payload, $status);
     }
 }

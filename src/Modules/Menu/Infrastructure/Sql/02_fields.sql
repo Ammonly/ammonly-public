@@ -93,8 +93,14 @@ VALUES
  NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, 'e.g. assoc_menu_about', 1, 1),
 
 -- Section 204: Access & System Info
-(2, 'view_access', 'mn.view_access', 'Visibility Access', 6001, 1, 1, 0, 0, 0, 0, 100, 204, 1280, NULL, NULL,
+(2, 'view_access', 'mn.view_access', 'Visibility Access', 6015, 1, 1, 0, 0, 0, 0, 100, 204, 1280, NULL, NULL,
  NULL, NULL, NULL, NULL, NULL, 'guest', NULL, 1, 1),
+(2, 'allowed_profile_ids', 'mn.allowed_profile_ids', 'Allowed Permission Profiles',
+ 7005, 0, 1, 0, 0, 0, 0, 101, 204, NULL,
+ 'system_profiles', 'p_mod_profiles_records', 'id', 'name', NULL, NULL, NULL, NULL, NULL, 1, 1),
+(2, 'allowed_access_ids', 'mn.allowed_access_ids', 'Allowed Access Policies',
+ 7005, 0, 1, 0, 0, 0, 0, 102, 204, NULL,
+ 'system_access', 'p_mod_access_records', 'id', 'name', NULL, NULL, NULL, NULL, NULL, 1, 1),
 (2, 'id', 'mn.id', 'ID', 2001, 1, 1, 0, 0, 1, 1, 105, 204, NULL, NULL, NULL,
  NULL, NULL, NULL, NULL, NULL, NULL, NULL, 1, 1),
 (2, 'path', 'mn.path', 'Tree Path', 1001, 1, 1, 0, 0, 1, 1, 108, 204, NULL, NULL, NULL,

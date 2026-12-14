@@ -14,36 +14,13 @@
         .replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;')
         .replaceAll('"', '&quot;').replaceAll("'", '&#39;');
     function resolveActiveTier() {
-        const m = /[?&](?:tier|level)=([^&#]+)/.exec(String(globalThis.location?.search || ''));
-        if (m?.[1]) return decodeURIComponent(m[1]).trim().toLowerCase();
         const el = document.querySelector('.dashboard-section[data-tier], .engine-module-section[data-tier]');
-        return String(el?.dataset?.tier || '').trim().toLowerCase();
+        const domTier = el?.dataset?.tier || document.body?.dataset?.managedTier || '';
+        return String(domTier).trim().toLowerCase();
     }
-    function showToast(message, type = 'success') {
-        let container = document.getElementById('global-toast-container');
-        if (!container) {
-            container = document.createElement('div');
-            container.id = 'global-toast-container';
-            container.className = 'toast-container position-fixed bottom-0 end-0 p-3 z-3';
-            document.body.appendChild(container);
-        }
-        const safeTypeCls = escapeHtml(type);
-        const toastEl = document.createElement('div');
-        toastEl.className = `toast align-items-center text-bg-${safeTypeCls} border-0 show shadow-lg mb-2`;
-        toastEl.setAttribute('role', 'alert');
-        toastEl.setAttribute('aria-live', 'assertive');
-        toastEl.setAttribute('aria-atomic', 'true');
-        toastEl.innerHTML = `<div class="d-flex"><div class="toast-body d-flex align-items-center gap-2">`
-            + `<i class="bi bi-check-circle-fill fs-5" aria-hidden="true"></i>`
-            + `<span>${escapeHtml(message)}</span></div>`
-            + `<button type="button" class="btn-close btn-close-white me-2 m-auto" `
-            + `data-bs-dismiss="toast" aria-label="Close"></button></div>`;
-        container.appendChild(toastEl);
-        setTimeout(() => {
-            toastEl.classList.remove('show');
-            setTimeout(() => toastEl.remove(), 300);
-        }, 3500);
-    }
+    const showToast = (msg, type = "info") => (globalThis.AmmonlyUtils?.showToast
+        ? globalThis.AmmonlyUtils.showToast(type, msg)
+        : (globalThis.ToastNotifier?.show?.(msg, type) ?? globalThis.showToast?.(msg, type)));
 
     function handleWidgetResize(el) {
         if (el && globalThis.AmmonlyChartWidgetEngine) {
@@ -212,6 +189,26 @@
 
         loadSeqByModule: new Map(),
 
+        /** Consumes one-shot SSR widget descriptors when viewport device class matches SSR device class. */
+        consumeInitialWidgets(gridElement, deviceClass, effectiveFilterId) {
+            const raw = gridElement?.dataset?.initialWidgets;
+            if (typeof raw !== 'string' || raw === '') {
+                return null;
+            }
+            const ssrDevice = gridElement.dataset.initialDevice || 'desktop';
+            delete gridElement.dataset.initialWidgets;
+            delete gridElement.dataset.initialDevice;
+            if (effectiveFilterId || deviceClass !== ssrDevice) {
+                return null;
+            }
+            try {
+                const parsed = JSON.parse(raw);
+                return Array.isArray(parsed) ? parsed : null;
+            } catch {
+                return null;
+            }
+        },
+
         /** Loads all widgets for the given module and optional grid filter. */
         async loadGridWidgets(moduleName, gridFilterId = null, retryCount = 0) {
             const gridElement = document.getElementById(`gridstack-${moduleName}`);
@@ -233,16 +230,27 @@
             this.updatePlaceholder(placeholder, true);
             grid.removeAll(true);
             gridElement.querySelectorAll('.grid-stack-item, .js-grid-tab-loading').forEach((el) => el.remove());
-            const loadingEl = document.createElement('div');
-            loadingEl.className = 'js-grid-tab-loading text-center py-5 text-muted w-100';
-            loadingEl.innerHTML = '<span class="spinner-border spinner-border-sm me-2" role="status"></span>'
-                + escapeHtml(__t('Loading...'));
-            gridElement.appendChild(loadingEl);
 
             const deviceClass = this.getDeviceClass();
             const effectiveFilterId = typeof this.resolveEffectiveFilterId === 'function'
                 ? this.resolveEffectiveFilterId(moduleName, gridFilterId)
                 : gridFilterId;
+            const ssrWidgets = this.consumeInitialWidgets(gridElement, deviceClass, effectiveFilterId);
+            if (Array.isArray(ssrWidgets)) {
+                const hasSsrWidgets = ssrWidgets.length > 0;
+                this.updatePlaceholder(placeholder, hasSsrWidgets);
+                if (hasSsrWidgets) {
+                    this.renderWidgetTiles(grid, gridElement, ssrWidgets, moduleName);
+                    this.initEngines(gridElement);
+                }
+                return;
+            }
+
+            const loadingEl = document.createElement('div');
+            loadingEl.className = 'js-grid-tab-loading text-center py-5 text-muted w-100';
+            loadingEl.innerHTML = '<span class="spinner-border spinner-border-sm me-2" role="status"></span>'
+                + escapeHtml(__t('Loading...'));
+            gridElement.appendChild(loadingEl);
             const params = new URLSearchParams({ device_class: deviceClass, lazy: '1' });
             if (effectiveFilterId) {
                 params.set('filter_id', String(effectiveFilterId));
@@ -254,9 +262,6 @@
                 params.set('tab_id', String(effectiveTabId));
             }
             const tier = typeof resolveActiveTier === 'function' ? resolveActiveTier() : '';
-            if (tier) {
-                params.set('tier', tier);
-            }
             const rawUrl = `/api/v1/engine/${encodeURIComponent(moduleName)}/grid?${params.toString()}`;
             const url = globalThis.AmmonlyUtils?.prefixPath ? globalThis.AmmonlyUtils.prefixPath(rawUrl) : rawUrl;
 
@@ -264,7 +269,8 @@
                 const csrfMeta = document.querySelector('meta[name="csrf-token"]');
                 const csrfToken = csrfMeta ? csrfMeta.getAttribute('content') || '' : '';
 
-                const response = await fetch(url, {
+                const response = await globalThis.AmmonlyApiClient.raw(url, {
+                    ...(tier ? { tier } : {}),
                     headers: {
                         'Accept': 'application/json',
                         'X-Requested-With': 'XMLHttpRequest',
@@ -323,15 +329,14 @@
             if (!container) return;
             try {
                 const tier = resolveActiveTier();
-                const qs = [forceRefresh ? 'force_refresh=1' : '', tier ? `tier=${encodeURIComponent(tier)}` : '']
-                    .filter(Boolean);
-                const refreshParam = qs.length > 0 ? `?${qs.join('&')}` : '';
+                const refreshParam = forceRefresh ? '?force_refresh=1' : '';
                 const rawRenderUrl = `/api/v1/engine/${encodeURIComponent(moduleName)}/widget/` +
                     `${encodeURIComponent(relationId)}/render${refreshParam}`;
                 const renderUrl = globalThis.AmmonlyUtils?.prefixPath
                     ? globalThis.AmmonlyUtils.prefixPath(rawRenderUrl)
                     : rawRenderUrl;
-                const response = await fetch(renderUrl, {
+                const response = await globalThis.AmmonlyApiClient.raw(renderUrl, {
+                    ...(tier ? { tier } : {}),
                     credentials: 'same-origin',
                     headers: { 'Accept': 'text/html', 'X-Requested-With': 'XMLHttpRequest' }
                 });

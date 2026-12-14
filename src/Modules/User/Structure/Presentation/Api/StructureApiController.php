@@ -8,6 +8,7 @@ namespace App\Modules\Structure\Presentation\Api;
 
 defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
+use App\Shared\Infrastructure\Validation\RequestValidationService;
 use App\Core\Engine\{
     Application\Security\PermissionGuard, Application\Service\SystemLevelResolver, Domain\Model\PermissionContext,
 };
@@ -114,14 +115,14 @@ final readonly class StructureApiController
     private function resolveBoundTier(?ServerRequestInterface $request, ?PermissionContext $ctx): ?string
     {
         $localTier = (new TierPrefixResolver())->resolveTier();
-        if (!$localTier->isPanel()) {
+        if (!$localTier->isControlPlane()) {
             return $localTier->value;
         }
         $effective = $this->resolveContext($request, $ctx);
         $actorTier = $effective !== null ? AppTier::tryFromTierId($effective->actorTierId) : null;
         $canCrossTier = $effective !== null
             && $this->permissionGuard !== null
-            && $actorTier?->isPanel() === true
+            && $actorTier?->isControlPlane() === true
             && (
                 $this->permissionGuard->canTool($effective, 'structure')
                 || $this->permissionGuard->canTool($effective, 'server_instances')
@@ -136,7 +137,7 @@ final readonly class StructureApiController
         $rawTier = null;
         if ($request !== null) {
             $q = $request->getQueryParams();
-            $body = is_array($request->getParsedBody()) ? $request->getParsedBody() : [];
+            $body = RequestValidationService::extractBody($request);
             $rawTier = $q['tier'] ?? $q['level'] ?? $body['tier'] ?? $body['level'] ?? null;
         }
         $candidate = is_string($rawTier) && trim($rawTier) !== ''
@@ -150,7 +151,7 @@ final readonly class StructureApiController
     {
         $effective = $this->resolveContext($req, $ctx);
         $actorTier = $effective !== null ? AppTier::tryFromTierId($effective->actorTierId) : null;
-        if ($actorTier === null || !$actorTier->isPanel()) {
+        if ($actorTier === null || !$actorTier->isControlPlane()) {
             return null;
         }
         $boundTier = $this->resolveBoundTier($req, $effective);
@@ -262,7 +263,7 @@ final readonly class StructureApiController
             return $denied;
         }
 
-        $body = is_array($request->getParsedBody()) ? $request->getParsedBody() : [];
+        $body = RequestValidationService::extractBody($request);
         $targetId = (int) ($body['target_id'] ?? 0);
         if ($targetId <= 0 || $targetId === $id) {
             $errMsg = 'Valid target structure ID is required for reassignment.';
@@ -334,7 +335,7 @@ final readonly class StructureApiController
             return $denied;
         }
 
-        $body = is_array($request->getParsedBody()) ? $request->getParsedBody() : [];
+        $body = RequestValidationService::extractBody($request);
         $rawUserIds = $body['user_ids'] ?? [];
         $userIds = is_array($rawUserIds) ? array_values(array_filter(array_map('intval', $rawUserIds))) : [];
 

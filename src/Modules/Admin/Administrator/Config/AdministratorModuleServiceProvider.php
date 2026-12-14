@@ -62,14 +62,12 @@ final class AdministratorModuleServiceProvider
                 TwigEnvironment $twig,
                 Psr17Factory $psr17,
                 AdministratorSecurityHistoryService $service,
-                ?\App\Core\Engine\Application\Security\PermissionGuard $guard = null,
-                ?AdministratorRepositoryInterface $adminRepo = null
+                ?\App\Core\Engine\Application\Security\PermissionGuard $guard = null
             ): AdministratorSecurityHistoryHtmxController => new AdministratorSecurityHistoryHtmxController(
                 $twig,
                 $psr17,
                 $service,
-                $guard,
-                $adminRepo
+                $guard
             ),
 
             ListAdministratorsHandler::class => static fn(

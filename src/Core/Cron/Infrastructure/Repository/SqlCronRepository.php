@@ -9,21 +9,19 @@ namespace App\Core\Cron\Infrastructure\Repository;
 defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
 use App\Core\Cron\Domain\Repository\CronRepositoryInterface;
-use App\Core\Database\Security\SqlIdentifierValidator;
+use App\Core\Database\Repository\AbstractSqlRepository;
 use App\Core\Session\Infrastructure\Handler\SessionLifecycleArchiver;
-use App\Core\Tier\Application\Service\TierPrefixResolver;
-use PDO;
 use Exception;
+use PDO;
 
 /**
  * SQL persistence implementation of CronRepositoryInterface.
  *
  * @package App\Core\Cron\Infrastructure\Repository
  */
-final readonly class SqlCronRepository implements CronRepositoryInterface
+final readonly class SqlCronRepository extends AbstractSqlRepository implements CronRepositoryInterface
 {
     private const string DATETIME_FORMAT = 'Y-m-d H:i:s';
-    private string $tablePrefix;
 
     /**
      * SqlCronRepository constructor.
@@ -31,12 +29,9 @@ final readonly class SqlCronRepository implements CronRepositoryInterface
      * @param PDO         $pdo         PDO database connection instance.
      * @param string|null $tablePrefix Optional database table prefix.
      */
-    public function __construct(
-        private PDO $pdo,
-        ?string $tablePrefix = null
-    ) {
-        $resolvedPrefix = $tablePrefix ?? (new TierPrefixResolver())->resolvePrefix();
-        $this->tablePrefix = SqlIdentifierValidator::assertIdentifier($resolvedPrefix, 'table_prefix');
+    public function __construct(PDO $pdo, ?string $tablePrefix = null)
+    {
+        parent::__construct($pdo, $tablePrefix);
     }
 
     /**
@@ -44,12 +39,11 @@ final readonly class SqlCronRepository implements CronRepositoryInterface
      */
     public function listActiveTasks(): array
     {
-        $cronTable = $this->tablePrefix . 'mod_cron_records';
-        $sql = sprintf(
-            'SELECT `id`, `name`, `label`, `command_class`, `expression`, `timeout_seconds`, ' .
-            '`is_running`, `last_run_at` FROM `%s` WHERE `is_active` = 1',
-            $cronTable
-        );
+        $cronTable = $this->quotedPrefixedTable('mod_cron_records');
+        $projection = $this->buildColumnProjection([
+            'id', 'name', 'label', 'command_class', 'expression', 'timeout_seconds', 'is_running', 'last_run_at',
+        ]);
+        $sql = sprintf('SELECT %s FROM %s WHERE `is_active` = 1', $projection, $cronTable);
 
         try {
             $stmt = $this->pdo->prepare($sql);
@@ -70,7 +64,7 @@ final readonly class SqlCronRepository implements CronRepositoryInterface
      */
     public function lockTask(int $jobId): bool
     {
-        $cronTable = SqlIdentifierValidator::quote($this->tablePrefix . 'mod_cron_records');
+        $cronTable = $this->quotedPrefixedTable('mod_cron_records');
         $sql = sprintf(
             'UPDATE %s SET `is_running` = 1, `last_run_at` = :now WHERE `id` = :id AND `is_running` = 0',
             $cronTable

@@ -15,7 +15,7 @@ return [
     'table_name' => \App\Core\Tier\Domain\Model\AppTier::from('panel')->coreTable('relation_grid_records'),
     'table_alias' => 'relgrid',
     'route_url' => '/system/relations-grid',
-    'api_endpoint' => '/htmx/engine/system_relations_grid/list',
+    'api_endpoint' => '/api/v1/engine/system_relations_grid/list',
     'icon_class' => 'bi bi-grid-1x2-fill',
     'description' => 'Gridstack widget layout relations catalog',
     'id' => 30,

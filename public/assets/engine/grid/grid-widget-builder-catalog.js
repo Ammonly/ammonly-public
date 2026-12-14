@@ -18,29 +18,21 @@
     let activeSearchQuery = "";
 
     function withTierParam(url) {
-        const m = /[?&](?:tier|level)=([^&#]+)/.exec(String(globalThis.location?.search || ""));
-        const domTier = document.querySelector(
-            ".dashboard-section[data-tier], .engine-module-section[data-tier]"
-        )?.dataset?.tier || "";
-        const tier = (m?.[1] ? decodeURIComponent(m[1]) : domTier).trim().toLowerCase();
-        if (!tier) return url;
-        const sep = url.includes("?") ? "&" : "?";
-        return `${url}${sep}tier=${encodeURIComponent(tier)}`;
+        return globalThis.AmmonlyUtils?.prefixPath ? globalThis.AmmonlyUtils.prefixPath(url) : url;
     }
 
-    function getCsrfToken() {
-        return document.querySelector('meta[name="csrf-token"]')?.getAttribute("content") || "";
-    }
+    const getCsrfToken = () => globalThis.AmmonlyApiClient?.getCsrfToken?.()
+        || globalThis.AmmonlyUtils?.getCsrfToken?.()
+        || (typeof document !== "undefined"
+            ? (document.querySelector?.('meta[name="csrf-token"]')?.getAttribute?.("content")
+                || document.querySelector?.('meta[name="csrf-token"]')?.content || "")
+            : "");
 
-    function escapeHtml(str) {
-        if (!str) return "";
-        return String(str)
-            .replaceAll("&", "&amp;")
-            .replaceAll("<", "&lt;")
-            .replaceAll(">", "&gt;")
-            .replaceAll('"', "&quot;")
-            .replaceAll("'", "&#039;");
-    }
+    const escapeHtml = (val) => globalThis.AmmonlyUtils?.escapeHtml
+        ? globalThis.AmmonlyUtils.escapeHtml(val)
+        : String(val ?? "").replace(/[&<>"']/g, (c) => (
+            { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#039;" }[c]
+        ));
 
     function resolveCategoryBadgeLabel(category) {
         const clean = String(category || "chart").toLowerCase();
@@ -228,7 +220,7 @@
         const url = withTierParam(baseUrl);
 
         try {
-            const response = await fetch(url, { headers: { Accept: "application/json" } });
+            const response = await globalThis.AmmonlyApiClient.raw(url, { headers: { Accept: "application/json" } });
             if (!response.ok) {
                 container.innerHTML = '<div class="col-12 text-center text-muted small py-3">'
                     + escapeHtml(__t("Failed to fetch widget catalog.")) + "</div>";
@@ -274,7 +266,7 @@
 
         try {
             const url = withTierParam(`/api/v1/engine/widgets/hidden?module=${encodeURIComponent(targetMod)}`);
-            const response = await fetch(url, { headers: { Accept: "application/json" } });
+            const response = await globalThis.AmmonlyApiClient.raw(url, { headers: { Accept: "application/json" } });
             if (!response.ok) {
                 container.innerHTML = '<div class="col-12 text-center text-muted small py-3">'
                     + escapeHtml(__t("Failed to fetch hidden widgets.")) + "</div>";
@@ -352,7 +344,8 @@
                 + escapeHtml(__t("Restoring..."));
         }
         try {
-            const response = await fetch(withTierParam(`/api/v1/engine/widgets/${relationId}/restore`), {
+            const restoreUrl = withTierParam(`/api/v1/engine/widgets/${relationId}/restore`);
+            const response = await globalThis.AmmonlyApiClient.raw(restoreUrl, {
                 method: "POST",
                 headers: {
                     "Content-Type": "application/json",

@@ -8,6 +8,12 @@
  */
 
 (() => {
+    function clearDomNode(n) {
+        if (!n) return;
+        if (globalThis.AmmonlyDom?.clear) globalThis.AmmonlyDom.clear(n);
+        else if (n.replaceChildren) n.replaceChildren();
+        else n.textContent = "";
+    }
     function closeDropdown() {
         globalThis.AmmonlyInventoryCatalog?.closeSuggestDropdown?.();
     }
@@ -65,7 +71,7 @@
         try {
             const allowedRates = JSON.parse(item.taxRates);
             if (Array.isArray(allowedRates) && allowedRates.length > 0) {
-                taxSelect.innerHTML = "";
+                clearDomNode(taxSelect);
                 allowedRates.forEach((tr) => {
                     const opt = document.createElement("option");
                     opt.value = tr.rate_percent;

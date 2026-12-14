@@ -8,11 +8,11 @@ namespace App\Modules\Mail\Presentation\Htmx;
 
 defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
+use App\Shared\Infrastructure\Validation\RequestValidationService;
 use App\Core\Tier\Domain\Service\TierRegistry;
 use App\Modules\Mail\Application\Service\WebmailAuthService;
 use App\Modules\Mail\Application\Service\WebmailFolderService;
 use App\Modules\Mail\Domain\Model\MailFolderDto;
-use App\Modules\Mail\Domain\Repository\MailRepositoryInterface;
 use Psr\Http\Message\ResponseFactoryInterface;
 use Psr\Http\Message\ResponseInterface;
 use Psr\Http\Message\ServerRequestInterface;
@@ -37,7 +37,6 @@ final readonly class WebmailFoldersHtmxController
         private ResponseFactoryInterface $responseFactory,
         private WebmailAuthService $authService,
         private WebmailFolderService $folderService,
-        private MailRepositoryInterface $mailRepo,
         ?WebmailMailboxActionsHtmxController $mailboxActionsController = null,
         ?WebmailFolderModalsHtmxController $folderModalsController = null
     ) {
@@ -46,8 +45,7 @@ final readonly class WebmailFoldersHtmxController
             $this->currentUser,
             $this->responseFactory,
             $this->authService,
-            $this->folderService,
-            $this->mailRepo
+            $this->folderService
         );
         $this->folderModalsController = $folderModalsController ?? new WebmailFolderModalsHtmxController(
             $this->twig,
@@ -174,7 +172,7 @@ final readonly class WebmailFoldersHtmxController
     public function createFolder(ServerRequestInterface $request): ResponseInterface
     {
         $userId = (int) $this->currentUser->getId();
-        $body = (array) $request->getParsedBody();
+        $body = RequestValidationService::extractBody($request);
         $mailboxId = (int) ($body['mailbox_id'] ?? 0);
         $name = trim((string) ($body['name'] ?? ''));
         $parent = isset($body['parent']) && $body['parent'] !== '' ? (string) $body['parent'] : null;
@@ -214,7 +212,7 @@ final readonly class WebmailFoldersHtmxController
     public function reorderFolder(ServerRequestInterface $request): ResponseInterface
     {
         $userId = (int) $this->currentUser->getId();
-        $body = (array) $request->getParsedBody();
+        $body = RequestValidationService::extractBody($request);
         $mailboxId = (int) ($body['mailbox_id'] ?? 0);
         $folderPath = (string) ($body['folder_path'] ?? '');
         $targetFolder = (string) ($body['target_folder'] ?? '');
@@ -259,7 +257,7 @@ final readonly class WebmailFoldersHtmxController
     public function nestFolder(ServerRequestInterface $request): ResponseInterface
     {
         $userId = (int) $this->currentUser->getId();
-        $body = (array) $request->getParsedBody();
+        $body = RequestValidationService::extractBody($request);
         $mailboxId = (int) ($body['mailbox_id'] ?? 0);
         $folderPath = (string) ($body['folder_path'] ?? '');
         $newParent = isset($body['new_parent']) && $body['new_parent'] !== ''
@@ -278,7 +276,7 @@ final readonly class WebmailFoldersHtmxController
     public function renameFolder(ServerRequestInterface $request): ResponseInterface
     {
         $userId = (int) $this->currentUser->getId();
-        $body = (array) $request->getParsedBody();
+        $body = RequestValidationService::extractBody($request);
         $mailboxId = (int) ($body['mailbox_id'] ?? 0);
         $oldPath = (string) ($body['old_path'] ?? '');
         $newName = trim((string) ($body['new_name'] ?? ''));
@@ -296,7 +294,7 @@ final readonly class WebmailFoldersHtmxController
     public function deleteFolder(ServerRequestInterface $request): ResponseInterface
     {
         $userId = (int) $this->currentUser->getId();
-        $body = (array) $request->getParsedBody();
+        $body = RequestValidationService::extractBody($request);
         $mailboxId = (int) ($body['mailbox_id'] ?? 0);
         $folderPath = (string) ($body['folder_path'] ?? '');
 

@@ -15,7 +15,7 @@ return [
     'table_name'       => \App\Core\Tier\Domain\Model\AppTier::from('crm')->moduleTable('process_targets'),
     'table_alias'      => 'ptg',
     'route_url'        => '/process-targets',
-    'api_endpoint'     => '/htmx/engine/process_targets/list',
+    'api_endpoint'     => '/api/v1/engine/process_targets/list',
     'icon_class'       => 'bi bi-flag-fill',
     'description'      => 'Declarative quotas and KPI targets for any process-enabled module',
     'tier'             => 'crm',

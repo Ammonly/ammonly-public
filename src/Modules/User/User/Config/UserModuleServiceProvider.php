@@ -111,7 +111,7 @@ final class UserModuleServiceProvider implements ServiceProviderInterface
                 $api,
                 $currentUser,
                 $session,
-                $ssoRepo
+                new \App\Core\Security\Sso\Application\Service\SsoPublicProviderCatalogService($ssoRepo)
             ),
 
             SsoProviderRepositoryInterface::class => static fn(PDO $pdo): SsoProviderRepositoryInterface

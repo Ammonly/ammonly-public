@@ -131,7 +131,7 @@ class InitialUserProvisioner implements ResettableCacheInterface
             'lastName'      => $identity['lastName'],
             'initials'      => $identity['initials'],
             'title'         => $identity['title'],
-            'isSuperuser'   => AppTier::fromProfile($profile)->isPanel(),
+            'isSuperuser'   => AppTier::fromProfile($profile)->isControlPlane(),
             'color'         => $identity['color'],
         ]);
 
@@ -277,7 +277,7 @@ class InitialUserProvisioner implements ResettableCacheInterface
         $cCn = trim($data['firstName'] . ' ' . $data['lastName']);
         $now = date('Y-m-d H:i:s');
 
-        $isUser = AppTier::fromProfile($profile)->isCrm();
+        $isUser = AppTier::fromProfile($profile)->hasCapability('crm');
         $recordData = [
             'username' => $data['username'], 'first_name' => $data['firstName'],
             'last_name' => $data['lastName'], 'c_cn' => $cCn, 'parent_id' => null,

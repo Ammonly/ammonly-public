@@ -121,7 +121,7 @@ final readonly class ShopCartWebController
     {
         [$token, $isNew] = $this->resolveCartToken($request);
         $customerId = $this->sessionManager?->getAuthenticatedCustomerId($request, $this->session);
-        $body = (array) $request->getParsedBody();
+        $body = RequestValidationService::extractBody($request);
         $itemId = isset($body['item_id']) && is_numeric($body['item_id']) ? (int) $body['item_id'] : 0;
         $quantity = isset($body['quantity']) && is_numeric($body['quantity']) ? (int) $body['quantity'] : 1;
         $cart = null;
@@ -154,7 +154,7 @@ final readonly class ShopCartWebController
     {
         [$token, $isNew] = $this->resolveCartToken($request);
         $customerId = $this->sessionManager?->getAuthenticatedCustomerId($request, $this->session);
-        $body = (array) $request->getParsedBody();
+        $body = RequestValidationService::extractBody($request);
         $query = $request->getQueryParams();
         $rawItemId = $body['item_id'] ?? ($query['item_id'] ?? 0);
         $itemId = is_numeric($rawItemId) ? (int) $rawItemId : 0;
@@ -344,7 +344,7 @@ final readonly class ShopCartWebController
         if (strtolower(trim($request->getHeaderLine('HX-Target'))) === 'shop-cart-main') {
             return true;
         }
-        $body = (array) $request->getParsedBody();
+        $body = RequestValidationService::extractBody($request);
 
         return !empty($body['cart_page']);
     }

@@ -13,15 +13,15 @@ use App\Core\Engine\Application\Security\PermissionGuard;
 use App\Modules\Integrations\Application\Service\EmailSecurityScanner;
 use App\Modules\Mail\Application\Contract\EmailContextAssociationServiceInterface;
 use App\Modules\Mail\Application\Contract\EmailContextCrmResolverInterface;
+use App\Modules\Mail\Application\Service\Compose\WebmailAttachmentStagingService;
+use App\Modules\Mail\Application\Service\Compose\WebmailCalendarInviteEnricher;
+use App\Modules\Mail\Application\Service\Compose\WebmailTemplateLookupService;
 use App\Modules\Mail\Application\Service\WebmailAuthService;
 use App\Modules\Mail\Application\Service\WebmailFolderService;
 use App\Modules\Mail\Application\Service\WebmailMessageService;
 use App\Modules\Mail\Domain\Contract\WebmailSenderServiceInterface;
-use App\Modules\Mail\Domain\Repository\MailRepositoryInterface;
-use App\Modules\Mail\Domain\Repository\WebmailRecipientLookupRepositoryInterface;
 use App\Modules\Mail\Presentation\Security\WebmailPermissionAuthorizer;
 use App\Modules\Pdf\Application\Service\PdfGeneratorServiceInterface;
-use App\Modules\Pdf\Domain\Repository\PdfTemplateRepositoryInterface;
 use Psr\Http\Message\ResponseFactoryInterface;
 use Psr\Http\Message\ResponseInterface;
 use Psr\Http\Message\ServerRequestInterface;
@@ -49,21 +49,18 @@ final readonly class WebmailHtmxController
         private WebmailFolderService $folderService,
         private WebmailMessageService $messageService,
         private WebmailSenderServiceInterface $senderService,
-        private MailRepositoryInterface $mailRepo,
         private ?EmailSecurityScanner $securityScanner = null,
         private ?EmailContextAssociationServiceInterface $associationService = null,
         ?WebmailFoldersHtmxController $foldersController = null,
         ?WebmailComposeHtmxController $composeController = null,
         ?WebmailMessageDetailHtmxController $detailController = null,
         private ?PdfGeneratorServiceInterface $pdfGenerator = null,
-        private ?PdfTemplateRepositoryInterface $pdfTemplateRepo = null,
         ?WebmailMessageActionHtmxController $actionController = null,
         ?WebmailSettingsHtmxController $settingsController = null,
         ?WebmailMessageListHtmxController $listController = null,
         private ?PermissionGuard $permissionGuard = null,
         private ?PermissionContextFactory $contextFactory = null,
         private ?EmailContextCrmResolverInterface $crmResolver = null,
-        private ?WebmailRecipientLookupRepositoryInterface $recipientRepo = null,
         ?WebmailPermissionAuthorizer $authorizer = null,
         private ?WebmailAttachmentStagingService $stagingService = null,
         private ?WebmailCalendarInviteEnricher $calendarEnricher = null,
@@ -78,13 +75,13 @@ final readonly class WebmailHtmxController
             ?? new WebmailPermissionAuthorizer($this->permissionGuard, $this->contextFactory);
         $this->foldersController = $foldersController ?? new WebmailFoldersHtmxController(
             $this->twig, $this->currentUser, $this->responseFactory,
-            $this->authService, $this->folderService, $this->mailRepo
+            $this->authService, $this->folderService
         );
         $this->composeController = $composeController ?? new WebmailComposeHtmxController(
             $this->twig, $this->currentUser, $this->responseFactory, $this->authService,
-            $this->messageService, $this->senderService, $this->mailRepo,
-            $this->pdfGenerator, $this->pdfTemplateRepo, $this->stagingService, $this->calendarEnricher,
-            null, $this->templateLookupService, $this->permissionGuard, $this->contextFactory, $this->recipientRepo
+            $this->messageService, $this->senderService,
+            $this->pdfGenerator, $this->stagingService, $this->calendarEnricher,
+            null, $this->templateLookupService, $this->permissionGuard, $this->contextFactory
         );
         $this->detailController = $detailController ?? new WebmailMessageDetailHtmxController(
             $this->twig, $this->currentUser, $this->responseFactory, $this->messageService,
@@ -97,7 +94,7 @@ final readonly class WebmailHtmxController
         );
         $this->settingsController = $settingsController ?? new WebmailSettingsHtmxController(
             $this->twig, $this->currentUser, $this->responseFactory, $this->authService, $this->folderService,
-            null, $this->contextFactory, $this->mailRepo, $this->encryption, $this->oauthTokenService
+            null, $this->contextFactory, $this->encryption, $this->oauthTokenService
         );
         $this->listController = $listController ?? new WebmailMessageListHtmxController(
             $this->twig, $this->currentUser, $this->responseFactory, $this->authService, $this->messageService
@@ -178,6 +175,12 @@ final readonly class WebmailHtmxController
     {
         return $this->guardAction($request, WebmailPermissionAuthorizer::ACTION_SEND, 'create')
             ?? $this->composeController->composeModal($request);
+    }
+
+    public function composeStagePdf(ServerRequestInterface $request): ResponseInterface
+    {
+        return $this->guardAction($request, WebmailPermissionAuthorizer::ACTION_SEND, 'create')
+            ?? $this->composeController->stageDeferredPdfAttachment($request);
     }
 
     public function sendMessage(ServerRequestInterface $request): ResponseInterface
@@ -351,7 +354,7 @@ final readonly class WebmailHtmxController
     {
         return $this->oauth2Controller ?? new WebmailOAuth2HtmxController(
             $this->twig, $this->currentUser, $this->responseFactory,
-            $this->authService, $this->mailRepo, $this->encryption, null, $this->session
+            $this->authService, $this->encryption, null, $this->session
         );
     }
 

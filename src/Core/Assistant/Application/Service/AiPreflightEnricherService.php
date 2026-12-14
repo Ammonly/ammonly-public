@@ -236,7 +236,7 @@ final readonly class AiPreflightEnricherService
         $module = strtolower(trim((string) ($querySpec['module'] ?? '')));
         $recordId = isset($querySpec['record_id']) ? (int) $querySpec['record_id'] : 0;
         $eligible = $policy->enableProactivePostRead
-            && !$targetTier->isShop()
+            && !$targetTier->isStorefront()
             && $recordId > 0
             && $observation !== []
             && in_array($module, ['companies', 'contacts', 'opportunities'], true);

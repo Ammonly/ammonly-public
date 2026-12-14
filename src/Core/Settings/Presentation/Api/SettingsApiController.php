@@ -115,8 +115,7 @@ final readonly class SettingsApiController implements SettingsSourceProviderInte
             return $this->forbiddenResponse(self::MSG_VIEW_ACCESS_DENIED);
         }
 
-        $queryParams = $request?->getQueryParams() ?? [];
-        $rawTier = isset($queryParams['tier']) ? (string) $queryParams['tier'] : null;
+        $rawTier = \App\Core\Engine\Application\Service\SystemLevelResolver::extractRequestTier($request);
         try {
             $safeTier = CrossTierBoundaryGuard::assertAndResolveLevel($rawTier, $ctx);
             [$tierCode, $targetPrefix] = $this->catalogService->resolveTargetTier($safeTier);
@@ -224,8 +223,8 @@ final readonly class SettingsApiController implements SettingsSourceProviderInte
         UpdateSettingDto $dto,
         PermissionContext $ctx
     ): ResponseInterface {
-        $queryParams = $request->getQueryParams();
-        $rawTier = $dto->tier ?? (isset($queryParams['tier']) ? (string) $queryParams['tier'] : null);
+        $rawTier = $dto->tier
+            ?? \App\Core\Engine\Application\Service\SystemLevelResolver::extractRequestTier($request);
         try {
             $safeTier = CrossTierBoundaryGuard::assertAndResolveLevel($rawTier, $ctx);
         } catch (PermissionDeniedException) {

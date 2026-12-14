@@ -8,6 +8,7 @@ namespace App\Core\Access\Presentation\Web;
 
 defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
+use App\Core\Access\Application\Service\AccessConsoleDirectoryService;
 use App\Core\Access\Application\Service\AccessManagerServiceInterface;
 use App\Core\Engine\Application\Security\CrossTierBoundaryGuard;
 use App\Core\Engine\Application\Security\PermissionContextFactory;
@@ -17,9 +18,6 @@ use App\Core\Engine\Domain\Model\PermissionContext;
 use App\Core\Instance\Application\Service\InstanceContextManagerInterface;
 use App\Core\Security\Middleware\ScopeResolverMiddleware;
 use App\Core\Tier\Domain\Model\AppTier;
-use App\Modules\Structure\Domain\Repository\StructureRepositoryInterface;
-use App\Modules\User\Domain\Repository\UserRepositoryInterface;
-use Exception;
 use Psr\Http\Message\ResponseFactoryInterface;
 use Psr\Http\Message\ResponseInterface;
 use Psr\Http\Message\ServerRequestInterface;
@@ -38,8 +36,7 @@ final readonly class AccessWebController
     public function __construct(
         private AccessManagerServiceInterface $accessManager,
         private InstanceContextManagerInterface $instanceManager,
-        private StructureRepositoryInterface $structureRepo,
-        private UserRepositoryInterface $userRepo,
+        private AccessConsoleDirectoryService $directory,
         private PermissionContextFactory $contextFactory,
         private Environment $twig,
         private ResponseFactoryInterface $responseFactory,
@@ -64,8 +61,8 @@ final readonly class AccessWebController
 
         $html = $this->twig->render('@Security/index.twig', [
             'matrix'     => $this->accessManager->getModuleMatrix($scope),
-            'structures' => $this->structureRepo->findAllActive(),
-            'users'      => $this->resolveUsersForScope($scope),
+            'structures' => $this->directory->getActiveStructures(),
+            'users'      => $this->directory->getUsersForScope($scope),
             'context'    => $context,
             'scope'      => $scope,
             'is_remote'  => $this->instanceManager->isRemote(),
@@ -112,8 +109,8 @@ final readonly class AccessWebController
             'module_name' => $moduleName,
             'access_id'   => $accessId ?? 1,
             'rules'       => $rules,
-            'structures'  => $this->structureRepo->findAllActive(),
-            'users'       => $this->resolveUsersForScope($scope),
+            'structures'  => $this->directory->getActiveStructures(),
+            'users'       => $this->directory->getUsersForScope($scope),
             'is_remote'   => $this->instanceManager->isRemote(),
             'is_crud'     => $isCrud,
             'scope'       => $scope,
@@ -144,39 +141,6 @@ final readonly class AccessWebController
         }
 
         return ($safeScope === null || $safeScope === '') ? AppTier::panel()->value : $safeScope;
-    }
-
-    /**
-     * Resolves tier-scoped users list without ever falling back to Panel users on non-Panel failure.
-     *
-     * @return list<array<string, mixed>>
-     */
-    private function resolveUsersForScope(string $scope): array
-    {
-        $tier = AppTier::fromProfile($scope);
-        if (!$tier->isPanel()) {
-            return $this->resolveNonPanelUsers($tier);
-        }
-
-        return $this->userRepo->searchAutocomplete('', 1000);
-    }
-
-    /**
-     * @return list<array<string, mixed>>
-     */
-    private function resolveNonPanelUsers(AppTier $tier): array
-    {
-        if (!method_exists($this->userRepo, 'forPrefix')) {
-            return [];
-        }
-
-        try {
-            return array_values($this->userRepo->forPrefix($tier->prefix())->searchAutocomplete('', 1000));
-        } catch (Exception $e) {
-            error_log($e->getMessage());
-
-            return [];
-        }
     }
 
     private function forbiddenResponse(): ResponseInterface

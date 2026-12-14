@@ -8,6 +8,12 @@
  * @module EngineGrid/Modals
  */
 (function () {
+    function clearDomNode(n) {
+        if (!n) return;
+        if (globalThis.AmmonlyDom?.clear) globalThis.AmmonlyDom.clear(n);
+        else if (n.replaceChildren) n.replaceChildren();
+        else n.textContent = "";
+    }
     const __t = (s) => (globalThis.AmmonlyUtils?.t || globalThis.t)?.(s) ?? s;
     const Validation = () => globalThis.AmmonlyGridModalValidation;
     const FormSync = () => globalThis.AmmonlyGridModalFormSync;
@@ -52,7 +58,7 @@
             const payload = FormSync()?.extractModalFormData ? FormSync().extractModalFormData(form) : {};
             const csrfToken = document.querySelector('meta[name="csrf-token"]')?.getAttribute('content') || '';
             const actionUrl = form.getAttribute('action') || `/htmx/engine/${targetModule}`;
-            const res = await fetch(actionUrl, {
+            const res = await globalThis.AmmonlyApiClient.raw(actionUrl, {
                 method: 'POST', credentials: 'same-origin',
                 headers: {
                     'Content-Type': 'application/json', 'Accept': 'application/json',
@@ -240,7 +246,7 @@
         const modalContainer = getOrCreateModalContainer();
         const resolvedUrl = normalizeModalUrl(url);
         try {
-            const res = await fetch(resolvedUrl, {
+            const res = await globalThis.AmmonlyApiClient.raw(resolvedUrl, {
                 credentials: 'same-origin',
                 headers: { 'Accept': 'text/html', 'X-Requested-With': 'XMLHttpRequest' }
             });
@@ -251,14 +257,14 @@
             const html = await res.text();
             if (isAuthRedirect(res, html)) { redirector?.safeRedirect(loginTarget, loginTarget); return; }
             if (!/id=["']engine-record-modal["']/.test(html) || /<!DOCTYPE\s+html|<html[\s>]/i.test(html)) {
-                modalContainer.innerHTML = '';
+                clearDomNode(modalContainer);
                 throw new Error('Invalid modal fragment response.');
             }
             disposeExistingModal(modalContainer);
             modalContainer.innerHTML = html;
             const modalEl = document.getElementById('engine-record-modal');
             if (!modalEl || !modalEl.querySelector('.modal-content')) {
-                modalContainer.innerHTML = '';
+                clearDomNode(modalContainer);
                 throw new Error('Modal dialog content missing after render.');
             }
             hydrateModalPrefill(modalEl, mode, prefillPayload);

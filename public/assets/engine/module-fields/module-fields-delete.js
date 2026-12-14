@@ -58,7 +58,8 @@
                 headers['X-CSRF-Token'] = csrfToken;
             }
 
-            const response = await fetch(`/htmx/engine/system_modules/${moduleId}/fields/${currentDeletingFieldId}`, {
+            const response = await globalThis.AmmonlyApiClient.raw(
+                `/htmx/engine/system_modules/${moduleId}/fields/${currentDeletingFieldId}`, {
                 method: 'DELETE',
                 headers: headers
             });

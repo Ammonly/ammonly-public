@@ -70,7 +70,8 @@
         {% set dt_val = record[field.fieldKey] is defined and record[field.fieldKey]
             ? record[field.fieldKey]|replace({' ': 'T'})|slice(0, 19)
             : '' %}
-        {% set user_step_mins = current_user.default_time_precision|default(user.default_time_precision|default(5)) %}
+        {% set cu_prefs = current_user() %}
+        {% set user_step_mins = cu_prefs.default_time_precision|default(user.default_time_precision|default(5)) %}
         {% set dt_step = (user_step_mins|default(5)) * 60 %}
         <input type="datetime-local"
                class="form-control form-control-sm"

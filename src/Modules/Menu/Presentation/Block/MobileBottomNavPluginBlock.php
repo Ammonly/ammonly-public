@@ -31,8 +31,17 @@ final readonly class MobileBottomNavPluginBlock extends AbstractConfigurablePlug
     {
         $variant = $this->resolveVariant($options);
         $basePath = rtrim((string) ($options['base_path'] ?? ''), '/');
-        $hasCalendar = $this->isTierModuleEnabled('calendar', $options);
-        $hasWebmail = $this->isTierModuleEnabled('webmail', $options);
+        $canFn = isset($options['can']) && is_callable($options['can']) ? $options['can'] : null;
+        $hasDashboard = $canFn === null || $canFn('view', 'dashboard') === true;
+        $hasCalendar = $this->isTierModuleEnabled('calendar', $options)
+            && ($canFn === null || $canFn('view', 'calendar') === true);
+        $hasWebmail = $this->isTierModuleEnabled('webmail', $options)
+            && ($canFn === null || $canFn('view', 'webmail') === true);
+        $hasQuickAdd = $canFn === null
+            || $canFn('action', 'create', 'contacts') === true
+            || $canFn('action', 'create', 'companies') === true
+            || $canFn('action', 'create', 'tickets') === true
+            || $canFn('action', 'create', 'calendar') === true;
 
         $this->registerCompanionTemplate(
             $options,
@@ -40,18 +49,22 @@ final readonly class MobileBottomNavPluginBlock extends AbstractConfigurablePlug
             'layouts/mobile/_mobile_drawer.twig',
             $options
         );
-        $this->registerCompanionTemplate(
-            $options,
-            'mobile_quick_create_modal',
-            'layouts/mobile/_mobile_quick_create_modal.twig',
-            $options
-        );
+        if ($hasQuickAdd) {
+            $this->registerCompanionTemplate(
+                $options,
+                'mobile_quick_create_modal',
+                'layouts/mobile/_mobile_quick_create_modal.twig',
+                $options
+            );
+        }
 
         $viewData = [
             'variant'         => $variant,
             'base_path'       => $basePath,
+            'has_dashboard'   => $hasDashboard,
             'has_calendar'    => $hasCalendar,
             'has_webmail'     => $hasWebmail,
+            'has_quick_add'   => $hasQuickAdd,
             'nav_aria'        => $this->translate('ui_mobile_bottom_nav', 'Mobile navigation'),
             'label_modules'   => $this->translate('ui_mobile_modules', 'Modules'),
             'label_calendar'  => $this->translate('ui_calendar_module', 'Calendar'),

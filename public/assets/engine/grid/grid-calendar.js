@@ -63,7 +63,7 @@
         try {
             const rawUrl = `/api/v1/engine/${encodeURIComponent(moduleName)}/calendar-events?${q.toString()}`;
             const url = globalThis.AmmonlyUtils?.prefixPath ? globalThis.AmmonlyUtils.prefixPath(rawUrl) : rawUrl;
-            const res = await fetch(url, { headers: { Accept: "application/json" } });
+            const res = await globalThis.AmmonlyApiClient.raw(url, { headers: { Accept: "application/json" } });
             if (!res.ok) return;
             const json = await res.json();
             if (json.success && Array.isArray(json.data)) setEventsOnInstance(ec, json.data);
@@ -82,7 +82,7 @@
         const isAllDay = info.event.allDay ? 1 : 0;
 
         try {
-            const res = await fetch(`/api/v1/engine/${moduleName}/${info.event.id}`, {
+            const res = await globalThis.AmmonlyApiClient.raw(`/api/v1/engine/${moduleName}/${info.event.id}`, {
                 method: "PUT",
                 headers: {
                     "Content-Type": "application/json",

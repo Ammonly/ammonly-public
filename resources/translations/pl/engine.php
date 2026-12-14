@@ -167,6 +167,10 @@ return [
     'system_health' => 'Stan systemu',
     'theme_settings' => 'Ustawienia motywu',
     'Tickets' => 'Zgłoszenia',
+    'tier_fallback_panel_toast' =>
+        'Przełączono aktywną warstwę na {tier} ze względu na brak wsparcia wielowarstwowości ({previous_tier}) '
+        . 'dla tego modułu.',
+    'tier_switched_toast' => 'Przełączono aktywną warstwę na: {tier}',
     'timeline' => 'Oś czasu',
     'to' => 'Do',
     'toggle_expand' => 'Przełącz pełny widok',

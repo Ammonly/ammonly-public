@@ -2,8 +2,8 @@
 
 {#
   @file resources/templates/layouts/partials/_admin_engine_scripts.twig
-  @description Shared vendor, core engine, UIType, CRM, and i18n script tags shared 1:1 between
-               `tabler/layouts/admin_main.twig` and `wcag/layouts/admin_main.twig`.
+  @description Centralized capability-scoped & deduplicated script loader (`ADR-0037`) shared 1:1
+               between `tabler/layouts/admin_main.twig` and `wcag/layouts/admin_main.twig`.
 #}
 {% types {
     theme_code: 'string',
@@ -18,51 +18,6 @@
     {{ (i18n_js_dictionary|default({}))|json_encode(15)|raw }}
 </script>
 {% endif %}
-{% if theme_code == 'wcag' %}
-<script {{ csp_script_attr() }} src="{{ asset('/assets/vendor/bootstrap/bootstrap.bundle.min.js') }}" defer></script>
-{% else %}
-<script {{ csp_script_attr() }} src="{{ asset('/assets/vendor/tabler/tabler.min.js') }}" defer></script>
-{% endif %}
-<script {{ csp_script_attr() }} src="{{ asset('/assets/vendor/htmx/htmx.min.js') }}" defer></script>
-<script {{ csp_script_attr() }} src="{{ asset('/assets/vendor/driverjs/driver.js.iife.js') }}" defer></script>
-<script {{ csp_script_attr() }}
-        src="{{ asset('/assets/vendor/canvas-confetti/confetti.browser.min.js') }}" defer></script>
-<script {{ csp_script_attr() }}
-        src="{{ asset('/assets/vendor/floating-ui/floating-ui.core.umd.min.js') }}" defer></script>
-<script {{ csp_script_attr() }}
-        src="{{ asset('/assets/vendor/floating-ui/floating-ui.dom.umd.min.js') }}" defer></script>
-<script {{ csp_script_attr() }} src="{{ asset('/assets/shared/js/ammonly-tour.js') }}" defer></script>
-<script {{ csp_script_attr() }} src="{{ asset('/assets/vendor/ammonly/ammonly-core.min.js') }}" defer></script>
-<script {{ csp_script_attr() }} src="{{ asset('/assets/engine/value-presenter.js') }}" defer></script>
-<script {{ csp_script_attr() }} src="{{ asset('/assets/engine/pdf/pdf-record-print.js') }}" defer></script>
-<script {{ csp_script_attr() }} src="{{ asset('/assets/engine/record/entity-relation-modal.js') }}" defer></script>
-<script {{ csp_script_attr() }}
-        src="{{ asset('/assets/engine/record/entity-relation-polymorphic.js') }}" defer></script>
-<script {{ csp_script_attr() }} src="{{ asset('/assets/engine/record/entity-relation-picker.js') }}" defer></script>
-<script {{ csp_script_attr() }} src="{{ asset('/assets/engine/record/cms-form-helper.js') }}" defer></script>
-<script {{ csp_script_attr() }} src="{{ asset('/assets/engine/record/template-style-helper.js') }}" defer></script>
-<script {{ csp_script_attr() }}
-        src="{{ asset('/assets/engine/record/layout-widget-position-helper.js') }}" defer></script>
-<script {{ csp_script_attr() }} src="{{ asset('/assets/engine/record/template-import-modal.js') }}" defer></script>
-<script {{ csp_script_attr() }} src="{{ asset('/assets/engine/grid/grid-widget-resize-badge.js') }}" defer></script>
-<script {{ csp_script_attr() }} src="{{ asset('/assets/engine/form/engine-autofill.js') }}" defer></script>
-<script {{ csp_script_attr() }} src="{{ asset('/assets/engine/form/engine-uitype-duration.js') }}" defer></script>
-<script {{ csp_script_attr() }} src="{{ asset('/assets/engine/form/engine-uitype-attendees.js') }}" defer></script>
-<script {{ csp_script_attr() }} src="{{ asset('/assets/engine/form/engine-advanced-uitypes.js') }}" defer></script>
-<script {{ csp_script_attr() }} src="{{ asset('/assets/engine/form/engine-field-help.js') }}" defer></script>
-<script {{ csp_script_attr() }} src="{{ asset('/assets/engine/uitypes/multi-image.js') }}" defer></script>
-<script {{ csp_script_attr() }} src="{{ asset('/assets/vendor/treeselectjs/treeselectjs.umd.js') }}" defer></script>
-<script {{ csp_script_attr() }} src="{{ asset('/assets/vendor/sortable/sortable.min.js') }}" defer></script>
-<script {{ csp_script_attr() }} src="{{ asset('/assets/engine/uitypes/tree-select.js') }}" defer></script>
-<script {{ csp_script_attr() }} src="{{ asset('/assets/js/user-password-change.js') }}" defer></script>
-<script {{ csp_script_attr() }} src="{{ asset('/assets/js/record-password-change.js') }}" defer></script>
-<script {{ csp_script_attr() }} src="{{ asset('/assets/js/record-password-hibp.js') }}" defer></script>
-<script {{ csp_script_attr() }} src="{{ asset('/assets/js/password-creator.js') }}" defer></script>
-<script {{ csp_script_attr() }} src="{{ asset('/assets/js/engine-time-picker.js') }}" defer></script>
-<script {{ csp_script_attr() }} src="{{ asset('/assets/js/user-avatar-selector.js') }}" defer></script>
-<script {{ csp_script_attr() }} src="{{ asset('/assets/js/user-profile.js') }}" defer></script>
-<script {{ csp_script_attr() }} src="{{ asset('/assets/js/user-mfa-enroll.js') }}" defer></script>
-<script {{ csp_script_attr() }} src="{{ asset('/assets/js/user-mfa.js') }}" defer></script>
 {% set resolved_tier_obj = admin_active_tier() %}
 {% if app_profile is defined and app_profile %}
     {% for cand_tier in admin_all_tiers() %}
@@ -71,88 +26,17 @@
         {% endif %}
     {% endfor %}
 {% endif %}
-{% set is_workload_shell = (app_profile ?? '') != ''
-    and (app_profile ?? '') != 'admin'
-    and not resolved_tier_obj.hasCapability('control_plane')
-    and not resolved_tier_obj.isStorefront() %}
-{% set bext_scripts_allowed = is_workload_shell and (
+{% set bext_scripts_allowed = (
     (can_action('browser_extension_capture', 'contacts') and can_action('create', 'contacts'))
     or (can_action('browser_extension_capture', 'tickets') and can_action('create', 'tickets'))
 ) %}
-{% if bext_scripts_allowed %}
-<script {{ csp_script_attr() }} src="{{ asset('/assets/js/browser-extension-setup.js') }}" defer></script>
-<script {{ csp_script_attr() }} src="{{ asset('/assets/js/browser-extension-import.js') }}" defer></script>
-{% endif %}
-{% if is_workload_shell and (
-    resolved_tier_obj.allowsOperationalModule('webmail') or resolved_tier_obj.hasCapability('dav')
+{% set shell_script_paths = resolve_view_asset_scripts(
+    resolved_tier_obj,
+    theme_code,
+    app_profile|default(''),
+    bext_scripts_allowed,
+    is_mobile_mode() or is_tablet_mode()
 ) %}
-<script {{ csp_script_attr() }} src="{{ asset('/assets/shared/js/mail-notification-ui.js') }}" defer></script>
-<script {{ csp_script_attr() }} src="{{ asset('/assets/shared/js/mail-notifier.js') }}" defer></script>
-<script {{ csp_script_attr() }} src="{{ asset('/assets/js/phone-sync-qr.js') }}" defer></script>
-<script {{ csp_script_attr() }} src="{{ asset('/assets/js/phone-sync.js') }}" defer></script>
-<script {{ csp_script_attr() }} src="{{ asset('/assets/shared/js/email-composer-window.js') }}" defer></script>
-<script {{ csp_script_attr() }}
-        src="{{ asset('/assets/shared/js/email-composer-recipients-parser.js') }}" defer></script>
-<script {{ csp_script_attr() }} src="{{ asset('/assets/shared/js/email-composer-recipients.js') }}" defer></script>
-<script {{ csp_script_attr() }} src="{{ asset('/assets/shared/js/email-composer-autocomplete.js') }}" defer></script>
-<script {{ csp_script_attr() }}
-        src="{{ asset('/assets/shared/js/email-composer-address-book-table.js') }}" defer></script>
-<script {{ csp_script_attr() }} src="{{ asset('/assets/shared/js/email-composer-address-book.js') }}" defer></script>
-<script {{ csp_script_attr() }} src="{{ asset('/assets/shared/js/email-composer-form.js') }}" defer></script>
-<script {{ csp_script_attr() }} src="{{ asset('/assets/shared/js/email-composer.js') }}" defer></script>
-{% endif %}
-<script {{ csp_script_attr() }} src="{{ asset('/assets/engine/editor/editor-fullscreen.js') }}" defer></script>
-<script {{ csp_script_attr() }} src="{{ asset('/assets/engine/editor/editor-sync.js') }}" defer></script>
-<script {{ csp_script_attr() }} src="{{ asset('/assets/engine/editor/editor-media-code-dialog.js') }}" defer></script>
-<script {{ csp_script_attr() }} src="{{ asset('/assets/engine/editor/editor-commands.js') }}" defer></script>
-<script {{ csp_script_attr() }} src="{{ asset('/assets/engine/documents/document-utils.js') }}" defer></script>
-<script {{ csp_script_attr() }} src="{{ asset('/assets/engine/documents/document-bulk-dropzone.js') }}" defer></script>
-<script {{ csp_script_attr() }} src="{{ asset('/assets/engine/documents/document-versions.js') }}" defer></script>
-<script {{ csp_script_attr() }} src="{{ asset('/assets/engine/documents/document-dropzone.js') }}" defer></script>
-<script {{ csp_script_attr() }} src="{{ asset('/assets/modules/map/address-autocomplete.js') }}" defer></script>
-<script {{ csp_script_attr() }} src="{{ asset('/assets/modules/map/gps-picker.js') }}" defer></script>
-<script {{ csp_script_attr() }}
-        src="{{ asset('/assets/search/global-search-i18n.js') }}" charset="utf-8" defer></script>
-<script {{ csp_script_attr() }} src="{{ asset('/assets/search/global-search-settings.js') }}" defer></script>
-<script {{ csp_script_attr() }} src="{{ asset('/assets/search/global-search-topbar.js') }}" defer></script>
-<script {{ csp_script_attr() }} src="{{ asset('/assets/search/global-search-modal.js') }}" defer></script>
-<script {{ csp_script_attr() }} src="{{ asset('/assets/search/global-search.js') }}" defer></script>
-{% if is_workload_shell %}
-<script {{ csp_script_attr() }} src="{{ asset('/assets/modules/comments/comments-caret.js') }}" defer></script>
-<script {{ csp_script_attr() }} src="{{ asset('/assets/modules/comments/comments-editor.js') }}" defer></script>
-<script {{ csp_script_attr() }} src="{{ asset('/assets/modules/comments/comments-autocomplete.js') }}" defer></script>
-<script {{ csp_script_attr() }} src="{{ asset('/assets/modules/comments/comments-timeline.js') }}" defer></script>
-<script {{ csp_script_attr() }} src="{{ asset('/assets/modules/inventory/inventory-sortable.js') }}" defer></script>
-<script {{ csp_script_attr() }} src="{{ asset('/assets/modules/inventory/inventory-fullscreen.js') }}" defer></script>
-<script {{ csp_script_attr() }} src="{{ asset('/assets/modules/inventory/inventory-currency.js') }}" defer></script>
-<script {{ csp_script_attr() }} src="{{ asset('/assets/modules/inventory/inventory-formatting.js') }}" defer></script>
-<script {{ csp_script_attr() }}
-        src="{{ asset('/assets/modules/inventory/inventory-catalog-apply.js') }}" defer></script>
-<script {{ csp_script_attr() }}
-        src="{{ asset('/assets/modules/inventory/inventory-catalog-modal.js') }}" defer></script>
-<script {{ csp_script_attr() }}
-        src="{{ asset('/assets/modules/inventory/inventory-catalog-suggest.js') }}" defer></script>
-<script {{ csp_script_attr() }} src="{{ asset('/assets/modules/inventory/inventory-items.js') }}" defer></script>
-<script {{ csp_script_attr() }} src="{{ asset('/assets/shared/js/mentions-notifier.js') }}" defer></script>
-{% endif %}
-<script {{ csp_script_attr() }} src="{{ asset('/assets/shared/js/impersonation.js') }}" defer></script>
-<script {{ csp_script_attr() }} src="{{ asset('/assets/engine/grid/grid-modal-validation.js') }}" defer></script>
-<script {{ csp_script_attr() }} src="{{ asset('/assets/engine/grid/grid-modal-form-sync.js') }}" defer></script>
-<script {{ csp_script_attr() }} src="{{ asset('/assets/engine/grid/grid-modals.js') }}" defer></script>
-<script {{ csp_script_attr() }} src="{{ asset('/assets/engine/ai/ai-copilot-renderer.js') }}" defer></script>
-<script {{ csp_script_attr() }} src="{{ asset('/assets/engine/ai/ai-copilot-speech.js') }}" defer></script>
-<script {{ csp_script_attr() }} src="{{ asset('/assets/engine/ai/ai-copilot-workspace.js') }}" defer></script>
-<script {{ csp_script_attr() }} src="{{ asset('/assets/engine/ai/ai-copilot.js') }}" defer></script>
-<script {{ csp_script_attr() }} src="{{ asset('/assets/engine/ai/ai-copilot-admin.js') }}" defer></script>
-{% if theme_code == 'wcag' %}
-<script {{ csp_script_attr() }} src="{{ asset('/assets/themes/wcag/wcag-tools.js') }}" defer></script>
-{% endif %}
-<script {{ csp_script_attr() }} src="{{ asset('/assets/engine/uitypes/avatar-photo-upload.js') }}" defer></script>
-<script {{ csp_script_attr() }} src="{{ asset('/assets/engine/uitypes/avatar-picker.js') }}" defer></script>
-<script {{ csp_script_attr() }} src="{{ asset('/assets/engine/uitypes/avatar-zoom.js') }}" defer></script>
-<script {{ csp_script_attr() }} src="{{ asset('/assets/engine/uitypes/color-picker.js') }}" defer></script>
-<script {{ csp_script_attr() }} src="{{ asset('/assets/js/cms-content-enhancer.js') }}" defer></script>
-<script {{ csp_script_attr() }} src="{{ asset('/assets/js/cms-toc-navigator.js') }}" defer></script>
-{% if is_mobile_mode() or is_tablet_mode() %}
-<script {{ csp_script_attr() }} src="{{ asset('/assets/shared/js/mobile-app.js') }}" defer></script>
-{% endif %}
+{% for script_path in shell_script_paths %}
+<script {{ csp_script_attr() }} src="{{ asset(script_path) }}" defer></script>
+{% endfor %}

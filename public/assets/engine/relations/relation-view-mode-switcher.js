@@ -17,14 +17,11 @@
         return String(val || "").replaceAll(/[^a-zA-Z0-9_-]/g, "");
     }
 
-    function escapeHtml(str) {
-        return String(str || "")
-            .replaceAll("&", "&amp;")
-            .replaceAll("<", "&lt;")
-            .replaceAll(">", "&gt;")
-            .replaceAll('"', "&quot;")
-            .replaceAll("'", "&#039;");
-    }
+    const escapeHtml = (val) => globalThis.AmmonlyUtils?.escapeHtml
+        ? globalThis.AmmonlyUtils.escapeHtml(val)
+        : String(val ?? "").replace(/[&<>"']/g, (c) => (
+            { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#039;" }[c]
+        ));
 
     function resolvePrefixedEndpoint(path, surfaceRoot) {
         if (typeof globalThis.AmmonlyUtils?.prefixPath === "function") {

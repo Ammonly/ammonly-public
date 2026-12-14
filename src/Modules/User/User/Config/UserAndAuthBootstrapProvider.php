@@ -9,6 +9,7 @@ namespace App\Modules\User\Config;
 defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
 use App\Core\Bootstrap\Configurator\SecurityAndTemplateConfigurator;
+use App\Core\Bootstrap\Support\LazyServiceProxyFactory as LazyProxy;
 use App\Core\Engine\Infrastructure\Repository\SqlAuditRepository;
 use App\Core\Engine\Infrastructure\Settings\EngineSettings;
 use App\Core\Event\SystemEventDispatcher;
@@ -92,30 +93,52 @@ final readonly class UserAndAuthBootstrapProvider
             $currentUser = $currentUser->withAccessChecker($accessChecker);
         }
 
-        $mfaService = $pdo !== null
-            ? new UserMfaDeviceService($pdo, $userRepository, null, null, $userPrefix)
+        /** @var \ArrayObject<string, array{api: AuthApiController, mfa: ?MfaApiController, web: AuthController}> */
+        $memo = new \ArrayObject();
+        $resolveAuth = fn(): array => $memo['bundle'] ??= $this->buildAuthControllersBundle(
+            $pdo, $userPrefix, $userRepository, $currentUser, $sec, $tierContext
+        );
+
+        $authApiController = LazyProxy::proxy(
+            AuthApiController::class, static fn(): AuthApiController => $resolveAuth()['api']
+        );
+        $mfaApiController = $pdo !== null
+            ? LazyProxy::proxy(MfaApiController::class, static fn(): MfaApiController => $resolveAuth()['mfa'])
             : null;
+        $authController = LazyProxy::proxy(
+            AuthController::class, static fn(): AuthController => $resolveAuth()['web']
+        );
+
+        return [
+            $authApiController,
+            $mfaApiController,
+            $authController,
+            $eventDispatcher,
+            $auditRepo,
+            $currentUser,
+            $userRepository,
+        ];
+    }
+
+    /** @return array{api: AuthApiController, mfa: ?MfaApiController, web: AuthController} */
+    private function buildAuthControllersBundle(
+        ?PDO $pdo,
+        string $userPrefix,
+        SqlUserRepository $userRepository,
+        CurrentUser $currentUser,
+        SecurityAndTemplateConfigurator $sec,
+        string $tierContext
+    ): array {
+        $mfaService = $pdo !== null ? new UserMfaDeviceService($pdo, $userRepository, null, null, $userPrefix) : null;
         $timeService = $pdo !== null ? new NtpTimeSyncService($pdo) : null;
         [$lockoutManager, $passwordResetService] = $this->buildLockoutAndResetServices(
-            $pdo,
-            $userPrefix,
-            $userRepository,
-            $timeService
+            $pdo, $userPrefix, $userRepository, $timeService
         );
-
         $ssoAssembler = SsoBootstrapAssembler::create(
-            $pdo,
-            $userPrefix,
-            $userRepository,
-            $mfaService,
-            null,
-            $timeService
+            $pdo, $userPrefix, $userRepository, $mfaService, null, $timeService
         );
-        $ticketManager = $ssoAssembler !== null
-            ? new AuthMfaTicketManager($ssoAssembler->stateRepository)
-            : null;
-
-        $authApiController = new AuthApiController(
+        $ticketManager = $ssoAssembler !== null ? new AuthMfaTicketManager($ssoAssembler->stateRepository) : null;
+        $authApi = new AuthApiController(
             responseFactory: $this->psr17Factory,
             userRepository: $userRepository,
             mfaService: $mfaService,
@@ -128,32 +151,22 @@ final readonly class UserAndAuthBootstrapProvider
             webAuthnCeremonyService: $ssoAssembler?->webAuthnService
         );
         $reAuthService = new ReAuthenticationService($userRepository, $mfaService);
-        $mfaApiController = $mfaService !== null
+        $mfaApi = $mfaService !== null
             ? new MfaApiController($this->psr17Factory, $mfaService, $currentUser, $this->session, $reAuthService)
             : null;
-
         $shellResolver = $pdo !== null
             ? new \App\Core\Template\Application\Service\TierShellTemplateResolver($pdo, null, $tierContext)
             : null;
-        $authController = new AuthController(
-            $this->psr17Factory,
-            $sec->twig,
-            $authApiController,
-            $currentUser,
-            $this->session,
-            $ssoAssembler?->providerRepository,
-            $shellResolver
+        $ssoCatalog = $ssoAssembler?->providerRepository !== null
+            ? new \App\Core\Security\Sso\Application\Service\SsoPublicProviderCatalogService(
+                $ssoAssembler->providerRepository
+            )
+            : null;
+        $authWeb = new AuthController(
+            $this->psr17Factory, $sec->twig, $authApi, $currentUser, $this->session, $ssoCatalog, $shellResolver
         );
 
-        return [
-            $authApiController,
-            $mfaApiController,
-            $authController,
-            $eventDispatcher,
-            $auditRepo,
-            $currentUser,
-            $userRepository,
-        ];
+        return ['api' => $authApi, 'mfa' => $mfaApi, 'web' => $authWeb];
     }
 
     private function createSystemEventDispatcher(

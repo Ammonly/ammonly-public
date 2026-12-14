@@ -154,16 +154,8 @@ final readonly class ShopDispatcherFactory
         $customWidgets = ShopPluginBlockRegistrar::buildAndRegister(
             $d->twig, $configService, $catalogService, $pageService, $translator, $newsletter['powService'], $pdo
         );
-        $renderPosition = static fn(string $pos, array $ctx): string => $layoutWidgetService->renderPosition(
-            $pos, (string) ($ctx['language_code'] ?? $activeLang),
-            isset($ctx['active_menu_id']) && is_int($ctx['active_menu_id']) ? $ctx['active_menu_id'] : null,
-            is_array($ctx['visitor_context'] ?? null) ? $ctx['visitor_context'] : []
-        );
+        $hasPosExt = $d->twig->hasExtension(\App\Core\Layout\Presentation\Twig\TwigPositionExtension::class);
         $richMediaParser = new CmsRichMediaParser(new SqlRichMediaIntegrationRepository($pdo, $shopPrefix));
-        $contentPluginProcessor = new CmsContentPluginProcessor(
-            $pageService, $catalogService, null, $customWidgets, $renderPosition,
-            new StorefrontTokenResolver($configService), $viewAccessPolicy, $richMediaParser
-        );
         $redirectService = new UrlRedirectService($pdo);
         $indexingPolicy = new TierSearchIndexingPolicy($pdo);
         $seoBuilder = ShopPluginBlockRegistrar::seedInitialStorefrontContext(
@@ -180,9 +172,12 @@ final readonly class ShopDispatcherFactory
             'policy' => $viewAccessPolicy, 'outbox' => $outboxService, 'isShopCtx' => $isShopCtx,
             'hierarchyRouter' => $hierarchyRouter,
         ];
+        $contentPluginProcessor = ShopExtendedServicesAssembler::createContentPluginProcessor(
+            $shared, $customWidgets, $layoutWidgetService, $richMediaParser, $activeLang
+        );
         $tickets = ShopExtendedServicesAssembler::createTicketsBundle($shared);
         $contextSynchronizer = new StorefrontRequestContextSynchronizer(
-            $d->twig, $menuRouter, $layoutWidgetService, $sessionManager, $d->session,
+            $d->twig, $menuRouter, $hasPosExt ? null : $layoutWidgetService, $sessionManager, $d->session,
             $configService, $translator, $languageRepo, $privacy['privacyService'], $inquiriesService,
             $templateResolver, null, null, $tickets['service'], new StorefrontCurrencyService($pdo, $configService),
             $hierarchyRouter, $indexingPolicy
@@ -207,7 +202,7 @@ final readonly class ShopDispatcherFactory
         );
         $contactLegalWeb = new ShopContactAndLegalWebController(
             $pageService, $chatService, $d->twig, $d->psr17Factory, $viewAccessPolicy,
-            $contentPluginProcessor, $sessionManager, $d->session, $configService
+            $contentPluginProcessor, $sessionManager, $d->session, $configService, catalogService: $catalogService
         );
         $shopMfa = new UserMfaDeviceService($pdo, new SqlUserRepository($pdo, $shopPrefix), null, null, $shopPrefix);
         $authDeps = [
@@ -217,7 +212,9 @@ final readonly class ShopDispatcherFactory
             'passwordReset' => $passwordReset, 'translator' => $translator,
         ];
         [$custAuthWeb, $custAccountWeb, $custAftersalesWeb, $custResetWeb, $custInquiriesWeb] = self::buildCustomerWeb(
-            $shared, $pdfService, array_merge($authDeps, ['inquiries' => $inquiriesService])
+            $shared, $pdfService, array_merge($authDeps, [
+                'inquiries' => $inquiriesService, 'templateResolver' => $templateResolver,
+            ])
         );
         $wishlist = ShopWishlistAssembler::create($shared);
         $apiDispatcher = self::buildApiDispatcher(
@@ -300,12 +297,7 @@ final readonly class ShopDispatcherFactory
         )];
     }
 
-    /**
-     * @param SharedDeps $s @param array<string, mixed> $auth
-     * @return array{0: ShopCustomerAuthWebController, 1: ShopCustomerAccountWebController,
-     *     2: ShopCustomerAftersalesWebController, 3: ?ShopCustomerPasswordResetWebController,
-     *     4: ?ShopCustomerInquiriesWebController}
-     */
+    /** @param SharedDeps $s @param array<string, mixed> $auth */
     private static function buildCustomerWeb(array $s, ShopOrderPdfService $pdf, array $auth = []): array
     {
         $d = $s['d'];
@@ -315,11 +307,13 @@ final readonly class ShopDispatcherFactory
             $s['sessionMgr'], $d->session, translator: $auth['translator'] ?? null, customerService: $s['account']
         ) : null;
         $gate = !empty($s['isShopCtx']) ? StorefrontCapabilityGateService::fromPdo($s['pdo']) : null;
+        $tplRes = ($auth['templateResolver'] ?? null) instanceof ViewTemplateResolverService
+            ? $auth['templateResolver'] : null;
         $accountWeb = new ShopCustomerAccountWebController(
             $s['account'], $pdf, $s['catalog'], $s['cart'], $d->twig, $d->psr17Factory,
             $s['sessionMgr'], $d->session, newsletterPrefService: $auth['newsletterPrefs'] ?? null,
             ksefService: ShopExtendedServicesAssembler::createKsefService($s['pdo'], $s['config']),
-            configService: $s['config'], capabilityGate: $gate
+            configService: $s['config'], capabilityGate: $gate, templateResolver: $tplRes
         );
         $outbox = $s['outbox'] ?? null;
         $aftersalesWeb = new ShopCustomerAftersalesWebController(
@@ -331,7 +325,7 @@ final readonly class ShopDispatcherFactory
         $inquiriesWeb = ($auth['inquiries'] ?? null) instanceof ShopCustomerInquiriesService
             ? new ShopCustomerInquiriesWebController(
                 $auth['inquiries'], $s['account'], $s['catalog'], $s['cart'],
-                $d->twig, $d->psr17Factory, $s['sessionMgr'], $d->session
+                $d->twig, $d->psr17Factory, $s['sessionMgr'], $d->session, capabilityGate: $gate
             ) : null;
         return [$authWeb, $accountWeb, $aftersalesWeb, $resetWeb, $inquiriesWeb];
     }

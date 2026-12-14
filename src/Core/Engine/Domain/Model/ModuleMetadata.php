@@ -127,14 +127,16 @@ final readonly class ModuleMetadata implements ResettableCacheInterface
 
     public function isUserModule(): bool
     {
-        return $this->getTier()->isCrm() || str_starts_with($this->tableName, AppTier::PREFIX_CRM);
+        return $this->getTier()->hasCapability('crm') || str_starts_with($this->tableName, AppTier::PREFIX_CRM);
     }
 
-    public function isPanel(): bool { return $this->getTier()->isPanel(); }
+    public function isControlPlane(): bool { return $this->getTier()->isControlPlane(); }
 
-    public function isHelpdesk(): bool { return $this->getTier()->isHelpdesk(); }
+    public function isPanel(): bool { return $this->isControlPlane(); }
 
-    public function isCrm(): bool { return $this->getTier()->isCrm(); }
+    public function isHelpdesk(): bool { return $this->getTier()->hasCapability('helpdesk'); }
+
+    public function isCrm(): bool { return $this->getTier()->hasCapability('crm'); }
 
     public function isPanelManaged(): bool { return $this->isPanelManaged; }
 
@@ -145,7 +147,7 @@ final readonly class ModuleMetadata implements ResettableCacheInterface
         }
 
         return $this->hasEmailThread
-            || $this->isHelpdesk()
+            || $this->getTier()->hasCapability('helpdesk')
             || TierRegistry::extractTablePrefix($this->tableName) === null;
     }
 

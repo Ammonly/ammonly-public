@@ -202,7 +202,7 @@
         fd.append("subject", subjInput?.value?.trim() || rawTitle);
         fd.append("body_html", rawBody);
 
-        fetch(url, {
+        globalThis.AmmonlyApiClient.raw(url, {
             method: "POST",
             headers: { "X-CSRF-Token": csrf },
             body: fd,

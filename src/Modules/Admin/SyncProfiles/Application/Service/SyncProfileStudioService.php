@@ -10,6 +10,7 @@ defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
 use App\Core\Engine\Application\Security\PermissionGuard;
 use App\Core\Engine\Domain\Model\PermissionContext;
+use App\Core\Sync\Domain\Model\SyncProfile;
 use App\Core\Sync\Domain\Repository\SyncProfileRepositoryInterface;
 use App\Core\Sync\Infrastructure\Repository\SqlDeclarativeSyncProfileReader;
 use App\Core\Tier\Domain\Model\AppTier;
@@ -36,6 +37,12 @@ final readonly class SyncProfileStudioService
             ? new SqlSyncProfileStudioRepository($pdo)
             : $pdo;
         $this->policyHelper = $policyHelper ?? new SyncStudioDryRunAndPolicyHelper($rawPdo);
+    }
+
+    /** Loads the synchronization profile aggregate so callers can enforce record-level BOLA checks. */
+    public function findProfile(int $profileId): ?SyncProfile
+    {
+        return $this->profileRepo->findById($profileId);
     }
 
     /**

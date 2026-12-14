@@ -18,6 +18,7 @@ use App\Core\Tier\Application\DTO\UpdateTierIndexingRequestDto;
 use App\Core\Tier\Application\Service\ClusterPairingService;
 use App\Core\Tier\Application\Service\TierTopologyService;
 use App\Core\Tier\Domain\Model\AppTier;
+use App\Shared\Infrastructure\Http\ApiResponseTrait;
 use App\Shared\Infrastructure\Validation\RequestValidationService;
 use InvalidArgumentException;
 use Psr\Http\Message\ResponseFactoryInterface;
@@ -33,7 +34,8 @@ use Yiisoft\Session\SessionInterface;
  */
 final readonly class ServerInstancesApiController
 {
-    private const string JSON_CONTENT_TYPE = 'application/json; charset=UTF-8';
+    use ApiResponseTrait;
+
     private const string MODULE_SERVER_INSTANCES = 'server_instances';
     private const string ERR_INVALID_INSTANCE_REQ = 'Invalid cluster instance request.';
     private const int STEP_UP_WINDOW_SECONDS = 300;
@@ -374,10 +376,6 @@ final readonly class ServerInstancesApiController
     /** @param array<string, mixed> $payload */
     private function jsonResponse(int $status, array $payload): ResponseInterface
     {
-        $response = $this->responseFactory->createResponse($status)
-            ->withHeader('Content-Type', self::JSON_CONTENT_TYPE);
-        $response->getBody()->write((string) json_encode($payload, JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE));
-
-        return $response;
+        return $this->buildJsonResponse($this->responseFactory, $payload, $status);
     }
 }

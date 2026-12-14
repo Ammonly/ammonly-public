@@ -262,7 +262,7 @@ final readonly class AnalyticalReportsWebController
         }
         $tier = $slug !== '' ? AppTier::tryFrom($slug) : null;
         if ($tier !== null) {
-            return $tier->isPanel() ? '' : ('/' . $tier->folderName());
+            return $tier->isControlPlane() ? '' : ('/' . $tier->folderName());
         }
         $desc = $slug !== '' ? TierRegistry::descriptor($slug) : null;
 

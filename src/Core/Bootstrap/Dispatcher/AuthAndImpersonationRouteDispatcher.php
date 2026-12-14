@@ -120,7 +120,7 @@ final readonly class AuthAndImpersonationRouteDispatcher implements ModuleRouteD
 
     private function dispatchImpersonationPanelRoute(ServerRequestInterface $request): ResponseInterface
     {
-        if ($this->impersonationWebController === null || !$this->isPanelTier($request)) {
+        if ($this->impersonationWebController === null || !$this->isControlPlaneTier($request)) {
             return $this->psr17Factory->createResponse(404);
         }
         $ctrl = $this->impersonationWebController;
@@ -130,7 +130,7 @@ final readonly class AuthAndImpersonationRouteDispatcher implements ModuleRouteD
 
     private function dispatchImpersonationSearchUsersRoute(ServerRequestInterface $request): ResponseInterface
     {
-        if ($this->impersonationWebController === null || !$this->isPanelTier($request)) {
+        if ($this->impersonationWebController === null || !$this->isControlPlaneTier($request)) {
             return $this->psr17Factory->createResponse(404);
         }
         $ctrl = $this->impersonationWebController;
@@ -140,7 +140,7 @@ final readonly class AuthAndImpersonationRouteDispatcher implements ModuleRouteD
 
     private function dispatchImpersonationSaveRoute(ServerRequestInterface $request): ResponseInterface
     {
-        if ($this->impersonationWebController === null || !$this->isPanelTier($request)) {
+        if ($this->impersonationWebController === null || !$this->isControlPlaneTier($request)) {
             return $this->psr17Factory->createResponse(404);
         }
 
@@ -153,7 +153,7 @@ final readonly class AuthAndImpersonationRouteDispatcher implements ModuleRouteD
 
     private function dispatchImpersonateUserRoute(int $id, ServerRequestInterface $request): ResponseInterface
     {
-        if ($this->impersonationWebController === null || !$this->isPanelTier($request)) {
+        if ($this->impersonationWebController === null || !$this->isControlPlaneTier($request)) {
             return $this->psr17Factory->createResponse(404);
         }
         if (strtoupper($request->getMethod()) !== 'POST') {
@@ -167,9 +167,9 @@ final readonly class AuthAndImpersonationRouteDispatcher implements ModuleRouteD
         );
     }
 
-    private function isPanelTier(ServerRequestInterface $request): bool
+    private function isControlPlaneTier(ServerRequestInterface $request): bool
     {
-        if (!AppTier::fromProfile($this->appProfile)->isPanel()) {
+        if (!AppTier::fromProfile($this->appProfile)->isControlPlane()) {
             return false;
         }
 
@@ -180,7 +180,7 @@ final readonly class AuthAndImpersonationRouteDispatcher implements ModuleRouteD
             default => null,
         };
 
-        return ($resolvedAttrTier ?? (new TierPrefixResolver())->resolveTier($this->appProfile))->isPanel();
+        return ($resolvedAttrTier ?? (new TierPrefixResolver())->resolveTier($this->appProfile))->isControlPlane();
     }
 
     private function dispatchImpersonateRevertRoute(ServerRequestInterface $request): ResponseInterface

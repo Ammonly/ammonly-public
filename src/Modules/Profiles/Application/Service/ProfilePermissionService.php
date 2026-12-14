@@ -84,7 +84,7 @@ final class ProfilePermissionService implements ProfilePermissionServiceInterfac
      */
     public function isUserModule(string $moduleName): bool
     {
-        return SqlModuleCatalogReader::findModuleTier($moduleName, $this->pdo)?->isCrm() ?? false;
+        return SqlModuleCatalogReader::findModuleTier($moduleName, $this->pdo)?->hasCapability('crm') ?? false;
     }
 
     /**

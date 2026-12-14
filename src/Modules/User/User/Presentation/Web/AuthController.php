@@ -9,7 +9,7 @@ namespace App\Modules\User\Presentation\Web;
 defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
 use App\Core\Security\Http\LoginErrorCodeAllowlist;
-use App\Core\Security\Sso\Domain\Repository\SsoProviderRepositoryInterface;
+use App\Core\Security\Sso\Application\Service\SsoPublicProviderCatalogService;
 use App\Core\Template\Application\Service\TierShellTemplateResolver;
 use App\Core\Theme\Domain\Contract\UiPreferencesContract;
 use App\Modules\User\Application\DTO\LoginRequestDto;
@@ -45,7 +45,7 @@ readonly class AuthController
         private AuthApiController $authApiController,
         private CurrentUser $currentUser,
         private ?SessionInterface $session = null,
-        private ?SsoProviderRepositoryInterface $ssoProviderRepository = null,
+        private ?SsoPublicProviderCatalogService $ssoProviderCatalog = null,
         private ?TierShellTemplateResolver $shellTemplateResolver = null,
         ?RequestValidationService $validationService = null,
     ) {
@@ -352,7 +352,7 @@ readonly class AuthController
     {
         return $this->sessionEstablisher->buildGuestUiVars(
             $this->twig,
-            $this->ssoProviderRepository,
+            $this->ssoProviderCatalog,
             $this->shellTemplateResolver,
             $request,
             $prefs

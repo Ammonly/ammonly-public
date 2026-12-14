@@ -245,7 +245,16 @@
         }
     });
 
-    document.addEventListener('keydown', (event) => {
+    function registerScopedKeydown(scopeId, handler) {
+        if (globalThis.AmmonlyKeyboardManager?.registerScoped) {
+            globalThis.AmmonlyKeyboardManager.registerScoped(scopeId, handler);
+            return;
+        }
+        const docRef = globalThis.document;
+        docRef?.addEventListener?.('keydown', handler);
+    }
+
+    registerScopedKeydown('debugging_log_explorer_tabs', (event) => {
         const target = event.target instanceof HTMLElement ? event.target : null;
         if (!target || target.getAttribute('role') !== 'tab') {
             return;

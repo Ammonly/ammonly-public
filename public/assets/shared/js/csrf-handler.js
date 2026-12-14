@@ -2,42 +2,25 @@
 
 "use strict";
 
-/**
- * @file CSRF, HTMX History Cache Lockdown & Logout Storage Hygiene Handler.
- * @description Attaches X-CSRF-Token to outgoing HTMX requests, rotates DOM meta/form inputs,
- *              disables HTMX Web Storage history caching, purges client auth storage on logout,
- *              and hardens delegated DOM handlers against DOM clobbering.
- * @package Ammonly\Assets\Shared
- */
+/** @file CSRF, HTMX History Cache Lockdown & Logout Storage Hygiene Handler. */
 
 (function () {
-    const AUTH_STORAGE_PURGE_KEYS = [
-        'htmx-history-cache',
-        'ammonly_mail_last_unseen',
-        'ammonly_mail_mailbox_counts',
-    ];
-
-    const getMetaToken = function () {
-        const meta = document.querySelector('meta[name="csrf-token"]');
-        return meta ? meta.getAttribute('content') : '';
-    };
-
+    const AUTH_STORAGE_PURGE_KEYS = ['htmx-history-cache', 'ammonly_mail_last_unseen', 'ammonly_mail_mailbox_counts'];
+    const getMetaToken = () => document.querySelector('meta[name="csrf-token"]')?.getAttribute('content') || '';
     globalThis.getCsrfToken = getMetaToken;
 
     const updateAllTokens = function (newToken) {
         if (!newToken || typeof newToken !== 'string') return;
-        const meta = document.querySelector('meta[name="csrf-token"]');
-        if (meta) meta.setAttribute('content', newToken);
-        document.querySelectorAll('input[name="_csrf"], input[name="csrf_token"]').forEach(function (input) {
-            input.value = newToken;
-        });
-        if (document.body && document.body.hasAttribute('hx-headers')) {
-            const headersPayload = { 'X-CSRF-Token': newToken };
-            const appTier = document.body.dataset ? document.body.dataset.appTier : '';
-            if (appTier) headersPayload['X-App-Tier'] = appTier;
-            document.body.setAttribute('hx-headers', JSON.stringify(headersPayload));
+        if (typeof globalThis.AmmonlyApiClient?.updateCsrfToken === 'function') {
+            globalThis.AmmonlyApiClient.updateCsrfToken(newToken);
+            return;
         }
+        document.querySelector('meta[name="csrf-token"]')?.setAttribute('content', newToken);
+        document.querySelectorAll('input[name="_csrf"], input[name="csrf_token"]').forEach((i) => {
+            i.value = newToken;
+        });
     };
+    globalThis.AmmonlyCsrf = { updateToken: updateAllTokens, getToken: getMetaToken };
 
     if (
         typeof document !== 'undefined'
@@ -45,23 +28,19 @@
         && !document.startViewTransition.__ammonlySafeWrapped
     ) {
         const nativeStartVt = document.startViewTransition.bind(document);
-        const swallowSkippedTransition = () => null;
-        const guardViewTransitionPromises = function (transition) {
-            if (!transition) return transition;
-            ['ready', 'finished', 'updateCallbackDone'].forEach(function (prop) {
-                if (transition[prop] && typeof transition[prop].catch === 'function') {
-                    transition[prop].catch(swallowSkippedTransition);
-                }
-            });
-            return transition;
+        const noop = () => null;
+        const guardVt = function (tr) {
+            if (!tr) return tr;
+            ['ready', 'finished', 'updateCallbackDone'].forEach((p) => { tr[p]?.catch?.(noop); });
+            return tr;
         };
-        const safeStartVt = (updateCallback) => guardViewTransitionPromises(nativeStartVt(updateCallback));
+        const safeStartVt = (cb) => guardVt(nativeStartVt(cb));
         safeStartVt.__ammonlySafeWrapped = true;
         document.startViewTransition = safeStartVt;
         if (typeof globalThis.addEventListener === 'function') {
-            ['pageswap', 'pagereveal'].forEach(function (evtName) {
-                globalThis.addEventListener(evtName, function (evt) {
-                    if (evt?.viewTransition) guardViewTransitionPromises(evt.viewTransition);
+            ['pageswap', 'pagereveal'].forEach((evtName) => {
+                globalThis.addEventListener(evtName, (evt) => {
+                    if (evt?.viewTransition) guardVt(evt.viewTransition);
                 });
             });
         }
@@ -176,12 +155,8 @@
         textWrap.textContent = fullText;
         alertEl.appendChild(iconEl);
         alertEl.appendChild(textWrap);
-        if (typeof target.replaceChildren === 'function') {
-            target.replaceChildren(alertEl);
-        } else {
-            target.textContent = '';
-            target.appendChild?.(alertEl);
-        }
+        if (typeof target.replaceChildren === 'function') target.replaceChildren(alertEl);
+        else { target.textContent = ''; target.appendChild?.(alertEl); }
     };
 
     const handleHtmxResponseError = function (event) {
@@ -201,16 +176,8 @@
         }
     };
 
-    const extractResponseCsrfToken = function (detail) {
-        if (!detail) return null;
-        if (detail.xhr && typeof detail.xhr.getResponseHeader === 'function') {
-            return detail.xhr.getResponseHeader('X-CSRF-Token');
-        }
-        if (detail.response?.headers && typeof detail.response.headers.get === 'function') {
-            return detail.response.headers.get('X-CSRF-Token');
-        }
-        return null;
-    };
+    const extractResponseCsrfToken = (detail) =>
+        detail?.xhr?.getResponseHeader?.('X-CSRF-Token') || detail?.response?.headers?.get?.('X-CSRF-Token') || null;
 
     const submitFormWithoutClobbering = function (form) {
         if (typeof globalThis.HTMLFormElement === 'function'
@@ -220,6 +187,39 @@
             form.submit();
         }
     };
+
+    const toggleEncryptedInputVisibility = function (toggleEyeBtn) {
+        const targetId = toggleEyeBtn.getAttribute('data-target');
+        const input = targetId ? document.getElementById(targetId) : null;
+        if (input?.tagName !== 'INPUT' || (input.type !== 'password' && input.type !== 'text')) return;
+        const isPwd = input.type === 'password';
+        input.type = isPwd ? 'text' : 'password';
+        const icon = toggleEyeBtn.querySelector('i');
+        if (icon) {
+            icon.classList.toggle('bi-eye', !isPwd);
+            icon.classList.toggle('bi-eye-slash', isPwd);
+        }
+    };
+
+    const confirmAndResubmitForm = function (form, btn) {
+        const askConfirm = globalThis.AmmonlyModal?.confirm || globalThis.AmmonlyUtils?.confirm;
+        Promise.resolve(askConfirm ? askConfirm(btn.dataset.confirm) : true).then(function (ok) {
+            if (!ok || !form) return;
+            form.dataset.ammonlyConfirmedOnce = '1';
+            try {
+                if (typeof form.requestSubmit === 'function') form.requestSubmit(btn);
+                else submitFormWithoutClobbering(form);
+            } finally {
+                delete form.dataset.ammonlyConfirmedOnce;
+            }
+        });
+    };
+
+    const isPreventedSubmitForm = (form) => Boolean(
+        form && (form.matches('[data-prevent-submit="true"]')
+            || form.id === 'form-picklist-val-edit'
+            || (typeof form.id === 'string' && form.id.startsWith('form-bulk-edit')))
+    );
 
     const initHtmxCsrfHandlers = function () {
         onHtmxEvent(document.body, 'htmx:configRequest', 'htmx:config:request', function (event) {
@@ -235,34 +235,32 @@
         });
 
         onHtmxEvent(document.body, 'htmx:beforeRequest', 'htmx:before:request', function (event) {
-            const elt = event.detail ? event.detail.elt : null;
+            const elt = event.detail?.elt;
             if (!elt) return;
+            const lockBtn = (b) => {
+                b.disabled = true;
+                b.classList.add('disabled');
+                b.setAttribute('data-htmx-locked', 'true');
+            };
             if (elt.tagName === 'BUTTON' || (elt.tagName === 'INPUT' && elt.type === 'submit')) {
-                elt.disabled = true;
-                elt.classList.add('disabled');
-                elt.setAttribute('data-htmx-locked', 'true');
+                lockBtn(elt);
             } else if (elt.tagName === 'FORM') {
-                elt.querySelectorAll('button[type="submit"], input[type="submit"]').forEach(function (submitBtn) {
-                    submitBtn.disabled = true;
-                    submitBtn.classList.add('disabled');
-                    submitBtn.setAttribute('data-htmx-locked', 'true');
-                });
+                elt.querySelectorAll('button[type="submit"], input[type="submit"]').forEach(lockBtn);
             }
         });
 
         onHtmxEvent(document.body, 'htmx:afterRequest', 'htmx:after:request', function (event) {
-            const elt = event.detail ? event.detail.elt : null;
+            const elt = event.detail?.elt;
             if (!elt) return;
+            const unlock = (b) => {
+                b.disabled = false;
+                b.classList.remove('disabled');
+                b.removeAttribute('data-htmx-locked');
+            };
             if (elt.hasAttribute('data-htmx-locked')) {
-                elt.disabled = false;
-                elt.classList.remove('disabled');
-                elt.removeAttribute('data-htmx-locked');
+                unlock(elt);
             } else if (elt.tagName === 'FORM') {
-                elt.querySelectorAll('[data-htmx-locked="true"]').forEach(function (submitBtn) {
-                    submitBtn.disabled = false;
-                    submitBtn.classList.remove('disabled');
-                    submitBtn.removeAttribute('data-htmx-locked');
-                });
+                elt.querySelectorAll('[data-htmx-locked="true"]').forEach(unlock);
             }
         });
 
@@ -287,24 +285,17 @@
         document.body.addEventListener('click', function (event) {
             const toggleEyeBtn = event.target?.closest?.('.js-toggle-encrypted-visibility');
             if (toggleEyeBtn) {
-                const targetId = toggleEyeBtn.getAttribute('data-target');
-                const input = targetId ? document.getElementById(targetId) : null;
-                if (input?.tagName === 'INPUT' && (input.type === 'password' || input.type === 'text')) {
-                    const isPwd = input.type === 'password';
-                    input.type = isPwd ? 'text' : 'password';
-                    const icon = toggleEyeBtn.querySelector('i');
-                    if (icon) {
-                        icon.classList.toggle('bi-eye', !isPwd);
-                        icon.classList.toggle('bi-eye-slash', isPwd);
-                    }
-                }
+                toggleEncryptedInputVisibility(toggleEyeBtn);
                 return;
             }
             const dismissBtn = event.target?.closest?.('[data-bs-dismiss="modal"]');
             const container = dismissBtn?.closest?.(
                 '#tax-modal-container, #discount-modal-container, #inventory-modal-container'
             );
-            if (container) container.innerHTML = '';
+            if (container) {
+                if (globalThis.AmmonlyDom?.clear) globalThis.AmmonlyDom.clear(container);
+                else container.textContent = '';
+            }
         });
 
         document.body.addEventListener('change', function (event) {
@@ -318,9 +309,7 @@
 
         document.body.addEventListener('submit', function (event) {
             const form = event.target;
-            if (form && (form.matches('[data-prevent-submit="true"]')
-                || form.id === 'form-picklist-val-edit'
-                || (typeof form.id === 'string' && form.id.startsWith('form-bulk-edit')))) {
+            if (isPreventedSubmitForm(form)) {
                 event.preventDefault();
                 return;
             }
@@ -329,16 +318,24 @@
                 clearClientAuthStorage();
             }
             const btn = event.submitter;
-            if (btn?.dataset?.confirm && !globalThis.confirm(btn.dataset.confirm)) {
+            if (btn?.dataset?.confirm && form?.dataset?.ammonlyConfirmedOnce !== '1') {
                 event.preventDefault();
+                confirmAndResubmitForm(form, btn);
             }
         });
 
         document.body.addEventListener('closeModal', function () {
             document.querySelectorAll(
                 '#tax-modal-container, #discount-modal-container, #inventory-modal-container'
-            ).forEach(function (el) { el.innerHTML = ''; });
-            document.querySelectorAll('.modal-backdrop').forEach(function (el) { el.remove(); });
+            ).forEach(function (el) {
+                if (globalThis.AmmonlyDom?.clear) globalThis.AmmonlyDom.clear(el);
+                else el.textContent = '';
+            });
+            if (typeof globalThis.AmmonlyModal?.cleanupOrphanBackdrops === 'function') {
+                globalThis.AmmonlyModal.cleanupOrphanBackdrops();
+            } else {
+                document.querySelectorAll('.modal-backdrop').forEach(function (el) { el.remove(); });
+            }
         });
     };
 

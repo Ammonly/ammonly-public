@@ -21,10 +21,12 @@
      *
      * @returns {string} CSRF token string or empty.
      */
-    function getCsrfToken() {
-        const meta = document.querySelector('meta[name="csrf-token"]');
-        return meta ? meta.getAttribute('content') || '' : '';
-    }
+    const getCsrfToken = () => globalThis.AmmonlyApiClient?.getCsrfToken?.()
+        || globalThis.AmmonlyUtils?.getCsrfToken?.()
+        || (typeof document !== "undefined"
+            ? (document.querySelector?.('meta[name="csrf-token"]')?.getAttribute?.("content")
+                || document.querySelector?.('meta[name="csrf-token"]')?.content || "")
+            : "");
 
     /**
      * Generates a modern Bootstrap 5 skeleton placeholder card for an unrendered widget tile.
@@ -134,15 +136,35 @@
     }
 
     function buildWidgetRenderUrl(moduleName, relationId) {
-        const tierMatch = /[?&](?:tier|level)=([^&#]+)/.exec(String(globalThis.location?.search || ''));
+        const rawUrl = `/api/v1/engine/${encodeURIComponent(moduleName)}/widget/` +
+            `${encodeURIComponent(relationId)}/render`;
+        return globalThis.AmmonlyUtils?.prefixPath ? globalThis.AmmonlyUtils.prefixPath(rawUrl) : rawUrl;
+    }
+
+    function buildTileFetchOptions(signal) {
         const domTier = document.querySelector(
             '.dashboard-section[data-tier], .engine-module-section[data-tier]'
-        )?.dataset?.tier || '';
-        const activeTier = tierMatch ? decodeURIComponent(tierMatch[1]).trim() : domTier.trim();
-        const tierQs = activeTier ? `?tier=${encodeURIComponent(activeTier)}` : '';
-        const rawUrl = `/api/v1/engine/${encodeURIComponent(moduleName)}/widget/` +
-            `${encodeURIComponent(relationId)}/render${tierQs}`;
-        return globalThis.AmmonlyUtils?.prefixPath ? globalThis.AmmonlyUtils.prefixPath(rawUrl) : rawUrl;
+        )?.dataset?.tier?.trim() || '';
+        const headers = {
+            'Accept': 'text/html',
+            'X-Requested-With': 'XMLHttpRequest',
+            'X-CSRF-Token': getCsrfToken(),
+        };
+        if (domTier) {
+            headers['X-Admin-Tier'] = domTier;
+        }
+        return signal ? { headers, credentials: 'same-origin', signal } : { headers, credentials: 'same-origin' };
+    }
+
+    function notifyWidgetRendered(moduleName, relationId, contentEl) {
+        if (typeof CustomEvent === 'function' && typeof contentEl.dispatchEvent === 'function') {
+            contentEl.dispatchEvent(new CustomEvent('ammonly:widget-rendered', {
+                bubbles: true,
+                detail: { moduleName, relationId }
+            }));
+            return;
+        }
+        globalThis.AmmonlyWidgetManager?.rebindWidgetDragHandle?.(moduleName, contentEl);
     }
 
     async function fetchTile(moduleName, relationId, contentEl, signal = null) {
@@ -152,16 +174,7 @@
 
         try {
             const url = buildWidgetRenderUrl(moduleName, relationId);
-            const fetchOpts = {
-                headers: {
-                    'Accept': 'text/html',
-                    'X-Requested-With': 'XMLHttpRequest',
-                    'X-CSRF-Token': getCsrfToken()
-                },
-                credentials: 'same-origin',
-                ...(signal ? { signal } : {})
-            };
-            const response = await fetch(url, fetchOpts);
+            const response = await globalThis.AmmonlyApiClient.raw(url, buildTileFetchOptions(signal));
             if (signal?.aborted || !contentEl.isConnected) {
                 return false;
             }
@@ -175,21 +188,14 @@
             }
             contentEl.innerHTML = html;
             initTileEngines(contentEl);
-            if (typeof CustomEvent === 'function' && typeof contentEl.dispatchEvent === 'function') {
-                contentEl.dispatchEvent(new CustomEvent('ammonly:widget-rendered', {
-                    bubbles: true,
-                    detail: { moduleName, relationId }
-                }));
-            } else {
-                globalThis.AmmonlyWidgetManager?.rebindWidgetDragHandle?.(moduleName, contentEl);
-            }
+            notifyWidgetRendered(moduleName, relationId, contentEl);
             return true;
         } catch (err) {
-            if (err?.name === 'AbortError' || signal?.aborted || !contentEl.isConnected) {
-                return false;
+            const isAborted = err?.name === 'AbortError' || signal?.aborted || !contentEl.isConnected;
+            if (!isAborted) {
+                console.error(`Failed loading widget ${relationId} for ${moduleName}:`, err);
+                renderErrorState(contentEl, moduleName, relationId);
             }
-            console.error(`Failed loading widget ${relationId} for ${moduleName}:`, err);
-            renderErrorState(contentEl, moduleName, relationId);
             return false;
         }
     }

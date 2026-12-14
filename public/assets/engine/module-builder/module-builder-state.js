@@ -68,10 +68,12 @@
     let isNameManuallyEdited = false;
     let isLabelManuallyEdited = false;
 
-    function getCsrfToken() {
-        const meta = document.querySelector('meta[name="csrf-token"]');
-        return meta ? meta.getAttribute("content") : "";
-    }
+    const getCsrfToken = () => globalThis.AmmonlyApiClient?.getCsrfToken?.()
+        || globalThis.AmmonlyUtils?.getCsrfToken?.()
+        || (typeof document !== "undefined"
+            ? (document.querySelector?.('meta[name="csrf-token"]')?.getAttribute?.("content")
+                || document.querySelector?.('meta[name="csrf-token"]')?.content || "")
+            : "");
 
     async function apiRequest(url, method = "GET", body = null) {
         const headers = {
@@ -87,7 +89,7 @@
         if (body !== null) {
             options.body = JSON.stringify(body);
         }
-        const response = await fetch(url, options);
+        const response = await globalThis.AmmonlyApiClient.raw(url, options);
         const data = await response.json().catch(() => ({}));
         if (!response.ok) {
             const msg = data.message || data.error || `HTTP Error ${response.status}`;
@@ -122,17 +124,11 @@
         return trimUnderscores(normalized);
     }
 
-    function escapeHtml(str) {
-        if (!str) {
-            return "";
-        }
-        return String(str)
-            .replaceAll("&", "&amp;")
-            .replaceAll("<", "&lt;")
-            .replaceAll(">", "&gt;")
-            .replaceAll('"', "&quot;")
-            .replaceAll("'", "&#039;");
-    }
+    const escapeHtml = (val) => globalThis.AmmonlyUtils?.escapeHtml
+        ? globalThis.AmmonlyUtils.escapeHtml(val)
+        : String(val ?? "").replace(/[&<>"']/g, (c) => (
+            { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#039;" }[c]
+        ));
 
     function seedDefaultFields() {
         STATE.fields = [

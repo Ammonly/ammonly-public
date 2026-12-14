@@ -35,7 +35,7 @@ final readonly class SqlIntegrationDiagnosticRepository
         $basePdo = $this->pdo ?? FallbackPdoResolver::resolveDefaultConnection();
         $ownPrefix = $this->tablePrefix ?? (new TierPrefixResolver(pdo: $basePdo))->resolvePrefix();
         $ownTier = AppTier::tryFromPrefix($ownPrefix) ?? AppTier::panel();
-        $targetTier = ($ownTier->isPanel() && $requestedTier !== null && trim($requestedTier) !== '')
+        $targetTier = ($ownTier->isControlPlane() && $requestedTier !== null && trim($requestedTier) !== '')
             ? (AppTier::tryFromProfile(strtolower(trim($requestedTier))) ?? $ownTier)
             : $ownTier;
 

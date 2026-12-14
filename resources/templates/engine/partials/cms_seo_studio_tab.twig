@@ -5,7 +5,7 @@
 #}
 {% set can_edit_seo = (view_mode|default('detail') in ['create', 'edit'])
     or (module is defined and module.isWritable() and can_action('edit', module.name)) %}
-{% set active_tier_slug = current_level|default(active_tier|default('panel')) %}
+{% set active_tier_slug = current_level|default(active_tier|default('')) %}
 {% set fallback_title = record.title|default(record.category_name|default('')) %}
 {% set fallback_desc = record.excerpt|default('')|striptags|slice(0, 160) %}
 <section class="p-3 overflow-auto h-100 js-cms-seo-studio"

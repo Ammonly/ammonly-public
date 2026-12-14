@@ -30,7 +30,7 @@
     async function updateCalendarEventStatus(moduleName, recordId, newStatus, bsModal) {
         const utils = root.AmmonlyCalendarUtils;
         try {
-            const res = await fetch(`/api/v1/engine/${moduleName}/${recordId}`, {
+            const res = await globalThis.AmmonlyApiClient.raw(`/api/v1/engine/${moduleName}/${recordId}`, {
                 method: "PUT",
                 headers: {
                     "Content-Type": "application/json",
@@ -261,7 +261,7 @@
         const newEnd = new Date(newStart.getTime() + durationMs);
 
         try {
-            const res = await fetch(`/api/v1/engine/${moduleName}/${recordId}`, {
+            const res = await globalThis.AmmonlyApiClient.raw(`/api/v1/engine/${moduleName}/${recordId}`, {
                 method: "PUT",
                 headers: {
                     "Content-Type": "application/json",

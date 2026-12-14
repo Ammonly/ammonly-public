@@ -87,12 +87,21 @@ abstract readonly class AbstractConfigurablePluginBlock implements ConfigurableB
     }
 
     /** @param array<string, mixed> $options */
+    protected function isStorefrontSurface(array $options): bool
+    {
+        $tierSlug = strtolower(trim((string) ($options['active_tier'] ?? $options['app_profile'] ?? '')));
+        $tier = $tierSlug !== '' ? \App\Core\Tier\Domain\Model\AppTier::tryFromProfile($tierSlug) : null;
+        if ($tier !== null) {
+            return $tier->isStorefront();
+        }
+
+        return strtolower(trim((string) ($options['theme_name'] ?? ''))) === 'shop';
+    }
+
+    /** @param array<string, mixed> $options */
     protected function isShop(array $options): bool
     {
-        $tier = strtolower(trim((string) ($options['active_tier'] ?? $options['app_profile'] ?? '')));
-        $theme = strtolower(trim((string) ($options['theme_name'] ?? '')));
-
-        return $tier === 'shop' || $theme === 'shop';
+        return $this->isStorefrontSurface($options);
     }
 
     /**
@@ -145,7 +154,9 @@ abstract readonly class AbstractConfigurablePluginBlock implements ConfigurableB
         if (array_key_exists('module_enabled', $options)) {
             return (bool) $options['module_enabled'];
         }
-        $enabled = ($options['active_tier'] ?? '') === 'crm';
+        $tierSlug = strtolower(trim((string) ($options['active_tier'] ?? '')));
+        $tierObj = $tierSlug !== '' ? \App\Core\Tier\Domain\Model\AppTier::tryFromProfile($tierSlug) : null;
+        $enabled = $tierObj?->allowsOperationalModule($moduleSlug) ?? false;
         if ($this->twig !== null) {
             try {
                 $safeSlug = preg_replace('/[^\w-]/', '', $moduleSlug) ?? '';

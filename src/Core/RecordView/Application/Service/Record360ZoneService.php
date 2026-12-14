@@ -304,7 +304,7 @@ final readonly class Record360ZoneService
     private function resolveActiveTierPrefix(PermissionContext $context, ?string $level): string
     {
         $actorTier = AppTier::tryFromTierId($context->actorTierId);
-        if ($actorTier !== null && !$actorTier->isPanel()) {
+        if ($actorTier !== null && !$actorTier->isControlPlane()) {
             return $actorTier->prefix();
         }
         $mapped = match (strtolower(trim((string) $level))) {

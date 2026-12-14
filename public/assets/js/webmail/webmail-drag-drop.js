@@ -275,7 +275,7 @@
 
         const actUrl = globalThis.AmmonlyUtils?.prefixPath?.("/htmx/mail/messages/action")
             || "/htmx/mail/messages/action";
-        fetch(actUrl, {
+        globalThis.AmmonlyApiClient.raw(actUrl, {
             method: "POST",
             headers: { "X-CSRF-Token": getCsrf() },
             body: formData

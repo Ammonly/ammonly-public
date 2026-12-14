@@ -8,6 +8,8 @@ namespace App\Modules\Comments\Application\Service;
 
 defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
+use App\Core\Database\Security\SqlIdentifierValidator;
+use App\Core\Engine\Infrastructure\Schema\SqlTableSchemaHelper;
 use DateTimeImmutable;
 use PDO;
 use Exception;
@@ -33,6 +35,12 @@ final readonly class CommentMentionsUserTokenResolver
      */
     public function getUserWatermark(int $userId): ?string
     {
+        if (
+            SqlIdentifierValidator::isValid($this->tableUsers)
+            && !SqlTableSchemaHelper::hasColumn($this->pdo, $this->tableUsers, 'comments_read_watermark_at')
+        ) {
+            return null;
+        }
         try {
             $stmt = $this->pdo->prepare(
                 'SELECT comments_read_watermark_at FROM ' . $this->tableUsers . ' WHERE id = :uid'

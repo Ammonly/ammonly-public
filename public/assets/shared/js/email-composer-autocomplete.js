@@ -10,6 +10,12 @@
 (function (root) {
     "use strict";
 
+    function clearDomNode(n) {
+        if (!n) return;
+        if (globalThis.AmmonlyDom?.clear) globalThis.AmmonlyDom.clear(n);
+        else if (n.replaceChildren) n.replaceChildren();
+        else n.textContent = "";
+    }
     const __t = (s) => (globalThis.AmmonlyUtils?.t || globalThis.t)?.(s) ?? s;
     const activeOpenDropdowns = new Set();
     let globalClickBound = false;
@@ -56,7 +62,7 @@
      * @param {Function} onSelect Callback when recipient is chosen.
      */
     function renderDropdown(dropdown, items, onSelect) {
-        dropdown.innerHTML = "";
+        clearDomNode(dropdown);
         const recModule = root.AmmonlyEmailComposerRecipients;
         const esc = (val) => (globalThis.AmmonlyUtils?.escapeHtml || recModule?.escapeHtml || localEscapeHtml)(val);
 
@@ -122,7 +128,7 @@
         function hideDropdown() {
             dropdown.classList.add("d-none");
             dropdown.classList.remove("show");
-            dropdown.innerHTML = "";
+            clearDomNode(dropdown);
             activeIndex = -1;
             currentResults = [];
         }
@@ -175,7 +181,7 @@
                 try {
                     const rawUrl = "/api/v1/mail/webmail/recipients?limit=15&q=" + encodeURIComponent(val);
                     const url = globalThis.AmmonlyUtils?.prefixPath?.(rawUrl) || rawUrl;
-                    const res = await fetch(url, {
+                    const res = await globalThis.AmmonlyApiClient.raw(url, {
                         credentials: "same-origin",
                         headers: {
                             "X-Requested-With": "XMLHttpRequest",

@@ -165,7 +165,7 @@ final readonly class IdempotencyMiddleware implements MiddlewareInterface
     private function withKeyLock(string $key, callable $criticalSection): ?ResponseInterface
     {
         $lockDir = sys_get_temp_dir() . '/ammonly_idempotency_locks';
-        if (!is_dir($lockDir) && !mkdir($lockDir, 0700, true) && !is_dir($lockDir)) {
+        if (!\App\Shared\Infrastructure\Filesystem\SafeDirectory::ensureIfWritable($lockDir, 0700)) {
             return $criticalSection();
         }
         $handle = fopen($lockDir . '/' . hash('sha256', $key) . '.lock', 'c');

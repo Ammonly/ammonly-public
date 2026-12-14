@@ -61,6 +61,15 @@
         return apply;
     }
 
+    function registerScopedKeydown(scopeId, handler) {
+        if (globalThis.AmmonlyKeyboardManager?.registerScoped) {
+            globalThis.AmmonlyKeyboardManager.registerScoped(scopeId, handler);
+            return;
+        }
+        const docRef = globalThis.document;
+        docRef?.addEventListener?.("keydown", handler);
+    }
+
     function setupFullscreenHandlers(rootEl, btnToggleFs, grid) {
         if (!btnToggleFs) {
             return;
@@ -81,10 +90,13 @@
         }
 
         btnToggleFs.addEventListener("click", () => toggleFullscreen());
-        document.addEventListener("keydown", (e) => {
+        const scopeId = rootEl?.id ? `template_builder_fs_${rootEl.id}` : "template_builder_fullscreen";
+        registerScopedKeydown(scopeId, (e) => {
             if (e.key === "Escape" && rootEl.classList.contains("is-fullscreen")) {
                 toggleFullscreen(false);
+                return true;
             }
+            return false;
         });
     }
 

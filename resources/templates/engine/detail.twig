@@ -14,7 +14,7 @@
   @var array           user_options   Options for user_reference fields.
   @var int|null        current_user_id Currently authenticated user ID.
 #}
-{% extends 'layouts/admin_main.twig' %}
+{% extends active_shell_template.twig_template|default('layouts/admin_main.twig') %}
 
 {% block styles %}
     <link rel="stylesheet" href="{{ asset('/assets/vendor/gridstack/gridstack.min.css') }}">
@@ -32,7 +32,6 @@
 {% endblock %}
 
 {% block workspace_breadcrumbs %}
-    {% set bc_theme = active_theme|default('tabler') %}
     {% set bc_opts = {
         'module': module,
         'view_type': 'detail',
@@ -52,8 +51,8 @@
         'is_custom_record_view': is_custom_record_view|default(false)
     } %}
     {% if has_configured_plugins() %}
-        {% if count_position('breadcrumbs', bc_theme) > 0 %}
-            {{ render_position('breadcrumbs', bc_theme, bc_opts) }}
+        {% if count_position('breadcrumbs') > 0 %}
+            {{ render_position('breadcrumbs', null, bc_opts) }}
         {% endif %}
     {% else %}
         {% include 'engine/partials/breadcrumbs.twig' with bc_opts %}
@@ -71,13 +70,20 @@
          class="w-100 p-0 m-0 engine-module-section"
          aria-label="{{ module.label|trans('module')|e('html_attr') }} Detail">
 
-    {% include 'engine/partials/record_quick_status_actions.twig' with {
+    {% include 'engine/partials/record_command_header.twig' with {
         'module': module,
         'record': record,
         'record_id': record_id,
+        'record_title': record_title,
+        'view_mode': 'detail',
+        'return_url': return_url,
+        'active_record_tab': active_record_tab|default(null),
+        'has_pdf_templates': has_pdf_templates|default(false),
         'quick_status_context': quick_status_context|default(null),
         'manual_workflows': manual_workflows|default([]),
-        'current_level': current_level|default(null)
+        'current_level': current_level|default(null),
+        'current_user_id': current_user_id|default(null),
+        'is_system_record': is_system_record|default(false)
     } %}
 
     {# 2. Active Record View Outlet (Custom Domain Workspace or Unified 12-Column Widgets Grid) #}
@@ -97,6 +103,8 @@
                 'fields': fields,
                 'sections': sections|default([]),
                 'visible_relation_keys': visible_relation_keys|default([]),
+                'resolved_extension_tabs': resolved_extension_tabs|default(null),
+                'active_record_tab': active_record_tab|default(null),
                 'active_record_view_slug': active_record_view_slug|default('default'),
                 'module_options': module_options,
                 'user_options': user_options,
@@ -150,15 +158,6 @@
 <script {{ csp_script_attr() }} src="{{ asset('/assets/engine/grid/grid-bulk-merge.js') }}" defer></script>
 <script {{ csp_script_attr() }} src="{{ asset('/assets/engine/record/record-hierarchy.js') }}" defer></script>
 <script {{ csp_script_attr() }}
-        src="{{ asset('/assets/engine/record/entity-relation-modal.js') }}" defer></script>
-<script {{ csp_script_attr() }}
-        src="{{ asset('/assets/engine/record/entity-relation-polymorphic.js') }}" defer></script>
-<script {{ csp_script_attr() }} src="{{ asset('/assets/engine/record/entity-relation-picker.js') }}" defer></script>
-<script {{ csp_script_attr() }} src="{{ asset('/assets/engine/grid/grid-modal-validation.js') }}" defer></script>
-<script {{ csp_script_attr() }} src="{{ asset('/assets/engine/grid/grid-modal-form-sync.js') }}" defer></script>
-<script {{ csp_script_attr() }} src="{{ asset('/assets/engine/grid/grid-modal-controls.js') }}" defer></script>
-<script {{ csp_script_attr() }} src="{{ asset('/assets/engine/grid/grid-modals.js') }}" defer></script>
-<script {{ csp_script_attr() }}
         src="{{ asset('/assets/engine/relations/relation-mm-picker.js') }}" defer></script>
 <script {{ csp_script_attr() }}
         src="{{ asset('/assets/engine/relations/relation-mm.js') }}" defer></script>
@@ -191,7 +190,6 @@
 {% endif %}
 <script {{ csp_script_attr() }}
         src="{{ asset('/assets/engine/record/record-view-switcher.js') }}" defer></script>
-<script {{ csp_script_attr() }} src="{{ asset('/assets/vendor/sortable/sortable.min.js') }}" defer></script>
 <script {{ csp_script_attr() }} src="{{ asset('/assets/engine/kanban/ammonly-kanban-card.js') }}" defer></script>
 <script {{ csp_script_attr() }} src="{{ asset('/assets/engine/kanban/ammonly-kanban.js') }}" defer></script>
 <script {{ csp_script_attr() }}

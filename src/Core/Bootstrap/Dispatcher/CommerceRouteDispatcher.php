@@ -147,7 +147,7 @@ final readonly class CommerceRouteDispatcher implements TierRestrictedRouteDispa
 
                 public function handle(ServerRequestInterface $req): ResponseInterface
                 {
-                    return $this->controller->index();
+                    return $this->controller->index($req);
                 }
             }
         );
@@ -168,7 +168,7 @@ final readonly class CommerceRouteDispatcher implements TierRestrictedRouteDispa
 
                 public function handle(ServerRequestInterface $req): ResponseInterface
                 {
-                    return $this->controller->index();
+                    return $this->controller->index($req);
                 }
             }
         );
@@ -189,7 +189,7 @@ final readonly class CommerceRouteDispatcher implements TierRestrictedRouteDispa
 
                 public function handle(ServerRequestInterface $req): ResponseInterface
                 {
-                    return $this->controller->index();
+                    return $this->controller->index($req);
                 }
             }
         );

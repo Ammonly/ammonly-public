@@ -94,7 +94,7 @@ final readonly class OpenApiDocAccessGuard
 
         $actorTier = AppTier::tryFromTierId($ctx->actorTierId)
             ?? ($appProfile !== null ? AppTier::tryFromProfile($appProfile) : null);
-        $denialReason = ($actorTier !== null && !$actorTier->isPanel())
+        $denialReason = ($actorTier !== null && !$actorTier->isControlPlane())
             ? self::resolveCrossTierDenial($actorTier, $requestedTier)
             : null;
 
@@ -196,7 +196,7 @@ final readonly class OpenApiDocAccessGuard
         bool $isAllTiers
     ): string {
         if ($actorTier !== null) {
-            return $actorTier->isPanel() ? 'all' : $actorTier->value;
+            return $actorTier->isControlPlane() ? 'all' : $actorTier->value;
         }
         if ($requestedTier !== null) {
             return $requestedTier->value;
@@ -254,11 +254,11 @@ final readonly class OpenApiDocAccessGuard
         if (self::isCrossTierOrInactiveEnginePath($path, $tier, $tierAlt, $desc, $compiled)) {
             return false;
         }
-        if ($desc !== null ? $desc->hasCapability('control_plane') : $tier->isPanel()) {
+        if ($desc !== null ? $desc->hasCapability('control_plane') : $tier->isControlPlane()) {
             return !self::isSalesConversionOnlyPath($path);
         }
 
-        $isStorefront = $desc !== null ? $desc->hasCapability('storefront') : $tier->isShop();
+        $isStorefront = $desc !== null ? $desc->hasCapability('storefront') : $tier->isStorefront();
 
         return $isStorefront
             ? (str_starts_with($path, '/api/v1/' . $tier->value) || str_starts_with($path, '/api/v1/shop'))
@@ -278,7 +278,7 @@ final readonly class OpenApiDocAccessGuard
         ) {
             return true;
         }
-        $isControlPlane = $desc !== null ? $desc->hasCapability('control_plane') : $tier->isPanel();
+        $isControlPlane = $desc !== null ? $desc->hasCapability('control_plane') : $tier->isControlPlane();
 
         return !$isControlPlane
             && $tierAlt !== ''

@@ -75,7 +75,7 @@
                             {% for item in active_lockouts %}
                             <tr>
                                 <td>
-                                    <a href="/panel/security/lockouts/{{ item.id }}?tier={{ tier|url_encode }}"
+                                    <a href="{{ (base_path|default('')) ~ '/security/lockouts/' ~ item.id }}"
                                        class="fw-medium text-decoration-none">
                                         {{ item.login_identifier|e('html') }}
                                     </a>

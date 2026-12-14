@@ -9,6 +9,12 @@
  */
 
 (() => {
+    function clearDomNode(n) {
+        if (!n) return;
+        if (globalThis.AmmonlyDom?.clear) globalThis.AmmonlyDom.clear(n);
+        else if (n.replaceChildren) n.replaceChildren();
+        else n.textContent = "";
+    }
     /**
      * Renders pagination numeric buttons and next/prev controls.
      *
@@ -22,7 +28,7 @@
             return;
         }
         if (totalPages <= 1) {
-            paginationNav.innerHTML = "";
+            clearDomNode(paginationNav);
             return;
         }
 

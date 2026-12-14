@@ -4,20 +4,25 @@
   @file Tabler 4-Tier Contextual Showcase Panel
   @description Renders per-tier workspace summary and core capabilities on >= 992px viewports.
 #}
-{% set resolvedTier = active_tier|default('panel') %}
-{% set customTierObj = null %}
-{% if resolvedTier not in ['panel', 'helpdesk', 'crm'] %}
+{% set tierCaps = active_tier_capabilities|default([]) %}
+{% set resolvedSlug = active_tier|default('') %}
+{% set matchedTierObj = null %}
+{% if resolvedSlug != '' %}
     {% for candTier in admin_all_tiers() %}
-        {% if candTier.value == resolvedTier and not candTier.isStorefront() %}
-            {% set customTierObj = candTier %}
+        {% if candTier.value == resolvedSlug %}
+            {% set matchedTierObj = candTier %}
         {% endif %}
     {% endfor %}
-    {% if customTierObj is null %}
-        {% set resolvedTier = 'panel' %}
-    {% endif %}
 {% endif %}
+{% if tierCaps is empty and matchedTierObj is not null %}
+    {% set tierCaps = matchedTierObj.capabilities() %}
+{% endif %}
+{% set isStorefront = is_storefront_tier|default('storefront' in tierCaps) %}
+{% set isControlPlane = is_control_plane_tier|default('control_plane' in tierCaps) %}
+{% set customTierObj = (matchedTierObj is not null and not isControlPlane and not isStorefront
+    and 'sales' not in tierCaps and 'support' not in tierCaps) ? matchedTierObj : null %}
 
-{% if resolvedTier == 'crm' %}
+{% if 'sales' in tierCaps %}
     {% set tierBadge = 'tier_crm_badge'|trans('auth')|default('CRM & Sales Workspace') %}
     {% set tierIcon = 'bi-layers-half' %}
     {% set tierTitle = 'tier_crm_title'|trans('auth')|default('Daily Customer & Sales Operations') %}
@@ -27,7 +32,7 @@
         ['bi-lightning-charge-fill', 'tier_crm_feat_2'|trans('auth')],
         ['bi-laptop', 'tier_crm_feat_3'|trans('auth')]
     ] %}
-{% elseif resolvedTier == 'helpdesk' %}
+{% elseif 'support' in tierCaps %}
     {% set tierBadge = 'tier_helpdesk_badge'|trans('auth')|default('Support & Service Desk') %}
     {% set tierIcon = 'bi-headset' %}
     {% set tierTitle = 'tier_helpdesk_title'|trans('auth')|default('Customer Support & Ticket Handling') %}

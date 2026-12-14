@@ -19,7 +19,7 @@ return [
     'table_name' => \App\Core\Tier\Domain\Model\AppTier::from('panel')->moduleTable('structure'),
     'table_alias' => 'str',
     'route_url' => '/structure',
-    'api_endpoint' => '/htmx/engine/system_structure/list',
+    'api_endpoint' => '/api/v1/engine/system_structure/list',
     'icon_class' => $icon,
     'tier' => 'panel',
     'is_panel_managed' => true,

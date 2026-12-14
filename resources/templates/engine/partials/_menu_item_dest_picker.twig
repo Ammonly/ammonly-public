@@ -69,7 +69,7 @@
                 <i class="bi bi-pencil-square me-1" aria-hidden="true"></i>
                 <span>{{ 'Edit'|trans('action')|default('Edit') }}</span>
             </a>
-            <a href="/panel/shop-pages/create?tier=shop" target="_blank" rel="noopener noreferrer"
+            <a href="{{ (base_path|default('')) ~ '/shop-pages/create' }}" target="_blank" rel="noopener noreferrer"
                class="btn btn-sm btn-outline-success flex-shrink-0" id="btn-menu-create-target"
                title="{{ 'Create new page'|trans('app')|default('Create new page') }}"
                aria-label="{{ 'Create new page'|trans('app')|default('Create new page') }}">
@@ -98,10 +98,45 @@
     </div>
 
     <div id="item-editor-module-wrap" class="mt-1">
-        <select class="form-select form-select-sm" id="item-editor-module-name" name="module_name"
-                aria-label="{{ 'module_name'|trans('menu')|default('System Module') }}">
-            <option value="">{{ '(Select Module)'|trans }}</option>
-        </select>
+        <div class="d-flex flex-wrap gap-1 mb-2" id="menu-dest-module-subtypes">
+            {% for mst in [
+                ['module_workspace', 'bi bi-grid-1x2-fill', 'Primary Module Workspace', true],
+                ['module_record', 'bi bi-card-heading', 'Specific Record Detail / 360°', false],
+                ['module_create', 'bi bi-plus-square', 'Create Record Form', false]
+            ] %}
+                <button type="button"
+                        class="btn btn-xs btn-outline-secondary js-menu-subtype-btn {{ mst[3] ? 'active' : '' }}"
+                        data-target-type="{{ mst[0] }}">
+                    <i class="{{ mst[1] }} me-1" aria-hidden="true"></i>{{ mst[2]|trans('app')|default(mst[2]) }}
+                </button>
+            {% endfor %}
+        </div>
+        <div class="row g-2 align-items-end">
+            <div class="col-12 col-md-6">
+                <select class="form-select form-select-sm" id="item-editor-module-name" name="module_name"
+                        aria-label="{{ 'module_name'|trans('menu')|default('System Module') }}">
+                    <option value="">{{ '(Select Module)'|trans }}</option>
+                </select>
+            </div>
+            <div class="col-6 col-md-3">
+                <select class="form-select form-select-sm" id="item-param-initial-view"
+                        aria-label="{{ 'Initial View Mode'|trans('app')|default('Initial View Mode') }}">
+                    <option value="">{{ 'Module Default View'|trans('app')|default('Module Default View') }}</option>
+                    <option value="list">{{ 'List (DataGrid)'|trans('app')|default('List (DataGrid)') }}</option>
+                    <option value="cards">{{ 'Cards'|trans('app')|default('Cards') }}</option>
+                    <option value="calendar">{{ 'Calendar'|trans('app')|default('Calendar') }}</option>
+                    <option value="kanban">{{ 'Kanban'|trans('app')|default('Kanban') }}</option>
+                    <option value="gantt">{{ 'Gantt Chart'|trans('app')|default('Gantt Chart') }}</option>
+                    <option value="tree">{{ 'Board / Tree'|trans('app')|default('Board / Tree') }}</option>
+                </select>
+            </div>
+            <div class="col-6 col-md-3">
+                <input type="text" class="form-control form-control-sm" id="item-param-scope-key"
+                       placeholder="{{ 'Dashboard scope (e.g. sales)'|trans('app')
+                           |default('Dashboard scope (e.g. sales)') }}"
+                       aria-label="{{ 'Dashboard scope key'|trans('app')|default('Dashboard scope key') }}">
+            </div>
+        </div>
     </div>
 
     <div class="d-none row g-2 mt-2 pt-2 border-top" id="menu-dest-blog-options">

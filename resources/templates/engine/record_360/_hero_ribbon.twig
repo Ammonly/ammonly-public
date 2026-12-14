@@ -110,7 +110,9 @@
                         <span>{{ 'r360_schedule_activity'|trans('app')|default('Schedule Activity') }}</span>
                     </button>
                 {% endif %}
-                {% if module.isWritable is defined and module.isWritable() %}
+                {% if module.isWritable is defined and module.isWritable()
+                    and can_action('edit', module.name)
+                    and can_record(record|default({})|merge({'module_name': module.name}), 'edit') %}
                     {% set edit_url = mod_route ~ '/' ~ record_id ~ '/edit?return_url='
                         ~ ((mod_route ~ '/' ~ record_id ~ tier_query)|url_encode) ~ tier_param %}
                     <a href="{{ edit_url|e('html_attr') }}"

@@ -43,7 +43,7 @@
             ...(body !== null ? { "Content-Type": "application/json" } : {}),
         };
         const payload = body !== null ? JSON.stringify(body) : undefined;
-        const res = await globalThis.fetch(prefixApiUrl(url), { method, headers, body: payload });
+        const res = await globalThis.AmmonlyApiClient.raw(prefixApiUrl(url), { method, headers, body: payload });
         return { ok: res.ok, status: res.status, json: await res.json().catch(() => ({})) };
     }
 

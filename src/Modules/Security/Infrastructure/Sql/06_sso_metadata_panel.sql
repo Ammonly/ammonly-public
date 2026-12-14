@@ -10,7 +10,7 @@ INSERT INTO `p_core_module_records`
  `table_alias`, `primary_key`, `allowed_hosts`, `created_by`, `owner`)
 VALUES
 (285, 'crud', 'sso_providers', 1, 'panel', 'panel.sso_providers', 1, 'SSO Providers',
- '/security/sso-providers', '/htmx/engine/sso_providers/list', 'bi bi-person-check', '1.0.0', 1, 1, 0, 'list',
+ '/security/sso-providers', '/api/v1/engine/sso_providers/list', 'bi bi-person-check', '1.0.0', 1, 1, 0, 'list',
  'SAML 2.0 and OpenID Connect federated identity providers manager',
  'p_mod_sso_providers', 'ssop', 'id', '[1]', 1, 1)
 ON DUPLICATE KEY UPDATE

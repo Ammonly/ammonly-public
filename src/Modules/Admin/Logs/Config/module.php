@@ -15,7 +15,7 @@ return [
     'table_name' => \App\Core\Tier\Domain\Model\AppTier::from('panel')->logsTable('api_requests'),
     'table_alias' => 'lapi',
     'route_url' => '/system/logs-api',
-    'api_endpoint' => '/htmx/engine/logs_api/list',
+    'api_endpoint' => '/api/v1/engine/logs_api/list',
     'icon_class' => 'bi bi-journal-code',
     'description' => 'API requests and responses execution logs',
     'tier' => 'panel',

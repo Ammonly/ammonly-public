@@ -10,17 +10,11 @@
         return resolved && resolved !== key ? resolved : fallback || key;
     }
 
-    function escapeHtml(raw) {
-        if (typeof globalThis.AmmonlyUtils?.escapeHtml === "function") {
-            return globalThis.AmmonlyUtils.escapeHtml(String(raw ?? ""));
-        }
-        return String(raw ?? "")
-            .replaceAll("&", "&amp;")
-            .replaceAll("<", "&lt;")
-            .replaceAll(">", "&gt;")
-            .replaceAll('"', "&quot;")
-            .replaceAll("'", "&#39;");
-    }
+    const escapeHtml = (val) => globalThis.AmmonlyUtils?.escapeHtml
+        ? globalThis.AmmonlyUtils.escapeHtml(val)
+        : String(val ?? "").replace(/[&<>"']/g, (c) => (
+            { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#039;" }[c]
+        ));
 
     function resolveCsrfToken(doc) {
         if (typeof globalThis.AmmonlySystemUpdates?.resolveCsrfToken === "function") {
@@ -141,7 +135,7 @@
         if (submitBtn) submitBtn.disabled = true;
         ctx.resetPreview();
         try {
-            const res = await globalThis.fetch(`${ctx.basePath}${endpoint}`, fetchOptions);
+            const res = await globalThis.AmmonlyApiClient.raw(`${ctx.basePath}${endpoint}`, fetchOptions);
             const payload = await res.json();
             if (!res.ok || !payload.success || !payload.data) {
                 showBanner(ctx.bannerEl, "danger", extractApiError(payload, fallbackErrKey));
@@ -207,7 +201,7 @@
     }
 
     function redirectToHotfixTab(ctx) {
-        const reloadUrl = `${ctx.basePath}/system/updates?tier=${encodeURIComponent(ctx.selectedTier)}&tab=hotfixes`;
+        const reloadUrl = `${ctx.basePath}/system/updates?tab=hotfixes`;
         globalThis.AmmonlySafeRedirector?.safeRedirect?.(reloadUrl, "/system/updates");
     }
 
@@ -224,7 +218,8 @@
                     "Accept": "application/json",
                 };
                 const body = JSON.stringify({ stagingToken: token, targetTier: ctx.selectedTier, confirmBackup: true });
-                const res = await globalThis.fetch(`${ctx.basePath}/api/v1/system/updates/hotfixes/apply`, {
+                const res = await globalThis.AmmonlyApiClient.raw(
+                    `${ctx.basePath}/api/v1/system/updates/hotfixes/apply`, {
                     method: "POST",
                     headers,
                     body,
@@ -251,13 +246,15 @@
             const tok = ctx.getToken();
             ctx.resetPreview();
             if (!tok) return;
-            const url =
-                `${ctx.basePath}/api/v1/system/updates/staged/${encodeURIComponent(tok)}` +
-                `?tier=${encodeURIComponent(ctx.selectedTier)}`;
+            const url = `${ctx.basePath}/api/v1/system/updates/staged/${encodeURIComponent(tok)}`;
             try {
-                await globalThis.fetch(url, {
+                await globalThis.AmmonlyApiClient.raw(url, {
                     method: "DELETE",
-                    headers: { "X-CSRF-Token": resolveCsrfToken(ctx.doc), "Accept": "application/json" },
+                    headers: {
+                        "X-CSRF-Token": resolveCsrfToken(ctx.doc),
+                        "Accept": "application/json",
+                        ...(ctx.selectedTier ? { "X-Admin-Tier": ctx.selectedTier } : {}),
+                    },
                     credentials: "same-origin",
                 });
             } catch (err) {

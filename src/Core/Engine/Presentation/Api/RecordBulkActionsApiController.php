@@ -55,12 +55,16 @@ final readonly class RecordBulkActionsApiController
         try {
             CrossTierBoundaryGuard::assertModuleTierBoundary($moduleName, $context);
             $module = $this->crudService->getMetadataRepository()->findModule($moduleName);
-            $this->crudService->getGuard()->assertReadAccess($module, $context);
+            $guard = $this->crudService->getGuard();
+            $guard->assertReadAccess($module, $context);
 
             $actionRegistry = $this->actionRegistryService
                 ?? EnginePresentationWiringFactory::createActionRegistryService($this->crudService);
 
-            $actions = $actionRegistry->getBulkActions($moduleName);
+            $actions = array_values(array_filter(
+                $actionRegistry->getBulkActions($moduleName),
+                static fn($a): bool => $guard->canAction($context, $a->name, $moduleName)
+            ));
             $serialized = array_map(static fn($a): array => $a->toArray(), $actions);
 
             return $this->jsonSuccess($this->psr17, [

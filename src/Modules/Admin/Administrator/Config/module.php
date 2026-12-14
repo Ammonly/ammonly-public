@@ -18,7 +18,7 @@ return [
     'table_name' => \App\Core\Tier\Domain\Model\AppTier::from('panel')->usersTable(),
     'table_alias' => 'admu',
     'route_url' => '/users',
-    'api_endpoint' => '/htmx/engine/users/list',
+    'api_endpoint' => '/api/v1/engine/users/list',
     'icon_class' => $icon,
     'description' => 'System administrators management module',
     'tier' => 'panel',

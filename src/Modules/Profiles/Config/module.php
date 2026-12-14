@@ -15,7 +15,7 @@ return [
     'table_name' => \App\Core\Tier\Domain\Model\AppTier::from('panel')->moduleTable('profiles'),
     'table_alias' => 'prof',
     'route_url' => '/system/profiles',
-    'api_endpoint' => '/htmx/engine/system_profiles/list',
+    'api_endpoint' => '/api/v1/engine/system_profiles/list',
     'icon_class' => 'bi bi-person-badge',
     'description' => 'Permission profiles and module/field access control manager',
     'has_tree' => true,

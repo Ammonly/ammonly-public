@@ -117,7 +117,11 @@ final readonly class GridRequest
             return null;
         }
         $headerLevel = trim($request->getHeaderLine('X-Target-Level'))
-            ?: trim($request->getHeaderLine('X-Target-Tier'));
+            ?: trim($request->getHeaderLine('X-Target-Tier'))
+            ?: trim($request->getHeaderLine('X-Admin-Tier'));
+        if ($headerLevel === '' && $request->getAttribute('internal_subrequest') === true) {
+            $headerLevel = trim($request->getHeaderLine('X-App-Tier'));
+        }
         $queryParams = $request->getQueryParams();
         $queryCandidate = $queryParams['level'] ?? ($queryParams['tier'] ?? null);
         $rawCandidate = $headerLevel;

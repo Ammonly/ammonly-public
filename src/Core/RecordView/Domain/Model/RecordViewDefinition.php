@@ -37,6 +37,9 @@ final readonly class RecordViewDefinition
         public ?string $visibilityConditions = null,
         public bool $isDefault = false,
         public int $sortOrder = 10,
+        public string $viewAccess = 'authenticated',
+        public ?string $allowedProfileIds = null,
+        public ?string $allowedAccessIds = null,
     ) {
     }
 
@@ -67,6 +70,9 @@ final readonly class RecordViewDefinition
             visibilityConditions: self::nullableTrimmed($row['visibility_conditions'] ?? null),
             isDefault: (int) ($row['is_default'] ?? 0) === 1,
             sortOrder: (int) ($row['sort_order'] ?? 10),
+            viewAccess: self::nullableTrimmed($row['view_access'] ?? null) ?? 'authenticated',
+            allowedProfileIds: self::nullableTrimmed($row['allowed_profile_ids'] ?? null),
+            allowedAccessIds: self::nullableTrimmed($row['allowed_access_ids'] ?? null),
         );
     }
 

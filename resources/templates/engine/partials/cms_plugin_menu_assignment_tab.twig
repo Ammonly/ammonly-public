@@ -5,7 +5,7 @@
                Supports 4 modes (`all`, `none`, `selected`, `except`) and an interactive
                multi-location expandable Menu Tree with search and bulk selection tools.
 #}
-{% set active_tier_slug = current_level|default(active_tier|default('panel')) %}
+{% set active_tier_slug = current_level|default(active_tier|default('')) %}
 {% set target_tier_id = '1' %}
 {% for t in admin_all_tiers() %}
     {% if t.value == active_tier_slug %}

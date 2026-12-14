@@ -131,9 +131,7 @@
             return;
         }
         try {
-            const res = await fetch(apiUrl("/api/v1/user/browser-extension/status"), {
-                headers: { Accept: "application/json" },
-            });
+            const res = await root.AmmonlyApiClient.raw(apiUrl("/api/v1/user/browser-extension/status"));
             const json = await res.json();
             const pairings = Array.isArray(json?.data?.pairings) ? json.data.pairings : [];
             container.replaceChildren();
@@ -154,9 +152,9 @@
             return;
         }
         try {
-            const res = await fetch(apiUrl(`/api/v1/user/browser-extension/pairings/${id}`), {
+            const res = await root.AmmonlyApiClient.raw(apiUrl(`/api/v1/user/browser-extension/pairings/${id}`), {
                 method: "DELETE",
-                headers: { "X-CSRF-Token": readCsrf(), Accept: "application/json" },
+                headers: { "X-CSRF-Token": readCsrf() },
             });
             if (res.ok) {
                 await loadPairingsList();
@@ -175,14 +173,10 @@
         if (btn) btn.disabled = true;
 
         try {
-            const res = await fetch(apiUrl("/api/v1/user/browser-extension/pair"), {
+            const res = await root.AmmonlyApiClient.raw(apiUrl("/api/v1/user/browser-extension/pair"), {
                 method: "POST",
-                headers: {
-                    "Content-Type": "application/json",
-                    "X-CSRF-Token": readCsrf(),
-                    Accept: "application/json",
-                },
-                body: JSON.stringify({ device_label: label }),
+                headers: { "X-CSRF-Token": readCsrf() },
+                body: { device_label: label },
             });
             const json = await res.json();
             if (!res.ok || !json?.data?.download_url) {

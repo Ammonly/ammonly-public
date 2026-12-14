@@ -43,7 +43,7 @@ final readonly class AccessibilityControlsPluginBlock extends AbstractConfigurab
         $variant = $this->resolveVariant($options, 'auto');
         $curFont = strtolower(trim((string) ($options['active_font_size'] ?? 'normal')));
         $isWcag = $this->isWcag($options) || $variant === 'expanded_wcag';
-        $isShop = $this->isShop($options) || $variant === 'shop_pills';
+        $isShop = $this->isStorefrontSurface($options) || $variant === 'shop_pills';
         $isDark = strtolower(trim((string) ($options['active_theme_mode'] ?? 'light'))) === 'dark';
 
         $modeKey = $isWcag ? 'ui_toggle_high_contrast' : 'ui_toggle_theme_mode';

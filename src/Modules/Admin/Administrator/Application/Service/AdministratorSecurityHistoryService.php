@@ -139,6 +139,23 @@ final readonly class AdministratorSecurityHistoryService implements
         ];
     }
 
+    /** {@inheritdoc} */
+    public function resolveTargetRecord(int $adminId): ?array
+    {
+        $admin = $this->adminRepository->findById($adminId);
+        if ($admin === null) {
+            return null;
+        }
+
+        return [
+            'id'             => $admin->getId(),
+            'module_name'    => 'system_users',
+            'owner'          => $admin->getOwner(),
+            'created_by'     => $admin->getCreatedBy(),
+            'special_access' => $admin->getSpecialAccess(),
+        ];
+    }
+
     /**
      * Asserts that administrator exists or throws RecordNotFoundException.
      *

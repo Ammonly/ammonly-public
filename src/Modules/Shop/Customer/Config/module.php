@@ -16,7 +16,7 @@ return [
     'table_name' => \App\Core\Tier\Domain\Model\AppTier::from('shop')->moduleTable('users'),
     'table_alias' => 'susr',
     'route_url' => '/users',
-    'api_endpoint' => '/htmx/engine/users/list',
+    'api_endpoint' => '/api/v1/engine/users/list',
     'icon_class' => 'bi bi-people',
     'description' => 'Registered B2B and B2C customers in the online store',
     'tier' => 'shop',

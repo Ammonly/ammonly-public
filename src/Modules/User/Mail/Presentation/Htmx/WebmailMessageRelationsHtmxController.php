@@ -8,6 +8,7 @@ namespace App\Modules\Mail\Presentation\Htmx;
 
 defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
+use App\Shared\Infrastructure\Validation\RequestValidationService;
 use App\Core\Engine\Application\Security\PermissionContextFactory;
 use App\Core\Engine\Domain\Model\PermissionContext;
 use App\Modules\Mail\Application\Contract\EmailContextAssociationServiceInterface;
@@ -66,7 +67,7 @@ final readonly class WebmailMessageRelationsHtmxController
         bool $withTrigger
     ): ResponseInterface {
         $userId = (int) $this->currentUser->getId();
-        $parsedBody = (array) ($request->getParsedBody() ?? []);
+        $parsedBody = RequestValidationService::extractBody($request);
         $queryParams = $request->getQueryParams();
         $mailboxId = (int) ($parsedBody['mailbox_id'] ?? $queryParams['mailbox_id'] ?? 0);
         $folder = trim((string) ($parsedBody['folder'] ?? $queryParams['folder'] ?? 'INBOX'));
@@ -107,7 +108,7 @@ final readonly class WebmailMessageRelationsHtmxController
     public function messageRelationsLink(ServerRequestInterface $request): ResponseInterface
     {
         $userId = (int) $this->currentUser->getId();
-        $parsedBody = (array) ($request->getParsedBody() ?? []);
+        $parsedBody = RequestValidationService::extractBody($request);
         $queryParams = $request->getQueryParams();
 
         $mailboxId = (int) ($parsedBody['mailbox_id'] ?? $queryParams['mailbox_id'] ?? 0);
@@ -151,7 +152,7 @@ final readonly class WebmailMessageRelationsHtmxController
     public function messageRelationsUnlink(ServerRequestInterface $request): ResponseInterface
     {
         $userId = (int) $this->currentUser->getId();
-        $parsedBody = (array) ($request->getParsedBody() ?? []);
+        $parsedBody = RequestValidationService::extractBody($request);
         $queryParams = $request->getQueryParams();
 
         $mailboxId = (int) ($parsedBody['mailbox_id'] ?? $queryParams['mailbox_id'] ?? 0);

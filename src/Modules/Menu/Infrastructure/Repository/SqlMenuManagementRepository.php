@@ -274,7 +274,7 @@ final readonly class SqlMenuManagementRepository implements MenuManagementReposi
     public function syncTierPhysicalTable(int $tierId, ?int $deletedId = null): void
     {
         SqlMenuRepository::resetCache();
-        if (!$this->activeTier->isPanel()) {
+        if (!$this->activeTier->supportsMultiTierManagement()) {
             return;
         }
         $tierTable = SqlMenuTierSyncBuilder::resolveTierMenuTable($tierId);
@@ -307,8 +307,9 @@ final readonly class SqlMenuManagementRepository implements MenuManagementReposi
             . "FROM {$tplTable} WHERE `is_active` = 1 AND `special_access` = 1 ORDER BY `id` ASC"
         );
 
-        return ($rows !== [] || $targetTierId === 1 || !$this->activeTier->isPanel())
-            ? $rows : SqlMenuTierSyncBuilder::fetchRemoteTemplatesCatalog($targetTierId);
+        $isLocal = $targetTierId === $this->activeTier->tierId() || !$this->activeTier->supportsMultiTierManagement();
+
+        return ($rows !== [] || $isLocal) ? $rows : SqlMenuTierSyncBuilder::fetchRemoteTemplatesCatalog($targetTierId);
     }
 
     public function fetchModulesCatalog(): array
@@ -346,7 +347,7 @@ final readonly class SqlMenuManagementRepository implements MenuManagementReposi
 
     private function assertTargetTierMatchesActiveNode(int $targetTierId): void
     {
-        if (!$this->activeTier->isPanel() && $targetTierId !== $this->activeTier->tierId()) {
+        if (!$this->activeTier->supportsMultiTierManagement() && $targetTierId !== $this->activeTier->tierId()) {
             throw new InvalidArgumentException('Cannot persist cross-tier menu record on a standalone workload node.');
         }
     }

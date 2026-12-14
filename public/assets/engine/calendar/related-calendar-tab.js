@@ -40,17 +40,11 @@
         });
     }
 
-    function escapeHtml(val) {
-        if (globalThis.AmmonlyUtils?.escapeHtml) {
-            return globalThis.AmmonlyUtils.escapeHtml(val);
-        }
-        return String(val ?? "")
-            .replaceAll("&", "&amp;")
-            .replaceAll("<", "&lt;")
-            .replaceAll(">", "&gt;")
-            .replaceAll('"', "&quot;")
-            .replaceAll("'", "&#039;");
-    }
+    const escapeHtml = (val) => globalThis.AmmonlyUtils?.escapeHtml
+        ? globalThis.AmmonlyUtils.escapeHtml(val)
+        : String(val ?? "").replace(/[&<>"']/g, (c) => (
+            { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#039;" }[c]
+        ));
 
     function sanitizeCalendarColor(rawColor) {
         const trimmed = typeof rawColor === "string" ? rawColor.trim() : "";
@@ -107,7 +101,7 @@
                 const apiUrl = prefixInternalPath(
                     `/api/v1/engine/${encodeURIComponent(moduleName)}/${encodeURIComponent(recordId)}/calendar-events`
                 );
-                const res = await fetch(apiUrl, {
+                const res = await globalThis.AmmonlyApiClient.raw(apiUrl, {
                     headers: {
                         "Accept": "application/json",
                         "X-Requested-With": "XMLHttpRequest"

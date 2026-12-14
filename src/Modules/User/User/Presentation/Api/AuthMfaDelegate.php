@@ -367,7 +367,7 @@ final readonly class AuthMfaDelegate
                 'auth_log_id'     => $authLogId,
                 'auth_method'     => $authMethod,
                 'is_mfa_verified' => true,
-                'is_user_user'    => !$tier->isPanel(),
+                'is_user_user'    => !$tier->isControlPlane(),
                 'user_tier'       => $tier->value,
             ],
         ], 200);

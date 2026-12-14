@@ -7,6 +7,8 @@
 
 {% set pres = presentation_params|default(null) %}
 {% set rootPath = base_path|default('/shop') %}
+{% set isStorefront = is_storefront_tier
+    |default('storefront' in (active_tier_capabilities|default(['storefront']))) %}
 {% set cols = pres ? pres.columns : (style_config.columns|default(3)) %}
 {% set colCls = cols == 1
     ? 'col-12'
@@ -21,7 +23,8 @@
     {% include 'cms/_partials/breadcrumbs.twig' with {
         'breadcrumbs': breadcrumbs|default([]),
         'base_path': rootPath,
-        'active_tier': active_tier|default('shop'),
+        'is_storefront_tier': isStorefront,
+        'active_tier': active_tier|default(''),
         'current_label': page_title|default('Directory')
     } only %}
 

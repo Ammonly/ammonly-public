@@ -12,6 +12,7 @@ use App\Core\Access\Domain\Model\AccessRule;
 use App\Core\Access\Domain\Model\AccessRuleType;
 use App\Core\Access\Domain\Model\ModuleAccessLevel;
 use App\Core\Access\Domain\Repository\AccessRepositoryInterface;
+use App\Core\Access\Domain\Repository\ActorAccessRulesBatchLoaderInterface;
 use App\Core\Access\Infrastructure\Compiler\AccessRuleCompiler;
 use App\Core\Database\Security\SqlIdentifierValidator;
 use App\Core\Tier\Application\Service\TierPrefixResolver;
@@ -26,7 +27,7 @@ use PDO;
  *
  * @package App\Core\Access\Infrastructure\Repository
  */
-final readonly class SqlAccessRepository implements AccessRepositoryInterface
+final readonly class SqlAccessRepository implements AccessRepositoryInterface, ActorAccessRulesBatchLoaderInterface
 {
     private string $tablePrefix;
     private string $tableRules;
@@ -70,10 +71,7 @@ final readonly class SqlAccessRepository implements AccessRepositoryInterface
     }
 
     public function setModuleLevel(
-        string $moduleName,
-        ModuleAccessLevel $level,
-        ?int $updatedBy = null,
-        ?int $accessId = null
+        string $moduleName, ModuleAccessLevel $level, ?int $updatedBy = null, ?int $accessId = null
     ): void {
         $this->moduleLevelRepo->setModuleLevel($moduleName, $level, $updatedBy, $accessId);
         if ($level === ModuleAccessLevel::PRIVATE) {
@@ -82,10 +80,7 @@ final readonly class SqlAccessRepository implements AccessRepositoryInterface
     }
 
     public function setModuleLevelsBatch(
-        array $moduleNames,
-        ModuleAccessLevel $level,
-        ?int $updatedBy = null,
-        ?int $accessId = null
+        array $moduleNames, ModuleAccessLevel $level, ?int $updatedBy = null, ?int $accessId = null
     ): void {
         $this->moduleLevelRepo->setModuleLevelsBatch($moduleNames, $level, $updatedBy, $accessId);
         if ($level === ModuleAccessLevel::PRIVATE) {
@@ -95,30 +90,28 @@ final readonly class SqlAccessRepository implements AccessRepositoryInterface
 
     public function findRulesByModule(string $moduleName): array
     {
-        $stmt = $this->pdo->prepare(
+        return $this->fetchHydratedRules(
             self::SQL_SELECT . self::RULE_COLUMNS . self::SQL_FROM . $this->tableRules
-            . ' WHERE `module_name` = :mod ORDER BY `id` ASC'
+            . ' WHERE `module_name` = :mod ORDER BY `id` ASC',
+            [':mod' => $moduleName]
         );
-        $stmt->execute([':mod' => $moduleName]);
-        $rules = [];
-        while ($row = $stmt->fetch(PDO::FETCH_ASSOC)) {
-            $rules[] = AccessRuleEntityHydrator::hydrate($row);
-        }
-
-        return $rules;
     }
 
     public function findRulesByAccessId(int $accessId, ?string $moduleName = null): array
     {
-        $sql = self::SQL_SELECT . self::RULE_COLUMNS . self::SQL_FROM . $this->tableRules
-            . ' WHERE `access_id` = :aid';
+        $sql = self::SQL_SELECT . self::RULE_COLUMNS . self::SQL_FROM . $this->tableRules . ' WHERE `access_id` = :aid';
         $params = [':aid' => $accessId];
         if ($moduleName !== null && $moduleName !== '') {
             $sql .= ' AND `module_name` = :mod';
             $params[':mod'] = $moduleName;
         }
-        $sql .= ' ORDER BY `id` ASC';
 
+        return $this->fetchHydratedRules($sql . ' ORDER BY `id` ASC', $params);
+    }
+
+    /** @param array<string, mixed> $params @return list<AccessRule> */
+    private function fetchHydratedRules(string $sql, array $params): array
+    {
         $stmt = $this->pdo->prepare($sql);
         $stmt->execute($params);
         $rules = [];
@@ -220,54 +213,75 @@ final readonly class SqlAccessRepository implements AccessRepositoryInterface
     }
 
     public function findMatchingRules(
-        string $moduleName,
-        int $actorUserId,
-        array $actorStructureIds = [],
-        ?int $actorAccessId = null
+        string $moduleName, int $actorUserId, array $actorStructureIds = [], ?int $actorAccessId = null
     ): array {
         if ($actorUserId <= 0 || ($actorAccessId !== null && $actorAccessId <= 0)) {
             return [];
         }
-
-        $params = [':mod' => $moduleName, ':uid' => $actorUserId];
-        $accessClause = '';
+        $params = [':mod' => $moduleName];
+        $accessClause = $actorAccessId !== null ? ' AND `access_id` = :aid' : '';
         if ($actorAccessId !== null) {
-            $accessClause = ' AND `access_id` = :aid';
             $params[':aid'] = $actorAccessId;
         }
+        $subjectPredicate = $this->buildActorSubjectPredicate($actorUserId, $actorStructureIds, $params);
 
+        return $this->fetchHydratedRules(
+            self::SQL_SELECT . self::RULE_COLUMNS . self::SQL_FROM . $this->tableRules
+            . ' WHERE `module_name` = :mod' . $accessClause . ' AND ' . $subjectPredicate
+            . ' ORDER BY `is_deny` DESC, `id` ASC',
+            $params
+        );
+    }
+
+    public function findAllMatchingActorRules(int $actorUserId, array $actorStructureIds = []): array
+    {
+        if ($actorUserId <= 0) {
+            return [];
+        }
+        $params = [];
+        $subjectPredicate = $this->buildActorSubjectPredicate($actorUserId, $actorStructureIds, $params);
+        $sql = self::SQL_SELECT . self::RULE_COLUMNS . self::SQL_FROM . $this->tableRules
+            . ' WHERE ' . $subjectPredicate . ' ORDER BY `is_deny` DESC, `id` ASC';
+
+        $stmt = $this->pdo->prepare($sql);
+        $stmt->execute($params);
+        $grouped = [];
+        foreach ($stmt->fetchAll(PDO::FETCH_ASSOC) as $row) {
+            if (!is_array($row)) {
+                continue;
+            }
+            $rule = AccessRuleEntityHydrator::hydrate($row);
+            $grouped[$rule->moduleName][] = $rule;
+        }
+
+        return $grouped;
+    }
+
+    /**
+     * @param array<int, int>      $actorStructureIds
+     * @param array<string, mixed> $params
+     */
+    private function buildActorSubjectPredicate(int $actorUserId, array $actorStructureIds, array &$params): string
+    {
+        $params[':uid'] = $actorUserId;
         $structClause = '';
-        if (!empty($actorStructureIds)) {
+        if ($actorStructureIds !== []) {
             $placeholders = [];
-            foreach ($actorStructureIds as $idx => $sId) {
+            foreach (array_values($actorStructureIds) as $idx => $sId) {
                 $p = ':sid_' . $idx;
                 $placeholders[] = $p;
-                $params[$p] = $sId;
+                $params[$p] = (int) $sId;
             }
             $structClause = ' OR (`subject_type` = \'structure\' AND `subject_id` IN ('
                 . implode(', ', $placeholders) . '))';
         }
 
-        $sql = self::SQL_SELECT . self::RULE_COLUMNS . self::SQL_FROM . $this->tableRules
-            . ' WHERE `module_name` = :mod' . $accessClause . ' AND (`subject_type` = \'all\' OR '
-            . '(`subject_type` = \'user\' AND `subject_id` = :uid)' . $structClause
-            . ') ORDER BY `is_deny` DESC, `id` ASC';
-
-        $stmt = $this->pdo->prepare($sql);
-        $stmt->execute($params);
-        $rules = [];
-        while ($row = $stmt->fetch(PDO::FETCH_ASSOC)) {
-            $rules[] = AccessRuleEntityHydrator::hydrate($row);
-        }
-
-        return $rules;
+        return '(`subject_type` = \'all\' OR (`subject_type` = \'user\' AND `subject_id` = :uid)'
+            . $structClause . ')';
     }
 
     public function canAccessNonCrudModule(
-        string $moduleName,
-        int $actorUserId,
-        array $actorStructureIds = [],
-        ?int $actorAccessId = null
+        string $moduleName, int $actorUserId, array $actorStructureIds = [], ?int $actorAccessId = null
     ): bool {
         if ($actorAccessId !== null && $actorAccessId <= 0) {
             return false;
@@ -278,6 +292,29 @@ final readonly class SqlAccessRepository implements AccessRepositoryInterface
         return $level->isPublic()
             ? $this->canAccessPublicNonCrudModule($rules)
             : $this->canAccessPrivateNonCrudModule($rules);
+    }
+
+    public function hasSharedOwnerAccess(
+        string $moduleName, int $actorUserId, string $ownerType, int $ownerId, string $action = 'read'
+    ): bool {
+        $col = match ($action) {
+            'edit', 'update' => 'can_edit',
+            'delete'         => 'can_delete',
+            default          => 'can_read',
+        };
+
+        // One probe: an explicit deny always wins over any grant for the same owner scope.
+        $stmt = $this->pdo->prepare(
+            self::SQL_SELECT . 'MAX(`is_deny`) AS `denied`, '
+            . 'MAX(CASE WHEN `is_deny` = 0 AND `' . $col . '` = 1 THEN 1 ELSE 0 END) AS `granted`'
+            . self::SQL_FROM . $this->tableUserOwners
+            . ' WHERE `user_id` = :uid AND `module_name` = :mod '
+            . 'AND (`owner_type` = \'all\' OR (`owner_type` = :ot AND `owner_id` = :oid))'
+        );
+        $stmt->execute([':uid' => $actorUserId, ':mod' => $moduleName, ':ot' => $ownerType, ':oid' => $ownerId]);
+        $row = $stmt->fetch(PDO::FETCH_ASSOC);
+
+        return is_array($row) && (int) ($row['denied'] ?? 0) === 0 && (int) ($row['granted'] ?? 0) === 1;
     }
 
     private function canAccessPublicNonCrudModule(array $rules): bool
@@ -321,33 +358,6 @@ final readonly class SqlAccessRepository implements AccessRepositoryInterface
     public function recompileAll(): void
     {
         $this->compiler->recompileAll(fn (string $m) => $this->findRulesByModule($m));
-    }
-
-    public function hasSharedOwnerAccess(
-        string $moduleName,
-        int    $actorUserId,
-        string $ownerType,
-        int    $ownerId,
-        string $action = 'read'
-    ): bool {
-        $col = match ($action) {
-            'edit', 'update' => 'can_edit',
-            'delete'         => 'can_delete',
-            default          => 'can_read',
-        };
-
-        // One probe: an explicit deny always wins over any grant for the same owner scope.
-        $stmt = $this->pdo->prepare(
-            self::SQL_SELECT . 'MAX(`is_deny`) AS `denied`, '
-            . 'MAX(CASE WHEN `is_deny` = 0 AND `' . $col . '` = 1 THEN 1 ELSE 0 END) AS `granted`'
-            . self::SQL_FROM . $this->tableUserOwners
-            . ' WHERE `user_id` = :uid AND `module_name` = :mod '
-            . 'AND (`owner_type` = \'all\' OR (`owner_type` = :ot AND `owner_id` = :oid))'
-        );
-        $stmt->execute([':uid' => $actorUserId, ':mod' => $moduleName, ':ot' => $ownerType, ':oid' => $ownerId]);
-        $row = $stmt->fetch(PDO::FETCH_ASSOC);
-
-        return is_array($row) && (int) ($row['denied'] ?? 0) === 0 && (int) ($row['granted'] ?? 0) === 1;
     }
 
     public function hasModuleActionPermission(

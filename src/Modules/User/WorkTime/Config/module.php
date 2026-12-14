@@ -18,7 +18,7 @@ return [
     'table_name' => \App\Core\Tier\Domain\Model\AppTier::from('crm')->moduleTable('work_time'),
     'table_alias' => 'wt',
     'route_url' => '/work-time',
-    'api_endpoint' => '/htmx/engine/work_time/list',
+    'api_endpoint' => '/api/v1/engine/work_time/list',
     'icon_class' => $icon,
     'description' => 'Work time logging and approval module for projects',
     'tier' => 'crm',

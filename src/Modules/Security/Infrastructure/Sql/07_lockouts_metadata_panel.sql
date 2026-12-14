@@ -11,7 +11,7 @@ INSERT INTO `p_core_module_records`
  `table_alias`, `primary_key`, `allowed_hosts`, `created_by`, `owner`)
 VALUES
 (270, 'crud', 'account_lockouts', 1, 'panel', 'panel.account_lockouts', 1, 'Account Lockouts',
- '/security/lockouts', '/htmx/engine/account_lockouts/list', 'bi bi-shield-lock', '1.1.0', 1, 1, 1, 'list',
+ '/security/lockouts', '/api/v1/engine/account_lockouts/list', 'bi bi-shield-lock', '1.1.0', 1, 1, 1, 'list',
  'Adaptive account lockout incidents, manual locks, and security monitoring dashboard',
  'p_sys_account_lockouts', 'lck', 'id', '[1]', 1, 1)
 ON DUPLICATE KEY UPDATE

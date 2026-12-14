@@ -24,6 +24,7 @@ use App\Core\Engine\Application\Security\PermissionContextFactory;
 use App\Core\Engine\Application\Security\PermissionGuard;
 use App\Core\Engine\Domain\Model\PermissionContext;
 use App\Core\Tier\Application\Service\TierPrefixResolver;
+use App\Shared\Infrastructure\Http\ApiResponseTrait;
 use App\Shared\Infrastructure\Validation\RequestValidationService;
 use Exception;
 use PDO;
@@ -41,7 +42,8 @@ use Psr\Http\Message\ServerRequestInterface;
  */
 final readonly class CronApiController implements CronExecutionGatewayInterface
 {
-    private const string JSON_CONTENT_TYPE = 'application/json';
+    use ApiResponseTrait;
+
     private const string CAP_CRON_MANAGER = 'cron_manager';
 
     private string $tablePrefix;
@@ -350,11 +352,6 @@ final readonly class CronApiController implements CronExecutionGatewayInterface
         ], $data);
         $envelope['success'] = $isSuccess;
 
-        $response = $this->responseFactory->createResponse($statusCode)
-            ->withHeader('Content-Type', self::JSON_CONTENT_TYPE);
-        $json = json_encode($envelope, JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
-        $response->getBody()->write($json);
-
-        return $response;
+        return $this->buildJsonResponse($this->responseFactory, $envelope, $statusCode);
     }
 }

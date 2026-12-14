@@ -29,7 +29,7 @@ final readonly class TierScopedSuperuserGuard
     /** @var list<string> Administrative views requiring platform superuser privileges by default. */
     public const array RESTRICTED_VIEWS = [
         'matrix', 'settings', 'system.settings', 'access_api', 'hidden_record', 'all_filters', 'superuser_module',
-        'all_companies', 'system_debugging',
+        'all_companies',
     ];
 
     /** @var list<string> Administrative system tools requiring platform superuser privileges by default. */
@@ -75,7 +75,7 @@ final readonly class TierScopedSuperuserGuard
         $actorTier = AppTier::tryFromTierId($context->actorTierId);
         if (
             $actorTier !== null
-            && !$actorTier->isPanel()
+            && !$actorTier->isControlPlane()
             && (
                 (new EngineModuleTierGuard())->isModuleAllowedForTier($module, $actorTier)
                 || $this->isAllowedExtensionTierModule($module, $actorTier)

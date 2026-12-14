@@ -20,10 +20,14 @@
                 {% endif %}
             {% endfor %}
         {% else %}
-            {% set tier_code = active_tier|default('shop') %}
-            {% set fallback_root_lbl = tier_code == 'shop'
+            {% set is_storefront = is_storefront_tier
+                |default('storefront' in (active_tier_capabilities|default(['storefront']))) %}
+            {% set tier_code = active_tier|default('') %}
+            {% set fallback_root_lbl = is_storefront
                 ? ('breadcrumb_store'|trans('shop')|default('Store'))
-                : (tier_code|capitalize) %}
+                : ((active_tier_display_name|default('')) != ''
+                    ? active_tier_display_name
+                    : (tier_code != '' ? (tier_code|capitalize) : 'Workspace')) %}
             <li class="breadcrumb-item">
                 <a href="{{ homeHref|e('html_attr') }}">{{ fallback_root_lbl|e('html') }}</a>
             </li>

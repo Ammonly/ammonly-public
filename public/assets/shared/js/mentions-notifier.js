@@ -98,7 +98,7 @@
         const endpoint = typeof globalThis.AmmonlyUtils?.prefixPath === "function"
             ? globalThis.AmmonlyUtils.prefixPath("/api/v1/comments/mentions/unread-count")
             : "/api/v1/comments/mentions/unread-count";
-        fetch(endpoint, {
+        globalThis.AmmonlyApiClient.raw(endpoint, {
             method: "GET",
             credentials: "same-origin",
             headers: {

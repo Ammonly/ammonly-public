@@ -9,6 +9,9 @@
  */
 (() => {
     const __t = (s) => (globalThis.AmmonlyUtils?.t || globalThis.t)?.(s) ?? s;
+    const askConfirm = (msg) => (globalThis.AmmonlyModal?.confirm
+        ? globalThis.AmmonlyModal.confirm(msg)
+        : Promise.resolve(typeof globalThis["confirm"] !== "function" || Boolean(globalThis["confirm"](msg))));
     const activeTabInstances = new Set();
     const getCsrfToken = () => globalThis.AmmonlyUtils?.getCsrfToken()
         || (document.querySelector('meta[name="csrf-token"]')?.getAttribute("content") || "");
@@ -37,17 +40,11 @@
         }
         return "badge-ext-zip";
     }
-    function escapeHtml(str) {
-        if (globalThis.AmmonlyDocumentUtils?.escapeHtml) {
-            return globalThis.AmmonlyDocumentUtils.escapeHtml(str);
-        }
-        return String(str ?? "")
-            .replaceAll("&", "&amp;")
-            .replaceAll("<", "&lt;")
-            .replaceAll(">", "&gt;")
-            .replaceAll('"', "&quot;")
-            .replaceAll("'", "&#39;");
-    }
+    const escapeHtml = (val) => globalThis.AmmonlyUtils?.escapeHtml
+        ? globalThis.AmmonlyUtils.escapeHtml(val)
+        : String(val ?? "").replace(/[&<>"']/g, (c) => (
+            { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#039;" }[c]
+        ));
 
     function buildExistingFileRowHtml(f, docId) {
         const badgeClass = escapeHtml(getExtensionBadgeClass(f.file_extension));
@@ -118,7 +115,7 @@
         try {
             const formPayload = globalThis.AmmonlyRecordForm.extractFormData(recordForm);
             const actionUrl = recordForm.getAttribute("action") || `/htmx/engine/documents/${docId}`;
-            await fetch(actionUrl, {
+            await globalThis.AmmonlyApiClient.raw(actionUrl, {
                 method: "PUT",
                 headers: {
                     "Content-Type": "application/json",
@@ -184,7 +181,7 @@
             if (!docId) {
                 return;
             }
-            fetch(`/api/v1/documents/${docId}/files`)
+            globalThis.AmmonlyApiClient.raw(`/api/v1/documents/${docId}/files`)
                 .then((r) => r.json())
                 .then((res) => {
                     if (res.success && Array.isArray(res.data)) {
@@ -220,7 +217,7 @@
         }
 
         function deleteFile(fileId) {
-            fetch(`/api/v1/documents/${docId}/files/${fileId}`, {
+            globalThis.AmmonlyApiClient.raw(`/api/v1/documents/${docId}/files/${fileId}`, {
                 method: "DELETE",
                 headers: { "X-CSRF-Token": getCsrfToken() },
             })
@@ -247,7 +244,7 @@
             progressEl?.classList.remove("d-none");
 
             try {
-                const r = await fetch(`/api/v1/documents/${targetId}/upload-files`, {
+                const r = await globalThis.AmmonlyApiClient.raw(`/api/v1/documents/${targetId}/upload-files`, {
                     method: "POST",
                     headers: { "X-CSRF-Token": getCsrfToken() },
                     body: formData,
@@ -284,10 +281,12 @@
             await uploadFilesToDocument(newFilesList);
         }
 
-        tbody.addEventListener("click", (e) => {
+        tbody.addEventListener("click", async (e) => {
             const deleteBtn = e.target.closest(".js-btn-delete-file");
-            if (deleteBtn && confirm(__t("Are you sure you want to delete this attachment?"))) {
-                deleteFile(deleteBtn.dataset.fileId);
+            if (deleteBtn) {
+                if (await askConfirm(__t("Are you sure you want to delete this attachment?"))) {
+                    deleteFile(deleteBtn.dataset.fileId);
+                }
                 return;
             }
             const removeStagedBtn = e.target.closest(".js-btn-remove-staged");

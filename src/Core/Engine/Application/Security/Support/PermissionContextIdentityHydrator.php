@@ -171,9 +171,17 @@ final class PermissionContextIdentityHydrator implements ResettableCacheInterfac
             . "`parent_id`, `email`, `status` FROM {$quotedTable} WHERE `id` = :u LIMIT 1";
         $withoutCompany = "SELECT `is_superuser`, `special_access`, `profile_id`, `access_id`, `parent_id`, "
             . "`email`, `status` FROM {$quotedTable} WHERE `id` = :u LIMIT 1";
-        $queries = str_starts_with($tableName, AppTier::panel()->prefix())
-            ? [$withoutCompany, $withCompany]
-            : [$withCompany, $withoutCompany];
+        $shopWithCompany = "SELECT `is_superuser`, `special_access`, `profile_id`, `access_id`, `company_id`, "
+            . "`email`, `status` FROM {$quotedTable} WHERE `id` = :u LIMIT 1";
+        $shopWithoutCompany = "SELECT `is_superuser`, `special_access`, `profile_id`, `access_id`, "
+            . "`email`, `status` FROM {$quotedTable} WHERE `id` = :u LIMIT 1";
+        if (str_starts_with($tableName, AppTier::shop()->prefix())) {
+            $queries = [$shopWithCompany, $shopWithoutCompany, $withCompany, $withoutCompany];
+        } elseif (str_starts_with($tableName, AppTier::panel()->prefix())) {
+            $queries = [$withoutCompany, $withCompany, $shopWithoutCompany, $shopWithCompany];
+        } else {
+            $queries = [$withCompany, $withoutCompany, $shopWithCompany, $shopWithoutCompany];
+        }
         $queries[] = "SELECT `profile_id`, `access_id`, `parent_id`, `email`, `status` "
             . "FROM {$quotedTable} WHERE `id` = :u LIMIT 1";
         $queries[] = "SELECT `profile_id`, `access_id`, `parent_id` FROM {$quotedTable} WHERE `id` = :u LIMIT 1";

@@ -11,6 +11,7 @@ defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 use App\Core\Bootstrap\Configurator\SecurityAndTemplateConfigurator;
 use App\Core\Layout\Application\Service\PositionManager;
 use App\Core\Layout\Domain\Service\HeadScriptPluginNormalizer;
+use App\Core\Security\Twig\TwigPermissionExtension;
 use App\Core\Template\Infrastructure\Twig\AbstractAttributeTwigExtension;
 use Twig\Attribute\AsTwigFunction;
 use Twig\Markup;
@@ -40,10 +41,12 @@ class TwigPositionExtension extends AbstractAttributeTwigExtension
         'hierarchy_count', 'has_hierarchy', 'record_widgets_config', 'has_checklist',
         'custom_record_widgets', 'has_record_view_switcher', 'record_views',
         'active_record_view_slug', 'is_custom_record_view', 'suppress_breadcrumbs',
+        'capabilities', 'can', 'preview_positions', 'preview_authorized', 'is_b2b', 'is_verified_b2b',
     ];
 
     public function __construct(
-        private readonly PositionManager $positionManager
+        private readonly PositionManager $positionManager,
+        private readonly ?TwigPermissionExtension $permissionExtension = null,
     ) {
     }
 
@@ -196,20 +199,30 @@ class TwigPositionExtension extends AbstractAttributeTwigExtension
      */
     private function resolveThemeFromContext(array $twigContext, ?string $explicitTheme): string
     {
-        if ($explicitTheme !== null && trim($explicitTheme) !== '') {
-            return trim($explicitTheme);
-        }
-        $shell = is_array($twigContext['active_shell_template'] ?? null)
-            ? $twigContext['active_shell_template']
-            : [];
-        $shellSlug = is_string($shell['theme_slug'] ?? null) ? $shell['theme_slug'] : '';
-        if ($shellSlug !== '') {
-            return $shellSlug;
-        }
-        $activeTheme = is_string($twigContext['active_theme'] ?? null) ? $twigContext['active_theme'] : '';
+        $trimmed = $explicitTheme !== null ? trim($explicitTheme) : '';
+        $sfSlug = $this->extractThemeSlug($twigContext['active_storefront_theme'] ?? null);
+        $shellSlug = $this->extractThemeSlug($twigContext['active_shell_template'] ?? null);
+        $activeTheme = is_string($twigContext['active_theme'] ?? null) ? trim($twigContext['active_theme']) : '';
         $tierFallback = ($twigContext['active_tier'] ?? '') === 'shop' ? 'shop' : 'tabler';
 
-        return $activeTheme !== '' ? $activeTheme : $tierFallback;
+        return match (true) {
+            $trimmed !== '' && strtolower($trimmed) !== 'shop' => $trimmed,
+            $sfSlug !== '' && $sfSlug !== 'default_storefront_theme' => $sfSlug,
+            $trimmed !== '' => $trimmed,
+            $shellSlug !== '' => $shellSlug,
+            $activeTheme !== '' => $activeTheme,
+            default => $tierFallback,
+        };
+    }
+
+    private function extractThemeSlug(mixed $tpl): string
+    {
+        if (!is_array($tpl)) {
+            return '';
+        }
+        $raw = $tpl['theme_slug'] ?? ($tpl['code'] ?? '');
+
+        return is_string($raw) ? trim($raw) : '';
     }
 
     /**
@@ -231,6 +244,20 @@ class TwigPositionExtension extends AbstractAttributeTwigExtension
             if (array_key_exists($key, $twigContext)) {
                 $defaults[$key] = $twigContext[$key];
             }
+        }
+        if ($this->permissionExtension !== null && !isset($defaults['can']) && !isset($options['can'])) {
+            $permExt = $this->permissionExtension;
+            $defaults['can'] = static fn(string $type, string $target, mixed $subject = null): bool =>
+                $permExt->can($type, $target, $subject);
+        }
+        $req = $twigContext['request'] ?? null;
+        if (
+            !isset($defaults['preview_positions'])
+            && !isset($options['preview_positions'])
+            && $req instanceof \Psr\Http\Message\ServerRequestInterface
+            && (($req->getQueryParams()['tp'] ?? '') === '1')
+        ) {
+            $defaults['preview_positions'] = true;
         }
 
         return $this->applyTwigContextFallbacks($twigContext, array_merge($defaults, $options));

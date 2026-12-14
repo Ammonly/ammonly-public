@@ -104,7 +104,7 @@ abstract readonly class AbstractDomainActionHandler implements DomainActionHandl
             return;
         }
         $tier = AppTier::tryFromTierId($context->actorTierId) ?? AppTier::from('panel');
-        $plane = $tier->isPanel() ? ApiPlane::System : ApiPlane::User;
+        $plane = $tier->isControlPlane() ? ApiPlane::System : ApiPlane::User;
         $primaryId = $recordIds !== [] ? $recordIds[0] : null;
 
         $this->auditChain->recordAction(

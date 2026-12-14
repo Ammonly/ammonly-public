@@ -7,6 +7,12 @@
  * @description Autocomplete controller for @mentions and #records in comments timeline.
  */
 (function () {
+    function clearDomNode(n) {
+        if (!n) return;
+        if (globalThis.AmmonlyDom?.clear) globalThis.AmmonlyDom.clear(n);
+        else if (n.replaceChildren) n.replaceChildren();
+        else n.textContent = "";
+    }
     const __t = (s) => (globalThis.AmmonlyUtils?.t || globalThis.t)?.(s) ?? s;
     const Editor = () => globalThis.AmmonlyCommentsEditor;
     const Caret = () => globalThis.AmmonlyCommentsCaret;
@@ -51,7 +57,7 @@
             isOpen = false;
             items = [];
             selectedIndex = 0;
-            dropdown.innerHTML = "";
+            clearDomNode(dropdown);
             dropdown.classList.add("d-none");
         }
         function updatePosition() {
@@ -113,33 +119,15 @@
             renderLoading(type);
 
             try {
-                let url = "/htmx/comments/autocomplete?type="
+                const apiUrl = "/api/v1/comments/autocomplete?type="
                     + encodeURIComponent(type)
                     + "&q=" + encodeURIComponent(query);
 
-                let response = await fetch(url, {
-                    signal: abortController.signal,
-                    headers: {
-                        Accept: "application/json",
-                        "X-Requested-With": "XMLHttpRequest"
-                    },
-                    credentials: "same-origin"
-                });
-
-                if (!response.ok) {
-                    const fallbackUrl = "/api/v1/comments/autocomplete?type="
-                        + encodeURIComponent(type)
-                        + "&q=" + encodeURIComponent(query);
-                    response = await fetch(fallbackUrl, {
-                        signal: abortController.signal,
-                        headers: { Accept: "application/json" },
-                        credentials: "same-origin"
-                    });
-                }
-
-                if (!response.ok) throw new Error("HTTP " + response.status);
-
-                const json = await response.json();
+                const json = await globalThis.AmmonlyApiClient.get(
+                    apiUrl,
+                    { Accept: "application/json" },
+                    { signal: abortController.signal }
+                );
                 const data = Array.isArray(json?.data) ? json.data : [];
                 renderResults(type, data);
             } catch (err) {

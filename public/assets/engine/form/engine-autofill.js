@@ -256,7 +256,7 @@
         try {
             const rawUrl = "/api/v1/engine/contracts/" + encodeURIComponent(contractId);
             const url = globalThis.AmmonlyUtils?.prefixPath ? globalThis.AmmonlyUtils.prefixPath(rawUrl) : rawUrl;
-            const res = await fetch(url, {
+            const res = await globalThis.AmmonlyApiClient.raw(url, {
                 headers: {
                     "Accept": "application/json",
                     "X-Requested-With": "XMLHttpRequest",

@@ -7,9 +7,12 @@
  * @description Universal DataGrid, Hierarchy, Record Lock, Ticket Split, KB, SLA & Sync UI controller.
  */
 (() => {
-    function getCsrfToken() {
-        return document.querySelector('meta[name="csrf-token"]')?.getAttribute("content") || "";
-    }
+    const getCsrfToken = () => globalThis.AmmonlyApiClient?.getCsrfToken?.()
+        || globalThis.AmmonlyUtils?.getCsrfToken?.()
+        || (typeof document !== "undefined"
+            ? (document.querySelector?.('meta[name="csrf-token"]')?.getAttribute?.("content")
+                || document.querySelector?.('meta[name="csrf-token"]')?.content || "")
+            : "");
 
     function ensureSharedModal() {
         let modalEl = document.getElementById("modal-universal-record-merge");
@@ -44,7 +47,10 @@
         if (!isSafeHtmxPath(targetUrl)) {
             return;
         }
-        const response = await fetch(targetUrl, { headers: { "HX-Request": "true", Accept: "text/html" } });
+        const response = await globalThis.AmmonlyApiClient.raw(targetUrl, {
+            headers: { "HX-Request": "true" },
+            accept: "text/html",
+        });
         if (!response.ok) return;
         const ct = (response.headers?.get?.("content-type") || "").toLowerCase();
         if (ct && !ct.includes("text/html") && !ct.includes("application/xhtml+xml")) {
@@ -84,14 +90,10 @@
 
     async function postUrlEncoded(url, payload) {
         const body = new URLSearchParams(payload);
-        return fetch(prefixPath(url), {
+        return globalThis.AmmonlyApiClient.raw(prefixPath(url), {
             method: "POST",
-            headers: {
-                "Content-Type": "application/x-www-form-urlencoded",
-                "X-CSRF-Token": getCsrfToken(),
-                "HX-Request": "true",
-            },
-            body: body.toString(),
+            headers: { "HX-Request": "true" },
+            body,
         });
     }
 

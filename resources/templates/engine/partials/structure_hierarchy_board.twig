@@ -20,7 +20,7 @@
         'team': 'Team'|trans('picklist')|default('Team')
     }
 } %}
-{% set resolved_admin_tier = app_profile|default('') == 'panel' ? admin_active_tier().value|default('') : '' %}
+{% set resolved_admin_tier = tier_supports_multi_tier_management() ? admin_active_tier().value|default('') : '' %}
 <article id="view-tree-container-{{ module.name|e('html_attr') }}"
          class="card shadow-sm border border-secondary-subtle engine-view-tree-card mb-3 {{
              module.defaultView != 'tree' ? 'd-none' : '' }}"

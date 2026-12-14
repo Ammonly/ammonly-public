@@ -36,7 +36,7 @@ final readonly class ReconcileShopNewsletterTask implements CronTaskInterface
     {
         $started = microtime(true);
         $tier = $this->activeTier ?? (new TierPrefixResolver())->resolveTier();
-        if (!$tier->isPanel()) {
+        if (!$tier->isControlPlane()) {
             return sprintf('ReconcileShopNewsletterTask skipped on tier %s.', $tier->value);
         }
 

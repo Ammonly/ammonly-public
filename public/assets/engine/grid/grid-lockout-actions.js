@@ -12,21 +12,20 @@
 (function () {
     const MODULE_NAME = "account_lockouts";
     const __t = (s) => (globalThis.AmmonlyUtils?.t || globalThis.t)?.(s) ?? s;
+    const askConfirm = (msg) => (globalThis.AmmonlyModal?.confirm
+        ? globalThis.AmmonlyModal.confirm(msg)
+        : Promise.resolve(typeof globalThis["confirm"] !== "function" || Boolean(globalThis["confirm"](msg))));
 
-    function getCsrfToken() {
-        const meta = document.querySelector('meta[name="csrf-token"]');
-        return meta ? meta.getAttribute("content") || "" : "";
-    }
+    const getCsrfToken = () => globalThis.AmmonlyApiClient?.getCsrfToken?.()
+        || globalThis.AmmonlyUtils?.getCsrfToken?.()
+        || (typeof document !== "undefined"
+            ? (document.querySelector?.('meta[name="csrf-token"]')?.getAttribute?.("content")
+                || document.querySelector?.('meta[name="csrf-token"]')?.content || "")
+            : "");
 
-    function showToast(type, message, title = "") {
-        if (globalThis.AmmonlyUtils?.showToast) {
-            globalThis.AmmonlyUtils.showToast(type, message, title);
-        } else if (typeof globalThis.showToast === "function") {
-            globalThis.showToast(type, message, title);
-        } else if (typeof globalThis.showToastNotification === "function") {
-            globalThis.showToastNotification(type, message, title);
-        }
-    }
+    const showToast = (type, msg = "", title = "") =>
+        (globalThis.AmmonlyUtils?.showToast || globalThis.showToast
+            || globalThis.showToastNotification)?.(type, msg, title);
 
     function resolveActiveTier(element) {
         if (element?.dataset?.tier) {
@@ -57,14 +56,14 @@
 
     async function postLockoutAction(endpointPath, button, payload = {}) {
         const tier = resolveActiveTier(button);
-        const tierQs = tier ? `?tier=${encodeURIComponent(tier)}` : "";
-        const resp = await fetch(`${endpointPath}${tierQs}`, {
+        const resp = await globalThis.AmmonlyApiClient.raw(endpointPath, {
             method: "POST",
             headers: {
                 "Content-Type": "application/json",
                 "Accept": "application/json",
                 "X-Requested-With": "XMLHttpRequest",
                 "X-CSRF-Token": getCsrfToken(),
+                ...(tier ? { "X-Admin-Tier": tier } : {}),
             },
             body: JSON.stringify({ ...payload, tier: tier || undefined }),
         });
@@ -79,7 +78,7 @@
     async function executeSingleUnlock(recordId, button) {
         const confirmMsg = button?.dataset?.confirmMessage
             || __t("Are you sure you want to unlock this account immediately?");
-        if (button?.dataset?.confirm !== "false" && !globalThis.confirm(confirmMsg)) {
+        if (button?.dataset?.confirm !== "false" && !(await askConfirm(confirmMsg))) {
             return;
         }
 
@@ -112,7 +111,7 @@
 
         const confirmMsg = button?.dataset?.confirmMessage
             || `${__t("Are you sure you want to unlock selected lockouts")} (${selectedIds.length})?`;
-        if (!globalThis.confirm(confirmMsg)) {
+        if (!(await askConfirm(confirmMsg))) {
             return;
         }
 

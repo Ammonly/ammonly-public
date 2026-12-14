@@ -162,7 +162,7 @@ final readonly class SystemTokenAndSettingsInitializer
         $pdo->prepare("DELETE FROM {$quotedTable} WHERE `setting_key` = 'system_api_token'")->execute();
 
         $resolvedTier = AppTier::tryFromPrefix($prefix);
-        if ($resolvedTier !== null && !$resolvedTier->isPanel()) {
+        if ($resolvedTier !== null && !$resolvedTier->isControlPlane()) {
             $pdo->prepare("DELETE FROM {$quotedTable} WHERE `setting_key` = 'system_api_token_hash'")->execute();
 
             return;

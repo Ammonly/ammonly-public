@@ -10,6 +10,12 @@
 "use strict";
 
 (function (root) {
+    function clearDomNode(n) {
+        if (!n) return;
+        if (globalThis.AmmonlyDom?.clear) globalThis.AmmonlyDom.clear(n);
+        else if (n.replaceChildren) n.replaceChildren();
+        else n.textContent = "";
+    }
     const __t = (s) => (globalThis.AmmonlyUtils?.t || globalThis.t)?.(s) ?? s;
     const escapeHtml = (v) => String(v ?? "")
         .replaceAll("&", "&amp;")
@@ -156,7 +162,7 @@
         }
 
         if (entries.length > 0) {
-            picklistContainer.innerHTML = "";
+            clearDomNode(picklistContainer);
             entries.forEach(([optVal, optLabel]) => {
                 const labelWrap = document.createElement("label");
                 labelWrap.className = "form-check form-check-inline m-0";
@@ -173,7 +179,7 @@
             picklistWrap.classList.remove("d-none");
         } else {
             picklistWrap.classList.add("d-none");
-            picklistContainer.innerHTML = "";
+            clearDomNode(picklistContainer);
         }
     }
 

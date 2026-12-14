@@ -28,21 +28,18 @@
         return true;
     }
 
-    function escapeHtml(str) {
-        if (str === null || str === undefined) return "";
-        return String(str)
-            .replaceAll("&", "&amp;")
-            .replaceAll("<", "&lt;")
-            .replaceAll(">", "&gt;")
-            .replaceAll('"', "&quot;")
-            .replaceAll("'", "&#039;");
-    }
+    const escapeHtml = (val) => globalThis.AmmonlyUtils?.escapeHtml
+        ? globalThis.AmmonlyUtils.escapeHtml(val)
+        : String(val ?? "").replace(/[&<>"']/g, (c) => (
+            { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#039;" }[c]
+        ));
 
-    function getCsrfToken() {
-        return document.querySelector?.('meta[name="csrf-token"]')?.getAttribute("content")
-            || document.querySelector?.('input[name="_csrf"]')?.value
-            || "";
-    }
+    const getCsrfToken = () => globalThis.AmmonlyApiClient?.getCsrfToken?.()
+        || globalThis.AmmonlyUtils?.getCsrfToken?.()
+        || (typeof document !== "undefined"
+            ? (document.querySelector?.('meta[name="csrf-token"]')?.getAttribute?.("content")
+                || document.querySelector?.('meta[name="csrf-token"]')?.content || "")
+            : "");
 
     function prefixPath(rawPath, workspaceEl) {
         if (globalThis.AmmonlyUtils?.prefixPath) {
@@ -151,7 +148,7 @@
             if (!content || !mod || !id) return false;
 
             const endpoint = prefixPath(`/api/v1/engine/${mod}/${id}/quick-note`, workspaceEl);
-            const res = await globalThis.fetch(endpoint, {
+            const res = await globalThis.AmmonlyApiClient.raw(endpoint, {
                 method: "POST",
                 headers: {
                     "Content-Type": "application/json",
@@ -202,7 +199,7 @@
                     `/api/v1/engine/calendar/${encodeURIComponent(eventId)}/complete-and-followup`,
                     workspaceEl
                 );
-                const res = await globalThis.fetch(endpoint, {
+                const res = await globalThis.AmmonlyApiClient.raw(endpoint, {
                     method: "POST",
                     headers: {
                         "Content-Type": "application/json",

@@ -17,7 +17,7 @@ return [
     'table_name' => \App\Core\Tier\Domain\Model\AppTier::from('panel')->logsTable('audit_guest'),
     'table_alias' => 'ag',
     'route_url' => '/logs/audit/guest',
-    'api_endpoint' => '/htmx/engine/logs_audit_guest/list',
+    'api_endpoint' => '/api/v1/engine/logs_audit_guest/list',
     'icon_class' => $icon,
     'description' => 'Unauthenticated visitor navigation, search, and public endpoint activity log',
     'tier' => 'panel',

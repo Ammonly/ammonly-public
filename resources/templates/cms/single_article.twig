@@ -22,7 +22,9 @@
 {% set backHref = ((rawBackHref starts with '/' and not (rawBackHref starts with '//'))
     or (rawBackHref starts with 'https://') or (rawBackHref starts with 'http://'))
     ? rawBackHref : homeHref %}
-{% set tagBasePath = (active_tier|default('shop')) == 'shop' ? (rootPath ~ '/tag/') : (rootPath ~ '/cms/tag/') %}
+{% set isStorefront = is_storefront_tier
+    |default('storefront' in (active_tier_capabilities|default(['storefront']))) %}
+{% set tagBasePath = isStorefront ? (rootPath ~ '/tag/') : (rootPath ~ '/cms/tag/') %}
 {% set posTheme = active_theme|default('tabler') %}
 {% set prevPageCtx = (prev_article|default(null) and prev_article_url|default(null))
     ? {'title': prev_article.pageTitle(), 'url': prev_article_url} : null %}
@@ -52,7 +54,8 @@
         {% include 'cms/_partials/breadcrumbs.twig' with {
             'breadcrumbs': breadcrumbs|default([]),
             'base_path': rootPath,
-            'active_tier': active_tier|default('shop'),
+            'is_storefront_tier': isStorefront,
+            'active_tier': active_tier|default(''),
             'current_label': page.title
         } only %}
     {% endif %}

@@ -69,6 +69,7 @@ final class BaselineThreePlaneMethodRegistrar
             ['system.api_accounts.logs', 'GET', '/api/v1/system/api-accounts/{id}/logs', $panel, true, null],
             ['system.context.list', 'GET', '/api/v1/system/context/list', $panel, true, null],
             ['system.context.switch', 'POST', '/api/v1/system/context/switch', $panel, true, null],
+            ['system.tier_context.switch', 'POST', '/api/v1/system/tier-context/switch', $panel, true, null],
             ['system.builder.root', 'GET', '/api/v1/system/module-builder', $panel, true, null],
             ['system.builder.update_patch', 'PATCH', '/api/v1/system/module-builder/update/{id}', $panel, true, null],
             ['system.builder.suggest_get', 'GET', '/api/v1/system/module-builder/suggest-field', $panel, true, null],

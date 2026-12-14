@@ -31,7 +31,14 @@ final class AppTier
     {
     }
 
-    public static function panel(): self { return self::intern('panel'); }
+    public static function controlPlane(): self
+    {
+        $desc = TierRegistry::controlPlaneDescriptor();
+
+        return $desc !== null ? self::intern($desc->name) : self::intern('panel');
+    }
+
+    public static function panel(): self { return self::controlPlane(); }
     public static function helpdesk(): self { return self::intern('helpdesk'); }
     public static function crm(): self { return self::intern('crm'); }
     public static function shop(): self { return self::intern('shop'); }
@@ -74,6 +81,7 @@ final class AppTier
     }
 
     public const string HOST_COOKIE_PREFIX = '__Host-';
+    private const string API_V1_PREFIX = '/api/v1/';
 
     public function sessionCookieName(): string
     {
@@ -108,7 +116,7 @@ final class AppTier
 
     public function apiBaseUri(): string
     {
-        return '/api/v1/' . $this->folderName();
+        return self::API_V1_PREFIX . $this->folderName();
     }
 
     public function usersTable(): string
@@ -140,55 +148,16 @@ final class AppTier
         return array_map(static fn(self $tier): string => $tier->sessionsTable(), self::cases());
     }
 
-    public function menuTable(): string
-    {
-        return $this->prefix() . 'core_menu_records';
-    }
-
-    public static function controlPlaneTiersTable(): string
-    {
-        return self::PREFIX_PANEL . 'core_tiers';
-    }
-
-    public function moduleTable(string $baseName): string
-    {
-        return $this->prefix() . 'mod_' . $baseName . '_records';
-    }
-
-    public function moduleSubTable(string $baseName): string
-    {
-        return $this->prefix() . 'mod_' . $baseName;
-    }
-
-    public function coreTable(string $baseName): string
-    {
-        return $this->prefix() . 'core_' . $baseName;
-    }
-
-    public function relationTable(string $baseName): string
-    {
-        return $this->prefix() . 'rel_' . $baseName;
-    }
-
-    public function logsTable(string $baseName): string
-    {
-        return $this->prefix() . 'logs_' . $baseName . '_records';
-    }
-
-    public function securityTable(string $baseName): string
-    {
-        return $this->prefix() . 'security_' . $baseName;
-    }
-
-    public function sysTable(string $baseName): string
-    {
-        return $this->prefix() . 'sys_' . $baseName;
-    }
-
-    public function demoTable(string $baseName): string
-    {
-        return $this->prefix() . 'demo_' . $baseName . '_records';
-    }
+    public function menuTable(): string { return $this->prefix() . 'core_menu_records'; }
+    public static function controlPlaneTiersTable(): string { return self::controlPlane()->prefix() . 'core_tiers'; }
+    public function moduleTable(string $baseName): string { return $this->prefix() . 'mod_' . $baseName . '_records'; }
+    public function moduleSubTable(string $baseName): string { return $this->prefix() . 'mod_' . $baseName; }
+    public function coreTable(string $baseName): string { return $this->prefix() . 'core_' . $baseName; }
+    public function relationTable(string $baseName): string { return $this->prefix() . 'rel_' . $baseName; }
+    public function logsTable(string $baseName): string { return $this->prefix() . 'logs_' . $baseName . '_records'; }
+    public function securityTable(string $baseName): string { return $this->prefix() . 'security_' . $baseName; }
+    public function sysTable(string $baseName): string { return $this->prefix() . 'sys_' . $baseName; }
+    public function demoTable(string $baseName): string { return $this->prefix() . 'demo_' . $baseName . '_records'; }
 
     public static function tryFromPrefix(string $prefix): ?self
     {
@@ -198,30 +167,35 @@ final class AppTier
 
     public static function fromPrefix(string $prefix): self
     {
-        return self::tryFromPrefix($prefix) ?? self::panel();
+        return self::tryFromPrefix($prefix) ?? self::controlPlane();
     }
 
     public static function fromPath(string $path): self
     {
         $normalized = '/' . ltrim(explode('#', explode('?', $path, 2)[0], 2)[0], '/');
-        return self::resolveTierFromPrefixMatch($normalized) ?? self::panel();
+        return self::resolveTierFromPrefixMatch($normalized) ?? self::controlPlane();
     }
 
     private static function resolveTierFromPrefixMatch(string $normalized): ?self
     {
+        $controlDesc = TierRegistry::controlPlaneDescriptor();
+        $controlSlug = $controlDesc->name;
         foreach (TierRegistry::all() as $desc) {
-            if ($desc->name === 'panel') {
+            if ($desc->name === $controlSlug) {
                 continue;
             }
             if (
                 self::matchesSegment($normalized, '/' . $desc->folderName)
-                || self::matchesSegment($normalized, '/api/v1/' . $desc->folderName)
+                || self::matchesSegment($normalized, self::API_V1_PREFIX . $desc->folderName)
             ) {
                 return self::intern($desc->name);
             }
         }
-        if (self::matchesSegment($normalized, '/panel') || self::matchesSegment($normalized, '/api/v1/panel')) {
-            return self::panel();
+        $cpFolder = $controlDesc->folderName;
+        if (self::matchesSegment($normalized, '/' . $cpFolder)
+            || self::matchesSegment($normalized, self::API_V1_PREFIX . $cpFolder)
+        ) {
+            return self::controlPlane();
         }
 
         return null;
@@ -240,7 +214,7 @@ final class AppTier
 
     public static function fromProfile(string $profile): self
     {
-        return self::tryFromProfile($profile) ?? self::panel();
+        return self::tryFromProfile($profile) ?? self::controlPlane();
     }
 
     public static function tryFromHost(string $host): ?self
@@ -255,35 +229,27 @@ final class AppTier
         return null;
     }
 
-    public function isPanel(): bool
+    public function isControlPlane(): bool
     {
-        return $this->value === 'panel' || $this->tierId() === 1 || $this->hasCapability('control_plane');
+        return $this->hasCapability('control_plane') || $this->descriptor()->preset === 'control_plane';
     }
 
-    public function isWorkloadTier(): bool
+    public function supportsMultiTierManagement(): bool
     {
-        return !$this->isPanel();
+        return $this->hasCapability('multi_tier_management') || $this->isControlPlane();
     }
 
-    public function isStorefront(): bool
-    {
-        return $this->hasCapability('storefront');
-    }
+    public function isPanel(): bool { return $this->isControlPlane(); }
 
-    public function isCrm(): bool
-    {
-        return $this->value === 'crm';
-    }
+    public function isWorkloadTier(): bool { return !$this->isControlPlane(); }
 
-    public function isHelpdesk(): bool
-    {
-        return $this->value === 'helpdesk';
-    }
+    public function isStorefront(): bool { return $this->hasCapability('storefront'); }
 
-    public function isShop(): bool
-    {
-        return $this->value === 'shop';
-    }
+    public function isCrm(): bool { return $this->hasCapability('crm'); }
+
+    public function isHelpdesk(): bool { return $this->hasCapability('helpdesk'); }
+
+    public function isShop(): bool { return $this->isStorefront() || $this->hasCapability('shop'); }
 
     /** @return list<string> */
     public function capabilities(): array
@@ -360,7 +326,7 @@ final class AppTier
 
     public static function fromTierId(int $id): self
     {
-        return self::tryFromTierId($id) ?? self::panel();
+        return self::tryFromTierId($id) ?? self::controlPlane();
     }
 
     public function defaultUsername(): string

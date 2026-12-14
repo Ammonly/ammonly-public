@@ -6,10 +6,12 @@
 {% extends base_layout_twig|default('layouts/admin_main.twig') %}
 
 {% set rootPath = base_path|default('/shop') %}
-{% set tierTheme = (active_tier|default('shop')) == 'shop' ? 'shop' : 'tabler' %}
+{% set isStorefront = is_storefront_tier
+    |default('storefront' in (active_tier_capabilities|default(['storefront']))) %}
+{% set tierTheme = isStorefront ? 'shop' : 'tabler' %}
 {% set _rawCont = style_config.container_size|default('container-xl') %}
 {% set containerCls = _rawCont in ['standard', 'wide', 'full', ''] ? 'container-xl' : _rawCont %}
-{% set catRoutePrefix = (active_tier|default('shop')) == 'shop' ? (rootPath ~ '/kb/') : (rootPath ~ '/cms/kb/') %}
+{% set catRoutePrefix = isStorefront ? (rootPath ~ '/kb/') : (rootPath ~ '/cms/kb/') %}
 
 {% block title %}{{ (page_title|default('Home'))|e('html') }}{% endblock %}
 
@@ -91,7 +93,8 @@
                             'article': art,
                             'article_url': article_urls[art.pageId()]|default(null),
                             'base_path': rootPath,
-                            'active_tier': active_tier|default('shop'),
+                            'is_storefront_tier': isStorefront,
+                            'active_tier': active_tier|default(''),
                             'item_heading_tag': 'h3'
                         } only %}
                     </div>

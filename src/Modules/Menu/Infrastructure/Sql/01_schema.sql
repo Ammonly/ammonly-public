@@ -19,7 +19,9 @@ CREATE TABLE IF NOT EXISTS `p_core_menu_records` (
   `language_code`     varchar(12) NOT NULL DEFAULT '*' COMMENT '*, pl, en, de',
   `association_key`   varchar(64) DEFAULT NULL COMMENT 'Shared translation association key',
   `is_home`           tinyint(1) NOT NULL DEFAULT 0 COMMENT '1 = Default home page for tier/language',
-  `view_access`       varchar(32) NOT NULL DEFAULT 'guest' COMMENT 'guest, public, private',
+  `view_access`       varchar(255) NOT NULL DEFAULT 'guest' COMMENT 'Multi-value visibility levels (Picklist 1280)',
+  `allowed_profile_ids` JSON DEFAULT NULL COMMENT 'Optional multi-profile visibility scope (#83)',
+  `allowed_access_ids`  JSON DEFAULT NULL COMMENT 'Optional multi-access policy visibility scope (#84)',
   `sort_mode`         varchar(32) NOT NULL DEFAULT 'use_default'
     COMMENT 'use_default, manual_order, featured_order, publish_desc, title_asc, hits_desc, price_asc, price_desc',
   `module_name`       varchar(64) DEFAULT NULL,

@@ -12,6 +12,12 @@
  */
 
 (function () {
+    function clearDomNode(n) {
+        if (!n) return;
+        if (globalThis.AmmonlyDom?.clear) globalThis.AmmonlyDom.clear(n);
+        else if (n.replaceChildren) n.replaceChildren();
+        else n.textContent = "";
+    }
     const __t = (s) => (globalThis.AmmonlyUtils?.t || globalThis.t)?.(s) ?? s;
     const escapeHtml = (v) => (globalThis.AmmonlyMapIcons?.escapeHtml || globalThis.AmmonlyUtils?.escapeHtml)?.(v)
         ?? String(v ?? "")
@@ -43,7 +49,7 @@
         }
 
         headingEl.classList.remove("d-none");
-        orderedList.innerHTML = "";
+        clearDomNode(orderedList);
         const sorted = [...waypoints].sort((a, b) => {
             const idxA = typeof a.waypoint_index === "number" ? a.waypoint_index : 0;
             const idxB = typeof b.waypoint_index === "number" ? b.waypoint_index : 0;
@@ -182,7 +188,7 @@
         configureTripExportActions(pointsList);
 
         if (stepsList && Array.isArray(trip.steps)) {
-            stepsList.innerHTML = "";
+            clearDomNode(stepsList);
             trip.steps.forEach((step) => {
                 const li = document.createElement("li");
                 li.className = "ammonly-route-step";
@@ -249,7 +255,7 @@
             return;
         }
 
-        container.innerHTML = "";
+        clearDomNode(container);
         records.forEach((rec, idx) => {
             const lat = Number.parseFloat(rec.address_latitude);
             const lon = Number.parseFloat(rec.address_longitude);
@@ -310,7 +316,7 @@
         const roundTrip = document.getElementById("trip-roundtrip-check")?.checked ?? true;
         const pointsQuery = encodeURIComponent(points.join(";"));
         const url = `/api/v1/maps/trip?points=${pointsQuery}&roundtrip=${roundTrip ? 1 : 0}`;
-        const resp = await fetch(url);
+        const resp = await globalThis.AmmonlyApiClient.raw(url);
         if (!resp.ok) {
             notify(__t("Failed to optimize sales route."), "warning");
             return;

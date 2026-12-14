@@ -10,14 +10,18 @@
         return meta ? String(meta.getAttribute("content") || "") : "";
     }
 
-    async function apiJson(url, method, body) {
-        const headers = { "Accept": "application/json", "X-CSRF-Token": resolveCsrfToken() };
+    async function apiJson(url, method, body, tier) {
+        const headers = {
+            "Accept": "application/json",
+            "X-CSRF-Token": resolveCsrfToken(),
+            ...(tier ? { "X-Admin-Tier": tier } : {}),
+        };
         const opts = { method: method || "GET", headers: headers, credentials: "same-origin" };
         if (body !== undefined && body !== null) {
             headers["Content-Type"] = "application/json";
             opts.body = JSON.stringify(body);
         }
-        const res = await fetch(url, opts);
+        const res = await globalThis.AmmonlyApiClient.raw(url, opts);
         const json = await res.json().catch(function () { return {}; });
         return { status: res.status, ok: res.ok, body: json };
     }
@@ -199,10 +203,10 @@
     }
 
     async function loadStudioTierData(ctx) {
-        const tier = encodeURIComponent(ctx.currentTier());
+        const tier = ctx.currentTier();
         const [accRes, optRes] = await Promise.all([
-            apiJson(ctx.apiBase("/api-accounts?tier=" + tier), "GET"),
-            apiJson(ctx.apiBase("/api-accounts/options?tier=" + tier), "GET"),
+            apiJson(ctx.apiBase("/api-accounts"), "GET", null, tier),
+            apiJson(ctx.apiBase("/api-accounts/options"), "GET", null, tier),
         ]);
         const accData = accRes.ok && accRes.body ? accRes.body.data : null;
         ctx.cachedAccounts = (accData && Array.isArray(accData.accounts)) ? accData.accounts : [];
@@ -218,11 +222,11 @@
     async function openStudioInspector(ctx, accountId) {
         ctx.inspectedAccountId = Number(accountId);
         const tier = ctx.currentTier();
-        const qs = "?tier=" + encodeURIComponent(tier);
+        const qs = "";
         const [insRes, logRes, verRes] = await Promise.all([
-            apiJson(ctx.apiBase("/api-accounts/" + accountId + "/inspector" + qs), "GET"),
-            apiJson(ctx.apiBase("/api-accounts/" + accountId + "/logs" + qs), "GET"),
-            apiJson(ctx.apiBase("/api-accounts/" + accountId + "/versions" + qs), "GET"),
+            apiJson(ctx.apiBase("/api-accounts/" + accountId + "/inspector"), "GET", null, tier),
+            apiJson(ctx.apiBase("/api-accounts/" + accountId + "/logs"), "GET", null, tier),
+            apiJson(ctx.apiBase("/api-accounts/" + accountId + "/versions"), "GET", null, tier),
         ]);
         const insData = insRes.ok && insRes.body ? insRes.body.data : null;
         if (!insData) {
@@ -246,14 +250,14 @@
             await openStudioInspector(ctx, id);
             return;
         }
-        const qs = "?tier=" + encodeURIComponent(ctx.currentTier());
+        const tier = ctx.currentTier();
         if (action === "rotate") {
             const mode = secretMode || "keep";
-            const url = ctx.apiBase("/api-accounts/" + id + "/rotate-secret" + qs);
+            const url = ctx.apiBase("/api-accounts/" + id + "/rotate-secret");
             const r = await apiJson(url, "POST", {
                 secret_mode: mode,
                 rotate_client_secret: mode === "rotate",
-            });
+            }, tier);
             if (r.ok && r.body && r.body.data) {
                 openIssuedCredentialModal(r.body.data);
                 await loadStudioTierData(ctx);
@@ -263,7 +267,7 @@
             return;
         }
         if (action === "delete") {
-            const d = await apiJson(ctx.apiBase("/api-accounts/" + id + qs), "DELETE");
+            const d = await apiJson(ctx.apiBase("/api-accounts/" + id), "DELETE", null, tier);
             ctx.showFeedback(
                 d.ok ? ("API account #" + id + " revoked.") : ((d.body && d.body.message) || "Cannot revoke account."),
                 !d.ok
@@ -280,9 +284,10 @@
             rebuildBtn.addEventListener("click", async function () {
                 const tier = ctx.currentTier();
                 const res = await apiJson(
-                    ctx.apiBase("/api-compiler/rebuild?tier=" + encodeURIComponent(tier)),
+                    ctx.apiBase("/api-compiler/rebuild"),
                     "POST",
-                    {}
+                    {},
+                    tier
                 );
                 const ok = Boolean(res.ok && res.body && res.body.data);
                 const msg = ok
@@ -295,9 +300,9 @@
         if (form) {
             form.addEventListener("submit", async function (ev) {
                 ev.preventDefault();
-                const qs = "?tier=" + encodeURIComponent(ctx.currentTier());
+                const tier = ctx.currentTier();
                 const payload = buildProvisionPayload(new FormData(form));
-                const res = await apiJson(ctx.apiBase("/api-accounts" + qs), "POST", payload);
+                const res = await apiJson(ctx.apiBase("/api-accounts"), "POST", payload, tier);
                 if (res.ok && res.body && res.body.data) {
                     hideModalById("modal-system-api-provision");
                     form.reset();
@@ -327,9 +332,8 @@
                     return;
                 }
                 const verNo = Number(btn.dataset.versionNo || 0);
-                const qs = "?tier=" + encodeURIComponent(ctx.currentTier());
-                const url = ctx.apiBase("/api-accounts/" + ctx.inspectedAccountId + "/rollback" + qs);
-                const r = await apiJson(url, "POST", { version_no: verNo });
+                const url = ctx.apiBase("/api-accounts/" + ctx.inspectedAccountId + "/rollback");
+                const r = await apiJson(url, "POST", { version_no: verNo }, ctx.currentTier());
                 if (r.ok) {
                     ctx.showFeedback("Restored account #" + ctx.inspectedAccountId + " to v" + verNo + ".", false);
                     await openStudioInspector(ctx, ctx.inspectedAccountId);

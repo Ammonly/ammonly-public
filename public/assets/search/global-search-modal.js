@@ -193,13 +193,13 @@
                 || `${document.body?.dataset?.basePath || ""}/api/v1/search`;
             let url = `${apiBase}?q=${encodeURIComponent(term)}&mode=${encodeURIComponent(ctx.activeMode)}`;
             if (selectedModule !== "") url += `&modules=${encodeURIComponent(selectedModule)}`;
-            const response = await fetch(url, {
-                signal: ctx.currentController.signal, headers: { Accept: "application/json" },
-            });
-            if (!response.ok) throw new Error(`HTTP ${response.status}`);
-            const json = await response.json();
+            const json = await globalThis.AmmonlyApiClient.get(
+                url,
+                { Accept: "application/json" },
+                { signal: ctx.currentController.signal }
+            );
             saveRecentSearch(term);
-            renderResults(ctx, json.data || {}, term);
+            renderResults(ctx, json?.data || {}, term);
         } catch (err) {
             if (err.name !== "AbortError") renderError(ctx, err.message);
         } finally {

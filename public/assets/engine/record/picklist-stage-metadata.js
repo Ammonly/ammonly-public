@@ -137,7 +137,7 @@
             : `/htmx/engine/system_picklists/${picklistId}/values/${activeEditingId}`;
         if (btnSave) { btnSave.disabled = true; }
         try {
-            const resp = await fetch(prefixPath(rawUrl), {
+            const resp = await globalThis.AmmonlyApiClient.raw(prefixPath(rawUrl), {
                 method: activeEditingId === null ? "POST" : "PUT",
                 headers: { "Content-Type": "application/json", "X-CSRF-Token": csrfToken || "" },
                 body: JSON.stringify(payload)

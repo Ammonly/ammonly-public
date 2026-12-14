@@ -70,9 +70,6 @@ final readonly class HtmxCommentsRouteHandler implements RequestHandlerInterface
 
     private function handleCommentCrud(ServerRequestInterface $req): ?ResponseInterface
     {
-        if ($this->path === '/htmx/comments/autocomplete') {
-            return $this->ctrl->actionAutocomplete($req);
-        }
         if (preg_match('#^/htmx/comments/([a-zA-Z0-9_-]+)/(\d+)$#', $this->path, $m)) {
             return $req->getMethod() === 'POST'
                 ? $this->ctrl->actionCreate($req, $m[1], (int) $m[2])

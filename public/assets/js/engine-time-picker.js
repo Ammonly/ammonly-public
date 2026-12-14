@@ -332,6 +332,15 @@
         }
     }
 
+    function registerScopedKeydown(scopeId, handler) {
+        if (globalThis.AmmonlyKeyboardManager?.registerScoped) {
+            globalThis.AmmonlyKeyboardManager.registerScoped(scopeId, handler);
+            return;
+        }
+        const docRef = globalThis.document;
+        docRef?.addEventListener?.("keydown", handler);
+    }
+
     /** Global event listeners initialization. */
     function initTimePicker() {
         document.addEventListener("click", handleTimePickerDocClick);
@@ -340,12 +349,12 @@
                 handleTimeInputMask(e);
             }
         });
-        document.addEventListener("keydown", (e) => {
+        registerScopedKeydown("engine_time_picker", (e) => {
             if (e.key === "Escape") {
                 closePopover();
                 return;
             }
-            if (e.target.matches?.(".js-time-picker-input") && e.altKey && e.key === "ArrowDown") {
+            if (e.target?.matches?.(".js-time-picker-input") && e.altKey && e.key === "ArrowDown") {
                 e.preventDefault();
                 openPopover(e.target, e.target.parentElement || e.target);
             }

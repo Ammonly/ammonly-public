@@ -2,7 +2,7 @@
 
 {#
   @file resources/templates/engine/partials/grid_table.twig
-  @description DataGrid table markup: sort headers, column filters, and data rows container.
+  @description DataGrid table markup: sort headers, column filters, inert column pool, and data rows container.
 #}
 
             {# Loading Overlay (Shown during AJAX filtering / sorting / pagination) #}
@@ -17,13 +17,15 @@
             </div>
 
             {# DataGrid Table #}
+            {% set grid_visible_fields = filter.getOrderedVisibleFields(fields) %}
+            {% set visible_field_keys = grid_visible_fields|map(vf => vf.fieldKey) %}
+            {% set pool_extra_fields = fields|default([])|filter(f => not (f.fieldKey in visible_field_keys)) %}
             <div class="table-responsive engine-grid-table-scroll {{ module.defaultView == 'cards' ? 'd-none' : '' }}"
                  id="grid-table-wrapper-{{ module.name|e('html_attr') }}">
                 <table class="table table-vcenter table-hover card-table"
                        id="grid-table-{{ module.name|e('html_attr') }}"
                        aria-label="{{ module.label|trans('module')|e('html') }} data grid">
                     <thead>
-                        {% set grid_visible_fields = filter.getOrderedVisibleFields(fields) %}
                         {# Row 1: Column Titles & Sort Headers #}
                         <tr>
                             {# Left-most Row Action Column #}
@@ -34,38 +36,11 @@
                                 <span class="visually-hidden">{{ 'actions'|trans('app') }}</span>
                             </th>
                             {% for field in grid_visible_fields %}
-                                <th scope="col"
-                                    class="{{ field.isSortable ? 'cursor-pointer engine-sort-header' : '' }}"
-                                    data-field="{{ field.fieldKey|e('html_attr') }}"
-                                    data-uitype="{{ field.uitypeName|e('html_attr') }}"
-                                    data-relation-module="{{ field.relationModule|default('')|e('html_attr') }}"
-                                    {% set can_view_rel = (field.relationModule
-                                        and tier_has_module(field.relationModule)
-                                        and can_view('module', field.relationModule)) ? '1' : '0' %}
-                                    data-can-view-relation="{{ can_view_rel }}"
-                                    data-readonly="{{ (field.isReadonly or field.isSystem) ? '1' : '0' }}"
-                                    data-is-title="{{ field.isTitle ? '1' : '0' }}"
-                                    data-module="{{ module.name|e('html_attr') }}"
-                                    aria-sort="none">
-                                    {{ field.label|trans('field')|e('html') }}
-                                    {% if field.hasDescription() %}
-                                        <span class="engine-field-help-icon ms-1"
-                                              data-bs-toggle="tooltip"
-                                              data-bs-custom-class="engine-field-tooltip"
-                                              data-bs-title="{{ field.description|trans('field')
-                                                  |default(field.description)|e('html_attr') }}"
-                                              tabindex="0"
-                                              role="button"
-                                              aria-label="{{ 'field_help'|trans('app')
-                                                  |default('Help') }}: {{ field.fieldKey|e('html_attr') }}">
-                                            <i class="bi bi-info-circle" aria-hidden="true"></i>
-                                        </span>
-                                    {% endif %}
-                                    {% if field.isSortable %}
-                                        <i class="bi bi-chevron-expand ms-1 text-secondary small"
-                                           aria-hidden="true"></i>
-                                    {% endif %}
-                                </th>
+                                {% include '@app/engine/partials/grid_table_column_cells.twig' with {
+                                    'cell_row': 'header',
+                                    'field': field,
+                                    'module': module
+                                } %}
                             {% endfor %}
                             {# Far Right Multi-Selection Column #}
                             <th scope="col" class="text-center py-2 px-1 engine-selection-col">
@@ -96,108 +71,12 @@
                                 </button>
                             </th>
                             {% for field in grid_visible_fields %}
-                                     <th scope="col" class="py-2 px-2 border-bottom-0">
-                                         {% if field.isFilterable %}
-                                             <label for="filter-{{ module.name|e('html_attr')
-                                                    }}-{{ field.fieldKey|e('html_attr') }}"
-                                                    class="visually-hidden">
-                                                 {{ 'filter_by'|trans('app') }}
-                                                 {{ field.label|trans('field')|e('html') }}
-                                             </label>
-                                              {% set facetedOpts = (faceted_filter_options is defined
-                                                  and faceted_filter_options[field.fieldKey] is defined)
-                                                  ? faceted_filter_options[field.fieldKey] : null %}
-                                              {% if facetedOpts is not null and facetedOpts is not empty %}
-                                                  <select class="form-select form-select-sm engine-tom-select"
-                                                          id="filter-{{ module.name|e('html_attr')
-                                                          }}-{{ field.fieldKey|e('html_attr') }}"
-                                                          name="{{ field.fieldKey|e('html_attr') }}"
-                                                          multiple
-                                                          data-module="{{ module.name|e('html_attr') }}"
-                                                          data-field="{{ field.fieldKey|e('html_attr') }}"
-                                                          data-placeholder="{{ field.label|trans('field')
-                                                              |e('html_attr') }}...">
-                                                      {% set has_inactive = false %}
-                                                      {% for opt in facetedOpts %}
-                                                          {% if opt.is_active is defined
-                                                              and (opt.is_active == 0 or opt.is_active == '0') %}
-                                                              {% set has_inactive = true %}
-                                                          {% endif %}
-                                                      {% endfor %}
-                                                      {% if has_inactive %}
-                                                          <optgroup label="{{ 'active'|trans('app')
-                                                              |default('Active') }}">
-                                                              {% for opt in facetedOpts %}
-                                                                  {% if opt.is_active is not defined
-                                                                      or opt.is_active != 0 %}
-                                                                      <option value="{{ opt.id|e('html_attr') }}">
-                                                                          {{ trans_option(opt.label, opt.id) }}
-                                                                      </option>
-                                                                  {% endif %}
-                                                              {% endfor %}
-                                                          </optgroup>
-                                                          <optgroup label="{{ 'inactive'|trans('app')
-                                                              |default('Inactive / System') }}">
-                                                              {% for opt in facetedOpts %}
-                                                                  {% if opt.is_active is defined
-                                                                      and (opt.is_active == 0
-                                                                          or opt.is_active == '0') %}
-                                                                      <option value="{{ opt.id|e('html_attr') }}">
-                                                                          {{ trans_option(opt.label, opt.id) }}
-                                                                      </option>
-                                                                  {% endif %}
-                                                              {% endfor %}
-                                                          </optgroup>
-                                                      {% else %}
-                                                          {% for opt in facetedOpts %}
-                                                              <option value="{{ opt.id|e('html_attr') }}">
-                                                                  {{ trans_option(opt.label, opt.id) }}
-                                                              </option>
-                                                          {% endfor %}
-                                                      {% endif %}
-                                                  </select>
-                                              {% elseif field.uitypeName in ['star_rating', 'rating'] %}
-                                                  <select class="form-select form-select-sm engine-filter-select"
-                                                          id="filter-{{ module.name|e('html_attr')
-                                                          }}-{{ field.fieldKey|e('html_attr') }}"
-                                                          name="{{ field.fieldKey|e('html_attr') }}"
-                                                          data-module="{{ module.name|e('html_attr') }}"
-                                                          data-field="{{ field.fieldKey|e('html_attr') }}"
-                                                          data-placeholder="{{ field.label|trans('field')
-                                                              |e('html_attr') }}...">
-                                                      <option value="">-- {{ 'all'|trans('app')
-                                                          |default('All') }} --</option>
-                                                      <option value="5">★★★★★ 5/5</option>
-                                                      <option value="4">★★★★☆ 4/5</option>
-                                                      <option value="3">★★★☆☆ 3/5</option>
-                                                      <option value="2">★★☆☆☆ 2/5</option>
-                                                      <option value="1">★☆☆☆☆ 1/5</option>
-                                                  </select>
-                                              {% else %}
-                                                  {% set is_date_col = field.uitypeName in [
-                                                      'date', 'datetime', 'created_at', 'updated_at'
-                                                  ] or field.fieldKey in ['created_at', 'updated_at', 'ended_at'] %}
-                                                  {% set is_user_col = field.uitypeName == 'user_reference'
-                                                      or field.fieldKey in ['owner', 'user_id', 'actor_id'] %}
-                                                  {% set token_list_id = is_date_col
-                                                      ? ('engine-tokens-date-' ~ module.name)
-                                                      : (is_user_col ? ('engine-tokens-user-' ~ module.name) : '') %}
-                                                  <input type="search"
-                                                         class="form-control form-control-sm engine-filter-input"
-                                                         id="filter-{{ module.name|e('html_attr')
-                                                         }}-{{ field.fieldKey|e('html_attr') }}"
-                                                         name="{{ field.fieldKey|e('html_attr') }}"
-                                                         {% if token_list_id %}
-                                                         list="{{ token_list_id|e('html_attr') }}"
-                                                         {% endif %}
-                                                         placeholder="{{ field.label|trans('field')
-                                                             |e('html_attr') }}..."
-                                                         data-module="{{ module.name|e('html_attr') }}"
-                                                         data-field="{{ field.fieldKey|e('html_attr') }}"
-                                                         autocomplete="off">
-                                              {% endif %}
-                                         {% endif %}
-                                     </th>
+                                {% include '@app/engine/partials/grid_table_column_cells.twig' with {
+                                    'cell_row': 'filter',
+                                    'field': field,
+                                    'module': module,
+                                    'faceted_filter_options': faceted_filter_options|default({})
+                                } %}
                             {% endfor %}
                             {# Far Right Multi-Selection Header Checkbox #}
                             <th scope="col"
@@ -211,7 +90,7 @@
                                        aria-label="{{ 'select_all_visible'|trans('app')
                                            |default('Select all visible') }}">
                             </th>
-                         </tr>
+                        </tr>
                     </thead>
                     <tbody id="grid-table-body-{{ module.name|e('html_attr') }}"
                            aria-live="polite"
@@ -228,6 +107,31 @@
                         </tr>
                     </tbody>
                 </table>
+                <template id="grid-columns-pool-{{ module.name|e('html_attr') }}">
+                    <table>
+                        <thead>
+                            <tr data-pool-row="headers">
+                                {% for field in pool_extra_fields %}
+                                    {% include '@app/engine/partials/grid_table_column_cells.twig' with {
+                                        'cell_row': 'header',
+                                        'field': field,
+                                        'module': module
+                                    } %}
+                                {% endfor %}
+                            </tr>
+                            <tr data-pool-row="filters">
+                                {% for field in pool_extra_fields %}
+                                    {% include '@app/engine/partials/grid_table_column_cells.twig' with {
+                                        'cell_row': 'filter',
+                                        'field': field,
+                                        'module': module,
+                                        'faceted_filter_options': faceted_filter_options|default({})
+                                    } %}
+                                {% endfor %}
+                            </tr>
+                        </thead>
+                    </table>
+                </template>
                 <datalist id="engine-tokens-date-{{ module.name|e('html_attr') }}">
                     <option value="@today"></option>
                     <option value="@yesterday"></option>

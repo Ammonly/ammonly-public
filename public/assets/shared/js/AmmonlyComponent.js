@@ -146,20 +146,111 @@
         const candidates = [rootNode, ...rootNode.querySelectorAll(selector)];
         for (const el of candidates) {
             try {
-                globalThis.bootstrap.Tooltip?.getInstance?.(el)?.dispose();
-                globalThis.bootstrap.Popover?.getInstance?.(el)?.dispose();
+                globalThis.bootstrap?.Tooltip?.getInstance?.(el)?.dispose();
+                globalThis.bootstrap?.Popover?.getInstance?.(el)?.dispose();
+                if (el?.tomselect && typeof el.tomselect.destroy === "function") {
+                    el.tomselect.destroy();
+                }
             } catch (err) {
                 console.warn("[AmmonlyComponent] Overlay disposal warning:", err);
             }
         }
     }
 
-    if (typeof document !== "undefined") {
-        document.addEventListener("htmx:beforeCleanupElement", (event) => {
-            disposeBootstrapOverlays(event.detail?.elt || event.target);
+    const lifecycleRegistry = new Map();
+    const lifecycleSwapHooks = new Set();
+
+    function collectMatchingElements(rootNode, selector) {
+        if (!rootNode) return [];
+        const matches = [];
+        if (typeof rootNode.matches === "function" && rootNode.matches(selector)) {
+            matches.push(rootNode);
+        }
+        if (typeof rootNode.querySelectorAll === "function") {
+            matches.push(...rootNode.querySelectorAll(selector));
+        }
+        return matches;
+    }
+
+    function mountEntryOnRoot(entry, rootNode) {
+        for (const el of collectMatchingElements(rootNode, entry.selector)) {
+            if (entry.instances.has(el)) continue;
+            const controller = typeof AbortController === "function" ? new AbortController() : null;
+            let cleanup = null;
+            try {
+                const ret = entry.mountFn(el, { signal: controller?.signal ?? null });
+                if (typeof ret === "function") cleanup = ret;
+            } catch (err) {
+                globalThis.AmmonlyDebug?.(err);
+            }
+            entry.instances.set(el, { controller, cleanup });
+        }
+    }
+
+    const AmmonlyLifecycle = Object.freeze({
+        register(selector, mountFn) {
+            if (!selector || typeof mountFn !== "function") return;
+            const entry = { selector, mountFn, instances: new WeakMap() };
+            lifecycleRegistry.set(selector, entry);
+            const doc = globalThis.document || (typeof document !== "undefined" ? document : null);
+            if (doc && doc.readyState !== "loading") {
+                mountEntryOnRoot(entry, doc);
+            }
+        },
+        unregister(selector) {
+            lifecycleRegistry.delete(selector);
+        },
+        onSwap(callback) {
+            if (typeof callback === "function") {
+                lifecycleSwapHooks.add(callback);
+            }
+            return () => lifecycleSwapHooks.delete(callback);
+        },
+        mount(rootNode = globalThis.document) {
+            if (!rootNode) return;
+            for (const entry of lifecycleRegistry.values()) {
+                mountEntryOnRoot(entry, rootNode);
+            }
+            for (const hook of lifecycleSwapHooks) {
+                try {
+                    hook(rootNode);
+                } catch (err) {
+                    globalThis.AmmonlyDebug?.(err);
+                }
+            }
+        },
+        unmount(rootNode) {
+            if (!rootNode) return;
+            for (const entry of lifecycleRegistry.values()) {
+                for (const el of collectMatchingElements(rootNode, entry.selector)) {
+                    const rec = entry.instances.get(el);
+                    if (!rec) continue;
+                    entry.instances.delete(el);
+                    try { rec.controller?.abort?.(); } catch (err) { globalThis.AmmonlyDebug?.(err); }
+                    if (typeof rec.cleanup === "function") {
+                        try { rec.cleanup(); } catch (err) { globalThis.AmmonlyDebug?.(err); }
+                    }
+                }
+            }
+            disposeBootstrapOverlays(rootNode);
+        },
+    });
+
+    const docRef = globalThis.document || (typeof document !== "undefined" ? document : null);
+    if (docRef && typeof docRef.addEventListener === "function") {
+        docRef.addEventListener("DOMContentLoaded", () => AmmonlyLifecycle.mount(docRef));
+        docRef.addEventListener("htmx:afterSwap", (event) => {
+            AmmonlyLifecycle.mount(event?.detail?.target || event?.target || docRef);
+        });
+        docRef.addEventListener("htmx:load", (event) => {
+            AmmonlyLifecycle.mount(event?.detail?.elt || event?.target || docRef);
+        });
+        docRef.addEventListener("htmx:beforeCleanupElement", (event) => {
+            AmmonlyLifecycle.unmount(event?.detail?.elt || event?.target);
         });
     }
 
     globalThis.AmmonlyComponent = AmmonlyComponent;
+    globalThis.AmmonlyLifecycle = AmmonlyLifecycle;
     globalThis.disposeBootstrapOverlays = disposeBootstrapOverlays;
 })();

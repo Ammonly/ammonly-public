@@ -8,6 +8,7 @@ namespace App\Modules\Shop\Customer\Presentation\Web;
 
 defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
+use App\Shared\Infrastructure\Validation\RequestValidationService;
 use App\Modules\Shop\Application\Security\StorefrontCapabilityGateService;
 use App\Modules\Shop\Cart\Application\Service\ShopCartService;
 use App\Modules\Shop\Catalog\Application\Service\ShopCatalogService;
@@ -113,7 +114,7 @@ final readonly class ShopCustomerAftersalesWebController
         mixed $customer,
         array $order
     ): ResponseInterface {
-        $body = (array) $request->getParsedBody();
+        $body = RequestValidationService::extractBody($request);
         $items = $this->extractSelectedComplaintItems((array) ($body['items'] ?? []));
         $desc = trim((string) ($body['defect_description'] ?? ''));
         $solution = (string) ($body['preferred_solution'] ?? 'repair');
@@ -215,7 +216,14 @@ final readonly class ShopCustomerAftersalesWebController
         $sessionToken = (string) (($request->getCookieParams())['ammonly_cart_id'] ?? '');
         $customerId = $this->requireAuth($request);
         $cartCount = $this->cartService->getCartItemCount($sessionToken, $customerId);
-        $categories = $this->catalogService->getAllCategories();
+        $customer = $customerId !== null ? $this->customerService->getCustomer($customerId) : null;
+        $categories = $this->catalogService->filterAccessibleCategories(
+            $this->catalogService->getAllCategories(),
+            new \App\Core\Security\Tier\Policy\StorefrontViewAccessPolicy(),
+            \App\Modules\Shop\Presentation\Service\StorefrontWebContextHelper::buildVisitorContext(
+                $request, $this->sessionManager, $this->session, $customer
+            )
+        );
 
         return [
             'cart_items_count' => $cartCount,

@@ -12,7 +12,7 @@ INSERT INTO `p_core_module_records`
  `allowed_hosts`, `tier_id`, `tier`, `system_key`, `is_panel_managed`, `created_by`, `owner`)
 VALUES
 (1083, 'crud', 'system_record_views', 'Record Views', '/system/record-views',
- '/htmx/engine/system_record_views/list', 'bi bi-columns-gap', '1.0.0', 1, 1, 0, 0, 'list',
+ '/api/v1/engine/system_record_views/list', 'bi bi-columns-gap', '1.0.0', 1, 1, 0, 0, 'list',
  'Declarative and custom workspace views for single-record detail pages',
  'p_core_record_view_records', 'rvw', 'id', '[1]', 1, 'panel', 'panel.record_views', 1, 1, 1)
 ON DUPLICATE KEY UPDATE
@@ -88,6 +88,14 @@ VALUES
  NULL, NULL, NULL, NULL, '{}', NULL, NULL, 1, 1, 1),
 (1083, 'visibility_conditions', 'rvw.visibility_conditions', 'Visibility Conditions', 8002,
  0, 0, 0, 0, 0, 0, 140, 108302, NULL, NULL, NULL, NULL, NULL, '[]', NULL, NULL, 1, 1, 1),
+(1083, 'view_access', 'rvw.view_access', 'Visibility Access', 6015,
+ 1, 1, 0, 0, 0, 0, 142, 108302, 1280, NULL, NULL, NULL, NULL, 'authenticated', NULL, NULL, 1, 1, 1),
+(1083, 'allowed_profile_ids', 'rvw.allowed_profile_ids', 'Allowed Permission Profiles', 7005,
+ 0, 1, 0, 0, 0, 0, 144, 108302, NULL, 'system_profiles', 'p_mod_profiles_records', 'id', 'name',
+ NULL, NULL, NULL, 1, 1, 1),
+(1083, 'allowed_access_ids', 'rvw.allowed_access_ids', 'Allowed Access Policies', 7005,
+ 0, 1, 0, 0, 0, 0, 146, 108302, NULL, 'system_access', 'p_mod_access_records', 'id', 'name',
+ NULL, NULL, NULL, 1, 1, 1),
 (1083, 'description', 'rvw.description', 'Description', 1002, 0, 1, 0, 0, 0, 0, 150, 108301, NULL,
  NULL, NULL, NULL, NULL, NULL, NULL, NULL, 1, 1, 1),
 (1083, 'special_access', 'rvw.special_access', 'Lifecycle Status', 6010, 1, 1, 0, 0, 1, 0, 960, 108303, 80,

@@ -11,7 +11,7 @@
 {% set editor_mode = arch.editor_mode|default('html_content') %}
 {% set can_edit_plugin = (view_mode|default('detail') in ['create', 'edit'])
     or (module is defined and module.isWritable() and can_action('edit', module.name)) %}
-{% set active_tier_slug = current_level|default(active_tier|default('panel')) %}
+{% set active_tier_slug = current_level|default(active_tier|default('')) %}
 {% set plugin_params = plugin_params_data(record|default({})) %}
 
 <div class="d-flex flex-column h-100 cms-plugin-studio-root">
@@ -37,7 +37,7 @@
                 </span>
             {% endif %}
             {% if arch.source_url|default('') != '' %}
-                {% set src_href = (base_path|default('') ~ arch.source_url ~ '?tier=' ~ active_tier_slug) %}
+                {% set src_href = (base_path|default('') ~ arch.source_url) %}
                 <a href="{{ src_href|e('html_attr') }}" class="btn btn-xs btn-outline-primary">
                     <i class="bi bi-box-arrow-up-right me-1" aria-hidden="true"></i>
                     <span>{{ arch.source_label|default('Open Source')|trans('app')|default(arch.source_label) }}</span>
@@ -195,7 +195,10 @@
                                     id="pq-access-{{ record_id|default(0) }}"
                                     data-pq-key="view_access"
                                     {% if not can_edit_plugin %}disabled{% endif %}>
-                                {% for acc in ['guest', 'public', 'guest_only', 'authenticated', 'b2b_only', 'admin'] %}
+                                {% set access_opts = [
+                                    'guest', 'public', 'guest_only', 'authenticated', 'b2b_only', 'private'
+                                ] %}
+                                {% for acc in access_opts %}
                                     <option value="{{ acc }}" {{ cur_acc == acc ? 'selected' : '' }}>
                                         {{ acc|e('html') }}
                                     </option>

@@ -18,7 +18,7 @@ return [
     'table_name' => \App\Core\Tier\Domain\Model\AppTier::from('crm')->moduleTable('contracts'),
     'table_alias' => 'ctr',
     'route_url' => '/contracts',
-    'api_endpoint' => '/htmx/engine/contracts/list',
+    'api_endpoint' => '/api/v1/engine/contracts/list',
     'icon_class' => $icon,
     'description' => 'Service contract, flat-rate package, and SLA management module',
     'tier' => 'crm',

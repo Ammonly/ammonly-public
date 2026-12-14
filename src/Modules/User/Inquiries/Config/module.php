@@ -15,7 +15,7 @@ return [
     'table_name' => \App\Core\Tier\Domain\Model\AppTier::from('crm')->moduleTable('inquiries'),
     'table_alias' => 'inq',
     'route_url' => '/inquiries',
-    'api_endpoint' => '/htmx/engine/inquiries/list',
+    'api_endpoint' => '/api/v1/engine/inquiries/list',
     'icon_class' => 'bi bi-chat-square-text',
     'description' => 'Storefront product/service customer inquiries and Q&A thread management',
     'tier' => 'crm',

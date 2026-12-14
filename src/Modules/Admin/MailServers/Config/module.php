@@ -15,7 +15,7 @@ return [
     'table_name' => \App\Core\Tier\Domain\Model\AppTier::from('panel')->moduleTable('mail_servers'),
     'table_alias' => 'msrv',
     'route_url' => '/mail/servers',
-    'api_endpoint' => '/htmx/engine/mail_servers/list',
+    'api_endpoint' => '/api/v1/engine/mail_servers/list',
     'icon_class' => 'bi bi-hdd-network',
     'description' => 'Management of IMAP, POP3, and SMTP email infrastructure',
     'id' => 53,

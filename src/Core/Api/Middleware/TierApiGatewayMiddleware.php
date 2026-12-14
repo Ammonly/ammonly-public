@@ -148,8 +148,8 @@ final readonly class TierApiGatewayMiddleware implements MiddlewareInterface
         $issuer = $request->getAttribute('issuer_tier');
         $isPanelSigned = $request->getAttribute('tier_signature_verified') === true
             && $issuer instanceof AppTier
-            && $issuer->isPanel()
-            && !$targetTier->isPanel();
+            && $issuer->isControlPlane()
+            && !$targetTier->isControlPlane();
         if (!$isPanelSigned || $request->getAttribute('actor_token_verified') === true) {
             return null;
         }
@@ -232,7 +232,7 @@ final readonly class TierApiGatewayMiddleware implements MiddlewareInterface
         $scopesList = is_array($grantedScopes) ? $grantedScopes : null;
         $issuerTierAttr = $request->getAttribute('issuer_tier');
         $verifiedPanelIssuer = ($issuerTierAttr instanceof AppTier
-            && $issuerTierAttr->isPanel()
+            && $issuerTierAttr->isControlPlane()
             && $request->getAttribute('tier_signature_verified') === true)
             ? AppTier::panel()
             : null;
@@ -280,7 +280,7 @@ final readonly class TierApiGatewayMiddleware implements MiddlewareInterface
             ->withAttribute('actor_tier_id', $issuerOrError->tierId())
             ->withAttribute('tier_signature_verified', true);
 
-        if ($verified->getAttribute('auth_type') === null && $issuerOrError->isPanel()) {
+        if ($verified->getAttribute('auth_type') === null && $issuerOrError->isControlPlane()) {
             $verified = $verified
                 ->withAttribute('auth_type', 'tier_signature')
                 ->withAttribute('user_id', 1)
@@ -315,7 +315,7 @@ final readonly class TierApiGatewayMiddleware implements MiddlewareInterface
                 sprintf('Invalid issuer tier [%s] in X-Tier-Id header.', $tierHeader),
                 400
             ),
-            !$issuerTier->isPanel() && $issuerTier !== $targetTier => $this->jsonError(
+            !$issuerTier->isControlPlane() && $issuerTier !== $targetTier => $this->jsonError(
                 $this->responseFactory,
                 sprintf(
                     'Cross-tier access denied: Issuer tier [%s] cannot access target tier [%s].',

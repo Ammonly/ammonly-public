@@ -144,6 +144,8 @@ final readonly class ApiDispatcherGroupAssembler
             cronApi: $deps['cronApi'] ?? null,
             mailApi: $deps['mailApi'] ?? null,
             instanceContextApi: $deps['instanceContextApi'] ?? null,
+            adminTierContextApi: $deps['adminTierContextApi']
+                ?? new \App\Core\Tier\Presentation\Api\AdminTierContextApiController($factory, session: $session),
             preferencesApi: $deps['preferencesApi'] ?? null,
             userProfileApi: $deps['userProfileApi'] ?? null,
             davDeviceApi: $deps['davDeviceApi'] ?? null,

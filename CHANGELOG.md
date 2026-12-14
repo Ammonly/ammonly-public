@@ -7,6 +7,54 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ---
 
+## [0.0.13] - 2026-12-14 (Early Public Preview — Testing Only, Not for Production)
+
+> [!WARNING]
+> **Early Testing & Architecture Review Release (`v0.0.13`):** Intended strictly for sandbox evaluation and community
+> security/architecture feedback — **not for live production use**. Distributed as **strictly ONE self-contained
+> universal archive** (`ammonly-v0.0.13.zip`, zero detached `.sig` / `.sha256` / `.sbom` sidecars) embedding the
+> `AMMONLY-ENVELOPE-v1:` Ed25519 EOCD signature, signed `manifest.json`, and CycloneDX 1.5 `sbom.cdx.json` for both
+> fresh installations and sequential `0.0.12 -> 0.0.13` in-place upgrades.
+
+### Security
+
+- **RFC 6265bis Host-Only `__Host-` Session Cookies (`HostOnlySessionMiddleware`)**: Replaced generic session cookie
+  emission with a strict RFC 6265bis `HostOnlySessionMiddleware` that guarantees zero `Domain` attribute on `__Host-`
+  tier session cookies across all profiles and two-step CSRF login handshakes.
+- **Unified 4-Tier View Templates, Storefront Access Policy & Ownerless Edit CBAC**: Centralized request-scoped Twig
+  permission context and `StorefrontViewAccessPolicy` (`b2b_only`, `email_verified`, and customer/operator owner
+  isolation), enforced CMS active-status and menu target capability guards, aligned B2B visibility and ownerless record
+  edit CBAC checks, enforced `PositionManager` module/theme authorization, and strengthened Profile MFA and BOLA guards
+  across Web, HTMX, and REST API surfaces.
+
+### Added
+
+- **Unified Menu Routing, Primary Module Workspaces & Record 360° Tabs (`ADR-0040`)**: Unified cross-tier menu URL
+  routing, primary module workspaces with surface navigation, tabbed Record 360° overview/reveal zones and `1:M`
+  relation metadata tabs, declarative `storefront_user` and `mobile_bottom` menu positions, and multi-profile workspace
+  visibility rules.
+- **Unified API Transport, Session Tier Context & Capability-Driven Core (`ADR-0036`..`ADR-0039`)**: Centralized API
+  JSON responders, session manifest CBAC, DTO/HTMX boundaries, session tier context switching with toast notifications,
+  Guest/Auth UI hydration matrices, centralized frontend DOM/modal/keyboard lifecycle management, capability-driven tier
+  descriptors, `CliKernel`, Application SQL repository centralization (`SqlMenuRouteContextRepository`), and pinned
+  outbound HTTP transport.
+
+### Changed
+
+- **Full-Stack SSR, APCu L1 Cache & PHP 8.4 Lazy DI Performance Architecture**: Enabled APCu L1 caching in
+  `TierScopedCache` with race-safe atomic `FileCache` writes, adopted PHP 8.4 lazy DI proxies, pre-baked the full
+  `App\` Composer classmap in `Dockerfile` (defaulting empty `APP_ENV` to `prod`), tuned OPcache SHM, batched CBAC
+  checks, added SSR GridStack dashboard hydration, multi-column XHR DataGrid filter-tab switching, lazy search/icon
+  hydration, duplicate-check deduplication, skipped unused legacy Record 360° queries, and trimmed form/theme scripts.
+
+### Fixed
+
+- **Mobile Record 360° Edit Flow, Workspace Create-Surface Swaps & Non-Destructive Template Sync**: Fixed mobile card
+  headers and mobile Record 360° GridStack edit flows, preserved workspace create templates across HTMX surface swaps,
+  hardened read-only i18n bundle loading, and ensured non-destructive `ViewTemplatePackageUpserter` synchronization.
+
+---
+
 ## [0.0.12] - 2026-12-08 (Early Public Preview — Testing Only, Not for Production)
 
 > [!WARNING]

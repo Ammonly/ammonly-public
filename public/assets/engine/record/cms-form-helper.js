@@ -324,7 +324,7 @@
         select.appendChild(placeholder);
 
         try {
-            const resp = await globalThis.fetch(`/api/v1/engine/${cfg.module}?limit=100`, {
+            const resp = await globalThis.AmmonlyApiClient.raw(`/api/v1/engine/${cfg.module}?limit=100`, {
                 headers: { 'Accept': 'application/json' }
             });
             if (!resp.ok) {

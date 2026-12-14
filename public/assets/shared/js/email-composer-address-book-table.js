@@ -10,6 +10,12 @@
 (function (root) {
     "use strict";
 
+    function clearDomNode(n) {
+        if (!n) return;
+        if (globalThis.AmmonlyDom?.clear) globalThis.AmmonlyDom.clear(n);
+        else if (n.replaceChildren) n.replaceChildren();
+        else n.textContent = "";
+    }
     const __t = (s) => (globalThis.AmmonlyUtils?.t || globalThis.t)?.(s) ?? s;
 
     function localEscapeHtml(value) {
@@ -32,7 +38,7 @@
      * @param {Function} onInsert Callback when single item is inserted.
      */
     function renderAddressBookRows(tbody, items, onInsert) {
-        tbody.innerHTML = "";
+        clearDomNode(tbody);
         const recModule = root.AmmonlyEmailComposerRecipients;
         const esc = (val) => (globalThis.AmmonlyUtils?.escapeHtml || recModule?.escapeHtml || localEscapeHtml)(val);
 
@@ -122,7 +128,7 @@
 
         const rawUrl = "/api/v1/mail/webmail/recipients?" + params.toString();
         const url = globalThis.AmmonlyUtils?.prefixPath?.(rawUrl) || rawUrl;
-        return fetch(url, {
+        return globalThis.AmmonlyApiClient.raw(url, {
             credentials: "same-origin",
             headers: {
                 "X-Requested-With": "XMLHttpRequest",

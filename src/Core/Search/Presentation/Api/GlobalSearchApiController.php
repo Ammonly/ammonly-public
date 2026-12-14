@@ -15,7 +15,7 @@ use App\Core\Search\Application\Service\GlobalSearchServiceInterface;
 use App\Core\Search\Domain\Exception\SearchException;
 use App\Core\Search\Domain\Model\SearchMode;
 use App\Core\Search\Domain\Model\SearchQuery;
-use JsonException;
+use App\Shared\Infrastructure\Http\ApiResponseTrait;
 use Psr\Http\Message\ResponseFactoryInterface;
 use Psr\Http\Message\ResponseInterface;
 use Psr\Http\Message\ServerRequestInterface;
@@ -29,6 +29,8 @@ use Psr\Http\Message\ServerRequestInterface;
  */
 final readonly class GlobalSearchApiController
 {
+    use ApiResponseTrait;
+
     /**
      * GlobalSearchApiController constructor.
      *
@@ -134,13 +136,6 @@ final readonly class GlobalSearchApiController
      */
     private function jsonResponse(array $payload, int $status = 200): ResponseInterface
     {
-        $response = $this->factory->createResponse($status);
-        try {
-            $response->getBody()->write((string) json_encode($payload, JSON_THROW_ON_ERROR));
-        } catch (JsonException) {
-            $response->getBody()->write('{"success":false,"error":"JSON encoding error"}');
-        }
-
-        return $response->withHeader('Content-Type', 'application/json; charset=UTF-8');
+        return $this->buildJsonResponse($this->factory, $payload, $status);
     }
 }

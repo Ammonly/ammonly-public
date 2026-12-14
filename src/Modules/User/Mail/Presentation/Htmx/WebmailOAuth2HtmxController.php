@@ -14,7 +14,6 @@ use App\Core\Tier\Application\Service\TierPrefixResolver;
 use App\Modules\Mail\Application\Service\Auth\WebmailOAuth2PkceFlowService;
 use App\Modules\Mail\Application\Service\WebmailAuthService;
 use App\Modules\Mail\Domain\Exception\WebmailAuthException;
-use App\Modules\Mail\Domain\Repository\MailRepositoryInterface;
 use Exception;
 use Psr\Http\Message\ResponseFactoryInterface;
 use Psr\Http\Message\ResponseInterface;
@@ -33,7 +32,6 @@ final readonly class WebmailOAuth2HtmxController
         private CurrentUser $currentUser,
         private ResponseFactoryInterface $responseFactory,
         private WebmailAuthService $authService,
-        private MailRepositoryInterface $mailRepo,
         private ?EncryptionServiceInterface $encryption = null,
         private ?WebmailOAuth2PkceFlowService $pkceFlowService = null,
         private ?SessionInterface $session = null,
@@ -54,7 +52,7 @@ final readonly class WebmailOAuth2HtmxController
 
         try {
             $mailbox = $this->authService->getMailboxForUser($mailboxId, $userId);
-            $server = $this->mailRepo->findMailServerById($mailbox->mailServerId);
+            $server = $this->authService->findMailServerById($mailbox->mailServerId);
             $authUrl = $flow->beginAuthorization($mailbox, $server, $userId, $this->resolveTierBasePath($request));
             $response = $request->hasHeader('HX-Request')
                 ? $this->responseFactory->createResponse(200)->withHeader('HX-Redirect', $authUrl)

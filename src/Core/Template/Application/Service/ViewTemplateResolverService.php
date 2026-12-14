@@ -14,17 +14,12 @@ use App\Core\Template\Infrastructure\Repository\SqlViewTemplateRepository;
 use PDO;
 
 /**
- * Resolves the active ViewTemplate, physical package Twig hierarchy, and Style Preset for CMS and Shop routes.
- *
- * @phpstan-type ResolvedViewTpl array{
- *     template_id: int|null, code: string, twig_template: string, layout_mode: string,
- *     sidebar_position: string, widgets_enabled: bool, style_config: array<string, mixed>
- * }
- * @phpstan-type ResolvedStorefrontTheme array{
- *     template_id: int|null, code: string, name: string, package_code: string,
- *     theme_slug: string|null, version_hash: string, is_active: bool, twig_template: string,
- *     layout_mode: string, sidebar_position: string, widgets_enabled: bool, style_config: array<string, mixed>
- * }
+ * Resolves the active ViewTemplate, physical package Twig hierarchy, and Style Preset for Engine, CMS, and Shop routes.
+ * @phpstan-type ResolvedViewTpl array{template_id: int|null, code: string, twig_template: string, layout_mode: string,
+ *     sidebar_position: string, widgets_enabled: bool, style_config: array<string, mixed>}
+ * @phpstan-type ResolvedStorefrontTheme array{template_id: int|null, code: string, name: string, package_code: string,
+ *     theme_slug: string|null, version_hash: string, is_active: bool, twig_template: string, layout_mode: string,
+ *     sidebar_position: string, widgets_enabled: bool, style_config: array<string, mixed>}
  */
 final class ViewTemplateResolverService implements ResettableCacheInterface
 {
@@ -37,6 +32,8 @@ final class ViewTemplateResolverService implements ResettableCacheInterface
     private const string FONT_FAMILY_PATTERN = '/^[a-z0-9_,\s"\'-]{1,80}$/i';
 
     private const array DEFAULT_TWIG_MAP = [
+        'list' => 'engine/grid.twig', 'detail' => 'engine/detail.twig', 'form' => 'engine/edit.twig',
+        'tree' => 'engine/workspace_board.twig', 'dashboard' => 'dashboard/index.twig',
         'storefront_theme' => self::DEFAULT_LAYOUT_TWIG, 'single_article' => 'shop/page.twig',
         'landing_page' => 'cms/landing_page.twig', 'category_blog' => 'shop/cms/category_blog.twig',
         'category_list' => 'shop/cms/category_list.twig', 'category_tree_hub' => 'shop/cms/category_tree_hub.twig',
@@ -105,25 +102,30 @@ final class ViewTemplateResolverService implements ResettableCacheInterface
         }
         $row ??= $this->repository->findDefaultActiveByType($targetType);
 
-        [$baseStyle, $themePkg, $themePreset] = $this->resolveInheritedThemeMeta($targetType);
+        $isAuthEngineType = in_array($targetType, ['list', 'detail', 'form', 'tree', 'dashboard'], true);
+        [$baseStyle, $themePkg, $themePreset] = $isAuthEngineType
+            ? [self::DEFAULT_STYLE_CONFIG, null, null] : $this->resolveInheritedThemeMeta($targetType);
         $parentPkg = is_string($baseStyle['parent_package_code'] ?? null) ? $baseStyle['parent_package_code'] : null;
         if ($row === null) {
             $fullTypes = [
+                'list', 'form', 'tree', 'dashboard',
                 'shop_order_confirmation', 'featured_articles', 'shop_home',
                 'landing_page', 'tagged_items', 'directory_cards', self::STOREFRONT_THEME_TYPE,
             ];
             $fallbackLayout = in_array($targetType, $fullTypes, true) ? 'full_width' : 'two_columns_8_4';
+            $resolvedFallbackTwig = $isAuthEngineType
+                ? $fallbackTwig : $this->packageResolver->resolve($fallbackTwig, $themePkg, $themePreset, $parentPkg);
 
             return $this->resolvedCache[$cacheKey] = [
                 'template_id' => null, 'code' => 'default_' . $targetType,
-                'twig_template' => $this->packageResolver->resolve($fallbackTwig, $themePkg, $themePreset, $parentPkg),
+                'twig_template' => $resolvedFallbackTwig,
                 'layout_mode' => $fallbackLayout, 'sidebar_position' => $this->resolveSidebarPosition($fallbackLayout),
                 'widgets_enabled' => true, 'style_config' => $baseStyle,
             ];
         }
 
         $rawTwig = $this->sanitizeTwigTemplatePath($row['twig_template'] ?? null, $fallbackTwig);
-        $twigTemplate = $rawTwig === $fallbackTwig
+        $twigTemplate = (!$isAuthEngineType && $rawTwig === $fallbackTwig)
             ? $this->packageResolver->resolve($rawTwig, $themePkg, $themePreset, $parentPkg)
             : $rawTwig;
         $layoutMode = (string) ($row['layout_mode'] ?? 'two_columns_8_4');

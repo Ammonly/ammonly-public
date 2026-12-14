@@ -116,6 +116,64 @@ final readonly class RecordTimelineAggregatorService
     }
 
     /**
+     * Loads timeline entries for an already BOLA-authorized child relation record without re-querying
+     * parent record table metadata or resolving author names per child (caller resolves authors in one batch).
+     *
+     * @param list<string> $sources
+     * @return list<array<string, mixed>>
+     */
+    public function aggregateAuthorizedChildStream(
+        string $moduleName,
+        int $recordId,
+        array $sources,
+        int $limit,
+        ?string $tablePrefix,
+        PermissionContext $context,
+    ): array {
+        $mod = strtolower(trim($moduleName));
+        if (
+            $this->pdo === null || $mod === '' || $recordId <= 0
+            || $this->guard === null || !$this->securityFilter->canViewModule($context, $this->guard, $mod)
+        ) {
+            return [];
+        }
+        $prefix = $this->resolveActivePrefix($tablePrefix);
+        $entries = $this->collectAuthorizedSourceEntries($prefix, $mod, $recordId, $sources, $context);
+        usort($entries, static function (array $a, array $b): int {
+            $pinCmp = ((int) ($b['is_pinned'] ?? false)) <=> ((int) ($a['is_pinned'] ?? false));
+            $dateCmp = strcmp((string) ($b['occurred_at'] ?? ''), (string) ($a['occurred_at'] ?? ''));
+
+            return $pinCmp !== 0 ? $pinCmp : $dateCmp;
+        });
+
+        return array_slice($entries, 0, max(1, min(100, $limit)));
+    }
+
+    /**
+     * Hydrates missing `author_name` fields across a batch of timeline entries in a single SQL query.
+     *
+     * @param list<array<string, mixed>> $entries
+     * @return list<array<string, mixed>>
+     */
+    public function hydrateEntryAuthors(string $prefix, array $entries, PermissionContext $context): array
+    {
+        $missing = array_values(array_filter($entries, static fn(array $e): bool => !isset($e['author_name'])));
+        if ($missing === []) {
+            return $entries;
+        }
+        $authors = $this->resolveAuthorNames($this->resolveActivePrefix($prefix), $missing, $context);
+        foreach ($entries as &$entry) {
+            if (!isset($entry['author_name'])) {
+                $uid = (int) ($entry['author_id'] ?? 0);
+                $entry['author_name'] = $authors[$uid] ?? ($uid > 0 ? ('User #' . $uid) : 'System');
+            }
+        }
+        unset($entry);
+
+        return $entries;
+    }
+
+    /**
      * @return list<array<string, mixed>>
      */
     public function fetchAuditStream(

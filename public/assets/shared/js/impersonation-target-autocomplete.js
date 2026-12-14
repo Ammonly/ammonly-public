@@ -9,18 +9,21 @@
 (() => {
     "use strict";
 
-    const __t = (s) => (globalThis.AmmonlyUtils?.t || globalThis.t)?.(s) ?? s;
-    function debounce(callback, waitMs) {
-        let timeoutId = null;
-        return (...args) => {
-            if (timeoutId !== null) {
-                clearTimeout(timeoutId);
-            }
-            timeoutId = setTimeout(() => {
-                callback(...args);
-            }, waitMs);
-        };
+    function clearDomNode(n) {
+        if (!n) return;
+        if (globalThis.AmmonlyDom?.clear) globalThis.AmmonlyDom.clear(n);
+        else if (n.replaceChildren) n.replaceChildren();
+        else n.textContent = "";
     }
+    const __t = (s) => (globalThis.AmmonlyUtils?.t || globalThis.t)?.(s) ?? s;
+    const debounce = (fn, delay = 250) => {
+        if (globalThis.AmmonlyUtils?.debounce) return globalThis.AmmonlyUtils.debounce(fn, delay);
+        let timer = null;
+        return function (...args) {
+            if (timer !== null) clearTimeout(timer);
+            timer = setTimeout(() => fn.apply(this, args), delay);
+        };
+    };
 
     function createAvatarElement(username) {
         const initial = username ? username.charAt(0).toUpperCase() : "U";
@@ -59,7 +62,7 @@
 
         const hideResults = () => {
             resultsBox.classList.add("d-none");
-            resultsBox.innerHTML = "";
+            clearDomNode(resultsBox);
         };
 
         const isAlreadyAdded = (userId) => {
@@ -143,7 +146,7 @@
                     tier: activeTier,
                 });
                 const searchUrl = `${basePath}/system/impersonation/search-users?${params.toString()}`;
-                const response = await fetch(searchUrl, {
+                const response = await globalThis.AmmonlyApiClient.raw(searchUrl, {
                     headers: { Accept: "application/json" },
                 });
 
@@ -215,7 +218,7 @@
         };
 
         const renderResults = (users, isInitialList = false) => {
-            resultsBox.innerHTML = "";
+            clearDomNode(resultsBox);
             if (users.length === 0) {
                 const emptyItem = document.createElement("div");
                 emptyItem.className = "p-2.5 text-secondary text-center small";
@@ -280,7 +283,7 @@
 
         if (btnRemoveAll) {
             btnRemoveAll.addEventListener("click", () => {
-                targetsContainer.innerHTML = "";
+                clearDomNode(targetsContainer);
                 updateTargetsState();
             });
         }

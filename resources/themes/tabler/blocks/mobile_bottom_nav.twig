@@ -8,6 +8,7 @@
             justify-content-around z-3 px-2 ammonly-plugin-mobile-nav"
      id="mobile-bottom-navigation"
      aria-label="{{ nav_aria|e('html_attr') }}">
+    {% if has_dashboard|flag(true) %}
     <a href="{{ base_path|e('html_attr') }}/dashboard"
        class="mobile-nav-item d-flex flex-column align-items-center justify-content-center
               text-decoration-none text-secondary py-1"
@@ -18,6 +19,7 @@
         <i class="bi bi-grid-fill mobile-nav-icon fs-3" aria-hidden="true"></i>
         {% if variant != 'compact' %}<span class="mobile-nav-label small">{{ label_modules }}</span>{% endif %}
     </a>
+    {% endif %}
     {% if has_calendar %}
     <a href="{{ base_path|e('html_attr') }}/calendar"
        class="mobile-nav-item d-flex flex-column align-items-center justify-content-center
@@ -30,6 +32,7 @@
         {% if variant != 'compact' %}<span class="mobile-nav-label small">{{ label_calendar }}</span>{% endif %}
     </a>
     {% endif %}
+    {% if has_quick_add|flag(true) %}
     <button type="button"
             class="mobile-nav-item mobile-nav-action-fab btn btn-primary rounded-circle d-flex
                    align-items-center justify-content-center shadow"
@@ -42,6 +45,7 @@
             title="{{ label_quick_add|e('html_attr') }}">
         <i class="bi bi-plus-lg fs-2 text-white" aria-hidden="true"></i>
     </button>
+    {% endif %}
     {% if has_webmail %}
     <a href="{{ base_path|e('html_attr') }}/mail"
        class="mobile-nav-item d-flex flex-column align-items-center justify-content-center

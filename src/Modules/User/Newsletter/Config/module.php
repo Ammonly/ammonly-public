@@ -15,7 +15,7 @@ return [
     'table_name' => \App\Core\Tier\Domain\Model\AppTier::from('crm')->moduleTable('newsletter'),
     'table_alias' => 'nwl',
     'route_url' => '/newsletter',
-    'api_endpoint' => '/htmx/engine/newsletter/list',
+    'api_endpoint' => '/api/v1/engine/newsletter/list',
     'icon_class' => 'bi bi-envelope-paper',
     'description' => 'Multi-channel newsletter subscribers, category preferences, and consent registry',
     'tier' => 'crm',

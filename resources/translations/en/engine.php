@@ -167,6 +167,9 @@ return [
     'system_health' => 'System Health',
     'theme_settings' => 'Theme Settings',
     'Tickets' => 'Tickets',
+    'tier_fallback_panel_toast' =>
+        'Switched active tier to {tier} because this module does not support multi-tier mode for {previous_tier}.',
+    'tier_switched_toast' => 'Active tier switched to: {tier}',
     'timeline' => 'Timeline',
     'to' => 'To',
     'toggle_expand' => 'Toggle expand/collapse',

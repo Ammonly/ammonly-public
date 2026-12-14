@@ -9,6 +9,12 @@
  */
 
 (function () {
+    function clearDomNode(n) {
+        if (!n) return;
+        if (globalThis.AmmonlyDom?.clear) globalThis.AmmonlyDom.clear(n);
+        else if (n.replaceChildren) n.replaceChildren();
+        else n.textContent = "";
+    }
     const __t = (s) => (globalThis.AmmonlyUtils?.t || globalThis.t)?.(s) ?? s;
     let sortableInstance = null;
 
@@ -19,21 +25,11 @@
         status: ''
     };
 
-    function escapeHtml(text) {
-        if (globalThis.AmmonlyUtils?.escapeHtml) {
-            return globalThis.AmmonlyUtils.escapeHtml(text);
-        }
-        if (globalThis.AmmonlyPicklistModal?.escapeHtml) {
-            return globalThis.AmmonlyPicklistModal.escapeHtml(text);
-        }
-        if (!text) return '';
-        return String(text)
-            .replaceAll('&', '&amp;')
-            .replaceAll('<', '&lt;')
-            .replaceAll('>', '&gt;')
-            .replaceAll('"', '&quot;')
-            .replaceAll("'", '&#39;');
-    }
+    const escapeHtml = (val) => globalThis.AmmonlyUtils?.escapeHtml
+        ? globalThis.AmmonlyUtils.escapeHtml(val)
+        : String(val ?? "").replace(/[&<>"']/g, (c) => (
+            { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#039;" }[c]
+        ));
 
     function bindColumnFilters(onFilterApply) {
         const filterInputs = document.querySelectorAll('.picklist-col-filter');
@@ -122,7 +118,7 @@
             return;
         }
 
-        tbody.innerHTML = '';
+        clearDomNode(tbody);
 
         if (values.length === 0) {
             tbody.innerHTML = '<tr><td colspan="6" class="text-center py-4 text-secondary">' +
@@ -305,7 +301,8 @@
 
     async function saveSortOrder(orderArray, picklistId, csrfToken) {
         try {
-            const resp = await fetch(`/htmx/engine/system_picklists/${picklistId}/values/reorder`, {
+            const resp = await globalThis.AmmonlyApiClient.raw(
+                `/htmx/engine/system_picklists/${picklistId}/values/reorder`, {
                 method: 'POST',
                 headers: {
                     'Content-Type': 'application/json',

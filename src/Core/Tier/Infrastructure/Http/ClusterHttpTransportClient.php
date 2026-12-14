@@ -40,6 +40,7 @@ final readonly class ClusterHttpTransportClient
         ?callable $dnsResolver = null,
         private bool $allowLoopbackForTests = false,
         private ?int $nowOverride = null,
+        private int $connectTimeoutMs = 5000,
     ) {
         $this->runner = $transportRunner !== null ? Closure::fromCallable($transportRunner) : null;
         $this->peerCertFetcher = $peerCertificateFetcher !== null
@@ -143,7 +144,7 @@ final readonly class ClusterHttpTransportClient
         curl_setopt($ch, CURLOPT_HTTPHEADER, $headers);
         curl_setopt($ch, CURLOPT_RETURNTRANSFER, true);
         curl_setopt($ch, CURLOPT_TIMEOUT, 15);
-        curl_setopt($ch, CURLOPT_CONNECTTIMEOUT, 5);
+        curl_setopt($ch, CURLOPT_CONNECTTIMEOUT_MS, max(10, $this->connectTimeoutMs));
 
         if ($pinnedSpki !== null && defined('CURLOPT_PINNEDPUBLICKEY')) {
             curl_setopt($ch, CURLOPT_SSL_VERIFYPEER, false);

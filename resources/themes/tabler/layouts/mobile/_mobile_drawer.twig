@@ -22,16 +22,18 @@
     <div class="offcanvas-body d-flex flex-column justify-content-between p-3">
         <div class="d-flex flex-column gap-3">
             {# User identity badge card #}
+            {% set cu = current_user() %}
+            {% set cu_name = cu.name|default(cu.username|default('User'|trans)) %}
             <div class="card bg-body-tertiary border-0 shadow-none p-3 rounded-3">
                 <div class="d-flex align-items-center gap-3">
                     <span class="avatar avatar-md bg-primary text-white rounded-circle fs-4">
-                        {{ current_user.name|slice(0, 1)|upper|default('U') }}
+                        {{ cu_name|slice(0, 1)|upper|default('U') }}
                     </span>
                     <div class="overflow-hidden">
-                        <div class="fw-bold text-truncate">{{ current_user.name|default('User'|trans) }}</div>
-                        <div class="text-secondary small text-truncate">{{ current_user.email|default('') }}</div>
+                        <div class="fw-bold text-truncate">{{ cu_name }}</div>
+                        <div class="text-secondary small text-truncate">{{ cu.email|default('') }}</div>
                         <span class="badge bg-primary-subtle text-primary-emphasis border border-primary-subtle mt-1">
-                            {{ current_user.profile_name|default('Klient') }}
+                            {{ cu.profile_name|default('User'|trans) }}
                         </span>
                     </div>
                 </div>

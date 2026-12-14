@@ -10,6 +10,7 @@ defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
 use App\Core\Database\Security\SqlIdentifierValidator;
 use App\Core\Engine\Application\Security\PermissionGuard;
+use App\Core\Engine\Domain\Model\ModuleMetadata;
 use App\Core\Engine\Domain\Model\PermissionContext;
 use App\Core\Engine\Domain\Repository\InventoryFieldRepositoryInterface;
 use App\Core\Engine\Domain\Repository\InventoryRecordRepositoryInterface;
@@ -81,6 +82,21 @@ readonly class InventoryApplicationService
         $data['module_id'] = $moduleId;
 
         return $this->inventoryFieldRepository->create($data);
+    }
+
+    public function getMetadataRepository(): MetadataRepositoryInterface
+    {
+        return $this->metadataRepository;
+    }
+
+    public function findModuleById(int $moduleId): ModuleMetadata
+    {
+        return $this->metadataRepository->findModuleById($moduleId);
+    }
+
+    public function findModule(string $moduleName): ModuleMetadata
+    {
+        return $this->metadataRepository->findModule($moduleName);
     }
 
     /**

@@ -58,7 +58,7 @@ final readonly class ApiMethodDefinition
      */
     public function isAllowedForTier(AppTier $tier): bool
     {
-        if ($this->isPanelOnly && !$tier->isPanel()) {
+        if ($this->isPanelOnly && !$tier->isControlPlane()) {
             return false;
         }
 

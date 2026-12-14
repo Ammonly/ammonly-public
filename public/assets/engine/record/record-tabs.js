@@ -229,6 +229,23 @@
         const targetId = targetSelector.replace('#tab-content-', '');
         switchActiveTabAddButton(targetId);
 
+        const lazyOutlet = targetPane.querySelector('[data-lazy-tab="1"]');
+        if (lazyOutlet && !lazyOutlet.dataset.lazyLoaded) {
+            lazyOutlet.dataset.lazyLoaded = '1';
+            lazyOutlet.dispatchEvent(new CustomEvent('amm:activateLazyTab', { bubbles: false }));
+        }
+
+        if (globalThis.location && globalThis.history?.replaceState && e.isTrusted !== false) {
+            try {
+                const nextUrl = new URL(globalThis.location.href);
+                nextUrl.searchParams.set('tab', targetId);
+                const nextPath = nextUrl.pathname + nextUrl.search + nextUrl.hash;
+                globalThis.history.replaceState(globalThis.history.state, '', nextPath);
+            } catch (urlErr) {
+                globalThis.AmmonlyDebug?.(urlErr);
+            }
+        }
+
         const navTabs = btn.closest('.extension-nav-tabs');
         const navId = navTabs?.id || 'default';
         try {
@@ -261,10 +278,16 @@
 
         const navTabs = document.querySelector(".extension-nav-tabs");
         if (navTabs) {
+            let requestedUrlTab = null;
+            try {
+                requestedUrlTab = new URLSearchParams(globalThis.location?.search || "").get("tab");
+            } catch {
+                requestedUrlTab = null;
+            }
             const navId = navTabs.id || "default";
-            const savedTabId = globalThis.sessionStorage?.getItem(`ammonly_active_tab_${navId}`);
-            if (savedTabId) {
-                const savedBtn = document.getElementById(`tab-btn-${savedTabId}`);
+            const targetTabId = requestedUrlTab || globalThis.sessionStorage?.getItem(`ammonly_active_tab_${navId}`);
+            if (targetTabId) {
+                const savedBtn = document.getElementById(`tab-btn-${targetTabId}`);
                 if (savedBtn && !savedBtn.classList.contains("active")) {
                     savedBtn.click();
                 }
@@ -301,6 +324,15 @@
         }
     }
 
+    function registerScopedKeydown(scopeId, handler) {
+        if (globalThis.AmmonlyKeyboardManager?.registerScoped) {
+            globalThis.AmmonlyKeyboardManager.registerScoped(scopeId, handler);
+            return;
+        }
+        const docRef = globalThis.document;
+        docRef?.addEventListener?.("keydown", handler);
+    }
+
     /**
      * Initializes keyboard navigation shortcuts (Alt + Left for Prev, Alt + Right for Next).
      *
@@ -311,7 +343,7 @@
             return;
         }
         shortcutsInitialized = true;
-        document.addEventListener("keydown", handleNavigationKeydown);
+        registerScopedKeydown("record_tabs_navigation", handleNavigationKeydown);
     }
 
     globalThis.AmmonlyRecordTabs = {
@@ -338,6 +370,12 @@
     }
 
     document.addEventListener("htmx:afterSwap", () => {
+        initExtensionTabsModeToggle();
+        initSectionTabsModeToggle();
+        initExtensionTabsNavigation();
+    });
+
+    document.addEventListener("amm:surfaceSwapped", () => {
         initExtensionTabsModeToggle();
         initSectionTabsModeToggle();
         initExtensionTabsNavigation();

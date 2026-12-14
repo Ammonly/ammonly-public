@@ -14,17 +14,9 @@
 
     const getCsrfToken = () => globalThis.AmmonlyUtils.getCsrfToken();
 
-    function showToast(message, type = "info") {
-        if (typeof globalThis.ToastNotifier?.show === "function") {
-            globalThis.ToastNotifier.show(message, type);
-        } else if (globalThis.AmmonlyUtils?.showToast) {
-            globalThis.AmmonlyUtils.showToast(type, message);
-        } else if (typeof globalThis.showToast === "function") {
-            globalThis.showToast(type, message);
-        } else if (typeof globalThis.AmmToast?.[type] === "function") {
-            globalThis.AmmToast[type](message);
-        }
-    }
+    const showToast = (msg, type = "info") => (globalThis.AmmonlyUtils?.showToast
+        ? globalThis.AmmonlyUtils.showToast(type, msg)
+        : (globalThis.ToastNotifier?.show?.(msg, type) ?? globalThis.showToast?.(msg, type)));
 
     function restoreStartEnrollBtn(startBtn) {
         if (!startBtn) {
@@ -79,7 +71,7 @@
         }
 
         try {
-            const response = await fetch("/api/v1/user/mfa/enroll", {
+            const response = await globalThis.AmmonlyApiClient.raw("/api/v1/user/mfa/enroll", {
                 method: "POST",
                 headers: {
                     "Content-Type": "application/json",
@@ -150,7 +142,7 @@
         }
 
         try {
-            const response = await fetch("/api/v1/user/mfa/confirm", {
+            const response = await globalThis.AmmonlyApiClient.raw("/api/v1/user/mfa/confirm", {
                 method: "POST",
                 headers: {
                     "Content-Type": "application/json",

@@ -51,7 +51,7 @@ final readonly class LanguageSwitcherPluginBlock extends AbstractConfigurablePlu
         }
         $variant = $this->resolveVariant($options, 'auto');
         $isWcag = $this->isWcag($options) || $variant === 'wcag';
-        $isShop = $this->isShop($options);
+        $isShop = $this->isStorefrontSurface($options);
         $ariaLabel = trim((string) ($options['aria_label'] ?? ''))
             ?: $this->translate('ui_language_switcher', 'Select interface language');
         $urlOverrides = $this->extractSafeUrlMap(

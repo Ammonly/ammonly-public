@@ -11,9 +11,9 @@ defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 use App\Core\Engine\Application\Security\PermissionContextFactory;
 use App\Core\Engine\Application\Security\PermissionGuard;
 use App\Core\Engine\Domain\Model\PermissionContext;
-use App\Core\Sync\Domain\Repository\SyncAuditRepositoryInterface;
 use App\Core\Tier\Application\Service\TierPrefixResolver;
 use App\Core\Tier\Domain\Model\AppTier;
+use App\Modules\Admin\SyncMonitor\Application\Service\SyncMonitorDashboardService;
 use Psr\Http\Message\ResponseFactoryInterface;
 use Psr\Http\Message\ResponseInterface;
 use Psr\Http\Message\ServerRequestInterface;
@@ -32,7 +32,7 @@ final readonly class SyncMonitorWebController
     public function __construct(
         private TwigEnvironment $twig,
         private ResponseFactoryInterface $responseFactory,
-        private SyncAuditRepositoryInterface $auditRepo,
+        private SyncMonitorDashboardService $dashboardService,
         private ?PermissionGuard $permissionGuard = null,
         private ?PermissionContextFactory $contextFactory = null,
     ) {
@@ -55,31 +55,22 @@ final readonly class SyncMonitorWebController
             ? max(1, min(100, (int) $params['limit']))
             : 25;
 
-        $kpi = $this->auditRepo->getKpiSummary();
-        $paginator = $this->auditRepo->createEventsPaginator($page, $limit);
-        $events = iterator_to_array($paginator->read());
+        $dashboard = $this->dashboardService->buildDashboard($page, $limit);
 
-        $html = $this->twig->render('modules/sync_monitor/index.twig', [
+        return (new \App\Core\Engine\Presentation\Web\Support\CentralModuleWorkspaceRenderer(
+            $this->twig,
+            $this->responseFactory
+        ))->renderStandaloneWorkspace($request, self::MODULE_NAME, 'modules/sync_monitor/index.twig', [
             'page_title' => 'Synchronization Center',
-            'kpi'        => $kpi,
-            'events'     => $events,
-            'paginator'  => [
-                'current_page' => $paginator->getCurrentPage(),
-                'page_size'    => $paginator->getPageSize(),
-                'total_items'  => $paginator->getTotalItems(),
-                'total_pages'  => $paginator->getTotalPages(),
-            ],
+            'kpi'        => $dashboard['kpi'],
+            'events'     => $dashboard['events'],
+            'paginator'  => $dashboard['paginator'],
         ]);
-
-        $response = $this->responseFactory->createResponse(200);
-        $response->getBody()->write($html);
-
-        return $response->withHeader('Content-Type', self::CONTENT_TYPE_HTML);
     }
 
     private function isAuthorized(ServerRequestInterface $request): bool
     {
-        if (!$this->resolveActiveTier($request)->isPanel()) {
+        if (!$this->resolveActiveTier($request)->isControlPlane()) {
             return false;
         }
 
@@ -91,7 +82,7 @@ final readonly class SyncMonitorWebController
         if (
             !$ctx instanceof PermissionContext
             || !$ctx->isAuthenticated()
-            || $ctx->actorTierId !== AppTier::panel()->tierId()
+            || $ctx->actorTierId !== AppTier::controlPlane()->tierId()
             || $this->permissionGuard === null
         ) {
             return false;

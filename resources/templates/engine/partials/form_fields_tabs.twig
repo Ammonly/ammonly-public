@@ -88,8 +88,39 @@
                     <i class="bi bi-chevron-down engine-section-accordion__chevron ms-2" aria-hidden="true"></i>
                 </button>
                 <div id="{{ collapse_id|e('html_attr') }}" class="collapse show js-section-collapse-body">
-                    <div class="d-flex flex-column engine-form-fields-stack js-section-collapse-inner{{
-                                acc_body_cls }}">
+                    {% set sec_sys_ro = is_system_record|default(false)
+                        or record.is_system|default(0) == 1
+                        or record.is_readonly|default(0) == 1 %}
+                    {% set sec_locked_other = (record.is_locked|default(0) == 1)
+                        and (record.locked_by|default(0) > 0)
+                        and (record.locked_by|default(0) != current_user_id|default(0))
+                        and not (module is defined and module is not null
+                            and can_action('force_unlock_record', module.name)) %}
+                    {% set can_inline_sec = (vm == 'detail')
+                        and (record_id|default(0) > 0)
+                        and not sec_sys_ro
+                        and not sec_locked_other
+                        and (module is defined and module is not null and module.isWritable())
+                        and can_action('edit', module.name) %}
+                    {% if can_inline_sec %}
+                        {% set sec_edit_url = (base_path|default('')) ~ '/htmx/engine/'
+                            ~ module.name ~ '/' ~ record_id ~ '/section-form/' ~ section.id %}
+                        <div class="d-flex justify-content-end mb-1">
+                            <button type="button"
+                                    class="btn btn-xs btn-ghost-secondary js-btn-inline-section-edit"
+                                    hx-get="{{ sec_edit_url|e('html_attr') }}"
+                                    hx-target="#sec-inline-slot-{{ section.id }}-{{ sec_scope_id|e('html_attr') }}"
+                                    hx-swap="innerHTML"
+                                    title="{{ 'Edit section'|trans('action')|default('Edit section') }}"
+                                    aria-label="{{ 'Edit section'|trans('action')|default('Edit section') }}">
+                                <i class="bi bi-pencil-square me-1" aria-hidden="true"></i>
+                                <span class="extra-small">{{ 'edit'|trans('action')|default('Edit') }}</span>
+                            </button>
+                        </div>
+                    {% endif %}
+                    <div id="sec-inline-slot-{{ section.id }}-{{ sec_scope_id|e('html_attr') }}"
+                         class="d-flex flex-column engine-form-fields-stack js-section-collapse-inner{{
+                                 acc_body_cls }}">
                         {% set sec_fields = section.getVisibleFields(fields, vm, is_first_active_sec,
                                                                      known_section_ids|default([])) %}
                         {% for field in sec_fields %}

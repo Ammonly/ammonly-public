@@ -15,15 +15,11 @@
     const __t = (s) => (globalThis.AmmonlyUtils?.t || globalThis.t)?.(s) ?? s;
     const instances = new WeakMap();
 
-    function escapeHtml(str) {
-        if (!str && str !== 0) { return ""; }
-        return String(str)
-            .replaceAll("&", "&amp;")
-            .replaceAll("<", "&lt;")
-            .replaceAll(">", "&gt;")
-            .replaceAll('"', "&quot;")
-            .replaceAll("'", "&#039;");
-    }
+    const escapeHtml = (val) => globalThis.AmmonlyUtils?.escapeHtml
+        ? globalThis.AmmonlyUtils.escapeHtml(val)
+        : String(val ?? "").replace(/[&<>"']/g, (c) => (
+            { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#039;" }[c]
+        ));
 
     function sanitizeHref(url) {
         const raw = typeof url === "string" ? url.trim() : "";
@@ -107,7 +103,7 @@
         if (labelEl) { labelEl.textContent = bounds.label; }
 
         try {
-            const res = await globalThis.fetch(buildEventsEndpoint(state, bounds), {
+            const res = await globalThis.AmmonlyApiClient.raw(buildEventsEndpoint(state, bounds), {
                 headers: { "Accept": "application/json" },
             });
             const json = await res.json().catch(() => ({}));

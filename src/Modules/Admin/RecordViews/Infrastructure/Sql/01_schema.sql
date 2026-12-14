@@ -19,6 +19,9 @@ CREATE TABLE IF NOT EXISTS `p_core_record_view_records` (
         CHECK (json_valid(`config_json`)),
     `visibility_conditions` LONGTEXT CHARACTER SET utf8mb4 COLLATE utf8mb4_bin NULL DEFAULT NULL
         CHECK (json_valid(`visibility_conditions`)),
+    `view_access`           VARCHAR(255) NOT NULL DEFAULT 'authenticated',
+    `allowed_profile_ids`   JSON DEFAULT NULL,
+    `allowed_access_ids`    JSON DEFAULT NULL,
     `description`           VARCHAR(255) NULL DEFAULT NULL,
     `is_default`            TINYINT(1)   NOT NULL DEFAULT 0,
     `sort_order`            INT          NOT NULL DEFAULT 10,

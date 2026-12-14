@@ -7,6 +7,12 @@
  * @package Ammonly\Engine\Assets
  */
 (function (root) {
+    function clearDomNode(n) {
+        if (!n) return;
+        if (globalThis.AmmonlyDom?.clear) globalThis.AmmonlyDom.clear(n);
+        else if (n.replaceChildren) n.replaceChildren();
+        else n.textContent = "";
+    }
     const __t = (s) => (globalThis.AmmonlyUtils?.t || globalThis.t)?.(s) ?? s;
     function closeCalendarSidePanel(moduleName) {
         const sideCol = document.getElementById(`calendar-side-col-${moduleName}`);
@@ -31,14 +37,14 @@
                 + ` ${__t("Saving...")}`;
         });
         if (alertContainer) {
-            alertContainer.innerHTML = "";
+            clearDomNode(alertContainer);
             alertContainer.classList.add("d-none");
         }
         try {
             const formData = new FormData(form);
             const rawAction = form.getAttribute("action") || utils?.getModuleRouteUrl(moduleName) || `/${moduleName}`;
             const actionUrl = globalThis.AmmonlyUtils?.prefixPath?.(rawAction) || rawAction;
-            const res = await fetch(actionUrl, {
+            const res = await globalThis.AmmonlyApiClient.raw(actionUrl, {
                 method: "POST",
                 headers: {
                     "X-Requested-With": "XMLHttpRequest",
@@ -167,7 +173,7 @@
     ) {
         const endpoint = resolveSidePanelEndpoint(moduleName, recordId, utils);
         const query = buildSidePanelQuery(defaultDate, startTime, endTime, isAllDay, parentId, status);
-        const res = await fetch(`${endpoint}?${query}`, {
+        const res = await globalThis.AmmonlyApiClient.raw(`${endpoint}?${query}`, {
             credentials: "same-origin",
             headers: { "X-Requested-With": "XMLHttpRequest", Accept: "text/html, application/xhtml+xml" },
         });
@@ -256,7 +262,7 @@
 
         applySidePanelInitialSchedule(form, startTime, endTime, isAllDay);
         setupSidePanelLayoutModes(moduleName, form, recordId);
-        formContainer.innerHTML = "";
+        clearDomNode(formContainer);
         formContainer.appendChild(form);
 
         bindSidePanelFormControls(moduleName, form, recordId);

@@ -14,7 +14,7 @@ return [
     'table_name' => \App\Core\Tier\Domain\Model\AppTier::from('crm')->moduleTable('products'),
     'table_alias' => 'prd',
     'route_url' => '/products',
-    'api_endpoint' => '/htmx/engine/products/list',
+    'api_endpoint' => '/api/v1/engine/products/list',
     'icon_class' => 'bi bi-box-seam',
     'description' => 'Product and merchandise catalog management module',
     'tier' => 'crm',

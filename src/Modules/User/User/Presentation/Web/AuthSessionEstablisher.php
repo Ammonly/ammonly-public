@@ -8,8 +8,7 @@ namespace App\Modules\User\Presentation\Web;
 
 defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
-use App\Core\Security\Sso\Domain\Model\SsoProviderConfig;
-use App\Core\Security\Sso\Domain\Repository\SsoProviderRepositoryInterface;
+use App\Core\Security\Sso\Application\Service\SsoPublicProviderCatalogService;
 use App\Core\Security\StepUp\ReAuthenticationService;
 use App\Core\Session\Domain\Model\SessionAuthMethod;
 use App\Core\Template\Application\Service\TierShellTemplateResolver;
@@ -91,7 +90,7 @@ final readonly class AuthSessionEstablisher
         return UiPreferencesContract::appendAllPreferenceCookies(
             $response,
             $resolvedPrefs,
-            $request?->getUri()->getScheme() === 'https',
+            $request !== null && \App\Core\Security\Http\ClientIpResolver::isHttps($request),
             $tier->value
         );
     }
@@ -122,7 +121,7 @@ final readonly class AuthSessionEstablisher
             'is_active'      => $isActive,
             'profile_id'     => isset($userData['profile_id']) ? (int) $userData['profile_id'] : null,
             'access_id'      => isset($userData['access_id']) ? (int) $userData['access_id'] : null,
-            'is_user_user'   => !$tier->isPanel(),
+            'is_user_user'   => !$tier->isControlPlane(),
             'user_tier'      => $tier->value,
         ]);
         UiPreferencesContract::storeInSession($session, $resolvedPrefs);
@@ -210,7 +209,7 @@ final readonly class AuthSessionEstablisher
     /** @param array<string, string>|null $prefs @return array<string, mixed> */
     public function buildGuestUiVars(
         TwigEnvironment $twig,
-        ?SsoProviderRepositoryInterface $ssoProviderRepository,
+        ?SsoPublicProviderCatalogService $ssoProviderCatalog,
         ?TierShellTemplateResolver $shellTemplateResolver,
         ?ServerRequestInterface $request = null,
         ?array $prefs = null
@@ -222,11 +221,8 @@ final readonly class AuthSessionEstablisher
             $this->resolveAllowedLocales($twig),
         );
         $tier = $this->resolveTier($request);
-        $providers = $ssoProviderRepository !== null
-            ? array_values(array_map(
-                static fn(SsoProviderConfig $p): array => $p->toPublicSummary(),
-                $ssoProviderRepository->forTierId($tier->tierId())->findActiveProviders()
-            ))
+        $providers = $ssoProviderCatalog !== null
+            ? $ssoProviderCatalog->listActivePublicSummaries($tier->tierId())
             : [];
         $activeTheme = $resolvedPrefs['theme'] ?? UiPreferencesContract::DEFAULT_THEME;
         $vars = [

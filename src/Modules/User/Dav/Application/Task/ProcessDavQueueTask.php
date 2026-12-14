@@ -52,7 +52,7 @@ final readonly class ProcessDavQueueTask extends AbstractDavTask
     public function run(): string
     {
         $tier = AppTier::tryFromPrefix($this->tablePrefix);
-        if ($tier !== null && !$tier->isCrm()) {
+        if ($tier !== null && !$tier->hasCapability('dav')) {
             return 'DAV push queue worker skipped: Module is only active for the CRM tier.';
         }
 

@@ -119,7 +119,7 @@ final readonly class CronLocalSubRequestApiClient implements TierApiClientInterf
                 $targetTier->value
             ));
         }
-        if ($plane === ApiPlane::System && !$this->activeTier->isPanel()) {
+        if ($plane === ApiPlane::System && !$this->activeTier->isControlPlane()) {
             throw new DomainException('Forbidden plane access: only Panel may invoke System API plane.');
         }
     }

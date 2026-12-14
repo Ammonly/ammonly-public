@@ -100,7 +100,7 @@ final readonly class LocaleApiController
             }
         }
 
-        $isSecure = $request->getUri()->getScheme() === 'https';
+        $isSecure = \App\Core\Security\Http\ClientIpResolver::isHttps($request);
         $tier = UiPreferencesContract::resolveTier($request, $this->session);
 
         return $this->jsonResponse([
@@ -108,7 +108,7 @@ final readonly class LocaleApiController
             'data'    => [
                 'locale' => $locale,
             ],
-        ])->withHeader(
+        ])->withAddedHeader(
             'Set-Cookie',
             UiPreferencesContract::buildSetCookieHeader(
                 UiPreferencesContract::COOKIE_LOCALE,

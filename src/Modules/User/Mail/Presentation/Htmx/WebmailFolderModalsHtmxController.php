@@ -8,6 +8,7 @@ namespace App\Modules\Mail\Presentation\Htmx;
 
 defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
+use App\Shared\Infrastructure\Validation\RequestValidationService;
 use App\Modules\Mail\Application\Service\WebmailAuthService;
 use App\Modules\Mail\Application\Service\WebmailFolderService;
 use App\Modules\Mail\Domain\Model\MailFolderDto;
@@ -103,7 +104,7 @@ final readonly class WebmailFolderModalsHtmxController
     public function deleteFolderConfirm(ServerRequestInterface $request, Closure $treeRenderer): ResponseInterface
     {
         $userId = (int) $this->currentUser->getId();
-        $body = (array) $request->getParsedBody();
+        $body = RequestValidationService::extractBody($request);
         $mailboxId = (int) ($body['mailbox_id'] ?? 0);
         $folderPath = (string) ($body['folder_path'] ?? '');
         $targetFolder = (string) ($body['target_folder'] ?? 'Trash');

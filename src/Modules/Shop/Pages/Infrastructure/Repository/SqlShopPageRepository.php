@@ -10,6 +10,7 @@ defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
 use App\Core\Database\Security\SqlIdentifierValidator;
 use App\Core\Engine\Infrastructure\Schema\SqlTableSchemaHelper;
+use App\Core\Security\Tier\Policy\VisibilitySqlFilterBuilder;
 use App\Core\Tier\Domain\Model\AppTier;
 use App\Modules\Shop\Pages\Domain\Model\ShopPage;
 use App\Modules\Shop\Pages\Domain\Repository\ShopPageRepositoryInterface;
@@ -39,7 +40,7 @@ final readonly class SqlShopPageRepository implements ShopPageRepositoryInterfac
     private const array EXTENDED_COLUMNS = [
         'subtitle', 'title_tag', 'intro_display_mode', 'intro_tag', 'info_block_position',
         'show_toc', 'sidebar_position', 'image_alt', 'icon_class', 'meta_robots', 'canonical_url',
-        'layout_config_json', 'display_options_json', 'tags',
+        'layout_config_json', 'display_options_json', 'tags', 'allowed_profile_ids', 'allowed_access_ids',
     ];
 
     private const string DATETIME_FORMAT = 'Y-m-d H:i:s';
@@ -50,6 +51,20 @@ final readonly class SqlShopPageRepository implements ShopPageRepositoryInterfac
         'p.`is_active` = 1 AND p.`special_access` = 1 '
         . 'AND (p.`publish_up` IS NULL OR p.`publish_up` <= :now_up) '
         . 'AND (p.`publish_down` IS NULL OR p.`publish_down` >= :now_down)';
+    private const string LANGUAGE_FILTER_SQL =
+        " AND (p.`language_code` = :lang OR p.`language_code` = '*' OR p.`language_code` IS NULL)";
+
+    private function publishWindowSql(): string
+    {
+        $cols = \App\Core\Engine\Infrastructure\Schema\SqlTableSchemaHelper::getTableColumns(
+            $this->pdo,
+            $this->rawPagesTable
+        );
+
+        return isset($cols['status'])
+            ? self::PUBLISH_WINDOW_SQL . " AND (p.`status` IS NULL OR p.`status` = '' OR p.`status` = 'active')"
+            : self::PUBLISH_WINDOW_SQL;
+    }
 
     private string $rawPagesTable;
     private string $quotedPagesTable;
@@ -71,7 +86,7 @@ final readonly class SqlShopPageRepository implements ShopPageRepositoryInterfac
 
         if ($languageCode !== null && $languageCode !== '' && $languageCode !== '*') {
             $sql = "{$baseSelect} FROM {$this->quotedPagesTable} p "
-                . 'WHERE p.`slug` = :slug AND ' . self::PUBLISH_WINDOW_SQL . ' '
+                . 'WHERE p.`slug` = :slug AND ' . $this->publishWindowSql() . ' '
                 . "AND (p.`language_code` = :lang OR p.`language_code` = '*' OR p.`language_code` IS NULL) "
                 . 'ORDER BY CASE WHEN p.`language_code` = :lang_exact THEN 0 ELSE 1 END ASC' . self::SQL_LIMIT_ONE;
             $stmt = $this->pdo->prepare($sql);
@@ -84,7 +99,7 @@ final readonly class SqlShopPageRepository implements ShopPageRepositoryInterfac
             ]);
         } else {
             $sql = "{$baseSelect} FROM {$this->quotedPagesTable} p "
-                . 'WHERE p.`slug` = :slug AND ' . self::PUBLISH_WINDOW_SQL . self::SQL_LIMIT_ONE;
+                . 'WHERE p.`slug` = :slug AND ' . $this->publishWindowSql() . self::SQL_LIMIT_ONE;
             $stmt = $this->pdo->prepare($sql);
             $stmt->execute([
                 ':slug'     => $slug,
@@ -114,7 +129,7 @@ final readonly class SqlShopPageRepository implements ShopPageRepositoryInterfac
         $baseSelect = $this->baseSelectSql();
         $anyStmt = $this->pdo->prepare(
             "{$baseSelect} FROM {$this->quotedPagesTable} p WHERE p.`slug` = :slug AND "
-            . self::PUBLISH_WINDOW_SQL . self::SQL_LIMIT_ONE
+            . $this->publishWindowSql() . self::SQL_LIMIT_ONE
         );
         $anyStmt->execute([
             ':slug'     => $slug,
@@ -132,7 +147,7 @@ final readonly class SqlShopPageRepository implements ShopPageRepositoryInterfac
             $transStmt = $this->pdo->prepare(
                 "{$baseSelect} FROM {$this->quotedPagesTable} p "
                 . 'WHERE p.`association_key` = :assoc AND p.`language_code` = :lang AND '
-                . self::PUBLISH_WINDOW_SQL . self::SQL_LIMIT_ONE
+                . $this->publishWindowSql() . self::SQL_LIMIT_ONE
             );
             $transStmt->execute([
                 ':assoc'    => $assocKey,
@@ -155,7 +170,7 @@ final readonly class SqlShopPageRepository implements ShopPageRepositoryInterfac
     {
         $nowStr = ($now ?? new DateTimeImmutable())->format(self::DATETIME_FORMAT);
         $sql = $this->baseSelectSql() . " FROM {$this->quotedPagesTable} p "
-            . 'WHERE p.`id` = :id AND ' . self::PUBLISH_WINDOW_SQL . self::SQL_LIMIT_ONE;
+            . 'WHERE p.`id` = :id AND ' . $this->publishWindowSql() . self::SQL_LIMIT_ONE;
 
         $stmt = $this->pdo->prepare($sql);
         $stmt->execute([
@@ -178,7 +193,7 @@ final readonly class SqlShopPageRepository implements ShopPageRepositoryInterfac
 
         if ($languageCode !== null && $languageCode !== '' && $languageCode !== '*') {
             $sql = "{$baseSelect} FROM {$this->quotedPagesTable} p "
-                . self::SQL_WHERE . self::PUBLISH_WINDOW_SQL . ' '
+                . self::SQL_WHERE . $this->publishWindowSql() . ' '
                 . "AND (p.`language_code` = :lang OR p.`language_code` = '*' OR p.`language_code` IS NULL) "
                 . 'ORDER BY p.`sort_order` ASC, p.`title` ASC';
             $stmt = $this->pdo->prepare($sql);
@@ -189,7 +204,7 @@ final readonly class SqlShopPageRepository implements ShopPageRepositoryInterfac
             ]);
         } else {
             $sql = "{$baseSelect} FROM {$this->quotedPagesTable} p "
-                . self::SQL_WHERE . self::PUBLISH_WINDOW_SQL . ' '
+                . self::SQL_WHERE . $this->publishWindowSql() . ' '
                 . 'ORDER BY p.`sort_order` ASC, p.`title` ASC';
             $stmt = $this->pdo->prepare($sql);
             $stmt->execute([
@@ -233,11 +248,11 @@ final readonly class SqlShopPageRepository implements ShopPageRepositoryInterfac
             $params[$key] = $cid;
         }
 
-        $where = self::PUBLISH_WINDOW_SQL
+        $where = $this->publishWindowSql()
             . ' AND p.`category_id` IN (' . implode(', ', $placeholders) . ')';
 
         if ($languageCode !== '' && $languageCode !== '*') {
-            $where .= " AND (p.`language_code` = :lang OR p.`language_code` = '*' OR p.`language_code` IS NULL)";
+            $where .= self::LANGUAGE_FILTER_SQL;
             $params[':lang'] = $languageCode;
         }
 
@@ -262,7 +277,7 @@ final readonly class SqlShopPageRepository implements ShopPageRepositoryInterfac
         ?DateTimeImmutable $now = null
     ): array {
         $nowStr = ($now ?? new DateTimeImmutable())->format(self::DATETIME_FORMAT);
-        $where = self::PUBLISH_WINDOW_SQL
+        $where = $this->publishWindowSql()
             . ' AND p.`is_featured` = 1 '
             . 'AND (p.`featured_up` IS NULL OR p.`featured_up` <= :feat_up) '
             . 'AND (p.`featured_down` IS NULL OR p.`featured_down` >= :feat_down)';
@@ -274,7 +289,7 @@ final readonly class SqlShopPageRepository implements ShopPageRepositoryInterfac
             ':feat_down' => $nowStr,
         ];
         if ($languageCode !== '' && $languageCode !== '*') {
-            $where .= " AND (p.`language_code` = :lang OR p.`language_code` = '*' OR p.`language_code` IS NULL)";
+            $where .= self::LANGUAGE_FILTER_SQL;
             $params[':lang'] = $languageCode;
         }
 
@@ -283,6 +298,43 @@ final readonly class SqlShopPageRepository implements ShopPageRepositoryInterfac
             . 'ORDER BY p.`featured_order` ASC, p.`sort_order` ASC, p.`id` DESC '
             . 'LIMIT ' . max(1, $limit);
 
+        $stmt = $this->pdo->prepare($sql);
+        $stmt->execute($params);
+        /** @var list<array<string, mixed>> $rows */
+        $rows = $stmt->fetchAll(PDO::FETCH_ASSOC);
+
+        return array_map(static fn(array $r): ShopPage => ShopPage::fromRow($r), $rows);
+    }
+
+    /**
+     * Queries active pages pre-filtered in SQL by multi-value `view_access` and multi-profile/access scopes.
+     *
+     * @param array<string, mixed> $visitorContext
+     * @return list<ShopPage>
+     */
+    public function findAccessibleActive(
+        array $visitorContext,
+        ?string $languageCode = null,
+        ?DateTimeImmutable $now = null,
+    ): array {
+        $nowStr = ($now ?? new DateTimeImmutable())->format(self::DATETIME_FORMAT);
+        $params = [':now_up' => $nowStr, ':now_down' => $nowStr];
+        $cols = SqlTableSchemaHelper::getTableColumns($this->pdo, $this->rawPagesTable);
+        $hasScopeCols = $cols === [] || (isset($cols['allowed_profile_ids']) && isset($cols['allowed_access_ids']));
+        $visSql = (new VisibilitySqlFilterBuilder())->buildWherePredicate(
+            $visitorContext,
+            $params,
+            'p',
+            $hasScopeCols,
+            'spvis'
+        );
+        $where = $this->publishWindowSql() . ' AND ' . $visSql;
+        if ($languageCode !== null && $languageCode !== '' && $languageCode !== '*') {
+            $where .= self::LANGUAGE_FILTER_SQL;
+            $params[':lang'] = $languageCode;
+        }
+        $sql = $this->baseSelectSql() . " FROM {$this->quotedPagesTable} p "
+            . self::SQL_WHERE . $where . ' ORDER BY p.`sort_order` ASC, p.`title` ASC';
         $stmt = $this->pdo->prepare($sql);
         $stmt->execute($params);
         /** @var list<array<string, mixed>> $rows */

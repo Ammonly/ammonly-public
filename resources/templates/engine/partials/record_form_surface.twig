@@ -1,0 +1,57 @@
+{# For full copyright and license information, please see the LICENSE.md file. #}
+{#
+  @file resources/templates/engine/partials/record_form_surface.twig
+  @description Unified Record Form Surface Partial shared across `page`, `drawer` (`.offcanvas-lg`), and `modal`
+               presentations (`create` & `edit`), enforcing dirty-state protection and `Ctrl+S` submission.
+#}
+{% set frm_mode = form_mode|default(view_mode|default('create')) %}
+{% set frm_id = record_id|default(record.id|default(0)) %}
+{% set frm_base = base_path|default('') %}
+{% set frm_action = frm_mode == 'edit' and frm_id > 0
+    ? (frm_base ~ '/htmx/engine/' ~ module.name ~ '/' ~ frm_id)
+    : (frm_base ~ '/htmx/engine/' ~ module.name) %}
+{% set frm_redirect = return_url|default(amm_url(module, frm_mode == 'edit' ? 'detail' : 'index', frm_id)) %}
+<form id="{{ form_dom_id|default('record-form')|e('html_attr') }}"
+      method="post"
+      action="{{ frm_action|e('html_attr') }}"
+      data-module="{{ module.name|e('html_attr') }}"
+      {% if frm_id > 0 %}data-id="{{ frm_id|e('html_attr') }}"{% endif %}
+      data-mode="{{ frm_mode|e('html_attr') }}"
+      data-redirect-url="{{ frm_redirect|e('html_attr') }}"
+      data-amm-dirty-guard="1"
+      data-amm-shortcut-save="1"
+      novalidate
+      class="d-flex flex-column h-100 m-0 p-0">
+    <input type="hidden" name="_csrf" value="{{ csrf_token() }}">
+    {% if duplicate_from is defined and duplicate_from %}
+        <input type="hidden" name="duplicate_from" value="{{ duplicate_from|e('html_attr') }}">
+    {% endif %}
+    <div id="form-alert-container"></div>
+    <div class="flex-grow-1">
+        {% include 'engine/partials/form_fields.twig' with {
+            'module': module,
+            'fields': fields,
+            'sections': sections|default([]),
+            'record': record|default({}),
+            'record_id': frm_id,
+            'view_mode': frm_mode,
+            'create_mode': create_mode|default('standard'),
+            'module_options': module_options|default([]),
+            'user_options': user_options|default([]),
+            'current_user_id': current_user_id|default(null),
+            'field_dependencies': field_dependencies|default([]),
+            'picklist_dependencies': picklist_dependencies|default([])
+        } %}
+    </div>
+    <div class="pt-2 mt-2 border-top d-flex align-items-center justify-content-end gap-2">
+        <a href="{{ frm_redirect|e('html_attr') }}"
+           data-amm-back="1"
+           class="btn btn-sm btn-ghost-secondary">
+            {{ 'cancel'|trans('action')|default('Cancel') }}
+        </a>
+        <button type="submit" class="btn btn-sm btn-primary d-inline-flex align-items-center gap-1">
+            <i class="bi bi-check-lg" aria-hidden="true"></i>
+            <span>{{ 'save'|trans('action')|default('Save') }}</span>
+        </button>
+    </div>
+</form>

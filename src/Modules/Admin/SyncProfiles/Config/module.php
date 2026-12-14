@@ -15,7 +15,7 @@ return [
     'table_name' => \App\Core\Tier\Domain\Model\AppTier::from('panel')->moduleTable('sync_profiles'),
     'table_alias' => 'sync',
     'route_url' => '/sync/profiles',
-    'api_endpoint' => '/htmx/engine/sync_profiles/list',
+    'api_endpoint' => '/api/v1/engine/sync_profiles/list',
     'icon_class' => 'bi bi-sliders',
     'description' => 'Manage REST API synchronization profiles and mapping between CRM and Helpdesk',
     'tier' => 'panel',

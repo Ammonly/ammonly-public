@@ -6,18 +6,14 @@
 "use strict";
 (function (root) {
     const __t = (s) => (globalThis.AmmonlyUtils?.t || globalThis.t)?.(s) ?? s;
+    const askConfirm = (msg) => (globalThis.AmmonlyModal?.confirm
+        ? globalThis.AmmonlyModal.confirm(msg)
+        : Promise.resolve(typeof globalThis["confirm"] !== "function" || Boolean(globalThis["confirm"](msg))));
     const resolveActiveTier = () => {
-        const m = /[?&](?:tier|level)=([^&#]+)/.exec(String(globalThis.location?.search || ""));
         const domTier = document.querySelector(
             ".dashboard-section[data-tier], .engine-module-section[data-tier]"
-        )?.dataset?.tier || "";
-        return (m?.[1] ? decodeURIComponent(m[1]) : domTier).trim().toLowerCase();
-    };
-    const withTierParam = (u) => {
-        const t = resolveActiveTier();
-        if (!t) return u;
-        const sep = u.includes("?") ? "&" : "?";
-        return `${u}${sep}tier=${encodeURIComponent(t)}`;
+        )?.dataset?.tier || document.body?.dataset?.managedTier || "";
+        return String(domTier).trim().toLowerCase();
     };
     /** Refreshes chart data asynchronously via the REST API endpoint. */
     async function refreshChartData(relationId, tileElement, overrideRange = null) {
@@ -32,13 +28,11 @@
             const queryParams = new URLSearchParams();
             if (activeRange) queryParams.set("range", activeRange);
             if (activeLabelMode) queryParams.set("label_mode", activeLabelMode);
-            const activeTier = resolveActiveTier();
-            if (activeTier) queryParams.set("tier", activeTier);
             const qs = queryParams.toString();
             const queryUrl = qs
                 ? `/api/v1/engine/widgets/${relationId}/data?${qs}`
                 : `/api/v1/engine/widgets/${relationId}/data`;
-            const response = await fetch(queryUrl, { headers: { Accept: "application/json" } });
+            const response = await globalThis.AmmonlyApiClient.raw(queryUrl);
             if (!response.ok) throw new Error(`HTTP error ${response.status}`);
             const json = await response.json();
             if (json.status && json.data) {
@@ -247,13 +241,10 @@
     /** Hides a widget relation tile from the Gridstack layout (soft hide). */
     async function hideWidgetTile(relationId, tileElement) {
         const confirmMsg = "Are you sure you want to hide this widget? You can re-enable it in View Settings.";
-        if (!globalThis.confirm(confirmMsg)) return;
-
+        if (!(await askConfirm(confirmMsg))) return;
         try {
-            const csrfToken = document.querySelector('meta[name="csrf-token"]')?.getAttribute("content") || "";
-            const response = await fetch(withTierParam(`/api/v1/engine/widgets/${relationId}/hide`), {
+            const response = await globalThis.AmmonlyApiClient.raw(`/api/v1/engine/widgets/${relationId}/hide`, {
                 method: "POST",
-                headers: { "X-CSRF-Token": csrfToken, Accept: "application/json" },
             });
             if (!response.ok) throw new Error(`HTTP error ${response.status}`);
             removeTileFromGrid(tileElement);
@@ -266,11 +257,10 @@
 
     /** Deletes a widget relation and removes its tile from the Gridstack layout. */
     async function deleteWidgetTile(relationId, tileElement) {
-        if (!globalThis.confirm("Are you sure you want to remove this widget from the grid?")) return;
+        if (!(await askConfirm("Are you sure you want to remove this widget from the grid?"))) return;
         try {
-            const csrfToken = document.querySelector('meta[name="csrf-token"]')?.getAttribute("content") || "";
-            const response = await fetch(withTierParam(`/api/v1/engine/widgets/${relationId}`), {
-                method: "DELETE", headers: { "X-CSRF-Token": csrfToken, Accept: "application/json" },
+            const response = await globalThis.AmmonlyApiClient.raw(`/api/v1/engine/widgets/${relationId}`, {
+                method: "DELETE",
             });
             if (!response.ok) throw new Error(`HTTP error ${response.status}`);
             removeTileFromGrid(tileElement);
@@ -283,8 +273,7 @@
 
     /** Resets a single widget tile to default positions and parameters. */
     async function resetSingleWidgetTile(relationId, tileElement) {
-        if (!globalThis.confirm(__t("Are you sure you want to reset this widget to default settings?"))) return;
-
+        if (!(await askConfirm(__t("Are you sure you want to reset this widget to default settings?")))) return;
         const gridStackEl = tileElement.closest(".grid-stack");
         const moduleName = gridStackEl?.dataset?.moduleName
             || document.querySelector("[data-module-name]")?.dataset?.moduleName

@@ -13,7 +13,10 @@ use Closure;
 use DateInterval;
 use DateTimeImmutable;
 use Exception;
+use Psr\SimpleCache\CacheException as PsrCacheException;
 use Psr\SimpleCache\CacheInterface;
+use Psr\SimpleCache\InvalidArgumentException as PsrInvalidArgumentException;
+use RuntimeException;
 
 /**
  * Two-Level PSR-16 Cache Adapter (L1 Shared-Memory APCu + L2 Persistent Fallback Store).
@@ -51,7 +54,10 @@ final readonly class ApcuWithFileFallbackCache implements CacheInterface
             }
         }
 
-        $rawFallback = $this->fallback->get($key, self::MISS_SENTINEL);
+        $rawFallback = $this->runFallbackCall(
+            fn(): mixed => $this->fallback->get($key, self::MISS_SENTINEL),
+            self::MISS_SENTINEL
+        );
         if ($rawFallback === self::MISS_SENTINEL) {
             return $default;
         }
@@ -77,7 +83,10 @@ final readonly class ApcuWithFileFallbackCache implements CacheInterface
             'exp'                 => $expiresAt,
         ];
 
-        return $this->fallback->set($key, $envelope, $ttl);
+        return (bool) $this->runFallbackCall(
+            fn(): bool => $this->fallback->set($key, $envelope, $ttl),
+            $this->isApcuActive()
+        );
     }
 
     public function delete(string $key): bool
@@ -86,7 +95,7 @@ final readonly class ApcuWithFileFallbackCache implements CacheInterface
             apcu_delete($this->apcuKey($key));
         }
 
-        return $this->fallback->delete($key);
+        return (bool) $this->runFallbackCall(fn(): bool => $this->fallback->delete($key), true);
     }
 
     public function clear(): bool
@@ -140,7 +149,10 @@ final readonly class ApcuWithFileFallbackCache implements CacheInterface
             return true;
         }
 
-        $rawFallback = $this->fallback->get($key, self::MISS_SENTINEL);
+        $rawFallback = $this->runFallbackCall(
+            fn(): mixed => $this->fallback->get($key, self::MISS_SENTINEL),
+            self::MISS_SENTINEL
+        );
         $expired = $rawFallback !== self::MISS_SENTINEL
             && $this->isEnvelope($rawFallback)
             && is_int($rawFallback['exp'])
@@ -152,6 +164,37 @@ final readonly class ApcuWithFileFallbackCache implements CacheInterface
         }
 
         return $rawFallback !== self::MISS_SENTINEL;
+    }
+
+    /**
+     * @param Closure(): mixed $operation
+     */
+    private function runFallbackCall(Closure $operation, mixed $onFailure): mixed
+    {
+        try {
+            return $this->invokeGuardedFallback($operation);
+        } catch (PsrInvalidArgumentException $e) {
+            throw $e;
+        } catch (PsrCacheException) {
+            return $onFailure;
+        }
+    }
+
+    /**
+     * @param Closure(): mixed $operation
+     * @throws PsrCacheException
+     */
+    private function invokeGuardedFallback(Closure $operation): mixed
+    {
+        set_error_handler(static function (int $severity, string $message): bool {
+            throw new class ($message, $severity) extends RuntimeException implements PsrCacheException {
+            };
+        });
+        try {
+            return $operation();
+        } finally {
+            restore_error_handler();
+        }
     }
 
     public function isApcuActive(): bool

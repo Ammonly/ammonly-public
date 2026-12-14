@@ -69,7 +69,8 @@ final readonly class SqlTierDirectoryCardLoader
         $isoCol = ($table !== null && !$canAllCompanies)
             ? $this->resolveHelpdeskIsolationColumn($table, $cols, $effCompanyId)
             : null;
-        if ($table === null || $cols === [] || ($this->tier->isHelpdesk() && !$canAllCompanies && $isoCol === null)) {
+        $missingIsolation = $this->tier->hasCapability('company_isolation') && !$canAllCompanies && $isoCol === null;
+        if ($table === null || $cols === [] || $missingIsolation) {
             return [];
         }
 
@@ -153,7 +154,7 @@ final readonly class SqlTierDirectoryCardLoader
     /** @param array<string, mixed> $cols */
     private function resolveHelpdeskIsolationColumn(string $table, array $cols, ?int $actorCompanyId): ?string
     {
-        if (!$this->tier->isHelpdesk() || $actorCompanyId === null || $actorCompanyId <= 0) {
+        if (!$this->tier->hasCapability('company_isolation') || $actorCompanyId === null || $actorCompanyId <= 0) {
             return null;
         }
         if ($table === AppTier::helpdesk()->moduleTable('companies')) {

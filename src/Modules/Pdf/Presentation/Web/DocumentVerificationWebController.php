@@ -9,7 +9,7 @@ namespace App\Modules\Pdf\Presentation\Web;
 defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
 use App\Core\Settings\Infrastructure\Service\RuntimeSettingResolver;
-use App\Modules\Pdf\Domain\Repository\DocumentVerificationRepositoryInterface;
+use App\Modules\Pdf\Application\Service\DocumentVerificationService;
 use Psr\Http\Message\ResponseFactoryInterface;
 use Psr\Http\Message\ResponseInterface;
 use Twig\Environment as TwigEnvironment;
@@ -27,14 +27,14 @@ final readonly class DocumentVerificationWebController
     /**
      * DocumentVerificationWebController constructor.
      *
-     * @param ResponseFactoryInterface                        $responseFactory        PSR-17 response factory.
-     * @param TwigEnvironment|null                            $twig                   Twig template engine.
-     * @param DocumentVerificationRepositoryInterface|null    $verificationRepository Verification repository.
+     * @param ResponseFactoryInterface         $responseFactory     PSR-17 response factory.
+     * @param TwigEnvironment|null             $twig                Twig template engine.
+     * @param DocumentVerificationService|null $verificationService Verification application service.
      */
     public function __construct(
         private ResponseFactoryInterface $responseFactory,
         private ?TwigEnvironment $twig = null,
-        private ?DocumentVerificationRepositoryInterface $verificationRepository = null,
+        private ?DocumentVerificationService $verificationService = null,
     ) {
     }
 
@@ -79,18 +79,18 @@ final readonly class DocumentVerificationWebController
     }
 
     /**
-     * Queries repository for verification record and updates audit counters.
+     * Queries application service for verification record and updates audit counters.
      *
      * @param string $hash Sanitized document verification hash.
      * @return array<string, mixed>|null Verification record dictionary or null.
      */
     private function lookupVerification(string $hash): ?array
     {
-        if ($hash === '' || $this->verificationRepository === null) {
+        if ($hash === '' || $this->verificationService === null) {
             return null;
         }
 
-        return $this->verificationRepository->findByHashAndTouch($hash);
+        return $this->verificationService->verifyDocument($hash);
     }
 
     /**

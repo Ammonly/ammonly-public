@@ -224,7 +224,7 @@ final class NodeClusterIdentityService
             $decoded = (static fn(string $path): mixed => include $path)($installedFile);
             if (is_array($decoded) && isset($decoded['profile']) && is_string($decoded['profile'])) {
                 $fromInstalled = AppTier::tryFromProfile($decoded['profile']);
-                if ($fromInstalled !== null && !$fromInstalled->isPanel()) {
+                if ($fromInstalled !== null && !$fromInstalled->isControlPlane()) {
                     return $fromInstalled;
                 }
             }

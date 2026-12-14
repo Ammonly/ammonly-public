@@ -48,7 +48,8 @@ use Twig\Environment as TwigEnvironment;
 use Yiisoft\Aliases\Aliases;
 use Yiisoft\Assets\{AssetLoader, AssetManager};
 use Yiisoft\Cache\CacheInterface;
-use Yiisoft\Session\{Session, SessionInterface, SessionMiddleware};
+use App\Core\Security\Middleware\HostOnlySessionMiddleware;
+use Yiisoft\Session\{Session, SessionInterface};
 
 /**
  * Initializes session management, CSRF protection, security headers, audit services, and Twig environment.
@@ -71,7 +72,7 @@ final class SecurityAndTemplateConfigurator implements ResettableCacheInterface
     public static function resetMemoryState(): void { self::clearRuntimeCache(); }
 
     public readonly SessionInterface $session;
-    public readonly SessionMiddleware $sessionMiddleware;
+    public readonly HostOnlySessionMiddleware $sessionMiddleware;
     public readonly SecurityHeadersMiddleware $securityHeadersMiddleware;
     public readonly InputSanitizerMiddleware $inputSanitizerMiddleware;
     public readonly QueryParameterGuardMiddleware $queryParameterGuardMiddleware;
@@ -137,7 +138,7 @@ final class SecurityAndTemplateConfigurator implements ResettableCacheInterface
             new \App\Core\Audit\Application\Service\ActionAuditHashChainService($pdo)
         );
 
-        $this->sessionMiddleware = new SessionMiddleware($this->session);
+        $this->sessionMiddleware = new HostOnlySessionMiddleware($this->session);
         $cspNonceManager = new \App\Core\Security\Csp\CspNonceManager();
         $indexingPolicy = new \App\Core\Tier\Application\Service\TierSearchIndexingPolicy($pdo);
         $this->securityHeadersMiddleware = new SecurityHeadersMiddleware(true, $cspNonceManager, $indexingPolicy);
@@ -175,6 +176,9 @@ final class SecurityAndTemplateConfigurator implements ResettableCacheInterface
         $this->twig->addExtension(
             new \App\Core\Asset\TwigAssetExtension($assetManager, $yiiAssetManager, $cspNonceManager)
         );
+        if (!$this->twig->hasExtension(\App\Core\Asset\TwigViewAssetExtension::class)) {
+            $this->twig->addExtension(new \App\Core\Asset\TwigViewAssetExtension());
+        }
         $this->twig->addExtension($this->twigCsrfExtension);
         $this->twig->addExtension($this->twigCspExtension);
         if (!$this->twig->hasExtension(\App\Core\Translation\Presentation\Twig\LocaleCollateTwigExtension::class)) {
@@ -211,10 +215,18 @@ final class SecurityAndTemplateConfigurator implements ResettableCacheInterface
         $this->twig->addGlobal('app_profile', $appProfile);
         $this->twig->addGlobal('app_name', $settings['appName']);
         $isRootShop = $activeTier->isStorefront() && (
-            (defined('AMMONLY_APP_PROFILE') && constant('AMMONLY_APP_PROFILE') === 'shop')
-            || ($_SERVER['AMMONLY_APP_PROFILE'] ?? '') === 'shop'
+            (defined('AMMONLY_APP_PROFILE')
+                && AppTier::tryFromProfile((string) constant('AMMONLY_APP_PROFILE'))?->isStorefront() === true)
+            || AppTier::tryFromProfile((string) ($_SERVER['AMMONLY_APP_PROFILE'] ?? ''))?->isStorefront() === true
         );
-        $this->twig->addGlobal('active_tier', $activeTier->value);
+        foreach ([
+            'active_tier' => $activeTier->value, 'active_tier_capabilities' => $activeTier->capabilities(),
+            'active_tier_display_name' => $activeTier->displayName(), 'active_tier_icon' => $activeTier->iconClass(),
+            'is_storefront_tier' => $activeTier->isStorefront(),
+            'is_control_plane_tier' => $activeTier->isControlPlane(),
+        ] as $gk => $gv) {
+            $this->twig->addGlobal($gk, $gv);
+        }
         $this->twig->addGlobal(
             'base_path',
             \App\Core\Tier\Application\Service\TierMountPrefixResolver::resolve($activeTier, $reqUri, $isRootShop)
@@ -257,16 +269,15 @@ final class SecurityAndTemplateConfigurator implements ResettableCacheInterface
 
     private function resolveAppLogo(SqlStructureRepository $repo, string $publicPath, string $cacheKey): ?string
     {
-        if (array_key_exists($cacheKey, self::$logoCache)) {
-            return self::$logoCache[$cacheKey];
+        if (!array_key_exists($cacheKey, self::$logoCache)) {
+            $logo = $repo->findHighestHierarchyLogo();
+            $rel = ($logo !== null && $logo !== '') ? \App\Shared\Http\SafeUriParser::extractPath($logo, '') : '';
+            $fs = $rel !== '' ? SafeStoragePathResolver::resolve($publicPath, $rel) : null;
+            BoundedLruMap::put(
+                self::$logoCache, $cacheKey, $fs !== null ? $logo . '?v=' . filemtime($fs) : null, 16, self::class
+            );
         }
-        $logo = $repo->findHighestHierarchyLogo();
-        $rel = ($logo !== null && $logo !== '') ? \App\Shared\Http\SafeUriParser::extractPath($logo, '') : '';
-        $fs = $rel !== '' ? SafeStoragePathResolver::resolve($publicPath, $rel) : null;
-        $result = $fs !== null ? $logo . '?v=' . filemtime($fs) : null;
-        BoundedLruMap::put(self::$logoCache, $cacheKey, $result, 16, self::class);
-
-        return $result;
+        return self::$logoCache[$cacheKey];
     }
 
     private function loadCoreSettings(PDO $pdo, string $prefix, AppTier $activeTier): array
@@ -276,13 +287,7 @@ final class SecurityAndTemplateConfigurator implements ResettableCacheInterface
             return self::$coreSettingsCache[$cacheKey];
         }
 
-        $defaultAppName = match ($activeTier) {
-            AppTier::panel()    => 'Ammonly Platform',
-            AppTier::helpdesk() => 'Ammonly Helpdesk',
-            AppTier::crm()      => 'Ammonly User',
-            AppTier::shop()     => 'Ammonly Store',
-            default             => 'Ammonly ' . $activeTier->displayName(),
-        };
+        $defaultAppName = 'Ammonly ' . $activeTier->displayName();
         $settings = [
             'appName' => $defaultAppName, 'recordSectionsDisplayMode' => 'icons_only',
             'priceDisplayMode' => 'gross', 'mailSyncInterval' => 120,

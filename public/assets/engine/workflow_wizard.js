@@ -44,14 +44,7 @@
         || `${resolveBasePath()}/automation/workflows`}?view_mode=tree&workflow_id=${encodeURIComponent(String(wfId))}`;
 
     async function postJson(url, payload) {
-        const csrf = document.querySelector('meta[name="csrf-token"]')?.getAttribute('content') || '';
-        const headers = {
-            'Accept': 'application/json',
-            'Content-Type': 'application/json',
-            'X-Requested-With': 'XMLHttpRequest',
-            ...(csrf ? { 'X-CSRF-Token': csrf } : {}),
-        };
-        return (await globalThis.fetch(url, { method: 'POST', headers, body: JSON.stringify(payload || {}) })).json();
+        return (await globalThis.AmmonlyApiClient.raw(url, { method: 'POST', body: payload || {} })).json();
     }
 
     function collectWizardPayload() {

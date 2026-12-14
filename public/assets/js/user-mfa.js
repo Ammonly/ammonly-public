@@ -12,6 +12,9 @@
     "use strict";
 
     const __t = (s) => (globalThis.AmmonlyUtils?.t || globalThis.t)?.(s) ?? s;
+    const askConfirm = (msg) => (globalThis.AmmonlyModal?.confirm
+        ? globalThis.AmmonlyModal.confirm(msg)
+        : Promise.resolve(typeof globalThis["confirm"] !== "function" || Boolean(globalThis["confirm"](msg))));
     const getCsrfToken = () => globalThis.AmmonlyUtils.getCsrfToken();
 
     /**
@@ -20,17 +23,9 @@
      * @param {string} message Alert message.
      * @param {string} type Alert severity ('success'|'danger'|'info').
      */
-    function showToast(message, type = "info") {
-        if (typeof globalThis.ToastNotifier?.show === "function") {
-            globalThis.ToastNotifier.show(message, type);
-        } else if (globalThis.AmmonlyUtils?.showToast) {
-            globalThis.AmmonlyUtils.showToast(type, message);
-        } else if (typeof globalThis.showToast === "function") {
-            globalThis.showToast(type, message);
-        } else if (typeof globalThis.AmmToast?.[type] === "function") {
-            globalThis.AmmToast[type](message);
-        }
-    }
+    const showToast = (msg, type = "info") => (globalThis.AmmonlyUtils?.showToast
+        ? globalThis.AmmonlyUtils.showToast(type, msg)
+        : (globalThis.ToastNotifier?.show?.(msg, type) ?? globalThis.showToast?.(msg, type)));
 
     /**
      * Loads registered MFA devices and renders them into the list container.
@@ -48,7 +43,7 @@
             </div>`;
 
         try {
-            const response = await fetch("/api/v1/user/mfa/devices", {
+            const response = await globalThis.AmmonlyApiClient.raw("/api/v1/user/mfa/devices", {
                 method: "GET",
                 headers: {
                     "Accept": "application/json",
@@ -198,7 +193,7 @@
      */
     async function handleSetDefaultDevice(deviceId, deviceName) {
         try {
-            const response = await fetch("/api/v1/user/mfa/default", {
+            const response = await globalThis.AmmonlyApiClient.raw("/api/v1/user/mfa/default", {
                 method: "POST",
                 headers: {
                     "Content-Type": "application/json",
@@ -229,7 +224,7 @@
      * @param {string} deviceName Human-readable device label.
      */
     async function handleRevokeDevice(deviceId, deviceName) {
-        const confirmed = globalThis.confirm(
+        const confirmed = await askConfirm(
             `${__t("Are you sure you want to remove device \"")}${deviceName}"?\n` +
             __t("It will no longer be usable for two-factor authentication.")
         );
@@ -238,7 +233,7 @@
         }
 
         try {
-            const response = await fetch("/api/v1/user/mfa/revoke", {
+            const response = await globalThis.AmmonlyApiClient.raw("/api/v1/user/mfa/revoke", {
                 method: "POST",
                 headers: {
                     "Content-Type": "application/json",
@@ -263,14 +258,14 @@
     }
 
     async function handleRegenerateRecoveryCodes() {
-        const confirmed = globalThis.confirm(
+        const confirmed = await askConfirm(
             __t("Regenerate recovery codes? Existing unused recovery codes will stop working immediately.")
         );
         if (!confirmed) {
             return;
         }
         try {
-            const response = await fetch("/api/v1/user/mfa/recovery-codes/regenerate", {
+            const response = await globalThis.AmmonlyApiClient.raw("/api/v1/user/mfa/recovery-codes/regenerate", {
                 method: "POST",
                 headers: {
                     "Content-Type": "application/json",

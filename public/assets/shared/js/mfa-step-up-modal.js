@@ -58,8 +58,9 @@
         return `${base}${VERIFY_PATH}`;
     }
 
-    function getCsrfToken() {
-        return globalThis.AmmonlyUtils?.getCsrfToken?.()
+    function readCsrfToken() {
+        return globalThis.AmmonlyApiClient?.getCsrfToken?.()
+            || globalThis.AmmonlyUtils?.getCsrfToken?.()
             || document.querySelector?.('meta[name="csrf-token"]')?.getAttribute?.("content")
             || "";
     }
@@ -82,14 +83,21 @@
 
     function detectStepUpDecision(status, payload) {
         if (status !== 403 || !payload || typeof payload !== "object") return null;
-        if (payload.require_mfa_enrollment === true || payload.error === "MFA_ENROLLMENT_REQUIRED") {
-            return { mode: "enrollment", message: payload.message || "" };
+        const rawErr = payload.error;
+        const errCode = (rawErr && typeof rawErr === "object")
+            ? String(rawErr.code || "")
+            : String(rawErr || payload.code || "");
+        const errMsg = (rawErr && typeof rawErr === "object" && typeof rawErr.message === "string")
+            ? rawErr.message
+            : String(payload.message || "");
+        if (payload.require_mfa_enrollment === true || errCode === "MFA_ENROLLMENT_REQUIRED") {
+            return { mode: "enrollment", message: errMsg };
         }
-        if (payload.require_mfa_step_up === true || payload.error === "MFA_STEP_UP_REQUIRED") {
-            return { mode: "mfa", message: payload.message || "" };
+        if (payload.require_mfa_step_up === true || errCode === "MFA_STEP_UP_REQUIRED") {
+            return { mode: "mfa", message: errMsg };
         }
-        if (payload.require_sudo === true || payload.error === "SUDO_REQUIRED") {
-            return { mode: "sudo", message: payload.message || "" };
+        if (payload.require_sudo === true || errCode === "SUDO_REQUIRED") {
+            return { mode: "sudo", message: errMsg };
         }
         return null;
     }
@@ -127,24 +135,29 @@
             const backdrop = el("div", {
                 id: "ammonly-mfa-stepup-backdrop",
                 role: "dialog",
+                tabindex: "-1",
                 "aria-modal": "true",
                 "aria-label": __t("MFA Enrollment Required"),
                 className: backdropCls,
                 style: "z-index:2090;background:rgba(15,23,42,0.55);",
             }, [card]);
 
+            const keyTarget = globalThis.AmmonlyKeyboardManager ? backdrop : document;
             const finish = () => {
-                document.removeEventListener("keydown", onKey);
+                globalThis.AmmonlyKeyboardManager?.unregisterScoped?.("mfa_stepup_dialog");
+                keyTarget.removeEventListener?.("keydown", onKey);
                 backdrop.remove();
                 if (prevFocus && typeof prevFocus.focus === "function") prevFocus.focus();
                 resolve(false);
             };
             const onKey = (ev) => {
-                if (ev.key === "Escape") finish();
-                else trapDialogFocus(backdrop, ev);
+                if (ev.key === "Escape") { finish(); return true; }
+                trapDialogFocus(backdrop, ev);
+                return false;
             };
             closeBtn.addEventListener("click", finish);
-            document.addEventListener("keydown", onKey);
+            globalThis.AmmonlyKeyboardManager?.registerScoped?.("mfa_stepup_dialog", onKey);
+            keyTarget.addEventListener?.("keydown", onKey);
             document.body.appendChild(backdrop);
             closeBtn.focus();
         });
@@ -208,25 +221,30 @@
             const backdrop = el("div", {
                 id: "ammonly-mfa-stepup-backdrop",
                 role: "dialog",
+                tabindex: "-1",
                 "aria-modal": "true",
                 "aria-label": __t("MFA Confirmation Required"),
                 className: backdropCls,
                 style: "z-index:2090;background:rgba(15,23,42,0.55);",
             }, [card]);
 
+            const keyTarget = globalThis.AmmonlyKeyboardManager ? backdrop : document;
             const cleanup = (ok) => {
-                document.removeEventListener("keydown", onKey);
+                globalThis.AmmonlyKeyboardManager?.unregisterScoped?.("mfa_stepup_dialog");
+                keyTarget.removeEventListener?.("keydown", onKey);
                 backdrop.remove();
                 pendingStepUpPromise = null;
                 if (prevFocus && typeof prevFocus.focus === "function") prevFocus.focus();
                 resolve(ok);
             };
             const onKey = (ev) => {
-                if (ev.key === "Escape") cleanup(false);
-                else trapDialogFocus(backdrop, ev);
+                if (ev.key === "Escape") { cleanup(false); return true; }
+                trapDialogFocus(backdrop, ev);
+                return false;
             };
             cancelBtn.addEventListener("click", () => cleanup(false));
-            document.addEventListener("keydown", onKey);
+            globalThis.AmmonlyKeyboardManager?.registerScoped?.("mfa_stepup_dialog", onKey);
+            keyTarget.addEventListener?.("keydown", onKey);
             codeInput.addEventListener("input", () => {
                 const cleaned = normalizeMfaCode(codeInput.value);
                 if (cleaned !== codeInput.value) {
@@ -254,7 +272,7 @@
                         headers: {
                             "Content-Type": "application/json",
                             Accept: "application/json",
-                            "X-CSRF-Token": getCsrfToken(),
+                            "X-CSRF-Token": readCsrfToken(),
                             "X-Requested-With": "XMLHttpRequest",
                         },
                         body: JSON.stringify(body),
@@ -286,7 +304,7 @@
 
     function buildRetryInit(init) {
         const retryInit = { ...init, _mfaStepUpRetried: true };
-        const latestCsrf = getCsrfToken();
+        const latestCsrf = readCsrfToken();
         if (latestCsrf) {
             if (typeof Headers !== "undefined" && retryInit.headers instanceof Headers) {
                 const clonedHeaders = new Headers(retryInit.headers);

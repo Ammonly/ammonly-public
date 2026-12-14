@@ -91,10 +91,9 @@ final readonly class StorefrontRequestContextSynchronizer
         }
         $this->syncActiveTranslatorLocale($locale);
         $customerId = $this->sessionManager?->getAuthenticatedCustomerId($request, $this->session);
-        $visitorContext = [
-            'is_authenticated' => $customerId !== null, 'user_id' => $customerId,
-            'client_id' => $customerId, 'identity_space' => 'customer',
-        ];
+        $visitorContext = StorefrontWebContextHelper::buildVisitorContext(
+            $request, $this->sessionManager, $this->session
+        );
         $seoGlobals = StorefrontBaseUrlResolver::buildSeoViewGlobals($request);
         $menuLangState = StorefrontMultilingualRouteService::resolveMenuLocaleState(
             $this->menuRouter, $path, $normPath,

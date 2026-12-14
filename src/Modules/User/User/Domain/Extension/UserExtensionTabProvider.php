@@ -20,7 +20,7 @@ final readonly class UserExtensionTabProvider implements ModuleExtensionTabProvi
     /** {@inheritdoc} */
     public function supports(string $moduleName): bool
     {
-        return strtolower($moduleName) === 'system_users';
+        return in_array(strtolower($moduleName), ['users', 'system_users'], true);
     }
 
     /** {@inheritdoc} */

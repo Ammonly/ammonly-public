@@ -172,8 +172,8 @@ final readonly class WebAuthnAssertionAuthenticator
                 'user_id' => $verifiedUserId, 'username' => $user->getUsername(), 'email' => $user->getEmail(),
                 'is_superuser' => $user->isSuperuser(), 'locale' => $user->getLocale(), 'status' => $user->getStatus(),
                 'profile_id' => $user->getProfileId(), 'auth_log_id' => $authLogId,
-                'is_user_user' => !$tier->isPanel(), 'user_tier' => $tier->value,
-                'redirect_url' => $tier->isShop() ? '/shop/account' : ($basePath . '/dashboard'),
+                'is_user_user' => !$tier->isControlPlane(), 'user_tier' => $tier->value,
+                'redirect_url' => $tier->isStorefront() ? '/shop/account' : ($basePath . '/dashboard'),
             ],
         ]);
     }
@@ -331,7 +331,7 @@ final readonly class WebAuthnAssertionAuthenticator
                 'id' => $userId, 'username' => $user->getUsername(), 'email' => $user->getEmail(),
                 'is_superuser' => $user->isSuperuser(), 'status' => $user->getStatus(),
                 'special_access' => $user->getSpecialAccess(), 'is_active' => $user->isActive(),
-                'profile_id' => $user->getProfileId(), 'is_user_user' => !$tier->isPanel(),
+                'profile_id' => $user->getProfileId(), 'is_user_user' => !$tier->isControlPlane(),
                 'user_tier' => $tier->value,
             ]);
             $this->session->set('last_activity', time());

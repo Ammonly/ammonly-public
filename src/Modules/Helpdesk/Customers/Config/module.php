@@ -16,7 +16,7 @@ return [
     'table_name' => \App\Core\Tier\Domain\Model\AppTier::from('helpdesk')->moduleTable('users'),
     'table_alias' => 'husr',
     'route_url' => '/users',
-    'api_endpoint' => '/htmx/engine/users/list',
+    'api_endpoint' => '/api/v1/engine/users/list',
     'icon_class' => 'bi bi-person-badge',
     'description' => 'Helpdesk user accounts management module',
     'tier' => 'helpdesk',

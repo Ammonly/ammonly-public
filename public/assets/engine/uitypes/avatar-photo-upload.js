@@ -130,7 +130,7 @@
         const slug = base.split("/").filter(Boolean).join("/");
         const apiPrefix = slug ? `/api/v1/${slug}` : "/api/v1";
 
-        fetch(`${apiPrefix}/engine/avatar/upload`, {
+        globalThis.AmmonlyApiClient.raw(`${apiPrefix}/engine/avatar/upload`, {
             method: "POST",
             headers: headers,
             body: formData,

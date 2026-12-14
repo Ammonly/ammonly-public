@@ -16,7 +16,7 @@ return [
     'table_name' => \App\Core\Tier\Domain\Model\AppTier::from('crm')->moduleTable('projects'),
     'table_alias' => 'prj',
     'route_url' => '/projects',
-    'api_endpoint' => '/htmx/engine/projects/list',
+    'api_endpoint' => '/api/v1/engine/projects/list',
     'icon_class' => $icon,
     'description' => 'Project management, budget, and schedule tracking module',
     'tier' => 'crm',

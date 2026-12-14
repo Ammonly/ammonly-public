@@ -15,7 +15,7 @@ return [
     'table_name' => \App\Core\Tier\Domain\Model\AppTier::from('panel')->logsTable('mail_reputation'),
     'table_alias' => 'mrepe',
     'route_url' => '/logs/mail-reputation',
-    'api_endpoint' => '/htmx/engine/mail_reputation_events/list',
+    'api_endpoint' => '/api/v1/engine/mail_reputation_events/list',
     'icon_class' => 'bi bi-journal-medical',
     'description' => 'Audit and security telemetry events linked 1:M to mail reputation domains and IPs',
     'tier_id' => 1,

@@ -23,6 +23,31 @@
     <ul class="dropdown-menu dropdown-menu-end">
         {% if customer %}
             <li><h6 class="dropdown-header text-truncate">{{ customer.email }}</h6></li>
+            {% set drop_cart_cnt = cart_count|default(cart_items_count|default(0)) %}
+            {% if storefront_user_menu is defined and storefront_user_menu is not empty %}
+                {% for u_item in storefront_user_menu %}
+                    {% set u_raw = u_item.route_url|default(u_item.routeUrl|default(''))|trim %}
+                    {% set u_href = u_raw starts with '/shop/' ? (base_url ~ (u_raw|slice(5)))
+                        : (u_raw == '/shop' ? base_url : u_raw) %}
+                    {% set u_key = u_item.label|default(u_item.name|default('')) %}
+                    {% set u_lbl = (u_key|trans('shop')) != u_key
+                        ? (u_key|trans('shop')) : ((u_key|trans('menu'))|default(u_key)) %}
+                    {% set u_cnt = '/tickets' in u_href ? (customer_tickets_count|default(0))
+                        : ('/inquiries' in u_href ? (customer_inquiries_count|default(0))
+                            : (u_href ends with '/cart' ? drop_cart_cnt : 0)) %}
+                    {% if u_href != '' %}
+                    <li>
+                        <a class="dropdown-item d-flex align-items-center justify-content-between"
+                           href="{{ u_href|e('html_attr') }}">
+                            <span>{{ u_lbl }}</span>
+                            {% if u_cnt > 0 %}
+                                <span class="shop-badge shop-badge--featured ms-2 tabular-nums">{{ u_cnt }}</span>
+                            {% endif %}
+                        </a>
+                    </li>
+                    {% endif %}
+                {% endfor %}
+            {% else %}
             <li>
                 <a class="dropdown-item" href="{{ base_url|e('html_attr') }}/account">
                     {{ 'account'|trans('shop')|default('Account') }}
@@ -59,7 +84,6 @@
                 <a class="dropdown-item d-flex align-items-center justify-content-between"
                    href="{{ base_url|e('html_attr') }}/cart">
                     <span>{{ 'nav_cart'|trans('shop')|default('Shopping cart') }}</span>
-                    {% set drop_cart_cnt = cart_count|default(cart_items_count|default(0)) %}
                     {% if drop_cart_cnt > 0 %}
                         <span class="shop-badge shop-badge--featured ms-2 tabular-nums">
                             {{ drop_cart_cnt }}
@@ -77,6 +101,7 @@
                     {{ 'account_privacy_nav'|trans('shop')|default('Privacy & Cookies') }}
                 </a>
             </li>
+            {% endif %}
             <li><hr class="dropdown-divider"></li>
             <li>
                 <form action="{{ base_url|e('html_attr') }}/logout" method="POST" class="m-0 p-0">

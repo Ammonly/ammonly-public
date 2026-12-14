@@ -42,9 +42,9 @@ use PDO;
 use Psr\Container\ContainerInterface;
 use Psr\Http\Message\ResponseInterface;
 use Psr\Http\Message\ServerRequestInterface;
+use Psr\Http\Server\MiddlewareInterface;
 use Psr\Http\Server\RequestHandlerInterface;
 use Yiisoft\Session\SessionInterface;
-use Yiisoft\Session\SessionMiddleware;
 use Yiisoft\User\CurrentUser;
 
 /**
@@ -61,7 +61,7 @@ final class ApplicationBootstrap
     private SecurityHeadersMiddleware $securityHeadersMiddleware;
     private InputSanitizerMiddleware $inputSanitizerMiddleware;
     private QueryParameterGuardMiddleware $queryParameterGuardMiddleware;
-    private SessionMiddleware $sessionMiddleware;
+    private MiddlewareInterface $sessionMiddleware;
     private LocaleDetectionMiddleware $localeDetectionMiddleware;
     private GlobalAuthenticationMiddleware $globalAuthenticationMiddleware;
     private HtmlMinifierMiddleware $htmlMinifierMiddleware;

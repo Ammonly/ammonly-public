@@ -321,7 +321,7 @@ class DatabaseMessageSource implements MessageReaderInterface
             return null;
         }
 
-        if (!is_dir($this->cacheDir) && !mkdir($this->cacheDir, 0775, true) && !is_dir($this->cacheDir)) {
+        if (!\App\Shared\Infrastructure\Filesystem\SafeDirectory::ensureIfWritable($this->cacheDir, 0775)) {
             error_log('[DatabaseMessageSource] Failed to create cache directory: ' . $this->cacheDir);
             return null;
         }

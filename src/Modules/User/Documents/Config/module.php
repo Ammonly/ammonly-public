@@ -18,7 +18,7 @@ return [
     'table_name' => \App\Core\Tier\Domain\Model\AppTier::from('crm')->moduleTable('documents'),
     'table_alias' => 'doc',
     'route_url' => '/documents',
-    'api_endpoint' => '/htmx/engine/documents/list',
+    'api_endpoint' => '/api/v1/engine/documents/list',
     'icon_class' => $icon,
     'description' => 'Documents, files, notes, and attachment versioning management module',
     'tier' => 'crm',

@@ -32,8 +32,6 @@ use Yiisoft\Session\SessionInterface;
 
 /**
  * REST API controller serving session cart items, cart additions, checkout submission, and anti-IDOR order tracking.
- *
- * @package App\Modules\Shop\Checkout\Presentation\Api
  */
 final readonly class ShopCartCheckoutApiController
 {
@@ -98,7 +96,7 @@ final readonly class ShopCartCheckoutApiController
             return $authErr ?? $this->envelopeError('UNAUTHORIZED', self::MSG_AUTH_REQUIRED, 401);
         }
 
-        $dto = ShopAddToCartRequestDto::fromArray((array) $request->getParsedBody());
+        $dto = ShopAddToCartRequestDto::fromArray(RequestValidationService::extractBody($request));
         [$token, $isNewToken] = $this->resolveCartCookieToken($request);
 
         try {
@@ -106,25 +104,15 @@ final readonly class ShopCartCheckoutApiController
                 throw new InvalidArgumentException('Valid product_id or service_id is required.');
             }
             $cart = $this->cartService->addItem(
-                $token,
-                $customerId,
-                $dto->itemType,
-                $dto->getItemId(),
-                $dto->variantId,
-                $dto->quantity,
-                $dto->cpqOptions
+                $token, $customerId, $dto->itemType, $dto->getItemId(),
+                $dto->variantId, $dto->quantity, $dto->cpqOptions
             );
         } catch (ShopCartException | InvalidArgumentException $e) {
             $errCode = $dto->getItemId() <= 0 ? 'VALIDATION_FAILED' : 'CART_ITEM_REJECTED';
-
             return $this->envelopeError($errCode, $e->getMessage(), 422);
         }
 
-        $res = $this->envelopeResponse([
-            'success' => true,
-            'data'    => $this->serializeCart($cart),
-        ], 200);
-
+        $res = $this->envelopeResponse(['success' => true, 'data' => $this->serializeCart($cart)], 200);
         $setCookie = $isNewToken || $cart->sessionToken !== $token;
 
         return $this->attachCartCookie($res, $cart->sessionToken, $setCookie, $request);
@@ -148,8 +136,7 @@ final readonly class ShopCartCheckoutApiController
             $order = $this->checkoutService->placeOrder($token, $formData, $customerId);
             $accessKey = $this->checkoutService->generateAccessKey($order->orderNumber, $token);
             $response = $this->envelopeResponse(
-                ['success' => true, 'data' => $this->serializeOrder($order, $accessKey)],
-                201
+                ['success' => true, 'data' => $this->serializeOrder($order, $accessKey)], 201
             );
         } catch (InvalidArgumentException | ShopCheckoutException $e) {
             $response = $this->envelopeError('CHECKOUT_FAILED', $e->getMessage(), 400);
@@ -157,7 +144,6 @@ final readonly class ShopCartCheckoutApiController
             error_log('[ShopCartCheckoutApiController] checkout failed: ' . $e->getMessage());
             $response = $this->envelopeError('CHECKOUT_ERROR', 'Order could not be completed.', 500);
         }
-
         return $response;
     }
 
@@ -167,7 +153,7 @@ final readonly class ShopCartCheckoutApiController
         if ($cart->isEmpty()) {
             return [$this->envelopeError('EMPTY_CART', 'Cannot submit checkout for an empty cart.', 400), []];
         }
-        $rawBody = (array) $request->getParsedBody();
+        $rawBody = RequestValidationService::extractBody($request);
         $rawBody['requires_physical_shipping'] = $cart->hasPhysicalItems();
         if (empty($rawBody['country']) && empty($rawBody['shipping_country'])) {
             $rawBody['default_country'] = (string) (
@@ -179,8 +165,7 @@ final readonly class ShopCartCheckoutApiController
         }
         $formData = ShopOrderRequestDto::normalizeRequestData($rawBody);
         $valResult = $this->validationService->validateRequest(
-            $request->withParsedBody($formData),
-            ShopOrderRequestDto::class
+            $request->withParsedBody($formData), ShopOrderRequestDto::class
         );
         $err = null;
         if (!$valResult->isValid) {
@@ -192,9 +177,7 @@ final readonly class ShopCartCheckoutApiController
         return [$err, $err === null ? $formData : []];
     }
 
-    /**
-     * GET /api/v1/shop/orders/{orderNumber} — Strictly authenticated + verified customer order endpoint.
-     */
+    /** GET /api/v1/shop/orders/{orderNumber} — Strictly authenticated + verified customer order endpoint. */
     public function trackOrder(ServerRequestInterface $request, string $orderNumber): ResponseInterface
     {
         $cleanNo = trim(urldecode($orderNumber));
@@ -203,7 +186,7 @@ final readonly class ShopCartCheckoutApiController
             return $denied ?? $this->envelopeError('UNAUTHORIZED', 'Authentication is required.', 401);
         }
         $order = $cleanNo !== '' ? $this->checkoutService->getOrderByNumber($cleanNo) : null;
-        if ($order === null || $order->userId === null || $order->userId !== $customerId) {
+        if ($order === null || !$this->isOrderAccessibleToCustomer($order, $customerId)) {
             return $this->envelopeError('NOT_FOUND', 'Order not found.', 404);
         }
 
@@ -247,6 +230,17 @@ final readonly class ShopCartCheckoutApiController
             'Direct order deletion via REST API is not supported; use customer cancellation.',
             405
         );
+    }
+
+    private function isOrderAccessibleToCustomer(Order $order, int $customerId): bool
+    {
+        if ($order->userId !== null && $order->userId === $customerId) {
+            return true;
+        }
+
+        return $this->customerService !== null
+            && $order->id > 0
+            && $this->customerService->getCustomerOrderDetail($customerId, $order->id) !== null;
     }
 
     /** @return array{0: ?int, 1: ?ResponseInterface} */
@@ -331,10 +325,8 @@ final readonly class ShopCartCheckoutApiController
             return $res;
         }
 
-        return $res->withAddedHeader(
-            'Set-Cookie',
-            \App\Modules\Shop\Cart\Application\Support\ShopCartCookieToken::buildSetCookieHeader($req, $token)
-        );
+        $cookie = \App\Modules\Shop\Cart\Application\Support\ShopCartCookieToken::buildSetCookieHeader($req, $token);
+        return $res->withAddedHeader('Set-Cookie', $cookie);
     }
 
     /** @return array<string, mixed> */

@@ -214,3 +214,9 @@
         </form>
     </div>
 </div>
+{% if is_shop|default(false) %}
+<script {{ csp_script_attr() }} src="{{ asset('/assets/engine/ai/ai-copilot-renderer.js') }}" defer></script>
+<script {{ csp_script_attr() }} src="{{ asset('/assets/engine/ai/ai-copilot-speech.js') }}" defer></script>
+<script {{ csp_script_attr() }} src="{{ asset('/assets/engine/ai/ai-copilot-workspace.js') }}" defer></script>
+<script {{ csp_script_attr() }} src="{{ asset('/assets/engine/ai/ai-copilot.js') }}" defer></script>
+{% endif %}

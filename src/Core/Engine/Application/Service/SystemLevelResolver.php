@@ -23,6 +23,7 @@ use App\Core\Tier\Application\Service\TierPrefixResolver;
 use App\Core\Tier\Domain\Model\AppTier;
 use App\Core\Tier\Domain\Service\TierRegistry;
 use PDO;
+use Psr\Http\Message\ServerRequestInterface;
 
 /**
  * System Level Resolver.
@@ -89,6 +90,23 @@ final readonly class SystemLevelResolver implements SystemLevelResolverInterface
         return AppTier::tryFromProfile($val)->value ?? strtolower(trim($val));
     }
 
+    public static function extractRequestTier(?ServerRequestInterface $request): ?string
+    {
+        if ($request !== null) {
+            $q = $request->getQueryParams();
+            $raw = $q['tier'] ?? $q['level'] ?? $q['scope'] ?? $q['target_tier'] ?? null;
+            if (is_string($raw) && trim($raw) !== '') {
+                return trim($raw);
+            }
+            $hdr = trim($request->getHeaderLine('X-Admin-Tier'));
+            if ($hdr !== '') {
+                return $hdr;
+            }
+        }
+
+        return self::resolveSessionLevel();
+    }
+
     public static function resolveEffectiveLevel(?string $explicitLevel = null, ?string $tablePrefix = null): string
     {
         $prefix = $tablePrefix ?? (new TierPrefixResolver())->resolvePrefix();
@@ -131,7 +149,7 @@ final readonly class SystemLevelResolver implements SystemLevelResolverInterface
         $targetTier = ($effectiveLevel !== null && $effectiveLevel !== '')
             ? AppTier::tryFromProfile($effectiveLevel) : null;
         $activeTier = (new TierPrefixResolver())->resolveTier();
-        if ($targetTier === null || !$activeTier->isPanel() || $targetTier->isPanel()) {
+        if ($targetTier === null || !$activeTier->isControlPlane() || $targetTier->isControlPlane()) {
             return null;
         }
         $isTestEnv = AppSecretKeyResolver::resolveEnvValue('APP_ENV') === 'test';

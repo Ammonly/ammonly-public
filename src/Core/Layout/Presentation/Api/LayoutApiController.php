@@ -141,7 +141,8 @@ final readonly class LayoutApiController implements LayoutBlockProviderInterface
         }
 
         $authorized = $this->permissionGuard !== null && (
-            $this->permissionGuard->canView($ctx, 'layout')
+            $this->permissionGuard->canView($ctx, 'layout_widgets')
+            || $this->permissionGuard->canView($ctx, 'layout')
             || $this->permissionGuard->canTool($ctx, 'system_settings')
         );
         if (!$authorized) {

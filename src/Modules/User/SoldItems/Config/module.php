@@ -18,7 +18,7 @@ return [
     'table_name' => \App\Core\Tier\Domain\Model\AppTier::from('crm')->moduleTable('sold_items'),
     'table_alias' => 'sitm',
     'route_url' => '/sold-items',
-    'api_endpoint' => '/htmx/engine/sold_items/list',
+    'api_endpoint' => '/api/v1/engine/sold_items/list',
     'icon_class' => $soldItemsIcon,
     'description' => 'Unified sold products, services, and digital entitlements registry module',
     'tier_id' => 3,

@@ -6,7 +6,7 @@
 #}
 {% set cat_slug = record.slug|default('')|trim %}
 {% set live_cat_url = cat_slug != '' ? ('/shop/category/' ~ cat_slug) : '' %}
-{% set active_tier_slug = current_level|default(active_tier|default('panel')) %}
+{% set active_tier_slug = current_level|default(active_tier|default('')) %}
 <div class="d-flex flex-column h-100">
     <div class="px-3 py-2 border-bottom bg-body d-flex align-items-center justify-content-between flex-wrap gap-2">
         <div class="d-flex align-items-center gap-2">

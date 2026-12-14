@@ -211,7 +211,7 @@ final readonly class OfflineModeService
      */
     public function propagateToRemotePeerIfPaired(AppTier $tier, array $state): bool
     {
-        if ($tier->isPanel()) {
+        if ($tier->isControlPlane()) {
             return false;
         }
         $peer = $this->peerKeyStore->getPeer($tier);

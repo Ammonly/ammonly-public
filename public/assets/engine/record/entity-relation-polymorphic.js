@@ -153,7 +153,7 @@
             '.engine-polymorphic-group[data-field-key="related_party_ref"]'
         );
         if (!partyGroup || !companyId) return;
-        fetch(`/api/v1/engine/companies/${companyId}`, {
+        globalThis.AmmonlyApiClient.raw(`/api/v1/engine/companies/${companyId}`, {
             headers: { 'Accept': 'application/json', 'X-Requested-With': 'XMLHttpRequest' }
         })
             .then(res => res.json())
@@ -168,7 +168,7 @@
     }
 
     function fetchEngineRecordJson(apiMod, recordId) {
-        return fetch(`/api/v1/engine/${apiMod}/${recordId}`, {
+        return globalThis.AmmonlyApiClient.raw(`/api/v1/engine/${apiMod}/${recordId}`, {
             headers: { 'Accept': 'application/json', 'X-Requested-With': 'XMLHttpRequest' }
         })
             .then(res => res.json())

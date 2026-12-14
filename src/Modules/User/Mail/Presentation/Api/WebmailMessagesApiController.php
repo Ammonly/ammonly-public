@@ -16,7 +16,7 @@ use App\Modules\Mail\Domain\Contract\WebmailMessageServiceInterface;
 use App\Modules\Mail\Domain\Contract\WebmailSenderServiceInterface;
 use App\Modules\Mail\Domain\Model\MailOutgoingMessageDto;
 use App\Modules\Mail\Domain\Model\MailSearchCriteriaDto;
-use App\Shared\Infrastructure\Http\ApiResponseTrait;
+use App\Shared\Infrastructure\{Http\ApiResponseTrait, Validation\RequestValidationService};
 use Exception;
 use Psr\Http\Message\ResponseFactoryInterface;
 use Psr\Http\Message\ResponseInterface;
@@ -337,7 +337,7 @@ final readonly class WebmailMessagesApiController
     public function send(ServerRequestInterface $request, int $id): ResponseInterface
     {
         $userId = (int) $this->currentUser->getId();
-        $body   = $this->parseJsonBody($request);
+        $body   = (new RequestValidationService())->extractSanitizedBody($request);
 
         $to       = (array) ($body['to'] ?? []);
         $subject  = (string) ($body['subject'] ?? '');

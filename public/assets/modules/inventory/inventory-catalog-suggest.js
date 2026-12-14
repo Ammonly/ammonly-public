@@ -8,6 +8,12 @@
  */
 
 (() => {
+    function clearDomNode(n) {
+        if (!n) return;
+        if (globalThis.AmmonlyDom?.clear) globalThis.AmmonlyDom.clear(n);
+        else if (n.replaceChildren) n.replaceChildren();
+        else n.textContent = "";
+    }
     let suggestDropdownEl = null;
     let activeSuggestSelectedIndex = -1;
     let activeSuggestMatches = [];
@@ -73,7 +79,7 @@
     function closeSuggestDropdown() {
         if (suggestDropdownEl) {
             suggestDropdownEl.style.display = "none";
-            suggestDropdownEl.innerHTML = "";
+            clearDomNode(suggestDropdownEl);
         }
         activeSuggestSelectedIndex = -1;
         activeSuggestMatches = [];
@@ -110,14 +116,11 @@
      * @param {string} str
      * @return {string}
      */
-    function escapeHtml(str) {
-        return String(str)
-            .replaceAll("&", "&amp;")
-            .replaceAll("<", "&lt;")
-            .replaceAll(">", "&gt;")
-            .replaceAll('"', "&quot;")
-            .replaceAll("'", "&#039;");
-    }
+    const escapeHtml = (val) => globalThis.AmmonlyUtils?.escapeHtml
+        ? globalThis.AmmonlyUtils.escapeHtml(val)
+        : String(val ?? "").replace(/[&<>"']/g, (c) => (
+            { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#039;" }[c]
+        ));
 
     /**
      * Highlights matched text in suggestion item labels.

@@ -7,7 +7,7 @@
   @var ModuleMetadata module Current module metadata.
 #}
 {% set current_base = base_path|default('') %}
-{% set active_tier_slug = current_level|default(active_tier|default('panel')) %}
+{% set active_tier_slug = current_level|default(active_tier|default('')) %}
 {% set loading_lbl = 'Loading storefront themes...'|trans('app')|default('Loading storefront themes...') %}
 <article id="view-tree-container-{{ module.name|e('html_attr') }}"
          class="card shadow-sm border border-secondary-subtle engine-view-tree-card mb-3

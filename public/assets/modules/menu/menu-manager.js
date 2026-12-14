@@ -31,6 +31,9 @@
     const getCsrfToken = () => globalThis.AmmonlyUtils?.getCsrfToken?.()
         || document.querySelector('meta[name="csrf-token"]')?.getAttribute("content") || "";
     const tr = (key, params = null) => (globalThis.AmmonlyUtils?.t || globalThis.t)?.(key, params) ?? key;
+    const askConfirm = (msg) => (globalThis.AmmonlyModal?.confirm
+        ? globalThis.AmmonlyModal.confirm(msg)
+        : Promise.resolve(typeof globalThis["confirm"] !== "function" || Boolean(globalThis["confirm"](msg))));
     const sanitizeIcon = (raw, fb = "bi bi-app") => {
         const fn = globalThis.AmmonlyMenuRenderers?.sanitizeIconClass;
         if (typeof fn === "function") return fn(raw, fb);
@@ -60,7 +63,7 @@
 
     async function apiFetch(url, options = {}) {
         const headers = { "Content-Type": "application/json", "X-CSRF-Token": getCsrfToken(), ...options.headers };
-        const res = await fetch(url, { ...options, headers });
+        const res = await globalThis.AmmonlyApiClient.raw(url, { ...options, headers });
         if (!res.ok) {
             const err = await res.json().catch(() => ({}));
             throw new Error(err.error || err.message || `${tr("HTTP error")} ${res.status}`);
@@ -349,7 +352,7 @@
             const delBtn = e.target.closest(".btn-delete-item");
             if (!delBtn) return;
             const label = delBtn.dataset.label || tr("item");
-            if (globalThis.confirm(tr('Are you sure you want to delete "{label}"?', { label }))) {
+            if (await askConfirm(tr('Are you sure you want to delete "{label}"?', { label }))) {
                 try {
                     const delId = Number.parseInt(delBtn.dataset.id, 10);
                     await apiFetch(`/api/v1/menu/items/${delId}?tier_id=${currentTierId}`, { method: "DELETE" });

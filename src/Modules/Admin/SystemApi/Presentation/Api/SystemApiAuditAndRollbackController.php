@@ -226,7 +226,7 @@ final readonly class SystemApiAuditAndRollbackController
 
     private function triggerRemoteRebuildIfConfigured(AppTier $tier): void
     {
-        if ($this->remoteTierClient === null || $tier->isPanel()) {
+        if ($this->remoteTierClient === null || $tier->isControlPlane()) {
             return;
         }
         $this->remoteTierClient->post($tier, '/api/v1/system/api-compiler/rebuild', [], ApiPlane::System);
@@ -234,7 +234,7 @@ final readonly class SystemApiAuditAndRollbackController
 
     private function resolveTargetTier(ServerRequestInterface $request): AppTier
     {
-        $raw = (string) ($request->getQueryParams()['tier'] ?? '');
+        $raw = \App\Core\Engine\Application\Service\SystemLevelResolver::extractRequestTier($request) ?? '';
 
         return ($raw !== '' ? AppTier::tryFromProfile($raw) : null) ?? AppTier::panel();
     }

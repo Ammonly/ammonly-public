@@ -15,7 +15,7 @@ return [
     'table_name' => \App\Core\Tier\Domain\Model\AppTier::from('panel')->menuTable(),
     'table_alias' => 'mn',
     'route_url' => '/system/menu',
-    'api_endpoint' => '/htmx/engine/system_menu/list',
+    'api_endpoint' => '/api/v1/engine/system_menu/list',
     'icon_class' => 'bi bi-list-nested',
     'tier' => 'panel',
     'has_list' => true,

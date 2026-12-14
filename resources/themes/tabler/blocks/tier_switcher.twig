@@ -2,28 +2,64 @@
 
 {#
   @file resources/themes/tabler/blocks/tier_switcher.twig
-  @description Overrideable Panel Tier Context Switcher UI plugin template (`sidebar-bottom` position).
+  @description Configurable Multi-Tier Context Switcher & Portal Launcher UI plugin (`#1081 layout_widgets`).
+               Completely tier-name agnostic: supports `default`, `compact`, `segmented_pills`, and `portal_launcher`.
 #}
-{% if app_profile|default('panel') == 'panel' %}
-    {% set current_tier = admin_active_tier() %}
-    {% set all_tiers = admin_all_tiers() %}
-    <div class="sidebar-tier-switcher-wrap d-flex align-items-center gap-2 min-w-0 ammonly-plugin-tier-switcher">
-        <i class="{{ current_tier.iconClass()|e('html_attr') }} text-secondary flex-shrink-0 sidebar-tier-icon"
-           aria-hidden="true"></i>
-        <select id="sidebar-tier-switcher"
-                class="form-select form-select-sm sidebar-tier-select min-w-0"
-                data-action="switch-admin-tier"
-                title="{{ ('users_tier_scope'|trans('app')|default('Tier'))|e('html_attr') }}"
-                aria-label="{{ ('users_tier_scope'|trans('app')|default('Tier'))|e('html_attr') }}">
+{% set current_tier = switcher_active_tier|default(admin_active_tier()) %}
+{% set all_tiers = switcher_tiers|default(admin_all_tiers()) %}
+{% set variant = switcher_variant|default(display_variant|default('default')) %}
+{% set scope_label = ('users_tier_scope'|trans('app')|default('Tier')) %}
+
+{% if all_tiers is not empty %}
+    {% if variant == 'segmented_pills' %}
+        <div class="d-inline-flex align-items-center gap-1 flex-wrap ammonly-plugin-tier-pills"
+             role="group"
+             aria-label="{{ scope_label|e('html_attr') }}">
             {% for tier in all_tiers %}
-            <option value="{{ tier.value|e('html_attr') }}"
-                    data-tier-id="{{ tier.tierId() }}"
-                    data-tier-prefix="{{ tier.prefix()|e('html_attr') }}"
-                    data-tier-url="{{ admin_tier_url(tier)|e('html_attr') }}"
-                    {% if tier == current_tier %}selected{% endif %}>
-                {{ ('tier_' ~ tier.value)|trans('app')|default(tier.displayName()) }}
-            </option>
+                {% set is_cur = tier == current_tier %}
+                <button type="button"
+                        class="btn btn-sm {{ is_cur ? 'btn-primary active' : 'btn-ghost-secondary' }}"
+                        data-switch-tier="{{ tier.value|e('html_attr') }}"
+                        data-tier-id="{{ tier.tierId() }}"
+                        aria-pressed="{{ is_cur ? 'true' : 'false' }}">
+                    <i class="{{ tier.iconClass()|e('html_attr') }} me-1" aria-hidden="true"></i>
+                    <span>{{ ('tier_' ~ tier.value)|trans('app')|default(tier.displayName()) }}</span>
+                </button>
             {% endfor %}
-        </select>
-    </div>
+        </div>
+    {% elseif variant == 'portal_launcher' %}
+        <nav class="d-inline-flex align-items-center gap-1 flex-wrap ammonly-plugin-tier-portals"
+             aria-label="{{ scope_label|e('html_attr') }}">
+            {% for tier in all_tiers %}
+                {% set is_cur = tier == current_tier %}
+                <a href="{{ tier.route()|e('html_attr') }}"
+                   class="btn btn-sm {{ is_cur ? 'btn-outline-primary active' : 'btn-ghost-secondary' }}"
+                   aria-current="{{ is_cur ? 'page' : 'false' }}">
+                    <i class="{{ tier.iconClass()|e('html_attr') }} me-1" aria-hidden="true"></i>
+                    <span>{{ ('tier_' ~ tier.value)|trans('app')|default(tier.displayName()) }}</span>
+                </a>
+            {% endfor %}
+        </nav>
+    {% else %}
+        <div class="sidebar-tier-switcher-wrap d-flex align-items-center gap-2 min-w-0 ammonly-plugin-tier-switcher">
+            <i class="{{ current_tier.iconClass()|e('html_attr') }} text-secondary flex-shrink-0 sidebar-tier-icon"
+               aria-hidden="true"></i>
+            <select id="sidebar-tier-switcher"
+                    class="form-select form-select-sm {{ variant == 'compact'
+                        ? 'w-auto'
+                        : 'sidebar-tier-select min-w-0' }}"
+                    data-action="switch-admin-tier"
+                    title="{{ scope_label|e('html_attr') }}"
+                    aria-label="{{ scope_label|e('html_attr') }}">
+                {% for tier in all_tiers %}
+                <option value="{{ tier.value|e('html_attr') }}"
+                        data-tier-id="{{ tier.tierId() }}"
+                        data-tier-prefix="{{ tier.prefix()|e('html_attr') }}"
+                        {% if tier == current_tier %}selected{% endif %}>
+                    {{ ('tier_' ~ tier.value)|trans('app')|default(tier.displayName()) }}
+                </option>
+                {% endfor %}
+            </select>
+        </div>
+    {% endif %}
 {% endif %}

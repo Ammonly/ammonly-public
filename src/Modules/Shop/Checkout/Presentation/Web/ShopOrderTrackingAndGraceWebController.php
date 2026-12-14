@@ -74,19 +74,27 @@ final readonly class ShopOrderTrackingAndGraceWebController
         $tracked = ($orderNo !== '' && $canViewOrder)
             ? $this->graceService->findTrackedOrder($orderNo, $token, $email)
             : null;
+        $isAuth = $customerId !== null && $customerId > 0;
+        $policy = new \App\Core\Security\Tier\Policy\StorefrontViewAccessPolicy();
+        $visitorCtx = ['is_authenticated' => $isAuth, 'user_id' => $isAuth ? $customerId : null];
+        $allCategories = $this->catalogService->getAllCategories();
         $accessories = ($tracked !== null && !empty($tracked['grace_eligible']))
-            ? $this->catalogService->getActiveProducts(limit: 4)
+            ? $this->catalogService->filterProductsByCategoryAccess(
+                $this->catalogService->getActiveProducts(limit: 4),
+                $allCategories,
+                $policy,
+                $visitorCtx
+            )
             : [];
 
         $cart = StorefrontWebContextHelper::resolveActiveCart(
             $request, $this->cartService, $this->sessionManager, $this->session
         );
         $cnt = $cart !== null ? $cart->totalQuantity() : 0;
-        $isAuth = $customerId !== null && $customerId > 0;
         $visibleCategories = $this->catalogService->filterAccessibleCategories(
-            $this->catalogService->getAllCategories(),
-            new \App\Core\Security\Tier\Policy\StorefrontViewAccessPolicy(),
-            ['is_authenticated' => $isAuth, 'user_id' => $isAuth ? $customerId : null]
+            $allCategories,
+            $policy,
+            $visitorCtx
         );
         $html = $this->twig->render('shop/order_tracking.twig', [
             'page_title'       => StorefrontWebContextHelper::translateLabel(

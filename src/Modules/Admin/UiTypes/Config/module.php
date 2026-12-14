@@ -15,7 +15,7 @@ return [
     'table_name' => \App\Core\Tier\Domain\Model\AppTier::from('panel')->coreTable('uitype_records'),
     'table_alias' => 'u',
     'route_url' => '/system/uitypes',
-    'api_endpoint' => '/htmx/engine/system_uitypes/list',
+    'api_endpoint' => '/api/v1/engine/system_uitypes/list',
     'icon_class' => 'bi bi-ui-checks',
     'description' => 'UI input field types catalog',
     'id' => 3,

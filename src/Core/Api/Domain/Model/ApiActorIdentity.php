@@ -39,6 +39,7 @@ final readonly class ApiActorIdentity
         public int $rateLimitPerMinute = 600,
         public int $maxRecordsPerHour = 10000,
         public bool $hasSystemRootContext = false,
+        public bool $isSuperuserContext = false,
     ) {
     }
 
@@ -135,11 +136,13 @@ final readonly class ApiActorIdentity
         $normalizedStructs = array_values(array_unique(array_map('intval', $this->structureIds)));
         sort($normalizedStructs);
 
+        $isPrivileged = $this->hasSystemRootContext || $this->isSuperuserContext;
+
         return new PermissionContext(
             actorUserId:       $this->boundUserId,
             actorIp:           $ipAddress,
-            isSuperuser:       $this->hasSystemRootContext,
-            ownerScopeEnabled: !$this->hasSystemRootContext,
+            isSuperuser:       $isPrivileged,
+            ownerScopeEnabled: !$isPrivileged,
             requestId:         $requestId,
             actorStructureIds: $normalizedStructs,
             actorProfileId:    $this->profileId,
@@ -173,6 +176,7 @@ final readonly class ApiActorIdentity
             'ownership_mode' => $this->ownershipMode->value,
             'scopes'         => $scopes,
             'sys_root'       => $this->hasSystemRootContext,
+            'is_super'       => $this->isSuperuserContext,
             'tier_epoch'     => $tierEpoch,
             'actor_epoch'    => $actorPermEpoch,
         ];

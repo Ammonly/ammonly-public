@@ -37,6 +37,13 @@ final readonly class MetadataStorefrontAndFieldReconciler
         '{"container_size":"container-xl","sub_layout":"b2b_quick_order","show_breadcrumbs":true,'
         . '"show_stepper":true,"show_free_shipping_bar":true,"show_trust_badges":true}';
 
+    /** @var array<string, array{0: int, 1: int}> */
+    private const array CRM_HELPER_MODULE_ID_ALIGNMENT = [
+        'pricing_lookup' => [2114, 2110],
+        'inventory'      => [2115, 2111],
+        'dav'            => [2116, 2112],
+    ];
+
     public function __construct(private PDO $pdo) {}
 
     /** @param array<string, bool> $existingTables Lower-cased live tables visible to the active connection. */
@@ -45,9 +52,185 @@ final readonly class MetadataStorefrontAndFieldReconciler
         $safePrefix = SqlIdentifierValidator::assertIdentifier($prefix, 'table_prefix');
 
         return $this->pruneRetiredShopCouponsModule($safePrefix, $existingTables)
+            + $this->reconcilePanelAboutRequirementsModule($safePrefix, $existingTables)
+            + $this->reconcileEngineModuleApiEndpoints($safePrefix, $existingTables)
+            + $this->reconcileMultiValueViewAccessFields($safePrefix, $existingTables)
+            + $this->reconcileMenuTargetTypePicklist1281($safePrefix, $existingTables)
+            + $this->reconcileCrmHelperModuleIds($safePrefix, $existingTables)
+            + $this->reconcileStorefrontMenuRecords($safePrefix, $existingTables)
             + $this->alignRelationsGridArchetypeFields($safePrefix, $existingTables)
             + $this->alignWorkloadActionSharedDefaults($safePrefix, $existingTables)
             + $this->reconcileStorefrontCartViewTemplates($safePrefix, $existingTables);
+    }
+
+    /** @param array<string, bool> $existingTables */
+    private function reconcilePanelAboutRequirementsModule(string $prefix, array $existingTables): int
+    {
+        $modTable = $prefix . 'core_module_records';
+        if ($prefix !== AppTier::panel()->prefix() || !isset($existingTables[$modTable])) {
+            return 0;
+        }
+        $cols = SqlTableSchemaHelper::getTableColumns($this->pdo, $modTable);
+        if (!isset($cols['system_key'], $cols['allowed_hosts'])) {
+            return 0;
+        }
+        $driver = (string) $this->pdo->getAttribute(PDO::ATTR_DRIVER_NAME);
+        $ig = $driver === 'sqlite' ? 'OR IGNORE' : 'IGNORE';
+        $qMod = SqlIdentifierValidator::quote($modTable);
+        $repairs = $this->execAffected(
+            "UPDATE {$ig} {$qMod} SET `id` = 1221, `system_key` = 'panel.requirements', `allowed_hosts` = '[1]' "
+            . "WHERE `id` = 2113 AND `name` = 'about_requirements'"
+        );
+        $repairs += $this->execAffected(
+            "UPDATE {$qMod} SET `system_key` = 'panel.requirements', `allowed_hosts` = '[1]' "
+            . "WHERE `id` = 1221 AND `name` = 'about_requirements' "
+            . "AND (`system_key` != 'panel.requirements' OR COALESCE(`allowed_hosts`, '') != '[1]')"
+        );
+        $fldTable = $prefix . 'core_field_records';
+        if (isset($existingTables[$fldTable])) {
+            $qFld = SqlIdentifierValidator::quote($fldTable);
+            $repairs += $this->execAffected("DELETE FROM {$qFld} WHERE `module_id` IN (1221, 2113)");
+        }
+
+        return $repairs;
+    }
+
+    /** @param array<string, bool> $existingTables */
+    private function reconcileEngineModuleApiEndpoints(string $prefix, array $existingTables): int
+    {
+        $modTable = $prefix . 'core_module_records';
+        if (!isset($existingTables[$modTable])) {
+            return 0;
+        }
+        $cols = SqlTableSchemaHelper::getTableColumns($this->pdo, $modTable);
+        if (!isset($cols['api_endpoint'])) {
+            return 0;
+        }
+        $qMod = SqlIdentifierValidator::quote($modTable);
+
+        return $this->execAffected(
+            "UPDATE {$qMod} SET `api_endpoint` = REPLACE(`api_endpoint`, '/htmx/engine/', '/api/v1/engine/') "
+            . "WHERE `api_endpoint` LIKE '/htmx/engine/%'"
+        );
+    }
+
+    /** @param array<string, bool> $existingTables */
+    private function reconcileMultiValueViewAccessFields(string $prefix, array $existingTables): int
+    {
+        $fldTable = $prefix . 'core_field_records';
+        if (!isset($existingTables[$fldTable])) {
+            return 0;
+        }
+        $cols = SqlTableSchemaHelper::getTableColumns($this->pdo, $fldTable);
+        if (!isset($cols['module_id'], $cols['field_key'], $cols['uitype_id'])) {
+            return 0;
+        }
+        $qFld = SqlIdentifierValidator::quote($fldTable);
+
+        return $this->execAffected(
+            "UPDATE {$qFld} SET `uitype_id` = 6015 "
+            . "WHERE `module_id` IN (2, 94, 122, 128, 1081) AND `field_key` = 'view_access' AND `uitype_id` = 6001"
+        );
+    }
+
+    /** @param array<string, bool> $existingTables */
+    private function reconcileMenuTargetTypePicklist1281(string $prefix, array $existingTables): int
+    {
+        $valTable = $prefix . 'core_picklist_value_records';
+        if (!isset($existingTables[$valTable])) {
+            return 0;
+        }
+        $cols = SqlTableSchemaHelper::getTableColumns($this->pdo, $valTable);
+        if (!isset($cols['picklist_id'], $cols['value'], $cols['label'], $cols['sort_order'], $cols['is_default'])) {
+            return 0;
+        }
+        $qVal = SqlIdentifierValidator::quote($valTable);
+
+        return $this->execAffected(
+            "UPDATE {$qVal} "
+            . "SET `label` = CASE WHEN `label` = 'Module View (CRUD / Tree)' "
+            . "THEN 'Module View (Legacy Alias)' ELSE `label` END, "
+            . "`sort_order` = CASE WHEN `sort_order` = 1 THEN 2 ELSE `sort_order` END, "
+            . "`is_default` = 0 "
+            . "WHERE `picklist_id` = 1281 AND `value` = 'module_view' "
+            . "AND (`is_default` = 1 OR `label` = 'Module View (CRUD / Tree)' OR `sort_order` = 1)"
+        );
+    }
+
+    /** @param array<string, bool> $existingTables */
+    private function reconcileCrmHelperModuleIds(string $prefix, array $existingTables): int
+    {
+        $modTable = $prefix . 'core_module_records';
+        if ($prefix !== AppTier::crm()->prefix() || !isset($existingTables[$modTable])) {
+            return 0;
+        }
+        $driver = (string) $this->pdo->getAttribute(PDO::ATTR_DRIVER_NAME);
+        $ignoreKw = $driver === 'sqlite' ? 'OR IGNORE' : 'IGNORE';
+        $qMod = SqlIdentifierValidator::quote($modTable);
+        $repairs = 0;
+        foreach (self::CRM_HELPER_MODULE_ID_ALIGNMENT as $modName => [$oldId, $newId]) {
+            $moved = $this->execAffected(
+                "UPDATE {$ignoreKw} {$qMod} SET `id` = {$newId} WHERE `id` = {$oldId} AND `name` = '{$modName}'"
+            );
+            if ($moved === 0) {
+                continue;
+            }
+            $repairs += $moved;
+            foreach ([
+                'core_field_records', 'core_section_records', 'core_filter_records',
+                'core_prefix_records', 'core_access_modules',
+            ] as $sfx) {
+                $child = $prefix . $sfx;
+                if (isset($existingTables[$child])) {
+                    $qChild = SqlIdentifierValidator::quote($child);
+                    $repairs += $this->execAffected(
+                        "UPDATE {$ignoreKw} {$qChild} SET `module_id` = {$newId} WHERE `module_id` = {$oldId}"
+                    );
+                    $this->execAffected("DELETE FROM {$qChild} WHERE `module_id` = {$oldId}");
+                }
+            }
+        }
+
+        return $repairs;
+    }
+
+    /** @param array<string, bool> $existingTables */
+    private function reconcileStorefrontMenuRecords(string $prefix, array $existingTables): int
+    {
+        $menuTable = $prefix . 'core_menu_records';
+        $isShopOrPanel = $prefix === AppTier::shop()->prefix() || $prefix === AppTier::panel()->prefix();
+        if (!$isShopOrPanel || !isset($existingTables[$menuTable])) {
+            return 0;
+        }
+        $cols = SqlTableSchemaHelper::getTableColumns($this->pdo, $menuTable);
+        if (!isset($cols['label'], $cols['route_url'], $cols['icon_class'], $cols['sort_order'], $cols['parent_id'])) {
+            return 0;
+        }
+        $qMenu = SqlIdentifierValidator::quote($menuTable);
+        $tierFilter = isset($cols['target_tier_id']) ? '`target_tier_id` = 4 AND ' : '';
+        $viewAccSet = isset($cols['view_access']) ? "`view_access` = 'public', " : '';
+        $driver = (string) $this->pdo->getAttribute(PDO::ATTR_DRIVER_NAME);
+        $ig = $driver === 'sqlite' ? 'OR IGNORE' : 'IGNORE';
+        $repairs = $this->execAffected(
+            "UPDATE {$qMenu} SET `label` = 'my_orders_nav', `route_url` = '/shop/account/orders', "
+            . "`icon_class` = 'bi bi-box-seam', `sort_order` = 2 "
+            . "WHERE {$tierFilter}`id` = 4210 AND `label` = 'Orders'"
+        ) + $this->execAffected(
+            "UPDATE {$qMenu} SET {$viewAccSet}`label` = 'nav_cart', `sort_order` = 8 "
+            . "WHERE {$tierFilter}`id` = 4220 AND `label` = 'Carts'"
+        );
+        foreach ([4671 => [4831, 'Dashboard'], 4672 => [4832, 'System'], 4673 => [4833, 'Notifications']] as $o => $m) {
+            $repairs += $this->execAffected(
+                "UPDATE {$ig} {$qMenu} SET `id` = {$m[0]} WHERE {$tierFilter}`id` = {$o} AND `label` = '{$m[1]}'"
+            );
+            $repairs += $this->execAffected(
+                "DELETE FROM {$qMenu} WHERE {$tierFilter}`id` = {$o} AND `label` = '{$m[1]}'"
+            );
+        }
+
+        return $repairs + $this->execAffected(
+            "UPDATE {$qMenu} SET `parent_id` = 4832 WHERE {$tierFilter}`id` = 4833 AND `parent_id` = 4672"
+        );
     }
 
     /** @param array<string, bool> $existingTables */
@@ -64,10 +247,19 @@ final readonly class MetadataStorefrontAndFieldReconciler
         }
         $qAct = SqlIdentifierValidator::quote($actTable);
 
-        return $this->execAffected(
+        $repairs = $this->execAffected(
             "UPDATE {$qAct} SET `is_shared` = 1 "
             . "WHERE `id` IN (74, 75) AND `name` IN ('add_widget', 'manage') AND `is_shared` = 0"
         );
+        if (isset($cols['module_id'])) {
+            $repairs += $this->execAffected(
+                "UPDATE {$qAct} SET `is_shared` = 0 "
+                . "WHERE `module_id` = 115 AND `name` IN ('change_level', 'clear_logs', 'download_logs') "
+                . 'AND `is_shared` = 1'
+            );
+        }
+
+        return $repairs;
     }
 
     /** @param array<string, bool> $existingTables */

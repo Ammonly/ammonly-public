@@ -16,13 +16,12 @@
      *
      * @returns {string} CSRF token.
      */
-    function getCsrfToken() {
-        const meta = document.querySelector('meta[name="csrf-token"]');
-        if (meta) {
-            return meta.getAttribute('content') || '';
-        }
-        return '';
-    }
+    const getCsrfToken = () => globalThis.AmmonlyApiClient?.getCsrfToken?.()
+        || globalThis.AmmonlyUtils?.getCsrfToken?.()
+        || (typeof document !== "undefined"
+            ? (document.querySelector?.('meta[name="csrf-token"]')?.getAttribute?.("content")
+                || document.querySelector?.('meta[name="csrf-token"]')?.content || "")
+            : "");
 
     /**
      * Opens the email picker modal dialog to select candidate emails.
@@ -62,7 +61,7 @@
 
         try {
             const url = `/htmx/engine/tickets/${ticketId}/emails/picker`;
-            const res = await fetch(url, {
+            const res = await globalThis.AmmonlyApiClient.raw(url, {
                 headers: { 'X-Requested-With': 'XMLHttpRequest' },
             });
 
@@ -113,7 +112,7 @@
 
             try {
                 const url = `/htmx/engine/tickets/${ticketId}/emails/picker?q=${encodeURIComponent(q)}`;
-                const res = await fetch(url, {
+                const res = await globalThis.AmmonlyApiClient.raw(url, {
                     headers: { 'X-Requested-With': 'XMLHttpRequest' },
                 });
                 if (res.ok) {
@@ -176,7 +175,7 @@
 
         try {
             const url = `/htmx/engine/tickets/${ticketId}/emails/link`;
-            const res = await fetch(url, {
+            const res = await globalThis.AmmonlyApiClient.raw(url, {
                 method: 'POST',
                 headers: {
                     'Content-Type': 'application/json',

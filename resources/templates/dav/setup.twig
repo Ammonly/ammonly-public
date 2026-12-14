@@ -1,0 +1,72 @@
+{# For full copyright and license information, please see the LICENSE.md file. #}
+{#
+  @file resources/templates/dav/setup.twig
+  @description Mobile CalDAV/CardDAV device onboarding landing page rendered within the active guest shell.
+#}
+{% extends active_shell_template.login_twig_template|default('layouts/guest_auth.twig') %}
+
+{% block content %}
+<div class="container-tight py-4 px-3">
+    <div class="text-center mb-4">
+        <span class="avatar avatar-lg rounded-circle bg-primary-lt text-primary shadow mb-3" aria-hidden="true">
+            <i class="bi bi-phone-fill fs-1"></i>
+        </span>
+        <h1 class="h2 mb-1">{{ 'Ammonly Groupware'|trans('app')|default('Ammonly Groupware') }}</h1>
+        <p class="text-body-secondary mb-0">
+            {{ 'Calendar and Contacts Synchronization'|trans('app')|default('Calendar and Contacts Synchronization') }}
+        </p>
+    </div>
+
+    <div class="card card-stacked shadow-sm border-secondary-subtle mb-3">
+        <div class="card-body">
+            <h2 class="card-title h3 mb-2">
+                <i class="bi bi-check2-circle text-success me-1" aria-hidden="true"></i>
+                {{ 'Device'|trans('app')|default('Device') }}: {{ device_name }}
+            </h2>
+            <p class="text-body-secondary small mb-3">
+                {{ 'Account'|trans('app')|default('Account') }}: <strong>{{ masked_email }}</strong>
+            </p>
+
+            <div class="mb-4 p-3 rounded bg-body-tertiary border border-secondary-subtle">
+                <div class="d-flex align-items-center mb-2">
+                    <i class="bi bi-apple fs-2 me-2" aria-hidden="true"></i>
+                    <div>
+                        <h3 class="h4 mb-0">Apple iPhone / iPad</h3>
+                        <small class="text-body-secondary">
+                            {{ 'Automatic configuration profile'
+                                |trans('app')|default('Automatic configuration profile') }}
+                        </small>
+                    </div>
+                </div>
+                <a href="{{ profile_url|e('html_attr') }}" class="btn btn-primary w-100 mb-2">
+                    <i class="bi bi-download me-1" aria-hidden="true"></i>
+                    {{ 'Download iOS Configuration Profile'
+                        |trans('app')|default('Download iOS Configuration Profile') }}
+                </a>
+                <ol class="small text-body-secondary ps-3 mb-0">
+                    <li>Click the button above and select <strong>Allow</strong>.</li>
+                    <li>Go to: <em>Settings &gt; Profile Downloaded &gt; Install</em>.</li>
+                    <li>Enter your device passcode and mail account password.</li>
+                </ol>
+            </div>
+
+            <div class="p-3 rounded bg-body-tertiary border border-secondary-subtle">
+                <div class="d-flex align-items-center mb-2">
+                    <i class="bi bi-android2 fs-2 text-success me-2" aria-hidden="true"></i>
+                    <div>
+                        <h3 class="h4 mb-0">Android Smartphone</h3>
+                        <small class="text-body-secondary">DAVx5 / CalDAV &amp; CardDAV</small>
+                    </div>
+                </div>
+                <a href="{{ davx5_url|e('html_attr') }}" class="btn btn-outline-success w-100 mb-2">
+                    <i class="bi bi-box-arrow-up-right me-1" aria-hidden="true"></i>
+                    {{ 'Open in DAVx5 App'|trans('app')|default('Open in DAVx5 App') }}
+                </a>
+                <p class="small text-body-secondary mb-0">
+                    Login account: <code>{{ masked_email }}</code>.
+                </p>
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}

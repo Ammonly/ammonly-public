@@ -74,13 +74,33 @@ final readonly class CapabilityEvaluator
             return false;
         }
 
-        $allowed = $this->profileRepo !== null
-            ? ($context->actorProfileId !== null
-                && $context->actorProfileId > 0
-                && $this->profileRepo->canViewModule($context->actorProfileId, $targetModule))
+        return $this->profileRepo !== null
+            ? $this->evaluateProfileBackedView($context, $targetModule)
             : $this->isModulePublicForContext($targetModule, $context->actorAccessId);
+    }
 
-        return $allowed;
+    private function evaluateProfileBackedView(PermissionContext $context, string $targetModule): bool
+    {
+        $explicitRead = null;
+        try {
+            $explicitRead = $this->accessRepo?->hasModuleActionPermission(
+                $targetModule,
+                $context->actorUserId,
+                $context->actorStructureIds,
+                'read',
+                $context->actorAccessId
+            );
+        } catch (\PDOException) {
+            $explicitRead = null;
+        }
+        if ($explicitRead !== null) {
+            return $explicitRead;
+        }
+
+        return $this->profileRepo !== null
+            && $context->actorProfileId !== null
+            && $context->actorProfileId > 0
+            && $this->profileRepo->canViewModule($context->actorProfileId, $targetModule);
     }
 
     private function isModulePublicForContext(string $moduleName, ?int $actorAccessId): bool

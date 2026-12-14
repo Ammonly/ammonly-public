@@ -13,20 +13,18 @@
     const __t = (s) => (globalThis.AmmonlyUtils?.t || globalThis.t)?.(s) ?? s;
     const mountedWidgets = new WeakSet();
 
-    function escapeHtml(str) {
-        if (!str && str !== 0) { return ""; }
-        return String(str)
-            .replaceAll("&", "&amp;")
-            .replaceAll("<", "&lt;")
-            .replaceAll(">", "&gt;")
-            .replaceAll('"', "&quot;")
-            .replaceAll("'", "&#039;");
-    }
+    const escapeHtml = (val) => globalThis.AmmonlyUtils?.escapeHtml
+        ? globalThis.AmmonlyUtils.escapeHtml(val)
+        : String(val ?? "").replace(/[&<>"']/g, (c) => (
+            { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#039;" }[c]
+        ));
 
-    function getCsrfToken() {
-        return document.querySelector?.('meta[name="csrf-token"]')?.getAttribute("content")
-            || document.querySelector?.('input[name="_csrf"]')?.value || "";
-    }
+    const getCsrfToken = () => globalThis.AmmonlyApiClient?.getCsrfToken?.()
+        || globalThis.AmmonlyUtils?.getCsrfToken?.()
+        || (typeof document !== "undefined"
+            ? (document.querySelector?.('meta[name="csrf-token"]')?.getAttribute?.("content")
+                || document.querySelector?.('meta[name="csrf-token"]')?.content || "")
+            : "");
 
     function prefixUrl(path) {
         const prefix = globalThis.AmmonlyUtils?.resolveBasePath?.() || document.body?.dataset?.basePath || "";
@@ -58,7 +56,7 @@
         const feedEl = widgetEl.querySelector?.('[data-timeline-role="feed"]');
         if (!mod || !id || !feedEl) { return; }
         const url = prefixUrl(`/api/v1/engine/${mod}/${id}/activity-stream?type=${encodeURIComponent(typeFilter)}`);
-        const res = await globalThis.fetch(url, { headers: { "Accept": "application/json" } });
+        const res = await globalThis.AmmonlyApiClient.raw(url, { headers: { "Accept": "application/json" } });
         const json = await res.json().catch(() => ({}));
         const entries = Array.isArray(json?.data?.entries) ? json.data.entries : [];
         feedEl.innerHTML = entries.length > 0
@@ -73,7 +71,7 @@
         const id = encodeURIComponent(widgetEl.dataset?.recordId || "");
         if (!content || !mod || !id) { return false; }
 
-        const res = await globalThis.fetch(prefixUrl(`/api/v1/engine/${mod}/${id}/quick-note`), {
+        const res = await globalThis.AmmonlyApiClient.raw(prefixUrl(`/api/v1/engine/${mod}/${id}/quick-note`), {
             method: "POST",
             headers: {
                 "Content-Type": "application/json",
@@ -102,7 +100,7 @@
         const url = prefixUrl(
             `/api/v1/engine/${mod}/${id}/activity-stream?autocomplete_mention=${encodeURIComponent(match[1])}`
         );
-        const res = await globalThis.fetch(url, { headers: { "Accept": "application/json" } });
+        const res = await globalThis.AmmonlyApiClient.raw(url, { headers: { "Accept": "application/json" } });
         const json = await res.json().catch(() => ({}));
         const users = Array.isArray(json?.data?.users) ? json.data.users : [];
         if (users.length === 0) {
@@ -126,7 +124,7 @@
 
     async function completeCalendarAndScheduleFollowup(eventId, options = {}) {
         const url = prefixUrl(`/api/v1/engine/calendar/${encodeURIComponent(eventId)}/complete-and-followup`);
-        const res = await globalThis.fetch(url, {
+        const res = await globalThis.AmmonlyApiClient.raw(url, {
             method: "POST",
             headers: {
                 "Content-Type": "application/json",

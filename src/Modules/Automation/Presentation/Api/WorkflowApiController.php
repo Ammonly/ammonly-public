@@ -15,13 +15,13 @@ use App\Core\Engine\Domain\Model\PermissionContext;
 use App\Core\Http\Application\Service\FileDownloadService;
 use App\Core\Tier\Application\Service\TierPrefixResolver;
 use App\Modules\Automation\Application\Security\WorkflowGraphDefinitionGuard;
-use App\Modules\Automation\Application\Service\WorkflowDagEngine;
-use App\Modules\Automation\Application\Service\WorkflowPackageSerializer;
-use App\Modules\Automation\Application\Service\WorkflowSummaryBuilder;
-use App\Modules\Automation\Domain\Model\Workflow;
-use App\Modules\Automation\Domain\Repository\WorkflowRepositoryInterface;
-use App\Modules\Automation\Domain\Service\WorkflowBlueprintCatalog;
-use App\Shared\Infrastructure\Http\ApiResponseTrait;
+use App\Modules\Automation\Application\Service\{
+    WorkflowDagEngine, WorkflowPackageSerializer, WorkflowSummaryBuilder,
+};
+use App\Modules\Automation\Domain\{
+    Model\Workflow, Repository\WorkflowRepositoryInterface, Service\WorkflowBlueprintCatalog,
+};
+use App\Shared\Infrastructure\{Http\ApiResponseTrait, Validation\RequestValidationService};
 use App\Shared\Utils\JsonArrayHelper;
 use InvalidArgumentException;
 use Nyholm\Psr7\Factory\Psr17Factory;
@@ -57,11 +57,7 @@ final readonly class WorkflowApiController
         $this->summaryBuilder = new WorkflowSummaryBuilder($this->serializer);
         $this->fileDownloadService = new FileDownloadService(null, $this->psr17, $this->psr17);
         $this->recordAuthorizer = new WorkflowApiRecordAuthorizer(
-            $this->workflowRepo,
-            $authorizer,
-            $crudService,
-            $this->psr17,
-            $permissionGuard
+            $this->workflowRepo, $authorizer, $crudService, $this->psr17, $permissionGuard
         );
     }
 
@@ -89,7 +85,7 @@ final readonly class WorkflowApiController
     public function actionSaveGraph(ServerRequestInterface $req, int $id, PermissionContext $ctx): ResponseInterface
     {
         [$workflow, $err] = $this->recordAuthorizer->requireWorkflow($id, $ctx, true, 'edit');
-        $payload = $this->parseJsonBody($req);
+        $payload = (new RequestValidationService())->extractSanitizedBody($req);
         if ($err !== null || $workflow === null) {
             return $err ?? $this->jsonError($this->psr17, self::ERROR_WORKFLOW_NOT_FOUND, 404);
         }
@@ -110,7 +106,7 @@ final readonly class WorkflowApiController
         if ($err !== null || $workflow === null) {
             return $err ?? $this->jsonError($this->psr17, self::ERROR_WORKFLOW_NOT_FOUND, 404);
         }
-        $recordId = (int) ($this->parseJsonBody($req)['record_id'] ?? 0);
+        $recordId = (int) (((new RequestValidationService())->extractSanitizedBody($req))['record_id'] ?? 0);
         $record = $this->recordAuthorizer->readAuthorizedTargetRecord($workflow->targetModule, $recordId, $ctx, true);
         if ($record === null) {
             return $this->jsonError($this->psr17, 'Permission denied for the target record.', 403);
@@ -198,7 +194,7 @@ final readonly class WorkflowApiController
 
     public function actionImport(ServerRequestInterface $request, PermissionContext $context): ResponseInterface
     {
-        $payload = $this->parseJsonBody($request);
+        $payload = (new RequestValidationService())->extractSanitizedBody($request);
         $targetId = isset($payload['workflow_id']) && (int) $payload['workflow_id'] > 0
             ? (int) $payload['workflow_id'] : null;
         $denied = $this->recordAuthorizer->assertModuleAccess($context, true)
@@ -235,7 +231,7 @@ final readonly class WorkflowApiController
 
     public function actionSaveWizard(ServerRequestInterface $request, PermissionContext $context): ResponseInterface
     {
-        $payload = $this->parseJsonBody($request);
+        $payload = (new RequestValidationService())->extractSanitizedBody($request);
         $targetId = isset($payload['workflow_id']) && (int) $payload['workflow_id'] > 0
             ? (int) $payload['workflow_id'] : null;
         $denied = $this->recordAuthorizer->assertModuleAccess($context, true)
@@ -260,7 +256,7 @@ final readonly class WorkflowApiController
     public function actionSavePinData(ServerRequestInterface $req, int $id, PermissionContext $ctx): ResponseInterface
     {
         [$workflow, $err] = $this->recordAuthorizer->requireWorkflow($id, $ctx, true, 'edit');
-        $payload = $this->parseJsonBody($req);
+        $payload = (new RequestValidationService())->extractSanitizedBody($req);
         $nodeId = trim((string) ($payload['node_id'] ?? ''));
         if ($err !== null || $workflow === null || $nodeId === '') {
             return $err ?? $this->jsonError($this->psr17, 'Missing node_id for pinData.', 422);
@@ -289,7 +285,7 @@ final readonly class WorkflowApiController
 
     public function actionApplyBlueprint(ServerRequestInterface $request, PermissionContext $context): ResponseInterface
     {
-        $payload = $this->parseJsonBody($request);
+        $payload = (new RequestValidationService())->extractSanitizedBody($request);
         $blueprintKey = trim((string) ($payload['blueprint_key'] ?? ''));
         $targetId = isset($payload['workflow_id']) && (int) $payload['workflow_id'] > 0
             ? (int) $payload['workflow_id'] : null;
@@ -343,7 +339,9 @@ final readonly class WorkflowApiController
             return $err ?? $this->jsonError($this->psr17, self::ERROR_WORKFLOW_NOT_FOUND, 404);
         }
 
-        return $this->executeReplayPayload($workflow, $id, $runId, $this->parseJsonBody($req), $ctx);
+        $body = (new RequestValidationService())->extractSanitizedBody($req);
+
+        return $this->executeReplayPayload($workflow, $id, $runId, $body, $ctx);
     }
 
     /** @param array<string, mixed> $payload */
@@ -376,7 +374,7 @@ final readonly class WorkflowApiController
     {
         $pfx = (new TierPrefixResolver())->resolvePrefix();
         $tier = \App\Core\Tier\Domain\Model\AppTier::tryFromPrefix($pfx);
-        $base = ($tier !== null && !$tier->isPanel()) ? ('/' . $tier->folderName()) : '/panel';
+        $base = ($tier !== null && !$tier->isControlPlane()) ? ('/' . $tier->folderName()) : '/panel';
 
         return $base . '/automation/workflows/' . $workflowId;
     }

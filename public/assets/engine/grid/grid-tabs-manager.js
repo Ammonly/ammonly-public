@@ -8,27 +8,31 @@
  * @module EngineGrid/TabsManager
  */
 (function (root) {
+    function clearDomNode(n) {
+        if (!n) return;
+        if (globalThis.AmmonlyDom?.clear) globalThis.AmmonlyDom.clear(n);
+        else if (n.replaceChildren) n.replaceChildren();
+        else n.textContent = "";
+    }
     const __t = (s) => (globalThis.AmmonlyUtils?.t || globalThis.t)?.(s) ?? s;
+    const askConfirm = (msg) => (globalThis.AmmonlyModal?.confirm
+        ? globalThis.AmmonlyModal.confirm(msg)
+        : Promise.resolve(typeof globalThis["confirm"] !== "function" || Boolean(globalThis["confirm"](msg))));
     const notify = (type, msg) =>
         (globalThis.AmmonlyUtils?.showToast || globalThis.AmmonlyWidgetManager?.showToast || globalThis.showToast)?.(
             type === "danger" ? msg : type,
             type
         );
 
-    function getCsrfToken() {
-        return document.querySelector('meta[name="csrf-token"]')?.getAttribute("content") || "";
-    }
+    const getCsrfToken = () => globalThis.AmmonlyApiClient?.getCsrfToken?.()
+        || globalThis.AmmonlyUtils?.getCsrfToken?.()
+        || (typeof document !== "undefined"
+            ? (document.querySelector?.('meta[name="csrf-token"]')?.getAttribute?.("content")
+                || document.querySelector?.('meta[name="csrf-token"]')?.content || "")
+            : "");
 
     function withTierParam(url) {
-        const m = /[?&](?:tier|level)=([^&#]+)/.exec(String(globalThis.location?.search || ""));
-        const domTier = document.querySelector(
-            ".dashboard-section[data-tier], .engine-module-section[data-tier]"
-        )?.dataset?.tier || "";
-        const tier = (m?.[1] ? decodeURIComponent(m[1]) : domTier).trim().toLowerCase();
-        const prefixed = globalThis.AmmonlyUtils?.prefixPath ? globalThis.AmmonlyUtils.prefixPath(url) : url;
-        if (!tier) return prefixed;
-        const sep = prefixed.includes("?") ? "&" : "?";
-        return `${prefixed}${sep}tier=${encodeURIComponent(tier)}`;
+        return globalThis.AmmonlyUtils?.prefixPath ? globalThis.AmmonlyUtils.prefixPath(url) : url;
     }
 
     function safeNavigate(url) {
@@ -147,7 +151,7 @@
         const spec = buildSaveTabSpec(idVal, moduleName, label, iconClass, isShared);
         if (saveBtn) saveBtn.disabled = true;
         try {
-            const res = await fetch(withTierParam(spec.endpoint), {
+            const res = await globalThis.AmmonlyApiClient.raw(withTierParam(spec.endpoint), {
                 method: spec.method,
                 headers: {
                     "Content-Type": "application/json",
@@ -175,13 +179,12 @@
     async function handleDeleteGridTab(triggerEl) {
         const tabId = triggerEl?.dataset?.tabId || "";
         if (!tabId) return;
-        const confirmed = typeof globalThis.confirm === "function"
-            ? globalThis.confirm(__t("Delete this tab? Placed widgets will return to the Primary tab."))
-            : true;
+        const confirmed = await askConfirm(__t("Delete this tab? Placed widgets will return to the Primary tab."));
         if (!confirmed) return;
 
         try {
-            const res = await fetch(withTierParam(`/api/v1/engine/grid-tabs/${encodeURIComponent(tabId)}`), {
+            const res = await globalThis.AmmonlyApiClient.raw(
+                withTierParam(`/api/v1/engine/grid-tabs/${encodeURIComponent(tabId)}`), {
                 method: "DELETE",
                 headers: { Accept: "application/json", "X-CSRF-Token": getCsrfToken() },
             });
@@ -223,7 +226,7 @@
         if (!relationId || !relInput || !selectEl) return;
 
         relInput.value = String(relationId);
-        selectEl.innerHTML = "";
+        clearDomNode(selectEl);
         const tabs = collectAvailableTabsFromDom();
         tabs.forEach((t) => {
             const opt = document.createElement("option");
@@ -246,7 +249,8 @@
         const tabId = rawTab !== "" ? Number.parseInt(rawTab, 10) : null;
         if (confirmBtn) confirmBtn.disabled = true;
         try {
-            const res = await fetch(withTierParam(`/api/v1/engine/widgets/${encodeURIComponent(relationId)}/tab`), {
+            const res = await globalThis.AmmonlyApiClient.raw(
+                withTierParam(`/api/v1/engine/widgets/${encodeURIComponent(relationId)}/tab`), {
                 method: "PATCH",
                 headers: {
                     "Content-Type": "application/json",

@@ -11,18 +11,20 @@
 
 (function () {
     const __t = (s) => (globalThis.AmmonlyUtils?.t || globalThis.t)?.(s) ?? s;
+    const askConfirm = (msg) => (globalThis.AmmonlyModal?.confirm
+        ? globalThis.AmmonlyModal.confirm(msg)
+        : Promise.resolve(typeof globalThis["confirm"] !== "function" || Boolean(globalThis["confirm"](msg))));
     /**
      * Retrieves CSRF token from DOM meta tag or global header.
      *
      * @returns {string} CSRF token.
      */
-    function getCsrfToken() {
-        const meta = document.querySelector('meta[name="csrf-token"]');
-        if (meta) {
-            return meta.getAttribute('content') || '';
-        }
-        return '';
-    }
+    const getCsrfToken = () => globalThis.AmmonlyApiClient?.getCsrfToken?.()
+        || globalThis.AmmonlyUtils?.getCsrfToken?.()
+        || (typeof document !== "undefined"
+            ? (document.querySelector?.('meta[name="csrf-token"]')?.getAttribute?.("content")
+                || document.querySelector?.('meta[name="csrf-token"]')?.content || "")
+            : "");
 
     /**
      * Automatically links a newly created record with the parent source record
@@ -44,7 +46,7 @@
                 `/htmx/engine/${encodeURIComponent(sourceModule)}/${encodeURIComponent(sourceId)}`
                 + `/relations/${encodeURIComponent(targetModule)}/link`
             );
-            const res = await fetch(url, {
+            const res = await globalThis.AmmonlyApiClient.raw(url, {
                 method: 'POST',
                 headers: {
                     'Content-Type': 'application/json',
@@ -166,7 +168,7 @@
         if (!sourceModule || !sourceId || !targetModule || !targetId) {
             return;
         }
-        if (!globalThis.confirm(__t('Are you sure you want to unlink this relation?'))) {
+        if (!(await askConfirm(__t('Are you sure you want to unlink this relation?')))) {
             return;
         }
 
@@ -183,7 +185,7 @@
                 `/htmx/engine/${encodeURIComponent(sourceModule)}/${encodeURIComponent(sourceId)}`
                 + `/relations/${encodeURIComponent(targetModule)}/unlink/${encodeURIComponent(targetId)}`
             );
-            const res = await fetch(url, {
+            const res = await globalThis.AmmonlyApiClient.raw(url, {
                 method: 'DELETE',
                 headers: { 'X-CSRF-Token': getCsrfToken(), 'X-Requested-With': 'XMLHttpRequest' }
             });
@@ -231,7 +233,7 @@
                 `/htmx/engine/${encodeURIComponent(sourceModule)}/${encodeURIComponent(sourceId)}`
                 + `/relations/${encodeURIComponent(targetModule)}`
             );
-            const res = await fetch(url, {
+            const res = await globalThis.AmmonlyApiClient.raw(url, {
                 headers: { 'X-Requested-With': 'XMLHttpRequest' }
             });
             if (res.ok) {

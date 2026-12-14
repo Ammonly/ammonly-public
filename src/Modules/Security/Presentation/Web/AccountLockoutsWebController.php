@@ -16,9 +16,8 @@ use App\Core\Engine\Domain\Model\PermissionContext;
 use App\Core\Security\Middleware\PermissionContextMiddleware;
 use App\Core\Tier\Application\Service\TierPrefixResolver;
 use App\Core\Tier\Domain\Model\AppTier;
+use App\Modules\Security\Application\Service\AccountLockoutConsoleService;
 use App\Modules\Security\Domain\Model\AccountLockout;
-use App\Modules\Security\Domain\Repository\AccountLockoutRepositoryInterface;
-use App\Modules\User\Domain\Repository\UserRepositoryInterface;
 use Psr\Http\Message\ResponseFactoryInterface;
 use Psr\Http\Message\ResponseInterface;
 use Psr\Http\Message\ServerRequestInterface;
@@ -26,8 +25,6 @@ use Twig\Environment as TwigEnvironment;
 use Yiisoft\Session\SessionInterface;
 
 /**
- * AccountLockoutsWebController.
- *
  * Renders the administrative dashboard for monitoring and managing account lockouts.
  */
 final readonly class AccountLockoutsWebController
@@ -37,8 +34,7 @@ final readonly class AccountLockoutsWebController
     public function __construct(
         private TwigEnvironment $twig,
         private ResponseFactoryInterface $responseFactory,
-        private AccountLockoutRepositoryInterface $lockoutRepository,
-        private UserRepositoryInterface $userRepository,
+        private AccountLockoutConsoleService $consoleService,
         private ?PermissionGuard $permissionGuard = null,
         private ?AppTier $activeTier = null,
         private ?SessionInterface $session = null,
@@ -57,85 +53,40 @@ final readonly class AccountLockoutsWebController
         $queryParams = $request->getQueryParams();
         $statusFilter = (string) ($queryParams['status'] ?? 'active');
         $search = (string) ($queryParams['search'] ?? '');
-        $rawTier = $queryParams['tier'] ?? $queryParams['level']
-            ?? SystemLevelResolver::resolveEffectiveLevel(null);
-        $activeTier = AppTier::tryFromProfile((string) $rawTier) ?? AppTier::panel();
+        $effectiveLevel = SystemLevelResolver::resolveEffectiveLevel(null);
+        $activeTier = AppTier::tryFromProfile($effectiveLevel) ?? AppTier::controlPlane();
 
-        /** @var AccountLockoutRepositoryInterface $lockoutRepo */
-        $lockoutRepo = method_exists($this->lockoutRepository, 'forTier')
-            ? $this->lockoutRepository->forTier($activeTier)
-            : $this->lockoutRepository;
-        /** @var UserRepositoryInterface $userRepo */
-        $userRepo = method_exists($this->userRepository, 'forTier')
-            ? $this->userRepository->forTier($activeTier)
-            : $this->userRepository;
-
-        $lockouts = $lockoutRepo->findAll(
-            limit: 50,
-            offset: 0,
+        $overview = $this->consoleService->getLockoutsOverview(
+            tier: $activeTier,
             statusFilter: $statusFilter,
-            search: $search
-        );
-        $totalCount = $lockoutRepo->countAll(statusFilter: $statusFilter, search: $search);
-        $activeCount = $lockoutRepo->countAll(statusFilter: 'active');
-
-        $items = array_map(
-            fn(AccountLockout $l): array => $this->formatLockoutRow($l, $userRepo),
-            $lockouts
+            search: $search,
+            limit: 50,
+            includeActiveCount: true
         );
 
-        $html = $this->twig->render('security/lockouts_index.twig', [
-            'items'         => $items,
-            'total_count'   => $totalCount,
-            'active_count'  => $activeCount,
+        return (new \App\Core\Engine\Presentation\Web\Support\CentralModuleWorkspaceRenderer(
+            $this->twig,
+            $this->responseFactory
+        ))->renderStandaloneWorkspace($request, 'account_lockouts', 'security/lockouts_index.twig', [
+            'items'         => $overview['items'],
+            'total_count'   => $overview['total_count'],
+            'active_count'  => $overview['active_count'],
             'active_tier'   => $activeTier->value,
             'current_level' => $activeTier->value,
         ]);
-
-        $response = $this->responseFactory->createResponse(200);
-        $response->getBody()->write($html);
-
-        return $response->withHeader('Content-Type', self::CONTENT_TYPE_HTML);
     }
 
     /**
-     * Maps an AccountLockout entity to a template-ready view array with user status lookup.
-     *
      * @return array<string, mixed>
      */
-    public function formatLockoutRow(
-        AccountLockout $lockout,
-        ?UserRepositoryInterface $userRepo = null
-    ): array {
-        $subjectId = $lockout->getSubjectId();
-        $repo = $userRepo ?? $this->userRepository;
-        $user = ($subjectId !== null && $subjectId > 0) ? $repo->findById($subjectId) : null;
-        $isUserActive = $user !== null && $user->isActive();
-
-        $remainingSeconds = $lockout->getRemainingSeconds();
-        $remainingMinutes = (int) ceil($remainingSeconds / 60);
-
-        return [
-            'id'                    => $lockout->getId(),
-            'subject_type'          => $lockout->getSubjectType(),
-            'subject_id'            => $lockout->getSubjectId(),
-            'login_identifier'      => $lockout->getLoginIdentifier(),
-            'lockout_type'          => $lockout->getLockoutType()->value,
-            'status'                => $lockout->getStatus()->value,
-            'failed_attempts_count' => $lockout->getFailedAttemptsCount(),
-            'source_ips'            => $lockout->getSourceIps(),
-            'locked_at'             => $lockout->getLockedAt()->format('Y-m-d H:i:s'),
-            'locked_until'          => $lockout->getLockedUntil()?->format('Y-m-d H:i:s'),
-            'is_active'             => $lockout->isCurrentlyActive(),
-            'remaining_minutes'     => $remainingMinutes,
-            'unlock_note'           => $lockout->getUnlockNote(),
-            'is_user_active'        => $isUserActive,
-        ];
+    public function formatLockoutRow(AccountLockout $lockout, ?AppTier $tier = null): array
+    {
+        return $this->consoleService->formatLockoutRow($lockout, $tier);
     }
 
     private function isAuthorized(ServerRequestInterface $request): bool
     {
-        if (!$this->resolveRequestTier($request)->isPanel()) {
+        if (!$this->resolveRequestTier($request)->isControlPlane()) {
             return false;
         }
 
@@ -150,7 +101,7 @@ final readonly class AccountLockoutsWebController
 
         $cannotView = $ctx === null
             || !$ctx->isAuthenticated()
-            || $ctx->actorTierId !== AppTier::panel()->tierId()
+            || $ctx->actorTierId !== AppTier::controlPlane()->tierId()
             || $this->permissionGuard === null;
         if ($cannotView) {
             return false;

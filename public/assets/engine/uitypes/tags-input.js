@@ -10,17 +10,20 @@
  */
 
 (function (root) {
+    function clearDomNode(n) {
+        if (!n) return;
+        if (globalThis.AmmonlyDom?.clear) globalThis.AmmonlyDom.clear(n);
+        else if (n.replaceChildren) n.replaceChildren();
+        else n.textContent = "";
+    }
     const __t = (s) => (globalThis.AmmonlyUtils?.t || globalThis.t)?.(s) ?? s;
 
-    function getCsrfToken() {
-        if (typeof root.getCsrfToken === "function") {
-            const token = root.getCsrfToken();
-            if (token) {
-                return token;
-            }
-        }
-        return document.querySelector('meta[name="csrf-token"]')?.getAttribute("content") || "";
-    }
+    const getCsrfToken = () => globalThis.AmmonlyApiClient?.getCsrfToken?.()
+        || globalThis.AmmonlyUtils?.getCsrfToken?.()
+        || (typeof document !== "undefined"
+            ? (document.querySelector?.('meta[name="csrf-token"]')?.getAttribute?.("content")
+                || document.querySelector?.('meta[name="csrf-token"]')?.content || "")
+            : "");
 
     function notify(type, message) {
         if (typeof root.showToast === "function") {
@@ -78,7 +81,7 @@
                 return;
             }
 
-            fetch(`/api/v1/engine/tags/module/${moduleId}/inline`, {
+            globalThis.AmmonlyApiClient.raw(`/api/v1/engine/tags/module/${moduleId}/inline`, {
                 method: "POST",
                 headers: {
                     "Content-Type": "application/json",
@@ -196,7 +199,7 @@
             }
         }
         const cleanTags = tagItems.map((t) => String(t || "").trim()).filter(Boolean);
-        tagsBox.innerHTML = "";
+        clearDomNode(tagsBox);
         if (cleanTags.length === 0) {
             const emptySpan = document.createElement("span");
             emptySpan.className = "text-secondary engine-field-value-text";

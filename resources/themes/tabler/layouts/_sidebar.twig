@@ -45,6 +45,7 @@
             {% if has_configured_plugins() %}
                 {{ render_position('sidebar-bottom', 'tabler') }}
             {% else %}
+                {% if tier_supports_multi_tier_management() %}
                 <div class="sidebar-bottom-left flex-grow-1 min-w-0">
                     {{ render_plugin(
                         'ui_sidebar_tier_switcher',
@@ -52,7 +53,8 @@
                         'App\\Core\\Tier\\Presentation\\Block\\TierSwitcherPluginBlock'
                     ) }}
                 </div>
-                <div class="sidebar-bottom-right flex-shrink-0">
+                {% endif %}
+                <div class="sidebar-bottom-right flex-shrink-0 ms-auto">
                     {{ render_plugin(
                         'ui_sidebar_collapse_toggle',
                         {},

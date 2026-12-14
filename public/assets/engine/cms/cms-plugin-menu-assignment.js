@@ -280,8 +280,7 @@
         const statusEl = root.querySelector(".js-ma-status"), saveBtn = root.querySelector(".js-ma-save-btn");
         if (!state.canEdit || state.recordId <= 0) return;
         const serialized = serializeMenuIds(state.mode, state.selectedIds);
-        const qs = state.tier !== "" ? `?tier=${encodeURIComponent(state.tier)}` : "";
-        const url = `${state.basePath}/api/v1/engine/${encodeURIComponent(state.module)}/${state.recordId}${qs}`;
+        const url = `${state.basePath}/api/v1/engine/${encodeURIComponent(state.module)}/${state.recordId}`;
         if (saveBtn) saveBtn.disabled = true;
         if (statusEl) statusEl.textContent = t("Saving menu assignment...", "Saving menu assignment...");
         try {
@@ -293,8 +292,11 @@
             const headers = {
                 "Content-Type": "application/json", "Accept": "application/json",
                 "X-CSRF-Token": getCsrfToken(), "X-Requested-With": "XMLHttpRequest",
+                ...(state.tier ? { "X-Admin-Tier": state.tier } : {}),
             };
-            const resp = await globalThis.fetch(url, { method: "PUT", headers, body: JSON.stringify(payload) });
+            const resp = await globalThis.AmmonlyApiClient.raw(url, {
+                method: "PUT", headers, body: JSON.stringify(payload)
+            });
             if (!resp.ok) throw new Error(`HTTP ${resp.status}`);
             const msg = t("Menu assignment saved.", "Menu assignment saved.");
             if (statusEl) statusEl.textContent = msg;
@@ -345,7 +347,7 @@
     async function loadMenuTreeIntoPanel(root, state, refreshUi) {
         try {
             const url = `${state.basePath}/api/v1/menu/manage-tree?tier_id=${encodeURIComponent(String(state.tierId))}`;
-            const resp = await globalThis.fetch(url, { headers: { "Accept": "application/json" } });
+            const resp = await globalThis.AmmonlyApiClient.raw(url, { headers: { "Accept": "application/json" } });
             if (!resp.ok) throw new Error(`HTTP ${resp.status}`);
             const tree = buildLocationTrees(await resp.json());
             state.groups = tree.groups;

@@ -268,7 +268,7 @@ final class ModuleDatasetResolver
         }
         $targetTier = AppTier::tryFromProfile($profile);
         $isConfig = is_array($metaArr) && !empty($metaArr['is_configuration']);
-        if ($isConfig && $targetTier !== null && !$targetTier->isPanel()) {
+        if ($isConfig && $targetTier !== null && !$targetTier->isControlPlane()) {
             return false;
         }
         $allowed = is_array($metaArr)
@@ -286,7 +286,7 @@ final class ModuleDatasetResolver
         $lowerAllowed = array_map(static fn(mixed $p): string => strtolower((string) $p), $allowed);
         $targetTier = AppTier::tryFromProfile($profile);
 
-        return ($targetTier !== null && $targetTier->isPanel() && in_array('all', $lowerAllowed, true))
+        return ($targetTier !== null && $targetTier->isControlPlane() && in_array('all', $lowerAllowed, true))
             || in_array(strtolower($profile), $lowerAllowed, true)
             || ($targetTier !== null && array_any(
                 $lowerAllowed,
@@ -316,10 +316,10 @@ final class ModuleDatasetResolver
             preg_match('#^(?:extensions/[^/]+/tiers|profiles)/([^/]+)/Modules/#i', $relDir, $tm) === 1 =>
                 strtolower($tm[1]) === $expectedSlug,
             str_starts_with($relDir, 'extensions/') => self::matchesExtensionOverlaySubtree($relDir, $tier),
-            TierRegistry::discoverPhysical($rootDir) === [] => $tier->isPanel()
+            TierRegistry::discoverPhysical($rootDir) === [] => $tier->isControlPlane()
                 ? !str_contains('/' . $relDir . '/', '/Modules/User/')
                 : !str_contains('/' . $relDir . '/', '/Modules/Admin/'),
-            default => $tier->isPanel()
+            default => $tier->isControlPlane()
                 ? !str_contains('/' . $relDir . '/', '/Modules/User/')
                 : (TierAccessPolicy::allowsModule($tier, $modName, $rootDir)
                     || TierAccessPolicy::allowsModule($tier, strtolower($rawBase), $rootDir)
@@ -341,11 +341,12 @@ final class ModuleDatasetResolver
     private static function matchesExtensionOverlaySubtree(string $relDir, AppTier $tier): bool
     {
         return match (true) {
-            str_contains($relDir, '/Modules/Admin/'), str_contains($relDir, '/Modules/Platform/') => $tier->isPanel(),
-            str_contains($relDir, '/Modules/Helpdesk/') => $tier->isHelpdesk(),
+            str_contains($relDir, '/Modules/Admin/'),
+            str_contains($relDir, '/Modules/Platform/') => $tier->isControlPlane(),
+            str_contains($relDir, '/Modules/Helpdesk/') => $tier->hasCapability('helpdesk'),
             str_contains($relDir, '/Modules/Shop/') => TierAccessPolicy::hasCapability($tier, 'storefront'),
-            str_contains($relDir, '/Modules/User/') => $tier->isCrm(),
-            default => $tier->isPanel(),
+            str_contains($relDir, '/Modules/User/') => $tier->hasCapability('crm'),
+            default => $tier->isControlPlane(),
         };
     }
 
@@ -360,12 +361,14 @@ final class ModuleDatasetResolver
         }
 
         return match (true) {
-            self::hasTierSuffix($baseName, 'crm') || self::hasTierSuffix($baseName, 'user') => $tier->isCrm(),
-            self::hasTierSuffix($baseName, 'panel') || self::hasTierSuffix($baseName, 'platform') => $tier->isPanel(),
+            self::hasTierSuffix($baseName, 'crm')
+                || self::hasTierSuffix($baseName, 'user') => $tier->hasCapability('crm'),
+            self::hasTierSuffix($baseName, 'panel')
+                || self::hasTierSuffix($baseName, 'platform') => $tier->isControlPlane(),
             self::hasTierSuffix($baseName, 'helpdesk')
-                || self::hasTierSuffix($baseName, 'tenant') => $tier->isHelpdesk(),
-            self::hasTierSuffix($baseName, 'shop') => $tier->isShop(),
-            self::hasTierSuffix($baseName, 'admin') => $tier->isPanel() || $tier->isHelpdesk(),
+                || self::hasTierSuffix($baseName, 'tenant') => $tier->hasCapability('helpdesk'),
+            self::hasTierSuffix($baseName, 'shop') => $tier->isStorefront(),
+            self::hasTierSuffix($baseName, 'admin') => $tier->isControlPlane() || $tier->hasCapability('helpdesk'),
             default => true,
         };
     }

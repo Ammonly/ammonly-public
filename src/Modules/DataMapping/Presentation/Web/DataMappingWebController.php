@@ -13,7 +13,6 @@ use App\Core\Engine\Application\Security\PermissionContextFactory;
 use App\Core\Engine\Application\Security\PermissionGuard;
 use App\Core\Engine\Application\Service\DataMappingApplicationService;
 use App\Core\Engine\Domain\Model\PermissionContext;
-use App\Core\Engine\Domain\Repository\MetadataRepositoryInterface;
 use App\Core\Instance\Application\Service\InstanceContextManagerInterface;
 use Nyholm\Psr7\Factory\Psr17Factory;
 use Psr\Http\Message\ResponseInterface;
@@ -33,7 +32,6 @@ final readonly class DataMappingWebController
 
     public function __construct(
         private DataMappingApplicationService $mappingService,
-        private MetadataRepositoryInterface $metadataRepository,
         private TwigEnvironment $twig,
         private Psr17Factory $psr17Factory,
         private ?InstanceContextManagerInterface $instanceManager = null,
@@ -53,7 +51,7 @@ final readonly class DataMappingWebController
             return $denied;
         }
 
-        $modules = $this->metadataRepository->findAllActiveModules();
+        $modules = $this->mappingService->findAllActiveModules();
         $mappings = $this->mappingService->getAllMappings();
 
         $modulesMap = [];
@@ -76,14 +74,20 @@ final readonly class DataMappingWebController
             ];
         }
 
-        $html = $this->twig->render('data_mapping/index.twig', [
+        $viewData = [
             'app_profile' => $this->appProfile,
             'active_instance' => $this->instanceManager?->getActiveInstance(),
             'modules' => $modules,
             'mappings' => $enrichedMappings,
-        ]);
+        ];
+        if ($request !== null) {
+            return (new \App\Core\Engine\Presentation\Web\Support\CentralModuleWorkspaceRenderer(
+                $this->twig,
+                $this->psr17Factory
+            ))->renderStandaloneWorkspace($request, self::MODULE_NAME, 'data_mapping/index.twig', $viewData);
+        }
 
-        return $this->htmlResponse($html);
+        return $this->htmlResponse($this->twig->render('data_mapping/index.twig', $viewData));
     }
 
     private function authorize(?ServerRequestInterface $request): ?ResponseInterface

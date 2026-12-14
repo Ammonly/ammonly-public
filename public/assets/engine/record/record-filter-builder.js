@@ -244,7 +244,8 @@
             }
 
             try {
-                const resp = await fetch(`/api/v1/engine/${encodeURIComponent(moduleId)}/fields`, {
+                const resp = await globalThis.AmmonlyApiClient.raw(
+                    `/api/v1/engine/${encodeURIComponent(moduleId)}/fields`, {
                     headers: { 'Accept': 'application/json', 'X-Requested-With': 'XMLHttpRequest' }
                 });
                 const json = await resp.json();

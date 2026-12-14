@@ -24,7 +24,9 @@
 {% set catTitle = category ? category.categoryTitle() : (page_title|default('Knowledge Base')) %}
 {% set descPos = category ? category.categoryDescriptionPosition() : 'above' %}
 {% set catDescMarkup = category ? category.categoryDescriptionMarkup() : null %}
-{% set searchAction = (active_tier|default('shop')) == 'shop' ? (rootPath ~ '/search') : (rootPath ~ '/cms/search') %}
+{% set isStorefront = is_storefront_tier
+    |default('storefront' in (active_tier_capabilities|default(['storefront']))) %}
+{% set searchAction = isStorefront ? (rootPath ~ '/search') : (rootPath ~ '/cms/search') %}
 {% set rawContainer = style_config.container_size|default('container-xl') %}
 {% set containerCls = rawContainer in ['standard', 'wide', 'full', ''] ? 'container-xl' : rawContainer %}
 
@@ -36,7 +38,8 @@
         {% include 'cms/_partials/breadcrumbs.twig' with {
             'breadcrumbs': breadcrumbs|default([]),
             'base_path': rootPath,
-            'active_tier': active_tier|default('shop'),
+            'is_storefront_tier': isStorefront,
+            'active_tier': active_tier|default(''),
             'current_label': catTitle
         } only %}
     {% endif %}
@@ -153,7 +156,8 @@
                             'article': art,
                             'article_url': article_urls[art.pageId()]|default(null),
                             'base_path': rootPath,
-                            'active_tier': active_tier|default('shop'),
+                            'is_storefront_tier': isStorefront,
+                            'active_tier': active_tier|default(''),
                             'card_style': pres ? pres.cardStyle : 'editorial',
                             'item_heading_tag': 'h3',
                             'pres': pres

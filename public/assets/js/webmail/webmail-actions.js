@@ -52,7 +52,7 @@
 
         const actionUrl = globalThis.AmmonlyUtils?.prefixPath?.("/htmx/mail/messages/action")
             || "/htmx/mail/messages/action";
-        fetch(actionUrl, {
+        globalThis.AmmonlyApiClient.raw(actionUrl, {
             method: "POST", headers: { "X-CSRF-Token": getCsrf() }, body: formData
         }).then(function () {
             document.body.dispatchEvent(new CustomEvent("webmailMessageActionCompleted", { detail: { action } }));

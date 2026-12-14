@@ -49,20 +49,31 @@ final readonly class SystemUpdatesWebController
         if (
             $context === null
             || !$context->isAuthenticated()
-            || $context->actorTierId !== AppTier::panel()->tierId()
-            || ($reqTier instanceof AppTier && !$reqTier->isPanel())
+            || $context->actorTierId !== AppTier::controlPlane()->tierId()
+            || ($reqTier instanceof AppTier && !$reqTier->isControlPlane())
             || $this->permissionGuard === null
             || !$this->permissionGuard->canView($context, SystemUpdatesApiController::MODULE_NAME)
         ) {
-            return $this->responseFactory->createResponse(403);
+            $denied = $this->responseFactory->createResponse(403)->withHeader('Content-Type', self::CONTENT_TYPE_HTML);
+            if ($this->twig->getLoader()->exists('layouts/error.twig')) {
+                $denied->getBody()->write($this->twig->render('layouts/error.twig', [
+                    'statusCode'  => 403,
+                    'errorTitle'  => 'Access Denied',
+                    'pageTitle'   => 'Access Denied',
+                    'active_tier' => AppTier::controlPlane()->value,
+                ]));
+            }
+
+            return $denied;
         }
 
         $query = $request->getQueryParams();
-        $explicitTier = isset($query['tier']) || isset($query['level'])
-            ? (string) ($query['tier'] ?? $query['level'])
-            : null;
-        $resolvedLevel = SystemLevelResolver::resolveEffectiveLevel($explicitTier, AppTier::PREFIX_PANEL);
-        $selectedTier = AppTier::tryFromProfile(strtolower(trim($resolvedLevel))) ?? AppTier::panel();
+        $headerTier = trim($request->getHeaderLine('X-Admin-Tier'));
+        $resolvedLevel = SystemLevelResolver::resolveEffectiveLevel(
+            $headerTier !== '' ? $headerTier : null,
+            AppTier::PREFIX_PANEL
+        );
+        $selectedTier = AppTier::tryFromProfile(strtolower(trim($resolvedLevel))) ?? AppTier::controlPlane();
         $activeTab = strtolower(trim((string) ($query['tab'] ?? 'releases'))) === 'hotfixes'
             ? 'hotfixes'
             : 'releases';
@@ -85,9 +96,12 @@ final readonly class SystemUpdatesWebController
             SystemUpdatesApiController::MODULE_NAME
         );
 
-        $html = $this->twig->render('updates/index.twig', [
+        return (new \App\Core\Engine\Presentation\Web\Support\CentralModuleWorkspaceRenderer(
+            $this->twig,
+            $this->responseFactory
+        ))->renderStandaloneWorkspace($request, SystemUpdatesApiController::MODULE_NAME, 'updates/index.twig', [
             'page_title'       => 'System Updates',
-            'active_tier'      => $selectedTier->value,
+            'active_tier'      => AppTier::panel()->value,
             'selected_tier'    => $selectedTier->value,
             'active_tab'       => $activeTab,
             'overview'         => $overview,
@@ -106,13 +120,7 @@ final readonly class SystemUpdatesWebController
                 'total_pages' => $hotfixTotalPages,
             ],
             'can_apply_update' => $canApplyUpdate,
-        ]);
-
-        $response = $this->responseFactory->createResponse(200)
-            ->withHeader('Content-Type', self::CONTENT_TYPE_HTML);
-        $response->getBody()->write($html);
-
-        return $response;
+        ], $context);
     }
 
     private function resolvePermissionContext(ServerRequestInterface $request): ?PermissionContext

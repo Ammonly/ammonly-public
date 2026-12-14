@@ -10,15 +10,20 @@
 
 (function () {
     const __t = (s) => (globalThis.AmmonlyUtils?.t || globalThis.t)?.(s) ?? s;
+    const askConfirm = (msg) => (globalThis.AmmonlyModal?.confirm
+        ? globalThis.AmmonlyModal.confirm(msg)
+        : Promise.resolve(typeof globalThis["confirm"] !== "function" || Boolean(globalThis["confirm"](msg))));
     /**
      * Resolves the current CSRF token from DOM meta tags.
      *
      * @returns {string} CSRF token value or empty string.
      */
-    function getCsrfToken() {
-        const meta = document.querySelector('meta[name="csrf-token"]');
-        return meta ? meta.getAttribute("content") || "" : "";
-    }
+    const getCsrfToken = () => globalThis.AmmonlyApiClient?.getCsrfToken?.()
+        || globalThis.AmmonlyUtils?.getCsrfToken?.()
+        || (typeof document !== "undefined"
+            ? (document.querySelector?.('meta[name="csrf-token"]')?.getAttribute?.("content")
+                || document.querySelector?.('meta[name="csrf-token"]')?.content || "")
+            : "");
 
     /**
      * Displays a toast notification using global toast service.
@@ -28,15 +33,9 @@
      * @param {string} title Optional title text.
      * @returns {void}
      */
-    function showToast(type, message, title = "") {
-        if (globalThis.AmmonlyUtils?.showToast) {
-            globalThis.AmmonlyUtils.showToast(type, message, title);
-        } else if (typeof globalThis.showToast === "function") {
-            globalThis.showToast(type, message, title);
-        } else if (typeof globalThis.showToastNotification === "function") {
-            globalThis.showToastNotification(type, message, title);
-        }
-    }
+    const showToast = (type, msg = "", title = "") =>
+        (globalThis.AmmonlyUtils?.showToast || globalThis.showToast
+            || globalThis.showToastNotification)?.(type, msg, title);
 
     /**
      * Executes bulk cache reset for selected users/administrators.
@@ -56,7 +55,7 @@
             || `${__t("Are you sure you want to clear the cache for the selected (")}` +
                 `${selectedIds.length}${__t(") users?")}`;
 
-        if (!globalThis.confirm(confirmMsg)) {
+        if (!(await askConfirm(confirmMsg))) {
             return;
         }
 
@@ -66,17 +65,11 @@
         }
 
         try {
-            const resp = await fetch("/api/v1/user/preferences/bulk-reset", {
+            const resp = await globalThis.AmmonlyApiClient.raw("/api/v1/user/preferences/bulk-reset", {
                 method: "POST",
-                headers: {
-                    "Content-Type": "application/json",
-                    "Accept": "application/json",
-                    "X-Requested-With": "XMLHttpRequest",
-                    "X-CSRF-Token": getCsrfToken(),
-                },
-                body: JSON.stringify({
+                body: {
                     user_ids: selectedIds,
-                }),
+                },
             });
 
             const json = await resp.json();

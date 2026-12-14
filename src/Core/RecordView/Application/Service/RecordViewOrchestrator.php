@@ -173,8 +173,15 @@ final readonly class RecordViewOrchestrator
         if ($def->templatePath !== null && !self::isSafeDbTemplatePath($def->templatePath)) {
             return false;
         }
+        $visAllowed = (new \App\Core\Security\Tier\Policy\VisibilityAccessEvaluator(null, $this->guard))
+            ->canViewEntity([
+                'view_access'         => $def->viewAccess,
+                'allowed_profile_ids' => $def->allowedProfileIds,
+                'allowed_access_ids'  => $def->allowedAccessIds,
+            ], [], $context);
 
-        return $this->conditionEvaluator->evaluate($record, $def->visibilityConditions)
+        return $visAllowed
+            && $this->conditionEvaluator->evaluate($record, $def->visibilityConditions)
             && (!$def->isCustomWorkspace() || isset($this->providers[(string) $def->providerKey]));
     }
 

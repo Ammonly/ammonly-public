@@ -8,13 +8,20 @@
   @var int|null       record_id Current record primary key ID.
   @var string         view_mode Mode: 'create' | 'edit' | 'detail'.
 #}
-{% set active_tabs = module.getExtensionTabs(view_mode|default('detail')) %}
-{% if visible_relation_keys|default([]) is not empty %}
+{% set active_tabs = resolved_extension_tabs|default(module.getExtensionTabs(view_mode|default('detail'))) %}
+{% if resolved_extension_tabs is not defined and visible_relation_keys|default([]) is not empty %}
     {% set filtered_tabs = active_tabs|filter(
         t => (t.id|lower in visible_relation_keys) or (t.target_module_name|default('')|lower in visible_relation_keys)
     ) %}
     {% if filtered_tabs is not empty %}{% set active_tabs = filtered_tabs %}{% endif %}
 {% endif %}
+{% set selected_tab_id = active_record_tab|default('') %}
+{% set has_matched_tab = false %}
+{% for t in active_tabs %}
+    {% if selected_tab_id != '' and (t.id|lower == selected_tab_id|lower) %}
+        {% set has_matched_tab = true %}
+    {% endif %}
+{% endfor %}
 {% if not (quick_actions_rendered_top|default(false)) and view_mode|default('detail') == 'detail' %}
     {% include 'engine/partials/record_quick_status_actions.twig' with {
         'module': module,
@@ -51,22 +58,33 @@
                 id="extension-tabs-{{ module.name|e('html_attr') }}"
                 role="tablist">
                 {% for tab in active_tabs %}
+                    {% set is_tab_active = has_matched_tab
+                        ? (tab.id|lower == selected_tab_id|lower)
+                        : loop.first %}
                     <li class="nav-item" role="presentation">
                         <button type="button"
-                                class="nav-link {% if loop.first %}active{% endif %}
+                                class="nav-link {% if is_tab_active %}active{% endif %}
                                        d-inline-flex align-items-center gap-2
                                        text-primary fw-semibold extension-tab-pill"
                                 id="tab-btn-{{ tab.id|e('html_attr') }}"
                                 data-bs-toggle="tab"
                                 data-bs-target="#tab-content-{{ tab.id|e('html_attr') }}"
+                                data-tab-slug="{{ tab.id|e('html_attr') }}"
                                 role="tab"
                                 aria-controls="tab-content-{{ tab.id|e('html_attr') }}"
-                                aria-selected="{% if loop.first %}true{% else %}false{% endif %}"
+                                aria-selected="{% if is_tab_active %}true{% else %}false{% endif %}"
                                 title="{{ tab.label|trans(tab.category|default('app'))|default(tab.label) }}">
                             <i class="{{ tab.icon|default('bi bi-folder')|e('html_attr') }} fs-5"></i>
                             <span class="extension-tab-label">
                                 {{ tab.label|trans(tab.category|default('app'))|default(tab.label) }}
                             </span>
+                            {% if tab.badge_count is defined and tab.badge_count is not null %}
+                                <span class="badge bg-secondary-subtle text-secondary-emphasis
+                                             rounded-pill tabular-nums extra-small"
+                                      data-tab-badge="{{ tab.id|e('html_attr') }}">
+                                    {{ tab.badge_count|e('html') }}
+                                </span>
+                            {% endif %}
                         </button>
                     </li>
                 {% endfor %}
@@ -75,7 +93,7 @@
 
         {# Right: Document Action Icons & Record Detail Actions Dropdown #}
         <div class="d-flex align-items-center gap-2 flex-shrink-0 ms-auto">
-            {% set is_doc_module = module.name|lower in ['quotes', 'orders', 'invoices'] %}
+            {% set is_doc_module = module.supportsDocumentActions() %}
             {% if record_id and (is_doc_module or has_pdf_templates|default(false)) %}
                 <div class="d-flex align-items-center gap-1 record-header-doc-actions">
                     {% if is_doc_module or module.hasInventory|default(false) %}
@@ -111,6 +129,7 @@
                             title="{{ 'Download PDF'|trans }}">
                         <i class="bi bi-file-earmark-pdf fs-4" aria-hidden="true"></i>
                     </button>
+                    {% if can_view('webmail') %}
                     <button type="button"
                             class="btn btn-icon btn-sm btn-ghost-secondary text-primary"
                             id="btn-header-mail-record-{{ record_id }}"
@@ -122,6 +141,7 @@
                             title="{{ 'Send email'|trans }}">
                         <i class="bi bi-envelope fs-4" aria-hidden="true"></i>
                     </button>
+                    {% endif %}
                 </div>
             {% endif %}
 

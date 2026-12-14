@@ -7,6 +7,12 @@
 "use strict";
 
 (function (root) {
+    function clearDomNode(n) {
+        if (!n) return;
+        if (globalThis.AmmonlyDom?.clear) globalThis.AmmonlyDom.clear(n);
+        else if (n.replaceChildren) n.replaceChildren();
+        else n.textContent = "";
+    }
     const __t = (s) => (globalThis.AmmonlyUtils?.t || globalThis.t)?.(s) ?? s;
     function state() {
         return root.AmmonlyModuleBuilderState?.STATE;
@@ -30,7 +36,7 @@
             return;
         }
 
-        container.innerHTML = "";
+        clearDomNode(container);
         s.sections.forEach((sec) => {
             const secCard = document.createElement("div");
             secCard.className = "card border-secondary-subtle shadow-sm mb-3";

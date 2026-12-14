@@ -5,7 +5,6 @@
   @description Scripts bundle for the Universal DataGrid.
 #}
 <script {{ csp_script_attr() }} src="{{ asset('/assets/engine/icons-catalog.js') }}" defer></script>
-<script {{ csp_script_attr() }} src="{{ asset('/assets/engine/value-presenter.js') }}" defer></script>
 <script {{ csp_script_attr() }}
         src="{{ asset('/assets/engine/grid/grid-cell-specialized-renderers.js') }}" defer></script>
 <script {{ csp_script_attr() }}
@@ -17,12 +16,6 @@
 <script {{ csp_script_attr() }} src="{{ asset('/assets/engine/grid/grid-row-actions-menu.js') }}" defer></script>
 <script {{ csp_script_attr() }} src="{{ asset('/assets/engine/grid/grid-formatter.js') }}" defer></script>
 <script {{ csp_script_attr() }} src="{{ asset('/assets/engine/grid/grid-filters.js') }}" defer></script>
-<script {{ csp_script_attr() }}
-        src="{{ asset('/assets/engine/grid/grid-modal-validation.js') }}" defer></script>
-<script {{ csp_script_attr() }}
-        src="{{ asset('/assets/engine/grid/grid-modal-form-sync.js') }}" defer></script>
-<script {{ csp_script_attr() }} src="{{ asset('/assets/engine/grid/grid-modal-controls.js') }}" defer></script>
-<script {{ csp_script_attr() }} src="{{ asset('/assets/engine/grid/grid-modals.js') }}" defer></script>
 <script {{ csp_script_attr() }} src="{{ asset('/assets/engine/record/record-tabs.js') }}" defer></script>
 <script {{ csp_script_attr() }} src="{{ asset('/assets/engine/grid/grid-relation-picker.js') }}" defer></script>
 <script {{ csp_script_attr() }} src="{{ asset('/assets/engine/grid/grid-selection.js') }}" defer></script>
@@ -33,9 +26,9 @@
         src="{{ asset('/assets/engine/grid/grid-bulk-cache-action.js') }}" defer></script>
 <script {{ csp_script_attr() }} src="{{ asset('/assets/engine/grid/grid-data-exchange.js') }}" defer></script>
 {% if module.hasList or module.hasGrid %}
-<script {{ csp_script_attr() }} src="/assets/vendor/gridstack/gridstack-all.js" defer></script>
-<script {{ csp_script_attr() }} src="/assets/vendor/echarts/echarts.min.js" defer></script>
-<script {{ csp_script_attr() }} src="/assets/vendor/leaflet/leaflet.js" defer></script>
+<script {{ csp_script_attr() }} src="{{ asset('/assets/vendor/gridstack/gridstack-all.js') }}" defer></script>
+<script {{ csp_script_attr() }} src="{{ asset('/assets/vendor/echarts/echarts.min.js') }}" defer></script>
+<script {{ csp_script_attr() }} src="{{ asset('/assets/vendor/leaflet/leaflet.js') }}" defer></script>
 <script {{ csp_script_attr() }} src="{{ asset('/assets/engine/grid/chart-widget-options.js') }}" defer></script>
 <script {{ csp_script_attr() }} src="{{ asset('/assets/engine/grid/chart-widget-actions.js') }}" defer></script>
 <script {{ csp_script_attr() }} src="{{ asset('/assets/engine/grid/chart-widget-engine.js') }}" defer></script>
@@ -63,7 +56,8 @@
 <script {{ csp_script_attr() }} src="{{ asset('/assets/engine/grid/grid-view-renderers.js') }}" defer></script>
 <script {{ csp_script_attr() }} src="{{ asset('/assets/engine/grid/grid-view-toggle.js') }}" defer></script>
 {% if module.hasCalendar %}
-<script {{ csp_script_attr() }} src="/assets/vendor/event-calendar/event-calendar.min.js" defer></script>
+<script {{ csp_script_attr() }}
+        src="{{ asset('/assets/vendor/event-calendar/event-calendar.min.js') }}" defer></script>
 <script {{ csp_script_attr() }} src="{{ asset('/assets/engine/grid/grid-calendar-utils.js') }}" defer></script>
 <script {{ csp_script_attr() }}
         src="{{ asset('/assets/engine/grid/grid-calendar-side-panel.js') }}" defer></script>
@@ -91,7 +85,6 @@
 {% for js_path in module.getAssetList('grid_scripts') %}
 <script {{ csp_script_attr() }} src="{{ asset(js_path) }}" defer></script>
 {% endfor %}
-<script {{ csp_script_attr() }} src="/assets/vendor/sortable/sortable.min.js" defer></script>
 <script {{ csp_script_attr() }} src="{{ asset('/assets/engine/grid/grid-core-filter-tabs.js') }}" defer></script>
 <script {{ csp_script_attr() }} src="{{ asset('/assets/engine/grid/grid-core-row-actions.js') }}" defer></script>
 <script {{ csp_script_attr() }} src="{{ asset('/assets/engine/grid/grid-core-table-render.js') }}" defer></script>
@@ -103,11 +96,7 @@
 <script {{ csp_script_attr() }}
         src="{{ asset('/assets/engine/grid/grid-core-column-filters.js') }}" defer></script>
 <script {{ csp_script_attr() }} src="{{ asset('/assets/engine/grid/grid-core.js') }}" defer></script>
-<script {{ csp_script_attr() }} src="{{ asset('/assets/engine/form/engine-uitype-duration.js') }}" defer></script>
-<script {{ csp_script_attr() }} src="{{ asset('/assets/engine/form/engine-uitype-attendees.js') }}" defer></script>
 <script {{ csp_script_attr() }} src="{{ asset('/assets/engine/uitypes/tags-input.js') }}" defer></script>
-<script {{ csp_script_attr() }}
-        src="{{ asset('/assets/engine/form/engine-advanced-uitypes.js') }}" defer></script>
 {% set current_base = base_path|default('') %}
 {% set contextual_route = module.routeUrl|default('') %}
 {% if current_base and not (contextual_route starts with current_base) %}

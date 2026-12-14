@@ -15,7 +15,7 @@ return [
     'table_name' => \App\Core\Tier\Domain\Model\AppTier::from('panel')->logsTable('audit_create'),
     'table_alias' => 'ac',
     'route_url' => '/logs/audit/create',
-    'api_endpoint' => '/htmx/engine/logs_audit_create/list',
+    'api_endpoint' => '/api/v1/engine/logs_audit_create/list',
     'icon_class' => 'bi bi-plus-circle',
     'description' => 'Audit log for record creation operations',
     'tier' => 'panel',

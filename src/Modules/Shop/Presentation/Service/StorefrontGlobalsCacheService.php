@@ -82,7 +82,7 @@ final class StorefrontGlobalsCacheService implements ResettableCacheInterface
 
         $menus = [];
         if ($menuRouter !== null) {
-            foreach (['storefront_header', 'storefront_footer', 'storefront_user'] as $group) {
+            foreach (['storefront_header', 'storefront_footer', 'storefront_user', 'mobile_bottom'] as $group) {
                 $menus[$group] = $menuRouter->getNavigationTree($group, $locale, $visitorContext);
             }
         }

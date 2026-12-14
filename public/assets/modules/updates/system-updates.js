@@ -120,7 +120,8 @@
         verityBtn?.addEventListener("click", async () => {
             verityBtn.disabled = true;
             try {
-                const res = await globalThis.fetch(`${ctx.basePath}/api/v1/system/updates/verify-integrity`, {
+                const res = await globalThis.AmmonlyApiClient.raw(
+                    `${ctx.basePath}/api/v1/system/updates/verify-integrity`, {
                     method: "POST",
                     headers: jsonPostHeaders(ctx.doc),
                     body: JSON.stringify({ targetTier: ctx.selectedTier }),
@@ -188,7 +189,7 @@
             fd.append("fileName", safeName);
             fd.append("targetTier", ctx.selectedTier);
             fd.append("chunk", slice, safeName);
-            const res = await globalThis.fetch(`${ctx.basePath}/api/v1/system/updates/upload-chunk`, {
+            const res = await globalThis.AmmonlyApiClient.raw(`${ctx.basePath}/api/v1/system/updates/upload-chunk`, {
                 method: "POST",
                 headers: { "X-CSRF-Token": resolveCsrfToken(ctx.doc), Accept: "application/json" },
                 body: fd,
@@ -205,7 +206,7 @@
         const fd = new FormData();
         fd.append("package", file);
         fd.append("targetTier", ctx.selectedTier);
-        const res = await globalThis.fetch(`${ctx.basePath}/api/v1/system/updates/inspect`, {
+        const res = await globalThis.AmmonlyApiClient.raw(`${ctx.basePath}/api/v1/system/updates/inspect`, {
             method: "POST",
             headers: { "X-CSRF-Token": resolveCsrfToken(ctx.doc), Accept: "application/json" },
             body: fd,
@@ -250,7 +251,7 @@
             if (ctx.inspectUrlBtn) ctx.inspectUrlBtn.disabled = true;
             ctx.resetPreviewState();
             try {
-                const res = await globalThis.fetch(`${ctx.basePath}/api/v1/system/updates/inspect-url`, {
+                const res = await globalThis.AmmonlyApiClient.raw(`${ctx.basePath}/api/v1/system/updates/inspect-url`, {
                     method: "POST",
                     headers: jsonPostHeaders(ctx.doc),
                     body: JSON.stringify(reqBody),
@@ -274,7 +275,7 @@
             ctx.applyBtn.disabled = true;
             updateProgress(ctx, 35, tr("Creating safety backup & swapping system files...", "Swapping files..."));
             try {
-                const res = await globalThis.fetch(`${ctx.basePath}/api/v1/system/updates/apply`, {
+                const res = await globalThis.AmmonlyApiClient.raw(`${ctx.basePath}/api/v1/system/updates/apply`, {
                     method: "POST",
                     headers: jsonPostHeaders(ctx.doc),
                     body: JSON.stringify({
@@ -289,7 +290,8 @@
                 }
                 if (payload.data?.status === "pending_finalize" && payload.data?.finalize_token) {
                     updateProgress(ctx, 75, tr("Synchronizing database schema & caches...", "Synchronizing schema..."));
-                    const fRes = await globalThis.fetch(`${ctx.basePath}/api/v1/system/updates/finalize`, {
+                    const fRes = await globalThis.AmmonlyApiClient.raw(
+                        `${ctx.basePath}/api/v1/system/updates/finalize`, {
                         method: "POST",
                         headers: jsonPostHeaders(ctx.doc),
                         body: JSON.stringify({
@@ -311,7 +313,7 @@
                 if (ctx.zipInput) ctx.zipInput.value = "";
                 const okLabel = tr("System successfully updated to version", "Updated to version");
                 showBanner(ctx.bannerEl, "success", `${okLabel} v${newVer}.`);
-                const reloadUrl = `${ctx.basePath}/system/updates?tier=${encodeURIComponent(ctx.selectedTier)}`;
+                const reloadUrl = `${ctx.basePath}/system/updates`;
                 globalThis.AmmonlySafeRedirector?.safeRedirect?.(reloadUrl, "/system/updates");
             } catch {
                 showBanner(ctx.bannerEl, "danger", tr("Unexpected error while applying update."));
@@ -324,12 +326,15 @@
             const tokenToDiscard = ctx.getStagingToken();
             ctx.resetPreviewState();
             if (!tokenToDiscard) return;
-            const url = `${ctx.basePath}/api/v1/system/updates/staged/${encodeURIComponent(tokenToDiscard)}` +
-                `?tier=${encodeURIComponent(ctx.selectedTier)}`;
+            const url = `${ctx.basePath}/api/v1/system/updates/staged/${encodeURIComponent(tokenToDiscard)}`;
             try {
-                await globalThis.fetch(url, {
+                await globalThis.AmmonlyApiClient.raw(url, {
                     method: "DELETE",
-                    headers: { "X-CSRF-Token": resolveCsrfToken(ctx.doc), Accept: "application/json" },
+                    headers: {
+                        "X-CSRF-Token": resolveCsrfToken(ctx.doc),
+                        Accept: "application/json",
+                        ...(ctx.selectedTier ? { "X-Admin-Tier": ctx.selectedTier } : {}),
+                    },
                     credentials: "same-origin",
                 });
             } catch (err) {

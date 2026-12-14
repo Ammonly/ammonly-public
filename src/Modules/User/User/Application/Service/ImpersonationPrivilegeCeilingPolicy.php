@@ -82,7 +82,7 @@ final readonly class ImpersonationPrivilegeCeilingPolicy
         $operatorId = (int) ($operatorSession['id'] ?? 0);
         if (
             self::hasTierRootCapability($operatorSession, AppTier::panel())
-            || !$targetTier->isPanel()
+            || !$targetTier->isControlPlane()
             || $operatorId <= 0
             || $operatorId !== $granteeUserId
         ) {
@@ -118,7 +118,10 @@ final readonly class ImpersonationPrivilegeCeilingPolicy
             $withinGrantee = self::canAssumeTarget($granteeSummary, $targetRow, $targetTier, $guard);
             $withinOperator = $operatorHasRoot || (
                 !self::hasTierRootCapability($targetRow, $targetTier)
-                && (!$targetTier->isPanel() || self::canAssumeTarget($operatorSummary, $targetRow, $targetTier, $guard))
+                && (
+                    !$targetTier->isControlPlane()
+                    || self::canAssumeTarget($operatorSummary, $targetRow, $targetTier, $guard)
+                )
             );
             if ($withinGrantee && $withinOperator) {
                 $allowed[] = (int) $targetRow['id'];

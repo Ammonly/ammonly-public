@@ -8,9 +8,9 @@ namespace App\Modules\Mail\Presentation\Htmx;
 
 defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
+use App\Shared\Infrastructure\Validation\RequestValidationService;
 use App\Modules\Mail\Application\Service\WebmailAuthService;
 use App\Modules\Mail\Application\Service\WebmailFolderService;
-use App\Modules\Mail\Domain\Repository\MailRepositoryInterface;
 use Closure;
 use Psr\Http\Message\ResponseFactoryInterface;
 use Psr\Http\Message\ResponseInterface;
@@ -32,7 +32,6 @@ final readonly class WebmailMailboxActionsHtmxController
         private ResponseFactoryInterface $responseFactory,
         private WebmailAuthService $authService,
         private WebmailFolderService $folderService,
-        private MailRepositoryInterface $mailRepo
     ) {
     }
 
@@ -46,7 +45,7 @@ final readonly class WebmailMailboxActionsHtmxController
     public function reorderMailboxes(ServerRequestInterface $request, Closure $treeRenderer): ResponseInterface
     {
         $userId = (int) $this->currentUser->getId();
-        $body = (array) $request->getParsedBody();
+        $body = RequestValidationService::extractBody($request);
         $rawIds = $body['mailbox_ids'] ?? $body['mailbox_ids[]'] ?? [];
         if (is_string($rawIds)) {
             $rawIds = explode(',', $rawIds);
@@ -70,7 +69,7 @@ final readonly class WebmailMailboxActionsHtmxController
     public function moveMailbox(ServerRequestInterface $request, Closure $treeRenderer): ResponseInterface
     {
         $userId = (int) $this->currentUser->getId();
-        $params = array_merge((array) $request->getQueryParams(), (array) $request->getParsedBody());
+        $params = array_merge((array) $request->getQueryParams(), RequestValidationService::extractBody($request));
         $mailboxId = (int) ($params['mailbox_id'] ?? 0);
         $direction = (string) ($params['direction'] ?? 'up');
 
@@ -92,7 +91,7 @@ final readonly class WebmailMailboxActionsHtmxController
         $mailboxId = (int) ($params['mailbox_id'] ?? 0);
 
         $mailbox = $this->authService->getMailboxForUser($mailboxId, $userId);
-        $server = $this->mailRepo->findMailServerById($mailbox->mailServerId);
+        $server = $this->authService->findMailServerById($mailbox->mailServerId);
         $quota = $this->folderService->getMailboxQuota($mailboxId, $userId);
 
         $html = $this->twig->render('mail/webmail/partials/mailbox_info_modal.twig', [
@@ -137,7 +136,7 @@ final readonly class WebmailMailboxActionsHtmxController
     public function unassignMailboxConfirm(ServerRequestInterface $request, Closure $treeRenderer): ResponseInterface
     {
         $userId = (int) $this->currentUser->getId();
-        $body = (array) $request->getParsedBody();
+        $body = RequestValidationService::extractBody($request);
         $mailboxId = (int) ($body['mailbox_id'] ?? 0);
 
         if ($mailboxId > 0) {

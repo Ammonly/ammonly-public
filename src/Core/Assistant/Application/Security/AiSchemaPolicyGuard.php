@@ -76,7 +76,10 @@ final readonly class AiSchemaPolicyGuard
         }
 
         $targetTier = $this->assertSingleTierBoundary($currentTier, $requestedTargetTier);
-        if (!$this->moduleTierGuard->isModuleAllowedForTier($targetTier, $cleanModule) && !$currentTier->isPanel()) {
+        if (
+            !$this->moduleTierGuard->isModuleAllowedForTier($targetTier, $cleanModule)
+            && !$currentTier->isControlPlane()
+        ) {
             throw AiCopilotException::policyDenied(
                 sprintf('Module "%s" is not available on tier "%s".', $cleanModule, $targetTier->value)
             );
@@ -149,7 +152,7 @@ final readonly class AiSchemaPolicyGuard
         }
         if (
             in_array($cleanModule, self::SCHEMA_BUILDER_MODULES, true)
-            && (!$currentTier->isPanel() || !$policy->allowSchemaBuilder)
+            && (!$currentTier->isControlPlane() || !$policy->allowSchemaBuilder)
         ) {
             throw AiCopilotException::policyDenied(
                 'Schema builder mutations are disabled in the active AI Schema guardrails.'

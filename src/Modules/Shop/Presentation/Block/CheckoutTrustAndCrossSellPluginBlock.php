@@ -9,7 +9,9 @@ namespace App\Modules\Shop\Presentation\Block;
 defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
 use App\Core\Layout\Domain\Contract\BlockInterface;
+use App\Core\Security\Tier\Policy\StorefrontViewAccessPolicy;
 use App\Modules\Shop\Application\Service\StorefrontConfigService;
+use App\Modules\Shop\Catalog\Application\Service\ShopCatalogService;
 use App\Modules\Shop\Catalog\Domain\Model\Product;
 use Twig\Environment as TwigEnvironment;
 use Yiisoft\Translator\TranslatorInterface;
@@ -49,7 +51,9 @@ final readonly class CheckoutTrustAndCrossSellPluginBlock implements BlockInterf
     public function __construct(
         private ?StorefrontConfigService $configService = null,
         private ?TranslatorInterface $translator = null,
-        private ?TwigEnvironment $twig = null
+        private ?TwigEnvironment $twig = null,
+        private ?ShopCatalogService $catalogService = null,
+        private StorefrontViewAccessPolicy $viewAccessPolicy = new StorefrontViewAccessPolicy(),
     ) {
     }
 
@@ -133,6 +137,30 @@ final readonly class CheckoutTrustAndCrossSellPluginBlock implements BlockInterf
     }
 
     /**
+     * @param list<mixed>          $raw
+     * @param array<string, mixed> $options
+     * @return array<int, true>|null
+     */
+    private function resolveAllowedCrossSellProductIds(array $raw, array $options): ?array
+    {
+        if ($this->catalogService === null) {
+            return null;
+        }
+        $prodObjs = array_values(array_filter($raw, static fn(mixed $i): bool => $i instanceof Product));
+        if ($prodObjs === []) {
+            return null;
+        }
+        $filtered = $this->catalogService->filterProductsByCategoryAccess(
+            $prodObjs,
+            $this->catalogService->getAllCategories(),
+            $this->viewAccessPolicy,
+            ShopBlockSupport::visitorContext($options)
+        );
+
+        return array_fill_keys(array_map(static fn(Product $p): int => $p->id, $filtered), true);
+    }
+
+    /**
      * @param array<string, mixed> $options
      * @return list<array{name: string, url: string, price: string, image_url: string}>
      */
@@ -142,9 +170,13 @@ final readonly class CheckoutTrustAndCrossSellPluginBlock implements BlockInterf
         if (!is_array($raw)) {
             return [];
         }
+        $allowedProductIds = $this->resolveAllowedCrossSellProductIds($raw, $options);
         $out = [];
         foreach (array_slice($raw, 0, 4) as $item) {
             if ($item instanceof Product) {
+                if ($allowedProductIds !== null && !isset($allowedProductIds[$item->id])) {
+                    continue;
+                }
                 $out[] = [
                     'name'      => $item->productName,
                     'url'       => $base . '/p/' . rawurlencode($item->slug),

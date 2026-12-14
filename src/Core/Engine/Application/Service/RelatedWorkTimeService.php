@@ -249,7 +249,7 @@ final readonly class RelatedWorkTimeService
         if ($actorTier === null || !$this->passesModuleTierBoundary($moduleName, $context)) {
             return null;
         }
-        if ($actorTier->isPanel()) {
+        if ($actorTier->isControlPlane()) {
             return $cleanPrefix ?? $actorTier->prefix();
         }
 

@@ -329,17 +329,15 @@
             const rawTarget = uiAction.save_endpoint || uiAction.api_endpoint;
             const endpoint = globalThis.AmmonlyAiRenderer?.prefixTierUrl(rawTarget, helpers.basePath) || rawTarget;
             try {
-                const resp = await fetch(endpoint, {
-                    method: "POST", credentials: "same-origin",
-                    headers: {
-                        "Content-Type": "application/json", Accept: "application/json",
-                        "X-Requested-With": "XMLHttpRequest", "X-CSRF-Token": helpers.getCsrfToken?.() || "",
-                    },
-                    body: JSON.stringify({
+                const csrf = helpers.getCsrfToken?.() || "";
+                const resp = await globalThis.AmmonlyApiClient.raw(endpoint, {
+                    method: "POST",
+                    ...(csrf ? { headers: { "X-CSRF-Token": csrf } } : {}),
+                    body: {
                         label: finalLabel, value: dom.keyInput.value.trim() || slugifyKey(finalLabel),
                         color: dom.colorSelect.value || null, is_default: dom.prop.is_default ? 1 : 0,
                         is_active: 1, is_editable: 1,
-                    }),
+                    },
                 });
                 const json = await resp.json().catch(() => ({ success: false }));
                 if (!resp.ok || json.success === false) {

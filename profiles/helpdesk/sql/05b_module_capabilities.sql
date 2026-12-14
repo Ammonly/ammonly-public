@@ -49,13 +49,31 @@ SET `assets_json` = CONCAT(
 )
 WHERE `name` IN ('webmail', 'emails');
 
+UPDATE `h_core_module_records`
+SET `has_nested_set` = 1,
+    `has_tree` = 1,
+    `workspace_partial` = 'engine/partials/categories_tree_board.twig',
+    `assets_json` = CONCAT(
+        '{"tree_label":"Tree","tree_icon":"bi bi-diagram-3",',
+        '"tree_scripts":["/assets/modules/categories/categories-tree-manager.js"],',
+        '"detail_scripts":["/assets/engine/cms/cms-studio-snippets.js",',
+        '"/assets/engine/cms/cms-visual-studio.js",',
+        '"/assets/engine/cms/cms-seo-and-versions-studio.js"],',
+        '"create_scripts":["/assets/engine/cms/cms-studio-snippets.js",',
+        '"/assets/engine/cms/cms-visual-studio.js"],',
+        '"edit_scripts":["/assets/engine/cms/cms-studio-snippets.js",',
+        '"/assets/engine/cms/cms-visual-studio.js",',
+        '"/assets/engine/cms/cms-seo-and-versions-studio.js"]}'
+    )
+WHERE `name` = 'categories';
+
 UPDATE `h_core_field_records`
 SET `is_title` = 1
 WHERE `field_key` IN (
-    'name', 'subject', 'title', 'username', 'last_name', 'contract_name', 'sold_item_name'
+    'name', 'subject', 'title', 'username', 'last_name', 'contract_name', 'sold_item_name', 'category_name'
 ) AND `is_system` = 0;
 
 UPDATE `h_core_field_records`
 SET `is_subtitle` = 1
-WHERE `field_key` IN ('first_name', 'ticket_no', 'contract_no', 'tax_identifier', 'code', 'sku')
+WHERE `field_key` IN ('first_name', 'ticket_no', 'contract_no', 'tax_identifier', 'code', 'sku', 'slug')
   AND `is_system` = 0;

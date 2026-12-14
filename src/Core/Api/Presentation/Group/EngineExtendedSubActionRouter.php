@@ -143,7 +143,7 @@ final readonly class EngineExtendedSubActionRouter
         if ($pdo === null || $this->engineApi === null) {
             return $this->factory->createResponse(404);
         }
-        $rawTier = (string) ($req->getQueryParams()['tier'] ?? $req->getQueryParams()['level'] ?? '');
+        $rawTier = \App\Core\Engine\Application\Service\SystemLevelResolver::extractRequestTier($req) ?? '';
         $tierParam = $ctx->actorTierId === 1 ? strtolower(trim($rawTier)) : '';
         $effectivePrefix = match ($tierParam) {
             'shop', 's'     => AppTier::shop()->prefix(),

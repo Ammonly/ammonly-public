@@ -293,11 +293,7 @@ final readonly class ShopCmsExtendedRenderer
         } elseif ($omnibus !== null && !empty($params['products'])) {
             $params['omnibus_map'] = $omnibus->resolveBatchForProductLists((array) $params['products']);
         }
-        $twigPath = $this->twig->getLoader()->exists('shop/search.twig') ? 'shop/search.twig' : 'shop/page.twig';
-
-        return StorefrontWebContextHelper::createHtmlResponse(
-            $this->responseFactory, $this->twig->render($twigPath, $params), 200
-        );
+        return $this->renderShopCms($req, 'smart_search', 'shop/search.twig', null, $commonCtx, $params);
     }
 
     public function renderSearchSuggest(

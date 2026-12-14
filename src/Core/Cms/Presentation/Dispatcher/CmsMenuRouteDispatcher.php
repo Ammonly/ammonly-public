@@ -103,6 +103,11 @@ final readonly class CmsMenuRouteDispatcher
         $rawVisitor = $req->getAttribute('visitor_context');
         /** @var array<string, mixed> $visitorCtx */
         $visitorCtx = is_array($rawVisitor) ? $rawVisitor : [];
+        $pageViewAccess = method_exists($page, 'viewAccess') ? (string) $page->viewAccess() : 'guest';
+        $accessPolicy = new \App\Core\Security\Tier\Policy\StorefrontViewAccessPolicy();
+        if (!$accessPolicy->canAccess($pageViewAccess, $visitorCtx)) {
+            return null;
+        }
         $prefix = rtrim($basePrefix, '/');
         $canonical = $this->hierarchyRouter->buildArticleUrl(
             $page,

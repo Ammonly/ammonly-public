@@ -192,17 +192,12 @@
     }
 
     /** Retrieves CSRF token from DOM meta tags or document cookie. */
-    function getCsrfToken() {
-        const meta = document.querySelector('meta[name="csrf-token"]');
-        if (meta?.content) return meta.content;
-        const bodyAttr = document.body.getAttribute("hx-headers");
-        if (bodyAttr) {
-            try {
-                return JSON.parse(bodyAttr)?.["X-CSRF-Token"] || "";
-            } catch (err) { globalThis.AmmonlyDebug?.(err); }
-        }
-        return "";
-    }
+    const getCsrfToken = () => globalThis.AmmonlyApiClient?.getCsrfToken?.()
+        || globalThis.AmmonlyUtils?.getCsrfToken?.()
+        || (typeof document !== "undefined"
+            ? (document.querySelector?.('meta[name="csrf-token"]')?.getAttribute?.("content")
+                || document.querySelector?.('meta[name="csrf-token"]')?.content || "")
+            : "");
 
     function applyTranslationResponse(data, state, elements) {
         if (!state.hasCustomPerPage && data.pagination?.per_page) {
@@ -240,14 +235,7 @@
         const url = `/api/v1/engine/system_languages/${state.languageId}/translations?${params.toString()}`;
 
         try {
-            const resp = await fetch(url, {
-                method: "GET",
-                headers: {
-                    Accept: "application/json",
-                    "X-Requested-With": "XMLHttpRequest",
-                    "X-CSRF-Token": getCsrfToken(),
-                },
-            });
+            const resp = await globalThis.AmmonlyApiClient.raw(url);
             if (!resp.ok) throw new Error(`HTTP error ${resp.status}`);
             applyTranslationResponse(await resp.json(), state, elements);
         } catch (err) {
@@ -266,13 +254,7 @@
     async function refreshStatsOnly(state, elements) {
         try {
             const url = `/api/v1/engine/system_languages/${state.languageId}/translations?per_page=1`;
-            const resp = await fetch(url, {
-                headers: {
-                    Accept: "application/json",
-                    "X-Requested-With": "XMLHttpRequest",
-                    "X-CSRF-Token": getCsrfToken(),
-                },
-            });
+            const resp = await globalThis.AmmonlyApiClient.raw(url);
             if (resp.ok) {
                 const data = await resp.json();
                 globalThis.AmmonlyLanguageTranslationsRenderers?.renderStats(data.stats || {}, elements);
@@ -322,16 +304,7 @@
 
         try {
             const url = `/api/v1/engine/system_languages/${state.languageId}/translations`;
-            const resp = await fetch(url, {
-                method: "POST",
-                headers: {
-                    "Content-Type": "application/json",
-                    Accept: "application/json",
-                    "X-Requested-With": "XMLHttpRequest",
-                    "X-CSRF-Token": getCsrfToken(),
-                },
-                body: JSON.stringify(payload),
-            });
+            const resp = await globalThis.AmmonlyApiClient.raw(url, { method: "POST", body: payload });
 
             const data = await resp.json().catch(() => ({}));
             if (!resp.ok) {

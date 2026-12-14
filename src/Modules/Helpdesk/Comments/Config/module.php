@@ -15,7 +15,7 @@ return [
     'table_name' => \App\Core\Tier\Domain\Model\AppTier::from('helpdesk')->moduleTable('comments'),
     'table_alias' => 'cmm',
     'route_url' => '/comments',
-    'api_endpoint' => '/htmx/engine/comments/list',
+    'api_endpoint' => '/api/v1/engine/comments/list',
     'icon_class' => 'bi bi-chat-left-text',
     'description' => 'Discussion timeline, internal notes, and communication history for Helpdesk',
     'tier_id' => 2,

@@ -56,11 +56,7 @@ trait ApiResponseTrait
         mixed $data = null,
         int $statusCode = 200
     ): ResponseInterface {
-        return $this->buildJsonResponse($factory, [
-            'success' => true,
-            'status'  => true,
-            'data'    => $data,
-        ], $statusCode);
+        return (new ApiJsonResponder($factory))->success($data, $statusCode);
     }
 
     /**
@@ -90,34 +86,7 @@ trait ApiResponseTrait
         int $statusCode = 400,
         mixed $data = null
     ): ResponseInterface {
-        $slug = match ($statusCode) {
-            400     => 'bad-request',
-            401     => 'unauthorized',
-            403     => 'forbidden',
-            404     => 'not-found',
-            405     => 'method-not-allowed',
-            409     => 'conflict',
-            413     => 'payload-too-large',
-            415     => 'unsupported-media-type',
-            422     => 'unprocessable-entity',
-            429     => 'rate-limit-exceeded',
-            default => 'internal-server-error',
-        };
-
-        $safeMessage = ($statusCode >= 500 && !CentralErrorHandler::isDebugMode())
-            ? DatabaseErrorSanitizer::sanitizeString($message)
-            : $message;
-
-        return $this->buildJsonResponse($factory, [
-            'type'    => AppUrlResolver::resolveProblemTypeUrl($slug),
-            'title'   => $safeMessage,
-            'status'  => false,
-            'success' => false,
-            'error'   => $safeMessage,
-            'message' => $safeMessage,
-            'code'    => $statusCode,
-            'data'    => $data,
-        ], $statusCode);
+        return (new ApiJsonResponder($factory))->error($message, $statusCode, $data);
     }
 
     /**
@@ -131,52 +100,20 @@ trait ApiResponseTrait
         ResponseFactoryInterface $factory,
         array $errors
     ): ResponseInterface {
-        $msg = 'Validation failed';
-        return $this->buildJsonResponse($factory, [
-            'type'           => AppUrlResolver::resolveProblemTypeUrl('validation-error'),
-            'title'          => $msg,
-            'status'         => false,
-            'success'        => false,
-            'error'          => $msg,
-            'message'        => $msg,
-            'code'           => 422,
-            'invalid_params' => $errors,
-            'errors'         => $errors,
-        ], 422);
+        return (new ApiJsonResponder($factory))->validation($errors);
     }
 
     /**
-     * Encodes payload array into PSR-7 JSON response.
+     * Encodes payload array into PSR-7 JSON response via ApiJsonResponder.
      *
-     * @param ResponseFactoryInterface $factory    PSR-7 Response factory.
-     * @param array<string, mixed>     $payload    Data map.
-     * @param int                      $statusCode HTTP status code.
-     * @return ResponseInterface PSR-7 response.
+     * @param array<string, mixed> $payload
      */
     protected function buildJsonResponse(
         ResponseFactoryInterface $factory,
         array $payload,
         int $statusCode = 200
     ): ResponseInterface {
-        $streamFactory = $factory instanceof StreamFactoryInterface ? $factory : new Psr17Factory();
-
-        if (class_exists(DataResponseFactory::class)) {
-            $dataResponseFactory = new DataResponseFactory($factory, $streamFactory);
-            $formatter = new JsonDataResponseFormatter();
-
-            $dataResponse = $dataResponseFactory
-                ->createResponse($payload, $statusCode)
-                ->withResponseFormatter($formatter);
-
-            $bodyStream = $dataResponse->getBody();
-        } else {
-            $encoded = json_encode($payload, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE);
-            $bodyStream = $streamFactory->createStream($encoded ?: '{}');
-        }
-
-        return $factory->createResponse($statusCode)
-            ->withHeader('Content-Type', self::JSON_CONTENT_TYPE)
-            ->withBody($bodyStream);
+        return (new ApiJsonResponder($factory))->payload($payload, $statusCode);
     }
 
     /**
@@ -225,53 +162,17 @@ trait ApiResponseTrait
         ?ServerRequestInterface $request = null,
         string $cacheControl = 'public, max-age=300, stale-while-revalidate=60'
     ): ResponseInterface {
-        $etag = '"' . hash('sha256', $json) . '"';
-        if ($request !== null && $request->getHeaderLine('If-None-Match') === $etag) {
-            return $factory->createResponse(304)
-                ->withHeader('ETag', $etag)
-                ->withHeader('Cache-Control', $cacheControl);
-        }
-
-        $response = $factory->createResponse(200);
-        $response->getBody()->write($json);
-
-        return $response
-            ->withHeader('Content-Type', self::JSON_CONTENT_TYPE . '; charset=utf-8')
-            ->withHeader('ETag', $etag)
-            ->withHeader('Cache-Control', $cacheControl);
+        return (new ApiJsonResponder($factory))->cached($json, $request, $cacheControl);
     }
 
-    /**
-     * Builds a direct JSON response with arbitrary associative or list payload.
-     *
-     * @param ResponseFactoryInterface $factory PSR-7 response factory.
-     * @param mixed                    $data    Data payload to serialize.
-     * @param int                      $status  HTTP status code (default 200).
-     * @return ResponseInterface Formatted JSON response.
-     */
     protected function jsonResponse(
         ResponseFactoryInterface $factory,
         mixed $data,
         int $status = 200
     ): ResponseInterface {
-        $encoded = json_encode($data, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE);
-        $response = $factory->createResponse($status)
-            ->withHeader('Content-Type', self::JSON_CONTENT_TYPE);
-        $response->getBody()->write($encoded ?: '{}');
-
-        return $response;
+        return (new ApiJsonResponder($factory))->rawPayload($data, $status);
     }
 
-    /**
-     * Builds a status message payload JSON response with status, message, and data fields.
-     *
-     * @param ResponseFactoryInterface $factory    PSR-7 response factory.
-     * @param bool                     $success    Operation status boolean.
-     * @param string                   $message    Status message string.
-     * @param mixed                    $data       Optional payload.
-     * @param int                      $statusCode HTTP status code (default 200).
-     * @return ResponseInterface Formatted JSON response.
-     */
     protected function jsonStatusResponse(
         ResponseFactoryInterface $factory,
         bool $success,
@@ -279,48 +180,15 @@ trait ApiResponseTrait
         mixed $data = null,
         int $statusCode = 200
     ): ResponseInterface {
-        return $this->buildJsonResponse($factory, [
-            'status'  => $success,
-            'message' => $message,
-            'data'    => $data,
-        ], $statusCode);
+        return (new ApiJsonResponder($factory))->statusMessage($success, $message, $data, $statusCode);
     }
 
-    /**
-     * Maps domain and engine exceptions to standardized PSR-7 JSON responses.
-     *
-     * @param ResponseFactoryInterface $factory PSR-7 response factory.
-     * @param Throwable               $e       Exception instance.
-     * @return ResponseInterface Formatted error JSON response.
-     */
     protected function handleApiException(
         ResponseFactoryInterface $factory,
         Throwable $e,
         ?ServerRequestInterface $request = null,
     ): ResponseInterface {
-        return match (true) {
-            $e instanceof MfaStepUpRequiredException
-                => MfaStepUpResponseBuilder::buildFromException($factory, $e, $request),
-            $e instanceof ModuleNotFoundException,
-            $e instanceof RecordNotFoundException
-                => $this->buildProblemErrorResponse($factory, $e->getMessage(), 404),
-            // The target tier has no such record or does not serve the module: a 404 for the caller, not a crash.
-            $e instanceof RemoteInstanceApiException && $e->getCode() === 404
-                => $this->buildProblemErrorResponse($factory, 'The resource does not exist on the target tier.', 404),
-            $e instanceof PermissionDeniedException
-                => $this->buildProblemErrorResponse($factory, $e->getMessage(), 403),
-            $e instanceof StructureReassignRequiredException
-                => $this->buildProblemErrorResponse($factory, $e->getMessage(), 422),
-            $e instanceof ValidationException
-                => $this->jsonValidation($factory, $e->getErrors()),
-            default => $this->buildProblemErrorResponse(
-                $factory,
-                CentralErrorHandler::isDebugMode()
-                    ? 'Server error: ' . $e->getMessage()
-                    : 'Server error: ' . DatabaseErrorSanitizer::sanitizeServerException($e),
-                500
-            ),
-        };
+        return (new ApiJsonResponder($factory))->fromException($e, $request);
     }
 
     /**

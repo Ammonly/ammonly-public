@@ -195,7 +195,7 @@
             debounceTimer = setTimeout(async () => {
                 const baseUrl = root.dataset.autocompleteUrl || "/api/v1/engine/shared-emails/autocomplete";
                 try {
-                    const resp = await fetch(`${baseUrl}?q=${encodeURIComponent(q)}`, {
+                    const resp = await globalThis.AmmonlyApiClient.raw(`${baseUrl}?q=${encodeURIComponent(q)}`, {
                         headers: { Accept: "application/json" },
                         credentials: "same-origin",
                     });

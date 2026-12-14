@@ -1,0 +1,53 @@
+{# For full copyright and license information, please see the LICENSE.md file. #}
+{#
+  @file resources/templates/engine/partials/record_section_inline_form.twig
+  @description Zero-context-loss Inline Section Edit form (`GET /htmx/engine/{module}/{id}/section-form/{sectionId}`).
+               Submits directly to validated `/htmx/engine/{module}/{id}` without losing active `?tab=` or scroll.
+#}
+{% set inline_base = base_path|default('') %}
+{% set sec_label = section.label|trans('section')|default(section.label) %}
+<form class="card border-primary-subtle shadow-xs p-2.5 js-inline-section-edit-form"
+      method="post"
+      action="{{ inline_base|e('html_attr') }}/htmx/engine/{{ module.name|e('html_attr') }}/{{ record_id }}"
+      data-module="{{ module.name|e('html_attr') }}"
+      data-record-id="{{ record_id|e('html_attr') }}"
+      data-section-id="{{ section.id|e('html_attr') }}"
+      data-amm-inline-section-form="1"
+      data-amm-dirty-guard="1"
+      novalidate>
+    <input type="hidden" name="_csrf" value="{{ csrf_token() }}">
+    <div class="d-flex align-items-center justify-content-between gap-2 pb-2 mb-2 border-bottom">
+        <div class="d-flex align-items-center gap-1.5 min-w-0">
+            <i class="{{ section.getIconClass()|default('bi bi-pencil-square')|e('html_attr') }} text-primary"
+               aria-hidden="true"></i>
+            <span class="fw-semibold small text-truncate">{{ sec_label|e('html') }}</span>
+        </div>
+        <div class="hstack gap-1">
+            <button type="button"
+                    class="btn btn-xs btn-ghost-secondary js-btn-cancel-inline-section"
+                    data-amm-inline-cancel="1">
+                {{ 'cancel'|trans('action')|default('Cancel') }}
+            </button>
+            <button type="submit" class="btn btn-xs btn-primary d-inline-flex align-items-center gap-1">
+                <i class="bi bi-check-lg" aria-hidden="true"></i>
+                <span>{{ 'save'|trans('action')|default('Save') }}</span>
+            </button>
+        </div>
+    </div>
+
+    <div class="vstack gap-2">
+        {% for field in section_fields|default([]) %}
+            {% include 'engine/partials/form_field_row.twig' with {
+                'field': field,
+                'record': record,
+                'record_id': record_id,
+                'module': module,
+                'view_mode': 'edit',
+                'initial_fields_mode': 'tabs',
+                'module_options': module_options|default([]),
+                'user_options': user_options|default([]),
+                'current_user_id': current_user_id|default(null)
+            } %}
+        {% endfor %}
+    </div>
+</form>

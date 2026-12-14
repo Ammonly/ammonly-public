@@ -19,6 +19,7 @@ use Psr\Http\Message\ServerRequestInterface;
 interface AdminTierContextServiceInterface
 {
     public const string SESSION_KEY = 'admin_active_tier';
+    public const string TOAST_SESSION_KEY = 'admin_tier_switch_toast';
 
     /**
      * Resolves the active application tier for administrative management.
@@ -43,11 +44,27 @@ interface AdminTierContextServiceInterface
     public function getAllTiers(): array;
 
     /**
-     * Builds target URL preserving current query and path with updated tier.
+     * Builds clean target URL stripping legacy tier query parameters.
      *
      * @param AppTier $targetTier Target tier.
      * @param string|null $currentUri Optional current URI string.
-     * @return string Normalized URI query string.
+     * @return string Normalized clean URI.
      */
     public function buildTierUrl(AppTier $targetTier, ?string $currentUri = null): string;
+
+    /**
+     * Queues a one-time bottom-right toast notification for the next rendered view.
+     *
+     * @param string               $messageKey Translation key or fallback message.
+     * @param string               $type       Bootstrap toast level (info, success, warning, danger).
+     * @param array<string, mixed> $params     Optional interpolation parameters.
+     */
+    public function queueTierToast(string $messageKey, string $type = 'info', array $params = []): void;
+
+    /**
+     * Consumes and clears any pending tier switch toast notification from session.
+     *
+     * @return array{key: string, type: string, params: array<string, mixed>}|null
+     */
+    public function consumePendingTierToast(): ?array;
 }

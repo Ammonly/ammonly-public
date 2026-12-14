@@ -10,11 +10,17 @@
 
 (function () {
     const __t = (s) => (globalThis.AmmonlyUtils?.t || globalThis.t)?.(s) ?? s;
+    const askConfirm = (msg) => (globalThis.AmmonlyModal?.confirm
+        ? globalThis.AmmonlyModal.confirm(msg)
+        : Promise.resolve(typeof globalThis["confirm"] !== "function" || Boolean(globalThis["confirm"](msg))));
     const Table = () => globalThis.AmmonlyGridTableRender;
 
-    function getCsrfToken() {
-        return document.querySelector('meta[name="csrf-token"]')?.getAttribute('content') || '';
-    }
+    const getCsrfToken = () => globalThis.AmmonlyApiClient?.getCsrfToken?.()
+        || globalThis.AmmonlyUtils?.getCsrfToken?.()
+        || (typeof document !== "undefined"
+            ? (document.querySelector?.('meta[name="csrf-token"]')?.getAttribute?.("content")
+                || document.querySelector?.('meta[name="csrf-token"]')?.content || "")
+            : "");
 
     function prefixUrl(rawPath) {
         return typeof globalThis.AmmonlyUtils?.prefixPath === 'function'
@@ -108,7 +114,8 @@
         const letterField = barEl?.dataset?.letterField || null;
         const payload = letterField ? { columns, letter_field: letterField } : { columns };
         try {
-            await fetch(prefixUrl(`/api/v1/engine/${moduleName}/filters/${filterId}/columns`), {
+            await globalThis.AmmonlyApiClient.raw(
+                prefixUrl(`/api/v1/engine/${moduleName}/filters/${filterId}/columns`), {
                 method: 'POST',
                 credentials: 'same-origin',
                 headers: {
@@ -128,7 +135,8 @@
             document.body.appendChild(container);
         }
         try {
-            const res = await fetch(prefixUrl(`/api/v1/engine/${moduleName}/filters/${filterId}/columns-modal`), {
+            const res = await globalThis.AmmonlyApiClient.raw(
+                prefixUrl(`/api/v1/engine/${moduleName}/filters/${filterId}/columns-modal`), {
                 credentials: 'same-origin',
                 headers: { 'Accept': 'text/html', 'X-Requested-With': 'XMLHttpRequest' },
             });
@@ -235,7 +243,7 @@
 
         modalEl.querySelector('.btn-modal-reset-columns')?.addEventListener('click', async function () {
             const confirmPrompt = __t("Are you sure you want to restore the default column layout for this filter?");
-            if (globalThis.confirm(confirmPrompt)) {
+            if (await askConfirm(confirmPrompt)) {
                 await resetColumnsToDefaults(moduleName, filterId, modalInstance);
             }
         });
@@ -297,7 +305,8 @@
         const payload = letterField ? { columns, letter_field: letterField } : { columns };
         const showToast = globalThis.AmmonlyUtils?.showToast || globalThis.showToast;
         try {
-            const res = await fetch(prefixUrl(`/api/v1/engine/${moduleName}/filters/${filterId}/columns`), {
+            const res = await globalThis.AmmonlyApiClient.raw(
+                prefixUrl(`/api/v1/engine/${moduleName}/filters/${filterId}/columns`), {
                 method: 'POST',
                 credentials: 'same-origin',
                 headers: {
@@ -321,7 +330,8 @@
     async function resetColumnsToDefaults(moduleName, filterId, modalInstance = null) {
         const showToast = globalThis.AmmonlyUtils?.showToast || globalThis.showToast;
         try {
-            const res = await fetch(prefixUrl(`/api/v1/engine/${moduleName}/filters/${filterId}/columns/reset`), {
+            const res = await globalThis.AmmonlyApiClient.raw(
+                prefixUrl(`/api/v1/engine/${moduleName}/filters/${filterId}/columns/reset`), {
                 method: 'POST',
                 credentials: 'same-origin',
                 headers: { 'Accept': 'application/json', 'X-CSRF-Token': getCsrfToken() },
@@ -345,7 +355,7 @@
         }
         document._gridFilterColumnsEventsBound = true;
 
-        document.addEventListener('click', function (e) {
+        document.addEventListener('click', async function (e) {
             const customizeBtn = e.target.closest('.btn-customize-filter-columns');
             if (customizeBtn) {
                 e.preventDefault();
@@ -365,7 +375,7 @@
                 const filterId = Number.parseInt(resetBtn.dataset.filterId, 10);
                 const moduleName = resetBtn.dataset.moduleName;
                 const promptMsg = __t("Are you sure you want to restore the default column layout for this filter?");
-                if (!Number.isNaN(filterId) && filterId >= 0 && moduleName && globalThis.confirm(promptMsg)) {
+                if (!Number.isNaN(filterId) && filterId >= 0 && moduleName && (await askConfirm(promptMsg))) {
                     resetColumnsToDefaults(moduleName, filterId);
                 }
             }

@@ -20,7 +20,7 @@ use App\Modules\Pdf\Application\Service\PdfGeneratorServiceInterface;
 use App\Modules\Pdf\Domain\Model\PdfTemplate;
 use App\Modules\Pdf\Domain\Repository\PdfTemplateRepositoryInterface;
 use App\Modules\Pdf\Domain\Repository\PdfTemplateVersionRepositoryInterface;
-use App\Shared\Infrastructure\Http\ApiResponseTrait;
+use App\Shared\Infrastructure\{Http\ApiResponseTrait, Validation\RequestValidationService};
 use Exception;
 use Psr\Http\Message\ResponseFactoryInterface;
 use Psr\Http\Message\ResponseInterface;
@@ -140,7 +140,7 @@ final readonly class PdfApiController
             return $this->jsonError($this->responseFactory, 'Permission denied to compile PDF blocks.', 403);
         }
 
-        $payload = $this->parseJsonBody($request);
+        $payload = (new RequestValidationService())->extractSanitizedBody($request);
         $compiledHtml = $this->compiler->compileBlocks($payload);
 
         return $this->jsonSuccess($this->responseFactory, ['compiled_html' => $compiledHtml]);

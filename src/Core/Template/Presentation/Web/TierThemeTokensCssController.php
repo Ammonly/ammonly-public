@@ -15,6 +15,8 @@ use App\Core\Template\Application\Service\ThemeTokensStaticFilePersister;
 use App\Core\Template\Application\Service\TierShellTemplateResolver;
 use App\Core\Tier\Application\Service\TierPrefixResolver;
 use App\Core\Tier\Domain\Model\AppTier;
+use App\Core\Updater\Service\MaintenanceModeLockService;
+use Exception;
 use Psr\Http\Message\ResponseFactoryInterface;
 use Psr\Http\Message\ResponseInterface;
 use Psr\Http\Message\ServerRequestInterface;
@@ -30,8 +32,52 @@ final readonly class TierThemeTokensCssController
     private const string IMMUTABLE_CACHE = 'public, max-age=31536000, immutable';
     private const string DEFAULT_CACHE = 'public, max-age=3600, stale-while-revalidate=86400';
     private const string NO_STORE_CACHE = 'private, no-store';
+    private const string TOKEN_ROUTE_REGEX
+        = '#^/assets/theme-tokens/((?:([a-z]+)-)?(\d+)(?:-([a-f0-9]{6,32}))?)\.css$#';
 
     private StorefrontPreviewTokenService $previewTokenService;
+
+    /**
+     * Lightweight front-controller fast-path serving `/assets/theme-tokens/*.css` without booting the full container.
+     */
+    public static function tryServeFastPath(
+        string $rootDir,
+        ServerRequestInterface $request,
+        ResponseFactoryInterface $responseFactory,
+        ?TierShellTemplateResolver $shellResolver = null,
+    ): ?ResponseInterface {
+        $tier = self::resolveRequestTierStatic($request);
+        if ($request->getMethod() !== 'GET'
+            || $tier->isStorefront()
+            || preg_match(self::TOKEN_ROUTE_REGEX, $request->getUri()->getPath(), $m) !== 1
+            || (new MaintenanceModeLockService($rootDir))->isActive()
+        ) {
+            return null;
+        }
+        try {
+            $resolver = $shellResolver ?? TierShellTemplateResolver::fromEnvironment($tier);
+            $cacheDir = rtrim($rootDir, '/\\') . '/public/assets/theme-tokens';
+
+            return (new self($responseFactory, $resolver, null, $cacheDir))
+                ->themeTokensCss($request, (int) $m[3], ($m[4] ?? '') !== '' ? $m[1] : null);
+        } catch (Exception $e) {
+            error_log('[TierThemeTokensCssController::tryServeFastPath] ' . $e->getMessage());
+
+            return null;
+        }
+    }
+
+    private static function resolveRequestTierStatic(ServerRequestInterface $request): AppTier
+    {
+        $attr = $request->getAttribute('app_tier')
+            ?? $request->getAttribute('tier')
+            ?? $request->getAttribute('request_tier');
+        if ($attr instanceof AppTier || (is_string($attr) && $attr !== '')) {
+            return ActiveTierRequestResolver::resolve($request);
+        }
+
+        return (new TierPrefixResolver())->resolveTier($request->getUri()->getPath());
+    }
 
     public function __construct(
         private ResponseFactoryInterface $responseFactory,
@@ -110,13 +156,6 @@ final readonly class TierThemeTokensCssController
 
     private function resolveFallbackTier(ServerRequestInterface $request): AppTier
     {
-        $attr = $request->getAttribute('app_tier')
-            ?? $request->getAttribute('tier')
-            ?? $request->getAttribute('request_tier');
-        if ($attr instanceof AppTier || (is_string($attr) && $attr !== '')) {
-            return ActiveTierRequestResolver::resolve($request);
-        }
-
-        return (new TierPrefixResolver())->resolveTier($request->getUri()->getPath());
+        return self::resolveRequestTierStatic($request);
     }
 }

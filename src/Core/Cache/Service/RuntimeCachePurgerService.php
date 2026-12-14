@@ -34,6 +34,9 @@ use SplFileInfo;
  */
 final class RuntimeCachePurgerService
 {
+    private const string RUNTIME_CACHE_REL = '/runtime/cache/';
+    private const string STORAGE_CACHE_REL = '/storage/cache/';
+
     private static int $lastOpcacheStamp = 0;
 
     /**
@@ -50,13 +53,14 @@ final class RuntimeCachePurgerService
         $base = rtrim(str_replace('\\', '/', $rootDir), '/');
         $pathResolver = new TierStoragePathResolver();
         $profile = $tier->profileName();
+        $workerSeg = self::resolveWorkerCacheSegment($base);
         $removed = 0;
 
         $dirsToClean = [
             $pathResolver->getRuntimeCachePath($base, $tier),
             $pathResolver->getTwigCachePath($base, $tier, $profile),
             $pathResolver->getTranslationsCachePath($base, $tier),
-            $base . '/runtime/cache/' . $profile,
+            $base . self::RUNTIME_CACHE_REL . $workerSeg . $profile,
         ];
 
         foreach ($dirsToClean as $dir) {
@@ -64,8 +68,8 @@ final class RuntimeCachePurgerService
         }
 
         $singleFiles = [
-            $base . '/storage/cache/module_di_' . $profile . '.php',
-            $base . '/runtime/cache/metadata_' . $profile . '.php',
+            $base . self::STORAGE_CACHE_REL . $workerSeg . 'module_di_' . $profile . '.php',
+            $base . self::RUNTIME_CACHE_REL . $workerSeg . 'metadata_' . $profile . '.php',
         ];
         foreach ($singleFiles as $file) {
             if (is_file($file)) {
@@ -110,13 +114,22 @@ final class RuntimeCachePurgerService
             $removedTotal += $res['removed_files'];
         }
 
-        $sharedDirs = [
-            $base . '/storage/cache',
-            $base . '/storage/cache/twig',
-            $base . '/storage/cache/translations',
-            $base . '/storage/runtime/cache',
-            $base . '/runtime/cache',
-        ];
+        $workerSeg = rtrim(self::resolveWorkerCacheSegment($base), '/');
+        $sharedDirs = $workerSeg !== ''
+            ? [
+                $base . self::STORAGE_CACHE_REL . $workerSeg,
+                $base . '/storage/cache/twig/' . $workerSeg,
+                $base . '/storage/cache/translations/' . $workerSeg,
+                $base . '/storage/runtime/cache/' . $workerSeg,
+                $base . self::RUNTIME_CACHE_REL . $workerSeg,
+            ]
+            : [
+                $base . '/storage/cache',
+                $base . '/storage/cache/twig',
+                $base . '/storage/cache/translations',
+                $base . '/storage/runtime/cache',
+                $base . '/runtime/cache',
+            ];
         foreach ($sharedDirs as $dir) {
             $removedTotal += self::cleanDirectoryContents($dir);
         }
@@ -154,7 +167,7 @@ final class RuntimeCachePurgerService
         $base = rtrim(str_replace('\\', '/', $rootDir), '/');
         $localStats = self::purgeAll($base);
         $localTier = (new TierPrefixResolver())->resolveTier();
-        if (!$localTier->isPanel()) {
+        if (!$localTier->isControlPlane()) {
             return ['local' => $localStats, 'remote' => []];
         }
 
@@ -174,7 +187,7 @@ final class RuntimeCachePurgerService
                 continue;
             }
             $tier = AppTier::tryFromProfile($dto->code) ?? AppTier::tryFromTierId($dto->tierId);
-            if ($tier !== null && !$tier->isPanel()) {
+            if ($tier !== null && !$tier->isControlPlane()) {
                 $res = $client->post($tier, '/system/cache/purge', [], ApiPlane::System);
                 $remoteStatuses[$tier->value] = $res->statusCode;
             }
@@ -294,6 +307,27 @@ final class RuntimeCachePurgerService
     private static function isApcuEnabled(): bool
     {
         return function_exists('apcu_enabled') && apcu_enabled();
+    }
+
+    private static function resolveWorkerCacheSegment(string $base): string
+    {
+        $raw = $_ENV['AMMONLY_TEST_WORKER']
+            ?? ($_SERVER['AMMONLY_TEST_WORKER']
+            ?? (getenv('AMMONLY_TEST_WORKER') ?: ''));
+        if (!is_string($raw) || preg_match('/^[a-zA-Z0-9_-]{1,24}$/', $raw) !== 1) {
+            return '';
+        }
+        $seg = '_w_' . $raw;
+        $appRoot = rtrim(str_replace('\\', '/', dirname(__DIR__, 4)), '/');
+        if (
+            strcasecmp($base, $appRoot) !== 0
+            && !is_dir($base . self::STORAGE_CACHE_REL . $seg)
+            && !is_dir($base . self::RUNTIME_CACHE_REL . $seg)
+        ) {
+            return '';
+        }
+
+        return $seg . '/';
     }
 
     private static function purgeApcuForPrefix(string $prefix): void

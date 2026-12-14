@@ -15,7 +15,7 @@ INSERT INTO `p_core_module_records`
  `allowed_hosts`, `tier`, `is_panel_managed`, `created_by`, `owner`)
 VALUES
 (80, 'crud', 'integrations', 'Integrations', '/automation/integrations',
- '/htmx/engine/integrations/list', 'bi bi-puzzle', '1.0.0', 1, 1, 1, 'list',
+ '/api/v1/engine/integrations/list', 'bi bi-puzzle', '1.0.0', 1, 1, 1, 'list',
  'External integrations, API keys, and security webhook manager',
  'p_mod_integrations_records', 'integ', 'id', '[]', 'panel', 1, 1, 1)
 ON DUPLICATE KEY UPDATE

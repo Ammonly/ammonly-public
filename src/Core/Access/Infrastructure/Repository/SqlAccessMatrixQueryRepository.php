@@ -62,6 +62,28 @@ final readonly class SqlAccessMatrixQueryRepository
     }
 
     /**
+     * Checks whether a module supports write access rules (`crud` or table-backed `dynamic` module).
+     */
+    public static function isModuleWritable(PDO $pdo, string $moduleName, ?string $scope = null): bool
+    {
+        $quotedTable = SqlIdentifierValidator::quote(self::resolveModuleTable($pdo, $scope));
+        try {
+            $stmt = $pdo->prepare("SELECT `type`, `table_name` FROM {$quotedTable} WHERE `name` = :n LIMIT 1");
+            $stmt->execute([':n' => $moduleName]);
+            $row = $stmt->fetch(PDO::FETCH_ASSOC);
+            if (!is_array($row)) {
+                return true;
+            }
+            $type = (string) ($row['type'] ?? 'crud');
+            $tableName = trim((string) ($row['table_name'] ?? ''));
+
+            return $type === 'crud' || ($type === 'dynamic' && $tableName !== '');
+        } catch (Exception) {
+            return self::fetchModuleType($pdo, $moduleName, $scope) === 'crud';
+        }
+    }
+
+    /**
      * Finds user identity record in the active tier user table for access matrix compilation.
      *
      * @return array<string, mixed>|null

@@ -14,11 +14,12 @@
         return typeof out === "string" && out !== "" ? out : fb;
     };
 
-    function getCsrfToken() {
-        return globalThis.AmmonlyUtils?.getCsrfToken?.()
-            || document.querySelector('meta[name="csrf-token"]')?.getAttribute("content")
-            || "";
-    }
+    const getCsrfToken = () => globalThis.AmmonlyApiClient?.getCsrfToken?.()
+        || globalThis.AmmonlyUtils?.getCsrfToken?.()
+        || (typeof document !== "undefined"
+            ? (document.querySelector?.('meta[name="csrf-token"]')?.getAttribute?.("content")
+                || document.querySelector?.('meta[name="csrf-token"]')?.content || "")
+            : "");
 
     function parseIds(raw) {
         const out = new Set();
@@ -87,9 +88,12 @@
     async function fetchAllTierPlugins(basePath, targetTier) {
         const all = [];
         for (let page = 1; page <= 10; page += 1) {
-            const qs = `page=${page}&limit=100&tier=${encodeURIComponent(targetTier)}`;
-            const resp = await globalThis.fetch(`${basePath}/api/v1/engine/layout_widgets?${qs}`, {
-                headers: { "Accept": "application/json" },
+            const qs = `page=${page}&limit=100`;
+            const resp = await globalThis.AmmonlyApiClient.raw(`${basePath}/api/v1/engine/layout_widgets?${qs}`, {
+                headers: {
+                    "Accept": "application/json",
+                    ...(targetTier ? { "X-Admin-Tier": targetTier } : {}),
+                },
             });
             if (!resp.ok) throw new Error(`HTTP ${resp.status}`);
             const json = await resp.json();
@@ -132,8 +136,7 @@
         titleWrap.className = "d-flex align-items-center gap-2";
         const titleLink = document.createElement("a");
         titleLink.className = "fw-semibold text-reset text-decoration-none";
-        titleLink.href = `${state.basePath}/system/widgets-layout/${encodeURIComponent(String(plugin.id))}`
-            + `?tier=${encodeURIComponent(state.targetTier)}`;
+        titleLink.href = `${state.basePath}/system/widgets-layout/${encodeURIComponent(String(plugin.id))}`;
         titleLink.textContent = String(plugin.title || plugin.name || `#${plugin.id}`);
         titleWrap.appendChild(titleLink);
         if (plugin.is_active !== undefined && !Number(plugin.is_active)) {
@@ -249,16 +252,16 @@
         const handleToggle = async (plugin, wantVisible, btn) => {
             if (!state.canEdit || state.menuId <= 0) return;
             const next = computeNextAssignment(plugin, state.menuId, wantVisible);
-            const url = `${state.basePath}/api/v1/engine/layout_widgets/${encodeURIComponent(String(plugin.id))}`
-                + `?tier=${encodeURIComponent(state.targetTier)}`;
+            const url = `${state.basePath}/api/v1/engine/layout_widgets/${encodeURIComponent(String(plugin.id))}`;
             btn.disabled = true;
             if (statusEl) statusEl.textContent = t("Updating plugin assignment...", "Updating plugin assignment...");
             try {
-                const resp = await globalThis.fetch(url, {
+                const resp = await globalThis.AmmonlyApiClient.raw(url, {
                     method: "PUT",
                     headers: {
                         "Content-Type": "application/json", "Accept": "application/json",
                         "X-CSRF-Token": getCsrfToken(), "X-Requested-With": "XMLHttpRequest",
+                        ...(state.targetTier ? { "X-Admin-Tier": state.targetTier } : {}),
                     },
                     body: JSON.stringify(next),
                 });

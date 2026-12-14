@@ -11,16 +11,12 @@
 (function () {
     const __t = (s) => (globalThis.AmmonlyUtils?.t || globalThis.t)?.(s) ?? s;
     function resolveActiveTier() {
-        const m = /[?&](?:tier|level)=([^&#]+)/.exec(String(globalThis.location?.search || ''));
-        if (m?.[1]) return decodeURIComponent(m[1]).trim().toLowerCase();
         const el = document.querySelector('.dashboard-section[data-tier], .engine-module-section[data-tier]');
-        return String(el?.dataset?.tier || '').trim().toLowerCase();
+        const domTier = el?.dataset?.tier || document.body?.dataset?.managedTier || '';
+        return String(domTier).trim().toLowerCase();
     }
     function withTierParam(rawUrl) {
-        const url = globalThis.AmmonlyUtils?.prefixPath ? globalThis.AmmonlyUtils.prefixPath(rawUrl) : rawUrl;
-        const tier = resolveActiveTier();
-        if (!tier) return url;
-        return `${url}${url.includes('?') ? '&' : '?'}tier=${encodeURIComponent(tier)}`;
+        return globalThis.AmmonlyUtils?.prefixPath ? globalThis.AmmonlyUtils.prefixPath(rawUrl) : rawUrl;
     }
     function buildLocalStorageKey(moduleName, deviceClass) {
         const tier = resolveActiveTier();
@@ -32,10 +28,12 @@
      *
      * @returns {string} CSRF token.
      */
-    function getCsrfToken() {
-        const meta = document.querySelector('meta[name="csrf-token"]');
-        return meta ? meta.getAttribute('content') || '' : '';
-    }
+    const getCsrfToken = () => globalThis.AmmonlyApiClient?.getCsrfToken?.()
+        || globalThis.AmmonlyUtils?.getCsrfToken?.()
+        || (typeof document !== "undefined"
+            ? (document.querySelector?.('meta[name="csrf-token"]')?.getAttribute?.("content")
+                || document.querySelector?.('meta[name="csrf-token"]')?.content || "")
+            : "");
 
     /**
      * Displays a notification toast message.
@@ -144,7 +142,7 @@
 
             try {
                 const url = withTierParam(`/api/v1/engine/${encodeURIComponent(moduleName)}/widget/positions`);
-                await fetch(url, {
+                await globalThis.AmmonlyApiClient.raw(url, {
                     method: 'POST',
                     headers: {
                         'Content-Type': 'application/json',
@@ -177,7 +175,7 @@
                 const url = withTierParam(
                     `/api/v1/engine/${encodeURIComponent(moduleName)}/widget/${encodeURIComponent(relationId)}/params`
                 );
-                const res = await fetch(url, {
+                const res = await globalThis.AmmonlyApiClient.raw(url, {
                     method: 'POST',
                     headers: {
                         'Content-Type': 'application/json',
@@ -220,7 +218,7 @@
             }
 
             try {
-                const res = await fetch(
+                const res = await globalThis.AmmonlyApiClient.raw(
                     withTierParam(`/api/v1/engine/${encodeURIComponent(moduleName)}/widget/reset`),
                     {
                         method: 'POST',
@@ -268,7 +266,7 @@
                 const url = withTierParam(
                     `/api/v1/engine/${encodeURIComponent(moduleName)}/widget/${encodeURIComponent(relationId)}/reset`
                 );
-                const res = await fetch(url, {
+                const res = await globalThis.AmmonlyApiClient.raw(url, {
                     method: 'POST',
                     headers: {
                         'Content-Type': 'application/json',
@@ -302,7 +300,7 @@
             try {
                 const rawReset = '/api/v1/engine/widget/cache/reset';
                 const resetUrl = globalThis.AmmonlyUtils?.prefixPath?.(rawReset) || rawReset;
-                const res = await fetch(resetUrl, {
+                const res = await globalThis.AmmonlyApiClient.raw(resetUrl, {
                     method: 'POST',
                     headers: {
                         'Content-Type': 'application/json',

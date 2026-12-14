@@ -12,11 +12,12 @@
 (function () {
     const t = (key, fallback) => String((globalThis.AmmonlyUtils?.t || globalThis.t)?.(key) ?? (fallback ?? key));
 
-    function getCsrfToken() {
-        return globalThis.document?.querySelector('meta[name="csrf-token"]')?.getAttribute("content")
-            || globalThis.document?.querySelector('input[name="_csrf"]')?.value
-            || "";
-    }
+    const getCsrfToken = () => globalThis.AmmonlyApiClient?.getCsrfToken?.()
+        || globalThis.AmmonlyUtils?.getCsrfToken?.()
+        || (typeof document !== "undefined"
+            ? (document.querySelector?.('meta[name="csrf-token"]')?.getAttribute?.("content")
+                || document.querySelector?.('meta[name="csrf-token"]')?.content || "")
+            : "");
 
     function extractApiErrorMessage(json) {
         if (json?.errors && typeof json.errors === "object") {
@@ -36,7 +37,7 @@
         };
         const appTier = globalThis.document?.body?.dataset?.appTier || "";
         if (appTier) headers["X-App-Tier"] = appTier;
-        const res = await fetch(resolvedUrl, {
+        const res = await globalThis.AmmonlyApiClient.raw(resolvedUrl, {
             method, headers, body: payload !== undefined ? JSON.stringify(payload) : undefined,
         });
         const json = await res.json().catch(() => ({}));

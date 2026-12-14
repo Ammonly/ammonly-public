@@ -15,7 +15,7 @@ return [
     'table_name' => \App\Core\Tier\Domain\Model\AppTier::from('panel')->moduleTable('queue'),
     'table_alias' => 'q',
     'route_url' => '/automation/queue',
-    'api_endpoint' => '/htmx/engine/automation_queue/list',
+    'api_endpoint' => '/api/v1/engine/automation_queue/list',
     'icon_class' => 'bi bi-stack',
     'description' => 'Background task processing and job queue monitor',
     'id' => 20,

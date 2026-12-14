@@ -19,7 +19,7 @@ return [
     'table_name' => \App\Core\Tier\Domain\Model\AppTier::from('crm')->moduleTable('partners'),
     'table_alias' => 'ptn',
     'route_url' => '/partners',
-    'api_endpoint' => '/htmx/engine/partners/list',
+    'api_endpoint' => '/api/v1/engine/partners/list',
     'icon_class' => $icon,
     'description' => 'Business partners and cooperation management module',
     'tier' => 'crm',

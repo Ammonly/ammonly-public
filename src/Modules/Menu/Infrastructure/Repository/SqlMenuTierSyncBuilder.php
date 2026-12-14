@@ -36,7 +36,7 @@ final readonly class SqlMenuTierSyncBuilder
     {
         $tier = AppTier::tryFromTierId($tierId);
 
-        return ($tier !== null && !$tier->isPanel()) ? $tier->menuTable() : null;
+        return ($tier !== null && !$tier->isControlPlane()) ? $tier->menuTable() : null;
     }
 
     /**

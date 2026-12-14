@@ -8,6 +8,12 @@
  * - Swaps main gallery image, sticky thumbnail, SKU, gross/regular/net/Omnibus prices, and stock badge
  */
 (function initShopPdpVariants(globalScope) {
+    function clearDomNode(n) {
+        if (!n) return;
+        if (globalThis.AmmonlyDom?.clear) globalThis.AmmonlyDom.clear(n);
+        else if (n.replaceChildren) n.replaceChildren();
+        else n.textContent = "";
+    }
     const doc = globalScope.document;
     if (!doc) return;
 
@@ -57,7 +63,7 @@
         }
         span.appendChild(icon);
         span.appendChild(txt);
-        badgeEl.innerHTML = "";
+        clearDomNode(badgeEl);
         badgeEl.appendChild(span);
     }
 

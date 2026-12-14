@@ -11,28 +11,22 @@
 (function () {
     let currentEventId = 0;
 
-    function getCsrfToken() {
-        const meta = document.querySelector('meta[name="csrf-token"]');
-        return meta ? meta.getAttribute('content') || '' : '';
-    }
+    const getCsrfToken = () => globalThis.AmmonlyApiClient?.getCsrfToken?.()
+        || globalThis.AmmonlyUtils?.getCsrfToken?.()
+        || (typeof document !== "undefined"
+            ? (document.querySelector?.('meta[name="csrf-token"]')?.getAttribute?.("content")
+                || document.querySelector?.('meta[name="csrf-token"]')?.content || "")
+            : "");
 
-    function showToast(message, type = 'success') {
-        if (typeof globalThis.AgyToast?.show === 'function') {
-            globalThis.AgyToast.show(type, message);
-        } else if (typeof globalThis.showToast === 'function') {
-            globalThis.showToast(message, type);
-        }
-    }
+    const showToast = (msg, type = "info") => (globalThis.AmmonlyUtils?.showToast
+        ? globalThis.AmmonlyUtils.showToast(type, msg)
+        : (globalThis.ToastNotifier?.show?.(msg, type) ?? globalThis.showToast?.(msg, type)));
 
-    function escapeHtml(str) {
-        if (!str) return '';
-        return String(str)
-            .replaceAll('&', '&amp;')
-            .replaceAll('<', '&lt;')
-            .replaceAll('>', '&gt;')
-            .replaceAll('"', '&quot;')
-            .replaceAll("'", '&#039;');
-    }
+    const escapeHtml = (val) => globalThis.AmmonlyUtils?.escapeHtml
+        ? globalThis.AmmonlyUtils.escapeHtml(val)
+        : String(val ?? "").replace(/[&<>"']/g, (c) => (
+            { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#039;" }[c]
+        ));
 
     function renderMeetingField(meetEl, meetingUrl) {
         if (!meetEl) return;
@@ -199,7 +193,7 @@
         bsModal.show();
 
         try {
-            const res = await fetch(`/api/v1/dashboard/events/${eventId}`, {
+            const res = await globalThis.AmmonlyApiClient.raw(`/api/v1/dashboard/events/${eventId}`, {
                 headers: { 'Accept': 'application/json', 'X-Requested-With': 'XMLHttpRequest' }
             });
             if (!res.ok) throw new Error(`HTTP ${res.status}`);
@@ -218,7 +212,7 @@
         if (currentEventId <= 0) return;
         try {
             const bodyData = { action, ...payload };
-            const res = await fetch(`/api/v1/dashboard/events/${currentEventId}/action`, {
+            const res = await globalThis.AmmonlyApiClient.raw(`/api/v1/dashboard/events/${currentEventId}/action`, {
                 method: 'POST',
                 headers: {
                     'Content-Type': 'application/json',
@@ -261,7 +255,7 @@
         if (!eventId || eventId <= 0) return;
         setTriggerButtonLoading(triggerBtn, true);
         try {
-            const res = await fetch(`/api/v1/dashboard/events/${eventId}/action`, {
+            const res = await globalThis.AmmonlyApiClient.raw(`/api/v1/dashboard/events/${eventId}/action`, {
                 method: 'POST',
                 headers: {
                     'Content-Type': 'application/json',

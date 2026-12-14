@@ -11,10 +11,12 @@
     {% set route_suffix = contextual_route starts with '/' ? contextual_route : ('/' ~ contextual_route) %}
     {% set contextual_route = current_base ~ route_suffix %}
 {% endif %}
+{% set can_edit_access = can_action('edit', 'system_access') or can_tool('access') %}
 <article id="view-tree-container-{{ module.name|e('html_attr') }}"
          class="card shadow-sm border border-secondary-subtle engine-view-tree-card mb-3 {{
              module.defaultView != 'tree' ? 'd-none' : '' }}"
          data-route-url="{{ contextual_route|e('html_attr') }}"
+         data-can-edit="{{ can_edit_access ? '1' : '0' }}"
          aria-label="{{ 'access_manager'|trans('access')|default('Data Access Management') }}">
 
     {# 1. Header Toolbar with Access Definition Selector, Search & Actions #}
@@ -74,6 +76,7 @@
                     {{ 'details'|trans('action')|default('Details') }}
                 </span>
             </a>
+            {% if can_edit_access %}
             <button type="button"
                     id="btn-access-recompile"
                     class="btn btn-sm btn-outline-secondary d-flex align-items-center gap-1 shadow-none"
@@ -84,6 +87,7 @@
                     {{ 'recalculate_permissions'|trans('access')|default('Recalculate Permissions') }}
                 </span>
             </button>
+            {% endif %}
             <button type="button"
                     id="btn-access-refresh"
                     class="btn btn-sm btn-outline-secondary d-flex align-items-center gap-1 shadow-none"

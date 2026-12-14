@@ -15,7 +15,7 @@ return [
     'table_name' => \App\Core\Tier\Domain\Model\AppTier::from('panel')->prefix() . 'mod_user_sessions',
     'table_alias' => 'ls',
     'route_url' => '/logs/sessions',
-    'api_endpoint' => '/htmx/engine/logs_sessions/list',
+    'api_endpoint' => '/api/v1/engine/logs_sessions/list',
     'icon_class' => 'bi bi-clock-history',
     'description' => 'Active and expired user web sessions',
     'tier' => 'panel',

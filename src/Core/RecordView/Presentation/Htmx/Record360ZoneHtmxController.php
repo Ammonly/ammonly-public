@@ -76,7 +76,9 @@ final readonly class Record360ZoneHtmxController
     private function resolveLevel(ServerRequestInterface $request): ?string
     {
         $query = $request->getQueryParams();
-        $raw = $query['level'] ?? ($query['tier'] ?? $request->getAttribute('tier') ?? null);
+        $headerTier = trim($request->getHeaderLine('X-Admin-Tier'));
+        $raw = $query['level'] ?? ($query['tier']
+            ?? ($headerTier !== '' ? $headerTier : ($request->getAttribute('tier') ?? null)));
 
         return is_string($raw) && trim($raw) !== '' ? trim($raw) : null;
     }

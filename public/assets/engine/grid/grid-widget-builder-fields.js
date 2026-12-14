@@ -10,16 +10,15 @@
 "use strict";
 
 (function (root) {
+    function clearDomNode(n) {
+        if (!n) return;
+        if (globalThis.AmmonlyDom?.clear) globalThis.AmmonlyDom.clear(n);
+        else if (n.replaceChildren) n.replaceChildren();
+        else n.textContent = "";
+    }
     const __t = (s) => (globalThis.AmmonlyUtils?.t || globalThis.t)?.(s) ?? s;
     function withTierParam(url) {
-        const m = /[?&](?:tier|level)=([^&#]+)/.exec(String(globalThis.location?.search || ""));
-        const domTier = document.querySelector(
-            ".dashboard-section[data-tier], .engine-module-section[data-tier]"
-        )?.dataset?.tier || "";
-        const tier = (m?.[1] ? decodeURIComponent(m[1]) : domTier).trim().toLowerCase();
-        const prefixed = globalThis.AmmonlyUtils?.prefixPath ? globalThis.AmmonlyUtils.prefixPath(url) : url;
-        if (!tier) return prefixed;
-        return `${prefixed}${prefixed.includes("?") ? "&" : "?"}tier=${encodeURIComponent(tier)}`;
+        return globalThis.AmmonlyUtils?.prefixPath ? globalThis.AmmonlyUtils.prefixPath(url) : url;
     }
     const escapeHtml = (v) => String(v ?? "")
         .replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;")
@@ -35,7 +34,8 @@
      */
     async function loadAvailableSources(selectEl, preselectedModule, lockToModule) {
         try {
-            const response = await fetch(withTierParam("/api/v1/engine/widgets/available-sources"), {
+            const response = await globalThis.AmmonlyApiClient.raw(
+                withTierParam("/api/v1/engine/widgets/available-sources"), {
                 headers: { Accept: "application/json" },
             });
             if (!response.ok) return;
@@ -99,7 +99,7 @@
             const url = withTierParam(
                 `/api/v1/engine/widgets/fields-and-filters?module=${encodeURIComponent(moduleName)}`
             );
-            const response = await fetch(url, { headers: { Accept: "application/json" } });
+            const response = await globalThis.AmmonlyApiClient.raw(url, { headers: { Accept: "application/json" } });
             if (!response.ok) {
                 return;
             }
@@ -164,7 +164,7 @@
 
     function populateGroupingSelects(groupSelect, splitSelect, data) {
         if (groupSelect) {
-            groupSelect.innerHTML = "";
+            clearDomNode(groupSelect);
             appendGroupingFieldOptions(groupSelect, data, true);
         }
         if (splitSelect) {
@@ -197,7 +197,7 @@
         const candidates = metricType === "count_distinct"
             ? buildDistinctEligibleFields(cachedFieldsData)
             : (cachedFieldsData.numeric_fields || []);
-        metricFieldSelect.innerHTML = "";
+        clearDomNode(metricFieldSelect);
         candidates.forEach((f, idx) => {
             const opt = document.createElement("option");
             const k = f.key || f.name;
@@ -217,7 +217,7 @@
         }
 
         if (dateSelect) {
-            dateSelect.innerHTML = "";
+            clearDomNode(dateSelect);
             (data.date_fields || []).forEach((f, idx) => {
                 const opt = document.createElement("option");
                 const k = f.key || f.name;
@@ -235,7 +235,7 @@
         if (!combineContainer) {
             return;
         }
-        combineContainer.innerHTML = "";
+        clearDomNode(combineContainer);
         const filterList = filters || [];
         if (filterList.length === 0) {
             combineContainer.innerHTML = '<span class="text-muted small">' + __t("No filters in this module.") +
@@ -260,7 +260,7 @@
         if (!columnsContainer) {
             return;
         }
-        columnsContainer.innerHTML = "";
+        clearDomNode(columnsContainer);
         const allFields = (data.categorical_fields || []).concat(data.numeric_fields || []);
         allFields.forEach((f, idx) => {
             const col = document.createElement("div");
@@ -282,7 +282,7 @@
     }
 
     function populateGeoSourceDropdown(geoSourceSelect, geoSourceHint, geoSources) {
-        geoSourceSelect.innerHTML = "";
+        clearDomNode(geoSourceSelect);
         if (geoSources.length === 0) {
             geoSourceSelect.innerHTML = '<option value="">' + __t("-- No geo sources in this module --") + '</option>';
             if (geoSourceHint) {

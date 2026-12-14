@@ -136,8 +136,7 @@
                                 <td class="text-end pe-3">
                                     {% if canManageImpersonation %}
                                     <div class="d-inline-flex align-items-center gap-1">
-                                        <a href="{{ base_path|default('') }}/system/impersonation?tier={{
-                                            active_tier|default('panel') }}&amp;user_id={{
+                                        <a href="{{ base_path|default('') }}/system/impersonation?user_id={{
                                             item.operator.id }}#impersonationContainer"
                                            class="btn btn-sm btn-outline-primary d-inline-flex align-items-center gap-1"
                                            title="{{ 'impersonation_edit_rule_tooltip'|trans('app')
@@ -153,7 +152,8 @@
                                               data-operator-name="{{ item.operator.username|e('html_attr') }}">
                                             <input type="hidden" name="_csrf" value="{{ impersonationCsrfToken }}">
                                             <input type="hidden" name="context" value="{{ active_context }}">
-                                            <input type="hidden" name="tier" value="{{ active_tier|default('panel') }}">
+                                            {% set rule_tier = active_tier|default(active_context|default('')) %}
+                                            <input type="hidden" name="tier" value="{{ rule_tier|e('html_attr') }}">
                                             <input type="hidden" name="user_id" value="{{ item.operator.id }}">
                                             <button type="submit"
                                                     class="btn btn-sm btn-icon btn-ghost-danger"

@@ -36,24 +36,8 @@
     const apiCall = async (path, method = "GET", body = null) => {
         const base = (document.body?.dataset.basePath || "").replace(/\/$/, "");
         const appTier = document.body?.dataset.appTier || "panel";
-        const targetTier = resolveManagedTier();
-        const sep = path.includes("?") ? "&" : "?";
-        const url = appTier === "panel" && targetTier !== "panel"
-            ? `${base}/api/v1${path}${sep}tier=${encodeURIComponent(targetTier)}`
-            : `${base}/api/v1${path}`;
-        const headers = {
-            "Accept": "application/json",
-            "X-App-Tier": appTier,
-            "X-Target-Tier": targetTier,
-            "X-Requested-With": "XMLHttpRequest",
-        };
-        if (method !== "GET") headers["X-CSRF-Token"] = csrfToken();
-        const opts = { method, headers, credentials: "same-origin" };
-        if (body !== null) {
-            headers["Content-Type"] = "application/json";
-            opts.body = JSON.stringify(body);
-        }
-        const res = await fetch(url, opts);
+        const headers = { "X-App-Tier": appTier, "X-Target-Tier": resolveManagedTier() };
+        const res = await globalThis.AmmonlyApiClient.raw(`${base}/api/v1${path}`, { method, headers, body });
         const json = await res.json().catch(() => ({ success: false }));
         return { ok: res.ok && json.success !== false, json };
     };

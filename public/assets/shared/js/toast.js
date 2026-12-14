@@ -47,6 +47,22 @@
         return { type, message, title };
     }
 
+    function ensureToastContainer() {
+        let container = document.getElementById('global-toast-container');
+        if (!container) {
+            container = document.createElement('div');
+            container.id = 'global-toast-container';
+            container.className = 'toast-container position-fixed bottom-0 end-0 p-3';
+            if (container.style) container.style.zIndex = '1090';
+            container.setAttribute('aria-live', 'polite');
+            container.setAttribute('aria-atomic', 'true');
+            document.body.appendChild(container);
+        } else if (container.style) {
+            container.style.zIndex = '1090';
+        }
+        return container;
+    }
+
     /**
      * Displays a clean Bootstrap 5 toast notification at bottom-right.
      *
@@ -60,19 +76,14 @@
         if (!message) {
             return;
         }
-
-        let container = document.getElementById('global-toast-container');
-        if (!container) {
-            container = document.createElement('div');
-            container.id = 'global-toast-container';
-            container.className = 'toast-container position-fixed bottom-0 end-0 p-3';
-            container.style.zIndex = '1090';
-            container.setAttribute('aria-live', 'polite');
-            container.setAttribute('aria-atomic', 'true');
-            document.body.appendChild(container);
-        } else {
-            container.style.zIndex = '1090';
+        if (document.getElementById('store-toast-container')
+            && typeof globalThis.showToastNotification === 'function'
+            && globalThis.showToastNotification !== showToastNotification) {
+            globalThis.showToastNotification(type, message, title);
+            return;
         }
+
+        const container = ensureToastContainer();
 
         const iconMap = {
             success: 'bi-check-circle-fill',
@@ -133,7 +144,7 @@
         const closeBtn = document.createElement('button');
         closeBtn.type = 'button';
         closeBtn.className = `${closeBtnClass} me-2 m-auto`;
-        closeBtn.dataset.bsDismiss = 'toast';
+        if (closeBtn.dataset) closeBtn.dataset.bsDismiss = 'toast';
         const closeLabel = __t('Close');
         closeBtn.setAttribute('title', closeLabel);
         closeBtn.setAttribute('aria-label', closeLabel);
@@ -245,6 +256,11 @@
     });
 
     document.addEventListener('showToast', (event) => {
+        if (document.getElementById('store-toast-container')
+            && typeof globalThis.showToastNotification === 'function'
+            && globalThis.showToastNotification !== showToastNotification) {
+            return;
+        }
         const detail = event.detail || {};
         if (typeof detail === 'string') {
             showToastNotification('success', detail);
@@ -268,6 +284,7 @@
     };
 
     globalThis.AmmToast = AmmToast;
+    globalThis.AmmonlyToast = AmmToast;
     globalThis.showToast = showToastNotification;
     globalThis.showToastNotification = showToastNotification;
     globalThis.processAutoToasts = processAutoToasts;

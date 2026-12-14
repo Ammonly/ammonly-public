@@ -284,12 +284,21 @@
         return Number.isInteger(digit) && digit >= 1 && digit <= 9 ? digit : null;
     }
 
-    function bindCollectionViewShortcuts(viewSelector, getCurrentView, switchToMode) {
+    function registerScopedKeydown(scopeId, handler) {
+        if (globalThis.AmmonlyKeyboardManager?.registerScoped) {
+            globalThis.AmmonlyKeyboardManager.registerScoped(scopeId, handler);
+            return;
+        }
+        const docRef = globalThis.document;
+        docRef?.addEventListener?.("keydown", handler);
+    }
+
+    function bindCollectionViewShortcuts(viewSelector, modName, getCurrentView, switchToMode) {
         if (!viewSelector || viewSelector.dataset.shortcutsBound === "1") {
             return;
         }
         viewSelector.dataset.shortcutsBound = "1";
-        document.addEventListener("keydown", function (event) {
+        registerScopedKeydown(`grid_view_toggle_${modName || "default"}`, function (event) {
             const digit = resolveAltViewDigit(event);
             if (digit === null) {
                 return;
@@ -345,7 +354,7 @@
             });
         }
 
-        bindCollectionViewShortcuts(els.viewSelector, () => currentView, switchToMode);
+        bindCollectionViewShortcuts(els.viewSelector, modName, () => currentView, switchToMode);
         initGridFilterListeners(els, modName);
     }
 

@@ -9,6 +9,12 @@
  */
 
 (function () {
+    function clearDomNode(n) {
+        if (!n) return;
+        if (globalThis.AmmonlyDom?.clear) globalThis.AmmonlyDom.clear(n);
+        else if (n.replaceChildren) n.replaceChildren();
+        else n.textContent = "";
+    }
     const __t = (s) => (globalThis.AmmonlyUtils?.t || globalThis.t)?.(s) ?? s;
 
     function notifyToast(type, message) {
@@ -86,7 +92,7 @@
             if (!gallery) {
                 return;
             }
-            gallery.innerHTML = "";
+            clearDomNode(gallery);
 
             if (images.length === 0) {
                 if (emptyMsg) {
@@ -172,7 +178,7 @@
                 headers["X-CSRF-Token"] = csrfToken;
             }
 
-            fetch(uploadUrl, {
+            globalThis.AmmonlyApiClient.raw(uploadUrl, {
                 method: "POST",
                 body: formData,
                 headers: headers,

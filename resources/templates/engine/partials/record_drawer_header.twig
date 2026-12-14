@@ -1,0 +1,59 @@
+{# For full copyright and license information, please see the LICENSE.md file. #}
+{#
+  @file resources/templates/engine/partials/record_drawer_header.twig
+  @description Canonical `.offcanvas-lg` header bar for `X-Ammonly-Surface: drawer` Peek Preview and Quick Create/Edit.
+#}
+{% set drw_mod = module is defined and module is not null ? module : null %}
+{% set drw_mod_name = drw_mod is not null ? drw_mod.name : (current_module|default('record')) %}
+{% set drw_mod_label = drw_mod is not null ? (drw_mod.label|trans('module')) : drw_mod_name %}
+{% set drw_icon = drw_mod is not null ? drw_mod.getIconClass() : 'bi bi-window-sidebar' %}
+{% set drw_action = view_type|default('detail') %}
+{% set drw_id = record_id|default(record.id|default(0)) %}
+{% set drw_title = record_title|default(page_title|default(drw_mod_label)) %}
+{% set promote_href = amm_url(drw_mod ?? drw_mod_name, drw_action, drw_id > 0 ? drw_id : null) %}
+<div class="offcanvas-header border-bottom bg-body-tertiary py-2.5 px-3 d-flex align-items-center
+            justify-content-between gap-2"
+     data-amm-surface-header="drawer"
+     data-amm-module="{{ drw_mod_name|e('html_attr') }}"
+     data-amm-action="{{ drw_action|e('html_attr') }}"
+     data-amm-record-id="{{ drw_id|e('html_attr') }}">
+    <div class="d-flex align-items-center gap-2 min-w-0">
+        <span class="avatar avatar-sm bg-primary-subtle text-primary-emphasis rounded flex-shrink-0">
+            <i class="{{ drw_icon|e('html_attr') }}" aria-hidden="true"></i>
+        </span>
+        <div class="min-w-0">
+            <div class="extra-small text-uppercase fw-semibold text-body-secondary text-truncate">
+                {{ drw_mod_label|e('html') }}
+                {% if drw_id > 0 %}
+                    <span class="font-monospace ms-1">#{{ drw_id|e('html') }}</span>
+                {% endif %}
+            </div>
+            <h2 class="offcanvas-title h5 mb-0 fw-bold text-truncate" id="global-record-surface-drawer-title">
+                {{ drw_title|e('html') }}
+            </h2>
+        </div>
+    </div>
+    <div class="hstack gap-1.5 flex-shrink-0">
+        {% if drw_action == 'detail' and drw_id > 0 and drw_mod is not null
+            and drw_mod.isWritable() and can_action('edit', drw_mod_name) %}
+            <a {{ amm_nav(drw_mod, 'edit', drw_id, {'surface': 'drawer'}) }}
+               class="btn btn-sm btn-outline-primary"
+               title="{{ 'edit'|trans('action')|default('Edit') }}">
+                <i class="bi bi-pencil-square me-1" aria-hidden="true"></i>
+                <span class="d-none d-sm-inline">{{ 'edit'|trans('action')|default('Edit') }}</span>
+            </a>
+        {% endif %}
+        <a href="{{ promote_href|e('html_attr') }}"
+           data-amm-promote="workspace"
+           class="btn btn-sm btn-ghost-secondary"
+           title="{{ 'Open in full view'|trans('action')|default('Open in full view') }}"
+           aria-label="{{ 'Open in full view'|trans('action')|default('Open in full view') }}">
+            <i class="bi bi-arrows-angle-expand" aria-hidden="true"></i>
+        </a>
+        <button type="button"
+                class="btn-close ms-1"
+                data-bs-dismiss="offcanvas"
+                data-amm-drawer-close="1"
+                aria-label="{{ 'Close'|trans('action')|default('Close') }}"></button>
+    </div>
+</div>

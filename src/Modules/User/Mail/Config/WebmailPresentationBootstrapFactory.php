@@ -26,11 +26,11 @@ use App\Modules\Mail\Infrastructure\Repository\SqlMailTemplateRepository;
 use App\Modules\Mail\Infrastructure\Repository\SqlWebmailCalendarInviteRepository;
 use App\Modules\Mail\Infrastructure\Repository\SqlWebmailRecipientLookupRepository;
 use App\Modules\Mail\Infrastructure\Repository\SqlWebmailVcardContactImporter;
+use App\Modules\Mail\Application\Service\Compose\WebmailAttachmentStagingService;
+use App\Modules\Mail\Application\Service\Compose\WebmailCalendarInviteEnricher;
+use App\Modules\Mail\Application\Service\Compose\WebmailTemplateLookupService;
 use App\Modules\Mail\Presentation\Htmx\WebmailAttachmentAndReceiptHtmxController;
-use App\Modules\Mail\Presentation\Htmx\WebmailAttachmentStagingService;
-use App\Modules\Mail\Presentation\Htmx\WebmailCalendarInviteEnricher;
 use App\Modules\Mail\Presentation\Htmx\WebmailHtmxController;
-use App\Modules\Mail\Presentation\Htmx\WebmailTemplateLookupService;
 use App\Modules\Mail\Presentation\Security\WebmailPermissionAuthorizer;
 use App\Modules\Pdf\Application\Service\PdfGeneratorServiceInterface;
 use App\Modules\Pdf\Domain\Repository\PdfTemplateRepositoryInterface;
@@ -154,15 +154,12 @@ final readonly class WebmailPresentationBootstrapFactory
             folderService: $folderService,
             messageService: $messageService,
             senderService: $senderService,
-            mailRepo: $mailRepo,
             securityScanner: $scanner,
             associationService: $associationService,
             pdfGenerator: $pdfGenerator,
-            pdfTemplateRepo: $pdfTemplateRepo,
             permissionGuard: $permissionGuard,
             contextFactory: $resolvedContextFactory,
             crmResolver: $crmResolver,
-            recipientRepo: $recipientLookupRepo,
             authorizer: $authorizer,
             stagingService: $stagingService,
             calendarEnricher: $calendarEnricher,

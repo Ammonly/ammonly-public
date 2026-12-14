@@ -247,11 +247,7 @@ final class UserImpersonationService implements ResettableCacheInterface
     }
 
     /**
-     * Persists impersonation grants, failing closed when actor or operator is invalid.
-     *
-     * @param array<int, int>           $targetUserIds
-     * @param array<string, mixed>|null $operatorSummary
-     */
+    /** @param array<int, int> $targetUserIds @param array<string, mixed>|null $operatorSummary */
     public function saveGrants(
         int $userId,
         array $targetUserIds,
@@ -288,12 +284,7 @@ final class UserImpersonationService implements ResettableCacheInterface
         self::clearCache();
     }
 
-    /**
-     * @param array<string, mixed>      $actorSummary
-     * @param list<int>                 $candidateTargetIds
-     * @param array<string, mixed>|null $operatorSummary
-     * @return list<int>
-     */
+    /** @param array<string, mixed> $actorSummary @param list<int> $candidateTargetIds @return list<int> */
     private function filterAllowedGrantTargets(
         UserRepositoryInterface $userRepo,
         array $actorSummary,
@@ -325,6 +316,11 @@ final class UserImpersonationService implements ResettableCacheInterface
         };
     }
 
+    public function findUserForTier(AppTier $tier, int $userId): ?User
+    {
+        return $this->resolveUserRepositoryForTier($tier)?->findById($userId);
+    }
+
     private function resolveContextTier(?string $context): AppTier
     {
         if ($context !== null && trim($context) !== '') {
@@ -343,7 +339,7 @@ final class UserImpersonationService implements ResettableCacheInterface
     private function resolveGrantsRepo(?string $context = null): UserImpersonationRepositoryInterface
     {
         $tier = $context !== null ? AppTier::tryFromProfile($context) : null;
-        $isOtherTier = $tier !== null && !$tier->isCrm() && !$tier->isPanel();
+        $isOtherTier = $tier !== null && !$tier->hasCapability('impersonation_target') && !$tier->isControlPlane();
         if ($isOtherTier && $this->grantsRepository instanceof SqlUserImpersonationRepository) {
             return $this->grantsRepository->forTier($tier);
         }
@@ -367,7 +363,7 @@ final class UserImpersonationService implements ResettableCacheInterface
     private function resolveUserRepo(?string $context = null): UserRepositoryInterface
     {
         $tier = $context !== null ? AppTier::tryFromProfile($context) : null;
-        $isOtherTier = $tier !== null && !$tier->isCrm() && !$tier->isPanel();
+        $isOtherTier = $tier !== null && !$tier->hasCapability('impersonation_target') && !$tier->isControlPlane();
         if ($isOtherTier && $this->userRepository instanceof SqlUserRepository) {
             return $this->userRepository->forTier($tier);
         }
@@ -392,7 +388,7 @@ final class UserImpersonationService implements ResettableCacheInterface
     {
         $ctxTier = $context !== null ? AppTier::tryFromProfile($context) : null;
 
-        return ($ctxTier !== null && $ctxTier->isCrm())
+        return ($ctxTier !== null && $ctxTier->hasCapability('impersonation_target'))
             || ($context === null && $this->instanceContextManager !== null
                 && $this->instanceContextManager->isRemote());
     }

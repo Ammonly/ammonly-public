@@ -18,6 +18,7 @@ use App\Core\Engine\Application\Security\PermissionGuard;
 use App\Core\Engine\Domain\Exception\PermissionDeniedException;
 use App\Core\Engine\Domain\Model\PermissionContext;
 use App\Core\Tier\Domain\Model\AppTier;
+use App\Shared\Infrastructure\Http\ApiResponseTrait;
 use App\Shared\Infrastructure\Validation\RequestValidationService;
 use Psr\Http\Message\ResponseFactoryInterface;
 use Psr\Http\Message\ResponseInterface;
@@ -33,6 +34,8 @@ use Psr\Http\Message\ServerRequestInterface;
  */
 final readonly class AccessApiController
 {
+    use ApiResponseTrait;
+
     private const string ERR_AUTH = 'Authentication required';
     private const string ERR_DENIED = 'Access denied.';
     private const string ERR_VALIDATION = 'Validation failed.';
@@ -282,8 +285,7 @@ final readonly class AccessApiController
         ServerRequestInterface $request,
         PermissionContext $context
     ): ResponseInterface|string|null {
-        $params = $request->getQueryParams();
-        $raw = $params['tier'] ?? $params['level'] ?? $params['scope'] ?? null;
+        $raw = \App\Core\Engine\Application\Service\SystemLevelResolver::extractRequestTier($request);
 
         return $this->enforceBoundary(is_string($raw) ? $raw : null, $context);
     }
@@ -331,9 +333,6 @@ final readonly class AccessApiController
         $envelope = array_merge(['success' => $isSuccess, 'data' => $data['data'] ?? []], $data);
         $envelope['success'] = $isSuccess;
 
-        $response = $this->responseFactory->createResponse($status);
-        $response->getBody()->write(json_encode($envelope, JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE));
-
-        return $response->withHeader('Content-Type', 'application/json; charset=UTF-8');
+        return $this->buildJsonResponse($this->responseFactory, $envelope, $status);
     }
 }

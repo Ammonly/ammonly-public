@@ -16,7 +16,7 @@ return [
     'table_name' => \App\Core\Tier\Domain\Model\AppTier::from('panel')->moduleTable('checklist'),
     'table_alias' => 'chk',
     'route_url' => '/automation/checklist',
-    'api_endpoint' => '/htmx/engine/checklist/list',
+    'api_endpoint' => '/api/v1/engine/checklist/list',
     'icon_class' => 'bi bi-list-check',
     'has_list' => true,
     'has_grid' => false,

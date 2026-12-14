@@ -58,7 +58,18 @@ final readonly class EmailContextAssociationService implements EmailContextAssoc
         ?SqlEmailOpportunityLinkRepository $opportunityLinkRepo = null,
     ) {
         $resolvedPrefix = $tablePrefix ?? (new TierPrefixResolver())->resolvePrefix();
-        $guard = $permissionGuard ?? new PermissionGuard();
+        $accessPrefix = \App\Core\Tier\Domain\Model\AppTier::tryFromPrefix($resolvedPrefix)?->prefix()
+            ?? \App\Core\Tier\Domain\Model\AppTier::panel()->prefix();
+        $guard = $permissionGuard ?? new PermissionGuard(
+            new \App\Core\Access\Infrastructure\Repository\SqlAccessRepository(
+                $this->pdo,
+                tablePrefix: $accessPrefix
+            ),
+            new \App\Modules\Profiles\Infrastructure\Repository\SqlProfilePermissionRepository(
+                $this->pdo,
+                tablePrefix: $accessPrefix
+            )
+        );
         $this->crmResolver = $crmResolver ?? new EmailContextCrmResolver(
             $this->pdo, $resolvedPrefix, null, null, null, null, $guard
         );

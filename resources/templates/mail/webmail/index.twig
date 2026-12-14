@@ -235,20 +235,6 @@
 {% endblock %}
 
 {% block scripts %}
-    {% if not is_standalone and app_profile|default('') != 'crm' %}
-    <script {{ csp_script_attr() }} src="{{ asset('/assets/shared/js/email-composer-window.js') }}" defer></script>
-    <script {{ csp_script_attr() }}
-            src="{{ asset('/assets/shared/js/email-composer-recipients-parser.js') }}" defer></script>
-    <script {{ csp_script_attr() }} src="{{ asset('/assets/shared/js/email-composer-recipients.js') }}" defer></script>
-    <script {{ csp_script_attr() }}
-            src="{{ asset('/assets/shared/js/email-composer-autocomplete.js') }}" defer></script>
-    <script {{ csp_script_attr() }}
-            src="{{ asset('/assets/shared/js/email-composer-address-book-table.js') }}" defer></script>
-    <script {{ csp_script_attr() }}
-            src="{{ asset('/assets/shared/js/email-composer-address-book.js') }}" defer></script>
-    <script {{ csp_script_attr() }} src="{{ asset('/assets/shared/js/email-composer-form.js') }}" defer></script>
-    <script {{ csp_script_attr() }} src="{{ asset('/assets/shared/js/email-composer.js') }}" defer></script>
-    {% endif %}
     <script {{ csp_script_attr() }} src="{{ asset('/assets/js/webmail/webmail-cache.js') }}" defer></script>
     <script {{ csp_script_attr() }} src="{{ asset('/assets/js/webmail/webmail-tree.js') }}" defer></script>
     <script {{ csp_script_attr() }} src="{{ asset('/assets/js/webmail/webmail-compose.js') }}" defer></script>

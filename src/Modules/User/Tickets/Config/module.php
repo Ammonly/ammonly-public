@@ -14,7 +14,7 @@ return [
     'table_name' => \App\Core\Tier\Domain\Model\AppTier::from('crm')->moduleTable('tickets'),
     'table_alias' => 'tck',
     'route_url' => '/tickets',
-    'api_endpoint' => '/htmx/engine/tickets/list',
+    'api_endpoint' => '/api/v1/engine/tickets/list',
     'icon_class' => 'bi bi-ticket-detailed',
     'description' => 'Service ticket, incident, and Helpdesk management module',
     'tier' => 'crm',

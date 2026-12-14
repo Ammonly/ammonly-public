@@ -20,7 +20,7 @@ return [
     'table_name'       => \App\Core\Tier\Domain\Model\AppTier::from('panel')->coreTable('record_view_records'),
     'table_alias'      => 'rvw',
     'route_url'        => '/system/record-views',
-    'api_endpoint'     => '/htmx/engine/system_record_views/list',
+    'api_endpoint'     => '/api/v1/engine/system_record_views/list',
     'icon_class'       => $recordViewIcon,
     'description'      => 'Declarative and custom workspace views for single-record detail pages',
     'fields'           => [

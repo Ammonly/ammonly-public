@@ -85,12 +85,10 @@ final readonly class ImpersonationBootstrapProvider
             : null;
         $impersonationWebController = new ImpersonationWebController(
             $impersonationService,
-            $userRepository,
             $session,
             $currentUser,
             $psr17Factory,
             $sec->twig,
-            $userUserRepo,
             $instanceContextManager,
             $sec->activeProfile->name,
             $sec->securityAuditLogger,

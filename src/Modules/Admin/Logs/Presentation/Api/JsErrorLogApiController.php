@@ -25,6 +25,7 @@ use App\Core\Tier\Application\Service\TierPrefixResolver;
 use App\Core\Tier\Application\Service\TierStoragePathResolver;
 use App\Core\Tier\Domain\Model\AppTier;
 use App\Modules\Logs\Application\DTO\JsErrorLogRequestDto;
+use App\Shared\Infrastructure\Http\ApiResponseTrait;
 use App\Shared\Infrastructure\Validation\RequestValidationService;
 use Exception;
 use Psr\Http\Message\ResponseFactoryInterface;
@@ -42,6 +43,8 @@ use Yiisoft\Session\SessionInterface;
  */
 final readonly class JsErrorLogApiController
 {
+    use ApiResponseTrait;
+
     private const int MAX_LOG_FILE_SIZE = 5242880; // 5MB
     private const string ENTRY_DELIMITER = '--------------------------------------------------';
     private const string LOG_FILE_JS = 'js_errors.log';
@@ -200,7 +203,7 @@ final readonly class JsErrorLogApiController
     private function authorizeAdminLogs(?ServerRequestInterface $request, bool $isClear): ?ResponseInterface
     {
         $ctx = $this->resolvePermissionContext($request);
-        $allowed = $this->resolveRequestTier($request)->isPanel()
+        $allowed = $this->resolveRequestTier($request)->isControlPlane()
             && $ctx !== null && $ctx->isAuthenticated()
             && $ctx->actorTierId === AppTier::panel()->tierId()
             && $this->hasLogCapability($ctx, $isClear);
@@ -289,10 +292,7 @@ final readonly class JsErrorLogApiController
      */
     private function extractPayload(ServerRequestInterface $request): array
     {
-        $parsed = $request->getParsedBody();
-
-        /** @var array<string, mixed> */
-        return is_array($parsed) ? $parsed : [];
+        return RequestValidationService::extractBody($request, false);
     }
 
     /** Sanitizes single-line user-supplied log metadata, stripping control chars and entry delimiters. */
@@ -387,10 +387,6 @@ final readonly class JsErrorLogApiController
     /** @param array<string, mixed> $data */
     private function createJsonResponse(int $status, array $data): ResponseInterface
     {
-        $response = $this->responseFactory->createResponse($status);
-        $json = json_encode($data, JSON_THROW_ON_ERROR | JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE);
-        $response->getBody()->write($json);
-
-        return $response->withHeader('Content-Type', 'application/json');
+        return $this->buildJsonResponse($this->responseFactory, $data, $status);
     }
 }

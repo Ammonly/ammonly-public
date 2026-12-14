@@ -15,7 +15,7 @@ return [
     'table_name' => \App\Core\Tier\Domain\Model\AppTier::from('panel')->moduleTable('integrations'),
     'table_alias' => 'integ',
     'route_url' => '/automation/integrations',
-    'api_endpoint' => '/htmx/engine/integrations/list',
+    'api_endpoint' => '/api/v1/engine/integrations/list',
     'icon_class' => 'bi bi-plug',
     'description' => 'External third-party API service integrations and tokens',
     'tier' => 'panel',

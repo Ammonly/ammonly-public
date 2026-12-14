@@ -53,6 +53,8 @@ final readonly class CmsCategoryNode implements CategoryNodeInterface
         public ?string $intro = null,
         public ?string $displayOptionsJson = null,
         bool $descriptionSanitized = false,
+        public ?string $allowedProfileIds = null,
+        public ?string $allowedAccessIds = null,
     ) {
         if ($description === null) {
             $this->description = null;
@@ -105,6 +107,8 @@ final readonly class CmsCategoryNode implements CategoryNodeInterface
             intro: self::nullStr($row['intro'] ?? null),
             displayOptionsJson: self::nullStr($row['display_options_json'] ?? null),
             descriptionSanitized: true,
+            allowedProfileIds: self::nullStr($row['allowed_profile_ids'] ?? null),
+            allowedAccessIds: self::nullStr($row['allowed_access_ids'] ?? null),
         );
     }
 
@@ -117,7 +121,8 @@ final readonly class CmsCategoryNode implements CategoryNodeInterface
             $this->metaDescription, $this->metaRobots, $this->canonicalUrl, $this->updatedAt, $this->lft, $this->rgt,
             $this->showSubcategories, $this->categoryScope, $articlesCount, $this->sidebarPosition,
             $this->leadItemsCount, $this->columnsCount, $this->headingTag, $this->itemHeadingTag,
-            $this->descriptionPosition, $children, $this->iconClass, $this->intro, $this->displayOptionsJson, true
+            $this->descriptionPosition, $children, $this->iconClass, $this->intro, $this->displayOptionsJson, true,
+            $this->allowedProfileIds, $this->allowedAccessIds
         );
     }
 
@@ -167,6 +172,17 @@ final readonly class CmsCategoryNode implements CategoryNodeInterface
 
     public function categoryLeadItemsCount(): int { return $this->leadItemsCount; }
     public function categoryColumnsCount(): int { return $this->columnsCount; }
+
+    /** @return array<string, mixed> */
+    public function toAccessRow(): array
+    {
+        return [
+            'id'                  => $this->id,
+            'view_access'         => $this->viewAccess,
+            'allowed_profile_ids' => $this->allowedProfileIds,
+            'allowed_access_ids'  => $this->allowedAccessIds,
+        ];
+    }
 
     /** @return list<CategoryNodeInterface> */
     public function childCategories(): array

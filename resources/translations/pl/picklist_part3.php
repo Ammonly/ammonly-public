@@ -13,6 +13,7 @@ return [
     'layout_plugin_type' => 'Kategoria pluginu',
     'layout_widget_type' => 'Typ pluginu',
     'Authenticated Users Only' => 'Tylko zalogowani użytkownicy',
+    'B2B Verified Companies Only' => 'Tylko zweryfikowane firmy B2B',
     'H5 — Compact Heading' => 'H5 — Mały nagłówek',
     'H6 — Small Label Heading' => 'H6 — Etykieta nagłówkowa',
     'Raw Output (No Wrapper)' => 'Czysty HTML (bez ramki)',

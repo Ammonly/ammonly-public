@@ -11,21 +11,18 @@ defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 use App\Core\DataExchange\Application\Dto\ExportModalQueryDto;
 use App\Core\DataExchange\Application\Dto\ExportRequestDto;
 use App\Core\DataExchange\Application\Dto\StartImportRequestDto;
+use App\Core\DataExchange\Application\Service\DataExchangePortalService;
 use App\Core\DataExchange\Application\Service\DataExportService;
 use App\Core\DataExchange\Application\Service\DataExportServiceInterface;
 use App\Core\DataExchange\Application\Service\DataImportServiceInterface;
 use App\Core\DataExchange\Application\Service\ImportStagingPathResolver;
 use App\Core\DataExchange\Application\Service\ImportUploadStagingService;
 use App\Core\DataExchange\Domain\Model\ImportMappingConfig;
-use App\Core\DataExchange\Domain\Repository\ImportJobRepositoryInterface;
 use App\Core\DataExchange\Infrastructure\Reader\XmlPayloadSecurityGuard;
 use App\Core\Engine\Application\Security\PermissionGuard;
-use App\Core\Engine\Domain\Model\FieldMetadata;
 use App\Core\Engine\Domain\Model\PermissionContext;
-use App\Core\Engine\Domain\Repository\MetadataRepositoryInterface;
 use App\Core\Security\StepUp\Exception\MfaStepUpRequiredException;
 use App\Core\Security\StepUp\Http\MfaStepUpResponseBuilder;
-use App\Modules\Automation\Queue\Domain\Repository\QueueRepositoryInterface;
 use App\Modules\Documents\Application\Service\DocumentFileValidator;
 use App\Shared\Infrastructure\Validation\RequestValidationService;
 use App\Shared\Utils\JsonArrayHelper;
@@ -62,11 +59,9 @@ final readonly class DataExchangeHtmxController
     public function __construct(
         private DataExportServiceInterface $exportService,
         private DataImportServiceInterface $importService,
-        private MetadataRepositoryInterface $metadataRepo,
-        private ?QueueRepositoryInterface $queueRepo,
+        private DataExchangePortalService $portalService,
         private TwigEnvironment $twig,
         private Psr17Factory $psr17,
-        private ImportJobRepositoryInterface $importJobRepo,
         private ?PermissionGuard $permissionGuard = null,
         ?DocumentFileValidator $fileValidator = null,
         ?ImportStagingPathResolver $stagingPathResolver = null,
@@ -102,12 +97,8 @@ final readonly class DataExchangeHtmxController
             return $this->htmlResponse(self::ERR_INVALID_PARAMS, 422);
         }
 
-        $module = $this->metadataRepo->findModule($moduleName);
-        $guard = $this->permissionGuard;
-        $readableFields = array_values(array_filter(
-            $this->metadataRepo->findFields($module->id),
-            static fn(FieldMetadata $f): bool => $guard->canField($ctx, $moduleName, $f->fieldKey, 'read')
-        ));
+        $module = $this->portalService->findModule($moduleName);
+        $readableFields = $this->portalService->findReadableFields($module, $ctx, $this->permissionGuard);
         $hasPkg = $this->exportService instanceof DataExportService
             && $this->exportService->hasPackageExport($moduleName);
 
@@ -146,7 +137,7 @@ final readonly class DataExchangeHtmxController
             return $this->psr17->createResponse(403);
         }
 
-        $module = $this->metadataRepo->findModule($moduleName);
+        $module = $this->portalService->findModule($moduleName);
 
         return $this->htmlResponse($this->twig->render('@DataMapping/import_modal.twig', ['module' => $module]));
     }
@@ -162,7 +153,7 @@ final readonly class DataExchangeHtmxController
             return $this->psr17->createResponse(403);
         }
 
-        $module = $this->metadataRepo->findModule($moduleName);
+        $module = $this->portalService->findModule($moduleName);
         $staged = $this->uploadStagingService->stageUpload($request->getUploadedFiles(), $moduleName, $ctx);
         if (!$staged['ok']) {
             return $this->htmlResponse(
@@ -218,9 +209,9 @@ final readonly class DataExchangeHtmxController
             return $this->psr17->createResponse(403);
         }
 
-        $module = $this->metadataRepo->findModule($moduleName);
-        $job = $this->importJobRepo->findById($jobId);
-        if ($job === null || (isset($job['module_name']) && (string) $job['module_name'] !== $moduleName)) {
+        $module = $this->portalService->findModule($moduleName);
+        $job = $this->portalService->findImportJobForModule($jobId, $moduleName);
+        if ($job === null) {
             return $this->htmlResponse('<div class="alert alert-danger">Import job not found.</div>');
         }
 
@@ -238,7 +229,7 @@ final readonly class DataExchangeHtmxController
         string $moduleName,
         PermissionContext $ctx
     ): ResponseInterface {
-        $module = $this->metadataRepo->findModule($moduleName);
+        $module = $this->portalService->findModule($moduleName);
         $tempPath = $this->stagingPathResolver->resolveExistingFilePath($ctx, $dto->tempFilePath);
         if ($tempPath === null) {
             return $this->htmlResponse(self::ERR_INVALID_IMPORT_REF, 400);
@@ -253,7 +244,7 @@ final readonly class DataExchangeHtmxController
             }
         }
 
-        return ($this->queueRepo !== null && !$config->isDryRun)
+        return ($this->portalService->canEnqueueBackgroundJobs() && !$config->isDryRun)
             ? $this->enqueueBackgroundImport($module, $moduleName, $tempPath, $config, $ctx)
             : $this->executeSyncImport($module, $moduleName, $tempPath, $config, $ctx);
     }
@@ -303,22 +294,7 @@ final readonly class DataExchangeHtmxController
         ImportMappingConfig $config,
         PermissionContext $ctx
     ): ResponseInterface {
-        $jobId = $this->importJobRepo->createJob($moduleName, $tempPath, $ctx->actorUserId);
-        $this->queueRepo?->enqueue(
-            'data_import',
-            sprintf('Import %s: %s', $moduleName, basename($tempPath)),
-            [
-                'import_job_id'  => $jobId,
-                'module_name'    => $moduleName,
-                'file_path'      => $tempPath,
-                'mapping_config' => $config->toArray(),
-                'user_id'        => $ctx->actorUserId,
-                'tier_id'        => $ctx->actorTierId,
-                'structure_ids'  => $ctx->actorStructureIds,
-            ],
-            $ctx->actorUserId,
-            $ctx->actorUserId
-        );
+        $jobId = $this->portalService->enqueueBackgroundImport($moduleName, $tempPath, $config, $ctx);
 
         return $this->htmlResponse($this->twig->render(self::TPL_STEP_PROGRESS, [
             'module' => $module, 'job_id' => $jobId,

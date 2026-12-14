@@ -4,7 +4,7 @@
   @file access/index.twig
   @description Access Management Matrix & Security Rules Console
 #}
-{% extends 'layouts/admin_main.twig' %}
+{% extends active_shell_template.twig_template|default('layouts/admin_main.twig') %}
 {% import 'shared/macros/ui.twig' as ui %}
 
 {% set pageTitle = (scope is defined and scope == 'user')
@@ -80,6 +80,7 @@
             </div>
 
             <!-- Recalculate Permissions Button -->
+            {% if can_action('edit', 'system_access') or can_tool('access') %}
             <button type="button" id="btnRecompileAll"
                     class="btn btn-sm btn-outline-secondary d-flex align-items-center gap-1"
                     title="{{ 'recalculate_permissions_hint'|trans('access')
@@ -89,6 +90,7 @@
                     {{ 'recalculate_permissions'|trans('access')|default('Recalculate Permissions') }}
                 </span>
             </button>
+            {% endif %}
         </div>
     </div>
 

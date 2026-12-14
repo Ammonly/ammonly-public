@@ -8,6 +8,8 @@
   @var bool  readonly  Readonly flag.
 #}
 {% set canManageImpersonation = can_tool('impersonate') %}
+{% set isControlPlane = is_control_plane_tier
+    |default('control_plane' in (active_tier_capabilities|default(['control_plane']))) %}
 {% set targetUsers = user_impersonation_targets(record_id) %}
 {% set sourceUsers = user_impersonation_sources(record_id) %}
 
@@ -28,9 +30,9 @@
             </span>
         </div>
 
-        {% if app_profile not in ['crm', 'user'] and canManageImpersonation %}
+        {% if isControlPlane and canManageImpersonation and record_id|default(0) > 0 %}
         <div>
-            <a href="/system/impersonation?user_id={{ record_id }}"
+            <a href="{{ base_path|default('') }}/system/impersonation?user_id={{ record_id }}"
                class="btn btn-sm btn-primary d-inline-flex align-items-center gap-1 shadow-sm">
                 <i class="bi bi-sliders" aria-hidden="true"></i>
                 <span>{{ 'Manage in panel'|trans }}</span>

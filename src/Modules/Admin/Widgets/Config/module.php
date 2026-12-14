@@ -15,7 +15,7 @@ return [
     'table_name' => \App\Core\Tier\Domain\Model\AppTier::from('panel')->coreTable('widget_records'),
     'table_alias' => 'wdg',
     'route_url' => '/system/widgets',
-    'api_endpoint' => '/htmx/engine/system_widgets/list',
+    'api_endpoint' => '/api/v1/engine/system_widgets/list',
     'icon_class' => 'bi bi-grid-3x3-gap',
     'description' => 'Universal UI widgets and components catalog',
     'id' => 29,

@@ -26,10 +26,8 @@
     {% set route_suffix = contextual_route starts with '/' ? contextual_route : ('/' ~ contextual_route) %}
     {% set contextual_route = current_base ~ route_suffix %}
 {% endif %}
-{% set tier_param = (current_level is defined and current_level != '')
-    ? '&tier=' ~ (current_level|e('url')) : '' %}
-{% set tier_query = (current_level is defined and current_level != '')
-    ? '?tier=' ~ (current_level|e('url')) : '' %}
+{% set tier_param = '' %}
+{% set tier_query = '' %}
 {% set is_system_readonly = is_system_record|default(false)
     or record.is_system|default(0) == 1
     or record.is_readonly|default(0) == 1 %}
@@ -99,6 +97,10 @@
                 </button>
             </div>
         {% endif %}
+        {% set rec_ctx = record|default({})|merge({'module_name': module.name}) %}
+        {% set can_create_rec = can_action('create', module.name) %}
+        {% set can_edit_rec = can_action('edit', module.name) and can_record(rec_ctx, 'edit') %}
+        {% set can_delete_rec = can_action('delete', module.name) and can_record(rec_ctx, 'delete') %}
         {% if is_system_readonly %}
             <span class="badge bg-secondary-subtle text-secondary-emphasis border d-inline-flex
                          align-items-center gap-1 py-1 px-2"
@@ -108,6 +110,7 @@
                 <i class="bi bi-shield-lock" aria-hidden="true"></i>
                 <span>{{ 'system'|trans('general')|default('System') }}</span>
             </span>
+            {% if can_create_rec %}
             <a href="{{ (contextual_route
                     ~ '/create?duplicate_from=' ~ record_id
                     ~ tier_param
@@ -120,7 +123,9 @@
                aria-label="{{ 'duplicate'|trans('action')|default('Duplicate') }}">
                 <i class="bi bi-copy fs-4" aria-hidden="true"></i>
             </a>
+            {% endif %}
         {% elseif module.isWritable() %}
+            {% if can_delete_rec %}
             <button type="button"
                     class="btn btn-icon btn-sm btn-ghost-danger btn-delete-record"
                     id="btn-delete-record-{{ record_id }}"
@@ -132,6 +137,8 @@
                     aria-label="{{ 'delete'|trans('action')|default('Delete') }}">
                 <i class="bi bi-trash fs-4" aria-hidden="true"></i>
             </button>
+            {% endif %}
+            {% if can_create_rec %}
             <a href="{{ (contextual_route
                     ~ '/create?duplicate_from=' ~ record_id
                     ~ tier_param
@@ -144,6 +151,8 @@
                aria-label="{{ 'duplicate'|trans('action')|default('Duplicate') }}">
                 <i class="bi bi-copy fs-4" aria-hidden="true"></i>
             </a>
+            {% endif %}
+            {% if can_edit_rec %}
             {% set wizard_cls = module.getAssetString('wizard_edit_class') %}
             {% if wizard_cls != '' %}
             <button type="button"
@@ -165,6 +174,7 @@
                aria-label="{{ 'edit'|trans('action')|default('Edit') }}">
                 <i class="bi bi-pencil fs-4" aria-hidden="true"></i>
             </a>
+            {% endif %}
         {% endif %}
     </div>
 </div>

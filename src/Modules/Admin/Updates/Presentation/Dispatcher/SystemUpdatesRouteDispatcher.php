@@ -46,7 +46,7 @@ final readonly class SystemUpdatesRouteDispatcher implements ModuleRouteDispatch
 
     public function canDispatch(string $path): bool
     {
-        if (!(new TierPrefixResolver())->resolveTier()->isPanel()) {
+        if (!(new TierPrefixResolver())->resolveTier()->isControlPlane()) {
             return false;
         }
 
@@ -58,7 +58,7 @@ final readonly class SystemUpdatesRouteDispatcher implements ModuleRouteDispatch
         if (!$this->matchesRoute($path)) {
             return null;
         }
-        $guardCode = !$this->resolveActiveTier($request)->isPanel() ? 403 : 0;
+        $guardCode = !$this->resolveActiveTier($request)->isControlPlane() ? 403 : 0;
         if ($guardCode === 0 && strtoupper($request->getMethod()) !== 'GET') {
             $guardCode = 405;
         }

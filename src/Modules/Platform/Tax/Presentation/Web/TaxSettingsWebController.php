@@ -53,15 +53,21 @@ final readonly class TaxSettingsWebController
         $groups = $this->taxService->getTaxGroups();
         $rules = $this->taxService->getTaxRules();
 
-        $html = $this->twig->render('tax/index.twig', [
+        $viewData = [
             'rates' => $rates,
             'groups' => $groups,
             'rules' => $rules,
             'page_title' => 'Tax & VAT Management',
             'active_instance' => $activeInstance,
-        ]);
+        ];
+        if ($request !== null) {
+            return (new \App\Core\Engine\Presentation\Web\Support\CentralModuleWorkspaceRenderer(
+                $this->twig,
+                $this->psr17Factory
+            ))->renderStandaloneWorkspace($request, self::MODULE_NAME, 'tax/index.twig', $viewData);
+        }
 
-        return $this->htmlResponse($html);
+        return $this->htmlResponse($this->twig->render('tax/index.twig', $viewData));
     }
 
     private function authorize(?ServerRequestInterface $request): ?ResponseInterface

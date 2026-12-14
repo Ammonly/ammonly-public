@@ -8,6 +8,7 @@ namespace App\Modules\Inventory\Presentation\Htmx;
 
 defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
+use App\Shared\Infrastructure\Validation\RequestValidationService;
 use App\Core\Api\Application\Security\BusinessRecordStateLockGuard;
 use App\Core\Engine\Application\Security\PermissionContextFactory;
 use App\Core\Engine\Application\Security\PermissionGuard;
@@ -18,9 +19,8 @@ use App\Core\Engine\Application\Service\UniversalCrudServiceInterface;
 use App\Core\Engine\Domain\Exception\ModuleNotFoundException;
 use App\Core\Engine\Domain\Exception\PermissionDeniedException;
 use App\Core\Engine\Domain\Exception\RecordNotFoundException;
+use App\Core\Engine\Domain\Model\ModuleMetadata;
 use App\Core\Engine\Domain\Model\PermissionContext;
-use App\Core\Engine\Domain\Repository\MetadataRepositoryInterface;
-use App\Modules\Currencies\Domain\Repository\CurrencyRepositoryInterface;
 use App\Modules\Inventory\Application\Service\InventoryCatalogProvider;
 use App\Modules\Inventory\Application\Service\InventoryCurrencyResolver;
 use App\Modules\Inventory\Application\Service\InventoryRecordSynchronizer;
@@ -57,10 +57,9 @@ final class InventoryItemsHtmxController
      */
     public function __construct(
         private readonly InventoryApplicationService $inventoryService,
-        private readonly MetadataRepositoryInterface $metadataRepository,
         private readonly TwigEnvironment $twig,
         private readonly Psr17Factory $psr17Factory,
-        ?CurrencyRepositoryInterface $currencyRepository = null,
+        ?InventoryCurrencyResolver $currencyResolver = null,
         array $options = [],
     ) {
         $this->permissionGuard = ($options['permissionGuard'] ?? null) instanceof PermissionGuard
@@ -75,10 +74,14 @@ final class InventoryItemsHtmxController
         $this->calculationService = $calcService instanceof InventoryCalculationService
             ? $calcService : new InventoryCalculationService();
         $this->rowHydrator = $rowHydrator instanceof InventoryRowHydrator ? $rowHydrator : new InventoryRowHydrator();
-        $this->currencyResolver = InventoryCurrencyResolver::fromOptions($currencyRepository, $options);
+        $this->currencyResolver = $currencyResolver ?? InventoryCurrencyResolver::fromOptions(null, $options);
 
         [$this->catalogProvider, $this->recordSynchronizer, $this->viewModelBuilder] =
-            InventoryViewModelBuilder::createCollaborators($metadataRepository, $this->permissionGuard, $options);
+            InventoryViewModelBuilder::createCollaborators(
+                $this->inventoryService->getMetadataRepository(),
+                $this->permissionGuard,
+                $options
+            );
     }
 
     /** Clears cached catalog items (useful for testing or catalog updates). */
@@ -147,8 +150,7 @@ final class InventoryItemsHtmxController
         }
 
         $fields = $this->inventoryService->getInventoryFields($module->id);
-        $data = $request->getParsedBody();
-        $body = is_array($data) ? $data : [];
+        $body = RequestValidationService::extractBody($request);
         $rawItems = $this->prepareItemsForCalculation($body, $ctx);
 
         $features = $this->viewModelBuilder->detectActiveFeatures();
@@ -193,8 +195,7 @@ final class InventoryItemsHtmxController
                 return $denied ?? $this->alertResponse(self::MSG_MODULE_NOT_FOUND, 404);
             }
 
-            $data = $request->getParsedBody();
-            $body = is_array($data) ? $data : [];
+            $body = RequestValidationService::extractBody($request);
             $submittedItems = (isset($body['items']) && is_array($body['items'])) ? $body['items'] : [];
             $effectiveGuard = $this->resolveEffectiveGuard();
             $features = $this->viewModelBuilder->detectActiveFeatures();
@@ -261,12 +262,8 @@ final class InventoryItemsHtmxController
     }
 
     private function authorizeAccess(
-        ServerRequestInterface $request,
-        string $moduleName,
-        int $recordId,
-        string $action,
-        ?PermissionContext &$resolvedContext = null,
-        ?\App\Core\Engine\Domain\Model\ModuleMetadata &$resolvedModule = null
+        ServerRequestInterface $request, string $moduleName, int $recordId, string $action,
+        ?PermissionContext &$resolvedContext = null, ?ModuleMetadata &$resolvedModule = null
     ): ?ResponseInterface {
         $attr = $request->getAttribute(PermissionContext::class);
         $resolvedContext = $attr instanceof PermissionContext
@@ -288,16 +285,19 @@ final class InventoryItemsHtmxController
     }
 
     private function assertInventoryModuleSupported(
-        string $moduleName,
-        ?\App\Core\Engine\Domain\Model\ModuleMetadata &$resolvedModule = null
+        string $moduleName, ?ModuleMetadata &$resolvedModule = null
     ): ?ResponseInterface {
         try {
-            $resolvedModule = $this->metadataRepository->findModule($moduleName);
+            $resolvedModule = $this->inventoryService->findModule($moduleName);
         } catch (ModuleNotFoundException) {
             return $this->alertResponse(self::MSG_MODULE_NOT_FOUND, 404);
         }
 
-        return $resolvedModule->hasInventory
+        $supportsInventory = $resolvedModule->hasInventory
+            || ModuleMetadata::matchesBootstrapCapability($resolvedModule->name, 'inventory_lines')
+            || $this->inventoryService->getInventoryFields((int) $resolvedModule->id) !== [];
+
+        return $supportsInventory
             ? null : $this->alertResponse('Module does not support inventory items.', 404);
     }
 

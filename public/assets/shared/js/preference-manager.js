@@ -149,7 +149,7 @@
 
         try {
             const csrfToken = document.querySelector('meta[name="csrf-token"]')?.getAttribute("content") || "";
-            const response = await fetch(resolveApiEndpoint(), {
+            const response = await globalThis.AmmonlyApiClient.raw(resolveApiEndpoint(), {
                 method: "POST",
                 headers: {
                     "Content-Type": "application/json",
@@ -198,7 +198,7 @@
             }
             params.append("device", getDeviceFingerprint());
 
-            const response = await fetch(`${resolveApiEndpoint()}?${params.toString()}`, {
+            const response = await globalThis.AmmonlyApiClient.raw(`${resolveApiEndpoint()}?${params.toString()}`, {
                 method: "DELETE",
                 headers: {
                     "X-CSRF-Token": csrfToken,
@@ -219,7 +219,7 @@
     async function clearMyCache() {
         const csrfToken = document.querySelector('meta[name="csrf-token"]')?.getAttribute("content") || "";
         try {
-            const response = await fetch(`${resolveApiEndpoint()}/clear-my-cache`, {
+            const response = await globalThis.AmmonlyApiClient.raw(`${resolveApiEndpoint()}/clear-my-cache`, {
                 method: "POST",
                 headers: {
                     "Content-Type": "application/json",

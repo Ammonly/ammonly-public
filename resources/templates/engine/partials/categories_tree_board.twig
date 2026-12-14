@@ -3,7 +3,7 @@
   @file resources/templates/engine/partials/categories_tree_board.twig
   @description Drag-and-drop Category Tree Manager workspace for `categories` (#94) and `shop_categories` (#122).
 #}
-{% set active_tier_slug = current_level|default(active_tier|default('panel')) %}
+{% set active_tier_slug = current_level|default(active_tier|default('')) %}
 {% set contextual_route = module.routeUrl|default('/categories') %}
 {% set current_base = base_path|default('') %}
 {% if current_base and not (contextual_route starts with current_base) %}
@@ -39,7 +39,7 @@
                     aria-label="{{ 'Refresh'|trans('action')|default('Refresh') }}">
                 <i class="bi bi-arrow-clockwise" aria-hidden="true"></i>
             </button>
-            <a href="{{ (contextual_route ~ '/create?tier=' ~ active_tier_slug)|e('html_attr') }}"
+            <a href="{{ (contextual_route ~ '/create')|e('html_attr') }}"
                class="btn btn-sm btn-primary">
                 <i class="bi bi-plus-lg me-1" aria-hidden="true"></i>
                 <span>{{ 'Add Category'|trans('app')|default('Add Category') }}</span>

@@ -12,7 +12,6 @@
   @var array           user_options   Options for user_reference fields.
   @var int|null        current_user_id Currently authenticated user ID.
 #}
-{% set tier_q = (current_level is defined and current_level != '') ? 'tier=' ~ (current_level|e('url')) : '' %}
 <div class="modal fade" id="engine-record-modal" tabindex="-1"
      aria-labelledby="engine-modal-title" aria-hidden="true">
     <div class="modal-dialog modal-lg modal-dialog-centered modal-dialog-scrollable">
@@ -21,12 +20,11 @@
               method="post"
               action="{% if record_id is defined and record_id > 0
                   %}{{ base_path|default('') }}/htmx/engine/{{ module.name|e('html_attr') }}/{{
-                      record_id|e('html_attr') }}{{ tier_q ? ('?' ~ tier_q) : '' }}{%
+                      record_id|e('html_attr') }}{%
                   else %}{{ base_path|default('') }}/htmx/engine/{{ module.name|e('html_attr') }}{%
                   if source_module is defined and source_module and source_id is defined and source_id
-                  %}?source_module={{ source_module|e('url') }}&source_id={{ source_id|e('url') }}{{
-                      tier_q ? ('&' ~ tier_q) : '' }}{%
-                  elseif tier_q %}?{{ tier_q }}{% endif %}{% endif %}"
+                  %}?source_module={{ source_module|e('url') }}&source_id={{
+                      source_id|e('url') }}{% endif %}{% endif %}"
               data-module="{{ module.name|e('html_attr') }}"
               data-mode="{% if record_id is defined and record_id > 0 %}edit{% else %}create{% endif %}"
               novalidate>

@@ -68,7 +68,7 @@ final class CurrenciesModuleServiceProvider
 
             CurrenciesWebController::class => static fn(ContainerInterface $c): CurrenciesWebController
                 => new CurrenciesWebController(
-                    $c->get(CurrencyRepositoryInterface::class),
+                    $c->get(CurrencyTierScopeResolver::class),
                     $c->get(TwigEnvironment::class),
                     $c->get(Psr17Factory::class),
                     $c->has(InstanceContextManagerInterface::class)
@@ -76,8 +76,7 @@ final class CurrenciesModuleServiceProvider
                         : null,
                     'panel',
                     $c->has(PermissionGuard::class) ? $c->get(PermissionGuard::class) : null,
-                    $c->has(SessionInterface::class) ? $c->get(SessionInterface::class) : null,
-                    $c->get(CurrencyTierScopeResolver::class)
+                    $c->has(SessionInterface::class) ? $c->get(SessionInterface::class) : null
                 ),
         ];
     }

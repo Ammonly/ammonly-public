@@ -4,7 +4,7 @@
   @file resources/themes/tabler/views/currencies/index.twig
   @description 4-Tier Currencies & Exchange Rates management view with configurable base currency and NBP/ECB sync.
 #}
-{% extends "layouts/admin_main.twig" %}
+{% extends active_shell_template.twig_template|default("layouts/admin_main.twig") %}
 
 {% block workspace_breadcrumbs %}{% endblock %}
 
@@ -43,28 +43,19 @@
                     </li>
                 </ol>
             </nav>
-
-            {% if is_panel_host|default(false) %}
-                <div class="btn-group btn-group-sm ms-2" role="group"
-                     aria-label="{{ 'Target tier'|trans|default('Target tier') }}">
-                    {% for tierCode in available_tiers|default(['panel', 'helpdesk', 'crm', 'shop']) %}
-                        <a href="{{ basePath }}/settings/currencies?tier={{ tierCode }}"
-                           class="btn {{ activeTier == tierCode ? 'btn-primary' : 'btn-outline-secondary' }}">
-                            {{ tierCode|upper }}
-                        </a>
-                    {% endfor %}
-                </div>
-            {% endif %}
         </div>
 
         <div class="d-flex align-items-center gap-2">
+            {% if can_action('create', 'currencies') %}
             <button type="button" class="btn btn-sm btn-outline-primary"
                     data-bs-toggle="modal" data-bs-target="#modal-add-currency">
                 <i class="bi bi-plus-lg me-1" aria-hidden="true"></i>
                 {{ 'Add currency'|trans }}
             </button>
+            {% endif %}
             {% if active_integration %}
-                {% set syncUrl = basePath ~ '/api/v1/currencies/sync?tier=' ~ activeTier %}
+                {% if can_action('edit', 'currencies') %}
+                {% set syncUrl = basePath ~ '/api/v1/currencies/sync' %}
                 <button type="button" class="btn btn-sm btn-primary"
                         id="btn-sync-currency-rates"
                         hx-post="{{ syncUrl }}"
@@ -73,7 +64,8 @@
                     <i class="bi bi-arrow-repeat me-1" aria-hidden="true"></i>
                     {{ 'Synchronize exchange rates'|trans }}
                 </button>
-            {% else %}
+                {% endif %}
+            {% elseif can_view('integrations') %}
                 <a href="{{ basePath }}/automation/integrations"
                    class="btn btn-sm btn-outline-secondary">
                     <i class="bi bi-puzzle me-1" aria-hidden="true"></i>
@@ -226,7 +218,8 @@
                                                 : 'bi-play-circle' %}
                                             {% set deleteConfirm = ('Delete currency'|trans)
                                                 ~ ' ' ~ currency.code ~ '?' %}
-                                            <div class="d-inline-flex align-items-center gap-1">
+                                             <div class="d-inline-flex align-items-center gap-1">
+                                                {% if can_action('edit', 'currencies') %}
                                                 <form method="POST" action="{{ basePath }}/settings/currencies/set-base"
                                                       class="d-inline">
                                                     <input type="hidden" name="_csrf" value="{{ currencyCsrfToken }}">
@@ -252,6 +245,8 @@
                                                         <i class="bi {{ toggleIcon }}" aria-hidden="true"></i>
                                                     </button>
                                                 </form>
+                                                {% endif %}
+                                                {% if can_action('delete', 'currencies') %}
                                                 <form method="POST" action="{{ basePath }}/settings/currencies/delete"
                                                       class="d-inline">
                                                     <input type="hidden" name="_csrf" value="{{ currencyCsrfToken }}">
@@ -264,6 +259,7 @@
                                                         <i class="bi bi-trash" aria-hidden="true"></i>
                                                     </button>
                                                 </form>
+                                                {% endif %}
                                             </div>
                                         {% else %}
                                             <span class="text-body-secondary small fst-italic">

@@ -8,14 +8,15 @@ namespace App\Modules\Pdf\Presentation\Htmx;
 
 defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
+use App\Shared\Infrastructure\Validation\RequestValidationService;
 use App\Core\Cron\Domain\Contract\CronTaskInterface;
 use App\Core\Engine\Application\Security\PermissionContextFactory;
 use App\Core\Engine\Application\Security\PermissionGuard;
 use App\Core\Engine\Application\Service\UniversalCrudServiceInterface;
 use App\Core\Engine\Domain\Model\PermissionContext;
 use App\Core\Storage\Application\Service\TierFileStorageService;
-use App\Modules\Pdf\Domain\Repository\PdfQueueRepositoryInterface;
-use App\Modules\Pdf\Domain\Repository\PdfTemplateRepositoryInterface;
+use App\Modules\Pdf\Application\Service\PdfQueueApplicationService;
+use App\Modules\Pdf\Application\Service\PdfTemplateApplicationService;
 use App\Modules\Pdf\Presentation\Web\PdfWebAccessGuard;
 use Psr\Http\Message\ResponseFactoryInterface;
 use Psr\Http\Message\ResponseInterface;
@@ -38,13 +39,13 @@ final readonly class PdfQueueHtmxController
     public function __construct(
         private TwigEnvironment $twig,
         private ResponseFactoryInterface $responseFactory,
-        private ?PdfQueueRepositoryInterface $queueRepository = null,
+        private ?PdfQueueApplicationService $queueService = null,
         ?CronTaskInterface $queueWorker = null,
         private ?TierFileStorageService $storageService = null,
         private ?PermissionGuard $permissionGuard = null,
         private ?UniversalCrudServiceInterface $crudService = null,
         private ?PermissionContextFactory $contextFactory = null,
-        private ?PdfTemplateRepositoryInterface $templateRepository = null,
+        private ?PdfTemplateApplicationService $templateService = null,
     ) {
         unset($queueWorker);
     }
@@ -52,7 +53,7 @@ final readonly class PdfQueueHtmxController
     /** Enqueues batch PDF generation task for asynchronous background processing and returns polling modal. */
     public function createQueue(ServerRequestInterface $request): ResponseInterface
     {
-        $parsedBody = (array) ($request->getParsedBody() ?? []);
+        $parsedBody = RequestValidationService::extractBody($request);
         $templateId = (int) ($parsedBody['template_id'] ?? 0);
         $module = strtolower(trim((string) ($parsedBody['module_name'] ?? $parsedBody['module'] ?? '')));
         $recordIds = $this->parseRecordIds($parsedBody['record_ids'] ?? []);
@@ -65,7 +66,7 @@ final readonly class PdfQueueHtmxController
         $ctx = $this->resolveContext($request);
         $accessGuard = new PdfWebAccessGuard(
             $this->responseFactory,
-            $this->templateRepository,
+            $this->templateService,
             $this->crudService,
             $this->contextFactory ?? new PermissionContextFactory(),
             $this->permissionGuard
@@ -84,8 +85,8 @@ final readonly class PdfQueueHtmxController
         $tierId = $ctx->actorTierId;
 
         $totalCount = count($recordIds);
-        $queueId = $this->queueRepository !== null
-            ? $this->queueRepository->enqueue($templateId, $module, $recordIds, $totalCount, $userId, $tierId)
+        $queueId = $this->queueService !== null
+            ? $this->queueService->enqueueBatch($templateId, $module, $recordIds, $userId, $tierId)
             : 1;
 
         $html = $this->twig->render('modules/pdf_templates/partials/modal_queue_progress.twig', [
@@ -170,7 +171,7 @@ final readonly class PdfQueueHtmxController
         }
 
         $storage = $this->storageService ?? new TierFileStorageService();
-        $job = $this->queueRepository?->findByDownloadHash($downloadHash)
+        $job = $this->queueService?->findJobByDownloadHash($downloadHash)
             ?? $storage->findByDownloadHash($downloadHash);
         if ($job === null || !$this->passesHashOwnership($job, $userId, $enforceOwnership)) {
             return $job === null
@@ -320,7 +321,7 @@ final readonly class PdfQueueHtmxController
     /** @return array<string, mixed>|null */
     private function fetchJob(int $queueId): ?array
     {
-        if ($this->queueRepository === null) {
+        if ($this->queueService === null) {
             return [
                 'status'           => 'completed',
                 'progress_percent' => 100,
@@ -330,6 +331,6 @@ final readonly class PdfQueueHtmxController
             ];
         }
 
-        return $this->queueRepository->findById($queueId);
+        return $this->queueService->findJob($queueId);
     }
 }

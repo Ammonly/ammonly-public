@@ -46,7 +46,7 @@
      data-module="{{ module.name|e('html_attr') }}"
      data-record-id="{{ record_id|e('html_attr') }}"
      data-record-view="{{ active_record_view_slug|default('default')|e('html_attr') }}"
-     data-user-id="{{ current_user_id|default(current_user.id|default(''))|e('html_attr') }}"
+     data-user-id="{{ current_user_id|default(current_user().id|default(''))|e('html_attr') }}"
      data-hidden-widgets="{{ record_widgets_config
          ? record_widgets_config.getHiddenWidgetsJson()|e('html_attr') : '[]' }}"
      data-default-layout="{{ record_widgets_config ? record_widgets_config.getLayoutJson()|e('html_attr') : '{}' }}"
@@ -64,10 +64,8 @@
     {% set route_suffix = contextual_route starts with '/' ? contextual_route : ('/' ~ contextual_route) %}
     {% set contextual_route = current_base ~ route_suffix %}
 {% endif %}
-{% set tier_query = (current_level is defined and current_level != '')
-    ? '?tier=' ~ (current_level|e('url')) : '' %}
-{% set tier_param = (current_level is defined and current_level != '')
-    ? '&tier=' ~ (current_level|e('url')) : '' %}
+{% set tier_query = '' %}
+{% set tier_param = '' %}
         {# 1. Widget: Default record summary (Default W=4, H=12) #}
         <div class="grid-stack-item engine-record-widget-item {% if is_summary_hidden %}d-none{% endif %}"
              id="item-widget-fields-summary"
@@ -205,7 +203,12 @@
                                     }}</span>
                                 </button>
                             {% endif %}
-                            {% if module.supportsKnowledgeBasePublish() and view_mode == 'detail' %}
+                            {% set rec_ctx = record|default({})|merge({'module_name': module.name}) %}
+                            {% set can_edit_rec = can_action('edit', module.name) and can_record(rec_ctx, 'edit') %}
+                            {% set can_delete_rec = can_action('delete', module.name)
+                                and can_record(rec_ctx, 'delete') %}
+                            {% if module.supportsKnowledgeBasePublish() and view_mode == 'detail'
+                                and can_action('create', 'knowledge_base') %}
                                 <button type="button"
                                         class="btn btn-icon btn-sm btn-ghost-azure"
                                         data-action="open-kb-publish-modal"
@@ -215,7 +218,7 @@
                                     <i class="bi bi-journal-bookmark-fill fs-4" aria-hidden="true"></i>
                                 </button>
                             {% endif %}
-                            {% if record.is_locked is defined and view_mode == 'detail' %}
+                            {% if record.is_locked is defined and view_mode == 'detail' and can_edit_rec %}
                                 {% set isLocked = record.is_locked|default(0) == 1 %}
                                 <button type="button"
                                         class="btn btn-icon btn-sm {{
@@ -246,6 +249,7 @@
                                 or record.is_readonly|default(0) == 1 %}
                             {% if module.isWritable() and view_mode == 'detail'
                                 and not lockedByOther and not isSystemReadonly %}
+                                {% if can_delete_rec %}
                                 <button type="button"
                                         class="btn btn-icon btn-sm btn-ghost-danger btn-delete-record"
                                         id="btn-delete-widget-header-{{ record_id }}"
@@ -258,6 +262,8 @@
                                         aria-label="{{ 'delete'|trans('action')|default('Delete') }}">
                                     <i class="bi bi-trash fs-4" aria-hidden="true"></i>
                                 </button>
+                                {% endif %}
+                                {% if can_edit_rec %}
                                 {% set wizard_cls = module.getWizardEditClass() %}
                                 {% if wizard_cls is not empty %}
                                 <button type="button"
@@ -280,6 +286,7 @@
                                    aria-label="{{ 'edit'|trans('action')|default('Edit') }}">
                                     <i class="bi bi-pencil fs-4" aria-hidden="true"></i>
                                 </a>
+                                {% endif %}
                             {% endif %}
                             {% include 'engine/partials/widget_header_menu.twig' with {
                                 'widget_id': 'widget-fields-summary'
@@ -342,6 +349,8 @@
                     'ticket_context': ticket_context|default(null),
                     'hide_tab_headers': hide_tab_headers,
                     'visible_relation_keys': visible_relation_keys|default([]),
+                    'resolved_extension_tabs': resolved_extension_tabs|default(null),
+                    'active_record_tab': active_record_tab|default(null),
                     'has_pdf_templates': has_pdf_templates|default(false),
                     'quick_status_context': quick_status_context|default(null),
                     'manual_workflows': manual_workflows|default([]),
@@ -354,7 +363,9 @@
                     'record_id': record_id,
                     'view_mode': view_mode|default('detail'),
                     'checklist_state': checklist_state|default(null),
-                    'visible_relation_keys': visible_relation_keys|default([])
+                    'visible_relation_keys': visible_relation_keys|default([]),
+                    'resolved_extension_tabs': resolved_extension_tabs|default(null),
+                    'active_record_tab': active_record_tab|default(null)
                 } %}
             </div>
         </div>

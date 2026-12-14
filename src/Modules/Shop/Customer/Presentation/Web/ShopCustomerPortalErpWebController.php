@@ -60,9 +60,9 @@ final readonly class ShopCustomerPortalErpWebController
 
     public function assetsAndDownloads(ServerRequestInterface $request): ResponseInterface
     {
-        [, $userId] = $this->resolveSessionAndUser($request);
-        if ($userId === null) {
-            return $this->redirect(self::ROUTE_LOGIN);
+        [, $userId, $denied] = $this->resolveVerifiedOrderSession($request);
+        if ($denied !== null || $userId === null) {
+            return $denied ?? $this->redirect(self::ROUTE_LOGIN);
         }
 
         $html = $this->twig->render('shop/account/assets.twig', array_merge(
@@ -79,9 +79,9 @@ final readonly class ShopCustomerPortalErpWebController
 
     public function contractsAndServices(ServerRequestInterface $request): ResponseInterface
     {
-        [, $userId] = $this->resolveSessionAndUser($request);
-        if ($userId === null) {
-            return $this->redirect(self::ROUTE_LOGIN);
+        [, $userId, $denied] = $this->resolveVerifiedOrderSession($request);
+        if ($denied !== null || $userId === null) {
+            return $denied ?? $this->redirect(self::ROUTE_LOGIN);
         }
         $slaAndProjects = $this->erpBridge->listSlaContractsAndProjects($userId);
         $query = $request->getQueryParams();
@@ -121,9 +121,9 @@ final readonly class ShopCustomerPortalErpWebController
 
     public function saveShoppingList(ServerRequestInterface $request): ResponseInterface
     {
-        [$token, $userId] = $this->resolveSessionAndUser($request);
-        if ($userId === null) {
-            return $this->redirect(self::ROUTE_LOGIN);
+        [$token, $userId, $denied] = $this->resolveVerifiedOrderSession($request);
+        if ($denied !== null || $userId === null) {
+            return $denied ?? $this->redirect(self::ROUTE_LOGIN);
         }
         $dto = $this->hydrateDto($request);
         $cart = $this->cartService->resolveSafeViewCart($token, $userId);
@@ -139,9 +139,9 @@ final readonly class ShopCustomerPortalErpWebController
 
     public function loadShoppingList(ServerRequestInterface $request): ResponseInterface
     {
-        [$token, $userId] = $this->resolveSessionAndUser($request);
-        if ($userId === null) {
-            return $this->redirect(self::ROUTE_LOGIN);
+        [$token, $userId, $denied] = $this->resolveVerifiedOrderSession($request);
+        if ($denied !== null || $userId === null) {
+            return $denied ?? $this->redirect(self::ROUTE_LOGIN);
         }
         $dto = $this->hydrateDto($request);
         try {
@@ -202,9 +202,9 @@ final readonly class ShopCustomerPortalErpWebController
 
     public function complaintThread(ServerRequestInterface $request, int $complaintId): ResponseInterface
     {
-        [, $userId] = $this->resolveSessionAndUser($request);
-        if ($userId === null) {
-            return $this->redirect(self::ROUTE_LOGIN);
+        [, $userId, $denied] = $this->resolveVerifiedOrderSession($request);
+        if ($denied !== null || $userId === null) {
+            return $denied ?? $this->redirect(self::ROUTE_LOGIN);
         }
         $thread = $this->threadService->getComplaintWithThread($complaintId, $userId);
         if ($thread === null) {
@@ -225,9 +225,9 @@ final readonly class ShopCustomerPortalErpWebController
 
     public function replyComplaint(ServerRequestInterface $request, int $complaintId): ResponseInterface
     {
-        [, $userId] = $this->resolveSessionAndUser($request);
-        if ($userId === null) {
-            return $this->redirect(self::ROUTE_LOGIN);
+        [, $userId, $denied] = $this->resolveVerifiedOrderSession($request);
+        if ($denied !== null || $userId === null) {
+            return $denied ?? $this->redirect(self::ROUTE_LOGIN);
         }
         $dto = $this->hydrateDto($request);
         $files = $request->getUploadedFiles();
@@ -249,15 +249,22 @@ final readonly class ShopCustomerPortalErpWebController
         );
         $cnt = $cart !== null ? $cart->totalQuantity() : 0;
 
+        $customer = StorefrontWebContextHelper::resolveCustomer(
+            $request, $this->sessionManager, $this->session, $this->customerService
+        );
+        $categories = $this->catalogService->filterAccessibleCategories(
+            $this->catalogService->getAllCategories(),
+            new \App\Core\Security\Tier\Policy\StorefrontViewAccessPolicy(),
+            StorefrontWebContextHelper::buildVisitorContext($request, $this->sessionManager, $this->session, $customer)
+        );
+
         return [
             'active_nav'       => $activeNav,
             'mini_cart'        => $cart,
             'cart_count'       => $cnt,
             'cart_items_count' => $cnt,
-            'categories'       => $this->catalogService->getAllCategories(),
-            'customer'         => StorefrontWebContextHelper::resolveCustomer(
-                $request, $this->sessionManager, $this->session, $this->customerService
-            ),
+            'categories'       => $categories,
+            'customer'         => $customer,
             'shop_theme_mode'  => StorefrontThemeModeResolver::resolveThemeMode($request),
             'style_config'     => StorefrontThemeModeResolver::enrichStyleConfig($request, []),
             'current_path'     => $request->getUri()->getPath(),

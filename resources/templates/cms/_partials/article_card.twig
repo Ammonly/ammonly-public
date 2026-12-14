@@ -14,7 +14,9 @@
 {% set pubDate = article.publishUp|default(article.createdAt|default(null)) %}
 {% set modDate = article.updatedAt|default(null) %}
 {% set tagsList = article.pageTags is defined ? article.pageTags() : [] %}
-{% set tagBasePath = (active_tier|default('shop')) == 'shop' ? (rootPath ~ '/tag/') : (rootPath ~ '/cms/tag/') %}
+{% set isStorefront = is_storefront_tier
+    |default('storefront' in (active_tier_capabilities|default(['storefront']))) %}
+{% set tagBasePath = isStorefront ? (rootPath ~ '/tag/') : (rootPath ~ '/cms/tag/') %}
 {% set showCover = (eff is null or eff.showCover)
     and article.imageUrl is defined and article.imageUrl and styleMode != 'compact' %}
 {% set showDateFlag = eff is not null ? eff.showPublishDate : (show_date|flag(true)) %}

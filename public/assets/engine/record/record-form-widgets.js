@@ -163,7 +163,7 @@
         try {
             const rawUrl = `/api/v1/dashboard/events/${eventId}/action`;
             const url = globalThis.AmmonlyUtils?.prefixPath ? globalThis.AmmonlyUtils.prefixPath(rawUrl) : rawUrl;
-            const resp = await fetch(url, {
+            const resp = await globalThis.AmmonlyApiClient.raw(url, {
                 method: "POST",
                 headers: {
                     "Content-Type": "application/json",

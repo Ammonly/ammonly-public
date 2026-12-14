@@ -21,8 +21,7 @@
 {% set field_label = target_field
     ? target_field.label|trans('field')|default(target_field.label)
     : target_field_key %}
-{% set tier_query = (current_level is defined and current_level != '')
-    ? '?tier=' ~ (current_level|e('url')) : '' %}
+{% set tier_query = '' %}
 
 <div class="modal fade" id="engine-record-modal" tabindex="-1"
      aria-labelledby="engine-modal-title" aria-hidden="true" data-bs-backdrop="static">

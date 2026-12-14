@@ -92,7 +92,7 @@
 
         const rawUrl = "/htmx/mail/messages/action";
         const url = root.AmmonlyUtils?.prefixPath?.(rawUrl) || rawUrl;
-        fetch(url, {
+        globalThis.AmmonlyApiClient.raw(url, {
             method: "POST",
             headers: { "X-CSRF-Token": csrf },
             body: fd
@@ -329,8 +329,21 @@
         }
     }
 
+    function registerScopedKeydown(scopeId, handler) {
+        const manager = root.AmmonlyKeyboardManager || globalThis.AmmonlyKeyboardManager;
+        if (manager?.registerScoped) {
+            manager.registerScoped(scopeId, handler);
+            return;
+        }
+        const docRef = root.document || globalThis.document;
+        docRef?.addEventListener?.("keydown", handler);
+    }
+
     function initKeyboardShortcuts() {
-        document.addEventListener("keydown", handleGlobalKeydown);
+        registerScopedKeydown("webmail_shortcuts", (e) => {
+            handleGlobalKeydown(e);
+            return Boolean(e?.defaultPrevented);
+        });
     }
 
     root.webmailSelectNextMessage = function () {

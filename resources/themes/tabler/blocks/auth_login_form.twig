@@ -5,23 +5,28 @@
   @description Overrideable Authentication Login Form UI Plugin (`AuthLoginFormPluginBlock`).
                Powers dedicated `guest_auth.twig` shells and imported main-shell login layouts.
 #}
-{% if active_tier|default('panel') == 'crm' or app_profile|default('') == 'crm' or base_path|default('') == '/crm' %}
-    {% set login_heading = 'login_to_crm'|trans('auth')|default('Sign in to CRM') %}
-    {% set mobile_badge = 'tier_crm_badge'|trans('auth')|default('CRM Workspace') %}
-    {% set mobile_icon = 'bi-layers-half' %}
-{% elseif active_tier|default('panel') == 'helpdesk'
-    or app_profile|default('') == 'helpdesk' or base_path|default('') == '/helpdesk' %}
-    {% set login_heading = 'login_to_helpdesk'|trans('auth')|default('Sign in to Helpdesk') %}
-    {% set mobile_badge = 'tier_helpdesk_badge'|trans('auth')|default('Helpdesk Support') %}
-    {% set mobile_icon = 'bi-headset' %}
-{% elseif active_tier|default('panel') == 'shop' or base_path|default('') == '/shop' %}
+{% set tier_caps = active_tier_capabilities|default([]) %}
+{% set is_storefront = is_storefront_tier|default('storefront' in tier_caps) %}
+{% set is_control_plane = is_control_plane_tier|default('control_plane' in tier_caps) %}
+{% set tier_slug = active_tier|default(app_profile|default('')) %}
+{% set tier_name = active_tier_display_name|default('Workspace') %}
+{% set raw_icon = (active_tier_icon|default(''))|replace({'bi ': ''}) %}
+{% if is_storefront %}
     {% set login_heading = 'sign_in'|trans('auth')|default('Customer Sign In') %}
     {% set mobile_badge = 'ui_shop_storefront'|trans('app')|default('Online Storefront') %}
     {% set mobile_icon = 'bi-bag-check' %}
-{% elseif active_tier|default('panel') != 'panel' %}
-    {% set login_heading = app_name|default('Sign in') %}
-    {% set mobile_badge = app_name|default('Workspace') %}
-    {% set mobile_icon = 'bi-grid-1x2-fill' %}
+{% elseif 'sales' in tier_caps %}
+    {% set login_heading = 'login_to_crm'|trans('auth')|default('Sign in to CRM') %}
+    {% set mobile_badge = 'tier_crm_badge'|trans('auth')|default('CRM Workspace') %}
+    {% set mobile_icon = 'bi-layers-half' %}
+{% elseif 'support' in tier_caps %}
+    {% set login_heading = 'login_to_helpdesk'|trans('auth')|default('Sign in to Helpdesk') %}
+    {% set mobile_badge = 'tier_helpdesk_badge'|trans('auth')|default('Helpdesk Support') %}
+    {% set mobile_icon = 'bi-headset' %}
+{% elseif not is_control_plane and tier_slug != '' %}
+    {% set login_heading = app_name|default('Sign in to ' ~ tier_name) %}
+    {% set mobile_badge = app_name|default(tier_name) %}
+    {% set mobile_icon = raw_icon != '' ? raw_icon : 'bi-grid-1x2-fill' %}
 {% else %}
     {% set login_heading = 'login_to_panel'|trans('auth')|default('Sign in to Panel') %}
     {% set mobile_badge = 'tier_panel_badge'|trans('auth')|default('Administration Panel') %}

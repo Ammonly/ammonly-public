@@ -15,7 +15,7 @@ return [
     'table_name' => \App\Core\Tier\Domain\Model\AppTier::from('crm')->moduleTable('carts'),
     'table_alias' => 'crt',
     'route_url' => '/carts',
-    'api_endpoint' => '/htmx/engine/carts/list',
+    'api_endpoint' => '/api/v1/engine/carts/list',
     'icon_class' => 'bi bi-cart3',
     'description' => 'Storefront shopping carts with inventory line items and quote/order conversion',
     'tier' => 'crm',

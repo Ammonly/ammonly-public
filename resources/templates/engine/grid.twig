@@ -9,7 +9,7 @@
   @var FieldMetadata[] fields All field metadata for this module, ordered by sort_order.
   @var FilterMetadata filter  The active filter defining visible columns.
 #}
-{% extends 'layouts/admin_main.twig' %}
+{% extends active_shell_template.twig_template|default('layouts/admin_main.twig') %}
 
 {% block styles %}
     <link rel="stylesheet" href="{{ asset('/assets/engine/grid/grid-selection.css') }}">
@@ -42,10 +42,9 @@
 {% endblock %}
 
 {% block workspace_breadcrumbs %}
-    {% set bc_theme = active_theme|default('tabler') %}
     {% if has_configured_plugins() %}
-        {% if count_position('breadcrumbs', bc_theme) > 0 %}
-            {{ render_position('breadcrumbs', bc_theme, {'module': module, 'view_type': 'list'}) }}
+        {% if count_position('breadcrumbs') > 0 %}
+            {{ render_position('breadcrumbs', null, {'module': module, 'view_type': 'list'}) }}
         {% endif %}
     {% else %}
         {% include 'engine/partials/breadcrumbs.twig' with {'module': module, 'view_type': 'list'} %}
@@ -70,13 +69,13 @@
                     {{ 'You are managing mailboxes for instance'|trans }} <code>{{ activeInst.name|e('html') }}</code>
                     (ID: {{ activeInst.id|e('html') }}).
                     {{ 'domain'|trans('app')|default('Domain') }}:
-                    <code>{{ activeInst.instanceDomain|e('html') }}</code> |
-                    {{ 'database'|trans('app')|default('Database') }}:
-                    <code>{{ activeInst.dbName|default('')|e('html') }}</code>
+                    <code>{{ activeInst.resolveHostLabel()|e('html') }}</code>
+                    | {{ 'environment'|trans('app')|default('Environment') }}:
+                    <code>{{ activeInst.environment|e('html') }}</code>
                 </div>
             </div>
         </div>
-    {% elseif module.supportsInstanceBanner() and app_profile|default('panel') == 'panel' %}
+    {% elseif module.supportsInstanceBanner() and is_control_plane_tier|default(false) %}
         <div class="alert alert-secondary d-flex align-items-center mb-2">
             <i class="bi bi-info-circle-fill fs-3 me-3 text-primary"></i>
             <div>

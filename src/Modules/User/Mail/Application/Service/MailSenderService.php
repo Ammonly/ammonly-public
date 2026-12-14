@@ -46,6 +46,7 @@ final readonly class MailSenderService implements MailSenderServiceInterface
         private bool $allowPrivateHosts = false,
         private ?MailProtocolDriverRegistryInterface $driverRegistry = null,
         ?string $attachmentStorageRoot = null,
+        private float $probeTimeoutSeconds = 4.0,
     ) {
         $this->encryption = $encryption ?? new AesGcmEncryptionService();
         $this->attachmentStorageRoot = $attachmentStorageRoot
@@ -304,18 +305,14 @@ final readonly class MailSenderService implements MailSenderServiceInterface
         $errstr = '';
         set_error_handler(static fn(): bool => true);
         try {
-            $socket = fsockopen($pinnedHost, $port, $errno, $errstr, 4);
+            $socket = fsockopen($pinnedHost, $port, $errno, $errstr, $this->probeTimeoutSeconds);
         } finally {
             restore_error_handler();
         }
         if ($socket === false) {
             error_log(sprintf(
                 '[MailSenderService] %s probe failed (%s:%d): [%d] %s',
-                $protocol,
-                $pinnedHost,
-                $port,
-                (int) $errno,
-                (string) $errstr
+                $protocol, $pinnedHost, $port, (int) $errno, (string) $errstr
             ));
             return sprintf('Cannot connect to %s endpoint.', $protocol);
         }

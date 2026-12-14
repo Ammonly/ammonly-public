@@ -83,7 +83,7 @@ final readonly class AccessManagerService implements AccessManagerServiceInterfa
 
     private function resolvePdo(?string $scope = null): PDO
     {
-        if ($this->resolveTier($scope)?->isCrm() === true && $this->userPdo !== null) {
+        if ($this->resolveTier($scope)?->hasCapability('crm') === true && $this->userPdo !== null) {
             return $this->userPdo;
         }
 
@@ -96,7 +96,7 @@ final readonly class AccessManagerService implements AccessManagerServiceInterfa
         if ($tier === null || $tier->prefix() === $this->tablePrefix) {
             return $this->accessRepo;
         }
-        if ($tier->isCrm() && $this->userAccessRepo !== null) {
+        if ($tier->hasCapability('crm') && $this->userAccessRepo !== null) {
             return $this->userAccessRepo;
         }
 
@@ -269,7 +269,7 @@ final readonly class AccessManagerService implements AccessManagerServiceInterfa
             ?? AccessSubjectType::USER;
 
         $pdo = $this->resolvePdo($scope);
-        $isCrud = SqlAccessMatrixQueryRepository::fetchModuleType($pdo, $moduleName, $scope) === 'crud';
+        $isWritable = SqlAccessMatrixQueryRepository::isModuleWritable($pdo, $moduleName, $scope);
 
         $rule = new AccessRule(
             id:                null,
@@ -279,10 +279,10 @@ final readonly class AccessManagerService implements AccessManagerServiceInterfa
             subjectId:         (int) ($payload['subject_id'] ?? 0),
             targetType:        $targetType,
             targetId:          (int) ($payload['target_id'] ?? 0),
-            canCreate:         $isCrud && (bool) ($payload['can_create'] ?? false),
+            canCreate:         $isWritable && (bool) ($payload['can_create'] ?? false),
             canRead:           (bool) ($payload['can_read'] ?? true),
-            canEdit:           $isCrud && (bool) ($payload['can_edit'] ?? false),
-            canDelete:         $isCrud && (bool) ($payload['can_delete'] ?? false),
+            canEdit:           $isWritable && (bool) ($payload['can_edit'] ?? false),
+            canDelete:         $isWritable && (bool) ($payload['can_delete'] ?? false),
             isDeny:            (bool) ($payload['is_deny'] ?? false),
             description:       isset($payload['description']) ? (string) $payload['description'] : null,
             createdAt:         null,

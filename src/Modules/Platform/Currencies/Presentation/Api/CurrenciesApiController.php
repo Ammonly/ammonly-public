@@ -332,9 +332,11 @@ final readonly class CurrenciesApiController
         $query = $request->getQueryParams();
         $attrTier = $request->getAttribute('app_tier');
         $tierFromAttr = $attrTier instanceof AppTier ? $attrTier->value : null;
+        $headerTier = trim($request->getHeaderLine('X-Admin-Tier'));
+        $fallbackTier = $headerTier !== '' ? $headerTier : ($tierFromAttr ?? '');
         $requested = $dtoTier !== ''
             ? $dtoTier
-            : (string) ($query['tier'] ?? $query['level'] ?? $tierFromAttr ?? '');
+            : (string) ($query['tier'] ?? $query['level'] ?? $fallbackTier);
 
         return $this->scopeResolver->resolve($requested !== '' ? $requested : null, false);
     }

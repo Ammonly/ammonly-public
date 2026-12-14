@@ -15,7 +15,7 @@ return [
     'table_name' => \App\Core\Tier\Domain\Model\AppTier::from('panel')->coreTable('picklist_records'),
     'table_alias' => 'pk',
     'route_url' => '/system/picklists',
-    'api_endpoint' => '/htmx/engine/system_picklists/list',
+    'api_endpoint' => '/api/v1/engine/system_picklists/list',
     'icon_class' => 'bi bi-bookmark-star',
     'description' => 'System dictionary picklists and picklist values catalog',
     'id' => 19,

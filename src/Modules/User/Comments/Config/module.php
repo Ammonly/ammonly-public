@@ -18,7 +18,7 @@ return [
     'table_name' => \App\Core\Tier\Domain\Model\AppTier::from('crm')->moduleTable('comments'),
     'table_alias' => 'cmm',
     'route_url' => '/comments',
-    'api_endpoint' => '/htmx/engine/comments/list',
+    'api_endpoint' => '/api/v1/engine/comments/list',
     'icon_class' => $icon,
     'description' => 'Modern comment timeline and multi-level discussions',
     'tier' => 'crm',

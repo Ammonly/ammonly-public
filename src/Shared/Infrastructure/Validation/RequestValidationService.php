@@ -14,19 +14,14 @@ use JsonException;
 use LogicException;
 use Psr\Http\Message\ServerRequestInterface;
 use TypeError;
-use Yiisoft\Hydrator\Attribute\Data\DataAttributeInterface;
-use Yiisoft\Hydrator\Attribute\Parameter\ParameterAttributeInterface;
-use Yiisoft\Hydrator\AttributeHandling\ResolverFactory\AttributeResolverFactoryInterface;
-use Yiisoft\Hydrator\AttributeHandling\ResolverFactory\ReflectionAttributeResolverFactory;
-use Yiisoft\Hydrator\Hydrator;
-use Yiisoft\Hydrator\HydratorInterface;
-use Yiisoft\Hydrator\Validator\Attribute\ValidateResolver;
-use Yiisoft\Hydrator\Validator\ValidatedInputInterface;
-use Yiisoft\Hydrator\Validator\ValidatingHydrator;
+use Yiisoft\Hydrator\{
+    Attribute\Data\DataAttributeInterface, Attribute\Parameter\ParameterAttributeInterface,
+    AttributeHandling\ResolverFactory\AttributeResolverFactoryInterface,
+    AttributeHandling\ResolverFactory\ReflectionAttributeResolverFactory, Hydrator, HydratorInterface,
+};
+use Yiisoft\Hydrator\Validator\{Attribute\ValidateResolver, ValidatedInputInterface, ValidatingHydrator};
 use Yiisoft\Strings\Inflector;
-use Yiisoft\Validator\Result;
-use Yiisoft\Validator\Validator;
-use Yiisoft\Validator\ValidatorInterface;
+use Yiisoft\Validator\{Result, Validator, ValidatorInterface};
 
 /**
  * Central Request Validation and Hydration Service.
@@ -183,13 +178,33 @@ final readonly class RequestValidationService
     }
 
     /**
+     * Static shorthand returning the sanitized request body map without raw controller getParsedBody() access.
+     *
+     * @return array<string, mixed>
+     */
+    public static function extractBody(ServerRequestInterface $request, bool $allowRawStreamFallback = true): array
+    {
+        if (!$allowRawStreamFallback) {
+            $parsed = $request->getParsedBody();
+            return is_array($parsed) ? GlobalInputSanitizer::sanitizeArray($parsed) : [];
+        }
+        return (new self())->extractSanitizedBody($request);
+    }
+
+    /**
      * Returns the sanitized request body map (parsed body or bounded JSON stream) without raw controller decoding.
      *
      * @return array<string, mixed>
      */
     public function extractSanitizedBody(ServerRequestInterface $request): array
     {
-        return $this->sanitizeParamValues($this->resolveParsedBody($request));
+        $rawParsed = $request->getParsedBody();
+        if ($rawParsed !== null) {
+            return $this->sanitizeParamValues(is_array($rawParsed) ? $rawParsed : (array) $rawParsed);
+        }
+        $decoded = $this->decodeRawBody($request);
+
+        return $decoded !== [] ? $this->sanitizeParamValues($decoded) : self::decodeSanitizedJsonStream($request);
     }
 
     /**

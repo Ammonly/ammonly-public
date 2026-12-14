@@ -208,45 +208,31 @@ final readonly class RecordModuleContextBuilder
     }
 
     /**
-     * Enriches module metadata with 1:M & M:M relations and specialized module extension tabs.
-     *
-     * @param ModuleMetadata       $module      Source module.
-     * @param array<int, mixed>    $mmRelations Active MM relations.
-     * @param PermissionContext    $context     Active security context.
-     * @param array<int, mixed>    $rel1mList   Active 1:M relations.
-     * @return ModuleMetadata Enriched module.
+     * @param array<int, mixed> $mmRelations
+     * @param array<int, mixed> $rel1mList
      */
     private function enrichModuleExtensionTabs(
-        ModuleMetadata $module,
-        array $mmRelations,
-        PermissionContext $context,
-        array $rel1mList = [],
+        ModuleMetadata $module, array $mmRelations, PermissionContext $context, array $rel1mList = []
     ): ModuleMetadata {
         $guard = $this->guard ?? new PermissionGuard(profileRepo: $this->profileRepo);
         $rel1mTabs = $this->buildRelation1mTabs($module, $rel1mList, $guard, $context);
         if ($rel1mTabs !== []) {
             $module = $module->withMergedExtensionTabs($rel1mTabs);
         }
-
         $mmTabs = $this->buildRelationMmTabs($mmRelations, $guard, $context);
         if ($mmTabs !== []) {
             $module = $module->withMergedExtensionTabs($mmTabs);
         }
-
         if ($module->supportsTicketEmailPreview()) {
             $module = $module->withMergedExtensionTabs([[
-                'id'       => 'ticket_email_preview',
-                'label'    => 'Emails',
-                'category' => 'app',
-                'icon'     => 'bi bi-envelope-paper',
-                'partial'  => 'engine/partials/ticket_linked_email_card.twig',
-                'has_add'  => false,
-                'views'    => ['detail'],
+                'id' => 'ticket_email_preview', 'label' => 'Emails', 'category' => 'app',
+                'icon' => 'bi bi-envelope-paper', 'partial' => 'engine/partials/ticket_linked_email_card.twig',
+                'has_add' => false, 'views' => ['detail'],
             ]]);
         }
 
         if ($module->isIdentityModule()) {
-            $module = $module->withMergedExtensionTabs($this->buildIdentityMatrixTabs());
+            $module = $this->appendAuthorizedIdentityMatrixTabs($module, $guard, $context);
         }
 
         return $this->enrichOneToManyTabCapabilities($module);
@@ -274,19 +260,20 @@ final readonly class RecordModuleContextBuilder
             }
             $seen[strtolower($tName)] = true;
             $icon = !empty($rel1m->targetModuleIcon) ? (string) $rel1m->targetModuleIcon : 'bi bi-diagram-3';
-            $tabs[] = [
-                'id'                 => 'relation_1m_' . (int) $rel1m->id . '_' . $tName,
-                'label'              => (string) $rel1m->label,
-                'category'           => 'app',
-                'icon'               => $icon,
-                'partial'            => 'engine/partials/relation_1m_manager.twig',
-                'has_add'            => $rel1m->hasAction('create'),
-                'is_1m_relation'     => true,
-                'relation_1m_id'     => (int) $rel1m->id,
-                'target_field_key'   => $fkKey,
-                'target_module_name' => $tName,
-                'views'              => ['detail'],
+            $tabDef = [
+                'id' => 'relation_1m_' . (int) $rel1m->id . '_' . $tName, 'label' => (string) $rel1m->label,
+                'category' => 'app', 'icon' => $icon, 'partial' => 'engine/partials/relation_1m_manager.twig',
+                'has_add' => $rel1m->hasAction('create') && $guard->canAction($context, 'create', $tName),
+                'is_1m_relation' => true, 'relation_1m_id' => (int) $rel1m->id,
+                'target_field_key' => $fkKey, 'target_module_name' => $tName, 'views' => ['detail'],
             ];
+            if (($rel1m->targetModuleHasKanban ?? null) !== null) {
+                $tabDef['supports_kanban'] = (bool) $rel1m->targetModuleHasKanban;
+            }
+            if (($rel1m->targetModuleHasCalendar ?? null) !== null) {
+                $tabDef['supports_calendar'] = (bool) $rel1m->targetModuleHasCalendar;
+            }
+            $tabs[] = $tabDef;
         }
 
         return $tabs;
@@ -341,30 +328,32 @@ final readonly class RecordModuleContextBuilder
         if (!empty($rel->targetModuleIcon) && $rel->targetModuleIcon !== 'bi bi-handshake') {
             return (string) $rel->targetModuleIcon;
         }
-
         return match ($targetName) {
-            'contacts'  => 'bi bi-person-vcard',
-            'companies' => 'bi bi-building',
-            'partners'  => 'bi bi-people',
-            default     => 'bi bi-folder-symlink',
+            'contacts' => 'bi bi-person-vcard', 'companies' => 'bi bi-building',
+            'partners' => 'bi bi-people', default => 'bi bi-folder-symlink',
         };
     }
 
-    /** @return list<array<string, mixed>> */
-    private function buildIdentityMatrixTabs(): array
-    {
-        return [
-            [
-                'id' => 'access_matrix', 'label' => 'Access Permission Matrix', 'category' => 'app',
-                'icon' => 'bi bi-shield-check', 'partial' => '@User/partials/user_access_matrix_tab.twig',
-                'has_add' => false, 'add_title' => '', 'views' => ['detail'],
-            ],
-            [
-                'id' => 'profile_matrix', 'label' => 'Profile Permission Matrix', 'category' => 'app',
-                'icon' => 'bi bi-shield-lock', 'partial' => '@User/partials/user_profile_matrix_tab.twig',
-                'has_add' => false, 'add_title' => '', 'views' => ['detail'],
-            ],
+    private function appendAuthorizedIdentityMatrixTabs(
+        ModuleMetadata $module, PermissionGuard $guard, PermissionContext $context
+    ): ModuleMetadata {
+        $canManage = $guard->canAction($context, 'manage_permissions', 'users');
+        $defs = [
+            ['id' => 'access_matrix', 'label' => 'Access Permission Matrix', 'icon' => 'bi bi-shield-check',
+             'partial' => '@User/partials/user_access_matrix_tab.twig', 'mod' => 'system_access'],
+            ['id' => 'profile_matrix', 'label' => 'Profile Permission Matrix', 'icon' => 'bi bi-shield-lock',
+             'partial' => '@User/partials/user_profile_matrix_tab.twig', 'mod' => 'system_profiles'],
         ];
+        $tabs = [];
+        foreach ($defs as $d) {
+            if ($canManage || $guard->canView($context, $d['mod'])) {
+                $tabs[] = [
+                    'id' => $d['id'], 'label' => $d['label'], 'category' => 'app', 'icon' => $d['icon'],
+                    'partial' => $d['partial'], 'has_add' => false, 'add_title' => '', 'views' => ['detail'],
+                ];
+            }
+        }
+        return $tabs !== [] ? $module->withMergedExtensionTabs($tabs) : $module;
     }
 
     private function enrichOneToManyTabCapabilities(ModuleMetadata $module): ModuleMetadata
@@ -376,7 +365,10 @@ final readonly class RecordModuleContextBuilder
         $updated = [];
         $changed = false;
         foreach ($tabs as $tab) {
-            if (empty($tab['is_mm_relation']) && !empty($tab['target_module_name'])) {
+            $needsLookup = empty($tab['is_mm_relation'])
+                && !empty($tab['target_module_name'])
+                && (!array_key_exists('supports_kanban', $tab) || !array_key_exists('supports_calendar', $tab));
+            if ($needsLookup) {
                 $tName = (string) $tab['target_module_name'];
                 try {
                     $tMeta = $this->metadataRepository->findModule($tName);

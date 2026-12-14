@@ -25,7 +25,7 @@ final readonly class PullDavSyncTask extends AbstractDavTask
     public function run(): string
     {
         $tier = AppTier::tryFromPrefix($this->tablePrefix);
-        if ($tier !== null && !$tier->isCrm()) {
+        if ($tier !== null && !$tier->hasCapability('dav')) {
             return 'DAV pull sync skipped: Module is only active for the CRM tier.';
         }
 

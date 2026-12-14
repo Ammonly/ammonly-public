@@ -70,7 +70,7 @@ final readonly class ServerMetricsDetector
     {
         $cores = 2;
         $model = 'Multi-Core CPU';
-        if (is_readable('/proc/cpuinfo')) {
+        if ($this->isReadableSystemPath('/proc/cpuinfo')) {
             $cpuinfo = (string) file_get_contents('/proc/cpuinfo');
             $coresCount = substr_count($cpuinfo, 'processor');
             if ($coresCount > 0) {
@@ -108,7 +108,7 @@ final readonly class ServerMetricsDetector
 
     public function detectServerUptime(SystemRequirement $req): RequirementCheckResult
     {
-        if (is_readable('/proc/uptime')) {
+        if ($this->isReadableSystemPath('/proc/uptime')) {
             $uptimeStr = (string) file_get_contents('/proc/uptime');
             $sec = (int) floatval(explode(' ', $uptimeStr)[0] ?? '0');
             $days = intdiv($sec, 86400);
@@ -196,7 +196,7 @@ final readonly class ServerMetricsDetector
 
     private function detectRamMemory(): string
     {
-        if (is_readable('/proc/meminfo')) {
+        if ($this->isReadableSystemPath('/proc/meminfo')) {
             $mem = (string) file_get_contents('/proc/meminfo');
             if (preg_match('/MemTotal:\s+(\d+)\s+kB/i', $mem, $m)) {
                 $mb = (int) round(((int)$m[1]) / 1024);
@@ -205,5 +205,31 @@ final readonly class ServerMetricsDetector
             }
         }
         return '8.0 GB Physical RAM';
+    }
+
+    /**
+     * Verifies `open_basedir` sandbox inclusion before probing `/proc/*` so `ADR-0034` FPM pools
+     * never emit `E_WARNING: open_basedir restriction in effect` on `/panel/about/requirements`.
+     */
+    public function isPathWithinOpenBasedir(string $path, ?string $openBasedirOverride = null): bool
+    {
+        $raw = trim($openBasedirOverride ?? (string) ini_get('open_basedir'));
+        if ($raw === '') {
+            return true;
+        }
+        $normTarget = rtrim(str_replace('\\', '/', $path), '/') . '/';
+        foreach (explode(PATH_SEPARATOR, $raw) as $allowedDir) {
+            $cleanDir = rtrim(str_replace('\\', '/', trim($allowedDir)), '/');
+            if ($cleanDir !== '' && str_starts_with($normTarget, $cleanDir . '/')) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    private function isReadableSystemPath(string $path): bool
+    {
+        return $this->isPathWithinOpenBasedir($path) && is_readable($path);
     }
 }

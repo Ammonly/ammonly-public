@@ -9,14 +9,17 @@
  */
 
 (function () {
-    function escapeHtml(str) {
-        return String(str || "")
-            .replaceAll("&", "&amp;")
-            .replaceAll("<", "&lt;")
-            .replaceAll(">", "&gt;")
-            .replaceAll('"', "&quot;")
-            .replaceAll("'", "&#039;");
+    function clearDomNode(n) {
+        if (!n) return;
+        if (globalThis.AmmonlyDom?.clear) globalThis.AmmonlyDom.clear(n);
+        else if (n.replaceChildren) n.replaceChildren();
+        else n.textContent = "";
     }
+    const escapeHtml = (val) => globalThis.AmmonlyUtils?.escapeHtml
+        ? globalThis.AmmonlyUtils.escapeHtml(val)
+        : String(val ?? "").replace(/[&<>"']/g, (c) => (
+            { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#039;" }[c]
+        ));
 
     function formatFileSize(bytes) {
         if (bytes < 1024) return bytes + " B";
@@ -108,7 +111,7 @@
     }
 
     function renderStagedFiles(fileInput, container) {
-        container.innerHTML = "";
+        clearDomNode(container);
         const files = fileInput.files;
         if (!files || files.length === 0) {
             container.classList.add("d-none");

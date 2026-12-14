@@ -193,7 +193,8 @@
                                         aria-label="{{ 'edit'|trans('action')|default('Edit') }}">
                                     <i class="bi bi-pencil" aria-hidden="true"></i>
                                 </button>
-                                {% if app_profile == 'crm' %}
+                                {% set tier_caps = active_tier_capabilities|default([]) %}
+                                {% if 'dav' in tier_caps or 'sales' in tier_caps %}
                                 <a href="{{ base_path|default('') }}/calendar?edit_event={{ event.id|e('html_attr') }}"
                                    class="dashboard-calendar-item__action-btn btn-quick-reschedule-event"
                                    title="{{ 'reschedule'|trans('calendar')|default('Reschedule') }}"

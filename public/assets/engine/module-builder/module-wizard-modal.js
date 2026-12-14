@@ -130,7 +130,8 @@
         }
         showError('');
         try {
-            const res = await fetch(`/api/v1/system/module-builder/schema/${encodeURIComponent(sourceId)}`, {
+            const schemaUrl = `/api/v1/system/module-builder/schema/${encodeURIComponent(sourceId)}`;
+            const res = await globalThis.AmmonlyApiClient.raw(schemaUrl, {
                 headers: { Accept: 'application/json' }
             });
             const json = await res.json();
@@ -243,7 +244,8 @@
         await Structure?.ensureMetadataLoaded();
 
         try {
-            const res = await fetch(`/api/v1/system/module-builder/schema/${encodeURIComponent(moduleId)}`, {
+            const schemaUrl = `/api/v1/system/module-builder/schema/${encodeURIComponent(moduleId)}`;
+            const res = await globalThis.AmmonlyApiClient.raw(schemaUrl, {
                 headers: { Accept: 'application/json' }
             });
             const json = await res.json();
@@ -304,7 +306,7 @@
             : '/api/v1/system/module-builder/create';
 
         try {
-            const res = await fetch(url, {
+            const res = await globalThis.AmmonlyApiClient.raw(url, {
                 method: isEdit ? 'PUT' : 'POST',
                 headers: {
                     'Content-Type': 'application/json',

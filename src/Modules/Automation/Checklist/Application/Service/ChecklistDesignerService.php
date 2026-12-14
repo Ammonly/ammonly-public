@@ -305,7 +305,7 @@ final readonly class ChecklistDesignerService
     {
         $safeLevel = CrossTierBoundaryGuard::assertAndResolveLevel($requestedTier, $context);
         $hostTier = (new TierPrefixResolver())->resolveTier();
-        if (!$hostTier->isPanel()) {
+        if (!$hostTier->isControlPlane()) {
             return [$hostTier, $hostTier->prefix()];
         }
         if ($safeLevel === null && $context->actorTierId === AppTier::from('panel')->tierId()) {

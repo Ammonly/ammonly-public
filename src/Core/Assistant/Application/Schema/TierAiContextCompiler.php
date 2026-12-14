@@ -105,7 +105,7 @@ final readonly class TierAiContextCompiler
         ]);
 
         $atlas = $this->atlasCompiler->compileAtlas($tier, $humanContext, $policy, $curModule);
-        $uiTypesJson = $tier->isPanel()
+        $uiTypesJson = $tier->isControlPlane()
             ? "\nUITYPE CATALOG: " . json_encode(DefaultAiSchemaFactory::uiTypeReferenceCatalog())
             : '';
         $guardrailsLine = sprintf(

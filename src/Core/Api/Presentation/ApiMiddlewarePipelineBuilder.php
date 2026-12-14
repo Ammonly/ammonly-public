@@ -8,6 +8,7 @@ namespace App\Core\Api\Presentation;
 
 defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
+use App\Core\Api\Middleware\ApiExceptionMiddleware;
 use App\Core\Api\Middleware\ApiExtractionQuotaMiddleware;
 use App\Core\Api\Middleware\ApiLoggingMiddleware;
 use App\Core\Api\Middleware\ApiPayloadGuardMiddleware;
@@ -52,6 +53,7 @@ final readonly class ApiMiddlewarePipelineBuilder
         private ?ThreePlaneGatewayMiddleware $threePlaneGatewayMiddleware = null,
         private ?StepUpSudoMiddleware $stepUpSudoMiddleware = null,
         private ?ApiExtractionQuotaMiddleware $extractionQuotaMiddleware = null,
+        private ApiExceptionMiddleware $exceptionMiddleware = new ApiExceptionMiddleware(),
     ) {
     }
 
@@ -137,8 +139,22 @@ final readonly class ApiMiddlewarePipelineBuilder
             }
             : $payloadGuardHandler;
 
+        $exceptionHandler = new class($this->exceptionMiddleware, $planeGatewayHandler) implements
+            RequestHandlerInterface {
+            public function __construct(
+                private ApiExceptionMiddleware $exceptionBoundary,
+                private RequestHandlerInterface $next,
+            ) {
+            }
+
+            public function handle(ServerRequestInterface $r): ResponseInterface
+            {
+                return $this->exceptionBoundary->process($r, $this->next);
+            }
+        };
+
         $corsHandler = $this->apiLoggingMiddleware !== null
-            ? new class($this->apiLoggingMiddleware, $planeGatewayHandler) implements RequestHandlerInterface {
+            ? new class($this->apiLoggingMiddleware, $exceptionHandler) implements RequestHandlerInterface {
                 public function __construct(
                     private ApiLoggingMiddleware $logger,
                     private RequestHandlerInterface $next
@@ -150,7 +166,7 @@ final readonly class ApiMiddlewarePipelineBuilder
                     return $this->logger->process($r, $this->next);
                 }
             }
-            : $planeGatewayHandler;
+            : $exceptionHandler;
 
         $requestIdHandler = new class($this->corsMiddleware, $corsHandler) implements RequestHandlerInterface {
             public function __construct(

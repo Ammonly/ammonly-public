@@ -10,14 +10,17 @@ defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
 use App\Core\Audit\Presentation\Middleware\GuestActivityAuditMiddleware;
 use App\Core\Diagnostics\ServerTimingMiddleware;
+use App\Core\Engine\Application\Security\PermissionContextFactory;
 use App\Core\Security\Middleware\GlobalAuthenticationMiddleware;
 use App\Core\Security\Middleware\InputSanitizerMiddleware;
+use App\Core\Security\Middleware\PermissionContextMiddleware;
 use App\Core\Security\Middleware\QueryParameterGuardMiddleware;
 use App\Core\Security\Middleware\ScopeResolverMiddleware;
 use App\Core\Security\Middleware\SecurityHeadersMiddleware;
 use App\Core\Security\Middleware\SessionMutationCsrfGuardMiddleware;
 use App\Core\Security\Middleware\SessionSecurityMiddleware;
 use App\Core\Security\Middleware\TrustedProxyMiddleware;
+use App\Core\Security\Twig\TwigPermissionExtension;
 use App\Core\Template\Presentation\Middleware\HtmlMinifierMiddleware;
 use App\Core\Translation\Middleware\LocaleDetectionMiddleware;
 use App\Core\Tier\Application\Service\TierPrefixResolver;
@@ -27,10 +30,10 @@ use App\Core\Updater\Middleware\OfflineModeMiddleware;
 use Psr\Container\ContainerInterface;
 use Psr\Http\Message\ResponseInterface;
 use Psr\Http\Message\ServerRequestInterface;
+use Psr\Http\Server\MiddlewareInterface;
 use Psr\Http\Server\RequestHandlerInterface;
 use Yiisoft\Middleware\Dispatcher\MiddlewareDispatcher;
 use Yiisoft\Middleware\Dispatcher\MiddlewareFactory;
-use Yiisoft\Session\SessionMiddleware;
 
 /**
  * Assembles the ordered PSR-15 HTTP middleware pipeline for incoming web and API requests.
@@ -42,7 +45,7 @@ final readonly class HttpMiddlewarePipelineFactory
         private HtmlMinifierMiddleware $htmlMinifierMiddleware,
         private InputSanitizerMiddleware $inputSanitizerMiddleware,
         private QueryParameterGuardMiddleware $queryParameterGuardMiddleware,
-        private SessionMiddleware $sessionMiddleware,
+        private MiddlewareInterface $sessionMiddleware,
         private SessionSecurityMiddleware $sessionSecurityMiddleware,
         private LocaleDetectionMiddleware $localeDetectionMiddleware,
         private GlobalAuthenticationMiddleware $globalAuthenticationMiddleware,
@@ -123,6 +126,20 @@ final readonly class HttpMiddlewarePipelineFactory
             $this->localeDetectionMiddleware->process($r, $h);
         $middlewares[] = fn(ServerRequestInterface $r, RequestHandlerInterface $h): ResponseInterface =>
             $this->globalAuthenticationMiddleware->process($r, $h);
+        if ($container->has(PermissionContextFactory::class)) {
+            $ctxFactory = $container->get(PermissionContextFactory::class);
+            $twigPermExt = $container->has(TwigPermissionExtension::class)
+                ? $container->get(TwigPermissionExtension::class)
+                : null;
+            if ($ctxFactory instanceof PermissionContextFactory) {
+                $permCtxMiddleware = new PermissionContextMiddleware(
+                    $ctxFactory,
+                    $twigPermExt instanceof TwigPermissionExtension ? $twigPermExt : null
+                );
+                $middlewares[] = fn(ServerRequestInterface $r, RequestHandlerInterface $h): ResponseInterface =>
+                    $permCtxMiddleware->process($r, $h);
+            }
+        }
         $sessionCsrfGuard = SessionMutationCsrfGuardMiddleware::fromContainer($container);
         if ($sessionCsrfGuard !== null) {
             $middlewares[] = fn(ServerRequestInterface $r, RequestHandlerInterface $h): ResponseInterface =>

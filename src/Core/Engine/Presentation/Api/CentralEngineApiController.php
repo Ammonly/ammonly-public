@@ -317,9 +317,10 @@ final readonly class CentralEngineApiController implements EngineCrudApiInterfac
         return $this->crudApiController->actionTimeline($module, $id, $context, $request);
     }
 
-    public function actionFields(string $moduleNameOrId, PermissionContext $context): ResponseInterface
-    {
-        return $this->crudApiController->actionFields($moduleNameOrId, $context);
+    public function actionFields(
+        string $moduleNameOrId, PermissionContext $context, ?ServerRequestInterface $request = null
+    ): ResponseInterface {
+        return $this->crudApiController->actionFields($moduleNameOrId, $context, $request);
     }
 
     public function fetchHierarchy(

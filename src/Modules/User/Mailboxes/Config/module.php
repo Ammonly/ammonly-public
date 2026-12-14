@@ -15,7 +15,7 @@ return [
     'table_name' => \App\Core\Tier\Domain\Model\AppTier::from('crm')->moduleTable('user_mailboxes'),
     'table_alias' => 'cmbox',
     'route_url' => '/mailboxes',
-    'api_endpoint' => '/htmx/engine/user_mailboxes/list',
+    'api_endpoint' => '/api/v1/engine/user_mailboxes/list',
     'icon_class' => 'bi bi-inboxes',
     'description' => 'User and team mailboxes configuration',
     'tier' => 'crm',

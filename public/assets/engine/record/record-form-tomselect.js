@@ -95,7 +95,7 @@
                 load: async (query, callback) => {
                     try {
                         const url = `${autocompleteUrl}?q=${encodeURIComponent(query || "")}&limit=50`;
-                        const response = await fetch(url, {
+                        const response = await globalThis.AmmonlyApiClient.raw(url, {
                             headers: { Accept: "application/json" },
                         });
                         if (!response.ok) {
@@ -183,11 +183,37 @@
             el.dataset.tsInitialized = "1";
             try {
                 const isRequired = el.required || el.hasAttribute("required") || el.dataset.required === "1";
+                const currentVal = String(el.value || "").trim();
+                const seedIcons = iconList.slice(0, 60);
+                if (currentVal && !seedIcons.some((item) => item.value === currentVal)) {
+                    const matched = iconList.find((item) => item.value === currentVal);
+                    seedIcons.unshift(matched || { value: currentVal, label: currentVal });
+                }
                 el._ammonlyTomSelect = new root.TomSelect(el, {
-                    options: iconList,
+                    options: seedIcons,
+                    maxOptions: 60,
                     valueField: "value",
                     labelField: "label",
                     searchField: ["value", "label"],
+                    shouldLoad: (query) => query.length >= 1,
+                    load: (query, callback) => {
+                        const q = String(query || "").trim().toLowerCase();
+                        if (!q) {
+                            callback(iconList.slice(0, 60));
+                            return;
+                        }
+                        const hits = [];
+                        for (let i = 0; i < iconList.length && hits.length < 60; i++) {
+                            const item = iconList[i];
+                            if (
+                                String(item.value || "").toLowerCase().includes(q)
+                                || String(item.label || "").toLowerCase().includes(q)
+                            ) {
+                                hits.push(item);
+                            }
+                        }
+                        callback(hits);
+                    },
                     create: (input) => {
                         const val = input.startsWith("bi ") ? input : (`bi bi-${input.replace(/^bi-/, "")}`);
                         return { value: val, label: val };

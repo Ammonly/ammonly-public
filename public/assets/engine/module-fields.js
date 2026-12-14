@@ -26,15 +26,12 @@
         tbody.appendChild(tr);
     }
 
-    function getCsrfToken() {
-        if (typeof globalThis.getCsrfToken === 'function') {
-            const token = globalThis.getCsrfToken();
-            if (token) {
-                return token;
-            }
-        }
-        return document.querySelector('meta[name="csrf-token"]')?.getAttribute('content') || '';
-    }
+    const getCsrfToken = () => globalThis.AmmonlyApiClient?.getCsrfToken?.()
+        || globalThis.AmmonlyUtils?.getCsrfToken?.()
+        || (typeof document !== "undefined"
+            ? (document.querySelector?.('meta[name="csrf-token"]')?.getAttribute?.("content")
+                || document.querySelector?.('meta[name="csrf-token"]')?.content || "")
+            : "");
 
     function updateFieldsCachePositions(items) {
         if (!Array.isArray(items)) {
@@ -56,12 +53,7 @@
         }
 
         try {
-            const response = await fetch(`/htmx/engine/system_modules/${moduleId}/fields`, {
-                headers: {
-                    'Accept': 'application/json',
-                    'X-Requested-With': 'XMLHttpRequest'
-                }
-            });
+            const response = await globalThis.AmmonlyApiClient.raw(`/htmx/engine/system_modules/${moduleId}/fields`);
 
             const json = await response.json();
             if (json.success && Array.isArray(json.data)) {

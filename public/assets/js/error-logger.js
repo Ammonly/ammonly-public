@@ -190,20 +190,15 @@
                 }
             }
 
-            if (typeof fetch === "function") {
-                fetch(endpoint, {
+            // The logger may boot before the shared API client; telemetry is then silently skipped.
+            const rawTransport = globalThis.AmmonlyApiClient?.raw;
+            if (typeof rawTransport === "function") {
+                Promise.resolve(rawTransport.call(globalThis.AmmonlyApiClient, endpoint, {
                     method: "POST",
-                    headers: { "Content-Type": "application/json", "Accept": "application/json" },
-                    body: dataStr,
+                    body: payload,
                     keepalive: true
-                }).catch(() => {});
-                return;
+                })).catch(() => {});
             }
-
-            const xhr = new XMLHttpRequest();
-            xhr.open("POST", endpoint, true);
-            xhr.setRequestHeader("Content-Type", "application/json");
-            xhr.send(dataStr);
         } catch (err) {
             // Log fallback error to debug console if available
             if (isDebugEnabled() && globalThis.console?.debug) {

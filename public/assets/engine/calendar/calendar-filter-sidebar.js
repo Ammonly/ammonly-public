@@ -215,7 +215,7 @@
 
         const loadUsers = async () => {
             try {
-                const res = await fetch(buildUsersUrl(sidebarEl, moduleName), {
+                const res = await globalThis.AmmonlyApiClient.raw(buildUsersUrl(sidebarEl, moduleName), {
                     headers: { Accept: "application/json" },
                 });
                 if (!res.ok) {

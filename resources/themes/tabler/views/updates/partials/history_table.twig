@@ -118,8 +118,7 @@
                         </td>
                         <td class="text-end">
                             {% set log_lbl = 'View execution log'|trans('app')|default('View execution log') %}
-                            {% set log_url = base_path|default('') ~ '/htmx/system/updates/log-modal/'
-                                ~ item.id ~ '?tier=' ~ (tier_code|e('url')) %}
+                            {% set log_url = base_path|default('') ~ '/htmx/system/updates/log-modal/' ~ item.id %}
                             <button type="button"
                                     class="btn btn-sm btn-outline-secondary"
                                     hx-get="{{ log_url }}"
@@ -151,11 +150,11 @@
             ({{ history_meta.total_count|default(0) }})
         </span>
         <div class="btn-group btn-group-sm">
-            {% set hist_base = base_path|default('') ~ '/htmx/system/updates/history?tier=' ~ (tier_code|e('url')) %}
+            {% set hist_base = base_path|default('') ~ '/htmx/system/updates/history' %}
             {% if cur_page > 1 %}
                 <button type="button"
                         class="btn btn-outline-secondary"
-                        hx-get="{{ hist_base }}&page={{ cur_page - 1 }}"
+                        hx-get="{{ hist_base }}?page={{ cur_page - 1 }}"
                         hx-target="#updates-history-container">
                     {{ 'Previous'|trans('app')|default('Previous') }}
                 </button>
@@ -163,7 +162,7 @@
             {% if cur_page < max_page %}
                 <button type="button"
                         class="btn btn-outline-secondary"
-                        hx-get="{{ hist_base }}&page={{ cur_page + 1 }}"
+                        hx-get="{{ hist_base }}?page={{ cur_page + 1 }}"
                         hx-target="#updates-history-container">
                     {{ 'Next'|trans('app')|default('Next') }}
                 </button>

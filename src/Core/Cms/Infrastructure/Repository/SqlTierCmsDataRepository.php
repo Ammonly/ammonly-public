@@ -36,20 +36,20 @@ final class SqlTierCmsDataRepository implements TierCmsDataProviderInterface
         'icon_class', 'author_name', 'hits', 'is_featured', 'featured_order', 'featured_up', 'featured_down',
         'publish_up', 'publish_down', 'schema_type', 'meta_robots', 'canonical_url', 'layout_config_json',
         'display_options_json', 'content', 'excerpt', 'meta_title', 'meta_description', 'is_active', 'sort_order',
-        'special_access', 'created_at', 'updated_at',
+        'special_access', 'created_at', 'updated_at', 'allowed_profile_ids', 'allowed_access_ids',
     ];
     private const array CAT_COLS = [
         'id', 'category_name', 'slug', 'parent_id', 'lft', 'rgt', 'category_scope', 'default_sort_mode',
         'language_code', 'template_id', 'sidebar_position', 'view_access', 'heading_tag', 'item_heading_tag',
         'description_position', 'lead_items_count', 'columns_count', 'show_subcategories', 'intro', 'description',
         'display_options_json', 'image_url', 'icon_class', 'meta_title', 'meta_description', 'meta_robots',
-        'canonical_url', 'sort_order', 'special_access', 'updated_at',
+        'canonical_url', 'sort_order', 'special_access', 'updated_at', 'allowed_profile_ids', 'allowed_access_ids',
     ];
     private const array MENU_COLS = [
         'id', 'parent_id', 'path', 'language_code', 'is_home', 'view_access', 'sort_mode', 'module_name', 'type',
         'target_type', 'target_entity_id', 'template_id', 'sidebar_position', 'page_heading', 'show_page_heading',
         'page_heading_tag', 'meta_title', 'meta_description', 'meta_robots', 'label', 'route_url', 'params_json',
-        'sort_order', 'is_active', 'special_access',
+        'sort_order', 'is_active', 'special_access', 'allowed_profile_ids', 'allowed_access_ids',
     ];
 
     private readonly string $prefix;
@@ -108,7 +108,8 @@ final class SqlTierCmsDataRepository implements TierCmsDataProviderInterface
     {
         $out = [];
         foreach ($categories as $cat) {
-            if ($this->canAccessRecord($cat->categoryViewAccess(), $visitorContext)) {
+            $row = $cat instanceof CmsCategoryNode ? $cat->toAccessRow() : [];
+            if ($this->canAccessRecord($cat->categoryViewAccess(), $visitorContext, $row)) {
                 $children = $this->filterAccessibleCategories($cat->childCategories(), $visitorContext);
                 $out[] = $cat instanceof CmsCategoryNode
                     ? $cat->withChildren($children, $cat->totalArticlesCount()) : $cat;
@@ -126,7 +127,8 @@ final class SqlTierCmsDataRepository implements TierCmsDataProviderInterface
         $result = true;
         foreach ($allCategories as $node) {
             if ($node->categoryId() === $categoryId) {
-                $result = $this->canAccessRecord($node->categoryViewAccess(), $visitorContext);
+                $row = $node instanceof CmsCategoryNode ? $node->toAccessRow() : [];
+                $result = $this->canAccessRecord($node->categoryViewAccess(), $visitorContext, $row);
                 break;
             }
             if (!$this->isCategoryIdAccessible($categoryId, $node->childCategories(), $visitorContext)) {

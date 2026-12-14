@@ -104,16 +104,26 @@ final class SqlMenuRepository implements MenuRepositoryInterface, ResettableCach
      * @param int    $tierId    Target tier identifier.
      * @return array<int, array<string, mixed>> Result rows.
      */
+    private const array OPTIONAL_ROUTING_COLS = [
+        'module_name', 'target_type', 'target_entity_id', 'template_id', 'is_home', 'menu_location',
+        'language_code', 'view_access', 'allowed_profile_ids', 'allowed_access_ids', 'sidebar_position',
+        'page_heading', 'show_page_heading', 'page_heading_tag', 'show_in_menu', 'open_in_new_tab', 'params_json',
+    ];
+
     private function fetchDedicatedRows(string $tableName, int $tierId): array
     {
         $quotedTable = SqlIdentifierValidator::quote($tableName);
-        $isCentralTable = str_contains($tableName, AppTier::panel()->coreTable('menu_records'));
+        $isCentralTable = str_contains($tableName, AppTier::controlPlane()->coreTable('menu_records'));
         $hasTargetTier = $isCentralTable && $this->hasColumn($tableName, 'target_tier_id');
         $hasSpecialAccess = $this->hasColumn($tableName, 'special_access');
         $hasIsActive = $this->hasColumn($tableName, 'is_active');
-        $hasModuleName = $this->hasColumn($tableName, 'module_name');
         $isActiveCol = $hasIsActive ? 'is_active, ' : '1 AS is_active, ';
-        $moduleCol = $hasModuleName ? 'module_name, ' : '';
+        $extraCols = '';
+        foreach (self::OPTIONAL_ROUTING_COLS as $optCol) {
+            if ($this->hasColumn($tableName, $optCol)) {
+                $extraCols .= $optCol . ', ';
+            }
+        }
         $whereParts = [];
         if ($hasSpecialAccess) {
             $whereParts[] = 'special_access = 1';
@@ -125,7 +135,7 @@ final class SqlMenuRepository implements MenuRepositoryInterface, ResettableCach
             $whereParts[] = 'target_tier_id = :tier_id';
         }
         $whereSql = $whereParts !== [] ? 'WHERE ' . implode(' AND ', $whereParts) . ' ' : '';
-        $sql = "SELECT id, parent_id, type, label, route_url, icon_class, sort_order, {$moduleCol}{$isActiveCol}"
+        $sql = "SELECT id, parent_id, type, label, route_url, icon_class, sort_order, {$extraCols}{$isActiveCol}"
             . "created_at, updated_at, created_by, owner FROM {$quotedTable} {$whereSql}"
             . 'ORDER BY sort_order ASC, id ASC';
 
@@ -242,6 +252,8 @@ final class SqlMenuRepository implements MenuRepositoryInterface, ResettableCach
             createdBy: (int)($row['created_by'] ?? 1),
             owner: (int)($row['owner'] ?? 1)
         );
+
+        $item = $item->withRoutingMeta($row);
 
         return isset($row['module_name']) && is_string($row['module_name']) && $row['module_name'] !== ''
             ? $item->withCatalogMeta($row['module_name'])

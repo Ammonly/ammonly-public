@@ -24,7 +24,7 @@ return [
     'capabilities'   => ['workload', 'helpdesk', 'tickets', 'support', 'company_isolation'],
     'modules_dir'    => '',
     'modules'        => [
-        'comments', 'companies', 'contracts', 'dashboard', 'documents',
+        'categories', 'comments', 'companies', 'contracts', 'dashboard', 'documents',
         'emails', 'invoices', 'knowledge_base', 'mail_reputation', 'mail_reputation_events',
         'notifications', 'process_targets', 'sold_items', 'tickets', 'work_time',
     ],

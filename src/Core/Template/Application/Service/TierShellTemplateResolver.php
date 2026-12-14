@@ -8,6 +8,7 @@ namespace App\Core\Template\Application\Service;
 
 defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
+use App\Core\Bootstrap\Configurator\CoreEnvironmentInitializer;
 use App\Core\Template\Infrastructure\Repository\SqlViewTemplateRepository;
 use App\Core\Tier\Application\Service\TierPrefixResolver;
 use App\Core\Tier\Domain\Model\AppTier;
@@ -22,8 +23,8 @@ use PDO;
  *     template_id: int|null, code: string, theme_slug: string, name: string, package_code: string,
  *     twig_template: string, main_twig_template: string, login_twig_template: string,
  *     component_twig_template: string, error_twig_template: string, uses_main_shell_for_login: bool,
- *     uses_fontawesome: bool, sticky_header: bool, fluid_container: bool, version_hash: string,
- *     style_config: array<string, mixed>
+ *     uses_fontawesome: bool, has_custom_tokens: bool, sticky_header: bool, fluid_container: bool,
+ *     version_hash: string, style_config: array<string, mixed>
  * }
  */
 final readonly class TierShellTemplateResolver
@@ -54,6 +55,11 @@ final readonly class TierShellTemplateResolver
     }
 
     public function getTier(): AppTier { return $this->tier; }
+
+    public static function fromEnvironment(AppTier $tier): self
+    {
+        return new self((new CoreEnvironmentInitializer())->initializeDatabase(null)[0], null, $tier);
+    }
 
     /**
      * Resolves the active shell template via the 3-step cascade and selects the Twig layout for `$context`.
@@ -220,6 +226,7 @@ final readonly class TierShellTemplateResolver
         $errTwig = $this->sanitizeTwigPath($row['error_twig_template'] ?? null, $defaultError);
 
         $style = $this->buildMergedStyleConfig($row);
+        $themeSlug = $this->resolveThemeSlug($row);
         $activeTwig = match ($context) {
             self::CONTEXT_LOGIN     => $loginTwig,
             self::CONTEXT_COMPONENT => $compTwig,
@@ -231,7 +238,7 @@ final readonly class TierShellTemplateResolver
         return [
             'template_id'              => isset($row['id']) ? (int) $row['id'] : null,
             'code'                     => (string) ($row['code'] ?? 'tabler'),
-            'theme_slug'               => $this->resolveThemeSlug($row),
+            'theme_slug'               => $themeSlug,
             'name'                     => (string) ($row['name'] ?? 'Shell Template'),
             'package_code'             => trim((string) ($row['package_code'] ?? 'custom')) ?: 'custom',
             'twig_template'            => $activeTwig,
@@ -241,6 +248,7 @@ final readonly class TierShellTemplateResolver
             'error_twig_template'      => $errTwig,
             'uses_main_shell_for_login' => $usesMainForLogin,
             'uses_fontawesome'         => !empty($style['uses_fontawesome']),
+            'has_custom_tokens'        => StorefrontColorTokenResolver::hasCustomTierShellTokens($style, $themeSlug),
             'sticky_header'            => (bool) ($style['sticky_header'] ?? true),
             'fluid_container'          => (bool) ($style['fluid_container'] ?? !$this->tier->isStorefront()),
             'version_hash'             => substr(hash('sha256', $seed), 0, 10),
@@ -273,40 +281,26 @@ final readonly class TierShellTemplateResolver
         ], $context);
     }
 
-    /**
-     * @return list<array{
-     *     id: int, code: string, theme_slug: string, name: string, label: string,
-     *     is_default: bool, uses_fontawesome: bool
-     * }>
-     */
     private function buildDefaultSwitchableList(): array
     {
         if ($this->tier->isStorefront()) {
             return [
-                [
-                    'id' => 29, 'code' => 'shop_theme_orbital_pro', 'theme_slug' => 'storefront_pro',
+                ['id' => 29, 'code' => 'shop_theme_orbital_pro', 'theme_slug' => 'storefront_pro',
                     'name' => 'Orbital Pro', 'label' => 'Orbital Pro', 'is_default' => true,
-                    'uses_fontawesome' => false,
-                ],
-                [
-                    'id' => 32, 'code' => 'shop_theme_wcag_aaa', 'theme_slug' => 'wcag',
+                    'uses_fontawesome' => false],
+                ['id' => 32, 'code' => 'shop_theme_wcag_aaa', 'theme_slug' => 'wcag',
                     'name' => self::LABEL_WCAG_AAA, 'label' => self::LABEL_WCAG_AAA, 'is_default' => false,
-                    'uses_fontawesome' => false,
-                ],
+                    'uses_fontawesome' => false],
             ];
         }
 
         return [
-            [
-                'id' => 100, 'code' => 'tabler', 'theme_slug' => 'tabler',
+            ['id' => 100, 'code' => 'tabler', 'theme_slug' => 'tabler',
                 'name' => 'Tabler Fluid UI', 'label' => 'Tabler Fluid UI', 'is_default' => true,
-                'uses_fontawesome' => false,
-            ],
-            [
-                'id' => 101, 'code' => 'wcag', 'theme_slug' => 'wcag',
+                'uses_fontawesome' => false],
+            ['id' => 101, 'code' => 'wcag', 'theme_slug' => 'wcag',
                 'name' => self::LABEL_WCAG_AAA, 'label' => self::LABEL_WCAG_AAA, 'is_default' => false,
-                'uses_fontawesome' => false,
-            ],
+                'uses_fontawesome' => false],
         ];
     }
 

@@ -40,12 +40,9 @@
     const resolveApiBase = (drawer) => drawer?.dataset?.aiApiBase || `${resolveBasePath()}/api/v1`;
     const resolveTier = (drawer) => drawer?.dataset?.aiTier || document.body?.dataset?.appTier || "panel";
     const apiFetch = async (apiBase, tier, path, method = "GET", body = null) => {
-        const headers = { Accept: "application/json", "X-App-Tier": tier, "X-Requested-With": "XMLHttpRequest" };
-        const csrf = resolveCsrfToken();
-        if (csrf && method !== "GET") headers["X-CSRF-Token"] = csrf;
-        const opts = { method, headers, credentials: "same-origin" };
-        if (body !== null) { headers["Content-Type"] = "application/json"; opts.body = JSON.stringify(body); }
-        const resp = await fetch(`${apiBase}${path}`, opts);
+        const resp = await globalThis.AmmonlyApiClient.raw(`${apiBase}${path}`, {
+            method, body, headers: { "X-App-Tier": tier },
+        });
         const json = await resp.json().catch(() => ({ success: false, error: `HTTP ${resp.status}` }));
         return { status: resp.status, ok: resp.ok && json.success !== false, json };
     };

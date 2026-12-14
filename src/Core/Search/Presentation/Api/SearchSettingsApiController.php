@@ -13,7 +13,7 @@ use App\Core\Engine\Application\Security\PermissionGuard;
 use App\Core\Engine\Domain\Model\PermissionContext;
 use App\Core\Search\Application\Service\GlobalSearchServiceInterface;
 use App\Core\Search\Domain\Model\SearchSettings;
-use JsonException;
+use App\Shared\Infrastructure\Http\ApiResponseTrait;
 use Psr\Http\Message\ResponseFactoryInterface;
 use Psr\Http\Message\ResponseInterface;
 use Psr\Http\Message\ServerRequestInterface;
@@ -30,6 +30,8 @@ use App\Shared\Infrastructure\Validation\RequestValidationService;
  */
 final readonly class SearchSettingsApiController
 {
+    use ApiResponseTrait;
+
     private RequestValidationService $validationService;
 
     /**
@@ -156,13 +158,6 @@ final readonly class SearchSettingsApiController
      */
     private function jsonResponse(array $payload, int $status = 200): ResponseInterface
     {
-        $response = $this->factory->createResponse($status);
-        try {
-            $response->getBody()->write((string) json_encode($payload, JSON_THROW_ON_ERROR));
-        } catch (JsonException) {
-            $response->getBody()->write('{"success":false,"error":"JSON encoding error"}');
-        }
-
-        return $response->withHeader('Content-Type', 'application/json; charset=UTF-8');
+        return $this->buildJsonResponse($this->factory, $payload, $status);
     }
 }

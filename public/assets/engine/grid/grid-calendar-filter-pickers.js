@@ -9,6 +9,12 @@
  */
 
 (function (root) {
+    function clearDomNode(n) {
+        if (!n) return;
+        if (globalThis.AmmonlyDom?.clear) globalThis.AmmonlyDom.clear(n);
+        else if (n.replaceChildren) n.replaceChildren();
+        else n.textContent = "";
+    }
     const __t = (s) => (globalThis.AmmonlyUtils?.t || globalThis.t)?.(s) ?? s;
 
     const COLOR_HEX_MAP = Object.freeze({
@@ -50,7 +56,7 @@
         }
 
         const url = prefixUrl(`/api/v1/engine/${encodeURIComponent(moduleName)}/calendar-users?${q.toString()}`);
-        const res = await fetch(url, { headers: { Accept: "application/json" } });
+        const res = await globalThis.AmmonlyApiClient.raw(url, { headers: { Accept: "application/json" } });
         if (!res.ok) return null;
         const json = await res.json();
         return json?.success && json.data ? json.data : null;
@@ -60,7 +66,7 @@
         const container = document.getElementById(`calendar-plugin-types-${moduleName}`);
         if (!container || state.facetsRendered || !Array.isArray(eventTypes)) return;
         state.facetsRendered = true;
-        container.innerHTML = "";
+        clearDomNode(container);
 
         eventTypes.forEach((item) => {
             const code = String(item.value || "").trim();
@@ -201,7 +207,7 @@
                     const q = new URLSearchParams({ limit: "15" });
                     if (query) q.set("search", query);
                     const url = prefixUrl(`/api/v1/engine/${encodeURIComponent(targetMod)}/list?${q.toString()}`);
-                    const res = await fetch(url, { headers: { Accept: "application/json" } });
+                    const res = await globalThis.AmmonlyApiClient.raw(url, { headers: { Accept: "application/json" } });
                     if (!res.ok) return callback();
                     const json = await res.json();
                     const rows = json?.data?.records || [];

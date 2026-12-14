@@ -13,11 +13,12 @@
     const DROP_TARGET_SELECTOR = ".js-doc-folder-dropzone, "
         + ".js-doc-folder-system-node[data-folder-scope='unfiled']";
 
-    function getCsrfToken() {
-        return document.querySelector('meta[name="csrf-token"]')?.content
-            || document.querySelector('input[name="_csrf"]')?.value
-            || "";
-    }
+    const getCsrfToken = () => globalThis.AmmonlyApiClient?.getCsrfToken?.()
+        || globalThis.AmmonlyUtils?.getCsrfToken?.()
+        || (typeof document !== "undefined"
+            ? (document.querySelector?.('meta[name="csrf-token"]')?.getAttribute?.("content")
+                || document.querySelector?.('meta[name="csrf-token"]')?.content || "")
+            : "");
 
     function resolveApiPrefix(sidebarEl) {
         return sidebarEl.dataset.basePath
@@ -217,7 +218,7 @@
 
         const fetchTree = async () => {
             try {
-                const res = await fetch(apiBase, {
+                const res = await globalThis.AmmonlyApiClient.raw(apiBase, {
                     credentials: "same-origin",
                     headers: { Accept: "application/json" },
                 });
@@ -249,7 +250,7 @@
         };
 
         const assignDocumentsTo = async (docIds, targetFolderId) => {
-            const res = await fetch(`${apiBase}/assign`, {
+            const res = await globalThis.AmmonlyApiClient.raw(`${apiBase}/assign`, {
                 method: "POST",
                 headers: {
                     "Content-Type": "application/json",
@@ -269,7 +270,7 @@
             if (fid <= 0 || !globalThis.confirm?.(promptMsg)) {
                 return;
             }
-            const res = await fetch(`${apiBase}/${fid}`, {
+            const res = await globalThis.AmmonlyApiClient.raw(`${apiBase}/${fid}`, {
                 method: "DELETE",
                 headers: { Accept: "application/json", "X-CSRF-Token": getCsrfToken() },
             });

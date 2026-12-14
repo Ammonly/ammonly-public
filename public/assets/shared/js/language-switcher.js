@@ -65,7 +65,7 @@
             const endpoint = isGuestAuthScreen
                 ? (`/api/v1${tierSeg}/guest/ui/preferences`)
                 : (`/api/v1${tierSeg}/user/locale`);
-            const response = await fetch(endpoint, {
+            const response = await globalThis.AmmonlyApiClient.raw(endpoint, {
                 method: 'POST',
                 headers: {
                     'Content-Type': 'application/json',

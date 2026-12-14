@@ -57,8 +57,7 @@ final readonly class PermissionContextFactory implements ResettableCacheInterfac
 
     /** Creates a PermissionContext from the current session and PSR-7 request. */
     public function createFromRequest(
-        ServerRequestInterface $request,
-        ?ModuleMetadata $module = null
+        ServerRequestInterface $request, ?ModuleMetadata $module = null
     ): PermissionContext {
         $ipAddress = ($this->ipResolver ?? ClientIpResolver::fromEnvironment())->resolve($request);
         $activeScope = $this->resolveEffectiveProfile($request);
@@ -68,7 +67,7 @@ final readonly class PermissionContextFactory implements ResettableCacheInterfac
             ? $attrTierId
             : $tier->tierId();
 
-        $sessionUser = $this->resolveSessionUser($request);
+        $sessionUser = $this->resolveSessionUser($request, $tier);
         $impersonatorUser = $this->resolveImpersonatorUser($request);
         $requestId = $this->resolveRequestId($request);
 
@@ -78,10 +77,8 @@ final readonly class PermissionContextFactory implements ResettableCacheInterfac
 
         $userId = (int) $sessionUser['id'];
         $isCrossTierSigned = $actorTierId !== $tier->tierId()
-            && (
-                $request->getAttribute('tier_signature_verified') === true
-                || $request->getAttribute('internal_subrequest') === true
-            );
+            && ($request->getAttribute('tier_signature_verified') === true
+                || $request->getAttribute('internal_subrequest') === true);
         $structIds = $isCrossTierSigned
             ? $this->resolveSessionOnlyIdentity($sessionUser)
             : $this->hydrateAuthoritativeIdentity($sessionUser, $tier, $userId);
@@ -90,20 +87,13 @@ final readonly class PermissionContextFactory implements ResettableCacheInterfac
         }
 
         return PermissionContext::fromSession(
-            $sessionUser,
-            $ipAddress,
-            $module !== null && $module->hasOwnerScope(),
-            $requestId,
-            $structIds,
-            $impersonatorUser,
-            $actorTierId
+            $sessionUser, $ipAddress, $module !== null && $module->hasOwnerScope(),
+            $requestId, $structIds, $impersonatorUser, $actorTierId
         )->withStepUpState($this->resolveSessionStepUpState($request, $tier, $actorTierId));
     }
 
     private function resolveSessionStepUpState(
-        ServerRequestInterface $request,
-        AppTier $tier,
-        int $actorTierId,
+        ServerRequestInterface $request, AppTier $tier, int $actorTierId
     ): ?SessionStepUpState {
         if (!ProfileMfaStepUpEnforcer::isInteractiveSessionRequest($request)) {
             return null;
@@ -189,12 +179,7 @@ final readonly class PermissionContextFactory implements ResettableCacheInterfac
         return $scope !== '' ? $scope : $this->appProfile;
     }
 
-    /**
-     * Hydrates authoritative DB identity & structures; returns null if user is blocked/archived/deleted in DB.
-     *
-     * @param array<string, mixed> $sessionUser
-     * @return list<int>|null
-     */
+    /** @param array<string, mixed> $sessionUser @return list<int>|null */
     private function hydrateAuthoritativeIdentity(array &$sessionUser, AppTier $tier, int $userId): ?array
     {
         if ($this->pdo === null || $userId <= 0) {
@@ -253,8 +238,6 @@ final readonly class PermissionContextFactory implements ResettableCacheInterfac
     }
 
     /**
-     * Applies authoritative DB columns onto the session user dictionary.
-     *
      * @param array<string, mixed>                $sessionUser
      * @param array<string, int|bool|string|null> $dbData
      */
@@ -272,19 +255,36 @@ final readonly class PermissionContextFactory implements ResettableCacheInterfac
             if (!array_key_exists($key, $dbData)) {
                 continue;
             }
-            $value = $dbData[$key];
-            if ($key === 'email' && is_string($value)) {
-                $value = strtolower(trim($value));
-            }
-            $shouldOverwrite = ($dbData['found'] ?? false) === true
-                || (in_array($key, ['profile_id', 'access_id'], true) && empty($sessionUser[$key]));
-            if ($shouldOverwrite && ($sessionUser[$key] ?? null) !== $value) {
+            $value = $key === 'email' && is_string($dbData[$key])
+                ? strtolower(trim($dbData[$key]))
+                : $dbData[$key];
+            if ($this->shouldApplyDbFieldValue($sessionUser, $dbData, $key, $value)) {
                 $sessionUser[$key] = $value;
                 $changed = true;
             }
         }
 
         return $changed;
+    }
+
+    /**
+     * @param array<string, mixed>                $sessionUser
+     * @param array<string, int|bool|string|null> $dbData
+     */
+    private function shouldApplyDbFieldValue(array $sessionUser, array $dbData, string $key, mixed $value): bool
+    {
+        $isIdentityRoleKey = in_array($key, ['profile_id', 'access_id'], true);
+        if (
+            ($value === null || $value === 0) && $isIdentityRoleKey
+            && (int) ($sessionUser['tier_id'] ?? 0) === AppTier::shop()->tierId()
+            && !empty($sessionUser[$key])
+        ) {
+            return false;
+        }
+        $shouldOverwrite = ($dbData['found'] ?? false) === true
+            || ($isIdentityRoleKey && empty($sessionUser[$key]));
+
+        return $shouldOverwrite && ($sessionUser[$key] ?? null) !== $value;
     }
 
     /** @param array<string, mixed> $sessionUser */
@@ -296,14 +296,14 @@ final readonly class PermissionContextFactory implements ResettableCacheInterfac
     }
 
     /** @return array<string, mixed>|null */
-    private function resolveSessionUser(ServerRequestInterface $request): ?array
+    private function resolveSessionUser(ServerRequestInterface $request, AppTier $tier): ?array
     {
         $requestUser = $request->getAttribute('user');
         if (is_array($requestUser) && !empty($requestUser['id'])) {
             return $requestUser;
         }
 
-        return $this->resolveFrameworkSessionUser();
+        return $this->resolveFrameworkSessionUser($tier);
     }
 
     /** @return array<string, mixed>|null */
@@ -322,20 +322,64 @@ final readonly class PermissionContextFactory implements ResettableCacheInterfac
     }
 
     /** @return array<string, mixed>|null */
-    private function resolveFrameworkSessionUser(): ?array
+    private function resolveFrameworkSessionUser(AppTier $tier): ?array
     {
         if ($this->session === null) {
             return null;
         }
 
+        $resolved = null;
         if ($this->session->has('user')) {
-            return $this->session->get('user');
+            $resolved = $this->session->get('user');
+        } elseif ($this->session->has('user_id')) {
+            $resolved = [
+                'id'           => (int) $this->session->get('user_id'),
+                'is_superuser' => (bool) $this->session->get('is_superuser', false),
+            ];
+        } elseif ($tier->isStorefront()) {
+            $resolved = $this->resolveShopCustomerSessionUser();
         }
 
-        return $this->session->has('user_id') ? [
-            'id'           => (int) $this->session->get('user_id'),
-            'is_superuser' => (bool) $this->session->get('is_superuser', false),
-        ] : null;
+        return is_array($resolved) ? $resolved : null;
+    }
+
+    /** @return array<string, mixed>|null */
+    private function resolveShopCustomerSessionUser(): ?array
+    {
+        if ($this->session === null) {
+            return null;
+        }
+        $cust = $this->session->has('shop_customer') ? $this->session->get('shop_customer') : null;
+        $fallbackId = $this->session->has('shop_customer_id') ? (int) $this->session->get('shop_customer_id') : 0;
+        $custId = match (true) {
+            is_array($cust) && !empty($cust['id']) => (int) $cust['id'],
+            is_object($cust) && isset($cust->id) && is_numeric($cust->id) => (int) $cust->id,
+            default => $fallbackId,
+        };
+        if ($custId <= 0) {
+            return null;
+        }
+
+        $email = match (true) {
+            is_array($cust) => (string) ($cust['email'] ?? ''),
+            is_object($cust) && isset($cust->email) => (string) $cust->email,
+            default => (string) $this->session->get('shop_customer_email', ''),
+        };
+        $username = match (true) {
+            is_array($cust) => (string) ($cust['name'] ?? $cust['email'] ?? ''),
+            is_object($cust) && isset($cust->username) => (string) $cust->username,
+            default => (string) $this->session->get('shop_customer_name', ''),
+        };
+
+        return [
+            'id'           => $custId,
+            'email'        => $email,
+            'username'     => $username,
+            'is_superuser' => false,
+            'profile_id'   => is_array($cust) && !empty($cust['profile_id']) ? (int) $cust['profile_id'] : 1,
+            'access_id'    => is_array($cust) && !empty($cust['access_id']) ? (int) $cust['access_id'] : 2,
+            'tier_id'      => AppTier::shop()->tierId(),
+        ];
     }
 
     private function resolveRequestId(ServerRequestInterface $request): ?string

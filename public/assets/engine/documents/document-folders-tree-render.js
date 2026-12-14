@@ -9,14 +9,11 @@
 (function (root) {
     const __t = (s) => (globalThis.AmmonlyUtils?.t || globalThis.t)?.(s) ?? s;
 
-    function escapeHtml(val) {
-        return String(val ?? "")
-            .replaceAll("&", "&amp;")
-            .replaceAll("<", "&lt;")
-            .replaceAll(">", "&gt;")
-            .replaceAll('"', "&quot;")
-            .replaceAll("'", "&#039;");
-    }
+    const escapeHtml = (val) => globalThis.AmmonlyUtils?.escapeHtml
+        ? globalThis.AmmonlyUtils.escapeHtml(val)
+        : String(val ?? "").replace(/[&<>"']/g, (c) => (
+            { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#039;" }[c]
+        ));
 
     function flattenFolders(nodes, prefix = "", acc = []) {
         (nodes || []).forEach((n) => {
@@ -214,7 +211,8 @@
             const parentRaw = modalEl.querySelector(".js-doc-folder-input-parent")?.value || "";
             const color = modalEl.querySelector(".js-doc-folder-input-color")?.value || "blue";
 
-            const res = await fetch(editId ? `${apiBase}/${encodeURIComponent(editId)}` : apiBase, {
+            const res = await globalThis.AmmonlyApiClient.raw(
+                editId ? `${apiBase}/${encodeURIComponent(editId)}` : apiBase, {
                 method: editId ? "PUT" : "POST",
                 credentials: "same-origin",
                 headers: {

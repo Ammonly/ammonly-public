@@ -3,7 +3,7 @@
   @file resources/templates/engine/partials/modal_import_view_template.twig
   @description Modal dialog for importing a shell template package (.zip) into the active tier (#1080).
 #}
-{% set import_tier = active_tier|default(admin_active_tier().value|default('panel')) %}
+{% set import_tier = active_tier|default(admin_active_tier().value|default('')) %}
 {% set import_api_url = '/api/v1/' ~ import_tier ~ '/system/view-templates/import' %}
 <div class="modal fade"
      id="modal-import-view-template"

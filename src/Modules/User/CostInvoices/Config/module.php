@@ -17,7 +17,7 @@ return [
     'table_name' => \App\Core\Tier\Domain\Model\AppTier::from('crm')->moduleTable('cost_invoices'),
     'table_alias' => 'cinv',
     'route_url' => '/cost-invoices',
-    'api_endpoint' => '/htmx/engine/cost_invoices/list',
+    'api_endpoint' => '/api/v1/engine/cost_invoices/list',
     'icon_class' => $costInvoicesIcon,
     'description' => 'Inbound purchase and cost e-invoices (KSeF Subject2 FA(3)) registry and visualization',
     'tier_id' => 3,

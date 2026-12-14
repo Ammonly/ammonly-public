@@ -14,7 +14,7 @@ return [
     'table_name' => \App\Core\Tier\Domain\Model\AppTier::from('crm')->moduleTable('opportunities'),
     'table_alias' => 'opp',
     'route_url' => '/opportunities',
-    'api_endpoint' => '/htmx/engine/opportunities/list',
+    'api_endpoint' => '/api/v1/engine/opportunities/list',
     'icon_class' => 'bi bi-bullseye',
     'description' => 'Sales opportunities and deal pipeline management module',
     'tier' => 'crm',

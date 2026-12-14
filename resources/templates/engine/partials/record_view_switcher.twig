@@ -11,9 +11,6 @@
 {% if has_record_view_switcher|default(false) and record_views|default([])|length > 1 %}
     {% set switcher_route = contextual_route|default(module.routeUrl|default('')) %}
     {% set qs_parts = [] %}
-    {% if current_level is defined and current_level != '' %}
-        {% set qs_parts = qs_parts|merge(['tier=' ~ (current_level|url_encode)]) %}
-    {% endif %}
     {% if return_url is defined and return_url != '' %}
         {% set qs_parts = qs_parts|merge(['return_url=' ~ (return_url|url_encode)]) %}
     {% endif %}

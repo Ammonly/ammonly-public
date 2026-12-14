@@ -40,7 +40,7 @@ final readonly class SqlAiChatAuditLogger
         $responseMd = (string) ($entry['response'] ?? '');
 
         $primaryId = $this->insertIntoTierTables($currentTier, $entry, $redactedPrompt, $responseMd);
-        if (!$currentTier->isPanel()) {
+        if (!$currentTier->isControlPlane()) {
             $this->insertIntoTierTables(AppTier::from('panel'), $entry, $redactedPrompt, $responseMd, $currentTier);
         }
 

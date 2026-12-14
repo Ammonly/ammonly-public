@@ -36,7 +36,7 @@
         }
         try {
             const url = "/api/v1/engine/system_fields/relation-options?field_key=module_id&limit=250";
-            const res = await fetch(url, { headers: { "Accept": "application/json" } });
+            const res = await globalThis.AmmonlyApiClient.raw(url, { headers: { "Accept": "application/json" } });
             const json = await res.json();
             modulesCache = Array.isArray(json.data?.items) ? json.data.items : [];
         } catch (err) {
@@ -52,7 +52,7 @@
         }
         try {
             const url = "/api/v1/engine/system_fields/relation-options?field_key=picklist_id&limit=250";
-            const res = await fetch(url, { headers: { "Accept": "application/json" } });
+            const res = await globalThis.AmmonlyApiClient.raw(url, { headers: { "Accept": "application/json" } });
             const json = await res.json();
             picklistsCache = Array.isArray(json.data?.items) ? json.data.items : [];
         } catch (err) {
@@ -71,7 +71,7 @@
             return sectionsByModuleCache.get(mid);
         }
         try {
-            const res = await fetch(`/htmx/engine/system_modules/${mid}/fields`, {
+            const res = await globalThis.AmmonlyApiClient.raw(`/htmx/engine/system_modules/${mid}/fields`, {
                 headers: { "Accept": "application/json" }
             });
             const json = await res.json();

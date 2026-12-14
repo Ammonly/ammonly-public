@@ -39,6 +39,7 @@ final readonly class SmartSearchFinderService
     /**
      * Executes a unified search across CMS articles, categories, products, and services.
      *
+     * @param array<string, mixed> $contextOverrides
      * @return array{
      *     query: string,
      *     total_count: int,
@@ -55,7 +56,8 @@ final readonly class SmartSearchFinderService
         bool $isAuthenticated = false,
         ?int $userId = null,
         int $limitPerGroup = 10,
-        bool $recordTelemetry = true
+        bool $recordTelemetry = true,
+        array $contextOverrides = [],
     ): array {
         $cleanQuery = trim($query);
         if ($cleanQuery === '') {
@@ -71,12 +73,12 @@ final readonly class SmartSearchFinderService
         }
 
         $safeLimit = max(1, min(50, $limitPerGroup));
-        $visitorContext = [
+        $visitorContext = array_merge([
             'is_authenticated' => $isAuthenticated,
             'user_id'          => $userId,
             'client_id'        => $userId,
             'identity_space'   => 'customer',
-        ];
+        ], $contextOverrides);
         $categoryMap = $this->indexCategoryAccessRows($this->repository->findAllCategoryAccessRows());
 
         $articles = $this->searchArticles($cleanQuery, $languageCode, $visitorContext, $categoryMap, $safeLimit);

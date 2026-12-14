@@ -159,7 +159,7 @@
         if (!url || typeof globalThis.fetch !== "function") {
             return { ok: false, error: "Request endpoint unavailable." };
         }
-        const res = await globalThis.fetch(url, {
+        const res = await globalThis.AmmonlyApiClient.raw(url, {
             method: "POST",
             credentials: "same-origin",
             headers: {

@@ -47,9 +47,7 @@
         const fallbackSlug = isKnownSeg ? seg : "";
         const slug = base.startsWith("/") && base.length > 1 ? base.slice(1) : fallbackSlug;
         const prefix = slug ? `/api/v1/${slug}/engine` : "/api/v1/engine";
-        const qTier = new URLSearchParams(globalThis.location?.search || "").get("tier") || "";
-        const query = qTier ? `?tier=${encodeURIComponent(qTier)}` : "";
-        return `${prefix}/${subPath}${query}`;
+        return `${prefix}/${subPath}`;
     }
 
     function showAlert(alertEl, message, type) {
@@ -176,17 +174,15 @@
     async function submitPasswordApi(opts) {
         const { moduleName, recordId, currentPass, newPass, confirmPass, alertBox, submitBtn, form } = opts;
         setSubmitButtonLoading(submitBtn, true);
-        const csrfToken = document.querySelector('meta[name="csrf-token"]')?.getAttribute("content") || "";
         const endpoint = resolveEngineApiUrl(
             `${encodeURIComponent(moduleName)}/${encodeURIComponent(recordId)}/change-password`
         );
         try {
-            const response = await fetch(endpoint, {
+            const response = await globalThis.AmmonlyApiClient.raw(endpoint, {
                 method: "POST",
-                headers: { "Content-Type": "application/json", "X-CSRF-Token": csrfToken },
-                body: JSON.stringify({
+                body: {
                     current_password: currentPass, new_password: newPass, confirm_password: confirmPass,
-                }),
+                },
             });
             const data = await response.json();
             if (!response.ok) {

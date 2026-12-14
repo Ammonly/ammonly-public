@@ -144,7 +144,7 @@
                                 <button type="button"
                                         class="btn btn-sm btn-outline-success"
                                         hx-post="{{ base_path|default('') }}/htmx/security/lockouts/{{
-                                            item.id }}/unlock?tier={{ active_tier|default('panel') }}"
+                                            item.id }}/unlock"
                                         hx-target="#lockout-row-{{ item.id }}"
                                         hx-swap="outerHTML"
                                         hx-confirm="{{ 'security.confirm_unlock'|trans('security',

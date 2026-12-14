@@ -44,7 +44,7 @@ final readonly class ClusterTemplatePackageDispatcher
         string $stagedZipPath,
         ?string $slugOverride = null,
     ): ?array {
-        $peer = $targetTier->isPanel() ? null : $this->peerKeyStore->getPeer($targetTier);
+        $peer = $targetTier->isControlPlane() ? null : $this->peerKeyStore->getPeer($targetTier);
         $apiBase = is_array($peer) ? rtrim(trim((string) ($peer['api_base_url'] ?? '')), '/') : '';
         $signingKey = is_array($peer) ? (string) ($peer['pair_signing_key'] ?? '') : '';
         if ($apiBase === '' || $signingKey === '') {

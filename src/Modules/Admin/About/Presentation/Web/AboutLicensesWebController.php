@@ -73,7 +73,7 @@ final readonly class AboutLicensesWebController
         }
 
         return str_contains($request->getUri()->getPath(), 'libraries')
-            ? $this->renderLibrariesView()
+            ? $this->renderLibrariesView($request)
             : $this->renderLicenseView($request);
     }
 
@@ -84,19 +84,29 @@ final readonly class AboutLicensesWebController
         if (!$ctx instanceof PermissionContext || !$ctx->isAuthenticated()) {
             return $this->buildErrorResponse('Authentication required.', 401);
         }
+        $isLibraries = str_contains($request->getUri()->getPath(), 'libraries');
         $allowed = $this->permissionGuard !== null
-            && ($this->permissionGuard->canView($ctx, 'about_licenses')
-                || $this->permissionGuard->canView($ctx, 'about'));
+            && ($isLibraries
+                ? $this->permissionGuard->canView($ctx, 'about_libraries')
+                : ($this->permissionGuard->canView($ctx, 'about_licenses')
+                    || $this->permissionGuard->canView($ctx, 'about')));
 
         return $allowed ? null : $this->buildErrorResponse('Access denied: insufficient permissions.', 403);
     }
 
     private function buildErrorResponse(string $message, int $status): ResponseInterface
     {
-        $safe = htmlspecialchars($message, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');
+        $tpl = $status === 403 && $this->twig->getLoader()->exists('layouts/error.twig') ? 'layouts/error.twig' : null;
+        $body = $tpl !== null
+            ? $this->twig->render($tpl, [
+                'statusCode' => 403, 'errorTitle' => 'Access Denied',
+                'errorMessage' => $message, 'pageTitle' => 'Access Denied',
+            ])
+            : '<div class="alert alert-danger" role="alert">'
+                . htmlspecialchars($message, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8') . '</div>';
         $response = $this->psr17Factory->createResponse($status)
             ->withHeader('Content-Type', self::HTML_CONTENT_TYPE);
-        $response->getBody()->write('<div class="alert alert-danger" role="alert">' . $safe . '</div>');
+        $response->getBody()->write($body);
 
         return $response;
     }
@@ -117,16 +127,17 @@ final readonly class AboutLicensesWebController
             $this->gplPath
         );
 
-        $html = $this->twig->render('about/license.twig', [
+        return (new \App\Core\Engine\Presentation\Web\Support\CentralModuleWorkspaceRenderer(
+            $this->twig,
+            $this->psr17Factory
+        ))->renderStandaloneWorkspace($request, 'about_licenses', 'about/license.twig', [
             'page_title'    => 'License',
             'system_name'   => 'Ammonly Platform',
             'license_type'  => 'BUSL-1.1 -> GPL-3.0',
             'copyright'     => 'Copyright (c) 2026 Ammonly',
             'license_files' => 'LICENSE, licenses/TERMS.md, licenses/LICENSE-GPL',
             ...$viewData,
-        ]);
-
-        return $this->buildHtmlResponse($html);
+        ], null, 'tree', self::HTML_CONTENT_TYPE);
     }
 
     /**
@@ -156,7 +167,7 @@ final readonly class AboutLicensesWebController
      *
      * @return ResponseInterface PSR-7 HTML response.
      */
-    private function renderLibrariesView(): ResponseInterface
+    private function renderLibrariesView(ServerRequestInterface $request): ResponseInterface
     {
         $packages = SystemLibrariesLoader::load($this->installedJsonPath, $this->includeFrontend);
         $backendCount = 0;
@@ -170,26 +181,15 @@ final readonly class AboutLicensesWebController
             }
         }
 
-        $html = $this->twig->render('about/libraries.twig', [
+        return (new \App\Core\Engine\Presentation\Web\Support\CentralModuleWorkspaceRenderer(
+            $this->twig,
+            $this->psr17Factory
+        ))->renderStandaloneWorkspace($request, 'about_libraries', 'about/libraries.twig', [
             'packages'       => $packages,
             'total_count'    => count($packages),
             'backend_count'  => $backendCount,
             'frontend_count' => $frontendCount,
             'page_title'     => 'Libraries & Dependencies',
-        ]);
-
-        return $this->buildHtmlResponse($html);
-    }
-
-    /**
-     * Wraps rendered HTML in PSR-7 response.
-     */
-    private function buildHtmlResponse(string $html): ResponseInterface
-    {
-        $response = $this->psr17Factory->createResponse(200)
-            ->withHeader('Content-Type', self::HTML_CONTENT_TYPE);
-        $response->getBody()->write($html);
-
-        return $response;
+        ], null, 'tree', self::HTML_CONTENT_TYPE);
     }
 }

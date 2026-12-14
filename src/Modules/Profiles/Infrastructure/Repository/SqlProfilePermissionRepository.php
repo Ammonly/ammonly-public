@@ -38,6 +38,9 @@ final class SqlProfilePermissionRepository implements
     private static array $modulePermissionsCache = [];
     /** @var array<string, PermissionProfile|null> */
     private static array $profileCache = [];
+    private static int $inProcessMutationEpoch = 0;
+
+    public static function getInProcessMutationEpoch(): int { return self::$inProcessMutationEpoch; }
 
     private readonly string $tablePrefix;
     private readonly int $tierId;
@@ -59,6 +62,7 @@ final class SqlProfilePermissionRepository implements
 
     public static function clearCache(): void
     {
+        self::$inProcessMutationEpoch++;
         self::$actionCache = [];
         self::$modulePermissionsCache = [];
         self::$profileCache = [];

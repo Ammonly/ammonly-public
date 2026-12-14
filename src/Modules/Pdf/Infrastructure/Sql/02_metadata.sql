@@ -15,7 +15,7 @@ INSERT INTO `p_core_module_records`
  `allowed_hosts`, `created_by`, `owner`)
 VALUES
 (60, 'crud', 'pdf_templates', 'PDF Templates', '/pdf-templates',
- '/htmx/engine/pdf_templates/list', 'bi bi-file-earmark-pdf', '0.0.1', 1, 1, 0, 1, 'tree', 'panel', 1,
+ '/api/v1/engine/pdf_templates/list', 'bi bi-file-earmark-pdf', '0.0.1', 1, 1, 0, 1, 'tree', 'panel', 1,
  'Modern PDF template designer and document generation engine',
  'p_mod_pdf_template_records', 'ptpl', 'id', '[]', 1, 1)
 ON DUPLICATE KEY UPDATE

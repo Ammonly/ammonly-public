@@ -10,14 +10,7 @@
 (function (root) {
     const __t = (s) => (globalThis.AmmonlyUtils?.t || globalThis.t)?.(s) ?? s;
     function withTierParam(url) {
-        const m = /[?&](?:tier|level)=([^&#]+)/.exec(String(globalThis.location?.search || ""));
-        const domTier = document.querySelector(
-            ".dashboard-section[data-tier], .engine-module-section[data-tier]"
-        )?.dataset?.tier || "";
-        const tier = (m?.[1] ? decodeURIComponent(m[1]) : domTier).trim().toLowerCase();
-        const prefixed = globalThis.AmmonlyUtils?.prefixPath ? globalThis.AmmonlyUtils.prefixPath(url) : url;
-        if (!tier) return prefixed;
-        return `${prefixed}${prefixed.includes("?") ? "&" : "?"}tier=${encodeURIComponent(tier)}`;
+        return globalThis.AmmonlyUtils?.prefixPath ? globalThis.AmmonlyUtils.prefixPath(url) : url;
     }
     const getCsrfToken = () => document.querySelector('meta[name="csrf-token"]')?.getAttribute("content") || "";
 
@@ -180,7 +173,7 @@
 
         setWidgetSaveButtonBusy(saveBtn, true);
         try {
-            const response = await fetch(withTierParam("/api/v1/engine/widgets/create"), {
+            const response = await globalThis.AmmonlyApiClient.raw(withTierParam("/api/v1/engine/widgets/create"), {
                 method: "POST",
                 headers: {
                     "Content-Type": "application/json",

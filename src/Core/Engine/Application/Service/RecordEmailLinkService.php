@@ -38,7 +38,7 @@ final readonly class RecordEmailLinkService
     ) {
         $this->tablePrefix = $tablePrefix ?? (new TierPrefixResolver())->resolvePrefix();
         $this->accessPolicy = $accessPolicy
-            ?? new RecordEmailAccessPolicy($this->pdo, $this->tablePrefix, $guard ?? new PermissionGuard());
+            ?? new RecordEmailAccessPolicy($this->pdo, $this->tablePrefix, $guard);
         $this->rescanService = $rescanService
             ?? new RecordEmailRescanService($this->pdo, $this->tablePrefix, $this->accessPolicy);
         $this->sqlRepo = $this->pdo !== null ? new SqlRecordEmailLinkRepository($this->pdo) : null;

@@ -19,7 +19,7 @@ return [
     'table_alias' => 'lang',
     'primary_key' => 'id',
     'route_url' => '/system/languages',
-    'api_endpoint' => '/htmx/engine/system_languages/list',
+    'api_endpoint' => '/api/v1/engine/system_languages/list',
     'icon_class' => $translateIcon,
     'description' => 'System languages registry, active locales, and translations catalog',
     'tier' => 'panel',

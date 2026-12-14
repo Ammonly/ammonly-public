@@ -20,6 +20,7 @@ use App\Modules\Map\Application\Service\{
 use App\Modules\Map\Domain\Model\GeoPoint;
 use App\Modules\Map\Domain\Repository\IpGeolocationServiceInterface;
 use App\Modules\Map\Infrastructure\Provider\SmartMapLoadBalancer;
+use App\Shared\Infrastructure\Http\ApiResponseTrait;
 use Psr\Http\Message\{ResponseFactoryInterface, ResponseInterface, ServerRequestInterface};
 
 /**
@@ -28,6 +29,8 @@ use Psr\Http\Message\{ResponseFactoryInterface, ResponseInterface, ServerRequest
  */
 final readonly class MapApiController
 {
+    use ApiResponseTrait;
+
     private const string ERROR_DB_NOT_CONFIGURED = 'Database connection not configured.';
     private const string ERROR_ACCESS_DENIED = 'Access denied.';
     private const string ERROR_UNSUPPORTED_MODULE = 'Unsupported module.';
@@ -386,9 +389,7 @@ final readonly class MapApiController
         if ($status >= 400 && !array_key_exists('success', $data)) {
             $data = ['success' => false] + $data;
         }
-        $response = $this->responseFactory->createResponse($status);
-        $response->getBody()->write((string) json_encode($data, JSON_THROW_ON_ERROR));
 
-        return $response->withHeader('Content-Type', 'application/json; charset=utf-8');
+        return $this->buildJsonResponse($this->responseFactory, $data, $status);
     }
 }

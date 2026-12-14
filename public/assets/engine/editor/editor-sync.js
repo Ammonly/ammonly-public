@@ -96,7 +96,7 @@
             return false;
         }
         const token = document.querySelector('meta[name="csrf-token"]')?.getAttribute("content") || "";
-        const response = await fetch(`/htmx/engine/${moduleName}/${recordId}`, {
+        const response = await globalThis.AmmonlyApiClient.raw(`/htmx/engine/${moduleName}/${recordId}`, {
             method: "PUT",
             headers: {
                 "Content-Type": "application/json",

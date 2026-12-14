@@ -71,7 +71,9 @@
                     {{ 'now'|date('l, d F') }}
                 </span>
                 <h1 class="h2 fw-bold mb-0 text-body" id="mobile-launcher-title">
-                    {{ 'app.hello'|trans('app')|default('Hello') }}, {{ current_user.name|default('User'|trans) }}!
+                    {% set cu_mob = current_user() %}
+                    {{ 'app.hello'|trans('app')|default('Hello') }},
+                    {{ cu_mob.name|default(cu_mob.username|default('User'|trans)) }}!
                 </h1>
             </div>
             <span class="badge bg-primary-subtle text-primary-emphasis border border-primary-subtle px-2.5 py-1.5

@@ -14,7 +14,7 @@ return [
     'table_name' => \App\Core\Tier\Domain\Model\AppTier::from('crm')->moduleTable('services'),
     'table_alias' => 'srv',
     'route_url' => '/services',
-    'api_endpoint' => '/htmx/engine/services/list',
+    'api_endpoint' => '/api/v1/engine/services/list',
     'icon_class' => 'bi bi-gear-wide-connected',
     'description' => 'Professional service catalog and rate cards',
     'tier' => 'crm',

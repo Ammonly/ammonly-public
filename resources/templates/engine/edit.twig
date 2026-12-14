@@ -13,7 +13,7 @@
   @var array           module_options Options for module_reference fields.
   @var array           user_options   Options for user_reference fields.
 #}
-{% extends 'layouts/admin_main.twig' %}
+{% extends active_shell_template.twig_template|default('layouts/admin_main.twig') %}
 
 {% block styles %}
     <link rel="stylesheet" href="{{ asset('/assets/vendor/gridstack/gridstack.min.css') }}">
@@ -27,7 +27,6 @@
 {% endblock %}
 
 {% block workspace_breadcrumbs %}
-    {% set bc_theme = active_theme|default('tabler') %}
     {% set bc_opts = {
         'module': module,
         'view_type': 'edit',
@@ -39,8 +38,8 @@
         'has_hierarchy': has_hierarchy|default(false)
     } %}
     {% if has_configured_plugins() %}
-        {% if count_position('breadcrumbs', bc_theme) > 0 %}
-            {{ render_position('breadcrumbs', bc_theme, bc_opts) }}
+        {% if count_position('breadcrumbs') > 0 %}
+            {{ render_position('breadcrumbs', null, bc_opts) }}
         {% endif %}
     {% else %}
         {% include 'engine/partials/breadcrumbs.twig' with bc_opts %}
@@ -63,6 +62,18 @@
          data-preview-token="{{ edit_pv_tok|e('html_attr') }}"
          {% endif %}
          aria-label="{{ module.label|trans('module')|e('html_attr') }} Edit">
+
+    {% include 'engine/partials/record_command_header.twig' with {
+        'module': module,
+        'record': record,
+        'record_id': record_id,
+        'record_title': record_title,
+        'view_mode': 'edit',
+        'return_url': return_url,
+        'has_pdf_templates': has_pdf_templates|default(false),
+        'current_user_id': current_user_id|default(null),
+        'is_system_record': is_system_record|default(false)
+    } %}
 
     {# 2. Unified Single-Record 12-Column Widgets Grid (Edit Mode) #}
     {% include 'engine/partials/record_widgets_canvas.twig' with {
@@ -88,13 +99,17 @@
 {% endblock %}
 
 {% block scripts %}
-<script {{ csp_script_attr() }} src="{{ asset('/assets/vendor/sortable/sortable.min.js') }}" defer></script>
+{% set needs_filter_builder = fields|default([])|filter(
+    f => f.fieldKey in ['conditions', 'visible_fields'] or f.uitypeName in ['filter_conditions', 'filter_fields']
+) is not empty %}
+{% if needs_filter_builder %}
 <script {{ csp_script_attr() }}
         src="{{ asset('/assets/engine/record/filter-builder-conditions.js') }}" defer></script>
 <script {{ csp_script_attr() }}
         src="{{ asset('/assets/engine/record/filter-builder-columns.js') }}" defer></script>
 <script {{ csp_script_attr() }}
         src="{{ asset('/assets/engine/record/record-filter-builder.js') }}" defer></script>
+{% endif %}
 <script {{ csp_script_attr() }} src="{{ asset('/assets/engine/uitypes/tags-input.js') }}" defer></script>
 <script {{ csp_script_attr() }} src="{{ asset('/assets/engine/record/record-form-tomselect.js') }}" defer></script>
 <script {{ csp_script_attr() }} src="{{ asset('/assets/engine/record/record-form-validation.js') }}" defer></script>
@@ -142,7 +157,6 @@
         src="{{ asset('/assets/engine/record/record-layout-switcher.js') }}" defer></script>
 <script {{ csp_script_attr() }}
         src="{{ asset('/assets/engine/record/record-widget-context-actions.js') }}" defer></script>
-<script {{ csp_script_attr() }} src="{{ asset('/assets/engine/record/template-style-helper.js') }}" defer></script>
 <script {{ csp_script_attr() }}
         src="{{ asset('/assets/engine/record/record-registry-and-duplicates.js') }}" defer></script>
 {% if module.isCalendarModule() or module.hasCalendar %}

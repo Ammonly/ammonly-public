@@ -8,29 +8,27 @@ namespace App\Modules\Shop\Catalog\Presentation\Web;
 
 defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
-use App\Core\Cms\Application\Service\CategoryHierarchyRouter;
-use App\Core\Security\{Http\ClientIpResolver, Tier\Policy\StorefrontViewAccessPolicy};
-use App\Core\Template\Application\Service\ViewTemplateResolverService;
-use App\Modules\Shop\Cart\Application\Service\ShopCartService;
-use App\Modules\Shop\Catalog\Application\Service\{
-    SchemaOrgAndHreflangBuilder, ShopCatalogCategoryFilter, ShopCatalogListingEnricher,
-    ShopCatalogQueryFilterService, ShopCatalogService, ShopGpsrComplianceService,
-    ShopOmnibusPriceService, ShopPdpMerchandisingService, ShopProductComparisonService,
-    ShopProductDetailViewBuilder
+use App\Core\{
+    Cms\Application\Service\CategoryHierarchyRouter, Security\Http\ClientIpResolver,
+    Security\Tier\Policy\StorefrontViewAccessPolicy, Template\Application\Service\ViewTemplateResolverService
 };
-use App\Modules\Shop\Catalog\Domain\Model\Category;
-use App\Modules\Shop\Catalog\Presentation\Service\ShopCatalogLocalizationPresenter;
-use App\Modules\Shop\Chat\Application\Service\ShopProductChatService;
-use App\Modules\Shop\Customer\Application\Service\{ShopCustomerAccountService, ShopCustomerSessionManager};
-use App\Modules\Shop\Pages\Application\Service\{ShopPageService, UrlRedirectService};
+use App\Modules\Shop\{
+    Cart\Application\Service\ShopCartService, Catalog\Domain\Model\Category,
+    Catalog\Presentation\Service\ShopCatalogLocalizationPresenter, Chat\Application\Service\ShopProductChatService,
+    Customer\Application\Service\ShopCustomerAccountService, Customer\Application\Service\ShopCustomerSessionManager,
+    Pages\Application\Service\ShopPageService, Pages\Application\Service\UrlRedirectService,
+    Reviews\Application\DTO\ShopReviewFormRequestDto, Reviews\Application\Service\ShopProductReviewService
+};
+use App\Modules\Shop\Catalog\Application\Service\{
+    SchemaOrgAndHreflangBuilder, ShopCatalogCategoryFilter, ShopCatalogListingEnricher, ShopCatalogQueryFilterService,
+    ShopCatalogService, ShopGpsrComplianceService, ShopOmnibusPriceService, ShopPdpMerchandisingService,
+    ShopProductComparisonService, ShopProductDetailViewBuilder
+};
 use App\Modules\Shop\Presentation\Service\{
     StorefrontBaseUrlResolver, StorefrontMultilingualRouteService,
     StorefrontThemeModeResolver, StorefrontWebContextHelper
 };
-use App\Modules\Shop\Reviews\Application\{DTO\ShopReviewFormRequestDto, Service\ShopProductReviewService};
 use App\Shared\Infrastructure\{Http\ApiResponseTrait, Validation\RequestValidationService};
-use Exception;
-use InvalidArgumentException;
 use Psr\Http\Message\{ResponseFactoryInterface, ResponseInterface, ServerRequestInterface};
 use Twig\Environment as TwigEnvironment;
 use Yiisoft\Session\SessionInterface;
@@ -116,10 +114,11 @@ final readonly class ShopCatalogWebController
         $state['pagination_base_url'] = $productsPath;
         $catOrTpl = $templateIdOverride ?? $state['current_category']?->templateId;
         $defTpl = StorefrontWebContextHelper::resolveCatalogModeTwig($this->twig, (string) $state['view_mode']);
-        $twigPath = $state['view_mode'] === 'grid'
+        $tpl = $state['view_mode'] === 'grid'
             ? $this->resolveTwigTemplate('shop_catalog', $catOrTpl, $defTpl) : $defTpl;
         $base = $this->buildBaseContext($request, 'shop_catalog', $catOrTpl);
-        return $this->renderHtml($twigPath, array_merge($base, $state));
+        return $this->tryRenderWorkspacePartial($request, $state, 'shop_catalog', $catOrTpl)
+            ?? $this->renderHtml($tpl, array_merge($base, $state));
     }
     public function suppliers(ServerRequestInterface $request): ResponseInterface
     {
@@ -131,7 +130,6 @@ final readonly class ShopCatalogWebController
             'suppliers' => $this->catalogService->getSuppliers(), 'categories' => $cats,
         ]));
     }
-
     public function supplier(ServerRequestInterface $request, string $slug): ResponseInterface
     {
         $sup = $this->catalogService->getSupplier($slug);
@@ -145,10 +143,23 @@ final readonly class ShopCatalogWebController
             StorefrontWebContextHelper::resolveShopLocale($request)
         ), $this->buildVisitorContext($request));
         $supMeta = ['current_supplier' => $sup, 'page_title' => $sup->name, 'pagination_base_url' => $baseUrl];
-        return $this->renderHtml(
-            StorefrontWebContextHelper::resolveCatalogModeTwig($this->twig, (string) $state['view_mode']),
-            array_merge($this->buildBaseContext($request), $state, $supMeta)
+        return $this->tryRenderWorkspacePartial($request, $state + $supMeta)
+            ?? $this->renderHtml(
+                StorefrontWebContextHelper::resolveCatalogModeTwig($this->twig, (string) $state['view_mode']),
+                array_merge($this->buildBaseContext($request), $state, $supMeta)
+            );
+    }
+    /** @param array<string, mixed> $viewData */
+    private function tryRenderWorkspacePartial(
+        ServerRequestInterface $req, array $viewData, string $type = 'shop_catalog', ?int $tplId = null
+    ): ?ResponseInterface {
+        $p = $this->localizationPresenter->tryResolveWorkspacePartialContext(
+            $req, $this->templateResolver, $type, $tplId
         );
+        return $p !== null
+            ? $this->renderHtml($p['template'], array_merge($p['context'], $viewData))
+                ->withHeader('Vary', 'HX-Request, HX-Target')
+            : null;
     }
     public function category(
         ServerRequestInterface $request, string $slug, ?int $entityId = null, ?int $templateIdOverride = null
@@ -283,9 +294,10 @@ final readonly class ShopCatalogWebController
         $res = StorefrontMultilingualRouteService::attachLocaleCookie($request, $res, $st['synced_locale']);
         $cookieVal = (string) ($pdpCtx['recent_cookie_value'] ?? '');
         $sec = ClientIpResolver::isHttps($request) ? '; Secure' : '';
-        $cookiePath = $seo['shop_path_prefix'] !== '' ? $seo['shop_path_prefix'] : '/';
-        $recentHdr = "shop_recent_pids={$cookieVal}; Path={$cookiePath}; Max-Age=2592000; HttpOnly; SameSite=Lax{$sec}";
-        return $cookieVal !== '' ? $res->withAddedHeader('Set-Cookie', $recentHdr) : $res;
+        $cPath = $seo['shop_path_prefix'] !== '' ? $seo['shop_path_prefix'] : '/';
+        return $cookieVal !== '' ? $res->withAddedHeader(
+            'Set-Cookie', "shop_recent_pids={$cookieVal}; Path={$cPath}; Max-Age=2592000; HttpOnly; SameSite=Lax{$sec}"
+        ) : $res;
     }
     public function submitReview(ServerRequestInterface $request, string $slug): ResponseInterface
     {
@@ -305,30 +317,20 @@ final readonly class ShopCatalogWebController
             return $this->responseFactory->createResponse(302)->withHeader('Location', $loginUrl);
         }
         $paneUrl = $prefix . '/p/' . $safeSlug . '#reviews-pane';
-        $response = null;
         $val = $this->validationService->validateRequest($request, ShopReviewFormRequestDto::class);
+        $asyncErr = null;
         if (!$val->isValid || !$val->dto instanceof ShopReviewFormRequestDto) {
             $this->session?->set(self::FLASH_REVIEW_ERROR, $val->getFirstError() ?? 'Invalid review submission.');
-            $response = $this->isAsyncReviewRequest($request)
-                ? $this->jsonValidation($this->responseFactory, $val->errors) : null;
+            $hdr = strtolower($request->getHeaderLine('Accept') . ' ' . $request->getHeaderLine('HX-Request')
+                . ' ' . $request->getHeaderLine('X-Requested-With'));
+            $isAsync = str_contains($hdr, 'application/json')
+                || str_contains($hdr, 'true') || str_contains($hdr, 'xmlhttprequest');
+            $asyncErr = $isAsync ? $this->jsonValidation($this->responseFactory, $val->errors) : null;
         } else {
-            try {
-                $this->reviewService->submitReview($val->dto->toSubmitDto($product->id, $customerId));
-                $this->session?->set(self::FLASH_REVIEW_SUCCESS, true);
-            } catch (InvalidArgumentException $e) {
-                $this->session?->set(self::FLASH_REVIEW_ERROR, $e->getMessage());
-            } catch (Exception $e) {
-                error_log('[ShopCatalogWebController] submitReview failed: ' . $e->getMessage());
-                $this->session?->set(self::FLASH_REVIEW_ERROR, 'Could not submit product review.');
-            }
+            $err = $this->pdpViewBuilder->submitProductReview($val->dto, $product->id, $customerId);
+            $this->session?->set($err === null ? self::FLASH_REVIEW_SUCCESS : self::FLASH_REVIEW_ERROR, $err ?? true);
         }
-        return $response ?? $this->responseFactory->createResponse(302)->withHeader('Location', $paneUrl);
-    }
-    private function isAsyncReviewRequest(ServerRequestInterface $req): bool
-    {
-        return str_contains(strtolower($req->getHeaderLine('Accept')), 'application/json')
-            || strtolower($req->getHeaderLine('HX-Request')) === 'true'
-            || strtolower($req->getHeaderLine('X-Requested-With')) === 'xmlhttprequest';
+        return $asyncErr ?? $this->responseFactory->createResponse(302)->withHeader('Location', $paneUrl);
     }
     private function filterCatalogStateForVisitor(array $st, array $vCtx): array
     {
@@ -336,12 +338,12 @@ final readonly class ShopCatalogWebController
             $this->catalogService, $this->viewAccessPolicy, $st, $vCtx
         );
     }
-    /** @return array{is_authenticated: bool, user_id: ?int} */
     private function buildVisitorContext(ServerRequestInterface $req): array
-    {
-        return StorefrontWebContextHelper::buildVisitorContext($req, $this->sessionManager, $this->session);
-    }
-    /** @return array<string, mixed> */
+    { return StorefrontWebContextHelper::buildVisitorContext($req, $this->sessionManager, $this->session); }
+    private function resolveTwigTemplate(string $type, ?int $id, string $fb): string
+    { return StorefrontWebContextHelper::resolveTwigTemplate($this->twig, $this->templateResolver, $type, $id, $fb); }
+    private function t(string $k, string $fb): string
+    { return StorefrontWebContextHelper::translateLabel($this->twig, $k, $fb); }
     private function buildBaseContext(
         ServerRequestInterface $req, string $tplType = 'shop_catalog', ?int $tplId = null
     ): array {
@@ -350,6 +352,7 @@ final readonly class ShopCatalogWebController
         );
         $cnt = $cart !== null ? $cart->totalQuantity() : 0;
         $resolved = $this->templateResolver?->resolveViewTemplate($tplType, $tplId);
+        $cmpIds = ShopProductComparisonService::parseIds((string) ($req->getCookieParams()['shop_compare_ids'] ?? ''));
         return StorefrontBaseUrlResolver::buildSeoViewGlobals($req) + [
             'mini_cart' => $cart, 'cart_count' => $cnt, 'cart_items_count' => $cnt, 'view_template' => $resolved,
             'customer' => StorefrontWebContextHelper::resolveCustomer(
@@ -357,15 +360,9 @@ final readonly class ShopCatalogWebController
             ),
             'shop_theme_mode' => StorefrontThemeModeResolver::resolveThemeMode($req),
             'current_path' => $req->getUri()->getPath(), 'menu_route' => $req->getAttribute('resolved_menu_route'),
-            'compare_ids' => ShopProductComparisonService::parseIds(
-                (string) ($req->getCookieParams()['shop_compare_ids'] ?? '')
-            ),
+            'compare_ids' => $cmpIds,
             'style_config' => StorefrontThemeModeResolver::enrichStyleConfig($req, $resolved['style_config'] ?? []),
         ];
-    }
-    private function resolveTwigTemplate(string $type, ?int $id, string $fb): string
-    {
-        return StorefrontWebContextHelper::resolveTwigTemplate($this->twig, $this->templateResolver, $type, $id, $fb);
     }
     private function redirectToProducts(?ServerRequestInterface $req = null, ?string $fb = null): ResponseInterface
     {
@@ -388,9 +385,5 @@ final readonly class ShopCatalogWebController
         return StorefrontWebContextHelper::createHtmlResponse(
             $this->responseFactory, $this->twig->render($tpl, $p), $status
         );
-    }
-    private function t(string $k, string $fb): string
-    {
-        return StorefrontWebContextHelper::translateLabel($this->twig, $k, $fb);
     }
 }

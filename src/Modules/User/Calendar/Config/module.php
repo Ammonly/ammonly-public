@@ -14,7 +14,7 @@ return [
     'table_name' => \App\Core\Tier\Domain\Model\AppTier::from('crm')->moduleTable('calendar'),
     'table_alias' => 'cal',
     'route_url' => '/calendar',
-    'api_endpoint' => '/htmx/engine/calendar/list',
+    'api_endpoint' => '/api/v1/engine/calendar/list',
     'icon_class' => 'bi bi-calendar3',
     'description' => 'Meeting, task, and calendar event management module',
     'tier' => 'crm',

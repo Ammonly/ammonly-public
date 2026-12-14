@@ -15,7 +15,7 @@ return [
     'table_name' => \App\Core\Tier\Domain\Model\AppTier::from('panel')->moduleTable('workflows'),
     'table_alias' => 'wf',
     'route_url' => '/automation/workflows',
-    'api_endpoint' => '/htmx/engine/workflows/list',
+    'api_endpoint' => '/api/v1/engine/workflows/list',
     'icon_class' => 'bi bi-diagram-3-fill',
     'has_list' => true,
     'has_grid' => true,

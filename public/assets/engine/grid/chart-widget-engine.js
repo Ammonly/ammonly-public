@@ -10,6 +10,12 @@
 "use strict";
 
 (function (root) {
+    function clearDomNode(n) {
+        if (!n) return;
+        if (globalThis.AmmonlyDom?.clear) globalThis.AmmonlyDom.clear(n);
+        else if (n.replaceChildren) n.replaceChildren();
+        else n.textContent = "";
+    }
     const __t = (s) => (globalThis.AmmonlyUtils?.t || globalThis.t)?.(s) ?? s;
     const escapeHtml = (v) => String(v ?? "")
         .replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;")
@@ -164,7 +170,7 @@
 
         delete container.dataset.chartEmpty;
         if (typeof container.querySelector === "function" && container.querySelector(".ammonly-chart-empty-state")) {
-            container.innerHTML = "";
+            clearDomNode(container);
         }
 
         if (root.echarts === undefined) {

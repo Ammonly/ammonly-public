@@ -9,6 +9,12 @@
  */
 
 (function () {
+    function clearDomNode(n) {
+        if (!n) return;
+        if (globalThis.AmmonlyDom?.clear) globalThis.AmmonlyDom.clear(n);
+        else if (n.replaceChildren) n.replaceChildren();
+        else n.textContent = "";
+    }
     const __t = (s) => (globalThis.AmmonlyUtils?.t || globalThis.t)?.(s) ?? s;
     const COLOR_PALETTE = [
         { name: 'primary',   label: 'Blue',       badgeClass: 'bg-primary-lt' },
@@ -30,7 +36,7 @@
         const container = document.getElementById('val-color-swatches');
         if (!container) return;
 
-        container.innerHTML = '';
+        clearDomNode(container);
         const noneBtn = document.createElement('button');
         noneBtn.type = 'button';
         noneBtn.className = 'btn btn-outline-secondary btn-sm color-swatch active';
@@ -121,7 +127,7 @@
             ? icons.slice(0, 150)
             : icons.filter(i => i.value.toLowerCase().includes(filter) || i.text.toLowerCase().includes(filter));
 
-        grid.innerHTML = '';
+        clearDomNode(grid);
 
         if (filtered.length === 0) {
             grid.innerHTML = '<div class="col-12 text-center text-secondary py-4">' + __t("No icons found.") + '</div>';

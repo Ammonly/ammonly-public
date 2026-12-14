@@ -5,9 +5,10 @@
   @description Extension tab container for administrator authentication history logs.
   @var int|string record_id Primary key of the administrator record.
 #}
-{% set target_record_id = record_id|default(record.id|default('')) %}
+{% set target_record_id = (record_id|default(record.id|default(0))) + 0 %}
 {% set current_base = base_path|default('') %}
 
+{% if target_record_id > 0 %}
 <section class="card shadow-sm border-0 flex-grow-1 h-100 d-flex flex-column admin-security-tab-card"
          id="admin-auth-history-panel-{{ target_record_id|e('html_attr') }}"
          data-record-id="{{ target_record_id|e('html_attr') }}"
@@ -63,3 +64,4 @@
         </div>
     </div>
 </section>
+{% endif %}

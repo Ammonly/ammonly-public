@@ -9,6 +9,12 @@
  */
 
 (function (root) {
+    function clearDomNode(n) {
+        if (!n) return;
+        if (globalThis.AmmonlyDom?.clear) globalThis.AmmonlyDom.clear(n);
+        else if (n.replaceChildren) n.replaceChildren();
+        else n.textContent = "";
+    }
     const __t = (s) => (globalThis.AmmonlyUtils?.t || globalThis.t)?.(s) ?? s;
     let tomSelectInstance = null;
 
@@ -28,7 +34,7 @@
             tomSelectInstance = null;
         }
 
-        selectEl.innerHTML = '';
+        clearDomNode(selectEl);
         if (Array.isArray(fields)) {
             fields.forEach(fld => {
                 const uid = Number.parseInt(fld.uitype_id, 10);

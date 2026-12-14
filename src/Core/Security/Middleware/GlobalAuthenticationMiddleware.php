@@ -299,7 +299,7 @@ final readonly class GlobalAuthenticationMiddleware implements MiddlewareInterfa
         }
 
         if (
-            $policy->tier()->isPanel()
+            $policy->tier()->isControlPlane()
             && (
                 ($this->systemApiToken !== null && $this->systemApiToken !== ''
                     && hash_equals($this->systemApiToken, $token))

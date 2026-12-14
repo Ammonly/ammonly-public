@@ -29,7 +29,7 @@
     async function postPrivacyJson(url, payload) {
         if (!url || typeof globalThis.fetch !== "function") return null;
         try {
-            const res = await globalThis.fetch(url, {
+            const res = await globalThis.AmmonlyApiClient.raw(url, {
                 method: "POST", credentials: "same-origin", body: JSON.stringify(payload),
                 headers: {
                     "Content-Type": "application/json", Accept: "application/json",
@@ -151,8 +151,17 @@
         }));
     }
 
+    function registerScopedKeydown(scopeId, handler) {
+        if (globalThis.AmmonlyKeyboardManager?.registerScoped) {
+            globalThis.AmmonlyKeyboardManager.registerScoped(scopeId, handler);
+            return;
+        }
+        const docRef = globalThis.document;
+        docRef?.addEventListener?.("keydown", handler);
+    }
+
     function initSearchShortcut() {
-        document.addEventListener("keydown", (e) => {
+        registerScopedKeydown("shop_ui_shortcuts", (e) => {
             const active = document.activeElement;
             const inInput = active instanceof HTMLInputElement || active instanceof HTMLTextAreaElement
                 || active instanceof HTMLSelectElement || Boolean(active?.isContentEditable);

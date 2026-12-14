@@ -15,7 +15,7 @@ return [
     'table_name' => \App\Core\Tier\Domain\Model\AppTier::from('panel')->logsTable('cron'),
     'table_alias' => 'lc',
     'route_url' => '/logs/cron',
-    'api_endpoint' => '/htmx/engine/logs_cron/list',
+    'api_endpoint' => '/api/v1/engine/logs_cron/list',
     'icon_class' => 'bi bi-cpu',
     'description' => 'Background task runner execution logs',
     'tier' => 'panel',

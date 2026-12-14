@@ -61,10 +61,10 @@ final readonly class UiModeWebController
         }
 
         $tier = UiPreferencesContract::resolveTier($request, $this->session);
-        $isHttps = $request->getUri()->getScheme() === 'https';
+        $isHttps = \App\Core\Security\Http\ClientIpResolver::isHttps($request);
 
         return $this->responseFactory->createResponse(302)
             ->withHeader('Location', $target)
-            ->withHeader('Set-Cookie', UiModeResolver::createCookieHeader($mode, $tier, $isHttps));
+            ->withAddedHeader('Set-Cookie', UiModeResolver::createCookieHeader($mode, $tier, $isHttps));
     }
 }

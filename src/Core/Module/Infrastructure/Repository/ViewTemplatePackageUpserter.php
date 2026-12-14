@@ -20,7 +20,6 @@ use PDO;
  */
 final readonly class ViewTemplatePackageUpserter
 {
-    private const string SQL_INSERT_REPLACE = 'INSERT OR REPLACE INTO';
     private const string SQL_INSERT = 'INSERT INTO';
     private const string SQL_ID_COL = '`id`, ';
     private const string SQL_ID_PARAM = ':id, ';
@@ -51,6 +50,8 @@ final readonly class ViewTemplatePackageUpserter
             'rich' => $this->columnExists($rawTable, 'wysiwyg_html'),
             'style' => $this->columnExists($rawTable, 'header_variant'),
             'shell' => $this->columnExists($rawTable, 'login_twig_template'),
+            'timestamps' => $this->columnExists($rawTable, 'created_at')
+                && $this->columnExists($rawTable, 'updated_at'),
         ];
         $count = 0;
         foreach ($templates as $tpl) {
@@ -66,7 +67,7 @@ final readonly class ViewTemplatePackageUpserter
 
     /**
      * @param array<string, mixed> $tpl
-     * @param array{rich: bool, style: bool, shell: bool} $colFlags
+     * @param array{rich: bool, style: bool, shell: bool, timestamps: bool} $colFlags
      */
     private function executeUpsert(
         string $rawTable,
@@ -78,7 +79,7 @@ final readonly class ViewTemplatePackageUpserter
         array $colFlags,
     ): void {
         $table = SqlIdentifierValidator::quote($rawTable);
-        $verb = $this->isSqlite() ? self::SQL_INSERT_REPLACE : self::SQL_INSERT;
+        $verb = self::SQL_INSERT;
         $hasId = isset($tpl['id']) && (int) $tpl['id'] > 0;
         [$idCol, $idVal] = $hasId ? [self::SQL_ID_COL, self::SQL_ID_PARAM] : ['', ''];
         [$styleCols, $styleVals, $styleParams] = $this->resolveOptionalStyleSql(
@@ -91,7 +92,7 @@ final readonly class ViewTemplatePackageUpserter
             $colFlags['rich'],
             $colFlags['shell']
         );
-        $update = $this->buildUpdateClause($colFlags['rich'], $colFlags['style'], $colFlags['shell']);
+        $update = $this->buildUpdateClause($colFlags);
         $sql = "{$verb} {$table} ({$idCol}`code`, `name`, `view_type`, `target_scope`, `layout_mode`, "
             . "`twig_template`, `style_config_json`, {$styleCols}{$richCols}`package_code`, `version`, `is_default`, "
             . "`is_active`, `created_by`, `owner`) VALUES ({$idVal}:code, :name, :vtype, :scope, :lmode, :twig, "
@@ -205,29 +206,43 @@ final readonly class ViewTemplatePackageUpserter
         return [$cols, $vals, $params];
     }
 
-    private function buildUpdateClause(bool $hasRichCols, bool $hasStyleCols, bool $hasShell): string
+    /** @param array{rich: bool, style: bool, shell: bool, timestamps: bool} $colFlags */
+    private function buildUpdateClause(array $colFlags): string
     {
-        if ($this->isSqlite()) {
-            return '';
+        $isSqlite = $this->isSqlite();
+        $preserveCustomized = $colFlags['timestamps'];
+        $cols = ['name', 'view_type', 'target_scope', 'layout_mode', 'twig_template', 'style_config_json'];
+        if ($colFlags['style']) {
+            $cols = array_merge($cols, [
+                'header_variant', 'container_width', 'color_primary', 'color_accent', 'font_family',
+            ]);
         }
-        $style = $hasStyleCols ? ', `header_variant` = VALUES(`header_variant`), '
-            . '`container_width` = VALUES(`container_width`), `color_primary` = VALUES(`color_primary`), '
-            . '`color_accent` = VALUES(`color_accent`), `font_family` = VALUES(`font_family`)' : '';
-        $rich = $hasRichCols ? ', `widgets_enabled` = VALUES(`widgets_enabled`), '
-            . '`wysiwyg_html` = VALUES(`wysiwyg_html`), `layout_json` = VALUES(`layout_json`), '
-            . '`description` = VALUES(`description`)' : '';
-        $shell = $hasShell ? ', `sticky_header` = VALUES(`sticky_header`), '
-            . '`fluid_container` = VALUES(`fluid_container`), `color_header_bg` = VALUES(`color_header_bg`), '
-            . '`color_body_bg` = VALUES(`color_body_bg`), `logo_url` = VALUES(`logo_url`), '
-            . '`login_twig_template` = VALUES(`login_twig_template`), '
-            . '`component_twig_template` = VALUES(`component_twig_template`), '
-            . '`error_twig_template` = VALUES(`error_twig_template`), '
-            . '`params_schema_json` = VALUES(`params_schema_json`)' : '';
+        if ($colFlags['rich']) {
+            $cols = array_merge($cols, ['widgets_enabled', 'wysiwyg_html', 'layout_json', 'description']);
+        }
+        if ($colFlags['shell']) {
+            $cols = array_merge($cols, [
+                'sticky_header', 'fluid_container', 'color_header_bg', 'color_body_bg', 'logo_url',
+                'login_twig_template', 'component_twig_template', 'error_twig_template',
+            ]);
+        }
+        $structuralCols = $colFlags['shell']
+            ? ['package_code', 'version', 'params_schema_json']
+            : ['package_code', 'version'];
+        $assignments = [];
+        foreach ($cols as $col) {
+            $incoming = $isSqlite ? "excluded.`{$col}`" : "VALUES(`{$col}`)";
+            $assignments[] = $preserveCustomized
+                ? "`{$col}` = CASE WHEN `updated_at` > `created_at` THEN `{$col}` ELSE {$incoming} END"
+                : "`{$col}` = {$incoming}";
+        }
+        foreach ($structuralCols as $col) {
+            $incoming = $isSqlite ? "excluded.`{$col}`" : "VALUES(`{$col}`)";
+            $assignments[] = "`{$col}` = {$incoming}";
+        }
+        $prefix = $isSqlite ? ' ON CONFLICT(`code`) DO UPDATE SET ' : ' ON DUPLICATE KEY UPDATE ';
 
-        return ' ON DUPLICATE KEY UPDATE `name` = VALUES(`name`), `view_type` = VALUES(`view_type`), '
-            . '`target_scope` = VALUES(`target_scope`), `layout_mode` = VALUES(`layout_mode`), '
-            . '`twig_template` = VALUES(`twig_template`), `style_config_json` = VALUES(`style_config_json`), '
-            . '`package_code` = VALUES(`package_code`), `version` = VALUES(`version`)' . $style . $rich . $shell;
+        return $prefix . implode(', ', $assignments);
     }
 
     /** @param array<string, mixed> $tpl */

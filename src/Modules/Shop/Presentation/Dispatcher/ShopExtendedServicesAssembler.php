@@ -126,6 +126,42 @@ final readonly class ShopExtendedServicesAssembler
     }
 
     /**
+     * @param array<string, mixed>                                          $shared
+     * @param array<string, \App\Core\Layout\Domain\Contract\BlockInterface> $customWidgets
+     */
+    public static function createContentPluginProcessor(
+        array $shared,
+        array $customWidgets,
+        StorefrontLayoutWidgetService $layoutWidgetService,
+        \App\Core\Cms\Application\Service\CmsRichMediaParser $richMediaParser,
+        string $activeLang
+    ): \App\Modules\Shop\Pages\Application\Service\CmsContentPluginProcessor {
+        /** @var BootstrapRouteDispatcher $d */
+        $d = $shared['d'];
+        $posMgr = $d->twig !== null
+            && $d->twig->hasExtension(\App\Core\Layout\Presentation\Twig\TwigPositionExtension::class)
+            ? $d->twig->getExtension(\App\Core\Layout\Presentation\Twig\TwigPositionExtension::class)
+                ->getPositionManager() : null;
+        $renderPos = static function (string $pos, array $ctx) use (
+            $posMgr, $layoutWidgetService, $activeLang
+        ): string {
+            $lang = (string) ($ctx['language_code'] ?? $activeLang);
+            $menuId = isset($ctx['active_menu_id']) && is_int($ctx['active_menu_id']) ? $ctx['active_menu_id'] : null;
+            $vCtx = is_array($ctx['visitor_context'] ?? null) ? $ctx['visitor_context'] : [];
+            return $posMgr !== null
+                ? $posMgr->renderPosition($pos, 'shop', $vCtx + [
+                    'language_code' => $lang, 'current_locale' => $lang, 'menu_item_id' => $menuId ?? 0,
+                ])
+                : $layoutWidgetService->renderPosition($pos, $lang, $menuId, $vCtx);
+        };
+        return new \App\Modules\Shop\Pages\Application\Service\CmsContentPluginProcessor(
+            $shared['pages'], $shared['catalog'], null, $customWidgets, $renderPos,
+            new \App\Modules\Shop\Application\Service\StorefrontTokenResolver($shared['config']),
+            $shared['policy'], $richMediaParser
+        );
+    }
+
+    /**
      * @param array<string, mixed> $shared
      * @return array{
      *     service: \App\Modules\Shop\Customer\Application\Service\ShopCustomerTicketsService,
@@ -146,11 +182,15 @@ final readonly class ShopExtendedServicesAssembler
             $outbox
         );
 
+        $gate = !empty($shared['isShopCtx'])
+            ? \App\Modules\Shop\Application\Security\StorefrontCapabilityGateService::fromPdo($pdo)
+            : null;
+
         return [
             'service' => $service,
             'web'     => new \App\Modules\Shop\Customer\Presentation\Web\ShopCustomerTicketsWebController(
                 $service, $shared['account'], $shared['catalog'], $shared['cart'],
-                $d->twig, $d->psr17Factory, $shared['sessionMgr'], $d->session
+                $d->twig, $d->psr17Factory, $shared['sessionMgr'], $d->session, capabilityGate: $gate
             ),
             'api'     => new \App\Modules\Shop\Customer\Presentation\Api\ShopCustomerTicketsApiController(
                 $d->psr17Factory, $service, $shared['sessionMgr'], $d->session
@@ -302,7 +342,7 @@ final readonly class ShopExtendedServicesAssembler
         if (!$isShopContext) {
             return $syncDefaults + [
                 'base_currency' => '', 'storefront_config' => [], 'storefront_header_menu' => [],
-                'storefront_footer_menu' => [], 'storefront_user_menu' => [],
+                'storefront_footer_menu' => [], 'storefront_user_menu' => [], 'mobile_bottom_menu' => [],
                 'storefront_positions' => [], 'storefront_currencies' => [],
             ];
         }
@@ -329,6 +369,7 @@ final readonly class ShopExtendedServicesAssembler
             'storefront_header_menu' => $menuRouter->getNavigationTree('storefront_header', $activeLang),
             'storefront_footer_menu' => $menuRouter->getNavigationTree('storefront_footer', $activeLang),
             'storefront_user_menu'   => $menuRouter->getNavigationTree('storefront_user', $activeLang),
+            'mobile_bottom_menu'     => $menuRouter->getNavigationTree('mobile_bottom', $activeLang),
             'storefront_currencies'  => $currencies,
             'storefront_positions'   => [],
         ];

@@ -8,6 +8,12 @@
  *              and WCAG 2.2 keyboard interaction layer for `AmmonlyDagCanvas`.
  */
 (function initAmmonlyDagRenderer(root) {
+    function clearDomNode(n) {
+        if (!n) return;
+        if (globalThis.AmmonlyDom?.clear) globalThis.AmmonlyDom.clear(n);
+        else if (n.replaceChildren) n.replaceChildren();
+        else n.textContent = "";
+    }
     const SVG_NS = "http://www.w3.org/2000/svg";
     const NODE_WIDTH = 220;
     const HEADER_OFFSET_Y = 42;
@@ -227,7 +233,7 @@
             return;
         }
         const doc = canvas._doc();
-        canvas.svgEl.innerHTML = "";
+        clearDomNode(canvas.svgEl);
         canvas.nodes.forEach((srcNode, srcId) => {
             Object.keys(srcNode.outputs).forEach((outClass, outIdx) => {
                 const conns = srcNode.outputs[outClass]?.connections || [];

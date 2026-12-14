@@ -60,6 +60,8 @@ final readonly class CmsArticleNode implements PageNodeInterface
         string $infoBlockPosition = 'above',
         ?string $iconClass = null,
         public ?string $displayOptionsJson = null,
+        public ?string $allowedProfileIds = null,
+        public ?string $allowedAccessIds = null,
     ) {
         $this->content = $alreadySanitized ? $content : HtmlSanitizerService::sanitizeRichText($content);
         $this->introDisplayMode = self::choice($introDisplayMode, self::ALLOWED_INTRO_MODES, 'both');
@@ -109,6 +111,8 @@ final readonly class CmsArticleNode implements PageNodeInterface
             infoBlockPosition: (string) ($row['info_block_position'] ?? 'above'),
             iconClass: self::nullStr($row['icon_class'] ?? null),
             displayOptionsJson: self::nullStr($row['display_options_json'] ?? null),
+            allowedProfileIds: self::nullStr($row['allowed_profile_ids'] ?? null),
+            allowedAccessIds: self::nullStr($row['allowed_access_ids'] ?? null),
         );
     }
 
@@ -121,7 +125,7 @@ final readonly class CmsArticleNode implements PageNodeInterface
             $this->imageAlt, $this->publishUp, $this->createdAt, $this->updatedAt, $this->sidebarPosition,
             $this->subtitle, $this->showToc, $this->isFeatured, $this->hits, $this->tags, $this->layoutConfigJson,
             true, $this->introDisplayMode, $this->introTag, $this->infoBlockPosition, $this->iconClass,
-            $this->displayOptionsJson
+            $this->displayOptionsJson, $this->allowedProfileIds, $this->allowedAccessIds
         );
     }
 
@@ -196,6 +200,8 @@ final readonly class CmsArticleNode implements PageNodeInterface
             'slug'                 => $this->slug,
             'category_id'          => $this->categoryId,
             'view_access'          => $this->viewAccess,
+            'allowed_profile_ids'  => $this->allowedProfileIds,
+            'allowed_access_ids'   => $this->allowedAccessIds,
             'tags'                 => $this->tags,
             'icon_class'           => $this->iconClass,
             'layout_config_json'   => $this->layoutConfigJson,

@@ -9,14 +9,23 @@
  */
 
 (() => {
+    function clearDomNode(n) {
+        if (!n) return;
+        if (globalThis.AmmonlyDom?.clear) globalThis.AmmonlyDom.clear(n);
+        else if (n.replaceChildren) n.replaceChildren();
+        else n.textContent = "";
+    }
     const __t = (s) => (globalThis.AmmonlyUtils?.t || globalThis.t)?.(s) ?? s;
     const escapeHtml = (s) => globalThis.AmmonlyUtils?.escapeHtml?.(s) ?? String(s ?? "")
         .replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;").replaceAll('"', "&quot;");
     const cssEsc = (v) => (globalThis.CSS?.escape ? globalThis.CSS.escape(String(v)) : String(v));
 
-    function getCsrfToken() {
-        return document.querySelector('meta[name="csrf-token"]')?.getAttribute("content") || "";
-    }
+    const getCsrfToken = () => globalThis.AmmonlyApiClient?.getCsrfToken?.()
+        || globalThis.AmmonlyUtils?.getCsrfToken?.()
+        || (typeof document !== "undefined"
+            ? (document.querySelector?.('meta[name="csrf-token"]')?.getAttribute?.("content")
+                || document.querySelector?.('meta[name="csrf-token"]')?.content || "")
+            : "");
 
     function showStatus(indicator, text, tone = "success") {
         if (!indicator) return;
@@ -34,24 +43,10 @@
     }
 
     async function apiRequest(url, method = "GET", body = null) {
-        const headers = {
-            "Accept": "application/json",
+        return globalThis.AmmonlyApiClient.request(url, method, body, {
+            Accept: "application/json",
             "X-CSRF-Token": getCsrfToken(),
-            "X-Requested-With": "XMLHttpRequest",
-        };
-        const options = { method, headers, credentials: "same-origin" };
-
-        if (body !== null) {
-            headers["Content-Type"] = "application/json";
-            options.body = JSON.stringify(body);
-        }
-
-        const res = await fetch(url, options);
-        if (!res.ok) {
-            const err = await res.json().catch(() => ({ error: "Request failed" }));
-            throw new Error(err.error || `HTTP ${res.status}`);
-        }
-        return res.json();
+        });
     }
 
     class ProfileseMatrixManager {
@@ -155,7 +150,7 @@
 
         render() {
             if (!this.tbody) return;
-            this.tbody.innerHTML = "";
+            clearDomNode(this.tbody);
             const clientModules = this.modules.filter((m) => (m.scope === "client" || m.is_client));
             const adminModules = this.modules.filter((m) => (m.scope !== "client" && !m.is_client));
             const sync = globalThis.AmmonlyProfileMatrixSync;

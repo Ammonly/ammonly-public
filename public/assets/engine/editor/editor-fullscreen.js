@@ -301,16 +301,29 @@
         }
     });
 
-    document.addEventListener("keydown", function handleZenKeyboard(event) {
-        if (!document.body.classList.contains(BODY_LOCK_CLASS)) {
+    function registerScopedKeydown(scopeId, handler) {
+        if (globalThis.AmmonlyKeyboardManager?.registerScoped) {
+            globalThis.AmmonlyKeyboardManager.registerScoped(scopeId, handler);
             return;
         }
+        const docRef = globalThis.document;
+        docRef?.addEventListener?.("keydown", handler);
+    }
+
+    registerScopedKeydown("editor_fullscreen", function handleZenKeyboard(event) {
+        if (!document.body.classList.contains(BODY_LOCK_CLASS)) {
+            return false;
+        }
+        let handled = false;
         if (event.key === "Escape") {
             closeZenMode();
+            handled = true;
         } else if (isSaveShortcut(event)) {
             event.preventDefault();
             globalThis.AmmonlyEditorSync?.handleZenSave();
+            handled = true;
         }
+        return handled;
     });
 
     document.addEventListener("submit", function handleFormSubmitBeforeZen() {

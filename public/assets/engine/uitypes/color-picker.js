@@ -10,6 +10,12 @@
  */
 
 (function (root) {
+    function clearDomNode(n) {
+        if (!n) return;
+        if (globalThis.AmmonlyDom?.clear) globalThis.AmmonlyDom.clear(n);
+        else if (n.replaceChildren) n.replaceChildren();
+        else n.textContent = "";
+    }
     /**
      * Converts HSL values to a 6-digit hex color string.
      *
@@ -118,7 +124,7 @@
      */
     function renderFreshSwatches(wrapper, fKey) {
         const newColors = generateHarmoniousPalette(10);
-        wrapper.innerHTML = "";
+        clearDomNode(wrapper);
         newColors.forEach((hex, idx) => {
             const btn = document.createElement("button");
             btn.type = "button";

@@ -38,9 +38,7 @@
         const mod = root.dataset.module || "";
         const id = Number.parseInt(root.dataset.recordId || "0", 10);
         const basePath = root.dataset.basePath || "";
-        const tier = (root.dataset.tier || "").trim();
-        const qs = tier !== "" ? `?tier=${encodeURIComponent(tier)}` : "";
-        return `${basePath}/api/v1/engine/${encodeURIComponent(mod)}/${id}${qs}`;
+        return `${basePath}/api/v1/engine/${encodeURIComponent(mod)}/${id}`;
     }
 
     function mergeParamsJsonWithHtml(rawJson, html) {
@@ -222,7 +220,7 @@
         if (saveBtn) saveBtn.disabled = true;
         setStatus(t("Saving content...", "Saving content..."), "primary");
         try {
-            const resp = await globalThis.fetch(buildApiUrl(root), {
+            const resp = await globalThis.AmmonlyApiClient.raw(buildApiUrl(root), {
                 method: "PUT",
                 headers: {
                     "Content-Type": "application/json",

@@ -335,9 +335,9 @@ final readonly class SystemUpdatesApiController
     {
         $issuer = $request->getAttribute('issuer_tier');
         $appTier = $request->getAttribute('app_tier');
-        return $issuer instanceof AppTier && $issuer->isPanel()
+        return $issuer instanceof AppTier && $issuer->isControlPlane()
             && $request->getAttribute('tier_signature_verified') === true
-            && $appTier instanceof AppTier && !$appTier->isPanel();
+            && $appTier instanceof AppTier && !$appTier->isControlPlane();
     }
     private function authorizeActorAndScope(
         ServerRequestInterface $request, PermissionContext $ctx, bool $mutation,
@@ -385,12 +385,12 @@ final readonly class SystemUpdatesApiController
     {
         $attrTier = $request->getAttribute('app_tier');
         $runtimeTier = $attrTier instanceof AppTier ? $attrTier : (new TierPrefixResolver())->resolveTier();
-        if (!$runtimeTier->isPanel()) {
+        if (!$runtimeTier->isControlPlane()) {
             return $runtimeTier;
         }
         $expTier = ($explicit !== null && trim($explicit) !== '')
             ? AppTier::tryFromProfile(strtolower(trim($explicit))) : null;
-        $q = $request->getQueryParams()['tier'] ?? $request->getQueryParams()['target_tier'] ?? null;
+        $q = \App\Core\Engine\Application\Service\SystemLevelResolver::extractRequestTier($request);
         $qTier = is_string($q) && trim($q) !== '' ? AppTier::tryFromProfile(strtolower(trim($q))) : null;
         return $expTier ?? $qTier ?? $runtimeTier;
     }

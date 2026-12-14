@@ -151,7 +151,7 @@ final readonly class SqlMetadataRepository implements MetadataRepositoryInterfac
     private function isRowAllowedForActiveTier(array $row): bool
     {
         $activeTier = AppTier::tryFromPrefix($this->tablePrefix) ?? (new TierPrefixResolver())->resolveTier();
-        if ($activeTier->isPanel()) {
+        if ($activeTier->isControlPlane()) {
             return true;
         }
         if (isset($row['tier_id']) && is_numeric($row['tier_id'])) {
@@ -195,9 +195,14 @@ final readonly class SqlMetadataRepository implements MetadataRepositoryInterfac
 
     public function findRelationsBySourceModule(int $sourceModuleId): array
     {
-        $sql = self::SELECT_1M_REL_FIELDS . " FROM `{$this->tablePrefix}core_relation_1m_records` r "
-            . "JOIN `{$this->tablePrefix}core_module_records` sm ON sm.`id` = r.`source_module_id` "
-            . "JOIN `{$this->tablePrefix}core_module_records` tm ON tm.`id` = r.`target_module_id` "
+        $modTable = "{$this->tablePrefix}core_module_records";
+        $capCols = SqlTableSchemaHelper::hasColumn($this->pdo, $modTable, 'has_kanban')
+            && SqlTableSchemaHelper::hasColumn($this->pdo, $modTable, 'has_calendar')
+            ? ', tm.`has_kanban` AS `target_module_has_kanban`, tm.`has_calendar` AS `target_module_has_calendar`'
+            : '';
+        $sql = self::SELECT_1M_REL_FIELDS . $capCols . " FROM `{$this->tablePrefix}core_relation_1m_records` r "
+            . "JOIN `{$modTable}` sm ON sm.`id` = r.`source_module_id` "
+            . "JOIN `{$modTable}` tm ON tm.`id` = r.`target_module_id` "
             . 'WHERE r.`source_module_id` = :source_module_id AND r.`is_active` = 1 '
             . 'ORDER BY r.`sort_order` ASC, r.`id` ASC';
         $stmt = $this->pdo->prepare($sql);

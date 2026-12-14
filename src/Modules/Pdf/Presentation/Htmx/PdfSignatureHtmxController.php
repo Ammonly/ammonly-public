@@ -8,6 +8,7 @@ namespace App\Modules\Pdf\Presentation\Htmx;
 
 defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
+use App\Shared\Infrastructure\Validation\RequestValidationService;
 use App\Core\Engine\Application\Security\PermissionContextFactory;
 use App\Core\Engine\Application\Security\PermissionGuard;
 use App\Core\Engine\Application\Service\UniversalCrudServiceInterface;
@@ -99,8 +100,7 @@ final readonly class PdfSignatureHtmxController
      */
     public function saveSignature(ServerRequestInterface $request): ResponseInterface
     {
-        $parsedBody = $request->getParsedBody();
-        $data = is_array($parsedBody) ? $parsedBody : [];
+        $data = RequestValidationService::extractBody($request);
 
         $module = strtolower(trim((string) ($data['module_name'] ?? $data['module'] ?? 'tickets')));
         $recordId = (int) ($data['record_id'] ?? 0);

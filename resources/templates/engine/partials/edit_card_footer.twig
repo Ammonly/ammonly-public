@@ -13,8 +13,7 @@
     {% set route_suffix = contextual_route starts with '/' ? contextual_route : ('/' ~ contextual_route) %}
     {% set contextual_route = current_base ~ route_suffix %}
 {% endif %}
-{% set tier_query = (current_level is defined and current_level != '')
-    ? '?tier=' ~ (current_level|e('url')) : '' %}
+{% set tier_query = '' %}
 <div class="card-footer bg-body-tertiary py-2 px-3 border-top
             d-flex justify-content-between align-items-center gap-1 flex-wrap">
     <div class="d-flex align-items-center gap-1 engine-footer-modes-wrapper">

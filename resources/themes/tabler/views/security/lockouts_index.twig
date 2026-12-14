@@ -51,8 +51,10 @@
         </div>
 
         <div class="d-flex align-items-center gap-2">
-            {% if app_profile == 'panel' %}
-            <a href="{{ base_path|default('') }}/settings/parameters?tier={{ active_tier|default('panel') }}"
+            {% set is_control_plane = is_control_plane_tier
+                |default('control_plane' in (active_tier_capabilities|default([]))) %}
+            {% if is_control_plane %}
+            <a href="{{ base_path|default('') }}/settings/parameters"
                class="btn btn-sm btn-outline-secondary">
                 <i class="bi bi-sliders2 me-1" aria-hidden="true"></i>
                 {{ 'security.configure_parameters'|trans('security')|default('Configure Parameters') }}
@@ -153,7 +155,8 @@
                       hx-get="{{ base_path|default('') }}/htmx/security/lockouts/list"
                       hx-target="#lockouts-table-container"
                       hx-trigger="submit, change from:select">
-                    <input type="hidden" name="tier" value="{{ active_tier|default('panel') }}">
+                    {% set lockout_tier = active_tier|default(current_level|default('')) %}
+                    <input type="hidden" name="tier" value="{{ lockout_tier|e('html_attr') }}">
                     <select name="status" class="form-select form-select-sm" aria-label="Filter by Status">
                         <option value="">{{ 'security.status_all'|trans('security')|default('All Statuses') }}</option>
                         <option value="active" selected>

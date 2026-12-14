@@ -11,12 +11,15 @@ defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 use App\Core\Cms\Application\Service\CategoryHierarchyRouter;
 use App\Core\Security\{Http\SafeRedirectPathNormalizer, Tier\Policy\StorefrontViewAccessPolicy};
 use App\Core\Seo\Application\Service\SiteIdentitySchemaBuilder;
+use App\Core\Template\Application\Service\ViewTemplateResolverService;
 use App\Modules\Shop\Catalog\Application\Service\{
-    SchemaOrgAndHreflangBuilder, ShopCatalogQueryFilterService, ShopCatalogService, ShopCategoryHierarchyService
+    SchemaOrgAndHreflangBuilder, ShopCatalogQueryFilterService, ShopCatalogService,
+    ShopCategoryHierarchyService, ShopProductComparisonService
 };
 use App\Modules\Shop\Catalog\Domain\Model\{CatalogEntityTranslation, Category, Product, ShopService};
 use App\Modules\Shop\Presentation\Service\{
-    StorefrontBaseUrlResolver, StorefrontMultilingualRouteService, StorefrontWebContextHelper
+    StorefrontBaseUrlResolver, StorefrontMultilingualRouteService,
+    StorefrontThemeModeResolver, StorefrontWebContextHelper
 };
 use Psr\Http\Message\{ResponseFactoryInterface, ResponseInterface, ServerRequestInterface};
 use Twig\Environment as TwigEnvironment;
@@ -320,6 +323,46 @@ final readonly class ShopCatalogLocalizationPresenter
         return [
             'hreflang_tags'          => $alternates !== [] ? $builder->buildHreflangTags($alternates, $defaultLoc) : [],
             'language_switcher_urls' => $switcherUrls,
+        ];
+    }
+
+    /**
+     * Returns lightweight `#catalog-workspace` partial context when HTMX requests only the workspace fragment,
+     * skipping full layout, navigation tree, customer/cart lookups, and JSON-LD rendering.
+     *
+     * @return array{template: string, context: array<string, mixed>}|null
+     */
+    public function tryResolveWorkspacePartialContext(
+        ServerRequestInterface $request,
+        ?ViewTemplateResolverService $templateResolver,
+        string $tplType = 'shop_catalog',
+        ?int $tplId = null
+    ): ?array {
+        $partialTpl = 'shop/partials/_catalog_workspace_partial.twig';
+        $hxTarget = ltrim(trim($request->getHeaderLine('HX-Target')), '#');
+        $isPartial = strtolower($request->getHeaderLine('HX-Request')) === 'true'
+            && strtolower($request->getHeaderLine('HX-History-Restore-Request')) !== 'true'
+            && in_array($hxTarget, ['catalog-workspace', 'catalog-grid-items'], true)
+            && $this->twig->getLoader()->exists($partialTpl);
+        if (!$isPartial) {
+            return null;
+        }
+        $resolved = $templateResolver?->resolveViewTemplate($tplType, $tplId);
+        $prefix = StorefrontBaseUrlResolver::resolveShopPathPrefix($request);
+
+        return [
+            'template' => $partialTpl,
+            'context'  => [
+                'base_path'     => $prefix !== '' ? $prefix : '/shop',
+                'view_template' => $resolved,
+                'compare_ids'   => ShopProductComparisonService::parseIds(
+                    (string) ($request->getCookieParams()['shop_compare_ids'] ?? '')
+                ),
+                'style_config'  => StorefrontThemeModeResolver::enrichStyleConfig(
+                    $request,
+                    $resolved['style_config'] ?? []
+                ),
+            ],
         ];
     }
 }

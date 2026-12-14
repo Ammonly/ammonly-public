@@ -119,9 +119,9 @@ final readonly class ModuleWidgetAutoInstaller
     {
         $normalized = str_replace('\\', '/', $filePath);
         $tier = AppTier::fromProfile($profile);
-        $blocked = ($tier->isPanel() && str_contains($normalized, '/src/Modules/User/'))
-            || (!$tier->isPanel() && str_contains($normalized, '/src/Modules/Admin/'))
-            || (!$tier->isShop() && !$tier->isPanel() && str_contains($normalized, '/src/Modules/Shop/'));
+        $blocked = ($tier->isControlPlane() && str_contains($normalized, '/src/Modules/User/'))
+            || (!$tier->isControlPlane() && str_contains($normalized, '/src/Modules/Admin/'))
+            || (!$tier->isStorefront() && !$tier->isControlPlane() && str_contains($normalized, '/src/Modules/Shop/'));
 
         return !$blocked;
     }
@@ -238,7 +238,7 @@ final readonly class ModuleWidgetAutoInstaller
         $tier = AppTier::fromProfile($profile);
 
         return in_array($tier->tierId(), $hosts, true)
-            || ($tier->isCrm() && in_array(2, $hosts, true));
+            || ($tier->hasCapability('crm') && in_array(2, $hosts, true));
     }
 
     /**

@@ -15,7 +15,7 @@ return [
     'table_name' => \App\Core\Tier\Domain\Model\AppTier::from('panel')->coreTable('relation_1m_records'),
     'table_alias' => 'rel',
     'route_url' => '/system/relations-1m',
-    'api_endpoint' => '/htmx/engine/system_relations_1m/list',
+    'api_endpoint' => '/api/v1/engine/system_relations_1m/list',
     'icon_class' => 'bi bi-arrow-down-right-square',
     'description' => '1:M relations and related view tabs catalog',
     'id' => 24,

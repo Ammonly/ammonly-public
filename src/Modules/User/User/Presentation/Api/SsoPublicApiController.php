@@ -322,7 +322,7 @@ final readonly class SsoPublicApiController
         if (!empty($result['mfa_enrollment_required'])) {
             $this->session?->set('mfa_enrollment_required', true);
             $base = rtrim($tier->baseUri($request->getUri()->getHost()), '/');
-            $result['mfa_enrollment_url'] = $tier->isShop()
+            $result['mfa_enrollment_url'] = $tier->isStorefront()
                 ? '/shop/account/security?mfa_setup=1'
                 : ($base . '/profile?mfa_setup=1');
         }

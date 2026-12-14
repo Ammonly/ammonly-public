@@ -75,6 +75,8 @@ final readonly class ShopPage implements PageNodeInterface
         public ?string $tags = null,
         ?string $iconClass = null,
         public ?string $displayOptionsJson = null,
+        public ?string $allowedProfileIds = null,
+        public ?string $allowedAccessIds = null,
     ) {
         $this->content = $alreadySanitized ? $content : HtmlSanitizerService::sanitizeRichText($content);
         $this->titleTag = self::allowedChoice($titleTag, self::ALLOWED_TITLE_TAGS, 'h1');
@@ -93,7 +95,7 @@ final readonly class ShopPage implements PageNodeInterface
             $this->owner, $this->coOwners, $this->subtitle, $this->titleTag, $this->introDisplayMode,
             $this->introTag, $this->infoBlockPosition, $this->showToc, $this->sidebarPosition, $this->imageAlt,
             $this->metaRobots, $this->canonicalUrl, $this->layoutConfigJson, true, $this->tags, $this->iconClass,
-            $this->displayOptionsJson
+            $this->displayOptionsJson, $this->allowedProfileIds, $this->allowedAccessIds
         );
     }
 
@@ -166,6 +168,8 @@ final readonly class ShopPage implements PageNodeInterface
             tags: self::nullableString($row['tags'] ?? null),
             iconClass: self::nullableString($row['icon_class'] ?? null),
             displayOptionsJson: self::nullableString($row['display_options_json'] ?? null),
+            allowedProfileIds: self::nullableString($row['allowed_profile_ids'] ?? null),
+            allowedAccessIds: self::nullableString($row['allowed_access_ids'] ?? null),
         );
     }
 
@@ -272,7 +276,10 @@ final readonly class ShopPage implements PageNodeInterface
     public function toPublicDetailArray(): array
     {
         $row = $this->toArray();
-        unset($row['owner'], $row['co_owners'], $row['view_access']);
+        unset(
+            $row['owner'], $row['co_owners'], $row['view_access'],
+            $row['allowed_profile_ids'], $row['allowed_access_ids']
+        );
 
         return $row;
     }
@@ -339,6 +346,8 @@ final readonly class ShopPage implements PageNodeInterface
             'tags'                 => $this->tags,
             'owner'                => $this->owner,
             'co_owners'            => $this->coOwners,
+            'allowed_profile_ids'  => $this->allowedProfileIds,
+            'allowed_access_ids'   => $this->allowedAccessIds,
         ];
     }
 

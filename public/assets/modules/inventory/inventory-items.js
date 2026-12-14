@@ -151,6 +151,15 @@
         }
     }
 
+    function registerScopedKeydown(scopeId, handler) {
+        if (globalThis.AmmonlyKeyboardManager?.registerScoped) {
+            globalThis.AmmonlyKeyboardManager.registerScoped(scopeId, handler);
+            return;
+        }
+        const docRef = globalThis.document;
+        docRef?.addEventListener?.("keydown", handler);
+    }
+
     // Attach DOM and HTMX lifecycle listeners
     document.addEventListener("DOMContentLoaded", () => {
         globalThis.AmmonlyInventorySortable?.init();
@@ -177,7 +186,7 @@
             }
         });
 
-        document.addEventListener("keydown", (event) => {
+        registerScopedKeydown("inventory_items", (event) => {
             const target = event.target;
             if (target instanceof HTMLElement && target.classList.contains("input-item-name")) {
                 globalThis.AmmonlyInventoryCatalog?.handleItemNameKeyDown(event, target);

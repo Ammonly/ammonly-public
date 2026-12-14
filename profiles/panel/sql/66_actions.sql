@@ -53,7 +53,7 @@ VALUES
  'webmail-download-raw', 'bi bi-file-earmark-code', 'btn-outline-secondary', 0, NULL, 75, 1, 1, 1, 1, 1),
 (18, NULL, 'calendar_export_ics', 'Export (.ics)', 'record_detail', 'single',
  'calendar-export-ics', 'bi bi-calendar-event', 'btn-outline-secondary', 0, NULL, 80, 1, 1, 1, 1, 1),
-(19, NULL, 'map_export_gpx', 'Export Route (.gpx)', 'record_detail', 'single',
+(19, NULL, 'map_export_gpx', 'Export Route (.gpx)', 'system', 'global',
  'map-export-gpx', 'bi bi-compass', 'btn-outline-secondary', 0, NULL, 85, 1, 1, 1, 1, 1),
 (20, NULL, 'change_language', 'Change Interface Language', 'system', 'global',
  'system-change-language', 'bi bi-translate', 'btn-outline-secondary', 0, NULL, 100, 1, 1, 1, 1, 1),
@@ -194,7 +194,14 @@ VALUES
  NULL, 18, 1, 1, 1, 1, 1),
 (75, 65, 'manage', 'Manage System & Cross-Module Nodes', 'record_detail', 'single',
  'workflow-manage-privileged-nodes', 'bi bi-diagram-3-fill', 'btn-outline-warning', 0,
- NULL, 20, 1, 1, 1, 1, 1)
+ NULL, 20, 1, 1, 1, 1, 1),
+(76, 115, 'change_level', 'Change Debug Log Level', 'record_detail', 'single',
+ 'debugging-change-level', 'bi bi-sliders', 'btn-outline-warning', 0, NULL, 265, 1, 1, 1, 1, 1),
+(77, 115, 'clear_logs', 'Clear Debug Logs', 'record_detail', 'single',
+ 'debugging-clear-logs', 'bi bi-trash', 'btn-outline-danger', 1,
+ 'Clear all system debug log files?', 270, 1, 1, 1, 1, 1),
+(78, 115, 'download_logs', 'Download Debug Logs', 'record_detail', 'single',
+ 'debugging-download-logs', 'bi bi-download', 'btn-outline-primary', 0, NULL, 275, 1, 1, 1, 1, 1)
 
 ON DUPLICATE KEY UPDATE
   `module_id` = VALUES(`module_id`),

@@ -11,21 +11,22 @@
 (function () {
     const t = (key, fallback) => String((globalThis.AmmonlyUtils?.t || globalThis.t)?.(key) ?? (fallback ?? key));
 
-    function getCsrfToken() {
-        return globalThis.document?.querySelector('meta[name="csrf-token"]')?.getAttribute("content")
-            || globalThis.document?.querySelector('input[name="_csrf"]')?.value
-            || "";
-    }
+    const getCsrfToken = () => globalThis.AmmonlyApiClient?.getCsrfToken?.()
+        || globalThis.AmmonlyUtils?.getCsrfToken?.()
+        || (typeof document !== "undefined"
+            ? (document.querySelector?.('meta[name="csrf-token"]')?.getAttribute?.("content")
+                || document.querySelector?.('meta[name="csrf-token"]')?.content || "")
+            : "");
 
-    async function apiFetch(url, method, body) {
+    async function apiFetch(url, method, body, tier = "") {
         const resolvedUrl = globalThis.AmmonlyUtils?.prefixPath?.(url) || url;
         const headers = {
             "Accept": "application/json", "Content-Type": "application/json", "X-CSRF-Token": getCsrfToken(),
         };
         const appTier = globalThis.document?.body?.dataset?.appTier || "";
         if (appTier) headers["X-App-Tier"] = appTier;
-        const res = await fetch(resolvedUrl, {
-            method, headers, body: body !== undefined ? JSON.stringify(body) : undefined,
+        const res = await globalThis.AmmonlyApiClient.raw(resolvedUrl, {
+            method, headers, ...(tier ? { tier } : {}), body: body !== undefined ? JSON.stringify(body) : undefined,
         });
         const json = await res.json().catch(() => ({}));
         return { ok: res.ok, status: res.status, json };
@@ -134,9 +135,10 @@
             if (opts.targetModule) params.set("target_module", opts.targetModule);
             if (opts.stageField) params.set("stage_field", opts.stageField);
             if (opts.recordId) params.set("record_id", String(opts.recordId));
-            if (state.tier) params.set("tier", state.tier);
 
-            const res = await apiFetch(`/api/v1/engine/checklist/designer?${params.toString()}`, "GET");
+            const qs = params.toString();
+            const url = qs ? `/api/v1/engine/checklist/designer?${qs}` : "/api/v1/engine/checklist/designer";
+            const res = await apiFetch(url, "GET", undefined, state.tier);
             if (res.ok && res.json?.data) {
                 showFeedback(feedbackEl, "info", "");
                 applyPayload(res.json.data);
@@ -320,8 +322,7 @@
                 return;
             }
             resetDeleteConfirm();
-            const qs = state.tier ? `?level=${encodeURIComponent(state.tier)}` : "";
-            const res = await apiFetch(`/api/v1/engine/checklist/${id}${qs}`, "DELETE");
+            const res = await apiFetch(`/api/v1/engine/checklist/${id}`, "DELETE");
             if (res.ok) {
                 state.selectedItemId = null;
                 await loadDesigner({ targetModule: state.selectedModule, stageField: state.selectedStageField });

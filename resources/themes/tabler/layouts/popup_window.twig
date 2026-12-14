@@ -7,7 +7,7 @@
 #}
 <!DOCTYPE html>
 <html lang="{{ current_locale|default('pl')|e('html_attr') }}"
-      data-tier="{{ active_tier|default('panel')|e('html_attr') }}"
+      data-tier="{{ active_tier|default(app_profile|default(''))|e('html_attr') }}"
       data-registered-tier="1"
       data-theme="{{ active_theme|default('tabler')|e('html_attr') }}"
       data-bs-theme="{{ active_theme_mode|default('light')|e('html_attr') }}"
@@ -23,7 +23,7 @@
     <script {{ csp_script_attr() }} src="{{ asset('/assets/js/trusted-types-policy.js') }}"></script>
     <script {{ csp_script_attr() }} src="{{ asset('/assets/shared/js/theme-init.js') }}"></script>
     {% set defaultSiteName = app_name|default(
-        app_profile == 'crm' ? 'Ammonly User' : 'Ammonly Admin'
+        'Ammonly ' ~ (active_tier_display_name|default('Enterprise'))
     ) %}
     <title>{{ pageTitle|default(app_name) }} | {{ defaultSiteName }}</title>
     <link rel="icon" type="image/x-icon" href="/favicon.ico">
@@ -48,18 +48,19 @@
             charset="utf-8" defer></script>
     <script {{ csp_script_attr() }} src="{{ asset('/assets/js/error-logger.js') }}" defer></script>
 </head>
-{% set runtime_tier_val = active_tier|default(app_profile|default('panel')) %}
+{% set runtime_tier_val = active_tier|default(app_profile|default('')) %}
 <body hx-headers='{"X-CSRF-Token": "{{ csrf_token() }}", "X-App-Tier": "{{ runtime_tier_val|e('js') }}"}'
       class="bg-body-tertiary"
       data-app-tier="{{ runtime_tier_val|e('html_attr') }}"
       data-base-path="{{ base_path|default('')|e('html_attr') }}"
       data-app-env="{{ app_env|default('prod')|e('html_attr') }}"
       data-app-debug="{{ app_debug ? '1' : '0' }}"
-      data-user-working-hours-start="{{ current_user.working_hours_start|default('08:00')|e('html_attr') }}"
-      data-user-working-hours-end="{{ current_user.working_hours_end|default('16:00')|e('html_attr') }}"
-      data-user-meeting-duration="{{ current_user.default_meeting_duration|default(30)|e('html_attr') }}"
-      data-user-all-day-hours="{{ current_user.default_all_day_hours|default(8)|e('html_attr') }}"
-      data-user-time-precision="{{ current_user.default_time_precision|default(5)|e('html_attr') }}">
+      {% set cu_win = current_user() %}
+      data-user-working-hours-start="{{ cu_win.working_hours_start|default('08:00')|e('html_attr') }}"
+      data-user-working-hours-end="{{ cu_win.working_hours_end|default('16:00')|e('html_attr') }}"
+      data-user-meeting-duration="{{ cu_win.default_meeting_duration|default(30)|e('html_attr') }}"
+      data-user-all-day-hours="{{ cu_win.default_all_day_hours|default(8)|e('html_attr') }}"
+      data-user-time-precision="{{ cu_win.default_time_precision|default(5)|e('html_attr') }}">
 
     <a href="#main-content"
        class="visually-hidden-focusable btn btn-primary position-absolute top-0 start-0 m-2 z-3">
@@ -115,22 +116,6 @@
             src="{{ asset('/assets/engine/form/engine-field-help.js') }}" defer></script>
     <script {{ csp_script_attr() }} src="{{ asset('/assets/js/password-creator.js') }}" defer></script>
     <script {{ csp_script_attr() }} src="{{ asset('/assets/js/record-password-change.js') }}" defer></script>
-    <script {{ csp_script_attr() }}
-            src="{{ asset('/assets/shared/js/email-composer-window.js') }}" defer></script>
-    <script {{ csp_script_attr() }}
-            src="{{ asset('/assets/shared/js/email-composer-recipients-parser.js') }}" defer></script>
-    <script {{ csp_script_attr() }}
-            src="{{ asset('/assets/shared/js/email-composer-recipients.js') }}" defer></script>
-    <script {{ csp_script_attr() }}
-            src="{{ asset('/assets/shared/js/email-composer-autocomplete.js') }}" defer></script>
-    <script {{ csp_script_attr() }}
-            src="{{ asset('/assets/shared/js/email-composer-address-book-table.js') }}" defer></script>
-    <script {{ csp_script_attr() }}
-            src="{{ asset('/assets/shared/js/email-composer-address-book.js') }}" defer></script>
-    <script {{ csp_script_attr() }}
-            src="{{ asset('/assets/shared/js/email-composer-form.js') }}" defer></script>
-    <script {{ csp_script_attr() }}
-            src="{{ asset('/assets/shared/js/email-composer.js') }}" defer></script>
     <script {{ csp_script_attr() }}
             src="{{ asset('/assets/engine/editor/editor-fullscreen.js') }}" defer></script>
     <script {{ csp_script_attr() }}

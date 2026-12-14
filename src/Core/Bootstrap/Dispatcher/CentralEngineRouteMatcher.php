@@ -81,7 +81,7 @@ final readonly class CentralEngineRouteMatcher
         Psr17Factory $psr17Factory
     ): ?ResponseInterface {
         $isRemote = $instanceContextManager !== null && $instanceContextManager->isRemote();
-        $activeHostId = $isRemote ? 2 : 1;
+        $activeHostId = $isRemote ? max(2, $instanceContextManager->getActiveInstanceId()) : 1;
         if (!$isRemote || $matchedModule->isAvailableForHost($activeHostId)) {
             return null;
         }

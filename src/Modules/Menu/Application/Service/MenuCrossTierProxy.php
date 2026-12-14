@@ -94,7 +94,7 @@ final readonly class MenuCrossTierProxy
 
     private function resolvePanelSessionTierId(): ?int
     {
-        if (!$this->localTier->isPanel()) {
+        if (!$this->localTier->supportsMultiTierManagement()) {
             return null;
         }
         $sessionSlug = $this->sessionLevelProvider !== null
@@ -104,16 +104,16 @@ final readonly class MenuCrossTierProxy
             ? AppTier::tryFromProfile($sessionSlug)
             : null;
 
-        return ($sessionTier !== null && !$sessionTier->isPanel()) ? $sessionTier->tierId() : null;
+        return ($sessionTier !== null && !$sessionTier->isControlPlane()) ? $sessionTier->tierId() : null;
     }
 
     /**
-     * Resolves the paired remote `UserInstance` when Panel manages a workload tier without a local table.
+     * Resolves the paired remote `UserInstance` when Control Plane manages a workload tier without a local table.
      */
     public function resolveRemoteForTier(int $targetTierId): ?UserInstance
     {
         $targetTier = AppTier::tryFromTierId($targetTierId);
-        if (!$this->localTier->isPanel() || $targetTier === null || $targetTier->isPanel()) {
+        if (!$this->localTier->supportsMultiTierManagement() || $targetTier === null || $targetTier->isControlPlane()) {
             return null;
         }
         if ($this->pdo !== null && SqlTableSchemaHelper::tableExists($this->pdo, $targetTier->menuTable())) {

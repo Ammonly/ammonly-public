@@ -9,36 +9,16 @@
  */
 (() => {
     const __t = (s) => (globalThis.AmmonlyUtils?.t || globalThis.t)?.(s) ?? s;
-    function getCsrfToken() {
-        const meta = document.querySelector('meta[name="csrf-token"]');
-        if (meta) {
-            return meta.getAttribute("content");
-        }
-        const bodyHeaders = document.body.getAttribute("hx-headers");
-        if (bodyHeaders) {
-            try {
-                const parsed = JSON.parse(bodyHeaders);
-                return parsed["X-CSRF-Token"] || "";
-            } catch {
-                return "";
-            }
-        }
-        return "";
-    }
+    const getCsrfToken = () => globalThis.AmmonlyApiClient?.getCsrfToken?.()
+        || globalThis.AmmonlyUtils?.getCsrfToken?.()
+        || (typeof document !== "undefined"
+            ? (document.querySelector?.('meta[name="csrf-token"]')?.getAttribute?.("content")
+                || document.querySelector?.('meta[name="csrf-token"]')?.content || "")
+            : "");
 
-    function showToast(message, type = "success") {
-        if (globalThis.AmmonlyUtils?.showToast) {
-            globalThis.AmmonlyUtils.showToast(type, message);
-            return;
-        }
-        if (globalThis.AppToast && typeof globalThis.AppToast.show === "function") {
-            globalThis.AppToast.show(message, type);
-            return;
-        }
-        if (typeof globalThis.showToast === "function") {
-            globalThis.showToast(type, message);
-        }
-    }
+    const showToast = (msg, type = "info") => (globalThis.AmmonlyUtils?.showToast
+        ? globalThis.AmmonlyUtils.showToast(type, msg)
+        : (globalThis.ToastNotifier?.show?.(msg, type) ?? globalThis.showToast?.(msg, type)));
 
     let bulkListenersBound = false;
 
@@ -142,7 +122,7 @@
         const uploadUrl = globalThis.AmmonlyUtils?.prefixPath
             ? globalThis.AmmonlyUtils.prefixPath("/api/v1/documents/bulk-upload")
             : "/api/v1/documents/bulk-upload";
-        fetch(uploadUrl, {
+        globalThis.AmmonlyApiClient.raw(uploadUrl, {
             method: "POST",
             headers: {
                 "X-CSRF-Token": getCsrfToken(),

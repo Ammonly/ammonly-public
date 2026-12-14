@@ -16,15 +16,31 @@
                            or not (module.defaultView in ['list', 'cards'])) ? 'd-none' : '' }}"
                 id="filter-tabs-{{ module.name|e('html_attr') }}">
                 {% if module_filters is defined and module_filters is not empty %}
+                    {% set can_manage_sys = can_action('manage_system_filters', 'engine') %}
                     {% for flt in module_filters %}
                         {% set is_active_tab = (filter is defined and filter.id == flt.id)
                             or (filter is not defined and loop.first) %}
+                        {% set can_edit_flt = flt.canEdit(current_user_id|default(null), can_manage_sys) %}
+                        {% set can_delete_flt = flt.canDelete(current_user_id|default(null), can_manage_sys) %}
+                        {% set flt_cols = flt.getOrderedVisibleFields(fields|default([]))
+                            |map(f => f.fieldKey)|join(',') %}
                         <li class="nav-item dropdown engine-filter-tab-item position-relative">
                             <a href="?filter={{ flt.id|e('html_attr') }}"
                                class="nav-link engine-filter-tab-link {% if is_active_tab %}active{% endif %}"
                                id="tab-filter-{{ flt.id|e('html_attr') }}"
+                               data-module="{{ module.name|e('html_attr') }}"
                                data-filter-id="{{ flt.id|e('html_attr') }}"
                                data-is-active="{{ is_active_tab ? '1' : '0' }}"
+                               data-filter-columns="{{ flt_cols|e('html_attr') }}"
+                               data-default-sort="{{ flt.defaultSort|default('id')|e('html_attr') }}"
+                               data-default-order="{{ flt.defaultOrder|default('DESC')|e('html_attr') }}"
+                               data-per-page="{{ flt.perPage|default(15) }}"
+                               data-user-filters="{{ flt.userFilters|default({})|json_encode(15)|e('html_attr') }}"
+                               data-user-record-status="{{ flt.userRecordStatus is not null
+                                   ? flt.userRecordStatus : '' }}"
+                               data-is-customized="{{ flt.isCustomized ? '1' : '0' }}"
+                               data-can-edit-filter="{{ can_edit_flt ? '1' : '0' }}"
+                               data-can-delete-filter="{{ can_delete_flt ? '1' : '0' }}"
                                {% if current_tab_mode == 'icon_only' and not is_active_tab %}
                                data-bs-toggle="tooltip"
                                data-bs-placement="top"
@@ -47,9 +63,6 @@
                                 </span>
                             {% endif %}
                             {% if is_active_tab %}
-                                {% set can_manage_sys = can_action('manage_system_filters', 'engine') %}
-                                {% set can_edit_flt = flt.canEdit(current_user_id|default(null), can_manage_sys) %}
-                                {% set can_delete_flt = flt.canDelete(current_user_id|default(null), can_manage_sys) %}
                                 <ul class="dropdown-menu dropdown-menu-start shadow border-secondary-subtle
                                            engine-filter-dropdown-menu">
                                     <li>
@@ -235,7 +248,6 @@
                     <button type="button"
                             class="nav-link engine-filter-settings-btn"
                             id="grid-tabs-settings-btn-{{ module.name|e('html_attr') }}"
-                            data-bs-toggle="dropdown"
                             aria-expanded="false"
                             title="{{ 'view_settings'|trans('app')|default('View settings') }}"
                             aria-label="{{ 'view_settings'|trans('app')|default('View settings') }}">

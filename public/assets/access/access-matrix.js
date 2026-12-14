@@ -9,6 +9,15 @@
  */
 
 (() => {
+    const showToast = (msg, type = "info") => (globalThis.AmmonlyUtils?.showToast
+        ? globalThis.AmmonlyUtils.showToast(type, msg)
+        : (globalThis.ToastNotifier?.show?.(msg, type) ?? globalThis.showToast?.(msg, type)));
+    const getCsrfToken = () => globalThis.AmmonlyApiClient?.getCsrfToken?.()
+        || globalThis.AmmonlyUtils?.getCsrfToken?.()
+        || (typeof document !== "undefined"
+            ? (document.querySelector?.('meta[name="csrf-token"]')?.getAttribute?.("content")
+                || document.querySelector?.('meta[name="csrf-token"]')?.content || "")
+            : "");
     const __t = (s) => (globalThis.AmmonlyUtils?.t || globalThis.t)?.(s) ?? s;
 
     function resolveInitialTierId() {
@@ -55,7 +64,7 @@
         }
         target.classList.add("saving-pulse");
         try {
-            const res = await fetch("/api/v1/access/module-level", {
+            const res = await globalThis.AmmonlyApiClient.raw("/api/v1/access/module-level", {
                 method: "POST",
                 headers: {
                     "Content-Type": "application/json",
@@ -283,7 +292,7 @@
         updateKpiCounters();
         syncColumnHeaderRadios();
         try {
-            const res = await fetch("/api/v1/access/bulk-module-level", {
+            const res = await globalThis.AmmonlyApiClient.raw("/api/v1/access/bulk-module-level", {
                 method: "POST",
                 headers: {
                     "Content-Type": "application/json",
@@ -331,7 +340,7 @@
             try {
                 const currentScope = getCurrentScope();
                 const recompileUrl = `/api/v1/access/recompile?scope=${encodeURIComponent(currentScope)}`;
-                const res = await fetch(recompileUrl, {
+                const res = await globalThis.AmmonlyApiClient.raw(recompileUrl, {
                     method: "POST",
                     headers: { "Accept": "application/json", "X-CSRF-Token": getCsrfToken() },
                 });
@@ -359,19 +368,8 @@
     }
 
     /** Retrieves CSRF token from DOM meta. */
-    function getCsrfToken() {
-        const meta = document.querySelector('meta[name="csrf-token"]');
-        return meta?.getAttribute("content") || "";
-    }
 
     /** Toast notification helper. */
-    function showToast(message, type = "info") {
-        if (typeof globalThis.AgyToast?.show === "function") {
-            globalThis.AgyToast.show(type, message);
-        } else if (typeof globalThis.showToast === "function") {
-            globalThis.showToast(message, type);
-        }
-    }
 
     if (document.readyState === "loading") {
         document.addEventListener("DOMContentLoaded", initAccessMatrix);

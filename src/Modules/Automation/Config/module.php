@@ -15,7 +15,7 @@ return [
     'table_name' => \App\Core\Tier\Domain\Model\AppTier::from('panel')->moduleTable('cron'),
     'table_alias' => 'c',
     'route_url' => '/automation/cron',
-    'api_endpoint' => '/htmx/engine/automation_cron/list',
+    'api_endpoint' => '/api/v1/engine/automation_cron/list',
     'icon_class' => 'bi bi-clock-history',
     'description' => 'Scheduled cron task manager',
     'id' => 7,

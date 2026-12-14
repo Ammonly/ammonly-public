@@ -28,7 +28,7 @@ use PDO;
 final readonly class GridWidgetAccessGuard
 {
     public function __construct(
-        private PermissionGuard $guard = new PermissionGuard()
+        private ?PermissionGuard $guard = null
     ) {
     }
 
@@ -40,6 +40,9 @@ final readonly class GridWidgetAccessGuard
     ): ModuleMetadata {
         CrossTierBoundaryGuard::assertModuleTierBoundary($moduleName, $context);
         $module = $metaRepo->findModule($moduleName);
+        if ($this->guard === null) {
+            throw PermissionDeniedException::superuserRequired($moduleName);
+        }
         $this->guard->assertReadAccess($module, $context);
 
         return $module;
@@ -49,7 +52,7 @@ final readonly class GridWidgetAccessGuard
     public function authorizeModulePreferenceAccess(string $moduleName, PermissionContext $context): void
     {
         CrossTierBoundaryGuard::assertModuleTierBoundary($moduleName, $context);
-        if (!$this->guard->canView($context, $moduleName, $moduleName)) {
+        if ($this->guard === null || !$this->guard->canView($context, $moduleName, $moduleName)) {
             throw PermissionDeniedException::superuserRequired($moduleName);
         }
     }
@@ -60,12 +63,13 @@ final readonly class GridWidgetAccessGuard
             return false;
         }
 
-        return !$this->isAuthTelemetryRelation($rel) || $this->guard->canView($context, 'logs_auth', 'logs_auth');
+        return !$this->isAuthTelemetryRelation($rel)
+            || ($this->guard !== null && $this->guard->canView($context, 'logs_auth', 'logs_auth'));
     }
 
     public function canManageDatabasePositions(PermissionContext $context): bool
     {
-        return $this->guard->canTool($context, 'module_builder');
+        return $this->guard !== null && $this->guard->canTool($context, 'module_builder');
     }
 
     /**
@@ -81,7 +85,7 @@ final readonly class GridWidgetAccessGuard
             return;
         }
         CrossTierBoundaryGuard::assertModuleTierBoundary($overrideMod, $context);
-        if (!$this->guard->canView($context, $overrideMod, $overrideMod)) {
+        if ($this->guard === null || !$this->guard->canView($context, $overrideMod, $overrideMod)) {
             throw new PermissionDeniedException("Access denied to source module '{$overrideMod}'.");
         }
     }
@@ -128,7 +132,7 @@ final readonly class GridWidgetAccessGuard
         try {
             CrossTierBoundaryGuard::assertModuleTierBoundary($moduleName, $context);
 
-            return $this->guard->canView($context, $moduleName, $moduleName);
+            return $this->guard !== null && $this->guard->canView($context, $moduleName, $moduleName);
         } catch (PermissionDeniedException) {
             return false;
         }
@@ -141,7 +145,8 @@ final readonly class GridWidgetAccessGuard
         array $data,
     ): bool {
         if (
-            !$this->guard->canView($context, 'module', $targetModule->name)
+            $this->guard === null
+            || !$this->guard->canView($context, 'module', $targetModule->name)
             || !$this->guard->canAction($context, 'add_widget', $targetModule->name)
         ) {
             return false;
@@ -186,7 +191,7 @@ final readonly class GridWidgetAccessGuard
         $tabRow['module_name'] = $targetModule->name;
         if (
             (int) ($tabRow['owner'] ?? 0) !== $context->actorUserId
-            && !$this->guard->canRecord($context, $tabRow, 'edit')
+            && ($this->guard === null || !$this->guard->canRecord($context, $tabRow, 'edit'))
         ) {
             throw new PermissionDeniedException('Forbidden: You do not own this grid tab.');
         }
@@ -204,7 +209,8 @@ final readonly class GridWidgetAccessGuard
         $ownerId = (int) ($row['owner'] ?? 0);
         $isPrivate = empty($row['is_shared'])
             && (array_key_exists('is_private', $row) ? (bool) $row['is_private'] : $ownerId > 1);
-        $eligible = $context->isAuthenticated()
+        $eligible = $this->guard !== null
+            && $context->isAuthenticated()
             && $context->actorUserId > 0
             && (!$isPrivate || $ownerId === $context->actorUserId)
             && $this->guard->canView($context, 'module', $effectiveModule);

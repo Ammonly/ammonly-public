@@ -42,12 +42,14 @@
                 </button>
             </div>
 
+            {% if record_id|default(0) > 0 %}
             <a href="{{ builder_url }}"
                class="btn btn-sm btn-primary d-inline-flex align-items-center gap-1 shadow-sm"
                id="btn-detail-open-builder">
                 <i class="bi bi-pencil-square" aria-hidden="true"></i>
                 <span>{{ 'edit_in_builder'|trans('action')|default('Edit in builder') }}</span>
             </a>
+            {% endif %}
         </div>
     </div>
 

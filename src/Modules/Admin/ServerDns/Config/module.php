@@ -15,7 +15,7 @@ return [
     'table_name' => \App\Core\Tier\Domain\Model\AppTier::from('panel')->moduleTable('server_dns'),
     'table_alias' => 'dns',
     'route_url' => '/server/dns',
-    'api_endpoint' => '/htmx/engine/server_dns/list',
+    'api_endpoint' => '/api/v1/engine/server_dns/list',
     'icon_class' => 'bi bi-globe2',
     'description' => 'Domain Name System name resolution servers catalog',
     'id' => 1246,

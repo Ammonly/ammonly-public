@@ -1,0 +1,19 @@
+{# For full copyright and license information, please see the LICENSE.md file. #}
+{#
+  @file resources/templates/dav/error.twig
+  @description Mobile CalDAV/CardDAV onboarding error view rendered within the active error shell.
+#}
+{% extends active_shell_template.error_twig_template|default('layouts/error.twig') %}
+
+{% block content %}
+<div class="card ammonly-chrome-card p-4 p-md-5 text-center">
+    <div class="display-4 fw-bold text-danger mb-2">{{ status_code|default(404) }}</div>
+    <h1 class="h3 fw-bold mb-2">{{ 'Not Found'|trans('app')|default('Not Found') }}</h1>
+    <p class="text-body-secondary mb-4">{{ error_message }}</p>
+    <div class="d-flex justify-content-center">
+        <a href="{{ dashboard_href|e('html_attr') }}" class="btn btn-secondary">
+            {{ 'Return to Application'|trans('app')|default('Return to Application') }}
+        </a>
+    </div>
+</div>
+{% endblock %}

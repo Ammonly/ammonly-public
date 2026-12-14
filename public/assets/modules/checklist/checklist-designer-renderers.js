@@ -15,17 +15,11 @@
         "blue", "azure", "indigo", "purple", "pink", "red", "orange", "yellow", "lime", "green", "teal", "cyan",
     ]);
 
-    function escapeHtml(raw) {
-        if (raw === null || raw === undefined) {
-            return "";
-        }
-        return String(raw)
-            .replaceAll("&", "&amp;")
-            .replaceAll("<", "&lt;")
-            .replaceAll(">", "&gt;")
-            .replaceAll('"', "&quot;")
-            .replaceAll("'", "&#039;");
-    }
+    const escapeHtml = (val) => globalThis.AmmonlyUtils?.escapeHtml
+        ? globalThis.AmmonlyUtils.escapeHtml(val)
+        : String(val ?? "").replace(/[&<>"']/g, (c) => (
+            { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#039;" }[c]
+        ));
 
     function sanitizeColorToken(rawColor) {
         const clean = String(rawColor || "").trim().toLowerCase();
@@ -198,8 +192,7 @@
         const recLink = board.querySelector("#chk-insp-record-link");
         if (recLink) {
             const route = board.dataset.moduleRoute || "/automation/checklist";
-            const tQuery = state.tier ? `?tier=${encodeURIComponent(state.tier)}` : "";
-            recLink.setAttribute("href", `${route}/${Number(item.id)}${tQuery}`);
+            recLink.setAttribute("href", `${route}/${Number(item.id)}`);
         }
 
         const stageSel = board.querySelector("#chk-insp-stage");

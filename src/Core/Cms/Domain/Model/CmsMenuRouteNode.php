@@ -48,6 +48,8 @@ final readonly class CmsMenuRouteNode implements MenuRouteNodeInterface
         public string $metaRobots = 'index, follow',
         public array $params = [],
         public array $menuLineageIds = [],
+        public ?string $allowedProfileIds = null,
+        public ?string $allowedAccessIds = null,
     ) {
         $normSide = strtolower(trim($sidebarPosition));
         $this->sidebarPosition = in_array($normSide, self::ALLOWED_SIDEBAR_POSITIONS, true) ? $normSide : 'default';
@@ -87,6 +89,8 @@ final readonly class CmsMenuRouteNode implements MenuRouteNodeInterface
             metaRobots: self::nullStr($row['meta_robots'] ?? null) ?? 'index, follow',
             params: is_array($decoded) ? $decoded : [],
             menuLineageIds: (int) ($row['id'] ?? 0) > 0 ? [(int) $row['id']] : [],
+            allowedProfileIds: self::nullStr($row['allowed_profile_ids'] ?? null),
+            allowedAccessIds: self::nullStr($row['allowed_access_ids'] ?? null),
         );
     }
 
@@ -101,7 +105,7 @@ final readonly class CmsMenuRouteNode implements MenuRouteNodeInterface
             $clearPageSpecificMeta ? false : $this->showPageHeading, $this->pageHeadingTag,
             $clearPageSpecificMeta ? null : $this->metaTitle,
             $clearPageSpecificMeta ? null : $this->metaDescription, $this->metaRobots,
-            $this->params, $lineageIds
+            $this->params, $lineageIds, $this->allowedProfileIds, $this->allowedAccessIds
         );
     }
 

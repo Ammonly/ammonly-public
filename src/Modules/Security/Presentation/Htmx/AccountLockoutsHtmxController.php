@@ -15,14 +15,10 @@ use App\Core\Engine\Domain\Exception\PermissionDeniedException;
 use App\Core\Engine\Domain\Model\PermissionContext;
 use App\Core\Security\Middleware\PermissionContextMiddleware;
 use App\Core\Tier\Domain\Model\AppTier;
-use App\Modules\Security\Application\Service\AccountLockoutManager;
+use App\Modules\Security\Application\Service\AccountLockoutConsoleService;
 use App\Modules\Security\Domain\Exception\InactiveAccountCannotBeUnlockedException;
 use App\Modules\Security\Domain\Exception\SecurityLockoutException;
 use App\Modules\Security\Domain\Exception\UnauthorizedUnlockException;
-use App\Modules\Security\Domain\Model\AccountLockout;
-use App\Modules\Security\Domain\Repository\AccountLockoutRepositoryInterface;
-use App\Modules\Security\Presentation\Web\AccountLockoutsWebController;
-use Closure;
 use Exception;
 use Psr\Http\Message\ResponseFactoryInterface;
 use Psr\Http\Message\ResponseInterface;
@@ -31,29 +27,18 @@ use Twig\Environment as TwigEnvironment;
 use Yiisoft\User\CurrentUser;
 
 /**
- * AccountLockoutsHtmxController.
- *
- * Handles partial HTML updates, dynamic multi-tier table filtration, and HTMX unlocking.
+ * Handles partial HTML updates, dynamic multi-tier table filtration, and HTMX unlocking for Account Lockouts.
  */
 final readonly class AccountLockoutsHtmxController
 {
     private const string CONTENT_TYPE_HTML = 'text/html; charset=utf-8';
 
-    /**
-     * @param (Closure(AppTier): array{
-     *     0: AccountLockoutRepositoryInterface,
-     *     1: AccountLockoutManager
-     * })|null $tierScopeFactory
-     */
     public function __construct(
         private TwigEnvironment $twig,
         private ResponseFactoryInterface $responseFactory,
-        private AccountLockoutRepositoryInterface $lockoutRepository,
-        private AccountLockoutManager $lockoutManager,
-        private AccountLockoutsWebController $webController,
+        private AccountLockoutConsoleService $consoleService,
         private CurrentUser $currentUser,
         private ?PermissionGuard $permissionGuard = null,
-        private ?Closure $tierScopeFactory = null
     ) {
     }
 
@@ -71,20 +56,11 @@ final readonly class AccountLockoutsHtmxController
         $queryParams = $request->getQueryParams();
         $statusFilter = (string) ($queryParams['status'] ?? 'active');
         $search = (string) ($queryParams['search'] ?? '');
-        [$lockoutRepo] = $this->resolveScopedServices($activeTier);
-
-        $lockouts = $lockoutRepo->findAll(
-            limit: 50,
-            offset: 0,
-            statusFilter: $statusFilter,
-            search: $search
-        );
-        $totalCount = $lockoutRepo->countAll(statusFilter: $statusFilter, search: $search);
-        $items = array_map(fn(AccountLockout $l): array => $this->webController->formatLockoutRow($l), $lockouts);
+        $overview = $this->consoleService->getLockoutsOverview($activeTier, $statusFilter, $search, 50);
 
         $html = $this->twig->render('security/lockouts_table.twig', [
-            'items'       => $items,
-            'total_count' => $totalCount,
+            'items'       => $overview['items'],
+            'total_count' => $overview['total_count'],
             'active_tier' => $activeTier->value,
         ]);
 
@@ -107,17 +83,15 @@ final readonly class AccountLockoutsHtmxController
                 }
             }
 
-            [, $scopedManager] = $this->resolveScopedServices($activeTier);
-            $lockout = $scopedManager->unlockByAdmin(
+            $formatted = $this->consoleService->unlockByAdminAndFormat(
+                tier:         $activeTier,
                 lockoutId:    $id,
                 adminUserId:  $adminUserId,
                 isAuthorized: $isAuthorized,
-                note:         'Unlocked via Administrative Panel',
                 context:      $context,
                 guard:        $this->permissionGuard
             );
 
-            $formatted = $this->webController->formatLockoutRow($lockout);
             $html = $this->twig->render('security/lockouts_table.twig', [
                 'items'       => [$formatted],
                 'total_count' => 1,
@@ -130,46 +104,24 @@ final readonly class AccountLockoutsHtmxController
         }
     }
 
-    /**
-     * @return array{0: AccountLockoutRepositoryInterface, 1: AccountLockoutManager}
-     */
-    private function resolveScopedServices(AppTier $tier): array
-    {
-        if ($this->tierScopeFactory !== null) {
-            return ($this->tierScopeFactory)($tier);
-        }
-
-        /** @var AccountLockoutRepositoryInterface $scopedRepo */
-        $scopedRepo = method_exists($this->lockoutRepository, 'forTier')
-            ? $this->lockoutRepository->forTier($tier)
-            : $this->lockoutRepository;
-        $scopedManager = $this->lockoutManager->forTier($tier);
-
-        return [$scopedRepo, $scopedManager];
-    }
-
     private function resolveTargetTier(?ServerRequestInterface $request, ?PermissionContext $context): AppTier
     {
-        $query = $request?->getQueryParams() ?? [];
-        $rawTier = $query['tier'] ?? $query['level'] ?? null;
-
-        if (is_string($rawTier) && trim($rawTier) !== '') {
-            $parsed = AppTier::tryFromProfile(trim($rawTier));
+        $headerTier = $request !== null ? trim($request->getHeaderLine('X-Admin-Tier')) : '';
+        if ($headerTier !== '') {
+            $parsed = AppTier::tryFromProfile($headerTier);
             if ($parsed !== null) {
                 return $parsed;
             }
         }
 
-        if ($context !== null) {
+        if ($context !== null && $context->actorTierId !== AppTier::panel()->tierId()) {
             $actorTier = AppTier::tryFromTierId($context->actorTierId);
             if ($actorTier !== null) {
                 return $actorTier;
             }
         }
 
-        $effective = SystemLevelResolver::resolveEffectiveLevel(
-            is_string($rawTier) ? trim($rawTier) : null
-        );
+        $effective = SystemLevelResolver::resolveEffectiveLevel(null);
 
         return AppTier::tryFromProfile($effective) ?? AppTier::panel();
     }

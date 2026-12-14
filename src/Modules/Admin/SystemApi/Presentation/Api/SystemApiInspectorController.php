@@ -281,8 +281,7 @@ final readonly class SystemApiInspectorController
 
     private function resolveTargetTier(ServerRequestInterface $request): AppTier
     {
-        $query = $request->getQueryParams();
-        $raw = is_string($query['tier'] ?? null) ? $query['tier'] : '';
+        $raw = \App\Core\Engine\Application\Service\SystemLevelResolver::extractRequestTier($request) ?? '';
         if ($raw !== '') {
             $parsed = AppTier::tryFromProfile($raw);
             if ($parsed !== null) {

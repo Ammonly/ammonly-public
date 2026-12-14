@@ -32,6 +32,7 @@ use Yiisoft\Session\SessionInterface;
  */
 final class TwigPermissionExtension extends AbstractAttributeTwigExtension implements RequestMemoryResettableInterface
 {
+    private const string LOOPBACK_IP = '127.0.0.1';
     private ?PermissionContext $requestContext = null;
 
     /**
@@ -161,29 +162,57 @@ final class TwigPermissionExtension extends AbstractAttributeTwigExtension imple
             return $this->requestContext;
         }
 
-        if ($this->session !== null && $this->session->has('user')) {
-            $user = $this->session->get('user');
-            if (is_array($user)) {
-                $impersonator = $this->session->has('impersonator_user')
-                    ? $this->session->get('impersonator_user')
-                    : null;
-                $structureIds = $this->extractActorStructureIds($user);
-                $ownerScopeEnabled = array_key_exists('owner_scope_enabled', $user)
-                    ? (bool) $user['owner_scope_enabled']
-                    : $structureIds !== [];
+        return $this->resolveOperatorSessionContext()
+            ?? $this->resolveShopCustomerSessionContext()
+            ?? PermissionContext::anonymous(self::LOOPBACK_IP);
+    }
 
-                return PermissionContext::fromSession(
-                    $user,
-                    '127.0.0.1',
-                    $ownerScopeEnabled,
-                    null,
-                    $structureIds,
-                    is_array($impersonator) ? $impersonator : null
-                );
-            }
+    private function resolveOperatorSessionContext(): ?PermissionContext
+    {
+        if ($this->session === null || !$this->session->has('user')) {
+            return null;
+        }
+        $user = $this->session->get('user');
+        if (!is_array($user)) {
+            return null;
+        }
+        $impersonator = $this->session->has('impersonator_user')
+            ? $this->session->get('impersonator_user')
+            : null;
+        $structureIds = $this->extractActorStructureIds($user);
+        $ownerScopeEnabled = array_key_exists('owner_scope_enabled', $user)
+            ? (bool) $user['owner_scope_enabled']
+            : $structureIds !== [];
+
+        return PermissionContext::fromSession(
+            $user,
+            self::LOOPBACK_IP,
+            $ownerScopeEnabled,
+            null,
+            $structureIds,
+            is_array($impersonator) ? $impersonator : null
+        );
+    }
+
+    private function resolveShopCustomerSessionContext(): ?PermissionContext
+    {
+        if ($this->session === null) {
+            return null;
+        }
+        $cust = $this->session->get('shop_customer');
+        $fallbackId = (int) ($this->session->get('shop_customer_id') ?? 0);
+        $custId = is_array($cust) && !empty($cust['id']) ? (int) $cust['id'] : $fallbackId;
+        if ($custId <= 0) {
+            return null;
         }
 
-        return PermissionContext::anonymous('127.0.0.1');
+        return PermissionContext::fromSession([
+            'id'           => $custId,
+            'is_superuser' => false,
+            'profile_id'   => is_array($cust) && !empty($cust['profile_id']) ? (int) $cust['profile_id'] : 1,
+            'access_id'    => is_array($cust) && !empty($cust['access_id']) ? (int) $cust['access_id'] : 2,
+            'tier_id'      => 4,
+        ], self::LOOPBACK_IP, true, null, [], null, 4);
     }
 
     /**

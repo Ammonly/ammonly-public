@@ -13,32 +13,21 @@ use App\Core\Memory\Domain\Support\RuntimeMemoryRegistry;
 use App\Core\Tier\Domain\Model\TierDescriptor;
 
 /**
- * Pure Domain Registry auto-discovering core (`profiles/<tier>/install.php`) and extension
- * (`extensions/<ext>/tiers/<tier>/install.php`) architectural tier descriptors.
- *
- * @package App\Core\Tier\Domain\Service
+ * Pure Domain Registry auto-discovering core and extension architectural tier descriptors.
  */
 final class TierRegistry implements ResettableCacheInterface
 {
     private static ?string $configuredRootDir = null;
 
-    /**
-     * @var array<string, array<string, TierDescriptor>> Keyed by normalized rootDir => [tierName => TierDescriptor].
-     */
+    /** @var array<string, array<string, TierDescriptor>> */
     private static array $descriptorsByRoot = [];
 
-    public static function resetMemoryState(): void
-    {
-        self::$descriptorsByRoot = [];
-    }
+    public static function resetMemoryState(): void { self::$descriptorsByRoot = []; }
 
-    /**
-     * Overrides the active workspace root directory (primarily for isolated tests and CLI runners).
-     */
+    /** Overrides the active workspace root directory (for isolated tests and CLI runners). */
     public static function setRootDir(?string $rootDir): void
     {
         RuntimeMemoryRegistry::register(self::class);
-        self::$descriptorsByRoot = [];
         self::$configuredRootDir = ($rootDir !== null && trim($rootDir) !== '')
             ? rtrim(str_replace('\\', '/', $rootDir), '/')
             : null;
@@ -174,12 +163,25 @@ final class TierRegistry implements ResettableCacheInterface
         return array_keys(self::workloadPrefixIdMap($rootDir));
     }
 
-    /** @return array<string, int> Map of workload tier table prefix => numeric tier ID (excluding Panel). */
+    /** Resolves the primary control-plane tier descriptor dynamically by capability (never hardcoded slug). */
+    public static function controlPlaneDescriptor(?string $rootDir = null): ?TierDescriptor
+    {
+        $all = self::all($rootDir);
+        foreach ($all as $desc) {
+            if ($desc->hasCapability('control_plane') || $desc->preset === 'control_plane') {
+                return $desc;
+            }
+        }
+
+        return $all !== [] ? reset($all) : null;
+    }
+
+    /** @return array<string, int> Map of workload tier table prefix => numeric tier ID (excluding control-plane). */
     public static function workloadPrefixIdMap(?string $rootDir = null): array
     {
         $map = [];
         foreach (self::all($rootDir) as $desc) {
-            if ($desc->id !== 1 && $desc->name !== 'panel' && $desc->prefix !== 'p_') {
+            if (!$desc->hasCapability('control_plane') && $desc->preset !== 'control_plane') {
                 $map[$desc->prefix] = $desc->id;
             }
         }
@@ -307,7 +309,8 @@ final class TierRegistry implements ResettableCacheInterface
             'panel' => TierDescriptor::fromManifestArray([
                 'id' => 1, 'name' => 'panel', 'label' => 'Management Panel', 'display_name' => 'Panel',
                 'prefix' => 'p_', 'preset' => 'control_plane', 'icon' => 'bi bi-hdd-rack', 'route' => '/panel',
-                'aliases' => ['admin', 'platform'], 'capabilities' => ['control_plane', 'admin'],
+                'aliases' => ['admin', 'platform'],
+                'capabilities' => ['control_plane', 'multi_tier_management', 'admin'],
                 'modules' => [
                     'about_libraries', 'about_licenses', 'about_requirements', 'account_lockouts', 'automation_cron',
                     'automation_queue', 'categories', 'checklist', 'currencies', 'dashboard', 'data_mapping',
@@ -316,7 +319,8 @@ final class TierRegistry implements ResettableCacheInterface
                     'logs_audit_read', 'logs_audit_update', 'logs_auth', 'logs_cron', 'logs_sessions', 'mail_queue',
                     'mail_reputation', 'mail_reputation_events', 'mail_servers', 'mail_smtp', 'mail_templates',
                     'maps', 'notifications', 'pdf_templates', 'server_dns', 'server_instances', 'settings_parameters',
-                    'shop_categories', 'shop_pages', 'shop_payment_methods', 'shop_shipping_methods', 'sso_providers',
+                    'shop_categories', 'shop_inquiries', 'shop_pages', 'shop_payment_methods', 'shop_shipping_methods',
+                    'sso_providers',
                     'sync_monitor', 'sync_profiles', 'system_access', 'system_actions', 'system_api',
                     'system_debugging', 'system_fields', 'system_filters', 'system_languages', 'system_menu',
                     'system_modules', 'system_picklists', 'system_prefixes', 'system_profiles', 'system_record_views',
@@ -363,11 +367,12 @@ final class TierRegistry implements ResettableCacheInterface
                 'aliases' => ['store', 'ecommerce'],
                 'capabilities' => ['workload', 'shop', 'storefront'],
                 'modules' => [
-                    'categories', 'dashboard', 'notifications', 'shop_banners', 'shop_cart', 'shop_catalog',
-                    'shop_categories', 'shop_checkout', 'shop_companies', 'shop_complaints', 'shop_contacts',
-                    'shop_digital_deliveries', 'shop_inquiries', 'shop_invoices', 'shop_newsletter',
-                    'shop_orders', 'shop_pages', 'shop_products', 'shop_quotes', 'shop_returns', 'shop_reviews',
-                    'shop_services', 'shop_settings', 'shop_tickets',
+                    'categories', 'dashboard', 'mail_reputation', 'mail_reputation_events', 'notifications',
+                    'shop_banners', 'shop_cart', 'shop_catalog', 'shop_categories', 'shop_checkout',
+                    'shop_companies', 'shop_complaints', 'shop_contacts', 'shop_digital_deliveries',
+                    'shop_inquiries', 'shop_invoices', 'shop_newsletter', 'shop_orders', 'shop_pages',
+                    'shop_products', 'shop_quotes', 'shop_returns', 'shop_reviews', 'shop_services',
+                    'shop_settings', 'shop_tickets',
                 ],
                 'description' => 'Online E-commerce Storefront: catalog, cart, checkout, B2B/B2C purchasing',
             ]),

@@ -6,6 +6,8 @@
 {% extends base_layout_twig|default('layouts/admin_main.twig') %}
 
 {% set rootPath = base_path|default('/shop') %}
+{% set isStorefront = is_storefront_tier
+    |default('storefront' in (active_tier_capabilities|default(['storefront']))) %}
 {% set actionUrl = current_path|default(rootPath ~ '/cms/search') %}
 {% set queryStr = search_query|default('') %}
 {% set _rawCont = style_config.container_size|default('container-xl') %}
@@ -18,7 +20,8 @@
     {% include 'cms/_partials/breadcrumbs.twig' with {
         'breadcrumbs': breadcrumbs|default([]),
         'base_path': rootPath,
-        'active_tier': active_tier|default('shop'),
+        'is_storefront_tier': isStorefront,
+        'active_tier': active_tier|default(''),
         'current_label': page_title|default('Search')
     } only %}
 
@@ -69,7 +72,8 @@
                         'article': art,
                         'article_url': article_urls[art.pageId()]|default(null),
                         'base_path': rootPath,
-                        'active_tier': active_tier|default('shop'),
+                        'is_storefront_tier': isStorefront,
+                        'active_tier': active_tier|default(''),
                         'item_heading_tag': 'h3'
                     } only %}
                 </div>

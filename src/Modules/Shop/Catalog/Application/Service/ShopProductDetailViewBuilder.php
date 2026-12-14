@@ -11,7 +11,10 @@ defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 use App\Modules\Shop\Catalog\Application\DTO\ShopOmnibusPriceDto;
 use App\Modules\Shop\Catalog\Domain\Model\Product;
 use App\Modules\Shop\Chat\Application\Service\ShopProductChatService;
+use App\Modules\Shop\Reviews\Application\DTO\ShopReviewFormRequestDto;
 use App\Modules\Shop\Reviews\Application\Service\ShopProductReviewService;
+use Exception;
+use InvalidArgumentException;
 
 /**
  * Builds enriched Product Detail Page (PDP) view context including Omnibus 30-day lowest price,
@@ -168,5 +171,21 @@ final readonly class ShopProductDetailViewBuilder
         }
 
         return $product->salesPriceGross;
+    }
+
+    /** Submits a validated product review and returns null on success or a safe error message on failure. */
+    public function submitProductReview(ShopReviewFormRequestDto $dto, int $productId, int $customerId): ?string
+    {
+        try {
+            $this->reviewService?->submitReview($dto->toSubmitDto($productId, $customerId));
+
+            return null;
+        } catch (InvalidArgumentException $e) {
+            return $e->getMessage();
+        } catch (Exception $e) {
+            error_log('[ShopProductDetailViewBuilder] submitProductReview failed: ' . $e->getMessage());
+
+            return 'Could not submit product review.';
+        }
     }
 }

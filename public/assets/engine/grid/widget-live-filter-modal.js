@@ -15,17 +15,11 @@
     };
 
     function resolveActiveTier() {
-        const m = /[?&](?:tier|level)=([^&#]+)/.exec(String(globalThis.location?.search || ""));
         const domTier = document.querySelector(".dashboard-section[data-tier], .engine-module-section[data-tier]")
-            ?.dataset?.tier || "";
-        return (m?.[1] ? decodeURIComponent(m[1]) : domTier).trim().toLowerCase();
+            ?.dataset?.tier || document.body?.dataset?.managedTier || "";
+        return String(domTier).trim().toLowerCase();
     }
-    const withTierParam = (u) => {
-        const t = resolveActiveTier();
-        if (!t) return u;
-        const sep = u.includes("?") ? "&" : "?";
-        return `${u}${sep}tier=${encodeURIComponent(t)}`;
-    };
+    const withTierParam = (u) => (globalThis.AmmonlyUtils?.prefixPath ? globalThis.AmmonlyUtils.prefixPath(u) : u);
     const prefixAppUrl = (u) => (!u ? "" : (globalThis.AmmonlyUtils?.prefixPath?.(u) ?? u));
     function parseJsonSafe(raw, fallback = {}) {
         try { return raw ? (JSON.parse(raw) || fallback) : fallback; } catch { return fallback; }
@@ -138,12 +132,13 @@
         if (!tbody || !modalState.apiEndpoint) return;
         const params = new URLSearchParams({ page: "1", limit: "12", sort: "id", dir: "DESC" });
         const activeTier = resolveActiveTier();
-        if (activeTier) params.set("level", activeTier);
         for (const [k, v] of Object.entries(modalState.filters)) {
             if (v.trim() !== "") params.set(`filter[${k}]`, v.trim());
         }
         try {
-            const res = await fetch(`${prefixAppUrl(modalState.apiEndpoint)}?${params.toString()}`, {
+            const res = await globalThis.AmmonlyApiClient.raw(
+                `${prefixAppUrl(modalState.apiEndpoint)}?${params.toString()}`, {
+                ...(activeTier ? { tier: activeTier } : {}),
                 headers: { Accept: "application/json", "X-Requested-With": "XMLHttpRequest" },
             });
             if (!res.ok) throw new Error(`HTTP ${res.status}`);
@@ -184,7 +179,7 @@
             const metaUrl = prefixAppUrl(withTierParam(
                 `/api/v1/engine/widgets/fields-and-filters?module=${encodeURIComponent(sourceModule)}`
             ));
-            const res = await fetch(metaUrl, { headers: { Accept: "application/json" } });
+            const res = await globalThis.AmmonlyApiClient.raw(metaUrl, { headers: { Accept: "application/json" } });
             if (!res.ok) throw new Error(`HTTP ${res.status}`);
             hydrateLiveFilterSchema(sourceModule, (await res.json())?.data || {});
             renderLiveTableHeader();
@@ -299,7 +294,7 @@
             withTierParam(`/api/v1/engine/${encodeURIComponent(p.modName)}/filters/save-from-columns`)
         );
         try {
-            const res = await fetch(url, {
+            const res = await globalThis.AmmonlyApiClient.raw(url, {
                 method: "POST", credentials: "same-origin",
                 headers: { "Content-Type": "application/json", Accept: "application/json", "X-CSRF-Token": csrf },
                 body: JSON.stringify({

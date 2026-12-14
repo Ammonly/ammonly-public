@@ -9,10 +9,12 @@
  */
 
 (function (root, factory) {
+    const validator = root.AmmonlyKeyboardValidator
+        || (typeof require === "function" ? require("./keyboard-validator.js") : null);
+    const exported = factory(validator);
+    root.AmmonlyKeyboardManager = exported;
     if (typeof module === "object" && module.exports) {
-        module.exports = factory(require("./keyboard-validator.js"));
-    } else {
-        root.AmmonlyKeyboardManager = factory(root.AmmonlyKeyboardValidator);
+        module.exports = exported;
     }
 })(typeof globalThis !== "undefined" ? globalThis : this, function (Validator) {
     "use strict";
@@ -226,9 +228,32 @@
         return !(inInput && !action.allowInInput);
     }
 
+    function isPolishAltGrEvent(event) {
+        return Boolean(
+            (event.ctrlKey && event.altKey)
+            || (typeof event.getModifierState === "function" && event.getModifierState("AltGraph"))
+        );
+    }
+
+    function dispatchScopedHandlers(manager, event) {
+        if (!manager.scopedHandlers || manager.scopedHandlers.size === 0) return false;
+        const altGr = isPolishAltGrEvent(event);
+        for (const spec of manager.scopedHandlers.values()) {
+            if (altGr && spec.blockAltGr !== false && event.key !== "Escape") continue;
+            if (typeof spec.when === "function" && !spec.when(event)) continue;
+            if (spec.handler(event) === true) {
+                return true;
+            }
+        }
+        return false;
+    }
+
     function dispatchManagerKeydown(manager, event) {
         if (typeof manager.recordingHandler === "function") {
             manager.recordingHandler(event);
+            return;
+        }
+        if (dispatchScopedHandlers(manager, event)) {
             return;
         }
         const chord = Validator.eventToChord(event);
@@ -240,8 +265,8 @@
             if (Validator.normalizeChord(activeChord) !== chord || !canExecuteAction(manager, action, chord, inInput)) {
                 continue;
             }
-            event.preventDefault();
-            event.stopPropagation();
+            event.preventDefault?.();
+            event.stopPropagation?.();
             action.execute();
             const liveRegion = document.getElementById("a11y-live-region");
             if (liveRegion) {
@@ -254,10 +279,24 @@
     class KeyboardManager {
         constructor() {
             this.actions = new Map(DEFAULT_ACTIONS.map((a) => [a.id, { ...a }]));
+            this.scopedHandlers = new Map();
             this.isSingleKeyEnabled = true;
             this.recordingHandler = null;
             this.boundKeydown = this.onKeydown.bind(this);
             this.loadPreferences();
+        }
+
+        registerScoped(scopeId, handlerOrSpec) {
+            if (!scopeId) return;
+            const spec = typeof handlerOrSpec === "function"
+                ? { handler: handlerOrSpec, when: null, blockAltGr: true }
+                : handlerOrSpec;
+            if (!spec || typeof spec.handler !== "function") return;
+            this.scopedHandlers.set(String(scopeId), spec);
+        }
+
+        unregisterScoped(scopeId) {
+            this.scopedHandlers.delete(String(scopeId));
         }
 
         loadPreferences() {
@@ -328,19 +367,20 @@
         }
 
         init() {
-            document.removeEventListener("keydown", this.boundKeydown);
-            document.addEventListener("keydown", this.boundKeydown);
+            document.removeEventListener?.("keydown", this.boundKeydown);
+            document.addEventListener?.("keydown", this.boundKeydown);
         }
     }
 
-    const instance = new KeyboardManager();
-    if (typeof document !== "undefined") {
-        if (document.readyState === "loading") {
-            document.addEventListener("DOMContentLoaded", () => instance.init());
+    function bootKeyboardManagerInstance(inst) {
+        if (typeof document === "undefined" || !document) return inst;
+        if (document.readyState === "loading" && typeof document.addEventListener === "function") {
+            document.addEventListener("DOMContentLoaded", () => inst.init());
         } else {
-            instance.init();
+            inst.init();
         }
+        return inst;
     }
 
-    return instance;
+    return bootKeyboardManagerInstance(new KeyboardManager());
 });

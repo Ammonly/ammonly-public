@@ -14,23 +14,19 @@
     let activeContext = null;
 
     /** Retrieves CSRF token from document meta tag. */
-    function getCsrfToken() {
-        const meta = document.querySelector('meta[name="csrf-token"]');
-        return meta ? meta.getAttribute("content") || "" : "";
-    }
+    const getCsrfToken = () => globalThis.AmmonlyApiClient?.getCsrfToken?.()
+        || globalThis.AmmonlyUtils?.getCsrfToken?.()
+        || (typeof document !== "undefined"
+            ? (document.querySelector?.('meta[name="csrf-token"]')?.getAttribute?.("content")
+                || document.querySelector?.('meta[name="csrf-token"]')?.content || "")
+            : "");
 
     /** Escapes unsafe HTML characters including quotes for attribute safety. */
-    function escapeHtml(str) {
-        if (str === null || str === undefined) {
-            return "";
-        }
-        return String(str)
-            .replaceAll("&", "&amp;")
-            .replaceAll("<", "&lt;")
-            .replaceAll(">", "&gt;")
-            .replaceAll('"', "&quot;")
-            .replaceAll("'", "&#39;");
-    }
+    const escapeHtml = (val) => globalThis.AmmonlyUtils?.escapeHtml
+        ? globalThis.AmmonlyUtils.escapeHtml(val)
+        : String(val ?? "").replace(/[&<>"']/g, (c) => (
+            { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#039;" }[c]
+        ));
 
     /** Dispatches notification toast. */
     function notify(type, message, title = "") {
@@ -294,7 +290,7 @@
         const targetUrl = globalThis.AmmonlyUtils?.prefixPath ? globalThis.AmmonlyUtils.prefixPath(rawUrl) : rawUrl;
 
         try {
-            const res = await fetch(targetUrl, {
+            const res = await globalThis.AmmonlyApiClient.raw(targetUrl, {
                 method: "PUT",
                 headers: {
                     "Content-Type": "application/json",

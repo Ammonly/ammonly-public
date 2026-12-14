@@ -4,7 +4,7 @@
   @file resources/themes/tabler/views/updates/index.twig
   @description System Updates & Manual Hotfixes workspace under About: 3 top widgets + 2 stacked history registries.
 #}
-{% extends 'layouts/admin_main.twig' %}
+{% extends active_shell_template.twig_template|default('layouts/admin_main.twig') %}
 
 {% block title %}
     {{ 'System Updates'|trans('app')|default('System Updates')|e('html') }}
@@ -60,8 +60,7 @@
                     <span>{{ 'Verify File Integrity'|trans('app')|default('Verify File Integrity') }}</span>
                 </button>
             {% endif %}
-            {% set refresh_href = safe_base ~ '/system/updates?tier='
-                ~ (tier_code|e('url')) ~ '&tab=' ~ (current_tab|e('url')) %}
+            {% set refresh_href = safe_base ~ '/system/updates?tab=' ~ (current_tab|e('url')) %}
             <a href="{{ refresh_href }}" class="btn btn-sm btn-outline-secondary">
                 <i class="bi bi-arrow-repeat me-1" aria-hidden="true"></i>
                 {{ 'Refresh'|trans('app')|default('Refresh') }}
@@ -286,7 +285,7 @@
                         {{ overview.tier_name|default('Panel') }}
                     </span>
                 </h2>
-                {% set hist_reload_url = safe_base ~ '/htmx/system/updates/history?tier=' ~ (tier_code|e('url')) %}
+                {% set hist_reload_url = safe_base ~ '/htmx/system/updates/history' %}
                 <button type="button"
                         class="btn btn-sm btn-outline-secondary"
                         hx-get="{{ hist_reload_url }}"
@@ -320,7 +319,7 @@
                         {{ 'Version stays unchanged'|trans('app')|default('Version stays unchanged') }}
                     </span>
                 </h2>
-                {% set hf_reload_url = safe_base ~ '/htmx/system/updates/hotfixes?tier=' ~ (tier_code|e('url')) %}
+                {% set hf_reload_url = safe_base ~ '/htmx/system/updates/hotfixes' %}
                 <button type="button"
                         class="btn btn-sm btn-outline-secondary"
                         hx-get="{{ hf_reload_url }}"

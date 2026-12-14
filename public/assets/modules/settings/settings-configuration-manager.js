@@ -28,11 +28,12 @@
         return typeof fn === "function" ? fn(key) : key;
     }
 
-    function getCsrfToken() {
-        return globalThis.AmmonlyUtils?.getCsrfToken?.()
-            || document.querySelector('meta[name="csrf-token"]')?.getAttribute("content")
-            || "";
-    }
+    const getCsrfToken = () => globalThis.AmmonlyApiClient?.getCsrfToken?.()
+        || globalThis.AmmonlyUtils?.getCsrfToken?.()
+        || (typeof document !== "undefined"
+            ? (document.querySelector?.('meta[name="csrf-token"]')?.getAttribute?.("content")
+                || document.querySelector?.('meta[name="csrf-token"]')?.content || "")
+            : "");
 
     /**
      * Emits a bottom-right toast notification inside #global-toast-container.
@@ -127,12 +128,20 @@
         });
 
         document.getElementById("settings-config-refresh")?.addEventListener("click", triggerCatalogLoad);
-
         document.getElementById("settings-config-reset-btn")?.addEventListener("click", resetAllFilters);
     }
 
+    function registerScopedKeydown(scopeId, handler) {
+        if (globalThis.AmmonlyKeyboardManager?.registerScoped) {
+            globalThis.AmmonlyKeyboardManager.registerScoped(scopeId, handler);
+            return;
+        }
+        const docRef = globalThis.document;
+        docRef?.addEventListener?.("keydown", handler);
+    }
+
     function bindKeyboardShortcut() {
-        document.addEventListener("keydown", (ev) => {
+        registerScopedKeydown("settings_configuration_search", (ev) => {
             if (ev.key !== "/" || ev.ctrlKey || ev.metaKey || ev.altKey) { return; }
             const board = getBoardElement();
             if (!board || board.classList.contains("d-none")) { return; }
@@ -166,8 +175,13 @@
         state.isLoading = true;
         toggleLoadingState(true);
         try {
-            const url = `${state.apiBase}/catalog?tier=${encodeURIComponent(state.activeTier)}`;
-            const res = await fetch(url, { headers: { Accept: "application/json" } });
+            const url = `${state.apiBase}/catalog`;
+            const res = await globalThis.AmmonlyApiClient.raw(url, {
+                headers: {
+                    Accept: "application/json",
+                    ...(state.activeTier ? { "X-Admin-Tier": state.activeTier } : {}),
+                },
+            });
             const json = await res.json().catch(() => ({}));
             if (!res.ok || (!json.status && !json.success)) {
                 throw new Error(json.message || tr("toast_load_error"));
@@ -302,12 +316,10 @@
         renderers?.setRowState(ui, "saving");
         try {
             const url = `${state.apiBase}/${encodeURIComponent(item.key)}`;
-            const res = await fetch(url, {
+            const res = await globalThis.AmmonlyApiClient.raw(url, {
                 method: "PUT",
                 headers: {
-                    "Content-Type": "application/json",
-                    "Accept": "application/json",
-                    "X-CSRF-Token": getCsrfToken(),
+                    "Content-Type": "application/json", Accept: "application/json", "X-CSRF-Token": getCsrfToken(),
                 },
                 body: JSON.stringify({ value: candidateRaw, tier: state.activeTier }),
             });
@@ -367,8 +379,6 @@
     });
 
     globalThis.AmmonlySettingsConfigurationManager = {
-        init,
-        reload: loadCatalog,
-        getState: () => ({ ...state }),
+        init, reload: loadCatalog, getState: () => ({ ...state }),
     };
 })();

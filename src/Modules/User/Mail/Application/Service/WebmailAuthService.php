@@ -27,11 +27,7 @@ use InvalidArgumentException;
 use PDO;
 use PDOStatement;
 
-/**
- * Webmail Authentication and Mailbox Association Service.
- *
- * @package App\Modules\Mail\Application\Service
- */
+/** Webmail Authentication and Mailbox Association Service. */
 final readonly class WebmailAuthService implements WebmailAuthServiceInterface
 {
     private const string MODULE_NAME = 'user_mailboxes';
@@ -338,9 +334,6 @@ final readonly class WebmailAuthService implements WebmailAuthServiceInterface
         }
     }
 
-    /**
-     * Inserts new mailbox record into database.
-     */
     private function createMailboxRecord(int $userId, string $email, string $encryptedPass, MailServer $server): int
     {
         $sql = "INSERT INTO `{$this->mailboxTable()}` (`name`, `email`, `from_name`, `mail_server_id`, "
@@ -362,13 +355,7 @@ final readonly class WebmailAuthService implements WebmailAuthServiceInterface
         return (int) $this->pdo->lastInsertId();
     }
 
-    /**
-     * Resolves single mailbox by ID.
-     *
-     * @param int        $id       Mailbox ID.
-     * @param array<int> $coOwners Co-owners array.
-     * @return UserMailbox Mailbox instance.
-     */
+    /** @param array<int> $coOwners */
     private function getMailboxById(int $id, array $coOwners): UserMailbox
     {
         $stmt = $this->pdo->prepare($this->selectFrom() . 'WHERE `m`.`id` = :id LIMIT 1');
@@ -381,4 +368,15 @@ final readonly class WebmailAuthService implements WebmailAuthServiceInterface
 
         return UserMailbox::fromRow($row, $coOwners);
     }
+
+    /** {@inheritdoc} */
+    public function findAllActiveServers(): array { return $this->mailRepo->findAllActiveServers(); }
+
+    public function findMailServerById(int $serverId): ?MailServer
+    {
+        return $this->mailRepo->findMailServerById($serverId);
+    }
+
+    /** {@inheritdoc} */
+    public function recordOutboundEmail(array $data): void { $this->mailRepo->recordOutboundEmail($data); }
 }

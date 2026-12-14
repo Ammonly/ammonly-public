@@ -14,7 +14,7 @@ return [
     'table_name' => \App\Core\Tier\Domain\Model\AppTier::from('crm')->moduleTable('project_stages'),
     'table_alias' => 'stg',
     'route_url' => '/project-stages',
-    'api_endpoint' => '/htmx/engine/project_stages/list',
+    'api_endpoint' => '/api/v1/engine/project_stages/list',
     'icon_class' => 'bi bi-diagram-2',
     'description' => 'Project milestone and stage breakdown catalog',
     'tier' => 'crm',

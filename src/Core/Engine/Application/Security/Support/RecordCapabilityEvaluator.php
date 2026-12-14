@@ -52,7 +52,7 @@ final readonly class RecordCapabilityEvaluator
             return false;
         }
 
-        if (!$this->hasOwnerScopeFields($data)) {
+        if (!self::hasOwnerScopeFields($data)) {
             return false;
         }
 
@@ -225,7 +225,7 @@ final readonly class RecordCapabilityEvaluator
     }
 
     /** @param array<string, mixed> $data */
-    private function hasOwnerScopeFields(array $data): bool
+    public static function hasOwnerScopeFields(array $data): bool
     {
         return array_key_exists('owner', $data)
             || array_key_exists('owner_id', $data)

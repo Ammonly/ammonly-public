@@ -17,7 +17,7 @@ return [
     'table_name' => \App\Core\Tier\Domain\Model\AppTier::from('helpdesk')->moduleTable('contracts'),
     'table_alias' => 'ctr',
     'route_url' => '/contracts',
-    'api_endpoint' => '/htmx/engine/contracts/list',
+    'api_endpoint' => '/api/v1/engine/contracts/list',
     'icon_class' => $contractsIcon,
     'description' => 'Support contracts, service packages, and SLA agreements catalog for Helpdesk',
     'tier_id' => 2,

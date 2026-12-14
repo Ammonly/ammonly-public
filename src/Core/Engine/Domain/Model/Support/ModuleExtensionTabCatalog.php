@@ -10,30 +10,20 @@ defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
 use App\Core\Engine\Domain\Extension\CoreSystemExtensionTabProvider;
 use App\Core\Engine\Domain\Extension\ModuleExtensionTabProviderInterface;
+use App\Core\Engine\Domain\Model\ModuleMetadata;
+use App\Core\Engine\Domain\Model\RecordTabDescriptor;
 
 /**
  * Module Extension Tab Catalog.
  *
- * Resolves standard and domain-specific extension tabs using registered providers (OCP).
+ * Resolves standard and domain-specific extension tabs using registered providers and declarative
+ * module capabilities (`inventory_lines`, `related_activities`, `audit_timeline`) normalized via
+ * `RecordTabDescriptor`.
  *
  * @package App\Core\Engine\Domain\Model\Support
  */
 final class ModuleExtensionTabCatalog
 {
-    private const array SUPPORTED_RELATED_TABS_MODULES = [
-        'companies',
-        'partners',
-        'contacts',
-        'projects',
-        'project_stages',
-        'project_tasks',
-        'tickets',
-        'contracts',
-        'products',
-        'services',
-        'documents',
-    ];
-
     /** @var list<ModuleExtensionTabProviderInterface> */
     private array $providers = [];
 
@@ -60,7 +50,7 @@ final class ModuleExtensionTabCatalog
     }
 
     /**
-     * Resolves extension tabs configuration for the specified module.
+     * Resolves normalized extension tabs configuration for the specified module.
      *
      * @param string $name         Module machine name.
      * @param string $type         Module type (crud|dynamic).
@@ -71,16 +61,17 @@ final class ModuleExtensionTabCatalog
     {
         $extensionTabs = [];
 
-        if ($hasInventory || in_array(strtolower($name), ['quotes', 'orders'], true)) {
+        if ($hasInventory || ModuleMetadata::matchesBootstrapCapability($name, 'inventory_lines')) {
             $extensionTabs[] = [
-                'id'        => 'inventory_items',
-                'label'     => 'Items',
-                'category'  => 'app',
-                'icon'      => 'bi bi-table',
-                'partial'   => 'engine/partials/inventory_table_tab.twig',
-                'has_add'   => true,
-                'add_title' => 'Add Item',
-                'views'     => ['detail', 'edit', 'create'],
+                'id'                  => 'inventory_items',
+                'label'               => 'Items',
+                'category'            => 'app',
+                'icon'                => 'bi bi-table',
+                'partial'             => 'engine/partials/inventory_table_tab.twig',
+                'has_add'             => true,
+                'add_title'           => 'Add Item',
+                'views'               => ['detail', 'edit', 'create'],
+                'available_on_create' => true,
             ];
         }
 
@@ -90,13 +81,16 @@ final class ModuleExtensionTabCatalog
             }
         }
 
-        if (in_array(strtolower($name), self::SUPPORTED_RELATED_TABS_MODULES, true)) {
+        if (ModuleMetadata::matchesBootstrapCapability($name, 'related_activities')) {
             $this->appendRelatedModuleTabs($extensionTabs);
         }
 
         $this->ensureTimelineTab($extensionTabs, $name, $type);
 
-        return $extensionTabs;
+        return array_values(array_map(
+            static fn(array $raw): array => RecordTabDescriptor::fromArray($raw)->toArray(),
+            $extensionTabs
+        ));
     }
 
     private function registerDefaultProviders(): void
@@ -133,40 +127,43 @@ final class ModuleExtensionTabCatalog
     private function appendRelatedModuleTabs(array &$extensionTabs): void
     {
         $extensionTabs[] = [
-            'id'                 => 'related_comments',
-            'label'              => 'Comments',
-            'category'           => 'app',
-            'icon'               => 'bi bi-chat-dots',
-            'partial'            => 'engine/partials/related_comments_tab.twig',
-            'has_add'            => true,
-            'add_title'          => 'add_comment',
-            'target_module_name' => 'comments',
-            'views'              => ['detail'],
-            'allowed_actions'    => ['create', 'refresh'],
+            'id'                  => 'related_comments',
+            'label'               => 'Comments',
+            'category'            => 'app',
+            'icon'                => 'bi bi-chat-dots',
+            'partial'             => 'engine/partials/related_comments_tab.twig',
+            'has_add'             => true,
+            'add_title'           => 'add_comment',
+            'target_module_name'  => 'comments',
+            'views'               => ['detail'],
+            'available_on_create' => false,
+            'allowed_actions'     => ['create', 'refresh'],
         ];
         $extensionTabs[] = [
-            'id'                 => 'related_calendar',
-            'label'              => 'Calendar',
-            'category'           => 'app',
-            'icon'               => 'bi bi-calendar-event',
-            'partial'            => 'engine/partials/related_calendar_tab.twig',
-            'has_add'            => true,
-            'add_title'          => 'add_event',
-            'target_module_name' => 'calendar',
-            'views'              => ['detail'],
-            'allowed_actions'    => ['create', 'refresh'],
+            'id'                  => 'related_calendar',
+            'label'               => 'Calendar',
+            'category'            => 'app',
+            'icon'                => 'bi bi-calendar-event',
+            'partial'             => 'engine/partials/related_calendar_tab.twig',
+            'has_add'             => true,
+            'add_title'           => 'add_event',
+            'target_module_name'  => 'calendar',
+            'views'               => ['detail'],
+            'available_on_create' => false,
+            'allowed_actions'     => ['create', 'refresh'],
         ];
         $extensionTabs[] = [
-            'id'                 => 'related_work_time',
-            'label'              => 'Work Time',
-            'category'           => 'app',
-            'icon'               => 'bi bi-stopwatch',
-            'partial'            => 'engine/partials/related_work_time_tab.twig',
-            'has_add'            => true,
-            'add_title'          => 'add_work_time',
-            'target_module_name' => 'work_time',
-            'views'              => ['detail'],
-            'allowed_actions'    => ['create', 'refresh'],
+            'id'                  => 'related_work_time',
+            'label'               => 'Work Time',
+            'category'            => 'app',
+            'icon'                => 'bi bi-stopwatch',
+            'partial'             => 'engine/partials/related_work_time_tab.twig',
+            'has_add'             => true,
+            'add_title'           => 'add_work_time',
+            'target_module_name'  => 'work_time',
+            'views'               => ['detail'],
+            'available_on_create' => false,
+            'allowed_actions'     => ['create', 'refresh'],
         ];
     }
 
@@ -183,20 +180,18 @@ final class ModuleExtensionTabCatalog
             }
         }
 
-        $allowedTimelineModules = [
-            'system_modules', 'system_picklists', 'system_tags', 'system_structure', 'structure',
-        ];
-        if ($type === 'crud' || in_array(strtolower($name), $allowedTimelineModules, true)) {
+        if ($type === 'crud' || ModuleMetadata::matchesBootstrapCapability($name, 'audit_timeline')) {
             $extensionTabs[] = [
-                'id'        => 'timeline',
-                'label'     => 'Timeline',
-                'category'  => 'app',
-                'icon'      => 'bi bi-clock-history',
-                'partial'   => 'engine/partials/timeline_manager.twig',
-                'has_add'   => false,
-                'add_title' => '',
-                'views'     => ['detail'],
-                'limit'     => 20,
+                'id'                  => 'timeline',
+                'label'               => 'Timeline',
+                'category'            => 'app',
+                'icon'                => 'bi bi-clock-history',
+                'partial'             => 'engine/partials/timeline_manager.twig',
+                'has_add'             => false,
+                'add_title'           => '',
+                'views'               => ['detail'],
+                'available_on_create' => false,
+                'limit'               => 20,
             ];
         }
     }

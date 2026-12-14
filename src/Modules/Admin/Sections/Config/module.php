@@ -15,7 +15,7 @@ return [
     'table_name' => \App\Core\Tier\Domain\Model\AppTier::from('panel')->coreTable('section_records'),
     'table_alias' => 'sec',
     'route_url' => '/system/sections',
-    'api_endpoint' => '/htmx/engine/system_sections/list',
+    'api_endpoint' => '/api/v1/engine/system_sections/list',
     'icon_class' => 'bi bi-layout-split',
     'description' => 'Module field sections management',
     'id' => 37,

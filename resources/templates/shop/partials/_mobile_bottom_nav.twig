@@ -21,6 +21,8 @@
     or active_url starts with (base_url ~ '/register') %}
 {% set nav_aria = 'hdr_mobile_nav_aria'|trans('shop')|default('Mobile storefront navigation') %}
 
+{% set mob_home_item = (mobile_bottom_menu|default([]))|filter(i => i.target_type|default('') == 'shop_home')|first %}
+{% set mob_home_lbl_key = mob_home_item ? mob_home_item.label|default('hdr_mobile_nav_home') : 'hdr_mobile_nav_home' %}
 <nav class="shop-mobile-bottom-nav d-lg-none"
      aria-label="{{ nav_aria|e('html_attr') }}"
      data-shop-mobile-bottom-nav="1">
@@ -29,7 +31,7 @@
        {% if is_home %}aria-current="page"{% endif %}>
         <i class="bi {{ is_home ? 'bi-house-fill' : 'bi-house' }}" aria-hidden="true"></i>
         <span class="shop-mobile-bottom-nav__label">
-            {{ 'hdr_mobile_nav_home'|trans('shop')|default('Home') }}
+            {{ mob_home_lbl_key|trans('shop')|default('Home') }}
         </span>
     </a>
 

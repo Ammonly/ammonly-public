@@ -194,8 +194,7 @@ final readonly class ContentVersionsApiController
         PermissionContext $context,
     ): ?string {
         CrossTierBoundaryGuard::assertModuleTierBoundary($module, $context);
-        $params = $request->getQueryParams();
-        $raw = $params['tier'] ?? ($params['level'] ?? null);
+        $raw = \App\Core\Engine\Application\Service\SystemLevelResolver::extractRequestTier($request);
         $level = is_string($raw) && trim($raw) !== '' ? trim($raw) : null;
 
         return CrossTierBoundaryGuard::assertAndResolveLevel($level, $context);

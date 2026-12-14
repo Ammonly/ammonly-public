@@ -323,8 +323,17 @@ if (!$isInstalled && !$isAssetsPath) {
     }
 
     if (!isset($response)) {
-        $app = new ApplicationBootstrap($rootDir);
-        $response = $app->handle($request);
+        $fastTokens = \App\Core\Template\Presentation\Web\TierThemeTokensCssController::tryServeFastPath(
+            $rootDir,
+            $request,
+            $psr17Factory
+        );
+        if ($fastTokens !== null) {
+            $response = $fastTokens;
+        } else {
+            $app = new ApplicationBootstrap($rootDir);
+            $response = $app->handle($request);
+        }
     }
 }
 

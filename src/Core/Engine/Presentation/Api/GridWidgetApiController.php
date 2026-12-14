@@ -42,7 +42,7 @@ final readonly class GridWidgetApiController
 
     private GridWidgetLayoutManager $layoutManager;
     private GridTabsQueryServiceInterface $gridTabsQueryService;
-    private PermissionGuard $guard;
+    private ?PermissionGuard $guard;
     private GridWidgetAccessGuard $accessGuard;
     private string $tablePrefix;
     private WidgetTierContextResolver $tierResolver;
@@ -66,7 +66,7 @@ final readonly class GridWidgetApiController
         $this->tablePrefix = $tablePrefix ?? (new TierPrefixResolver())->resolvePrefix();
         $this->layoutManager = $layoutManager
             ?? new GridWidgetLayoutManager($this->widgetRegistry, $pdo, $this->userPreferencesRepo, $this->tablePrefix);
-        $this->guard = $guard ?? new PermissionGuard();
+        $this->guard = $guard;
         $this->gridTabsQueryService = $gridTabsQueryService
             ?? new GridTabsQueryService($this->metadataRepository, $pdo, $this->tablePrefix, $this->guard);
         $this->accessGuard = new GridWidgetAccessGuard($this->guard);

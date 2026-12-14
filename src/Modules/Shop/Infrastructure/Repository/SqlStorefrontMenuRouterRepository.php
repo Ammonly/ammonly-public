@@ -15,11 +15,7 @@ use InvalidArgumentException;
 use PDO;
 use PDOException;
 
-/**
- * SQL repository for storefront menu routing and navigation tree queries (`s_core_menu_records`).
- *
- * @package App\Modules\Shop\Infrastructure\Repository
- */
+/** SQL repository for storefront menu routing and navigation tree queries (`s_core_menu_records`). */
 final class SqlStorefrontMenuRouterRepository
 {
     private const string SELECT_COLS = '`id`, `parent_id`, `level`, `lft`, `rgt`, `path`, `target_tier_id`, '
@@ -31,6 +27,8 @@ final class SqlStorefrontMenuRouterRepository
 
     /** @var array<string, list<array<string, mixed>>> */
     private array $activeRowsByTableAndLang = [];
+    /** @var array<string, array<string, mixed>|null> */
+    private array $targetAccessCache = [];
     private readonly string $menuTable;
 
     public function __construct(
@@ -47,9 +45,7 @@ final class SqlStorefrontMenuRouterRepository
         return $this->pdo;
     }
 
-    /**
-     * @return array<string, mixed>|null
-     */
+    /** @return array<string, mixed>|null */
     public function findHomeMenuRow(string $languageCode, ?string $menuTable = null): ?array
     {
         $normLang = strtolower(trim($languageCode));
@@ -68,9 +64,7 @@ final class SqlStorefrontMenuRouterRepository
         return $fallback;
     }
 
-    /**
-     * @return array<string, mixed>|null
-     */
+    /** @return array<string, mixed>|null */
     public function findByPathOrUrl(
         string $cleanUrl,
         string $shopUrl,
@@ -127,13 +121,9 @@ final class SqlStorefrontMenuRouterRepository
         return $isFooter ? 3 : 4;
     }
 
-    /**
-     * @return list<array<string, mixed>>
-     */
+    /** @return list<array<string, mixed>> */
     public function findActiveRowsByLocation(
-        string $menuLocation,
-        string $languageCode,
-        ?string $menuTable = null
+        string $menuLocation, string $languageCode, ?string $menuTable = null
     ): array {
         $normLang = strtolower(trim($languageCode));
         $targetLoc = trim($menuLocation);
@@ -144,30 +134,21 @@ final class SqlStorefrontMenuRouterRepository
         ));
     }
 
-    /**
-     * @param list<string> $targetTypes
-     * @return list<array<string, mixed>>
-     */
+    /** @param list<string> $targetTypes @return list<array<string, mixed>> */
     public function findActiveRowsByTargetTypes(
-        array $targetTypes,
-        string $languageCode,
-        ?string $menuTable = null
+        array $targetTypes, string $languageCode, ?string $menuTable = null
     ): array {
         $normLang = strtolower(trim($languageCode));
 
         return array_values(array_filter(
             $this->loadActiveMenuRows($normLang, $menuTable),
-            static fn(array $row): bool => in_array(
-                strtolower(trim((string) ($row['target_type'] ?? ''))),
-                $targetTypes,
-                true
+            static fn(array $r): bool => in_array(
+                strtolower(trim((string) ($r['target_type'] ?? ''))), $targetTypes, true
             )
         ));
     }
 
-    /**
-     * @return list<array<string, mixed>>
-     */
+    /** @return list<array<string, mixed>> */
     private function loadActiveMenuRows(string $normLang, ?string $menuTable = null): array
     {
         $resolvedTable = $this->resolveTableName($menuTable);
@@ -200,9 +181,7 @@ final class SqlStorefrontMenuRouterRepository
         return $this->activeRowsByTableAndLang[$cacheKey];
     }
 
-    /**
-     * @return array<string, mixed>|null
-     */
+    /** @return array<string, mixed>|null */
     public function findCachedActiveRowById(int $id, string $languageCode, ?string $menuTable = null): ?array
     {
         if ($id <= 0) {
@@ -218,9 +197,7 @@ final class SqlStorefrontMenuRouterRepository
         return $this->findRowById($id, $menuTable);
     }
 
-    /**
-     * @return list<array<string, mixed>>
-     */
+    /** @return list<array<string, mixed>> */
     public function findActiveRowsByAssociationKey(string $associationKey, ?string $menuTable = null): array
     {
         $cleanAssoc = trim($associationKey);
@@ -234,9 +211,7 @@ final class SqlStorefrontMenuRouterRepository
         ));
     }
 
-    /**
-     * @return array<string, mixed>|null
-     */
+    /** @return array<string, mixed>|null */
     public function findRowById(int $id, ?string $menuTable = null): ?array
     {
         $resolvedTable = $this->resolveTableName($menuTable);
@@ -260,6 +235,110 @@ final class SqlStorefrontMenuRouterRepository
             error_log('[SqlStorefrontMenuRouterRepository] findRowById error: ' . $e->getMessage());
             return null;
         }
+    }
+
+    /**
+     * Batch-preloads target entity visibility columns (`mod_pages_records` / `mod_categories_records`)
+     * for all menu rows in a single `WHERE id IN (...)` query per backing table to prevent N+1 queries.
+     *
+     * @param list<array<string, mixed>> $menuRows
+     */
+    public function preloadTargetEntityAccessRows(array $menuRows, ?string $menuTable = null): void
+    {
+        $idsByTable = [];
+        foreach ($menuRows as $row) {
+            $targetType = (string) ($row['target_type'] ?? '');
+            $entityId = isset($row['target_entity_id']) ? (int) $row['target_entity_id'] : 0;
+            $meta = $this->resolveTargetEntityMeta($targetType, $entityId, $menuTable);
+            if ($meta === null) {
+                continue;
+            }
+            $cacheKey = $meta['table'] . ':' . $entityId;
+            if (!array_key_exists($cacheKey, $this->targetAccessCache)) {
+                $idsByTable[$meta['table']]['meta'] = $meta;
+                $idsByTable[$meta['table']]['ids'][$entityId] = $entityId;
+            }
+        }
+        foreach ($idsByTable as $table => $group) {
+            $ids = array_values($group['ids']);
+            foreach ($ids as $id) {
+                $this->targetAccessCache[$table . ':' . $id] = null;
+            }
+            $placeholders = implode(', ', array_fill(0, count($ids), '?'));
+            $sql = 'SELECT ' . $group['meta']['select'] . ' FROM ' . $group['meta']['quoted']
+                . " WHERE `id` IN ({$placeholders})";
+            try {
+                $stmt = $this->pdo->prepare($sql);
+                $stmt->execute($ids);
+                foreach ($stmt->fetchAll(PDO::FETCH_ASSOC) as $fetched) {
+                    $this->targetAccessCache[$table . ':' . ((int) ($fetched['id'] ?? 0))] = $fetched;
+                }
+            } catch (PDOException $e) {
+                error_log('[SqlStorefrontMenuRouterRepository] preloadTargetEntityAccessRows: ' . $e->getMessage());
+            }
+        }
+    }
+
+    /**
+     * Loads target entity visibility columns (`view_access`, `special_access`, `status`, `owner`, `shared_with`)
+     * when the backing `mod_pages_records` or `mod_categories_records` table exists.
+     *
+     * @return array<string, mixed>|null
+     */
+    public function findTargetEntityAccessRow(string $targetType, int $entityId, ?string $menuTable = null): ?array
+    {
+        $meta = $this->resolveTargetEntityMeta($targetType, $entityId, $menuTable);
+        if ($meta === null) {
+            return null;
+        }
+        $cacheKey = $meta['table'] . ':' . $entityId;
+        if (array_key_exists($cacheKey, $this->targetAccessCache)) {
+            return $this->targetAccessCache[$cacheKey];
+        }
+        $resolved = null;
+        try {
+            $stmt = $this->pdo->prepare(
+                'SELECT ' . $meta['select'] . ' FROM ' . $meta['quoted'] . ' WHERE `id` = :id'
+            );
+            $stmt->execute([':id' => $entityId]);
+            $row = $stmt->fetch(PDO::FETCH_ASSOC);
+            $resolved = $this->targetAccessCache[$cacheKey] = (is_array($row) ? $row : null);
+        } catch (PDOException $e) {
+            error_log('[SqlStorefrontMenuRouterRepository] findTargetEntityAccessRow error: ' . $e->getMessage());
+        }
+
+        return $resolved;
+    }
+
+    /** @return array{table: string, quoted: string, select: string}|null */
+    private function resolveTargetEntityMeta(string $targetType, int $entityId, ?string $menuTable): ?array
+    {
+        $suffix = match ($targetType) {
+            'single_article', 'page' => 'mod_pages_records',
+            'category_blog', 'category_list', 'category_products', 'category' => 'mod_categories_records',
+            default => null,
+        };
+        if ($suffix === null || $entityId <= 0) {
+            return null;
+        }
+        $resolvedMenu = $this->resolveTableName($menuTable);
+        $prefix = str_contains($resolvedMenu, '_core_')
+            ? explode('_core_', $resolvedMenu, 2)[0] . '_'
+            : AppTier::shop()->prefix();
+        $targetTable = $prefix . $suffix;
+        $cols = SqlTableSchemaHelper::getTableColumns($this->pdo, $targetTable);
+        $safeTable = $cols !== [] ? $this->quoteTable($targetTable) : null;
+        if ($safeTable === null) {
+            return null;
+        }
+        $select = ['`id`'];
+        foreach (['view_access', 'special_access', 'is_active', 'status', 'owner', 'shared_with'] as $col) {
+            if (isset($cols[$col])) {
+                $select[] = "`{$col}`";
+            }
+        }
+
+        return ['table' => $targetTable, 'quoted' => $safeTable, 'select' => implode(', ', $select)];
     }
 
     private function resolveSpecialAccessClause(string $menuTable): string

@@ -54,6 +54,8 @@ final readonly class Relation1mMetadata
         public readonly ?string $targetModuleIcon = null,
         public readonly ?array  $targetModuleIds = null,
         public readonly array   $allowedActions = ['create', 'refresh'],
+        public readonly ?bool   $targetModuleHasKanban = null,
+        public readonly ?bool   $targetModuleHasCalendar = null,
     ) {
     }
 
@@ -122,9 +124,13 @@ final readonly class Relation1mMetadata
             sourceModuleName:  isset($row['source_module_name']) ? (string) $row['source_module_name'] : null,
             targetModuleName:  isset($row['target_module_name']) ? (string) $row['target_module_name'] : null,
             targetModuleRoute: isset($row['target_module_route']) ? (string) $row['target_module_route'] : null,
-            targetModuleIcon:  isset($row['target_module_icon']) ? (string) $row['target_module_icon'] : null,
-            targetModuleIds:   $targetModuleIds,
-            allowedActions:    $allowedActions,
+            targetModuleIcon:        isset($row['target_module_icon']) ? (string) $row['target_module_icon'] : null,
+            targetModuleIds:         $targetModuleIds,
+            allowedActions:          $allowedActions,
+            targetModuleHasKanban:   array_key_exists('target_module_has_kanban', $row)
+                ? (bool) $row['target_module_has_kanban'] : null,
+            targetModuleHasCalendar: array_key_exists('target_module_has_calendar', $row)
+                ? (bool) $row['target_module_has_calendar'] : null,
         );
     }
 }

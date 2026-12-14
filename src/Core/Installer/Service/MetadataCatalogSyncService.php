@@ -96,7 +96,7 @@ final class MetadataCatalogSyncService
             $summary['repairs_applied'] += $stats['repairs'];
         }
         $reconciler = new MetadataCrossTierReconciler($this->pdo, $this->projectRoot);
-        if ($onlyProfile === null && isset($existingTables[AppTier::panel()->coreTable('module_records')])) {
+        if ($onlyProfile === null) {
             $summary['repairs_applied'] += $reconciler->reconcile($driver, $existingTables);
         }
         $summary['repairs_applied'] += (new SystemVersionBaselineRepairService())
@@ -305,7 +305,9 @@ final class MetadataCatalogSyncService
     private function rewriteMetadataStatement(string $sql, string $driver, bool $isProfileSql = true): ?string
     {
         $trimmed = trim($sql);
-        $isAllowedUpdate = (preg_match('/^\s*UPDATE\s+`?(\w+_core_(?:module|field)_records)`?\b/i', $trimmed, $um) === 1
+        $isAllowedUpdate = (($isProfileSql
+                && preg_match('/^\s*UPDATE\s+`?(\w+_core_menu_records)`?\b/i', $trimmed, $um) === 1)
+            || preg_match('/^\s*UPDATE\s+`?(\w+_core_(?:module|field)_records)`?\b/i', $trimmed, $um) === 1
             || (preg_match('/^\s*UPDATE\s+`?(\w+_core_picklist_value_records)`?\b/i', $trimmed, $um) === 1
                 && stripos($trimmed, 'locks_record_edit') !== false))
             && $this->extractRegisteredTablePrefix($um[1]) !== null;

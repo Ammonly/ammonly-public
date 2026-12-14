@@ -74,7 +74,7 @@ final readonly class AiCopilotLauncherPluginBlock extends AbstractConfigurablePl
             'base_path'        => $basePath,
             'max_prompt_chars' => $maxPromptChars,
             'is_wcag'          => $this->isWcag($options),
-            'is_shop'          => $this->isShop($options),
+            'is_shop'          => $this->isStorefrontSurface($options),
         ]);
 
         $variant = $this->resolveVariant($options);
@@ -83,7 +83,7 @@ final readonly class AiCopilotLauncherPluginBlock extends AbstractConfigurablePl
             'assistant_count' => count($serializedAssistants),
             'variant'         => $variant,
             'is_wcag'         => $this->isWcag($options),
-            'is_shop'         => $this->isShop($options),
+            'is_shop'         => $this->isStorefrontSurface($options),
         ]);
         if ($rendered !== null) {
             return $rendered;
@@ -128,14 +128,14 @@ final readonly class AiCopilotLauncherPluginBlock extends AbstractConfigurablePl
     private function extractExplicitUserId(array $options): int
     {
         $customer = $options['customer'] ?? null;
-        if (is_object($customer) && method_exists($customer, 'getId')) {
-            $cid = $customer->getId();
-            if (is_numeric($cid) && (int) $cid > 0) {
-                return (int) $cid;
-            }
-        }
-        if (is_array($customer) && is_numeric($customer['id'] ?? null) && (int) $customer['id'] > 0) {
-            return (int) $customer['id'];
+        $cid = match (true) {
+            is_object($customer) && method_exists($customer, 'getId') => $customer->getId(),
+            is_object($customer) && isset($customer->id) => $customer->id,
+            is_array($customer) => $customer['id'] ?? null,
+            default => null,
+        };
+        if (is_numeric($cid) && (int) $cid > 0) {
+            return (int) $cid;
         }
         $rawUid = $options['current_user_id'] ?? ($options['visitor_context']['user_id'] ?? null);
 
@@ -166,7 +166,7 @@ final readonly class AiCopilotLauncherPluginBlock extends AbstractConfigurablePl
         if ($this->isWcag($options)) {
             $cls = 'btn wcag-a11y-btn fw-bold d-inline-flex align-items-center gap-1 flex-shrink-0';
             $inner = $isCompact ? $starsIcon : sprintf('%s<span>%s</span>', $starsIcon, $labelEsc);
-        } elseif ($this->isShop($options)) {
+        } elseif ($this->isStorefrontSurface($options)) {
             $cls = 'shop-btn shop-btn--ghost shop-action-pill d-inline-flex align-items-center gap-1 flex-shrink-0';
             $inner = $isCompact
                 ? $starsIcon

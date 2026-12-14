@@ -23,7 +23,7 @@ use App\Modules\Comments\Application\Service\CommentMentionsQueryServiceInterfac
 use App\Modules\Comments\Application\Service\CommentServiceInterface;
 use App\Modules\Comments\Domain\Model\CommentFilterScope;
 use App\Modules\User\Domain\Repository\UserRepositoryInterface;
-use App\Shared\Infrastructure\Http\ApiResponseTrait;
+use App\Shared\Infrastructure\{Http\ApiResponseTrait, Validation\RequestValidationService};
 use Exception;
 use PDO;
 use Psr\Http\Message\ResponseFactoryInterface;
@@ -163,15 +163,16 @@ final readonly class CommentsApiController
         int $id,
         PermissionContext $ctx
     ): ResponseInterface {
-        $guard = $this->permissionGuard ?? new PermissionGuard();
-        if (($this->permissionGuard !== null && !$guard->canAction($ctx, 'create', 'comments'))
+        $guard = $this->permissionGuard;
+        if ($guard === null
+            || !$guard->canAction($ctx, 'create', 'comments')
             || !$this->canAccessParentRecord($ctx, $module, $id, 'read')
         ) {
             return $this->jsonError('Access denied to add comment for this record.', 403);
         }
 
         try {
-            $body = $this->parseJsonBody($request);
+            $body = (new RequestValidationService())->extractSanitizedBody($request);
             $canEditParent = $this->canAccessParentRecord($ctx, $module, $id, 'edit');
             $isPinned = !empty($body['is_pinned']) && $guard->canAction($ctx, 'pin', 'comments') && $canEditParent;
             $isVerified = !empty($body['is_verified'])
@@ -274,20 +275,23 @@ final readonly class CommentsApiController
         )) {
             return false;
         }
-        $guard = $this->permissionGuard ?? new PermissionGuard();
+        if ($this->permissionGuard === null) {
+            return false;
+        }
         $isAuthor = $targetComment !== null && $targetComment->owner === $ctx->actorUserId;
-        $isAuthorized = $guard->canAction($ctx, 'delete_any', 'comments') || $isAuthor;
+        $isAuthorized = $this->permissionGuard->canAction($ctx, 'delete_any', 'comments') || $isAuthor;
 
         return $this->commentService->deleteComment($id, $ctx->actorUserId, $isAuthorized);
     }
 
     private function canModerateComment(?PermissionContext $ctx, int $commentId, string $action): bool
     {
-        $hasAccessBackend = $this->crudService !== null || $this->permissionGuard !== null;
-        if ($ctx === null || !$ctx->isAuthenticated() || !$hasAccessBackend) {
-            return false;
-        }
-        if ($this->permissionGuard !== null && !$this->permissionGuard->canAction($ctx, $action, 'comments')) {
+        if (
+            $ctx === null
+            || !$ctx->isAuthenticated()
+            || $this->permissionGuard === null
+            || !$this->permissionGuard->canAction($ctx, $action, 'comments')
+        ) {
             return false;
         }
         $targetComment = $this->commentService->findCommentById($commentId);
@@ -372,20 +376,11 @@ final readonly class CommentsApiController
     /** @param array<mixed> $data */
     private function jsonSuccess(array $data, int $status = 200): ResponseInterface
     {
-        $response = $this->responseFactory->createResponse($status);
-        $response->getBody()->write(
-            (string) json_encode(['success' => true, 'data' => $data], JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES)
-        );
-
-        return $response->withHeader('Content-Type', 'application/json');
+        return $this->buildJsonResponse($this->responseFactory, ['success' => true, 'data' => $data], $status);
     }
 
     private function jsonError(string $message, int $status): ResponseInterface
     {
-        $response = $this->responseFactory->createResponse($status);
-        $payload = (string) json_encode(['success' => false, 'error' => $message], JSON_UNESCAPED_UNICODE);
-        $response->getBody()->write($payload);
-
-        return $response->withHeader('Content-Type', 'application/json');
+        return $this->buildJsonResponse($this->responseFactory, ['success' => false, 'error' => $message], $status);
     }
 }

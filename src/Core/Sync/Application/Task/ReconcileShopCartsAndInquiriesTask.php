@@ -47,7 +47,7 @@ final readonly class ReconcileShopCartsAndInquiriesTask implements CronTaskInter
     {
         $started = microtime(true);
         $tier = $this->activeTier ?? (new TierPrefixResolver())->resolveTier();
-        if (!$tier->isPanel()) {
+        if (!$tier->isControlPlane()) {
             return sprintf('ReconcileShopCartsAndInquiriesTask skipped on tier %s.', $tier->value);
         }
 

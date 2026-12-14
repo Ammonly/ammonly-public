@@ -124,7 +124,7 @@ final class ClusterPairingService
         if ($tier === null) {
             throw new InvalidArgumentException(sprintf('Unsupported tier ID #%d.', $tierId));
         }
-        if ($tier->isPanel()) {
+        if ($tier->isControlPlane()) {
             return [
                 'tier_id' => 1, 'tier' => 'panel', 'reachable' => true,
                 'latency_ms' => 0, 'mode' => 'local', 'status' => 'local_active',
@@ -171,7 +171,7 @@ final class ClusterPairingService
         if ($tier === null) {
             throw new InvalidArgumentException(sprintf('Unsupported tier ID #%d.', $tierId));
         }
-        if ($tier->isPanel()) {
+        if ($tier->isControlPlane()) {
             throw new InvalidArgumentException('Control-plane Panel tier cannot be unpaired.');
         }
 
@@ -189,7 +189,7 @@ final class ClusterPairingService
      */
     public function syncRemoteSearchIndexing(AppTier $tier, bool $isSearchIndexable): void
     {
-        if ($tier->isPanel()) {
+        if ($tier->isControlPlane()) {
             return;
         }
         $peer = $this->peerKeyStore->getPeer($tier);
@@ -237,7 +237,7 @@ final class ClusterPairingService
         string $rawToken, ?string $expectedFingerprint, int $now
     ): ClusterJoinTokenPayloadDto {
         $payload = ClusterJoinTokenPayloadDto::decode($rawToken);
-        if ($payload->tier->isPanel()) {
+        if ($payload->tier->isControlPlane()) {
             throw new InvalidArgumentException('Cannot pair another Panel control-plane node.');
         }
         if ($payload->isExpired($now)) {

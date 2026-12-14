@@ -74,6 +74,21 @@
         });
     }
 
+    async function ensureBulkEditFormLoaded(modalEl, moduleName) {
+        if (document.getElementById(`form-bulk-edit-${moduleName}`)) {
+            return true;
+        }
+        const modalUrl = modalEl.dataset?.bulkModalUrl;
+        if (!modalUrl || !globalThis.htmx?.ajax) {
+            return Boolean(document.getElementById(`form-bulk-edit-${moduleName}`));
+        }
+        await globalThis.htmx.ajax('GET', modalUrl, {
+            target: `#bulk-edit-modal-body-${moduleName}`,
+            swap: 'innerHTML',
+        });
+        return Boolean(document.getElementById(`form-bulk-edit-${moduleName}`));
+    }
+
     async function openBulkEditModal(moduleName) {
         const modalEl = document.getElementById(`modal-bulk-edit-${moduleName}`);
         if (!modalEl) {
@@ -91,8 +106,9 @@
         }
 
         updateBulkEditScopeCount(modalEl, moduleName, selectedIds.length);
-        resetBulkEditFormState(document.getElementById(`form-bulk-edit-${moduleName}`));
         globalThis.bootstrap?.Modal?.getOrCreateInstance(modalEl)?.show();
+        await ensureBulkEditFormLoaded(modalEl, moduleName);
+        resetBulkEditFormState(document.getElementById(`form-bulk-edit-${moduleName}`));
         syncBulkModalTabsMode(modalEl);
     }
 

@@ -30,7 +30,7 @@ final readonly class GlobalSearchPluginBlock extends AbstractConfigurablePluginB
     public function render(array $options = []): string
     {
         $variant = $this->resolveVariant($options);
-        $isShop = $this->isShop($options) || $variant === 'storefront';
+        $isShop = $this->isStorefrontSurface($options) || $variant === 'storefront';
         $searchLabel = trim((string) ($options['search_label'] ?? ''))
             ?: $this->translate('app.search', 'Search');
 

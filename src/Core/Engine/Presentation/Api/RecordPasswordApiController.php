@@ -19,6 +19,7 @@ use App\Core\Engine\Infrastructure\Factory\EnginePresentationWiringFactory;
 use App\Core\Security\Password\CompromisedPasswordValidatorInterface;
 use App\Core\Security\StepUp\ReAuthenticationServiceInterface;
 use App\Modules\User\Domain\Repository\UserPasswordTargetInspectorInterface;
+use App\Shared\Infrastructure\Http\ApiResponseTrait;
 use App\Shared\Infrastructure\Validation\RequestValidationService;
 use Exception;
 use Psr\Http\Message\ResponseFactoryInterface;
@@ -33,6 +34,8 @@ use Yiisoft\Session\SessionInterface;
  */
 final readonly class RecordPasswordApiController
 {
+    use ApiResponseTrait;
+
     private const int MIN_PASSWORD_LENGTH = 12;
     private const int MAX_PASSWORD_LENGTH = 128;
 
@@ -324,9 +327,6 @@ final readonly class RecordPasswordApiController
         ], $payload);
         $envelope['success'] = $isSuccess;
 
-        $response = $this->factory->createResponse($status)->withHeader('Content-Type', 'application/json');
-        $response->getBody()->write(json_encode($envelope, JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE));
-
-        return $response;
+        return $this->buildJsonResponse($this->factory, $envelope, $status);
     }
 }

@@ -13,6 +13,7 @@ use App\Core\Api\Domain\Model\ApiActorIdentity;
 use App\Core\Api\Domain\Model\ApiKey;
 use App\Core\Api\Domain\Model\ApiPlane;
 use App\Core\Api\Domain\Model\ResolvedApiRouteContext;
+use App\Core\Api\Domain\Model\TierCompiledManifest;
 use App\Core\Engine\Application\Security\PermissionContextFactory;
 use App\Core\Tier\Domain\Model\AppTier;
 use App\Shared\Infrastructure\Http\ApiResponseTrait;
@@ -69,12 +70,13 @@ final readonly class GatewayActorManifestEnricher
             );
         }
 
-        return $this->attachOrRejectActorManifest($request, $actor, $catalogPath);
+        return $this->attachOrRejectActorManifest($request, $actor, $tierManifest, $catalogPath);
     }
 
     private function attachOrRejectActorManifest(
         ServerRequestInterface $request,
         ApiActorIdentity $actor,
+        TierCompiledManifest $tierManifest,
         string $catalogPath,
     ): ServerRequestInterface|ResponseInterface {
         $actorManifest = $this->actorCompiler->loadOrCompileForActor($actor);
@@ -83,13 +85,29 @@ final readonly class GatewayActorManifestEnricher
         if (
             $apiKey instanceof ApiKey
             && !$apiKey->isSystemAccount
-            && !$this->isExternalKeyEndpointPermitted($request, $actorManifest, $catalogPath)
+            && !$this->isActorEndpointPermitted($request, $actorManifest, $catalogPath)
         ) {
             return $this->jsonError(
                 $this->responseFactory,
                 'Endpoint is not exposed in the compiled manifest for this API actor.',
                 404,
                 ['code' => 'ACTOR_ENDPOINT_NOT_EXPOSED']
+            );
+        }
+
+        if (
+            $apiKey === null
+            && $actor->plane === ApiPlane::User
+            && !$actor->hasSystemRootContext
+            && $this->actorCompiler->hasPermissionGuard()
+            && $this->isTierPlaneEndpointCataloged($request, $tierManifest, $actor->plane, $catalogPath)
+            && !$this->isActorEndpointPermitted($request, $actorManifest, $catalogPath)
+        ) {
+            return $this->jsonError(
+                $this->responseFactory,
+                'Access denied by compiled actor capability manifest.',
+                403,
+                ['code' => 'ACTOR_CAPABILITY_DENIED']
             );
         }
 
@@ -140,10 +158,11 @@ final readonly class GatewayActorManifestEnricher
             accessId:             $permCtx->actorAccessId,
             structureIds:         $permCtx->actorStructureIds,
             hasSystemRootContext: $hasRootContext,
+            isSuperuserContext:   $permCtx->isSuperuser,
         );
     }
 
-    private function isExternalKeyEndpointPermitted(
+    private function isActorEndpointPermitted(
         ServerRequestInterface $request,
         ActorCompiledManifest $manifest,
         string $catalogPath,
@@ -154,6 +173,20 @@ final readonly class GatewayActorManifestEnricher
 
         return $manifest->matchEndpoint($method, $rawPath) !== null
             || $manifest->matchEndpoint($method, $catalogPath) !== null;
+    }
+
+    private function isTierPlaneEndpointCataloged(
+        ServerRequestInterface $request,
+        TierCompiledManifest $tierManifest,
+        ApiPlane $plane,
+        string $catalogPath,
+    ): bool {
+        $method = $request->getMethod();
+        $resolved = $request->getAttribute(ResolvedApiRouteContext::ATTRIBUTE_NAME);
+        $rawPath = $resolved instanceof ResolvedApiRouteContext ? $resolved->rawPath : $request->getUri()->getPath();
+
+        return $tierManifest->matchEndpoint($plane, $method, $rawPath) !== null
+            || $tierManifest->matchEndpoint($plane, $method, $catalogPath) !== null;
     }
 
     private function extractEngineModuleName(string $catalogPath): ?string

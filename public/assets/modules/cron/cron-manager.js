@@ -19,13 +19,11 @@
     let chartInstance = null;
     let resizeBound = false;
 
-    function escapeHtml(text) {
-        return String(text ?? "")
-            .replaceAll("&", "&amp;")
-            .replaceAll("<", "&lt;")
-            .replaceAll(">", "&gt;")
-            .replaceAll('"', "&quot;");
-    }
+    const escapeHtml = (val) => globalThis.AmmonlyUtils?.escapeHtml
+        ? globalThis.AmmonlyUtils.escapeHtml(val)
+        : String(val ?? "").replace(/[&<>"']/g, (c) => (
+            { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#039;" }[c]
+        ));
 
     function getContainer() {
         return byId("view-tree-container-automation_cron") || byId("view-tree-container-cron");
@@ -185,7 +183,7 @@
         try {
             const url = `/api/v1/cron/${currentJobId}/activity?range=${encodeURIComponent(range)}`
                 + `&chart_type=${encodeURIComponent(chartType)}`;
-            const res = await globalThis.fetch(url, {
+            const res = await globalThis.AmmonlyApiClient.raw(url, {
                 headers: { Accept: "application/json", "X-Requested-With": "XMLHttpRequest" },
             });
             const json = await res.json();
@@ -226,7 +224,8 @@
         }
         const modName = container.dataset.moduleName || "automation_cron";
         try {
-            const res = await globalThis.fetch(`/api/v1/engine/${encodeURIComponent(modName)}?limit=200`, {
+            const res = await globalThis.AmmonlyApiClient.raw(
+                `/api/v1/engine/${encodeURIComponent(modName)}?limit=200`, {
                 headers: { Accept: "application/json", "X-Requested-With": "XMLHttpRequest" },
             });
             const json = await res.json();

@@ -71,7 +71,7 @@ readonly class AboutRequirementsWebController
 
         $rawTier = $queryParams['tier'] ?? $queryParams['level']
             ?? \App\Core\Engine\Application\Service\SystemLevelResolver::resolveEffectiveLevel(null);
-        $activeTier = AppTier::tryFromProfile((string) $rawTier) ?? AppTier::panel();
+        $activeTier = AppTier::tryFromProfile((string) $rawTier) ?? AppTier::controlPlane();
 
         if ($this->remoteDiagnostics !== null) {
             $report = $this->remoteDiagnostics->fetchDiagnostics($activeTier, null, $forceRefresh);
@@ -89,7 +89,11 @@ readonly class AboutRequirementsWebController
         }
 
         $meta = $report['meta'] ?? [];
-        $html = $this->twig->render('about/requirements.twig', [
+
+        return (new \App\Core\Engine\Presentation\Web\Support\CentralModuleWorkspaceRenderer(
+            $this->twig,
+            $this->psr17Factory
+        ))->renderStandaloneWorkspace($request, 'about_requirements', 'about/requirements.twig', [
             'summary'          => $report['summary'],
             'categories'       => $report['categories'],
             'meta'             => $meta,
@@ -104,13 +108,7 @@ readonly class AboutRequirementsWebController
             'last_refresh'     => $meta['cached_at'] ?? date('Y-m-d H:i:s'),
             'is_cached'        => !empty($meta['cached']),
             'page_title'       => 'Requirements & Security Audit',
-        ]);
-
-        $response = $this->psr17Factory->createResponse(200)
-            ->withHeader('Content-Type', self::HTML_CONTENT_TYPE);
-        $response->getBody()->write($html);
-
-        return $response;
+        ], null, 'tree', self::HTML_CONTENT_TYPE);
     }
 
     /**
@@ -135,8 +133,9 @@ readonly class AboutRequirementsWebController
 
         if (
             $this->permissionGuard === null
-            || $ctx->actorTierId !== AppTier::panel()->tierId()
-            || !$this->permissionGuard->canView($ctx, 'about_requirements')
+            || $ctx->actorTierId !== AppTier::controlPlane()->tierId()
+            || (!$this->permissionGuard->canView($ctx, 'about_requirements')
+                && !$this->permissionGuard->canView($ctx, 'about_licenses'))
         ) {
             return $this->errorHtmlResponse('Access denied: insufficient permissions.', 403);
         }
@@ -146,10 +145,17 @@ readonly class AboutRequirementsWebController
 
     private function errorHtmlResponse(string $message, int $status): ResponseInterface
     {
-        $safe = htmlspecialchars($message, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');
+        $tpl = $status === 403 && $this->twig->getLoader()->exists('layouts/error.twig') ? 'layouts/error.twig' : null;
+        $body = $tpl !== null
+            ? $this->twig->render($tpl, [
+                'statusCode' => 403, 'errorTitle' => 'Access Denied',
+                'errorMessage' => $message, 'pageTitle' => 'Access Denied',
+            ])
+            : '<div class="alert alert-danger" role="alert">'
+                . htmlspecialchars($message, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8') . '</div>';
         $response = $this->psr17Factory->createResponse($status)
             ->withHeader('Content-Type', self::HTML_CONTENT_TYPE);
-        $response->getBody()->write('<div class="alert alert-danger" role="alert">' . $safe . '</div>');
+        $response->getBody()->write($body);
 
         return $response;
     }

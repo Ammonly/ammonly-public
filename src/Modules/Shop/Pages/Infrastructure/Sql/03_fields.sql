@@ -135,9 +135,17 @@ VALUES
  1, 1, 1),
 
 -- Section 12804: Publishing & System Info
-(128, 'view_access', 'spg.view_access', 'Visibility Access', 6001,
+(128, 'view_access', 'spg.view_access', 'Visibility Access', 6015,
  1, 1, 1, 0, 0, 0, 110, 12804, 1280, NULL,
  NULL, NULL, NULL, NULL, NULL, NULL, 'guest', NULL,
+ 1, 1, 1),
+(128, 'allowed_profile_ids', 'spg.allowed_profile_ids', 'Allowed Permission Profiles', 7005,
+ 0, 1, 0, 0, 0, 0, 111, 12804, NULL, 'system_profiles',
+ 'p_mod_profiles_records', 'id', 'name', NULL, NULL, NULL, NULL, NULL,
+ 1, 1, 1),
+(128, 'allowed_access_ids', 'spg.allowed_access_ids', 'Allowed Access Policies', 7005,
+ 0, 1, 0, 0, 0, 0, 111, 12804, NULL, 'system_access',
+ 'p_mod_access_records', 'id', 'name', NULL, NULL, NULL, NULL, NULL,
  1, 1, 1),
 (128, 'is_featured', 'spg.is_featured', 'Featured Article', 5001,
  1, 1, 0, 0, 0, 0, 112, 12804, NULL, NULL,

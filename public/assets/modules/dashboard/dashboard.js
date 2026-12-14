@@ -10,24 +10,22 @@
  */
 
 (function () {
-    function getCsrfToken() {
-        const meta = document.querySelector('meta[name="csrf-token"]');
-        return meta ? meta.getAttribute('content') || '' : '';
-    }
+    const getCsrfToken = () => globalThis.AmmonlyApiClient?.getCsrfToken?.()
+        || globalThis.AmmonlyUtils?.getCsrfToken?.()
+        || (typeof document !== "undefined"
+            ? (document.querySelector?.('meta[name="csrf-token"]')?.getAttribute?.("content")
+                || document.querySelector?.('meta[name="csrf-token"]')?.content || "")
+            : "");
 
-    function showToast(message, type = 'success') {
-        if (typeof globalThis.AgyToast?.show === 'function') {
-            globalThis.AgyToast.show(type, message);
-        } else if (typeof globalThis.showToast === 'function') {
-            globalThis.showToast(message, type);
-        }
-    }
+    const showToast = (msg, type = "info") => (globalThis.AmmonlyUtils?.showToast
+        ? globalThis.AmmonlyUtils.showToast(type, msg)
+        : (globalThis.ToastNotifier?.show?.(msg, type) ?? globalThis.showToast?.(msg, type)));
 
     async function toggleWidget(widgetKey, enable) {
         try {
             const rawToggle = '/api/v1/dashboard/widgets/toggle';
             const toggleUrl = globalThis.AmmonlyUtils?.prefixPath?.(rawToggle) || rawToggle;
-            const res = await fetch(toggleUrl, {
+            const res = await globalThis.AmmonlyApiClient.raw(toggleUrl, {
                 method: 'POST',
                 headers: {
                     'Content-Type': 'application/json',
@@ -58,7 +56,7 @@
 
         const prefix = (p) => globalThis.AmmonlyUtils?.prefixPath?.(p) || p;
         try {
-            const res = await fetch(prefix('/htmx/dashboard/widget/toggle'), {
+            const res = await globalThis.AmmonlyApiClient.raw(prefix('/htmx/dashboard/widget/toggle'), {
                 headers: { 'Accept': 'text/html', 'X-Requested-With': 'XMLHttpRequest' }
             });
 
@@ -69,7 +67,7 @@
 
             const pickerContainer = document.getElementById('dashboard-widget-picker-container');
             if (pickerContainer) {
-                const pickerRes = await fetch(prefix('/htmx/dashboard/widget-picker'), {
+                const pickerRes = await globalThis.AmmonlyApiClient.raw(prefix('/htmx/dashboard/widget-picker'), {
                     headers: { 'Accept': 'text/html', 'X-Requested-With': 'XMLHttpRequest' }
                 });
                 if (pickerRes.ok) {
@@ -115,7 +113,7 @@
         btn.disabled = true;
 
         try {
-            const res = await fetch(resolveWidgetEventsEndpoint(widgetKey, newLimit), {
+            const res = await globalThis.AmmonlyApiClient.raw(resolveWidgetEventsEndpoint(widgetKey, newLimit), {
                 headers: { 'Accept': 'text/html', 'X-Requested-With': 'XMLHttpRequest' }
             });
 
@@ -144,7 +142,7 @@
         if (icon) icon.classList.add('spin-icon');
 
         try {
-            const res = await fetch(resolveWidgetEventsEndpoint(widgetKey, currentLimit), {
+            const res = await globalThis.AmmonlyApiClient.raw(resolveWidgetEventsEndpoint(widgetKey, currentLimit), {
                 headers: { 'Accept': 'text/html', 'X-Requested-With': 'XMLHttpRequest' }
             });
 

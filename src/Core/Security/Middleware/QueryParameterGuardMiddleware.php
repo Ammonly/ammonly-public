@@ -352,7 +352,7 @@ final readonly class QueryParameterGuardMiddleware implements MiddlewareInterfac
     private function isForeignInternalTierSessionCookie(string $cookieName): bool
     {
         foreach (AppTier::cases() as $tier) {
-            if (!$tier->isShop() && $tier->matchesSessionCookieName($cookieName)) {
+            if (!$tier->isStorefront() && $tier->matchesSessionCookieName($cookieName)) {
                 return true;
             }
         }

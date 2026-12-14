@@ -8,13 +8,21 @@
   @var int|null       record_id Document primary key.
 #}
 {% set current_doc_id = record_id|default(record.id|default('')) %}
+{% set doc_base = base_path|default('') %}
+{% set can_upload_doc_files = (not current_doc_id and can_action('create', 'documents'))
+    or (current_doc_id and can_action('edit', 'documents')
+        and (record is not defined or record is empty or can_record(record, 'edit'))) %}
+{% set doc_upload_url = (current_doc_id and can_upload_doc_files)
+    ? (doc_base ~ '/api/v1/documents/' ~ current_doc_id ~ '/upload-files') : '' %}
+{% set doc_files_url = current_doc_id ? (doc_base ~ '/api/v1/documents/' ~ current_doc_id ~ '/files') : '' %}
 <div class="document-files-panel p-3 js-document-files-tab"
      id="document-files-tab-{{ current_doc_id|default('new') }}"
      data-document-id="{{ current_doc_id }}"
-     data-upload-url="{% if current_doc_id %}/api/v1/documents/{{ current_doc_id }}/upload-files{% endif %}"
-     data-files-url="{% if current_doc_id %}/api/v1/documents/{{ current_doc_id }}/files{% endif %}">
+     data-upload-url="{{ doc_upload_url|e('html_attr') }}"
+     data-files-url="{{ doc_files_url|e('html_attr') }}">
 
     {# Upload Dropzone #}
+    {% if can_upload_doc_files %}
     <div class="document-dropzone-box w-100 border border-dashed rounded-3 p-4 text-center
                 bg-body-tertiary mb-3 js-doc-dropzone cursor-pointer position-relative"
          id="doc-dropzone-{{ current_doc_id|default('new') }}"
@@ -29,7 +37,7 @@
             <i class="bi bi-cloud-arrow-up-fill fs-1 text-primary mb-2 d-block" aria-hidden="true"></i>
             <div class="fw-semibold fs-5 text-body">
                 {{ 'Drag files here or'|trans }}
-                <span class="text-primary text-decoration-underline">wybierz z dysku</span>
+                <span class="text-primary text-decoration-underline">{{ 'choose from disk'|trans }}</span>
             </div>
             <p class="text-body-secondary small mb-0 mt-1">
                 {{ 'You can add one or multiple files at once. Maximum size: 50 MB per file.'|trans }}
@@ -43,6 +51,7 @@
             <div class="small text-body-secondary mt-2 js-doc-upload-status">{{ 'Uploading files...'|trans }}</div>
         </div>
     </div>
+    {% endif %}
 
     {# Attached Files List Header #}
     <div class="d-flex align-items-center justify-content-between mb-2">
@@ -51,7 +60,7 @@
             {{ 'Attached files'|trans }}
             <span class="badge bg-secondary-subtle text-secondary-emphasis rounded-pill js-doc-files-count">0</span>
             <span class="badge bg-primary-subtle text-primary-emphasis rounded-pill js-doc-staged-count d-none"
-                  title="{{ 'Files pending document save'|trans }}">0 do zapisu</span>
+                  title="{{ 'Files pending document save'|trans }}">0 {{ 'pending save'|trans }}</span>
         </h4>
         <button type="button"
                 class="btn btn-icon btn-sm btn-ghost-secondary js-btn-refresh-files"
@@ -67,11 +76,11 @@
             <table class="table table-vcenter table-hover card-table m-0">
                 <thead>
                     <tr>
-                        <th class="engine-col-w-48">Typ</th>
+                        <th class="engine-col-w-48">{{ 'Type'|trans }}</th>
                         <th>{{ 'File name'|trans }}</th>
-                        <th class="engine-col-w-120">Rozmiar</th>
-                        <th class="engine-col-w-160">Data dodania / Status</th>
-                        <th class="text-end engine-col-w-140">Akcje</th>
+                        <th class="engine-col-w-120">{{ 'Size'|trans }}</th>
+                        <th class="engine-col-w-160">{{ 'Added / Status'|trans }}</th>
+                        <th class="text-end engine-col-w-140">{{ 'Actions'|trans }}</th>
                     </tr>
                 </thead>
                 <tbody class="js-doc-files-tbody" id="doc-files-tbody-{{ current_doc_id|default('new') }}">

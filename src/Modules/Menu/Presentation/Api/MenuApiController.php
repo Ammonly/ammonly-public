@@ -342,7 +342,7 @@ final readonly class MenuApiController
             ? (AppTier::tryFromTierId($ctx->actorTierId) ?? AppTier::fromProfile($this->appProfile))
             : AppTier::fromProfile($this->appProfile);
 
-        return $actorTier->isPanel() || $targetTierId === $actorTier->tierId();
+        return $actorTier->supportsMultiTierManagement() || $targetTierId === $actorTier->tierId();
     }
 
     private function authorizeAndResolve(
@@ -362,13 +362,14 @@ final readonly class MenuApiController
 
     private function isVerifiedWorkloadPanelS2S(?ServerRequestInterface $request): bool
     {
-        if ($request === null || AppTier::fromProfile($this->appProfile)->isPanel()) {
+        if ($request === null || AppTier::fromProfile($this->appProfile)->isControlPlane()) {
             return false;
         }
         $issuer = $request->getAttribute('issuer_tier');
-        $isPanel = $issuer === AppTier::panel() || $issuer === AppTier::panel()->value;
+        $controlPlane = AppTier::controlPlane();
+        $isControlPlane = $issuer === $controlPlane || $issuer === $controlPlane->value;
 
-        return $isPanel && ($request->getAttribute('tier_signature_verified') === true
+        return $isControlPlane && ($request->getAttribute('tier_signature_verified') === true
             || $request->getAttribute('internal_subrequest') === true);
     }
 

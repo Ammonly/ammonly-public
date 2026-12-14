@@ -107,7 +107,7 @@ final readonly class ArchetypeModuleManifest implements ArchetypeModuleManifestI
         $tierPrefix = $resolvedTier !== null ? $resolvedTier->prefix() : AppTier::from('crm')->prefix();
         $this->tableName = $tableName ?? ($this->isSchemaLess ? '' : ($tierPrefix . 'mod_' . $this->name . '_records'));
         $this->tableAlias = $tableAlias ?? substr($this->name, 0, 3);
-        $this->apiEndpoint = $apiEndpoint ?? ('/htmx/engine/' . $this->name . '/list');
+        $this->apiEndpoint = $apiEndpoint ?? ('/api/v1/engine/' . $this->name . '/list');
         $this->menu = $menu ?? [
             'parent' => 'crm',
             'parent_label' => 'CRM',

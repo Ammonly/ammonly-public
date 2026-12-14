@@ -333,7 +333,7 @@ final class SessionSecurityValidator implements RequestMemoryResettableInterface
         if (
             $this->pdo !== null
             && !$isUserUser
-            && !$targetTier->isPanel()
+            && !$targetTier->isControlPlane()
             && $this->userRepository instanceof SqlUserRepository
         ) {
             return new SqlUserRepository(

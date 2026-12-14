@@ -183,9 +183,7 @@
         const fallbackSlug = isKnownSeg ? seg : "";
         const slug = base.startsWith("/") && base.length > 1 ? base.slice(1) : fallbackSlug;
         const prefix = slug ? `/api/v1/${slug}/engine` : "/api/v1/engine";
-        const qTier = new URLSearchParams(globalThis.location?.search || "").get("tier") || "";
-        const query = qTier ? `?tier=${encodeURIComponent(qTier)}` : "";
-        return `${prefix}/${subPath}${query}`;
+        return `${prefix}/${subPath}`;
     }
 
     async function checkPasswordHibp(manualTrigger = false) {
@@ -207,20 +205,15 @@
         lastCheckedPassword = password;
         setCheckingState(els);
 
-        const csrfToken = document.querySelector('meta[name="csrf-token"]')?.getAttribute("content") || "";
         const subPath = recordId
             ? `${encodeURIComponent(moduleName)}/${encodeURIComponent(recordId)}/check-password`
             : `${encodeURIComponent(moduleName)}/check-password`;
         const url = resolveEngineApiUrl(subPath);
 
         try {
-            const response = await fetch(url, {
+            const response = await globalThis.AmmonlyApiClient.raw(url, {
                 method: "POST",
-                headers: {
-                    "Content-Type": "application/json",
-                    "X-CSRF-Token": csrfToken,
-                },
-                body: JSON.stringify({ password }),
+                body: { password },
             });
 
             const data = await response.json();

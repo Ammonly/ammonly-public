@@ -14,7 +14,7 @@ return [
     'table_name' => \App\Core\Tier\Domain\Model\AppTier::from('shop')->moduleTable('pages'),
     'table_alias' => 'spg',
     'route_url' => '/shop-pages',
-    'api_endpoint' => '/htmx/engine/shop_pages/list',
+    'api_endpoint' => '/api/v1/engine/shop_pages/list',
     'icon_class' => 'bi bi-file-earmark-richtext',
     'description' => 'Manage static pages, terms of service, and store policies',
     'id' => 128,

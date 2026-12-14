@@ -58,8 +58,8 @@ RUN php -r 'if (PHP_VERSION_ID < 80600) { \
 
 ENV TZ=Europe/Warsaw \
     PHP_CLI_MEMORY_LIMIT=512M \
-    PHP_OPCACHE_MEMORY=128 \
-    PHP_JIT_BUFFER=64M \
+    PHP_OPCACHE_MEMORY=256 \
+    PHP_JIT_BUFFER=24M \
     PHP_APCU_SHM=64M \
     FPM_PM_MODE=dynamic \
     FPM_MAX_CHILDREN=30 \
@@ -68,7 +68,7 @@ ENV TZ=Europe/Warsaw \
     FPM_MAX_SPARE_SERVERS=6 \
     FPM_MAX_REQUESTS=1500 \
     FPM_IDLE_TIMEOUT=20s \
-    FPM_MEMORY_LIMIT=128M
+    FPM_MEMORY_LIMIT=192M
 
 COPY config/docker/php-prod.ini /usr/local/etc/php/conf.d/99-ammonly-prod.ini
 COPY config/docker/php-fpm.ini /usr/local/etc/php/php-fpm.ini
@@ -85,10 +85,12 @@ WORKDIR /app
 COPY composer.json composer.lock ./
 RUN composer install \
     --no-dev \
+    --no-autoloader \
     --ignore-platform-req=php+ \
-    --optimize-autoloader \
     --no-interaction \
     --prefer-dist
+COPY src ./src
+RUN composer dump-autoload --no-dev --optimize --no-interaction
 
 # ------------------------------------------------------------------------------
 # 3. Core Base Layer (Shared Kernel + Cross-Tier Modules)

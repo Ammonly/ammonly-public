@@ -361,7 +361,7 @@ final readonly class DedicatedRouteStepUpMap
             . '|webauthn/(?:register/(?:options|verify)|credentials/\d+)'
             . '|browser-extension/(?:pair|pairings/\d+|verify-handshake|authorize-purge|ai-enrich|vision-ocr))'
             . '|dav/devices(?:/\d+)?|search/settings|comments/mentions/(?:mark-all-read|\d+/mark-read)'
-            . '|dashboard/(?:widgets/toggle|events/\d+/action)|(?:system/context|instance-context)/switch'
+            . '|dashboard/(?:widgets/toggle|events/\d+/action)|(?:system/(?:tier-)?context|instance-context)/switch'
             . '|shop/account/(?:profile|tickets(?:/\d+/comments)?|wishlist(?:/merge|/\d+)?)'
             . '|ai/(?:threads/[^/]+|chat/messages|speech/transcribe|proposals/[^/]+/(?:confirm|reject))|mcp)$#i',
             $path

@@ -9,13 +9,28 @@
 "use strict";
 
 (function () {
+    function clearDomNode(n) {
+        if (!n) return;
+        if (globalThis.AmmonlyDom?.clear) globalThis.AmmonlyDom.clear(n);
+        else if (n.replaceChildren) n.replaceChildren();
+        else n.textContent = "";
+    }
     const __t = (s) => (globalThis.AmmonlyUtils?.t || globalThis.t)?.(s) ?? s;
+    function registerScopedKeydown(scopeId, handler) {
+        if (globalThis.AmmonlyKeyboardManager?.registerScoped) {
+            globalThis.AmmonlyKeyboardManager.registerScoped(scopeId, handler);
+            return;
+        }
+        const docRef = globalThis.document;
+        docRef?.addEventListener?.("keydown", handler);
+    }
+
     /**
      * Initializes contextual event delegation for relation search fields and dropdowns.
      */
     function initWebmailRelations() {
         document.addEventListener("click", handleDocumentClick);
-        document.addEventListener("keydown", handleDocumentKeydown);
+        registerScopedKeydown("webmail_relations", handleDocumentKeydown);
     }
 
     /**
@@ -125,7 +140,7 @@
 
         const results = group.querySelector(".webmail-rel-results-dropdown");
         if (results) {
-            results.innerHTML = "";
+            clearDomNode(results);
         }
     }
 
@@ -157,7 +172,7 @@
     function closeAllResultsDropdowns() {
         const openContainers = document.querySelectorAll(".webmail-rel-results-dropdown");
         for (const container of openContainers) {
-            container.innerHTML = "";
+            clearDomNode(container);
         }
     }
 

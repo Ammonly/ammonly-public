@@ -7,17 +7,9 @@ declare(strict_types=1);
 
 define('AMMONLY_APP', true);
 
-if (PHP_SAPI !== 'cli') {
-    fwrite(STDERR, "CLI only.\n");
-    exit(1);
-}
-
-umask(0027);
-
 $basePath = dirname(__DIR__);
 require_once $basePath . '/vendor/autoload.php';
-\App\Core\Bootstrap\Configurator\ExtensionClassOverlayAutoloader::register($basePath);
-\App\Core\Bootstrap\Configurator\ModularAutoloadRepairer::repair($basePath);
+\App\Core\Console\Kernel\CliKernel::bootstrap($basePath);
 
 use App\Core\Console\Command\CacheClearCommand;
 use App\Core\Console\Command\CronRunCommand;

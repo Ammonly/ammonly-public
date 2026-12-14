@@ -12,7 +12,7 @@ return [
     'type' => 'dynamic',
     'version' => '1.0.0',
     'route_url' => '/dashboard',
-    'api_endpoint' => '/htmx/engine/dashboard/list',
+    'api_endpoint' => '/api/v1/engine/dashboard/list',
     'icon_class' => 'bi bi-speedometer2',
     'description' => 'Main system analytics dashboard with configurable Gridstack widgets',
     'tier' => 'panel',

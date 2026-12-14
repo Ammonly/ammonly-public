@@ -26,12 +26,12 @@ final readonly class MenuHierarchyPolicy
 
     public function assertTierMutationAllowed(int $targetTierId, ?PermissionContext $context): void
     {
-        if ($targetTierId < 1 || $targetTierId > 4) {
-            throw new InvalidArgumentException('Invalid target_tier_id; must be between 1 and 4.');
+        if (AppTier::tryFromTierId($targetTierId) === null) {
+            throw new InvalidArgumentException('Invalid target_tier_id; must reference a registered tier.');
         }
         $activeTier = $this->resolveActiveTier($context);
-        if (!$activeTier->isPanel() && $targetTierId !== $activeTier->tierId()) {
-            throw new InvalidArgumentException('Cross-tier menu mutations are restricted to Panel tier.');
+        if (!$activeTier->supportsMultiTierManagement() && $targetTierId !== $activeTier->tierId()) {
+            throw new InvalidArgumentException('Cross-tier menu mutations are restricted to Control Plane tier.');
         }
     }
 

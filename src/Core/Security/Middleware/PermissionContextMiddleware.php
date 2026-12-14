@@ -9,6 +9,7 @@ namespace App\Core\Security\Middleware;
 defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
 use App\Core\Engine\Application\Security\PermissionContextFactory;
+use App\Core\Security\Twig\TwigPermissionExtension;
 use Psr\Http\Message\ResponseInterface;
 use Psr\Http\Message\ServerRequestInterface;
 use Psr\Http\Server\MiddlewareInterface;
@@ -17,8 +18,8 @@ use Psr\Http\Server\RequestHandlerInterface;
 /**
  * Permission Context PSR-15 Middleware.
  *
- * Resolves the PermissionContext value object for the current request
- * and attaches it to request attributes under REQUEST_ATTRIBUTE.
+ * Resolves the PermissionContext value object for the current request,
+ * binds it into TwigPermissionExtension when provided, and attaches it to request attributes.
  *
  * @package App\Core\Security\Middleware
  */
@@ -29,10 +30,12 @@ final readonly class PermissionContextMiddleware implements MiddlewareInterface
     /**
      * PermissionContextMiddleware constructor.
      *
-     * @param PermissionContextFactory $contextFactory Factory creating permission context.
+     * @param PermissionContextFactory     $contextFactory          Factory creating permission context.
+     * @param TwigPermissionExtension|null $twigPermissionExtension Optional Twig extension bound per request.
      */
     public function __construct(
         private PermissionContextFactory $contextFactory,
+        private ?TwigPermissionExtension $twigPermissionExtension = null,
     ) {
     }
 
@@ -48,6 +51,7 @@ final readonly class PermissionContextMiddleware implements MiddlewareInterface
         RequestHandlerInterface $handler
     ): ResponseInterface {
         $context = $this->contextFactory->createFromRequest($request);
+        $this->twigPermissionExtension?->setRequestContext($context);
         $requestWithContext = $request->withAttribute(self::REQUEST_ATTRIBUTE, $context);
 
         return $handler->handle($requestWithContext);

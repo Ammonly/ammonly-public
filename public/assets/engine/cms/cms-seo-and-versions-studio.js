@@ -12,19 +12,19 @@
         return typeof out === "string" && out !== "" ? out : fb;
     };
 
-    function getCsrfToken() {
-        return globalThis.AmmonlyUtils?.getCsrfToken?.()
-            || document.querySelector('meta[name="csrf-token"]')?.getAttribute("content")
-            || "";
-    }
+    const getCsrfToken = () => globalThis.AmmonlyApiClient?.getCsrfToken?.()
+        || globalThis.AmmonlyUtils?.getCsrfToken?.()
+        || (typeof document !== "undefined"
+            ? (document.querySelector?.('meta[name="csrf-token"]')?.getAttribute?.("content")
+                || document.querySelector?.('meta[name="csrf-token"]')?.content || "")
+            : "");
 
     function buildRecordApiBase(root) {
         const mod = root.dataset.module || "";
         const id = Number.parseInt(root.dataset.recordId || "0", 10);
         const basePath = root.dataset.basePath || "";
         const tier = (root.dataset.tier || "").trim();
-        const qs = tier !== "" ? `?tier=${encodeURIComponent(tier)}` : "";
-        return { base: `${basePath}/api/v1/engine/${encodeURIComponent(mod)}/${id}`, qs, id };
+        return { base: `${basePath}/api/v1/engine/${encodeURIComponent(mod)}/${id}`, tier, id };
     }
 
     function updateCounter(badge, len, optMin, optMax) {
@@ -69,7 +69,7 @@
 
         saveBtn?.addEventListener("click", async () => {
             if (root.dataset.canEdit !== "1") return;
-            const { base, qs, id } = buildRecordApiBase(root);
+            const { base, tier, id } = buildRecordApiBase(root);
             if (id <= 0) return;
             const payload = {};
             root.querySelectorAll(".js-seo-field").forEach((el) => {
@@ -78,13 +78,14 @@
             saveBtn.disabled = true;
             if (statusEl) statusEl.textContent = t("Saving SEO metadata...", "Saving SEO metadata...");
             try {
-                const resp = await globalThis.fetch(`${base}${qs}`, {
+                const resp = await globalThis.AmmonlyApiClient.raw(base, {
                     method: "PUT",
                     headers: {
                         "Content-Type": "application/json",
                         "Accept": "application/json",
                         "X-CSRF-Token": getCsrfToken(),
                         "X-Requested-With": "XMLHttpRequest",
+                        ...(tier ? { "X-Admin-Tier": tier } : {}),
                     },
                     body: JSON.stringify(payload),
                 });
@@ -135,11 +136,14 @@
         const canRestore = root.dataset.canRestore === "1";
 
         const loadVersions = async () => {
-            const { base, qs, id } = buildRecordApiBase(root);
+            const { base, tier, id } = buildRecordApiBase(root);
             if (!listEl || id <= 0) return;
             try {
-                const resp = await globalThis.fetch(`${base}/content-versions${qs}`, {
-                    headers: { "Accept": "application/json" },
+                const resp = await globalThis.AmmonlyApiClient.raw(`${base}/content-versions`, {
+                    headers: {
+                        "Accept": "application/json",
+                        ...(tier ? { "X-Admin-Tier": tier } : {}),
+                    },
                 });
                 if (!resp.ok) throw new Error(`HTTP ${resp.status}`);
                 const payload = await resp.json();
@@ -163,16 +167,17 @@
 
         const restoreVersion = async (versionId, verNum) => {
             if (versionId <= 0 || !globalThis.confirm?.(`Restore version v${verNum}?`)) return;
-            const { base, qs } = buildRecordApiBase(root);
+            const { base, tier } = buildRecordApiBase(root);
             if (statusEl) statusEl.textContent = t("Restoring version...", "Restoring version...");
             try {
-                const resp = await globalThis.fetch(`${base}/content-versions-restore${qs}`, {
+                const resp = await globalThis.AmmonlyApiClient.raw(`${base}/content-versions-restore`, {
                     method: "POST",
                     headers: {
                         "Content-Type": "application/json",
                         "Accept": "application/json",
                         "X-CSRF-Token": getCsrfToken(),
                         "X-Requested-With": "XMLHttpRequest",
+                        ...(tier ? { "X-Admin-Tier": tier } : {}),
                     },
                     body: JSON.stringify({ version_id: versionId, version_note: `Restored from v${verNum}` }),
                 });

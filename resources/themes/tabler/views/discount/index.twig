@@ -4,7 +4,7 @@
   @file resources/themes/tabler/views/discount/index.twig
   @description Discount Management Center main view with HTMX live swapping.
 #}
-{% extends "layouts/admin_main.twig" %}
+{% extends active_shell_template.twig_template|default("layouts/admin_main.twig") %}
 
 {% block workspace_breadcrumbs %}{% endblock %}
 
@@ -40,6 +40,7 @@
         </div>
 
         {# Action Buttons on Right #}
+        {% if can_action('create', 'discounts') %}
         <div class="d-flex align-items-center gap-2">
             <button type="button" class="btn btn-sm btn-primary"
                     hx-get="{{ base_path|default('') }}/htmx/discount/rate-modal"
@@ -49,6 +50,7 @@
                 {{ 'Add Discount'|trans('discount')|default('Add Discount') }}
             </button>
         </div>
+        {% endif %}
     </div>
 
     {# 2. Main Content Card #}

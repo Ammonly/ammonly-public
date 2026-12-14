@@ -126,7 +126,7 @@
         const csrfToken = document.querySelector('meta[name="csrf-token"]')?.getAttribute("content") || "";
 
         try {
-            const response = await fetch("/api/v1/user/change-password", {
+            const response = await globalThis.AmmonlyApiClient.raw("/api/v1/user/change-password", {
                 method: "POST",
                 headers: {
                     "Content-Type": "application/json",

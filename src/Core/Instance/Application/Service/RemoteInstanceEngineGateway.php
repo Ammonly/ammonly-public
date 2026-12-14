@@ -39,6 +39,10 @@ final readonly class RemoteInstanceEngineGateway implements RemoteInstanceEngine
 
     public function withActorContext(?PermissionContext $actorContext): self
     {
+        if ($this->apiClient instanceof \App\Core\Engine\Infrastructure\Client\ClusterTierEngineApiClientAdapter) {
+            return new self($this->apiClient->withActorContext($actorContext));
+        }
+
         return $this->apiClient instanceof RemoteInstanceApiClient
             ? new self($this->apiClient->withActorContext($actorContext))
             : $this;

@@ -17,7 +17,7 @@ return [
     'table_name' => \App\Core\Tier\Domain\Model\AppTier::from('panel')->logsTable('ksef_sync'),
     'table_alias' => 'klog',
     'route_url' => '/logs/ksef',
-    'api_endpoint' => '/htmx/engine/ksef_sync_logs/list',
+    'api_endpoint' => '/api/v1/engine/ksef_sync_logs/list',
     'icon_class' => $ksefLogsIcon,
     'description' => 'KSeF 2.0 session, encryption, UPO, and synchronization progress audit log',
     'tier_id' => 1,

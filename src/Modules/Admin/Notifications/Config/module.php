@@ -16,7 +16,7 @@ return [
     'primary_key' => 'id',
     'version' => '2.0.0',
     'route_url' => '/system/notifications',
-    'api_endpoint' => '/htmx/engine/notifications/list',
+    'api_endpoint' => '/api/v1/engine/notifications/list',
     'icon_class' => 'bi bi-bell',
     'description' => 'Scheduled notifications, promo banners, and system alerts across all tiers',
     'tier' => 'panel',

@@ -24,7 +24,8 @@ return [
     'capabilities'   => ['workload', 'shop', 'storefront'],
     'modules_dir'    => '',
     'modules'        => [
-        'dashboard', 'notifications', 'shop_banners', 'shop_cart', 'shop_catalog',
+        'categories', 'dashboard', 'mail_reputation', 'mail_reputation_events', 'notifications',
+        'shop_banners', 'shop_cart', 'shop_catalog',
         'shop_categories', 'shop_checkout', 'shop_companies', 'shop_complaints', 'shop_contacts',
         'shop_digital_deliveries', 'shop_inquiries', 'shop_invoices',
         'shop_newsletter', 'shop_orders', 'shop_pages', 'shop_products', 'shop_quotes',

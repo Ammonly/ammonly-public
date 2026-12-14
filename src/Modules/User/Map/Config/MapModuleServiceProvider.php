@@ -149,8 +149,10 @@ final class MapModuleServiceProvider implements ServiceProviderInterface
                 $c->get(TwigEnvironment::class),
                 $c->get(Psr17Factory::class),
                 $c->get(MapApiClientInterface::class),
-                $c->get(MapRecordRepositoryInterface::class),
-                $c->get(IpGeolocationServiceInterface::class),
+                new \App\Modules\Map\Application\Service\MapModalApplicationService(
+                    $c->get(MapRecordRepositoryInterface::class),
+                    $c->get(IpGeolocationServiceInterface::class)
+                ),
                 $c->get(SmartMapLoadBalancer::class),
                 $c->get(\App\Core\Engine\Application\Security\PermissionGuard::class),
                 $c->get(\App\Core\Engine\Application\Security\PermissionContextFactory::class)

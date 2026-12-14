@@ -44,3 +44,14 @@ ON DUPLICATE KEY UPDATE
     `icon_class` = VALUES(`icon_class`),
     `sort_order` = VALUES(`sort_order`),
     `is_active` = VALUES(`is_active`);
+
+UPDATE `h_core_menu_records`
+SET `target_type` = 'module_workspace', `view_access` = 'authenticated'
+WHERE `id` BETWEEN 2000 AND 2999 AND `type` = 'view' AND `target_type` = 'module_view';
+
+UPDATE `h_core_menu_records`
+SET `is_home` = 1, `target_type` = 'module_workspace', `template_id` = 5
+WHERE `id` = 2110
+  AND NOT EXISTS (
+      SELECT 1 FROM (SELECT `id` FROM `h_core_menu_records` WHERE `is_home` = 1 AND `id` != 2110) AS `existing_home`
+  );

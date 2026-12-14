@@ -7,6 +7,8 @@
 
 {% set pres = presentation_params|default(null) %}
 {% set rootPath = base_path|default('/shop') %}
+{% set isStorefront = is_storefront_tier
+    |default('storefront' in (active_tier_capabilities|default(['storefront']))) %}
 {% set catTitle = category ? category.categoryTitle() : (page_title|default('Blog')) %}
 {% set descPos = category ? category.categoryDescriptionPosition() : 'above' %}
 {% set catDescMarkup = category ? category.categoryDescriptionMarkup() : null %}
@@ -30,7 +32,8 @@
         {% include 'cms/_partials/breadcrumbs.twig' with {
             'breadcrumbs': breadcrumbs|default([]),
             'base_path': rootPath,
-            'active_tier': active_tier|default('shop'),
+            'is_storefront_tier': isStorefront,
+            'active_tier': active_tier|default(''),
             'current_label': catTitle
         } only %}
     {% endif %}
@@ -74,7 +77,8 @@
                             'article': article,
                             'article_url': article_urls[article.pageId()]|default(null),
                             'base_path': rootPath,
-                            'active_tier': active_tier|default('shop'),
+                            'is_storefront_tier': isStorefront,
+                            'active_tier': active_tier|default(''),
                             'is_lead': true,
                             'card_style': pres ? pres.cardStyle : 'editorial',
                             'reading_minutes': readMap[article.pageId()]|default(1),
@@ -93,7 +97,8 @@
                             'article': article,
                             'article_url': article_urls[article.pageId()]|default(null),
                             'base_path': rootPath,
-                            'active_tier': active_tier|default('shop'),
+                            'is_storefront_tier': isStorefront,
+                            'active_tier': active_tier|default(''),
                             'is_lead': false,
                             'card_style': pres ? pres.cardStyle : 'editorial',
                             'reading_minutes': readMap[article.pageId()]|default(1),

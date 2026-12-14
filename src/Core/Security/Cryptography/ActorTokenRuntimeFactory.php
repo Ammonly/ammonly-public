@@ -37,7 +37,7 @@ final class ActorTokenRuntimeFactory
         $pubKey = $envPub !== '' ? $envPub : $cfgPub;
         $privKey = $envPriv !== '' ? $envPriv : $cfgPriv;
 
-        return $tier->isPanel()
+        return $tier->isControlPlane()
             ? self::createPanelSigner($privKey, $pubKey)
             : self::createWorkerVerifier($tier, $pubKey);
     }

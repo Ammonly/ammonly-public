@@ -9,6 +9,9 @@
 
 (function () {
     const __t = (s) => (globalThis.AmmonlyUtils?.t || globalThis.t)?.(s) ?? s;
+    const askConfirm = (msg) => (globalThis.AmmonlyModal?.confirm
+        ? globalThis.AmmonlyModal.confirm(msg)
+        : Promise.resolve(typeof globalThis["confirm"] !== "function" || Boolean(globalThis["confirm"](msg))));
     const notifyToast = (type, msg) => (globalThis.AmmonlyUtils?.showToast || globalThis.showToast)?.(type, msg);
     /**
      * Copies setup URL to clipboard and handles UI feedback.
@@ -138,7 +141,7 @@
         }
 
         try {
-            const response = await fetch("/api/v1/dav/devices");
+            const response = await globalThis.AmmonlyApiClient.raw("/api/v1/dav/devices");
             if (!response.ok) {
                 container.innerHTML = '<div class="alert alert-danger">' + __t("Error while loading device list.") +
                     '</div>';
@@ -240,19 +243,13 @@
                 '<span class="spinner-border spinner-border-sm me-1"></span> ' + __t("Generating connection...");
         }
 
-        const csrfToken = document.querySelector('meta[name="csrf-token"]')?.getAttribute("content") || "";
-
         try {
-            const response = await fetch("/api/v1/dav/devices", {
+            const response = await globalThis.AmmonlyApiClient.raw("/api/v1/dav/devices", {
                 method: "POST",
-                headers: {
-                    "Content-Type": "application/json",
-                    "X-CSRF-Token": csrfToken,
-                },
-                body: JSON.stringify({
+                body: {
                     device_name: deviceName,
                     device_type: deviceTypee,
-                }),
+                },
             });
 
             const json = await response.json();
@@ -280,18 +277,13 @@
      * @param {string} deviceName Display name for confirmation.
      */
     async function handleDeleteDevice(deviceId, deviceName) {
-        if (!confirm(__t("Are you sure you want to disconnect device '") + deviceName + "'?")) {
+        if (!(await askConfirm(__t("Are you sure you want to disconnect device '") + deviceName + "'?"))) {
             return;
         }
 
-        const csrfToken = document.querySelector('meta[name="csrf-token"]')?.getAttribute("content") || "";
-
         try {
-            const response = await fetch("/api/v1/dav/devices/" + deviceId, {
+            const response = await globalThis.AmmonlyApiClient.raw("/api/v1/dav/devices/" + deviceId, {
                 method: "DELETE",
-                headers: {
-                    "X-CSRF-Token": csrfToken,
-                },
             });
 
             if (response.ok) {

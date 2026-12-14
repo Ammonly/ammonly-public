@@ -16,15 +16,12 @@
     let isSystem = false;
     let valuesCache = [];
 
-    function getCsrfToken() {
-        if (typeof globalThis.getCsrfToken === 'function') {
-            const token = globalThis.getCsrfToken();
-            if (token) {
-                return token;
-            }
-        }
-        return document.querySelector('meta[name="csrf-token"]')?.getAttribute('content') || '';
-    }
+    const getCsrfToken = () => globalThis.AmmonlyApiClient?.getCsrfToken?.()
+        || globalThis.AmmonlyUtils?.getCsrfToken?.()
+        || (typeof document !== "undefined"
+            ? (document.querySelector?.('meta[name="csrf-token"]')?.getAttribute?.("content")
+                || document.querySelector?.('meta[name="csrf-token"]')?.content || "")
+            : "");
 
     function renderStatusRow(tbody, text, textClass, isHtml = false) {
         const tr = document.createElement('tr');
@@ -44,13 +41,7 @@
         try {
             const rawUrl = `/htmx/engine/system_picklists/${encodeURIComponent(picklistId)}/values`;
             const url = globalThis.AmmonlyUtils?.prefixPath ? globalThis.AmmonlyUtils.prefixPath(rawUrl) : rawUrl;
-            const resp = await fetch(url, {
-                headers: {
-                    'Accept': 'application/json',
-                    'X-Requested-With': 'XMLHttpRequest'
-                },
-                credentials: 'same-origin'
-            });
+            const resp = await globalThis.AmmonlyApiClient.raw(url);
 
             if (resp.status === 401 || resp.redirected) {
                 const loginUrl = globalThis.AmmonlyUtils?.prefixPath?.('/login') || '/login';

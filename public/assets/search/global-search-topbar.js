@@ -9,6 +9,12 @@
  */
 
 (function () {
+    function clearDomNode(n) {
+        if (!n) return;
+        if (globalThis.AmmonlyDom?.clear) globalThis.AmmonlyDom.clear(n);
+        else if (n.replaceChildren) n.replaceChildren();
+        else n.textContent = "";
+    }
     const I18n = () => globalThis.AmmonlySearchI18n;
 
     function showTopbarHelp(ctx) {
@@ -36,7 +42,7 @@
     function hideTopbarDropdown(ctx) {
         if (ctx.topbarDropdown) {
             ctx.topbarDropdown.classList.add("d-none");
-            ctx.topbarDropdown.innerHTML = "";
+            clearDomNode(ctx.topbarDropdown);
         }
         ctx.topbarItemsList = [];
         ctx.topbarActiveIndex = -1;
@@ -70,17 +76,12 @@
             if (selectedModule !== "") {
                 url += `&modules=${encodeURIComponent(selectedModule)}`;
             }
-            const response = await fetch(url, {
-                signal: ctx.topbarController.signal,
-                headers: { Accept: "application/json" }
-            });
-
-            if (!response.ok) {
-                throw new Error(`HTTP ${response.status}`);
-            }
-
-            const json = await response.json();
-            renderTopbarResults(ctx, json.data || {}, term);
+            const json = await globalThis.AmmonlyApiClient.get(
+                url,
+                { Accept: "application/json" },
+                { signal: ctx.topbarController.signal }
+            );
+            renderTopbarResults(ctx, json?.data || {}, term);
         } catch (err) {
             if (err.name === "AbortError") {
                 return;
@@ -213,6 +214,15 @@
         }
     }
 
+    function registerScopedKeydown(scopeId, handler) {
+        if (globalThis.AmmonlyKeyboardManager?.registerScoped) {
+            globalThis.AmmonlyKeyboardManager.registerScoped(scopeId, handler);
+            return;
+        }
+        const docRef = globalThis.document;
+        docRef?.addEventListener?.("keydown", handler);
+    }
+
     function bindTopbarSearch(ctx) {
         if (!ctx.topbarInput) {
             return;
@@ -292,12 +302,14 @@
             }
         });
 
-        document.addEventListener("keydown", (e) => {
+        registerScopedKeydown("global_search_topbar", (e) => {
             if (e.key === "Escape" && ctx.topbarHelpPopover
                 && !ctx.topbarHelpPopover.classList.contains("d-none")) {
                 hideTopbarHelp(ctx);
                 ctx.btnTopbarHelp?.focus();
+                return true;
             }
+            return false;
         });
     }
 

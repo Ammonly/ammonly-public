@@ -9,17 +9,11 @@
  */
 (() => {
     const __t = (s) => (globalThis.AmmonlyUtils?.t || globalThis.t)?.(s) ?? s;
-    function escapeHtml(str) {
-        if (str === null || str === undefined) {
-            return "";
-        }
-        return String(str)
-            .replaceAll("&", "&amp;")
-            .replaceAll("<", "&lt;")
-            .replaceAll(">", "&gt;")
-            .replaceAll('"', "&quot;")
-            .replaceAll("'", "&#039;");
-    }
+    const escapeHtml = (val) => globalThis.AmmonlyUtils?.escapeHtml
+        ? globalThis.AmmonlyUtils.escapeHtml(val)
+        : String(val ?? "").replace(/[&<>"']/g, (c) => (
+            { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#039;" }[c]
+        ));
 
     function toBool(val) {
         return val === 1 || val === "1" || val === true;
@@ -261,7 +255,7 @@
                 try {
                     const token = document.querySelector('meta[name="csrf-token"]')?.getAttribute("content") || "";
                     const url = `/htmx/engine/system_modules/${moduleId}/fields/${fieldId}/display-mode`;
-                    const response = await fetch(url, {
+                    const response = await globalThis.AmmonlyApiClient.raw(url, {
                         method: "POST",
                         headers: {
                             "Accept": "application/json",
@@ -303,7 +297,7 @@
                 try {
                     const token = document.querySelector('meta[name="csrf-token"]')?.getAttribute("content") || "";
                     const url = `/htmx/engine/system_modules/${moduleId}/fields/${fieldId}/toggle-global-search`;
-                    const response = await fetch(url, {
+                    const response = await globalThis.AmmonlyApiClient.raw(url, {
                         method: "POST",
                         headers: {
                             "Accept": "application/json",
@@ -338,7 +332,7 @@
                 try {
                     const token = document.querySelector('meta[name="csrf-token"]')?.getAttribute("content") || "";
                     const url = `/htmx/engine/system_modules/${moduleId}/fields/${fieldId}/toggle-quick-create`;
-                    const response = await fetch(url, {
+                    const response = await globalThis.AmmonlyApiClient.raw(url, {
                         method: "POST",
                         headers: {
                             "Accept": "application/json",

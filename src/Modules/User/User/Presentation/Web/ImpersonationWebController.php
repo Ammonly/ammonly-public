@@ -16,7 +16,6 @@ use App\Modules\User\Application\DTO\ImpersonationSwitchRequestDto;
 use App\Modules\User\Application\Service\ImpersonationPanelService;
 use App\Modules\User\Application\Service\ImpersonationSessionManager;
 use App\Modules\User\Application\Service\UserImpersonationService;
-use App\Modules\User\Domain\Repository\UserRepositoryInterface;
 use App\Shared\Infrastructure\Validation\RequestValidationService;
 use InvalidArgumentException;
 use Psr\Http\Message\ResponseFactoryInterface;
@@ -42,12 +41,10 @@ final readonly class ImpersonationWebController
 
     public function __construct(
         private UserImpersonationService         $impersonationService,
-        private UserRepositoryInterface          $userRepository,
         private SessionInterface                 $session,
         private CurrentUser                      $currentUser,
         private ResponseFactoryInterface         $responseFactory,
         private ?TwigEnvironment                 $twig = null,
-        private ?UserRepositoryInterface         $userUserRepository = null,
         private ?InstanceContextManagerInterface $instanceContextManager = null,
         string                                   $appProfile = 'panel',
         ?SecurityAuditLoggerInterface            $securityAuditLogger = null,
@@ -96,8 +93,7 @@ final readonly class ImpersonationWebController
         }
 
         $targetTier = $this->resolveTargetTier($targetContext);
-        $userRepo = $targetTier !== null ? $this->resolveRepositoryForTier($targetTier) : null;
-        $targetUser = $userRepo?->findById($id);
+        $targetUser = $targetTier !== null ? $this->impersonationService->findUserForTier($targetTier, $id) : null;
         if (
             $targetUser === null
             || !$targetUser->isActive()
@@ -224,16 +220,6 @@ final readonly class ImpersonationWebController
         }
 
         return AppTier::tryFromProfile($clean);
-    }
-
-    private function resolveRepositoryForTier(AppTier $tier): ?UserRepositoryInterface
-    {
-        return match ($tier) {
-            AppTier::panel() => $this->userRepository,
-            AppTier::crm()   => $this->userUserRepository
-                ?? $this->impersonationService->resolveUserRepositoryForTier(AppTier::crm()),
-            default          => $this->impersonationService->resolveUserRepositoryForTier($tier),
-        };
     }
 
     private function createPlainResponse(int $status, string $message): ResponseInterface

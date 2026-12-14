@@ -34,13 +34,12 @@
         hasCustomPerPage: false,
     };
 
-    function getCsrfToken() {
-        const meta = document.querySelector('meta[name="csrf-token"]');
-        if (meta?.content) {
-            return meta.content;
-        }
-        return "";
-    }
+    const getCsrfToken = () => globalThis.AmmonlyApiClient?.getCsrfToken?.()
+        || globalThis.AmmonlyUtils?.getCsrfToken?.()
+        || (typeof document !== "undefined"
+            ? (document.querySelector?.('meta[name="csrf-token"]')?.getAttribute?.("content")
+                || document.querySelector?.('meta[name="csrf-token"]')?.content || "")
+            : "");
 
     function collectElements() {
         return {
@@ -121,7 +120,7 @@
             return;
         }
         try {
-            const resp = await globalThis.fetch(
+            const resp = await globalThis.AmmonlyApiClient.raw(
                 `/api/v1/engine/system_languages/${state.languageId}/translations?per_page=1`,
                 { headers: { Accept: "application/json", "X-Requested-With": "XMLHttpRequest" } }
             );
@@ -152,7 +151,7 @@
             status: state.status,
         });
         try {
-            const resp = await globalThis.fetch(
+            const resp = await globalThis.AmmonlyApiClient.raw(
                 `/api/v1/engine/system_languages/${state.languageId}/translations?${params.toString()}`,
                 {
                     headers: {
@@ -208,7 +207,7 @@
             return;
         }
         try {
-            const res = await globalThis.fetch("/api/v1/engine/system_languages?limit=100", {
+            const res = await globalThis.AmmonlyApiClient.raw("/api/v1/engine/system_languages?limit=100", {
                 headers: { Accept: "application/json", "X-Requested-With": "XMLHttpRequest" },
             });
             const json = await res.json();
@@ -251,7 +250,8 @@
         elements.addError?.classList.add("d-none");
         if (elements.addSubmitBtn) { elements.addSubmitBtn.disabled = true; }
         try {
-            const resp = await globalThis.fetch(`/api/v1/engine/system_languages/${state.languageId}/translations`, {
+            const resp = await globalThis.AmmonlyApiClient.raw(
+                `/api/v1/engine/system_languages/${state.languageId}/translations`, {
                 method: "POST",
                 headers: {
                     "Content-Type": "application/json",

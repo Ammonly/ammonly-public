@@ -6,7 +6,7 @@
 #}
 <!DOCTYPE html>
 <html lang="{{ current_locale|default('pl')|e('html_attr') }}"
-      data-tier="{{ active_tier|default('panel')|e('html_attr') }}"
+      data-tier="{{ active_tier|default(app_profile|default(''))|e('html_attr') }}"
       data-registered-tier="1"
       data-theme="{{ active_theme|default('tabler')|e('html_attr') }}"
       data-bs-theme="{{ active_theme_mode|default('light')|e('html_attr') }}"
@@ -34,10 +34,10 @@
        class="visually-hidden-focusable btn btn-primary position-absolute top-0 start-0 m-2 z-3">
         {{ 'Skip to content'|trans('app')|default('Skip to content') }}
     </a>
-    {% if count_position('customtop', 'tabler') > 0 %}
+    {% if count_position('customtop') > 0 %}
     <div class="ammonly-customtop-region" role="region"
          aria-label="{{ 'Top announcements'|trans('app')|default('Top announcements')|e('html_attr') }}">
-        {{ render_position('customtop', 'tabler', {'chrome': 'alert_bar'}) }}
+        {{ render_position('customtop', null, {'chrome': 'alert_bar'}) }}
     </div>
     {% endif %}
     <main class="page page-center flex-grow-1"
@@ -61,9 +61,9 @@
             {% endblock %}
         </div>
     </main>
-    {% if count_position('footer', 'tabler') > 0 %}
+    {% if count_position('footer') > 0 %}
     <footer class="container-xl py-3 small text-secondary">
-        {{ render_position('footer', 'tabler') }}
+        {{ render_position('footer') }}
     </footer>
     {% endif %}
     {{ render_position_companions() }}

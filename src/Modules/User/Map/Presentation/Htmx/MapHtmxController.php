@@ -15,9 +15,8 @@ use App\Core\Engine\Domain\Model\PermissionContext;
 use App\Core\Tier\Domain\Model\AppTier;
 use App\Modules\Map\Application\DTO\MapBatchModalRequestDto;
 use App\Modules\Map\Application\Service\MapAccessGuardHelper;
-use App\Modules\Map\Domain\Repository\IpGeolocationServiceInterface;
+use App\Modules\Map\Application\Service\MapModalApplicationService;
 use App\Modules\Map\Domain\Repository\MapApiClientInterface;
-use App\Modules\Map\Domain\Repository\MapRecordRepositoryInterface;
 use App\Modules\Map\Infrastructure\Provider\SmartMapLoadBalancer;
 use App\Shared\Infrastructure\Validation\RequestValidationService;
 use Nyholm\Psr7\ServerRequest;
@@ -41,8 +40,7 @@ final readonly class MapHtmxController
         private TwigEnvironment $twig,
         private ResponseFactoryInterface $responseFactory,
         private MapApiClientInterface $mapClient,
-        private MapRecordRepositoryInterface $recordRepository,
-        private ?IpGeolocationServiceInterface $ipGeoService = null,
+        private MapModalApplicationService $modalService,
         private ?SmartMapLoadBalancer $loadBalancer = null,
         ?PermissionGuard $permissionGuard = null,
         private ?PermissionContextFactory $contextFactory = null,
@@ -67,7 +65,7 @@ final readonly class MapHtmxController
             return $authError;
         }
 
-        $hierarchyData = $this->recordRepository->findRecordWithHierarchy($module, $id, $ctx, $this->guard);
+        $hierarchyData = $this->modalService->findRecordWithHierarchy($module, $id, $ctx, $this->guard);
         $record = $hierarchyData['record'] ?? [];
         $hierarchyRecords = $hierarchyData['hierarchy'] ?? [];
 
@@ -112,7 +110,7 @@ final readonly class MapHtmxController
     /** @param list<int> $ids */
     private function renderBatchModalResponse(string $module, array $ids, PermissionContext $ctx): ResponseInterface
     {
-        $records = $this->fetchBatchRecords($module, $ids, $ctx);
+        $records = $this->modalService->fetchBatchRecords($module, $ids, $ctx, $this->guard);
         $maptiler = $this->loadBalancer?->getProvider('maptiler');
         $html = $this->twig->render('modules/map/partials/batch_modal.twig', [
             'module'                 => $module,
@@ -125,66 +123,6 @@ final readonly class MapHtmxController
         ]);
 
         return $this->htmlResponse(200, $html);
-    }
-
-    /**
-     * @param list<int> $ids
-     * @return array<int, array<string, mixed>>
-     */
-    private function fetchBatchRecords(string $module, array $ids, PermissionContext $ctx): array
-    {
-        if ($ids === []) {
-            return [];
-        }
-        if ($module === 'logs_auth') {
-            return $this->fetchLogAuthRecords($ids, $ctx);
-        }
-
-        return $this->recordRepository->fetchBatchRecords($module, $ids, $ctx, $this->guard);
-    }
-
-    /**
-     * @param list<int> $ids
-     * @return array<int, array<string, mixed>>
-     */
-    private function fetchLogAuthRecords(array $ids, PermissionContext $ctx): array
-    {
-        $rows = $this->recordRepository->fetchAuthLogRows($ids, $ctx, $this->guard);
-        $records = [];
-        $ipMemo = [];
-        foreach ($rows as $row) {
-            $ip = (string) ($row['ip_address'] ?? '');
-            if (!array_key_exists($ip, $ipMemo)) {
-                $ipMemo[$ip] = $this->ipGeoService?->resolveIp($ip);
-            }
-            $loc = $ipMemo[$ip];
-            if ($loc === null) {
-                continue;
-            }
-
-            $isSuccess = (int) ($row['status'] ?? 0) === 1;
-            $userLabel = trim((string) ($row['login_identifier'] ?? ''));
-            if ($userLabel === '') {
-                $userLabel = !empty($row['user_id']) ? 'User #' . $row['user_id'] : 'Unknown User';
-            }
-
-            $records[] = [
-                'id'                => (int) $row['id'],
-                'name'              => "{$userLabel} ({$ip})",
-                'address_street'    => $isSuccess ? 'Successful login' : 'Authorization failed',
-                'address_city'      => $loc->cityName ?? '',
-                'address_country'   => $loc->countryName ?? ($loc->countryCode ?? ''),
-                'address_latitude'  => $loc->latitude,
-                'address_longitude' => $loc->longitude,
-                'is_success'        => $isSuccess,
-                'marker_color'      => $isSuccess ? 'success' : 'danger',
-                'marker_type'       => 'auth_log',
-                'created_at'        => (string) ($row['created_at'] ?? ''),
-                'user_agent'        => (string) ($row['user_agent'] ?? ''),
-            ];
-        }
-
-        return $records;
     }
 
     private function checkBaseMapsAccess(?PermissionContext $ctx): ?ResponseInterface

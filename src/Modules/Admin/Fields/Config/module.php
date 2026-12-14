@@ -15,7 +15,7 @@ return [
     'table_name' => \App\Core\Tier\Domain\Model\AppTier::from('panel')->coreTable('field_records'),
     'table_alias' => 'f',
     'route_url' => '/system/fields',
-    'api_endpoint' => '/htmx/engine/system_fields/list',
+    'api_endpoint' => '/api/v1/engine/system_fields/list',
     'icon_class' => 'bi bi-list-columns',
     'description' => 'System module field definitions catalog',
     'id' => 10,

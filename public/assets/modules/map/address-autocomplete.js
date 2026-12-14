@@ -12,6 +12,17 @@
  * @package App\Modules\Map
  */
 (function () {
+    function clearDomNode(n) {
+        if (!n) return;
+        if (globalThis.AmmonlyDom?.clear) globalThis.AmmonlyDom.clear(n);
+        else if (n.replaceChildren) n.replaceChildren();
+        else n.textContent = "";
+    }
+    const escapeHtml = (val) => globalThis.AmmonlyUtils?.escapeHtml
+        ? globalThis.AmmonlyUtils.escapeHtml(val)
+        : String(val ?? "").replace(/[&<>"']/g, (c) => (
+            { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#039;" }[c]
+        ));
     const DEBOUNCE_MS = 300;
     const TARGET_SELECTOR =
         'input[name="address_street"]:not([data-autocomplete-bound="1"]), ' +
@@ -150,7 +161,7 @@
                 params.set("country", countryVal);
             }
 
-            const resp = await fetch(`/api/v1/maps/geocode?${params.toString()}`);
+            const resp = await globalThis.AmmonlyApiClient.raw(`/api/v1/maps/geocode?${params.toString()}`);
             if (!resp.ok) {
                 return [];
             }
@@ -171,7 +182,7 @@
      * Renders address suggestion items in the dropdown.
      */
     function renderSuggestions(results, dropdown, form, input) {
-        dropdown.innerHTML = "";
+        clearDomNode(dropdown);
         if (results.length === 0) {
             hideDropdown(dropdown);
             return;
@@ -216,7 +227,7 @@
 
     function hideDropdown(dropdown) {
         dropdown.classList.add("d-none");
-        dropdown.innerHTML = "";
+        clearDomNode(dropdown);
     }
 
     function readMetaAddressFields(meta) {
@@ -341,13 +352,6 @@
         el.dispatchEvent(evt);
     }
 
-    function escapeHtml(str) {
-        return String(str)
-            .replaceAll("&", "&amp;")
-            .replaceAll("<", "&lt;")
-            .replaceAll(">", "&gt;")
-            .replaceAll('"', "&quot;");
-    }
 
     document.addEventListener("DOMContentLoaded", () => {
         initAddressAutocomplete(document);

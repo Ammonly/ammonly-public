@@ -8,6 +8,12 @@
  * and Quick-View modal skeleton injection.
  */
 (function initShopFacetsAndSearch(globalScope) {
+    function clearDomNode(n) {
+        if (!n) return;
+        if (globalThis.AmmonlyDom?.clear) globalThis.AmmonlyDom.clear(n);
+        else if (n.replaceChildren) n.replaceChildren();
+        else n.textContent = "";
+    }
     const doc = globalScope.document;
     if (!doc) {
         return;
@@ -54,7 +60,7 @@
             const prevIdx = activeIdx > 0 ? activeIdx - 1 : options.length - 1;
             options[prevIdx].focus();
         } else if (event.key === "Escape") {
-            panel.innerHTML = "";
+            clearDomNode(panel);
         }
     }
 

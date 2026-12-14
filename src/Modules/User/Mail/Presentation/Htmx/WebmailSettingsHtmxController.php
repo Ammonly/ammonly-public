@@ -8,6 +8,7 @@ namespace App\Modules\Mail\Presentation\Htmx;
 
 defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
+use App\Shared\Infrastructure\Validation\RequestValidationService;
 use App\Core\Tier\Domain\Service\TierRegistry;
 use App\Core\Engine\Application\Security\PermissionContextFactory;
 use App\Core\Engine\Domain\Model\PermissionContext;
@@ -24,7 +25,6 @@ use App\Modules\Mail\Application\Service\WebmailFolderService;
 use App\Modules\Mail\Domain\Exception\WebmailAuthException;
 use App\Modules\Mail\Domain\Model\MailServer;
 use App\Modules\Mail\Domain\Model\UserMailbox;
-use App\Modules\Mail\Domain\Repository\MailRepositoryInterface;
 use App\Modules\Mail\Infrastructure\Protocol\Sieve\ManageSieveSocketClient;
 use Exception;
 use Psr\Http\Message\ResponseFactoryInterface;
@@ -51,7 +51,6 @@ final readonly class WebmailSettingsHtmxController
         private WebmailFolderService $folderService,
         ?WebmailCircuitBreakerService $circuitBreaker = null,
         private ?PermissionContextFactory $contextFactory = null,
-        private ?MailRepositoryInterface $mailRepo = null,
         private ?EncryptionServiceInterface $encryption = null,
         private ?WebmailOAuth2TokenService $oauthTokenService = null,
     ) {
@@ -62,7 +61,7 @@ final readonly class WebmailSettingsHtmxController
     public function loginSubmit(ServerRequestInterface $request): ResponseInterface
     {
         $userId = (int) $this->currentUser->getId();
-        $body   = (array) $request->getParsedBody();
+        $body   = RequestValidationService::extractBody($request);
 
         $mailboxId = (int) ($body['mailbox_id'] ?? 0);
         $email     = (string) ($body['email'] ?? '');
@@ -120,7 +119,7 @@ final readonly class WebmailSettingsHtmxController
         }
 
         $folders = $this->folderService->getMailboxFolders($mailboxId, $userId, true);
-        $server = $this->mailRepo?->findMailServerById($targetMailbox->mailServerId);
+        $server = $this->authService->findMailServerById($targetMailbox->mailServerId);
         $sieveState = $this->loadManageSieveState($targetMailbox, $server);
         $oauthAvailable = $targetMailbox->isOAuth2()
             || $targetMailbox->oauthIntegrationId !== null
@@ -143,7 +142,7 @@ final readonly class WebmailSettingsHtmxController
     {
         $userId = (int) $this->currentUser->getId();
         $this->unlockSession();
-        $body = (array) $request->getParsedBody();
+        $body = RequestValidationService::extractBody($request);
         $mailboxId = (int) ($body['mailbox_id'] ?? 0);
         $ctx = $this->resolvePermissionContext($request);
 
@@ -190,7 +189,7 @@ final readonly class WebmailSettingsHtmxController
     public function saveSieveSettings(ServerRequestInterface $request): ResponseInterface
     {
         $userId = (int) $this->currentUser->getId();
-        $body = (array) $request->getParsedBody();
+        $body = RequestValidationService::extractBody($request);
         $mailboxId = (int) ($body['mailbox_id'] ?? 0);
 
         $mailboxes = $this->authService->getUserMailboxes($userId);
@@ -199,7 +198,7 @@ final readonly class WebmailSettingsHtmxController
             return $this->renderAlert('danger', 'Access denied to ManageSieve filters.', 403, self::ALERT_CLASS_SMALL);
         }
 
-        $server = $this->mailRepo?->findMailServerById($mailbox->mailServerId);
+        $server = $this->authService->findMailServerById($mailbox->mailServerId);
         if ($server === null || !$server->sieveEnabled) {
             return $this->renderAlert(
                 'warning',

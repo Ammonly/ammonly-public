@@ -54,14 +54,10 @@
         return json && typeof json === "object" ? json : {};
     }
 
-    function buildBuilderUrl(basePath, modName, id, routeUrl, tier) {
+    function buildBuilderUrl(basePath, modName, id, routeUrl) {
         const prefix = modName === "pdf_templates" ? "/pdf/templates/builder/" : "/mail/templates/builder/";
-        const tierSuffix = tier ? `&tier=${encodeURIComponent(tier)}` : "";
-        const returnPath = `${routeUrl}?view_mode=tree&record_id=${encodeURIComponent(String(id))}${tierSuffix}`;
+        const returnPath = `${routeUrl}?view_mode=tree&record_id=${encodeURIComponent(String(id))}`;
         const query = new URLSearchParams({ return_url: returnPath });
-        if (tier) {
-            query.set("tier", tier);
-        }
         return `${basePath}${prefix}${encodeURIComponent(String(id))}?${query.toString()}`;
     }
 
@@ -99,18 +95,16 @@
         const basePath = container.dataset.basePath || "";
         const defaultRoute = modName === "pdf_templates" ? "/pdf-templates" : "/mail-templates";
         const routeUrl = container.dataset.routeUrl || defaultRoute;
-        const tier = resolveTierQueryParam();
-        const tierQuery = tier ? `?tier=${encodeURIComponent(tier)}` : "";
         const hasId = Boolean(record?.id);
         const encId = hasId ? encodeURIComponent(String(record.id)) : "";
 
         toggleLinkButton(
             byId("btn-templates-open-builder"),
-            hasId ? buildBuilderUrl(basePath, modName, record.id, routeUrl, tier) : "",
+            hasId ? buildBuilderUrl(basePath, modName, record.id, routeUrl) : "",
             hasId
         );
-        toggleLinkButton(byId("btn-templates-edit-record"), `${routeUrl}/${encId}/edit${tierQuery}`, hasId);
-        toggleLinkButton(byId("btn-templates-open-record"), `${routeUrl}/${encId}${tierQuery}`, hasId);
+        toggleLinkButton(byId("btn-templates-edit-record"), `${routeUrl}/${encId}/edit`, hasId);
+        toggleLinkButton(byId("btn-templates-open-record"), `${routeUrl}/${encId}`, hasId);
         updateStatusBadge(record, hasId);
         updateMetadataStrip(record, modName);
     }
@@ -204,15 +198,18 @@
         const basePath = container.dataset.basePath || "";
         const modName = container.dataset.moduleName || activeModule;
         const tier = resolveTierQueryParam();
-        const tierSuffix = tier ? `?tier=${encodeURIComponent(tier)}` : "";
         const spinner = byId("templates-loading-spinner");
         spinner?.classList.remove("d-none");
 
         const detailUrl = `${basePath}/api/v1/engine/`
-            + `${encodeURIComponent(modName)}/${encodeURIComponent(String(id))}${tierSuffix}`;
+            + `${encodeURIComponent(modName)}/${encodeURIComponent(String(id))}`;
         try {
-            const res = await globalThis.fetch(detailUrl, {
-                headers: { Accept: "application/json", "X-Requested-With": "XMLHttpRequest" },
+            const res = await globalThis.AmmonlyApiClient.raw(detailUrl, {
+                headers: {
+                    Accept: "application/json",
+                    "X-Requested-With": "XMLHttpRequest",
+                    ...(tier ? { "X-Admin-Tier": tier } : {}),
+                },
             });
             const json = await res.json();
             const fullRecord = extractSingleRecord(json);
@@ -246,7 +243,7 @@
         }
 
         try {
-            const res = await globalThis.fetch(
+            const res = await globalThis.AmmonlyApiClient.raw(
                 `${basePath}/api/v1/engine/${encodeURIComponent(modName)}?${query.toString()}`,
                 { headers: { Accept: "application/json", "X-Requested-With": "XMLHttpRequest" } }
             );

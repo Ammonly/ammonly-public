@@ -110,7 +110,7 @@ final readonly class ShopCheckoutWebController
         $token = $this->resolveCartToken($request);
         $customerId = $this->sessionManager?->getAuthenticatedCustomerId($request, $this->session);
         $cart = $this->cartService->getOrCreateCart($token, $customerId);
-        $body = (array) $request->getParsedBody();
+        $body = RequestValidationService::extractBody($request);
         if (empty($body['currency'])) {
             $body['currency'] = (string) ($request->getAttribute('storefront_currency') ?? '');
         }
@@ -127,11 +127,17 @@ final readonly class ShopCheckoutWebController
     {
         $token = $this->resolveCartToken($request);
         $customerId = $this->sessionManager?->getAuthenticatedCustomerId($request, $this->session);
+        $gate = \App\Modules\Shop\Application\Security\StorefrontCapabilityGateService::fromPdo(
+            $this->checkoutService->getPdo()
+        );
+        if ($gate !== null && !$gate->isActionPermitted($request, $customerId, 'shop.place_order', 'shop_orders')) {
+            return $this->responseFactory->createResponse(403);
+        }
         $cart = $this->cartService->getOrCreateCart($token, $customerId);
         if ($cart->isEmpty()) {
             return $this->responseFactory->createResponse(302)->withHeader('Location', '/shop/cart');
         }
-        $rawFormData = (array) $request->getParsedBody();
+        $rawFormData = RequestValidationService::extractBody($request);
         $rawFormData['requires_physical_shipping'] = $cart->hasPhysicalItems();
         if (empty($rawFormData['country']) && empty($rawFormData['shipping_country'])) {
             $rawFormData['default_country'] = (string) (
@@ -252,11 +258,16 @@ final readonly class ShopCheckoutWebController
         $resolved = $this->templateResolver?->resolveViewTemplate('shop_order_confirmation', $tplId);
         $styleCfg = StorefrontThemeModeResolver::enrichStyleConfig($request, $resolved['style_config'] ?? []);
         $methodRepo = $this->checkoutService->getMethodRepository();
+        $visibleCategories = $this->catalogService->filterAccessibleCategories(
+            $this->catalogService->getAllCategories(),
+            new \App\Core\Security\Tier\Policy\StorefrontViewAccessPolicy(),
+            ['is_authenticated' => $customer !== null, 'user_id' => $customer?->id]
+        );
         $html = $this->twig->render($resolved['twig_template'] ?? 'shop/order_confirmation.twig', [
             'page_title' => 'Order Confirmation ' . $order->orderNumber, 'order' => $order,
             'payment_method_meta' => $methodRepo->findPaymentMethodByCode($order->paymentMethod),
             'shipping_method_meta' => $methodRepo->findShippingMethodByCode($order->shippingMethod),
-            'tracking_token' => $trackTok, 'categories' => $this->catalogService->getAllCategories(),
+            'tracking_token' => $trackTok, 'categories' => $visibleCategories,
             'customer' => $customer, 'cart_count' => 0, 'view_template' => $resolved,
             'shop_theme_mode' => StorefrontThemeModeResolver::resolveThemeMode($request),
             'style_config' => $styleCfg, 'menu_route' => $request->getAttribute('resolved_menu_route'),

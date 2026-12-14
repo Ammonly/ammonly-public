@@ -85,7 +85,9 @@
 {% elseif render_mode == 'tags' %}
     {% set art_tags = article.pageTags is defined ? article.pageTags() : (article.tags|default([])) %}
     {% set root_prefix = root_url|default('/shop') %}
-    {% set tag_base = (active_tier|default('shop')) == 'shop' ? (root_prefix ~ '/tag/') : (root_prefix ~ '/cms/tag/') %}
+    {% set is_storefront = is_storefront_tier
+        |default('storefront' in (active_tier_capabilities|default(['storefront']))) %}
+    {% set tag_base = is_storefront ? (root_prefix ~ '/tag/') : (root_prefix ~ '/cms/tag/') %}
     {% if (eff is null or eff.showTags) and art_tags is iterable and art_tags is not empty %}
         <div class="d-flex flex-wrap gap-1 {{ tags_class|default('mt-2')|e('html_attr') }}">
             {% for tag in art_tags|slice(0, 5) %}

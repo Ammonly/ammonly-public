@@ -143,11 +143,11 @@ final class InstallerConfigLoader implements ResettableCacheInterface
 
     private static function isCrmWorkloadTier(?AppTier $tier): bool
     {
-        if ($tier === null || $tier->isPanel() || $tier->isHelpdesk()) {
+        if ($tier === null || $tier->isControlPlane() || $tier->hasCapability('helpdesk')) {
             return false;
         }
         $desc = \App\Core\Tier\Domain\Service\TierRegistry::descriptor($tier->value);
-        $isStorefront = $desc !== null ? $desc->hasCapability('storefront') : $tier->isShop();
+        $isStorefront = $desc !== null ? $desc->hasCapability('storefront') : $tier->isStorefront();
 
         return !$isStorefront;
     }

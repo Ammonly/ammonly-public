@@ -8,13 +8,43 @@ namespace App\Core\Engine\Application\Service;
 
 defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
+use App\Core\Engine\Domain\Model\FieldMetadata;
+use App\Core\Engine\Domain\Model\ModuleMetadata;
 use App\Core\Engine\Domain\Repository\DataMappingRepositoryInterface;
+use App\Core\Engine\Domain\Repository\MetadataRepositoryInterface;
+use LogicException;
 
 final readonly class DataMappingApplicationService
 {
     public function __construct(
-        private DataMappingRepositoryInterface $mappingRepo
+        private DataMappingRepositoryInterface $mappingRepo,
+        private ?MetadataRepositoryInterface $metadataRepo = null,
     ) {
+    }
+
+    /**
+     * @return array<string, ModuleMetadata>
+     */
+    public function findAllActiveModules(): array
+    {
+        return $this->metadataRepo !== null ? $this->metadataRepo->findAllActiveModules() : [];
+    }
+
+    public function findModuleById(int $moduleId): ModuleMetadata
+    {
+        if ($this->metadataRepo === null) {
+            throw new LogicException('Metadata repository is not configured.');
+        }
+
+        return $this->metadataRepo->findModuleById($moduleId);
+    }
+
+    /**
+     * @return array<int, FieldMetadata>
+     */
+    public function findFields(int $moduleId): array
+    {
+        return $this->metadataRepo !== null ? $this->metadataRepo->findFields($moduleId) : [];
     }
 
     /**

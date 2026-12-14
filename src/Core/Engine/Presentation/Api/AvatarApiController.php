@@ -14,8 +14,10 @@ use App\Core\Engine\Application\Security\PermissionContextFactory;
 use App\Core\Engine\Application\Security\PermissionGuard;
 use App\Core\Engine\Application\Service\AvatarCatalogServiceInterface;
 use App\Core\Engine\Application\Service\AvatarUploadServiceInterface;
+use App\Core\Engine\Application\Service\UniversalCrudServiceInterface;
 use App\Core\Engine\Domain\Exception\ModuleNotFoundException;
 use App\Core\Engine\Domain\Exception\PermissionDeniedException;
+use App\Core\Engine\Domain\Exception\RecordNotFoundException;
 use App\Core\Engine\Domain\Model\PermissionContext;
 use App\Core\Engine\Domain\Repository\MetadataRepositoryInterface;
 use App\Core\Engine\Presentation\Api\Dto\GenerateAvatarRequestDto;
@@ -55,6 +57,7 @@ final readonly class AvatarApiController
         private ?PermissionContextFactory $contextFactory = null,
         ?RequestValidationService $validationService = null,
         private ?MetadataRepositoryInterface $metadataRepo = null,
+        private ?UniversalCrudServiceInterface $crudService = null,
     ) {
         $this->validationService = $validationService ?? new RequestValidationService();
     }
@@ -219,15 +222,32 @@ final readonly class AvatarApiController
                 && $recordId === $ctx->actorUserId
                 && in_array($targetModule, self::USER_SELF_MODULES, true);
             $hasEdit = $this->guard->canAction($ctx, 'edit', $targetModule);
-            $hasRecord = $recordId === null || $recordId <= 0 || $this->guard->canRecord(
-                $ctx,
-                ['id' => $recordId, 'module_name' => $targetModule, 'special_access' => 1],
-                'edit'
-            );
+            $hasRecord = $this->canEditAvatarTargetRecord($ctx, $targetModule, $recordId);
             $allowed = $isSelfUserProfile || ($hasEdit && $hasRecord);
         }
 
         return $allowed ? null : $this->jsonError($this->psr17, self::ERR_ACCESS_DENIED, 403);
+    }
+
+    private function canEditAvatarTargetRecord(
+        PermissionContext $ctx,
+        string $targetModule,
+        ?int $recordId,
+    ): bool {
+        if ($recordId === null || $recordId <= 0 || $this->guard === null) {
+            return $this->guard !== null;
+        }
+        $record = ['id' => $recordId, 'module_name' => $targetModule, 'special_access' => 1];
+        if ($this->crudService !== null) {
+            try {
+                $loaded = $this->crudService->read($targetModule, $recordId, $ctx);
+                $record = array_merge($record, $loaded);
+            } catch (RecordNotFoundException | PermissionDeniedException | ModuleNotFoundException) {
+                return false;
+            }
+        }
+
+        return $this->guard->canRecord($ctx, $record, 'edit');
     }
 
     private function isAvatarTierPermitted(string $targetModule, PermissionContext $ctx): bool

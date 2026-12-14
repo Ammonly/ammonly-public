@@ -17,7 +17,7 @@ return [
     'table_name' => \App\Core\Tier\Domain\Model\AppTier::from('panel')->coreTable('record_widget_records'),
     'table_alias' => 'rwdg',
     'route_url' => '/system/widgets-record',
-    'api_endpoint' => '/htmx/engine/system_widgets_record/list',
+    'api_endpoint' => '/api/v1/engine/system_widgets_record/list',
     'icon_class' => $widgetIcon,
     'description' => 'Single record detail and edit widgets catalog',
     'id' => 33,

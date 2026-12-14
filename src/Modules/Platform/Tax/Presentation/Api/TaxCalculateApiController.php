@@ -12,6 +12,7 @@ use App\Core\Engine\Application\Security\PermissionGuard;
 use App\Modules\Tax\Application\DTO\CalculateDocumentRequest;
 use App\Modules\Tax\Application\Service\TaxApplicationService;
 use App\Shared\Infrastructure\Http\ApiResponseTrait;
+use App\Shared\Infrastructure\Validation\RequestValidationService;
 use Nyholm\Psr7\Factory\Psr17Factory;
 use Psr\Http\Message\ResponseInterface;
 use Psr\Http\Message\ServerRequestInterface;
@@ -44,7 +45,7 @@ final readonly class TaxCalculateApiController
             return $denied;
         }
 
-        $body = $this->parseJsonBody($request);
+        $body = (new RequestValidationService())->extractSanitizedBody($request);
 
         try {
             $dto = CalculateDocumentRequest::fromArray($body);

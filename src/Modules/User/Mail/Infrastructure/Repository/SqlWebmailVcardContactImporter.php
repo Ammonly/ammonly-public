@@ -35,7 +35,14 @@ final readonly class SqlWebmailVcardContactImporter implements WebmailVcardConta
         ?PermissionGuard $permissionGuard = null,
     ) {
         $this->activeTier = $activeTier ?? (new TierPrefixResolver(AppTier::from('crm')))->resolveTier();
-        $this->permissionGuard = $permissionGuard ?? new PermissionGuard();
+        $prefix = $this->activeTier->prefix();
+        $this->permissionGuard = $permissionGuard ?? new PermissionGuard(
+            new \App\Core\Access\Infrastructure\Repository\SqlAccessRepository($this->pdo, tablePrefix: $prefix),
+            new \App\Modules\Profiles\Infrastructure\Repository\SqlProfilePermissionRepository(
+                $this->pdo,
+                tablePrefix: $prefix
+            )
+        );
     }
 
     /** {@inheritdoc} */

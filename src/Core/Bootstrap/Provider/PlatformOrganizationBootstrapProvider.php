@@ -8,6 +8,7 @@ namespace App\Core\Bootstrap\Provider;
 
 defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
+use App\Core\Access\Application\Service\AccessConsoleDirectoryService;
 use App\Core\Access\Application\Service\AccessManagerService;
 use App\Core\Access\Domain\Repository\AccessRepositoryInterface;
 use App\Core\Access\Infrastructure\Cache\CachedAccessRepository;
@@ -85,7 +86,7 @@ final readonly class PlatformOrganizationBootstrapProvider
         $tierResolver = new TierPrefixResolver();
         $tierCtx = defined('AMMONLY_APP_PROFILE') ? (string) AMMONLY_APP_PROFILE : $sec->activeProfile->name;
         $activeTier = $tierResolver->resolveTier($tierCtx);
-        $structurePrefix = ($prefix !== '' && ($prefix !== AppTier::panel()->prefix() || $activeTier->isPanel()))
+        $structurePrefix = ($prefix !== '' && ($prefix !== AppTier::panel()->prefix() || $activeTier->isControlPlane()))
             ? $prefix
             : $activeTier->prefix();
         $membershipRepo = new SqlStructureMembershipRepository($pdo, $structurePrefix);
@@ -143,8 +144,7 @@ final readonly class PlatformOrganizationBootstrapProvider
         $accessWebController = new AccessWebController(
             $accessManager,
             $instanceContextManager,
-            $structureRepo,
-            $this->userRepository,
+            new AccessConsoleDirectoryService($structureRepo, $this->userRepository),
             $accessContextFactory,
             $sec->twig,
             $this->psr17Factory,

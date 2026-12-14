@@ -73,7 +73,7 @@
         }
     }
 
-    function showToast(message, tone = "info") {
+    function renderWishlistToast(message, tone = "info") {
         const container = message ? document.getElementById?.("store-toast-container") : null;
         if (!container || typeof document.createElement !== "function") return;
         const map = {
@@ -165,7 +165,7 @@
             init.body = JSON.stringify(body);
         }
         try {
-            const res = await globalThis.fetch(url, init);
+            const res = await globalThis.AmmonlyApiClient.raw(url, init);
             const data = await res.json().catch(() => null);
             return { ok: res.ok && Boolean(data?.success ?? true), status: res.status, data };
         } catch (err) {
@@ -188,7 +188,7 @@
             syncUI();
             emitUpdated();
             if (Number(res.data.data.merged_count || 0) > 0 && document.querySelector?.("[data-shop-wishlist-root]")) {
-                showToast(rootAttr("data-toast-merged"), "success");
+                renderWishlistToast(rootAttr("data-toast-merged"), "success");
                 globalThis.location?.reload?.();
             }
             return true;
@@ -241,7 +241,7 @@
             if (!res.ok || !res.data?.data) {
                 savedIds = snapshot;
                 syncUI();
-                showToast(triggerBtn?.dataset?.toastError || rootAttr("data-toast-error"), "danger");
+                renderWishlistToast(triggerBtn?.dataset?.toastError || rootAttr("data-toast-error"), "danger");
                 return snapshot.has(productId);
             }
             savedIds = new Set(normalizeIds(res.data.data.product_ids));
@@ -274,7 +274,7 @@
             if (!res.ok || !res.data?.data) {
                 savedIds = snapshot;
                 syncUI();
-                showToast(rootAttr("data-toast-error"), "danger");
+                renderWishlistToast(rootAttr("data-toast-error"), "danger");
                 return false;
             }
             savedIds = new Set(normalizeIds(res.data.data.product_ids));
@@ -321,7 +321,7 @@
                 }
             }
             if (addedCount > 0) {
-                showToast(rootAttr("data-toast-added-all"), "success");
+                renderWishlistToast(rootAttr("data-toast-added-all"), "success");
                 if (typeof globalThis.CustomEvent === "function") {
                     document.body?.dispatchEvent?.(new globalThis.CustomEvent("cartUpdated"));
                 }

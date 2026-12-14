@@ -11,7 +11,7 @@ defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 use App\Core\Engine\Application\Security\PermissionContextFactory;
 use App\Core\Engine\Application\Security\PermissionGuard;
 use App\Core\Engine\Domain\Model\PermissionContext;
-use App\Core\Sync\Domain\Repository\SyncProfileRepositoryInterface;
+use App\Core\Sync\Domain\Model\SyncProfile;
 use App\Core\Tier\Application\Service\TierPrefixResolver;
 use App\Core\Tier\Domain\Model\AppTier;
 use App\Modules\Admin\SyncProfiles\Application\DTO\AddSyncModulePairRequestDto;
@@ -33,7 +33,6 @@ final readonly class SyncProfilesHtmxController
         private TwigEnvironment $twig,
         private ResponseFactoryInterface $responseFactory,
         private SyncProfileStudioService $studioService,
-        private SyncProfileRepositoryInterface $profileRepo,
         private ?PermissionGuard $permissionGuard = null,
         private ?PermissionContextFactory $contextFactory = null,
     ) {
@@ -45,7 +44,7 @@ final readonly class SyncProfilesHtmxController
             return $this->htmlResponse(self::ALERT_ACCESS_DENIED_HTML, 403);
         }
 
-        $profile = $this->profileRepo->findById($profileId);
+        $profile = $this->studioService->findProfile($profileId);
         if ($profile === null || !$this->canAccessLoadedProfile($request, $profile, false)) {
             return $profile === null
                 ? $this->htmlResponse('<div class="alert alert-danger m-3">Sync profile not found.</div>', 404)
@@ -130,7 +129,7 @@ final readonly class SyncProfilesHtmxController
             return $denied;
         }
 
-        $body = (array) ($request->getParsedBody() ?? []);
+        $body = RequestValidationService::extractBody($request);
         $direction = (string) ($body['direction'] ?? 'bidirectional');
         $syncSub = !empty($body['sync_sub_entities']) ? 1 : 0;
         $filter = isset($body['filter_criteria']) && trim((string) $body['filter_criteria']) !== ''
@@ -165,7 +164,7 @@ final readonly class SyncProfilesHtmxController
             return $denied;
         }
 
-        $body = (array) ($request->getParsedBody() ?? []);
+        $body = RequestValidationService::extractBody($request);
         $srcField = trim((string) ($body['source_field'] ?? ''));
         $dstField = trim((string) ($body['target_field'] ?? ''));
         $transType = (string) ($body['transformation_type'] ?? 'direct');
@@ -270,7 +269,7 @@ final readonly class SyncProfilesHtmxController
         if (!$this->canAccess($request, $isMutating)) {
             return $this->htmlResponse(self::ALERT_ACCESS_DENIED_HTML, 403);
         }
-        $profile = $this->profileRepo->findById($profileId);
+        $profile = $this->studioService->findProfile($profileId);
         if ($profile === null) {
             return $this->htmlResponse('<div class="alert alert-danger m-3">Sync profile not found.</div>', 404);
         }
@@ -289,7 +288,7 @@ final readonly class SyncProfilesHtmxController
 
     private function canAccessLoadedProfile(
         ServerRequestInterface $request,
-        \App\Core\Sync\Domain\Model\SyncProfile $profile,
+        SyncProfile $profile,
         bool $isMutating
     ): bool {
         $ctx = $this->resolvePanelActorContext($request);
@@ -307,7 +306,7 @@ final readonly class SyncProfilesHtmxController
 
     private function resolvePanelActorContext(ServerRequestInterface $request): ?PermissionContext
     {
-        if (!$this->resolveActiveTier($request)->isPanel() || $this->permissionGuard === null) {
+        if (!$this->resolveActiveTier($request)->isControlPlane() || $this->permissionGuard === null) {
             return null;
         }
         $ctxAttr = $request->getAttribute('permission_context');

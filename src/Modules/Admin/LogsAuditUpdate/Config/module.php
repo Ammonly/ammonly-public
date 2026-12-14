@@ -15,7 +15,7 @@ return [
     'table_name' => \App\Core\Tier\Domain\Model\AppTier::from('panel')->logsTable('audit_update'),
     'table_alias' => 'au',
     'route_url' => '/logs/audit/update',
-    'api_endpoint' => '/htmx/engine/logs_audit_update/list',
+    'api_endpoint' => '/api/v1/engine/logs_audit_update/list',
     'icon_class' => 'bi bi-pencil',
     'description' => 'Audit log for record update operations',
     'tier' => 'panel',

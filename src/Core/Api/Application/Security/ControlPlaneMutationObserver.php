@@ -170,7 +170,7 @@ final readonly class ControlPlaneMutationObserver
         bool $rebuildTier,
         ?AppTier $runtimeTier,
     ): void {
-        if ($runtimeTier !== null && !$runtimeTier->isPanel()) {
+        if ($runtimeTier !== null && !$runtimeTier->isControlPlane()) {
             return;
         }
         foreach (AppTier::cases() as $tier) {
@@ -198,7 +198,7 @@ final readonly class ControlPlaneMutationObserver
         ?AppTier $runtimeTier,
         PermissionContext $ctx,
     ): AppTier {
-        if ($runtimeTier !== null && !$runtimeTier->isPanel()) {
+        if ($runtimeTier !== null && !$runtimeTier->isControlPlane()) {
             return $runtimeTier;
         }
         $routeTier = str_starts_with($path, '/api/v1/server/instances/') && $entityId > 0
@@ -246,7 +246,7 @@ final readonly class ControlPlaneMutationObserver
         $panelCoreSecurityConfigVersionsTable = AppTier::panel()->coreTable('security_config_versions');
         $resolved = (new TierPrefixResolver(pdo: $pdo))->resolveTier();
         $hasPanelTable = SqlTableSchemaHelper::getTableColumns($pdo, $panelCoreSecurityConfigVersionsTable) !== [];
-        if (!$resolved->isPanel() || $hasPanelTable) {
+        if (!$resolved->isControlPlane() || $hasPanelTable) {
             return $resolved;
         }
         $detected = $resolved;

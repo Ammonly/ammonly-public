@@ -5,7 +5,8 @@
   @description Visual Stage & Checklist Designer (`?view_mode=tree`) for Module #108 (`checklist`).
   @var ModuleMetadata module Active module metadata.
 #}
-{% set is_panel_host = app_profile|default('') in ['panel', 'admin', ''] %}
+{% set is_panel_host = is_control_plane_tier
+    |default('control_plane' in (active_tier_capabilities|default(['control_plane']))) %}
 {% set current_base = base_path|default('') %}
 {% set chk_route = module.routeUrl|default('/automation/checklist') %}
 {% if current_base and not (chk_route starts with current_base) %}

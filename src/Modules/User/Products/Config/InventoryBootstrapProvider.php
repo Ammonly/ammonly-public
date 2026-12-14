@@ -21,6 +21,7 @@ use App\Core\Engine\Presentation\Api\InventoryFieldsApiController;
 use App\Core\Instance\Application\Service\InstanceContextManagerInterface;
 use App\Core\Instance\Application\Service\RemoteInstanceEngineGatewayInterface;
 use App\Modules\Currencies\Domain\Repository\CurrencyRepositoryInterface;
+use App\Modules\Inventory\Application\Service\InventoryCurrencyResolver;
 use App\Modules\Inventory\Presentation\Api\InventoryItemsApiController;
 use App\Modules\Inventory\Presentation\Htmx\InventoryItemsHtmxController;
 use App\Modules\Inventory\Presentation\Htmx\InventorySettingsHtmxController;
@@ -104,7 +105,6 @@ final readonly class InventoryBootstrapProvider
 
         $inventoryWeb = new InventorySettingsWebController(
             $inventoryService,
-            $metadataRepo,
             $sec->twig,
             $this->psr17Factory,
             $instanceContextManager,
@@ -114,18 +114,17 @@ final readonly class InventoryBootstrapProvider
         );
         $inventoryHtmx = new InventorySettingsHtmxController(
             $inventoryService,
-            $metadataRepo,
             $sec->twig,
             $this->psr17Factory,
             $permissionGuard,
             $contextFactory
         );
+        $currencyResolver = new InventoryCurrencyResolver($currencyRepo, $pdo, $prefix);
         $inventoryItemsHtmx = new InventoryItemsHtmxController(
             $inventoryService,
-            $metadataRepo,
             $sec->twig,
             $this->psr17Factory,
-            $currencyRepo,
+            $currencyResolver,
             [
                 'calculationService'     => $calculationService,
                 'instanceContextManager' => $instanceContextManager,

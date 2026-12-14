@@ -13,17 +13,11 @@
      * @param {string} str Raw string.
      * @returns {string} Escaped HTML string.
      */
-    function escapeHtml(str) {
-        if (!str) {
-            return "";
-        }
-        return String(str)
-            .replaceAll("&", "&amp;")
-            .replaceAll("<", "&lt;")
-            .replaceAll(">", "&gt;")
-            .replaceAll('"', "&quot;")
-            .replaceAll("'", "&#039;");
-    }
+    const escapeHtml = (val) => globalThis.AmmonlyUtils?.escapeHtml
+        ? globalThis.AmmonlyUtils.escapeHtml(val)
+        : String(val ?? "").replace(/[&<>"']/g, (c) => (
+            { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#039;" }[c]
+        ));
 
     /**
      * Renders badge for boolean permission flag.
@@ -134,14 +128,11 @@
             }
 
             try {
-                const response = await fetch(`/api/v1/users/${this.userId}/profile-matrix`, {
-                    headers: { Accept: "application/json" }
-                });
-                if (!response.ok) {
-                    throw new Error(`HTTP ${response.status}`);
-                }
-                const res = await response.json();
-                const data = res.data || {};
+                const res = await globalThis.AmmonlyApiClient.get(
+                    `/api/v1/users/${this.userId}/profile-matrix`,
+                    { Accept: "application/json" }
+                );
+                const data = res?.data || {};
                 this.modules = data.modules || [];
 
                 if (this.profileBadge) {

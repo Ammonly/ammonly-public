@@ -42,7 +42,7 @@ final readonly class RemoteTierUpdatesProxyService
     ) {
         $this->topologyService = $topologyService ?? new TierTopologyService($pdo);
         $this->localTier = $localTier ?? (new TierPrefixResolver(pdo: $pdo))->resolveTier();
-        $this->tierApiClient = $tierApiClient ?? ($this->localTier->isPanel()
+        $this->tierApiClient = $tierApiClient ?? ($this->localTier->isControlPlane()
             ? new ClusterAwareTierApiClient(
                 $this->localTier,
                 null,
@@ -61,7 +61,7 @@ final readonly class RemoteTierUpdatesProxyService
      */
     public function listInstalledTierTopologies(): array
     {
-        if (!$this->localTier->isPanel()) {
+        if (!$this->localTier->isControlPlane()) {
             return [TierTopologyDto::fromTier($this->localTier)];
         }
 
@@ -70,7 +70,7 @@ final readonly class RemoteTierUpdatesProxyService
 
     public function findTierTopology(AppTier $tier): ?TierTopologyDto
     {
-        if (!$this->localTier->isPanel()) {
+        if (!$this->localTier->isControlPlane()) {
             return $tier === $this->localTier ? TierTopologyDto::fromTier($tier) : null;
         }
         $matches = $this->topologyService->listTiers('all', $tier->value, true);
@@ -80,7 +80,7 @@ final readonly class RemoteTierUpdatesProxyService
 
     public function shouldProxyOverClusterApi(AppTier $tier, ?TierTopologyDto $dto): bool
     {
-        return $this->localTier->isPanel()
+        return $this->localTier->isControlPlane()
             && $tier !== $this->localTier
             && $dto !== null
             && $dto->isActive
@@ -89,8 +89,8 @@ final readonly class RemoteTierUpdatesProxyService
 
     public function isTierUninstalled(AppTier $tier, ?TierTopologyDto $dto): bool
     {
-        return $this->localTier->isPanel()
-            && !$tier->isPanel()
+        return $this->localTier->isControlPlane()
+            && !$tier->isControlPlane()
             && ($dto === null || !$dto->isActive || $dto->pairingStatus === 'uninstalled');
     }
 

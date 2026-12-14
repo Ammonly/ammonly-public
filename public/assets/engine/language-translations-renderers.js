@@ -8,6 +8,12 @@
  * @module Engine/LanguageTranslationsRenderers
  */
 (() => {
+    function clearDomNode(n) {
+        if (!n) return;
+        if (globalThis.AmmonlyDom?.clear) globalThis.AmmonlyDom.clear(n);
+        else if (n.replaceChildren) n.replaceChildren();
+        else n.textContent = "";
+    }
 
     const __t = (s) => (globalThis.AmmonlyUtils?.t || globalThis.t)?.(s) ?? s;
     /**
@@ -168,7 +174,7 @@
      * Persists inline translation edit to server via PUT API.
      */
     async function saveTranslation(sourceId, newValue, options) {
-        const { input, icon, state, elements, getCsrfTokenFn, refreshStatsFn } = options;
+        const { input, icon, state, elements, refreshStatsFn } = options;
         input.classList.remove("trans-panel__input--saved", "trans-panel__input--error");
         input.classList.add("trans-panel__input--saving");
         icon.className = "bi spinner-border spinner-border-sm text-primary trans-panel__status-icon opacity-100";
@@ -176,16 +182,9 @@
         const url = `/api/v1/engine/system_languages/${state.languageId}/translations/${sourceId}`;
 
         try {
-            const token = getCsrfTokenFn ? getCsrfTokenFn() : "";
-            const resp = await fetch(url, {
+            const resp = await globalThis.AmmonlyApiClient.raw(url, {
                 method: "PUT",
-                headers: {
-                    "Content-Type": "application/json",
-                    Accept: "application/json",
-                    "X-Requested-With": "XMLHttpRequest",
-                    "X-CSRF-Token": token,
-                },
-                body: JSON.stringify({ translation: newValue }),
+                body: { translation: newValue },
             });
 
             if (!resp.ok) {
@@ -238,7 +237,7 @@
             return;
         }
 
-        elements.tbody.innerHTML = "";
+        clearDomNode(elements.tbody);
 
         items.forEach((item) => {
             const tr = document.createElement("tr");

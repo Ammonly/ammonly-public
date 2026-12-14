@@ -88,7 +88,7 @@ final readonly class WidgetTierContextResolver
 
         if (
             $allowSessionFallback
-            && $hostTier->isPanel()
+            && $hostTier->isControlPlane()
             && TierRegistry::isValidPrefix($resolvedHostPrefix)
             && $context->isAuthenticated()
             && $context->actorTierId === AppTier::from('panel')->tierId()
@@ -199,7 +199,13 @@ final readonly class WidgetTierContextResolver
             guard: $guard
         );
 
-        $activeGuard = $guard ?? new PermissionGuard();
+        $activeGuard = $guard ?? new PermissionGuard(
+            new \App\Core\Access\Infrastructure\Repository\SqlAccessRepository($tierPdo, tablePrefix: $prefix),
+            new \App\Modules\Profiles\Infrastructure\Repository\SqlProfilePermissionRepository(
+                $tierPdo,
+                tablePrefix: $prefix
+            )
+        );
         $registry = $this->registryFactory !== null
             ? $this->registryFactory->createForScope(
                 $tierPdo,

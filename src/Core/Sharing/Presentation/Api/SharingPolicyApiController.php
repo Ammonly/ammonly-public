@@ -56,8 +56,7 @@ final readonly class SharingPolicyApiController
             return $denied;
         }
 
-        $params = $request->getQueryParams();
-        $rawTier = isset($params['tier']) && is_scalar($params['tier']) ? (string) $params['tier'] : null;
+        $rawTier = \App\Core\Engine\Application\Service\SystemLevelResolver::extractRequestTier($request);
         $tierParam = $this->resolveAuthorizedTierOrError($rawTier, $context);
         if ($tierParam instanceof ResponseInterface) {
             return $tierParam;

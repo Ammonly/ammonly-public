@@ -15,7 +15,7 @@ return [
     'type' => 'crud',
     'version' => '1.0.0',
     'route_url' => '/suppliers',
-    'api_endpoint' => '/htmx/engine/suppliers/list',
+    'api_endpoint' => '/api/v1/engine/suppliers/list',
     'table_name' => \App\Core\Tier\Domain\Model\AppTier::from('crm')->moduleTable('suppliers'),
     'table_alias' => 'sup',
     'icon_class' => $icon,

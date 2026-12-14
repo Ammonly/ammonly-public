@@ -18,7 +18,7 @@ return [
     'table_name' => \App\Core\Tier\Domain\Model\AppTier::from('helpdesk')->moduleTable('sold_items'),
     'table_alias' => 'sitm',
     'route_url' => '/sold-items',
-    'api_endpoint' => '/htmx/engine/sold_items/list',
+    'api_endpoint' => '/api/v1/engine/sold_items/list',
     'icon_class' => $soldItemsIcon,
     'description' => 'Customer purchased products, services, and digital entitlements for Helpdesk',
     'tier_id' => 2,

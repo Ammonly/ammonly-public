@@ -73,8 +73,8 @@ final readonly class TierSignatureValidator
         $matches = hash_equals($expectedSignature, $normalizedSig);
         if (
             !$matches
-            && $issuerTier->isPanel()
-            && !$targetTier->isPanel()
+            && $issuerTier->isControlPlane()
+            && !$targetTier->isControlPlane()
             && $this->signer->hasExplicitInMemoryKey(AppTier::from('panel'))
         ) {
             $matches = hash_equals($this->signer->sign(AppTier::from('panel'), $payload), $normalizedSig);

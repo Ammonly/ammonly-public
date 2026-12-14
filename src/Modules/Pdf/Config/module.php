@@ -15,7 +15,7 @@ return [
     'table_name' => \App\Core\Tier\Domain\Model\AppTier::from('panel')->moduleTable('pdf_template'),
     'table_alias' => 'ptpl',
     'route_url' => '/pdf-templates',
-    'api_endpoint' => '/htmx/engine/pdf_templates/list',
+    'api_endpoint' => '/api/v1/engine/pdf_templates/list',
     'icon_class' => 'bi bi-file-earmark-pdf',
     'description' => 'Modern PDF template designer and document generation engine',
     'tier' => 'panel',

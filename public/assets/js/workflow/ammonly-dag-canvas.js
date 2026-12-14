@@ -9,6 +9,12 @@
  *              with `workflow_editor.js`, `workflow_nodes.js`, and PHP `WorkflowDagParser`.
  */
 (function initAmmonlyDagCanvas(root) {
+    function clearDomNode(n) {
+        if (!n) return;
+        if (globalThis.AmmonlyDom?.clear) globalThis.AmmonlyDom.clear(n);
+        else if (n.replaceChildren) n.replaceChildren();
+        else n.textContent = "";
+    }
     function cloneJson(val) {
         return val === undefined ? {} : JSON.parse(JSON.stringify(val));
     }
@@ -47,7 +53,7 @@
             return;
         }
         const doc = canvas._doc();
-        canvas.container.innerHTML = "";
+        clearDomNode(canvas.container);
         canvas.container.classList.add("parent-drawflow");
 
         const stage = doc.createElement("div");

@@ -23,10 +23,12 @@
     let cachedMatrix = [];
     let isInitialized = false;
 
-    function getCsrfToken() {
-        const meta = document.querySelector('meta[name="csrf-token"]');
-        return meta ? meta.getAttribute("content") : "";
-    }
+    const getCsrfToken = () => globalThis.AmmonlyApiClient?.getCsrfToken?.()
+        || globalThis.AmmonlyUtils?.getCsrfToken?.()
+        || (typeof document !== "undefined"
+            ? (document.querySelector?.('meta[name="csrf-token"]')?.getAttribute?.("content")
+                || document.querySelector?.('meta[name="csrf-token"]')?.content || "")
+            : "");
 
     function notifyToast(type, message) {
         if (globalThis.AmmonlyProfilesRenderers?.notifyToast) {
@@ -61,7 +63,9 @@
         const select = document.getElementById("profiles-manager-select");
         if (!(select instanceof HTMLSelectElement)) { return; }
         try {
-            const res = await fetch("/api/v1/profiles", { headers: { "Accept": "application/json" } });
+            const res = await globalThis.AmmonlyApiClient.raw("/api/v1/profiles", {
+                headers: { "Accept": "application/json" },
+            });
             const json = await res.json();
             if (!json.success || !Array.isArray(json.data) || json.data.length === 0) {
                 select.innerHTML = '<option value="1">Administrator</option>';
@@ -91,8 +95,8 @@
     async function fetchMatrixData() {
         showLoading(true);
         try {
-            const url = `/api/v1/profiles/${currentProfileId}/matrix?level=all`;
-            const res = await fetch(url, { headers: { "Accept": "application/json" } });
+            const url = `/api/v1/profiles/${currentProfileId}/matrix?scope=all`;
+            const res = await globalThis.AmmonlyApiClient.raw(url, { headers: { "Accept": "application/json" } });
             const json = await res.json();
             if (json.success && json.data && Array.isArray(json.data.modules)) {
                 cachedMatrix = json.data.modules;
@@ -152,7 +156,7 @@
 
     async function postProfileMutation(suffix, payload, okMsg, errMsg, connErrMsg) {
         try {
-            const res = await fetch(`/api/v1/profiles/${currentProfileId}/${suffix}`, {
+            const res = await globalThis.AmmonlyApiClient.raw(`/api/v1/profiles/${currentProfileId}/${suffix}`, {
                 method: "POST",
                 headers: {
                     "Content-Type": "application/json",

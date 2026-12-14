@@ -14,6 +14,7 @@ use App\Core\Engine\Domain\Model\PermissionContext;
 use App\Modules\Profiles\Application\Service\ProfilePermissionServiceInterface;
 use App\Modules\Profiles\Domain\Model\PermissionProfile;
 use App\Shared\Infrastructure\Http\ApiResponseTrait;
+use App\Shared\Infrastructure\Validation\RequestValidationService;
 use Psr\Http\Message\ResponseFactoryInterface;
 use Psr\Http\Message\ResponseInterface;
 use Psr\Http\Message\ServerRequestInterface;
@@ -29,8 +30,6 @@ final readonly class ProfilePermissionApiController
 {
     use ApiResponseTrait;
 
-    private const string CONTENT_TYPE = 'Content-Type';
-    private const string APP_JSON     = 'application/json';
     private const string ERR_SUPERUSER_REQUIRED = 'Superuser privileges required';
     private const string ERR_AUTH_REQUIRED      = 'Authentication required';
     private const string ERR_ACCESS_DENIED      = 'Access denied.';
@@ -162,7 +161,7 @@ final readonly class ProfilePermissionApiController
             return $denied;
         }
 
-        $data = $this->parseJsonBody($request);
+        $data = (new RequestValidationService())->extractSanitizedBody($request);
         /** @var list<array<string, mixed>> $modules */
         $modules = is_array($data['modules'] ?? null) ? $data['modules'] : [];
         /** @var list<array<string, mixed>> $fields */
@@ -189,7 +188,7 @@ final readonly class ProfilePermissionApiController
             return $denied;
         }
 
-        $data = $this->parseJsonBody($request);
+        $data = (new RequestValidationService())->extractSanitizedBody($request);
         $moduleName = trim((string) ($data['module_name'] ?? ''));
         if ($moduleName === '') {
             return $this->jsonResponse(['error' => 'Missing module_name'], 422);
@@ -233,7 +232,7 @@ final readonly class ProfilePermissionApiController
             return $denied;
         }
 
-        $data = $this->parseJsonBody($request);
+        $data = (new RequestValidationService())->extractSanitizedBody($request);
         $action = (string) ($data['action'] ?? '');
         if (!in_array($action, ['view', 'create', 'edit', 'delete'], true) || !array_key_exists('value', $data)) {
             return $this->jsonResponse(['error' => 'Invalid action type or missing value'], 422);
@@ -258,7 +257,7 @@ final readonly class ProfilePermissionApiController
             return $denied;
         }
 
-        $data = $this->parseJsonBody($request);
+        $data = (new RequestValidationService())->extractSanitizedBody($request);
         $moduleName = trim((string) ($data['module_name'] ?? ''));
         $fieldKey = trim((string) ($data['field_key'] ?? ''));
         $permission = (string) ($data['permission'] ?? '');
@@ -286,7 +285,7 @@ final readonly class ProfilePermissionApiController
             return $denied;
         }
 
-        $data = $this->parseJsonBody($request);
+        $data = (new RequestValidationService())->extractSanitizedBody($request);
         $moduleName = trim((string) ($data['module_name'] ?? ''));
         $permission = (string) ($data['permission'] ?? '');
 
@@ -313,7 +312,7 @@ final readonly class ProfilePermissionApiController
             return $denied;
         }
 
-        $data = $this->parseJsonBody($request);
+        $data = (new RequestValidationService())->extractSanitizedBody($request);
         $actionName = trim((string) ($data['action_name'] ?? ''));
         $moduleName = isset($data['module_name']) && trim((string) $data['module_name']) !== ''
             ? trim((string) $data['module_name'])
@@ -343,11 +342,7 @@ final readonly class ProfilePermissionApiController
     /** Builds standard JSON HTTP response. @param array<string, mixed> $data */
     private function jsonResponse(array $data, int $status = 200): ResponseInterface
     {
-        $response = $this->responseFactory->createResponse($status)
-            ->withHeader(self::CONTENT_TYPE, self::APP_JSON);
-        $response->getBody()->write((string) json_encode($data, JSON_UNESCAPED_UNICODE));
-
-        return $response;
+        return $this->buildJsonResponse($this->responseFactory, $data, $status);
     }
 
     private function requireManagePermission(ServerRequestInterface $request, int $profileId): ?ResponseInterface

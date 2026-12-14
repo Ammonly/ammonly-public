@@ -14,10 +14,8 @@
 {% if current_base and mod_route != '' and not (mod_route starts with current_base) %}
     {% set mod_route = current_base ~ (mod_route starts with '/' ? mod_route : ('/' ~ mod_route)) %}
 {% endif %}
-{% set tier_query = (current_level is defined and current_level != '')
-    ? '?tier=' ~ (current_level|url_encode) : '' %}
-{% set tier_param = (current_level is defined and current_level != '')
-    ? '&tier=' ~ (current_level|url_encode) : '' %}
+{% set tier_query = '' %}
+{% set tier_param = '' %}
 {% set r360_zone_base = current_base ~ '/htmx/record-360/'
     ~ (module.name|url_encode) ~ '/' ~ (record_id|url_encode) %}
 {% set zones_hydrated = ws.zones_hydrated|default(false) %}
@@ -83,11 +81,11 @@
                     </div>
                 </div>
 
-                {# Zone 3: Lazy HTMX Unified 360° Timeline #}
+                {# Zone 3: Lazy HTMX Unified 360° Timeline (hydrated on viewport reveal) #}
                 <div id="r360-zone-timeline-{{ record_id|e('html_attr') }}"
                      data-r360-lazy-zone="timeline"
                      hx-get="{{ r360_zone_base }}/timeline{{ tier_query }}"
-                     hx-trigger="load"
+                     hx-trigger="revealed"
                      hx-swap="outerHTML"
                      aria-busy="true"
                      role="status"
@@ -115,11 +113,11 @@
                     'current_base': current_base
                 } %}
             {% else %}
-                {# Zone 4: Lazy HTMX Right Operational Rail #}
+                {# Zone 4: Lazy HTMX Right Operational Rail (hydrated on viewport reveal) #}
                 <div id="r360-zone-right-rail-{{ record_id|e('html_attr') }}"
                      data-r360-lazy-zone="right-rail"
                      hx-get="{{ r360_zone_base }}/right-rail{{ tier_query }}"
-                     hx-trigger="load"
+                     hx-trigger="revealed"
                      hx-swap="outerHTML"
                      aria-busy="true"
                      role="status"

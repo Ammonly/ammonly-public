@@ -14,7 +14,6 @@ use App\Core\Engine\Domain\Model\PermissionContext;
 use App\Modules\Mail\Application\Service\WebmailAuthService;
 use App\Modules\Mail\Application\Service\WebmailCircuitBreakerService;
 use App\Modules\Mail\Domain\Model\UserMailbox;
-use App\Modules\Mail\Domain\Repository\MailRepositoryInterface;
 use Psr\Http\Message\ResponseFactoryInterface;
 use Psr\Http\Message\ResponseInterface;
 use Psr\Http\Message\ServerRequestInterface;
@@ -35,7 +34,6 @@ final readonly class WebmailWebController
         private CurrentUser $currentUser,
         private ResponseFactoryInterface $responseFactory,
         private WebmailAuthService $authService,
-        private MailRepositoryInterface $mailRepo,
         ?WebmailCircuitBreakerService $circuitBreaker = null,
         private ?PermissionGuard $permissionGuard = null,
         private ?PermissionContextFactory $contextFactory = null,
@@ -61,7 +59,7 @@ final readonly class WebmailWebController
         $isStandalone = ($params['mode'] ?? '') === 'standalone';
         $forcedView = (string) ($params['view'] ?? '');
         $layoutMode = $this->resolveLayoutMode((string) ($params['layout'] ?? 'widescreen'));
-        $publicServers = $this->mailRepo->findAllActiveServers();
+        $publicServers = $this->authService->findAllActiveServers();
         $basePath = $this->resolveBasePath($request);
 
         if ($mailboxes === []) {

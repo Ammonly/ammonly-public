@@ -42,7 +42,7 @@ final class TierApiMethodsPostInstallHook implements PostInstallHookInterface
         if ($catalogPrefix === null) {
             return;
         }
-        if ($catalogPrefix === AppTier::panel()->prefix() && !$tier->isPanel()) {
+        if ($catalogPrefix === AppTier::panel()->prefix() && !$tier->isControlPlane()) {
             $this->ensurePanelTierCatalogRow($pdo, $tier, $options);
         }
 
@@ -247,7 +247,7 @@ final class TierApiMethodsPostInstallHook implements PostInstallHookInterface
         array $methodIdsByCode
     ): void {
         $rows = [];
-        $isPanel = $tier->isPanel();
+        $isPanel = $tier->isControlPlane();
         $tierId = $tier->tierId();
         foreach ($catalog->getAll() as $method) {
             $methodId = $methodIdsByCode[$method->methodCode] ?? null;
@@ -377,7 +377,7 @@ final class TierApiMethodsPostInstallHook implements PostInstallHookInterface
                 "SELECT `name` FROM {$modulesTable} "
                 . 'WHERE (`tier_id` = :tier_id OR :is_panel = 1) AND `is_active` = 1'
             );
-            $modStmt->execute([':tier_id' => $tier->tierId(), ':is_panel' => $tier->isPanel() ? 1 : 0]);
+            $modStmt->execute([':tier_id' => $tier->tierId(), ':is_panel' => $tier->isControlPlane() ? 1 : 0]);
             $rows = $modStmt->fetchAll(PDO::FETCH_COLUMN);
             $modStmt->closeCursor();
         } catch (Exception $e) {

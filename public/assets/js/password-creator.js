@@ -136,9 +136,7 @@
         const fallbackSlug = isKnownSeg ? seg : "";
         const slug = base.startsWith("/") && base.length > 1 ? base.slice(1) : fallbackSlug;
         const prefix = slug ? `/api/v1/${slug}/engine` : "/api/v1/engine";
-        const qTier = new URLSearchParams(globalThis.location?.search || "").get("tier") || "";
-        const query = qTier ? `?tier=${encodeURIComponent(qTier)}` : "";
-        return `${prefix}/${encodeURIComponent(targetMod)}/check-password${query}`;
+        return `${prefix}/${encodeURIComponent(targetMod)}/check-password`;
     }
 
     function renderHibpCheckResult(statusBox, statusText, data) {
@@ -181,16 +179,11 @@
         );
 
         const url = buildHibpCheckUrl(moduleName);
-        const csrfToken = document.querySelector('meta[name="csrf-token"]')?.getAttribute("content") || "";
 
         try {
-            const resp = await fetch(url, {
+            const resp = await globalThis.AmmonlyApiClient.raw(url, {
                 method: "POST",
-                headers: {
-                    "Content-Type": "application/json",
-                    "X-CSRF-Token": csrfToken,
-                },
-                body: JSON.stringify({ password }),
+                body: { password },
             });
             if (resp?.ok === false) {
                 throw new Error(`HTTP ${resp.status}`);

@@ -72,7 +72,8 @@ final class CoreEnvironmentInitializer implements ResettableCacheInterface
         $this->checkAndHandleOpcacheReset($basePath);
         ExtensionClassOverlayAutoloader::register($basePath);
         WorkspaceExtensionBridge::ensureAutoloaded($basePath);
-        $appEnv = (string)($_ENV['APP_ENV'] ?? (getenv('APP_ENV') ?: 'prod'));
+        $rawEnv = trim((string) ($_ENV['APP_ENV'] ?? (getenv('APP_ENV') ?: '')));
+        $appEnv = $rawEnv !== '' ? $rawEnv : 'prod';
         if ($appEnv !== 'prod' && $appEnv !== 'production') {
             ModularAutoloadRepairer::repair($basePath);
         }
@@ -123,7 +124,7 @@ final class CoreEnvironmentInitializer implements ResettableCacheInterface
 
         $userInstanceRepo = new SqlUserInstanceRepository($pdo);
         $instanceContextManager = new InstanceContextManager($userInstanceRepo, $sec->session);
-        $remoteApiClient = new RemoteInstanceApiClient();
+        $remoteApiClient = new \App\Core\Engine\Infrastructure\Client\ClusterTierEngineApiClientAdapter();
         $remoteEngineGateway = new RemoteInstanceEngineGateway($remoteApiClient);
 
         return [
@@ -153,7 +154,7 @@ final class CoreEnvironmentInitializer implements ResettableCacheInterface
         $activeTier = (new TierPrefixResolver())->resolveTier($tierContext);
         $tierDbParams = InstallerConfigLoader::resolveTierDbConfig($activeTier, $dbConfig);
         $explicitTier = $tierContext !== ''
-            || !$activeTier->isPanel()
+            || !$activeTier->isControlPlane()
             || defined('AMMONLY_APP_PROFILE')
             || isset($_SERVER['AMMONLY_APP_PROFILE'])
             || isset($_ENV['AMMONLY_APP_PROFILE'])

@@ -62,7 +62,7 @@ readonly class DebuggingWebController
             $params['tier'] ?? $params['level']
             ?? \App\Core\Engine\Application\Service\SystemLevelResolver::resolveEffectiveLevel(null)
         );
-        $activeTier = AppTier::tryFromProfile(strtolower(trim($tierParam))) ?? AppTier::panel();
+        $activeTier = AppTier::tryFromProfile(strtolower(trim($tierParam))) ?? AppTier::controlPlane();
 
         $filter = LogQueryFilter::fromArray($params);
         $activeConfig = $this->debugConfigService->getConfig($activeTier);
@@ -90,7 +90,10 @@ readonly class DebuggingWebController
         $canDownloadLogs = $guard->canAction($context, 'download_logs', self::MODULE_NAME);
 
         try {
-            $html = $this->twig->render('debugging/index.twig', [
+            return (new \App\Core\Engine\Presentation\Web\Support\CentralModuleWorkspaceRenderer(
+                $this->twig,
+                $this->responseFactory
+            ))->renderStandaloneWorkspace($request, self::MODULE_NAME, 'debugging/index.twig', [
                 'page_title' => 'Debugging & Logs',
                 'active_tier' => $activeTier->value,
                 'active_tier_name' => $activeTier->displayName(),
@@ -115,7 +118,7 @@ readonly class DebuggingWebController
                 'can_change_level' => $canChangeLevel,
                 'can_clear_logs' => $canClearLogs,
                 'can_download_logs' => $canDownloadLogs,
-            ]);
+            ], $context);
         } catch (Exception $e) {
             error_log('[DebuggingWebController::index] ' . $e->getMessage());
             $html = '<div class="alert alert-danger m-4">Error rendering debugging module.</div>';

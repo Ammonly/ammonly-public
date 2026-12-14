@@ -21,7 +21,7 @@ return [
     'prefix'         => 'p_',
     'preset'         => 'control_plane',
     'aliases'        => ['admin', 'platform'],
-    'capabilities'   => ['control_plane', 'admin'],
+    'capabilities'   => ['control_plane', 'multi_tier_management', 'admin'],
     'modules_dir'    => '',
     'modules'        => [
         'about_libraries', 'about_licenses', 'about_requirements', 'account_lockouts',
@@ -32,7 +32,7 @@ return [
         'logs_audit_update', 'logs_auth', 'logs_cron', 'logs_sessions', 'mail_queue',
         'mail_reputation', 'mail_reputation_events', 'mail_servers', 'mail_smtp',
         'mail_templates', 'maps', 'notifications', 'pdf_templates', 'server_dns',
-        'server_instances', 'settings_parameters', 'shop_categories', 'shop_pages',
+        'server_instances', 'settings_parameters', 'shop_categories', 'shop_inquiries', 'shop_pages',
         'shop_payment_methods', 'shop_shipping_methods', 'sso_providers', 'sync_monitor',
         'sync_profiles', 'system_access', 'system_actions', 'system_api', 'system_debugging',
         'system_fields', 'system_filters', 'system_languages', 'system_menu', 'system_modules',

@@ -9,6 +9,12 @@
  */
 
 (function () {
+    function clearDomNode(n) {
+        if (!n) return;
+        if (globalThis.AmmonlyDom?.clear) globalThis.AmmonlyDom.clear(n);
+        else if (n.replaceChildren) n.replaceChildren();
+        else n.textContent = "";
+    }
     const __t = (s) => (globalThis.AmmonlyUtils?.t || globalThis.t)?.(s) ?? s;
     let sortableInstance = null;
 
@@ -24,17 +30,11 @@
         is_system: ""
     };
 
-    function escapeHtml(str) {
-        if (str === null || str === undefined) {
-            return "";
-        }
-        return String(str)
-            .replaceAll("&", "&amp;")
-            .replaceAll("<", "&lt;")
-            .replaceAll(">", "&gt;")
-            .replaceAll('"', "&quot;")
-            .replaceAll("'", "&#039;");
-    }
+    const escapeHtml = (val) => globalThis.AmmonlyUtils?.escapeHtml
+        ? globalThis.AmmonlyUtils.escapeHtml(val)
+        : String(val ?? "").replace(/[&<>"']/g, (c) => (
+            { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#039;" }[c]
+        ));
 
     function bindColumnFilters(onFilterApply) {
         const filterInputs = document.querySelectorAll(".module-field-col-filter");
@@ -203,7 +203,7 @@
         if (countText) { countText.textContent = formatFieldsCount(items.length); }
 
         if (items.length === 0) {
-            tbody.innerHTML = "";
+            clearDomNode(tbody);
             emptyState?.classList.remove("d-none");
             return;
         }
@@ -218,7 +218,7 @@
             appendFieldRows(fragment, items, createRow, moduleId, returnUrl, isReadonly);
         }
 
-        tbody.innerHTML = "";
+        clearDomNode(tbody);
         tbody.appendChild(fragment);
 
         if (!isReadonly) {
@@ -279,7 +279,8 @@
                         headers["X-CSRF-Token"] = csrfToken;
                     }
 
-                    const response = await fetch(`/htmx/engine/system_modules/${moduleId}/fields/reorder`, {
+                    const response = await globalThis.AmmonlyApiClient.raw(
+                        `/htmx/engine/system_modules/${moduleId}/fields/reorder`, {
                         method: "POST",
                         headers: headers,
                         body: JSON.stringify({ items: items })

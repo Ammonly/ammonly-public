@@ -11,10 +11,12 @@
     {% set route_suffix = contextual_route starts with '/' ? contextual_route : ('/' ~ contextual_route) %}
     {% set contextual_route = current_base ~ route_suffix %}
 {% endif %}
+{% set can_edit_profiles = can_action('edit', 'system_profiles') or can_tool('profiles') %}
 <article id="view-tree-container-{{ module.name|e('html_attr') }}"
          class="card shadow-sm border border-secondary-subtle engine-view-tree-card mb-3 {{
              module.defaultView != 'tree' ? 'd-none' : '' }}"
          data-route-url="{{ contextual_route|e('html_attr') }}"
+         data-can-edit="{{ can_edit_profiles ? '1' : '0' }}"
          aria-label="{{ 'profiles_manager'|trans('profile')|default('Profile Permissions Management') }}">
 
     {# 1. Header Toolbar with Profile Selector, Tier Switcher, Search, Counts & Actions #}

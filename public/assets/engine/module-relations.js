@@ -14,15 +14,12 @@
     let moduleId = null;
     let returnUrl = '';
 
-    function getCsrfToken() {
-        if (typeof globalThis.getCsrfToken === 'function') {
-            const token = globalThis.getCsrfToken();
-            if (token) {
-                return token;
-            }
-        }
-        return document.querySelector('meta[name="csrf-token"]')?.getAttribute('content') || '';
-    }
+    const getCsrfToken = () => globalThis.AmmonlyApiClient?.getCsrfToken?.()
+        || globalThis.AmmonlyUtils?.getCsrfToken?.()
+        || (typeof document !== "undefined"
+            ? (document.querySelector?.('meta[name="csrf-token"]')?.getAttribute?.("content")
+                || document.querySelector?.('meta[name="csrf-token"]')?.content || "")
+            : "");
 
     function getModuleId() {
         if (moduleId) {

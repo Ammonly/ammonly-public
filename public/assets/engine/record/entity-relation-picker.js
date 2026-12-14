@@ -97,7 +97,7 @@
                     const separator = urlToUse.includes('?') ? '&' : '?';
                     const fetchUrl = `${urlToUse}${separator}q=${encodeURIComponent(query)}&limit=20`;
 
-                    fetch(fetchUrl, {
+                    globalThis.AmmonlyApiClient.raw(fetchUrl, {
                         headers: { 'Accept': 'application/json', 'X-Requested-With': 'XMLHttpRequest' }
                     })
                         .then(res => res.json())

@@ -96,7 +96,7 @@ final readonly class ImpersonationSessionManager
 
         $targetTier = $this->resolveTargetTier($targetContext) ?? AppTier::from('panel');
         $targetSessionData = $this->buildTargetSessionData($targetUser, $targetTier);
-        if ($targetTier->isCrm()) {
+        if ($targetTier->hasCapability('impersonation_target')) {
             $this->session->set(self::SESSION_USER_USER, $targetSessionData);
             if ($this->instanceContextManager !== null && !$this->instanceContextManager->isRemote()) {
                 $this->instanceContextManager->switchToInstance(1);
@@ -296,7 +296,7 @@ final readonly class ImpersonationSessionManager
             'is_active' => $targetUser->isActive(), 'locale' => $targetUser->getLocale(),
             'profile_id' => method_exists($targetUser, 'getProfileId') ? $targetUser->getProfileId() : null,
             'access_id' => method_exists($targetUser, 'getAccessId') ? $targetUser->getAccessId() : null,
-            'is_user_user' => !$targetTier->isPanel(), 'user_tier' => $targetTier->value,
+            'is_user_user' => !$targetTier->isControlPlane(), 'user_tier' => $targetTier->value,
         ];
     }
 

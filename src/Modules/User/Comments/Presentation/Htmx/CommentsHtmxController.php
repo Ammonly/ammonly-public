@@ -8,6 +8,7 @@ namespace App\Modules\Comments\Presentation\Htmx;
 
 defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
+use App\Shared\Infrastructure\Validation\RequestValidationService;
 use App\Core\Database\Security\DatabaseErrorSanitizer;
 use App\Core\Engine\Application\Security\PermissionGuard;
 use App\Core\Engine\Application\Security\PermissionContextFactory;
@@ -20,7 +21,6 @@ use App\Modules\Comments\Application\Service\CommentServiceInterface;
 use App\Modules\Comments\Application\Service\TicketCommentLifecycleCoordinator;
 use App\Modules\Comments\Domain\Model\Comment;
 use App\Modules\Comments\Domain\Model\CommentFilterScope;
-use App\Modules\Comments\Presentation\Api\CommentsApiController;
 use Psr\Http\Message\ResponseFactoryInterface;
 use Psr\Http\Message\ResponseInterface;
 use Psr\Http\Message\ServerRequestInterface;
@@ -48,28 +48,12 @@ final readonly class CommentsHtmxController
         private TwigEnvironment $twig,
         private ResponseFactoryInterface $responseFactory,
         private PermissionContextFactory $contextFactory,
-        private ?CommentsApiController $apiController = null,
+        ?object $unusedApiController = null,
         private ?PermissionGuard $permissionGuard = null,
         private ?UniversalCrudServiceInterface $crudService = null,
         private ?TicketCommentLifecycleCoordinator $ticketLifecycleCoordinator = null,
     ) {
-    }
-
-    /**
-     * Handles GET /htmx/comments/autocomplete
-     */
-    public function actionAutocomplete(ServerRequestInterface $request): ResponseInterface
-    {
-        if ($this->apiController === null) {
-            $resp = $this->responseFactory->createResponse(200);
-            $resp->getBody()->write((string) json_encode(['success' => true, 'data' => []]));
-
-            return $resp->withHeader('Content-Type', 'application/json');
-        }
-
-        $ctx = $this->contextFactory->createFromRequest($request);
-
-        return $this->apiController->actionAutocomplete($request, $ctx);
+        unset($unusedApiController);
     }
 
     /**
@@ -119,7 +103,7 @@ final readonly class CommentsHtmxController
             return $this->htmlError('Access denied to add comment for this record.', 403);
         }
 
-        $parsed = (array) ($request->getParsedBody() ?? []);
+        $parsed = RequestValidationService::extractBody($request);
         $content = (string) ($parsed['content'] ?? '');
         $parentId = !empty($parsed['parent_id']) ? (int) $parsed['parent_id'] : null;
         $canEditParent = $this->canAccessParentRecord($ctx, $module, $id, 'edit');
@@ -142,20 +126,33 @@ final readonly class CommentsHtmxController
             attachments:    $uploadedFiles
         );
 
+        return $this->executeCommentCreation($request, $ctx, $dto, $module, $id, $parsed, $canEditParent);
+    }
+
+    /** @param array<string, mixed> $parsed */
+    private function executeCommentCreation(
+        ServerRequestInterface $request,
+        PermissionContext $ctx,
+        CreateCommentDto $dto,
+        string $module,
+        int $id,
+        array $parsed,
+        bool $canEditParent,
+    ): ResponseInterface {
         try {
+            $this->permissionGuard?->assertOperationMfaStepUp($ctx, 'comments', 'create');
             $coordinator = $this->lifecycleCoordinator();
             $authorName = $coordinator->resolveActorAuthorName($ctx);
             $created = $this->commentService->createComment($dto, $ctx->getAuditActorUserId(), $authorName);
-            $coordinator->handleTicketCommentSideEffects(
-                $module,
-                $id,
-                $created->id,
-                $parsed,
-                $ctx,
-                $canEditParent
-            );
+            $coordinator->handleTicketCommentSideEffects($module, $id, $created->id, $parsed, $ctx, $canEditParent);
 
             return $this->actionStream($request, $module, $id);
+        } catch (\App\Core\Security\StepUp\Exception\MfaStepUpRequiredException $e) {
+            return \App\Core\Security\StepUp\Http\MfaStepUpResponseBuilder::buildFromException(
+                $this->responseFactory,
+                $e,
+                $request
+            );
         } catch (Exception $e) {
             return $this->htmlError(DatabaseErrorSanitizer::sanitizeMessage($e, 'Failed to add comment.'));
         }
@@ -184,7 +181,13 @@ final readonly class CommentsHtmxController
     ): ResponseInterface {
         $ctx = $this->contextFactory->createFromRequest($request);
         try {
+            $this->permissionGuard?->assertOperationMfaStepUp($ctx, 'comments', 'edit');
+
             return $this->executeModerationToggle($ctx, $id, $action);
+        } catch (\App\Core\Security\StepUp\Exception\MfaStepUpRequiredException $e) {
+            return \App\Core\Security\StepUp\Http\MfaStepUpResponseBuilder::buildFromException(
+                $this->responseFactory, $e, $request
+            );
         } catch (Exception $e) {
             return $this->htmlError(DatabaseErrorSanitizer::sanitizeMessage($e, 'Failed to update comment.'));
         }
@@ -221,7 +224,13 @@ final readonly class CommentsHtmxController
     {
         $ctx = $this->contextFactory->createFromRequest($request);
         try {
+            $this->permissionGuard?->assertOperationMfaStepUp($ctx, 'comments', 'delete');
+
             return $this->executeHtmxDelete($ctx, $id);
+        } catch (\App\Core\Security\StepUp\Exception\MfaStepUpRequiredException $e) {
+            return \App\Core\Security\StepUp\Http\MfaStepUpResponseBuilder::buildFromException(
+                $this->responseFactory, $e, $request
+            );
         } catch (Exception $e) {
             return $this->htmlError(DatabaseErrorSanitizer::sanitizeMessage($e, 'Failed to delete comment.'));
         }

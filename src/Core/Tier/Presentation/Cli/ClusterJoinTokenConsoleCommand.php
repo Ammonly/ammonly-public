@@ -50,7 +50,7 @@ final class ClusterJoinTokenConsoleCommand extends Command
     protected function execute(InputInterface $input, OutputInterface $output): int
     {
         $tier = $this->resolveLocalTier((string) ($input->getOption('tier') ?? ''));
-        if ($tier === null || $tier->isPanel()) {
+        if ($tier === null || $tier->isControlPlane()) {
             $output->writeln('<error>A standalone non-panel tier (crm, helpdesk, or shop) is required.</error>');
 
             return Command::FAILURE;

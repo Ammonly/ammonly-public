@@ -51,7 +51,7 @@
         setImportBusyState(alertEl, submitBtn, true);
 
         try {
-            const response = await fetch(form.action, {
+            const response = await globalThis.AmmonlyApiClient.raw(form.action, {
                 method: 'POST',
                 headers: {
                     'X-CSRF-Token': resolveCsrfToken(),

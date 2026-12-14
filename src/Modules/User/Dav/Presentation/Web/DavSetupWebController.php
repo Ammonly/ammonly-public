@@ -10,13 +10,12 @@ defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
 use App\Core\Tier\Application\Service\TierPrefixResolver;
 use App\Modules\Dav\Application\Service\DavAccountResolver;
+use App\Modules\Dav\Application\Service\DavDeviceOnboardingService;
 use App\Modules\Dav\Domain\Model\DavDevice;
-use App\Modules\Dav\Domain\Repository\DavDeviceRepositoryInterface;
 use App\Modules\Dav\Infrastructure\Config\AppleMobileConfigGenerator;
-use App\Modules\User\Domain\Repository\UserRepositoryInterface;
-use BackedEnum;
 use Nyholm\Psr7\Factory\Psr17Factory;
 use Psr\Http\Message\ResponseInterface;
+use Twig\Environment as TwigEnvironment;
 use Yiisoft\Http\ContentDispositionHeader;
 
 /**
@@ -26,18 +25,29 @@ use Yiisoft\Http\ContentDispositionHeader;
  */
 final readonly class DavSetupWebController
 {
-    private const int TOUCH_SYNC_DEBOUNCE_SECONDS = 300;
     private const string ENCODING_UTF8 = 'UTF-8';
     private const string ERR_USER_UNAVAILABLE = 'User account was not found.';
 
     public function __construct(
-        private DavDeviceRepositoryInterface $deviceRepo,
-        private UserRepositoryInterface $userRepo,
+        private DavDeviceOnboardingService $onboardingService,
         private AppleMobileConfigGenerator $configGenerator,
         private Psr17Factory $psr17Factory,
         private string $davHost = '',
         private ?DavAccountResolver $accountResolver = null,
+        private ?TwigEnvironment $twig = null,
     ) {
+    }
+
+    public function withTwig(?TwigEnvironment $twig): self
+    {
+        return new self(
+            $this->onboardingService,
+            $this->configGenerator,
+            $this->psr17Factory,
+            $this->davHost,
+            $this->accountResolver,
+            $twig
+        );
     }
 
     /**
@@ -74,9 +84,7 @@ final readonly class DavSetupWebController
         }
 
         [$device, $email] = $resolved;
-        if ($this->shouldTouchDeviceSync($device)) {
-            $this->deviceRepo->touchSync($device->id);
-        }
+        $this->onboardingService->touchDeviceSyncIfDue($device);
 
         $displayName = sprintf('Ammonly (%s)', $device->deviceName);
         $host = $this->resolveDavHost();
@@ -114,141 +122,46 @@ final readonly class DavSetupWebController
         string $token,
         string $invalidTokenMessage
     ): ResponseInterface|array {
-        $device = $token !== '' ? $this->deviceRepo->findByToken($token) : null;
-        if ($device === null || !$device->isActive || !hash_equals($device->syncToken, $token)) {
+        $result = $this->onboardingService->verifyDeviceToken($token);
+        if ($result['status'] === DavDeviceOnboardingService::STATUS_USER_UNAVAILABLE) {
+            return $this->renderError(self::ERR_USER_UNAVAILABLE, 404);
+        }
+        if ($result['status'] === DavDeviceOnboardingService::STATUS_INVALID_TOKEN || $result['device'] === null) {
             return $this->renderError($invalidTokenMessage, 404);
         }
 
-        $user = $this->userRepo->findById($device->userId);
-        if ($user === null || !$this->isUserActiveForDav($user)) {
-            return $this->renderError(self::ERR_USER_UNAVAILABLE, 404);
-        }
-
-        return [$device, $user->getEmail()];
-    }
-
-    private function shouldTouchDeviceSync(DavDevice $device): bool
-    {
-        if ($device->lastSyncAt === null) {
-            return true;
-        }
-
-        return (time() - $device->lastSyncAt->getTimestamp()) >= self::TOUCH_SYNC_DEBOUNCE_SECONDS;
-    }
-
-    private function isUserActiveForDav(object $user): bool
-    {
-        if (method_exists($user, 'isAiAgent') && $user->isAiAgent()) {
-            return false;
-        }
-        $status = method_exists($user, 'getStatus')
-            ? strtolower(trim((string) $user->getStatus()))
-            : '';
-        if ($status !== '' && $status !== 'active') {
-            return false;
-        }
-
-        return $this->isEntitySpecialAccessAvailable($user, $status);
-    }
-
-    private function isEntitySpecialAccessAvailable(object $user, string $status): bool
-    {
-        unset($status);
-        if (method_exists($user, 'getSpecialAccess')) {
-            $raw = $user->getSpecialAccess();
-            $access = $raw instanceof BackedEnum ? (int) $raw->value : (int) $raw;
-            return $access === 1;
-        }
-        if (property_exists($user, 'specialAccess')) {
-            $raw = $user->specialAccess;
-            $access = $raw instanceof BackedEnum ? (int) $raw->value : (int) $raw;
-            return $access === 1;
-        }
-
-        return false;
+        return [$result['device'], $result['email']];
     }
 
     private function renderSetupHtml(string $deviceName, string $email, string $token): string
     {
-        $safeName = htmlspecialchars($deviceName, ENT_QUOTES, self::ENCODING_UTF8);
         $maskedEmail = $this->maskEmailForPublicDisplay($email);
-        $safeEmail = htmlspecialchars($maskedEmail, ENT_QUOTES, self::ENCODING_UTF8);
-        $safeToken = htmlspecialchars($token, ENT_QUOTES, self::ENCODING_UTF8);
-
-        $profileUrl = '/dav/profile/' . $safeToken . '.mobileconfig';
+        $profileUrl = '/dav/profile/' . rawurlencode($token) . '.mobileconfig';
         $davx5Url = 'davx5://login';
+        if ($this->twig !== null && $this->twig->getLoader()->exists('dav/setup.twig')) {
+            return $this->twig->render('dav/setup.twig', [
+                'pageTitle'    => 'Mobile Device Synchronization',
+                'device_name'  => $deviceName,
+                'masked_email' => $maskedEmail,
+                'profile_url'  => $profileUrl,
+                'davx5_url'    => $davx5Url,
+            ]);
+        }
+        $safeName = htmlspecialchars($deviceName, ENT_QUOTES, self::ENCODING_UTF8);
+        $safeEmail = htmlspecialchars($maskedEmail, ENT_QUOTES, self::ENCODING_UTF8);
+        $safeProfile = htmlspecialchars($profileUrl, ENT_QUOTES, self::ENCODING_UTF8);
 
-        return <<<HTML
-<!DOCTYPE html>
-<html lang="en">
-<head>
-    <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Mobile Device Synchronization - Ammonly</title>
-    <link rel="stylesheet" href="/assets/vendor/tabler/tabler.min.css">
-    <link rel="stylesheet" href="/assets/vendor/bootstrap-icons/bootstrap-icons.min.css">
-</head>
-<body class="bg-dark text-white min-vh-100 d-flex flex-column justify-content-center py-4">
-    <div class="container-tight px-3">
-        <div class="text-center mb-4">
-            <span class="avatar avatar-lg rounded-circle bg-primary-lt text-primary shadow mb-3">
-                <i class="bi bi-phone-fill fs-1"></i>
-            </span>
-            <h1 class="h2 mb-1">Ammonly Groupware</h1>
-            <p class="text-secondary mb-0">Calendar and Contacts Synchronization</p>
-        </div>
-
-        <div class="card card-stacked shadow-sm bg-dark-subtle border-secondary mb-3">
-            <div class="card-body">
-                <h3 class="card-title text-white mb-2">
-                    <i class="bi bi-check2-circle text-success me-1"></i> Device: {$safeName}
-                </h3>
-                <p class="text-secondary small mb-3">Account: <strong>{$safeEmail}</strong></p>
-
-                <div class="mb-4 p-3 rounded bg-dark border border-secondary">
-                    <div class="d-flex align-items-center mb-2">
-                        <i class="bi bi-apple fs-2 text-white me-2"></i>
-                        <div>
-                            <h4 class="mb-0 text-white">Apple iPhone / iPad</h4>
-                            <small class="text-secondary">Automatic configuration profile</small>
-                        </div>
-                    </div>
-                    <a href="{$profileUrl}" class="btn btn-primary w-100 mb-2">
-                        <i class="bi bi-download me-1"></i> Download iOS Configuration Profile
-                    </a>
-                    <ol class="small text-secondary ps-3 mb-0">
-                        <li>Click the button above and select <strong>Allow</strong>.</li>
-                        <li>Go to: <em>Settings &gt; Profile Downloaded &gt; Install</em>.</li>
-                        <li>Enter your device passcode and mail account password.</li>
-                    </ol>
-                </div>
-
-                <div class="p-3 rounded bg-dark border border-secondary">
-                    <div class="d-flex align-items-center mb-2">
-                        <i class="bi bi-android2 fs-2 text-success me-2"></i>
-                        <div>
-                            <h4 class="mb-0 text-white">Android Smartphone</h4>
-                            <small class="text-secondary">DAVx⁵ or Exchange ActiveSync</small>
-                        </div>
-                    </div>
-                    <a href="{$davx5Url}" class="btn btn-outline-success w-100 mb-2">
-                        <i class="bi bi-box-arrow-up-right me-1"></i> Open in DAVx⁵ App
-                    </a>
-                    <p class="small text-secondary mb-0">
-                        Or add an <strong>Exchange</strong> account in Gmail / Mail app using login:
-                        <code>{$safeEmail}</code>.
-                    </p>
-                </div>
-            </div>
-        </div>
-
-        <div class="text-center text-secondary small">
-            &copy; 2026 Ammonly CRM. Secure SSL/TLS encrypted transmission.
-        </div>
-    </div>
-</body>
-</html>
-HTML;
+        return sprintf(
+            '<!DOCTYPE html><html lang="en"><head><meta charset="UTF-8"><title>Mobile Sync</title></head>'
+            . '<body class="container-tight py-4"><h1>Ammonly Groupware</h1>'
+            . '<p>Device: %s | Account: <strong>%s</strong></p>'
+            . '<a href="%s">Download iOS Configuration Profile</a> '
+            . '<a href="%s">Open in DAVx5 App</a></body></html>',
+            $safeName,
+            $safeEmail,
+            $safeProfile,
+            $davx5Url
+        );
     }
 
     private function maskEmailForPublicDisplay(string $email): string
@@ -267,28 +180,25 @@ HTML;
 
     private function renderError(string $message, int $status): ResponseInterface
     {
-        $safeMsg = htmlspecialchars($message, ENT_QUOTES, self::ENCODING_UTF8);
         $tier = (new TierPrefixResolver())->resolveTier();
-        $dashPath = $tier->baseUri() . ($tier->isShop() ? '/account' : '/dashboard');
-        $safeDashHref = htmlspecialchars($dashPath, ENT_QUOTES, self::ENCODING_UTF8);
-        $html = <<<HTML
-<!DOCTYPE html>
-<html lang="en">
-<head>
-    <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Error - Ammonly</title>
-    <link rel="stylesheet" href="/assets/vendor/tabler/tabler.min.css">
-</head>
-<body class="bg-dark text-white min-vh-100 d-flex flex-column justify-content-center py-4">
-    <div class="container-tight px-3 text-center">
-        <h1 class="text-danger mb-2">Not Found</h1>
-        <p class="text-secondary">{$safeMsg}</p>
-        <a href="{$safeDashHref}" class="btn btn-secondary">Return to Application</a>
-    </div>
-</body>
-</html>
-HTML;
+        $dashPath = $tier->baseUri() . ($tier->isStorefront() ? '/account' : '/dashboard');
+        if ($this->twig !== null && $this->twig->getLoader()->exists('dav/error.twig')) {
+            $html = $this->twig->render('dav/error.twig', [
+                'pageTitle'      => 'Error',
+                'status_code'    => $status,
+                'error_message'  => $message,
+                'dashboard_href' => $dashPath,
+            ]);
+        } else {
+            $safeMsg = htmlspecialchars($message, ENT_QUOTES, self::ENCODING_UTF8);
+            $safeDash = htmlspecialchars($dashPath, ENT_QUOTES, self::ENCODING_UTF8);
+            $html = sprintf(
+                '<!DOCTYPE html><html lang="en"><head><meta charset="UTF-8"><title>Error</title></head>'
+                . '<body><h1>Not Found</h1><p>%s</p><a href="%s">Return to Application</a></body></html>',
+                $safeMsg,
+                $safeDash
+            );
+        }
 
         $response = $this->psr17Factory->createResponse($status)
             ->withHeader('Content-Type', 'text/html; charset=utf-8')

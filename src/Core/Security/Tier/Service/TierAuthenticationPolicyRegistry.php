@@ -63,7 +63,9 @@ final class TierAuthenticationPolicyRegistry
     public function get(AppTier $tier): TierAuthenticationPolicyInterface
     {
         return $this->policies[$tier->value]
-            ?? ($tier->isPanel() ? new PanelAuthenticationPolicy() : new WorkloadTierAuthenticationPolicy($tier));
+            ?? ($tier->isControlPlane()
+                ? new PanelAuthenticationPolicy()
+                : new WorkloadTierAuthenticationPolicy($tier));
     }
 
     public function resolvePolicy(ServerRequestInterface $request): TierAuthenticationPolicyInterface

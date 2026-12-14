@@ -85,8 +85,8 @@
 {# Modal Container for dynamic record creation/duplication #}
 <div id="engine-modal-container"></div>
 <div class="modal fade" id="modal-universal-record-merge" tabindex="-1" aria-hidden="true"></div>
-{% if module is defined and module and (module.isFieldDefinitionModule() or module.isModuleCatalog()
-    or module.hasExtensionTabs()) %}
+{% if module is defined and module and can_view('list', 'system_fields')
+    and (module.isFieldDefinitionModule() or module.isModuleCatalog() or module.hasExtensionTabs()) %}
 {% include 'engine/partials/modal_field_builder_wizard.twig' %}
 {% endif %}
 {% if module is defined and module and module.isModuleCatalog() %}

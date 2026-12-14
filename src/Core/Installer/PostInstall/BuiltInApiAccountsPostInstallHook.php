@@ -222,7 +222,7 @@ final class BuiltInApiAccountsPostInstallHook implements PostInstallHookInterfac
 
     private function shouldSelfPinLocalPanelIdentity(AppTier $tier): bool
     {
-        if ($tier->isPanel()) {
+        if ($tier->isControlPlane()) {
             return true;
         }
 

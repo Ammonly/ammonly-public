@@ -13,7 +13,7 @@ return [
     'type' => 'dynamic',
     'version' => '1.0.0',
     'route_url' => '/about/licenses',
-    'api_endpoint' => '/htmx/engine/about_licenses/list',
+    'api_endpoint' => '/api/v1/engine/about_licenses/list',
     'icon_class' => 'bi bi-file-earmark-code',
     'description' => 'Ammonly system license terms',
     'tier' => 'panel',

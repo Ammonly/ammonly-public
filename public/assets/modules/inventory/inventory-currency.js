@@ -8,6 +8,10 @@
  */
 
 (() => {
+    const askConfirm = (msg) => (globalThis.AmmonlyModal?.confirm
+        ? globalThis.AmmonlyModal.confirm(msg)
+        : Promise.resolve(typeof globalThis["confirm"] !== "function" || Boolean(globalThis["confirm"](msg))));
+
     function hasFilledLineItems(form) {
         const rows = form.querySelectorAll(".inventory-item-row");
         for (const row of rows) {
@@ -33,8 +37,8 @@
         recalcInput.value = value;
     }
 
-    function handleFallbackConfirmation(form, evt) {
-        const doRecalc = globalThis.confirm(
+    async function handleFallbackConfirmation(form, evt) {
+        const doRecalc = await askConfirm(
             "Document contains line items. Do you want to recalculate prices using the new exchange rate?"
         );
         ensureRecalculateInput(form, doRecalc ? "1" : "0");

@@ -8,6 +8,8 @@ namespace App\Core\Security\Cryptography;
 
 defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
+use Psr\Http\Message\ServerRequestInterface;
+
 /**
  * Immutable canonical payload for cryptographic request signing and verification.
  *
@@ -76,6 +78,26 @@ final readonly class TierSignaturePayload
         $actorHash = trim($actorToken) !== '' ? hash('sha256', trim($actorToken)) : '';
 
         return new self($method, $path, $time, $nonce, hash('sha256', $rawBody), $queryString, $actorHash);
+    }
+
+    /**
+     * Extracts raw or canonicalized JSON request body string for HMAC signature verification.
+     */
+    public static function extractSignableBody(ServerRequestInterface $request): string
+    {
+        $stream = $request->getBody();
+        $raw = (string) $stream;
+        if ($stream->isSeekable()) {
+            $stream->rewind();
+        }
+        if ($raw !== '') {
+            return $raw;
+        }
+        $parsed = $request->getParsedBody();
+
+        return is_array($parsed) && $parsed !== []
+            ? (string) json_encode($parsed, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE)
+            : '';
     }
 
     /**

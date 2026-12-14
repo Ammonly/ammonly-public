@@ -15,7 +15,7 @@ return [
     'table_name' => \App\Core\Tier\Domain\Model\AppTier::from('panel')->logsTable('audit_delete'),
     'table_alias' => 'ad',
     'route_url' => '/logs/audit/delete',
-    'api_endpoint' => '/htmx/engine/logs_audit_delete/list',
+    'api_endpoint' => '/api/v1/engine/logs_audit_delete/list',
     'icon_class' => 'bi bi-trash',
     'description' => 'Audit log for record delete operations',
     'tier' => 'panel',

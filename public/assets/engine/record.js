@@ -32,7 +32,8 @@
         globalThis.AmmonlyRecordDetailActions?.init?.();
 
         const form = document.getElementById('record-form');
-        if (form && globalThis.AmmonlyRecordForm?.handleFormSubmit) {
+        if (form && form.dataset.recordFormBound !== '1' && globalThis.AmmonlyRecordForm?.handleFormSubmit) {
+            form.dataset.recordFormBound = '1';
             form.addEventListener('submit', globalThis.AmmonlyRecordForm.handleFormSubmit);
             globalThis.AmmonlyRecordForm.initFormValidationListeners?.(form);
         }
@@ -105,12 +106,9 @@
         const token = document.querySelector('meta[name="csrf-token"]')?.getAttribute('content') || '';
         confirmDeleteBtn.disabled = true;
         try {
-            const urlParams = new URLSearchParams(globalThis.location.search);
-            const tierParam = urlParams.get('tier') || urlParams.get('level') || '';
-            const tierQs = tierParam ? `?tier=${encodeURIComponent(tierParam)}` : '';
-            const deleteRaw = `/htmx/engine/${moduleName}/${recordId}${tierQs}`;
+            const deleteRaw = `/htmx/engine/${moduleName}/${recordId}`;
             const deleteUrl = globalThis.AmmonlyUtils?.prefixPath?.(deleteRaw) || deleteRaw;
-            const res = await fetch(deleteUrl, {
+            const res = await globalThis.AmmonlyApiClient.raw(deleteUrl, {
                 method: 'DELETE',
                 headers: { 'Accept': 'application/json', 'X-CSRF-Token': token },
             });
@@ -138,6 +136,10 @@
     function initDeleteRecordModal() {
         let pendingDetailDelete = null;
         document.querySelectorAll('.btn-delete-record').forEach((btn) => {
+            if (btn.dataset.deleteModalBound === '1') {
+                return;
+            }
+            btn.dataset.deleteModalBound = '1';
             btn.addEventListener('click', (event) => {
                 event.preventDefault();
                 const moduleName = btn.dataset.module;
@@ -154,22 +156,29 @@
         });
 
         const confirmDeleteBtn = document.getElementById('btn-confirm-delete-record-submit');
-        confirmDeleteBtn?.addEventListener('click', () => {
-            if (pendingDetailDelete) {
-                executePendingDelete(pendingDetailDelete, confirmDeleteBtn);
-            }
-        });
+        if (confirmDeleteBtn && confirmDeleteBtn.dataset.deleteSubmitBound !== '1') {
+            confirmDeleteBtn.dataset.deleteSubmitBound = '1';
+            confirmDeleteBtn.addEventListener('click', () => {
+                if (pendingDetailDelete) {
+                    executePendingDelete(pendingDetailDelete, confirmDeleteBtn);
+                }
+            });
+        }
     }
 
     /**
-     * Initializes the record view controller on page load.
+     * Initializes the record view controller on page load and re-hydrates after surface swaps.
      *
      * @returns {void}
      */
     function initRecordView() {
-        initRecordSubmodules();
-        initEmailPreviewPane();
-        initDeleteRecordModal();
+        const refreshSurface = () => {
+            initRecordSubmodules();
+            initEmailPreviewPane();
+            initDeleteRecordModal();
+        };
+        refreshSurface();
+        document.addEventListener('amm:surfaceSwapped', refreshSurface);
         document.addEventListener('click', handleToggleRecordFavoriteClick);
         document.addEventListener('click', handleToggleRecordPinClick);
     }
@@ -212,7 +221,7 @@
 
     async function persistRecordFlagToggle(endpoint) {
         const token = document.querySelector('meta[name="csrf-token"]')?.getAttribute('content') || '';
-        const res = await fetch(endpoint, {
+        const res = await globalThis.AmmonlyApiClient.raw(endpoint, {
             method: 'POST',
             headers: { 'Accept': 'application/json', 'X-CSRF-Token': token },
         });

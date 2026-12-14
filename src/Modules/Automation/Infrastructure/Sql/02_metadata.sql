@@ -14,7 +14,7 @@ INSERT INTO `p_core_module_records`
  `allowed_hosts`, `tier`, `is_panel_managed`, `created_by`, `owner`)
 VALUES
 (65, 'crud', 'workflows', 'Workflows', '/automation/workflows',
- '/htmx/engine/workflows/list', 'bi bi-diagram-3-fill', '1.0.0', 1, 1, 1, 0, 'list',
+ '/api/v1/engine/workflows/list', 'bi bi-diagram-3-fill', '1.0.0', 1, 1, 1, 0, 'list',
  'Advanced automation, business rules, and workflow engine (DAG)',
  'p_mod_workflows_records', 'wf', 'id', '[1]', 'panel', 1, 1, 1)
 ON DUPLICATE KEY UPDATE

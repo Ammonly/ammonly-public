@@ -228,8 +228,12 @@
 .shop-cookie-card__actions { display: flex; flex-wrap: wrap; align-items: center; gap: var(--shop-space-2); }
 
 @media (max-width: 991.98px) {
+    :root {
+        scroll-padding-top: calc(var(--shop-header-h, 4.5rem) + 3.75rem);
+        scroll-padding-bottom: calc(var(--shop-mobile-nav-h, 4rem) + env(safe-area-inset-bottom) + 1.25rem);
+    }
     body.shop-has-mobile-bottom-nav {
-        padding-bottom: calc(var(--shop-mobile-nav-h) + env(safe-area-inset-bottom));
+        padding-bottom: calc(var(--shop-mobile-nav-h) + var(--shop-space-4) + env(safe-area-inset-bottom));
     }
     body.shop-has-mobile-bottom-nav #store-toast-container {
         bottom: calc(var(--shop-mobile-nav-h) + var(--shop-space-3) + env(safe-area-inset-bottom));

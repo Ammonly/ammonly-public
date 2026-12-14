@@ -298,7 +298,7 @@ final class DockerTierManifestResolver implements ResettableCacheInterface
         $name = self::assertSafeTierIdentifier($appTier->profileName());
         $folder = strtolower(trim($appTier->folderName(), '/'));
         $routeSegment = preg_match(self::TIER_IDENTIFIER_REGEX, $folder) === 1 ? $folder : $name;
-        $isPanel = $appTier->isPanel();
+        $isPanel = $appTier->isControlPlane();
 
         return new DockerTierDescriptor(
             id: $appTier->tierId(),

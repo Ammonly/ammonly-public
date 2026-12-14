@@ -15,7 +15,7 @@ return [
     'table_name' => \App\Core\Tier\Domain\Model\AppTier::from('panel')->logsTable('audit_read'),
     'table_alias' => 'ar',
     'route_url' => '/logs/audit/read',
-    'api_endpoint' => '/htmx/engine/logs_audit_read/list',
+    'api_endpoint' => '/api/v1/engine/logs_audit_read/list',
     'icon_class' => 'bi bi-eye',
     'description' => 'Audit log for record read operations',
     'tier' => 'panel',

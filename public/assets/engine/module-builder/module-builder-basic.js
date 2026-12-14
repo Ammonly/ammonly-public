@@ -7,6 +7,12 @@
 "use strict";
 
 (function (root) {
+    function clearDomNode(n) {
+        if (!n) return;
+        if (globalThis.AmmonlyDom?.clear) globalThis.AmmonlyDom.clear(n);
+        else if (n.replaceChildren) n.replaceChildren();
+        else n.textContent = "";
+    }
     const __t = (s) => (globalThis.AmmonlyUtils?.t || globalThis.t)?.(s) ?? s;
     function state() {
         return root.AmmonlyModuleBuilderState?.STATE;
@@ -207,7 +213,7 @@
             if (!grid) {
                 return;
             }
-            grid.innerHTML = "";
+            clearDomNode(grid);
             const q = (filterText || "").toLowerCase().trim();
             const filtered = q === ""
                 ? iconsList.slice(0, 120)

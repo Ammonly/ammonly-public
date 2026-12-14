@@ -16,11 +16,9 @@
      * @param {string} message Text message.
      * @param {string} [title] Header title.
      */
-    function showToast(type, message, title = '') {
-        if (typeof globalThis.showToast === 'function') {
-            globalThis.showToast(type, message, title);
-        }
-    }
+    const showToast = (type, msg = "", title = "") =>
+        (globalThis.AmmonlyUtils?.showToast || globalThis.showToast
+            || globalThis.showToastNotification)?.(type, msg, title);
 
     /**
      * Resolves the modal container element in DOM.
@@ -45,7 +43,7 @@
      */
     async function openModalFromUrl(url) {
         try {
-            const response = await fetch(url, {
+            const response = await globalThis.AmmonlyApiClient.raw(url, {
                 headers: {
                     'X-Requested-With': 'XMLHttpRequest',
                     'HX-Request': 'true',

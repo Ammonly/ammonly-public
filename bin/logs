@@ -20,14 +20,11 @@ define('AMMONLY_APP', true);
  * @package App\Bin
  */
 
-require_once __DIR__ . '/../vendor/autoload.php';
+$basePath = dirname(__DIR__);
+require_once $basePath . '/vendor/autoload.php';
+\App\Core\Console\Kernel\CliKernel::bootstrap($basePath);
 
-if (PHP_SAPI !== 'cli') {
-    fwrite(STDERR, "CLI only.\n");
-    exit(1);
-}
-
-$logDir = __DIR__ . '/../storage/logs';
+$logDir = $basePath . '/storage/logs';
 $args = array_slice($argv, 1);
 
 if (in_array('--clear', $args, true)) {

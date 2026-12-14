@@ -4,7 +4,7 @@
   @file resources/themes/tabler/views/about/requirements.twig
   @description Dedicated System Requirements & Security Audit View.
 #}
-{% extends "layouts/admin_main.twig" %}
+{% extends active_shell_template.twig_template|default("layouts/admin_main.twig") %}
 
 {% block workspace_breadcrumbs %}{% endblock %}
 
@@ -16,7 +16,7 @@
     {# 1. Breadcrumbs Bar (Top of the page - matching standard CRUD) #}
     <div class="engine-breadcrumbs-bar d-flex align-items-center justify-content-between w-100">
         <div class="d-flex align-items-center flex-wrap gap-2">
-            <nav aria-label="{{ 'breadcrumb'|trans('app')|default('Nawigacja') }}"
+            <nav aria-label="{{ 'breadcrumb'|trans('app')|default('Navigation') }}"
                  class="d-inline-flex align-items-center">
                 <ol class="breadcrumb m-0 p-0 d-inline-flex align-items-center small gap-1">
                     <li class="breadcrumb-item d-inline-flex align-items-center">
@@ -53,7 +53,7 @@
                 {{ last_refresh }}
             </span>
             {% endif %}
-            <a href="?tier={{ active_tier|default('panel') }}&force_refresh=1"
+            <a href="?force_refresh=1"
                class="btn btn-sm btn-primary"
                title="{{ 'Fetch latest data from server'|trans }}">
                 <i class="bi bi-arrow-repeat me-1" aria-hidden="true"></i>
@@ -73,7 +73,8 @@
                     </span>
                     <div>
                         <h4 class="alert-title mb-1 fw-bold">
-                            {{ 'Serwer dedykowany tieru ' ~ active_tier_name|default(active_tier|default('tier')) }}
+                            {{ ('Dedicated server for tier'|trans) ~ ' '
+                                ~ active_tier_name|default(active_tier|default('tier')) }}
                             {{ 'is unavailable'|trans }}
                         </h4>
                         <div class="text-secondary small">
@@ -85,7 +86,7 @@
                         </div>
                     </div>
                 </div>
-                <a href="?tier={{ active_tier|default('panel') }}&force_refresh=1" class="btn btn-sm btn-danger">
+                <a href="?force_refresh=1" class="btn btn-sm btn-danger">
                     <i class="bi bi-arrow-clockwise me-1" aria-hidden="true"></i>
                     {{ 'Retry'|trans }}
                 </a>

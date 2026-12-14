@@ -311,7 +311,7 @@ final readonly class SyncStudioDryRunAndPolicyHelper
         if (
             $this->rawPdo === null
             || $resolvedTier === null
-            || $resolvedTier->isPanel()
+            || $resolvedTier->isControlPlane()
             || preg_match('/^[a-z0-9_]{1,64}$/', $cleanMod) !== 1
         ) {
             return null;

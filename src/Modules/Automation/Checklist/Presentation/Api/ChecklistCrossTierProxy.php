@@ -145,8 +145,7 @@ final readonly class ChecklistCrossTierProxy
         if (is_string($dtoTier) && trim($dtoTier) !== '') {
             return trim($dtoTier);
         }
-        $query = $request->getQueryParams();
-        $raw = $query['tier'] ?? $query['level'] ?? null;
+        $raw = \App\Core\Engine\Application\Service\SystemLevelResolver::extractRequestTier($request);
 
         return is_string($raw) && trim($raw) !== '' ? trim($raw) : null;
     }
@@ -226,7 +225,7 @@ final readonly class ChecklistCrossTierProxy
             throw new InvalidArgumentException(sprintf('Unknown checklist tier "%s".', $effectiveLevel));
         }
 
-        return $targetTier->isPanel() ? null : $targetTier;
+        return $targetTier->isControlPlane() ? null : $targetTier;
     }
 
     /**

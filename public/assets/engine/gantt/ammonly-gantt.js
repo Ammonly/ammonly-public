@@ -7,6 +7,12 @@
  * Lightweight, accessible SVG timeline chart with hierarchical tree and dependencies.
  */
 (function () {
+    function clearDomNode(n) {
+        if (!n) return;
+        if (globalThis.AmmonlyDom?.clear) globalThis.AmmonlyDom.clear(n);
+        else if (n.replaceChildren) n.replaceChildren();
+        else n.textContent = "";
+    }
     const __t = (s) => (globalThis.AmmonlyUtils?.t || globalThis.t)?.(s) ?? s;
     const ROW_HEIGHT = 38;
     const COLUMN_WIDTH_DAY = 36;
@@ -117,7 +123,7 @@
         const loader = container.parentElement?.querySelector(".gantt-loading-overlay");
         loader?.classList.remove("d-none");
 
-        fetch(endpoint, {
+        globalThis.AmmonlyApiClient.raw(endpoint, {
             headers: { Accept: "application/json" },
         })
             .then((r) => r.json())
@@ -222,7 +228,7 @@
         const totalWidth = state.dayCount * colWidth;
         const totalHeight = visibleItems.length * ROW_HEIGHT;
 
-        container.innerHTML = "";
+        clearDomNode(container);
         const layout = document.createElement("div");
         layout.className = "ammonly-gantt-layout";
 

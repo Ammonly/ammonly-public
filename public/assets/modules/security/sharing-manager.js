@@ -40,10 +40,12 @@
         return isAcceptedTierSlug(mapped) ? mapped : "panel";
     }
 
-    function getCsrfToken() {
-        const meta = document.querySelector('meta[name="csrf-token"]');
-        return meta ? meta.getAttribute("content") || "" : "";
-    }
+    const getCsrfToken = () => globalThis.AmmonlyApiClient?.getCsrfToken?.()
+        || globalThis.AmmonlyUtils?.getCsrfToken?.()
+        || (typeof document !== "undefined"
+            ? (document.querySelector?.('meta[name="csrf-token"]')?.getAttribute?.("content")
+                || document.querySelector?.('meta[name="csrf-token"]')?.content || "")
+            : "");
 
     function notifyToast(type, message) {
         if (typeof globalThis.showToast === "function") {
@@ -163,8 +165,11 @@
     async function fetchMatrixData() {
         showLoading(true);
         try {
-            const res = await fetch(`/api/v1/security/sharing-policies?tier=${encodeURIComponent(currentTier)}`, {
-                headers: { Accept: "application/json" },
+            const res = await globalThis.AmmonlyApiClient.raw("/api/v1/security/sharing-policies", {
+                headers: {
+                    Accept: "application/json",
+                    ...(currentTier ? { "X-Admin-Tier": currentTier } : {}),
+                },
             });
             const json = await res.json();
             if (json?.success && Array.isArray(json.data?.modules)) {
@@ -191,7 +196,7 @@
         const enabled = input.checked;
         input.disabled = true;
         try {
-            const res = await fetch("/api/v1/security/sharing-policies", {
+            const res = await globalThis.AmmonlyApiClient.raw("/api/v1/security/sharing-policies", {
                 method: "POST",
                 headers: {
                     Accept: "application/json",
@@ -236,7 +241,7 @@
         const enabled = input.checked;
         input.disabled = true;
         try {
-            const res = await fetch("/api/v1/security/sharing-policies/bulk", {
+            const res = await globalThis.AmmonlyApiClient.raw("/api/v1/security/sharing-policies/bulk", {
                 method: "POST",
                 headers: {
                     Accept: "application/json",

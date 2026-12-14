@@ -58,4 +58,11 @@ interface AdministratorSecurityHistoryServiceInterface
      * @return array{items: list<array<string, mixed>>, total: int, admin_username: string}
      */
     public function getLoginLocations(int $adminId): array;
+
+    /**
+     * Resolves target administrator record metadata for `PermissionGuard::canRecord` BOLA checks.
+     *
+     * @return array<string, mixed>|null
+     */
+    public function resolveTargetRecord(int $adminId): ?array;
 }

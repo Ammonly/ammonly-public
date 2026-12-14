@@ -7,6 +7,12 @@
 (function () {
     'use strict';
 
+    function clearDomNode(n) {
+        if (!n) return;
+        if (globalThis.AmmonlyDom?.clear) globalThis.AmmonlyDom.clear(n);
+        else if (n.replaceChildren) n.replaceChildren();
+        else n.textContent = "";
+    }
     const __t = (s) => (globalThis.AmmonlyUtils?.t || globalThis.t)?.(s) ?? s;
     const Catalog = globalThis.AmmonlyModuleWizardCatalog;
     const PICKLIST_TYPES = new Set([
@@ -26,7 +32,7 @@
     async function ensureMetadataLoaded() {
         if (metadataLoaded) { return; }
         try {
-            const res = await fetch('/api/v1/system/module-builder/metadata-options', {
+            const res = await globalThis.AmmonlyApiClient.raw('/api/v1/system/module-builder/metadata-options', {
                 headers: { Accept: 'application/json' }
             });
             if (!res.ok) { return; }
@@ -42,7 +48,7 @@
             const cloneSelect = document.getElementById('mw-clone-module-id');
             if (cloneSelect && Array.isArray(data.modules)) {
                 const firstOpt = cloneSelect.querySelector('option[value=""]');
-                cloneSelect.innerHTML = '';
+                clearDomNode(cloneSelect);
                 if (firstOpt) { cloneSelect.appendChild(firstOpt); }
                 data.modules.forEach((mod) => {
                     const opt = document.createElement('option');

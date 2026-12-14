@@ -102,10 +102,10 @@ final readonly class TierAccessPolicy
     {
         $desc = TierRegistry::descriptor($tier->value);
         $direct = $desc !== null ? $desc->hasCapability($capability) : match ($capability) {
-            'control_plane', 'admin' => $tier->isPanel(),
-            'storefront', 'shop' => $tier->isShop(),
-            'helpdesk', 'support', 'tickets', 'company_isolation' => $tier->isHelpdesk(),
-            'crm', 'sales', 'commerce_catalog', 'sales_conversions', 'dav' => $tier->isCrm(),
+            'control_plane', 'admin' => $tier->value === 'panel',
+            'storefront', 'shop' => $tier->value === 'shop',
+            'helpdesk', 'support', 'tickets', 'company_isolation' => $tier->value === 'helpdesk',
+            'crm', 'sales', 'commerce_catalog', 'sales_conversions', 'dav' => $tier->value === 'crm',
             default => false,
         };
         if ($direct) {
@@ -329,9 +329,9 @@ final readonly class TierAccessPolicy
         return match (true) {
             str_contains($rel, '/Modules/Admin/'), str_contains($rel, '/Modules/Platform/') =>
                 self::canManageSystemMetadata($targetTier),
-            str_contains($rel, '/Modules/Helpdesk/') => $targetTier->isHelpdesk(),
+            str_contains($rel, '/Modules/Helpdesk/') => $targetTier->hasCapability('helpdesk'),
             str_contains($rel, '/Modules/Shop/') => self::hasCapability($targetTier, 'storefront'),
-            str_contains($rel, '/Modules/User/') => $targetTier->isCrm(),
+            str_contains($rel, '/Modules/User/') => $targetTier->hasCapability('crm'),
             default => self::canManageSystemMetadata($targetTier),
         };
     }
@@ -366,12 +366,12 @@ final readonly class TierAccessPolicy
             return false;
         }
         $manifestTier = AppTier::tryFromProfile($manifest->getTier());
-        if ($manifestTier !== null && $manifestTier->isHelpdesk()) {
-            return $targetTier->isHelpdesk();
+        if ($manifestTier !== null && $manifestTier->hasCapability('helpdesk')) {
+            return $targetTier->hasCapability('helpdesk');
         }
         $allowed = array_map('strtolower', $manifest->getAllowedProfiles());
 
-        return !($targetTier->isHelpdesk() && str_contains($rel, '/Modules/User/'))
+        return !($targetTier->hasCapability('helpdesk') && str_contains($rel, '/Modules/User/'))
             || in_array('helpdesk', $allowed, true)
             || in_array('all', $allowed, true);
     }

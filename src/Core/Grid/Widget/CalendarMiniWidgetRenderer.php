@@ -241,7 +241,7 @@ final readonly class CalendarMiniWidgetRenderer implements DeclarativeWidgetInte
             return rtrim($attr, '/');
         }
         $tier = AppTier::tryFromPrefix($this->tablePrefix);
-        $prefix = ($tier !== null && !$tier->isPanel()) ? ('/' . $tier->folderName()) : '';
+        $prefix = ($tier !== null && !$tier->isControlPlane()) ? ('/' . $tier->folderName()) : '';
         $reqPath = $request->getUri()->getPath();
 
         return ($prefix !== '' && ($reqPath === $prefix || str_starts_with($reqPath, $prefix . '/'))) ? $prefix : '';

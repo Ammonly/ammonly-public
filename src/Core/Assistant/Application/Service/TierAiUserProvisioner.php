@@ -119,7 +119,7 @@ final readonly class TierAiUserProvisioner
             return $raw;
         }
 
-        return $currentTier->isShop() ? 'tier_authenticated' : 'follow_acl';
+        return $currentTier->isStorefront() ? 'tier_authenticated' : 'follow_acl';
     }
 
     /**

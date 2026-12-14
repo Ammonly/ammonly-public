@@ -45,11 +45,29 @@ final class TwigTierModuleExtension extends AbstractAttributeTwigExtension
     #[AsTwigFunction('admin_active_tier')]
     public function getAdminActiveTier(): AppTier
     {
-        if ($this->activeTier !== AppTier::panel()) {
+        if (!$this->activeTier->supportsMultiTierManagement()) {
             return $this->activeTier;
         }
 
         return $this->contextService?->getActiveTier() ?? $this->activeTier;
+    }
+
+    #[AsTwigFunction('runtime_tier')]
+    public function getRuntimeTier(): AppTier
+    {
+        return $this->activeTier;
+    }
+
+    #[AsTwigFunction('tier_has_capability')]
+    public function tierHasCapability(string $capability): bool
+    {
+        return $this->activeTier->hasCapability($capability);
+    }
+
+    #[AsTwigFunction('tier_supports_multi_tier_management')]
+    public function tierSupportsMultiTierManagement(): bool
+    {
+        return $this->activeTier->supportsMultiTierManagement();
     }
 
     /**
@@ -64,23 +82,33 @@ final class TwigTierModuleExtension extends AbstractAttributeTwigExtension
     #[AsTwigFunction('admin_tier_url')]
     public function buildAdminTierUrl(AppTier|string $tier, ?string $currentUri = null): string
     {
-        $target = is_string($tier) ? (AppTier::tryFromProfile($tier) ?? AppTier::panel()) : $tier;
+        $target = is_string($tier) ? (AppTier::tryFromProfile($tier) ?? AppTier::controlPlane()) : $tier;
         if ($this->contextService !== null) {
             return $this->contextService->buildTierUrl($target, $currentUri);
         }
 
         $uri = $currentUri ?? (string) ($_SERVER['REQUEST_URI'] ?? '');
         $parsed = \App\Shared\Http\SafeUriParser::parse($uri);
-        $path = $parsed->path ?? '';
+        $path = ($parsed->path ?? '') !== '' ? (string) $parsed->path : '/';
         parse_str($parsed->query ?? '', $params);
-        $folder = $target->folderName();
-        $params['tier'] = $folder;
-        if (isset($params['level'])) {
-            $params['level'] = $folder;
+        unset($params['tier'], $params['level'], $params['tier_id'], $params['force_refresh'], $params['refresh']);
+
+        if ($params === []) {
+            return $path;
         }
-        unset($params['tier_id'], $params['force_refresh'], $params['refresh']);
 
         return $path . '?' . http_build_query($params);
+    }
+
+    /**
+     * @return array{key: string, type: string, params: array<string, mixed>}|null
+     */
+    #[AsTwigFunction('consume_admin_tier_toast')]
+    public function consumeAdminTierToast(): ?array
+    {
+        return $this->activeTier->supportsMultiTierManagement()
+            ? $this->contextService?->consumePendingTierToast()
+            : null;
     }
 
     #[AsTwigFunction('tier_has_module')]

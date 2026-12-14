@@ -47,10 +47,12 @@
     let cachedMatrix = [];
     let isInitialized = false;
 
-    function getCsrfToken() {
-        const meta = document.querySelector('meta[name="csrf-token"]');
-        return meta ? meta.getAttribute("content") || "" : "";
-    }
+    const getCsrfToken = () => globalThis.AmmonlyApiClient?.getCsrfToken?.()
+        || globalThis.AmmonlyUtils?.getCsrfToken?.()
+        || (typeof document !== "undefined"
+            ? (document.querySelector?.('meta[name="csrf-token"]')?.getAttribute?.("content")
+                || document.querySelector?.('meta[name="csrf-token"]')?.content || "")
+            : "");
 
     function notifyToast(type, message) {
         if (typeof globalThis.showToast === "function") {
@@ -87,10 +89,9 @@
             || document.getElementById("view-tree-container-access");
         if (!btn || !container) { return; }
         const routeUrl = container.dataset.routeUrl || "/system/access";
-        const tierSuffix = currentTierId !== "1" ? `?tier=${encodeURIComponent(resolveTierCode(currentTierId))}` : "";
         const hasId = currentAccessId > 0;
         if (hasId) {
-            btn.setAttribute("href", `${routeUrl}/${encodeURIComponent(String(currentAccessId))}${tierSuffix}`);
+            btn.setAttribute("href", `${routeUrl}/${encodeURIComponent(String(currentAccessId))}`);
         }
         btn.classList.toggle("d-none", !hasId);
         btn.classList.toggle("d-inline-flex", hasId);
@@ -102,8 +103,11 @@
         const targetId = preferredId > 0 ? preferredId : currentAccessId;
         const tierCode = resolveTierCode(currentTierId);
         try {
-            const res = await fetch(`/api/v1/access-definitions?tier=${encodeURIComponent(tierCode)}`, {
-                headers: { "Accept": "application/json" }
+            const res = await globalThis.AmmonlyApiClient.raw("/api/v1/access-definitions", {
+                headers: {
+                    "Accept": "application/json",
+                    ...(tierCode ? { "X-Admin-Tier": tierCode } : {}),
+                }
             });
             const json = await res.json();
             if (!json.success || !Array.isArray(json.data) || json.data.length === 0) {
@@ -140,13 +144,16 @@
         showLoading(true);
         const tierCode = resolveTierCode(currentTierId);
         try {
+            const tierHdr = tierCode ? { "X-Admin-Tier": tierCode } : {};
             const [matrixRes, defModsRes, defRulesRes] = await Promise.all([
-                fetch("/api/v1/access/matrix", { headers: { "Accept": "application/json" } }),
-                fetch(`/api/v1/access-definitions/${currentAccessId}/modules?tier=${encodeURIComponent(tierCode)}`, {
-                    headers: { "Accept": "application/json" }
+                globalThis.AmmonlyApiClient.raw("/api/v1/access/matrix", {
+                    headers: { "Accept": "application/json", ...tierHdr }
                 }),
-                fetch(`/api/v1/access-definitions/${currentAccessId}/rules?tier=${encodeURIComponent(tierCode)}`, {
-                    headers: { "Accept": "application/json" }
+                globalThis.AmmonlyApiClient.raw(`/api/v1/access-definitions/${currentAccessId}/modules`, {
+                    headers: { "Accept": "application/json", ...tierHdr }
+                }),
+                globalThis.AmmonlyApiClient.raw(`/api/v1/access-definitions/${currentAccessId}/rules`, {
+                    headers: { "Accept": "application/json", ...tierHdr }
                 }),
             ]);
 
@@ -215,7 +222,7 @@
     }
 
     async function postModuleUpdate(payload) {
-        const res = await fetch(`/api/v1/access-definitions/${currentAccessId}/module`, {
+        const res = await globalThis.AmmonlyApiClient.raw(`/api/v1/access-definitions/${currentAccessId}/module`, {
             method: "POST",
             headers: {
                 "Content-Type": "application/json",
@@ -284,7 +291,7 @@
 
     async function handleRecompile() {
         try {
-            const res = await fetch("/api/v1/access/recompile", {
+            const res = await globalThis.AmmonlyApiClient.raw("/api/v1/access/recompile", {
                 method: "POST",
                 headers: { "Accept": "application/json", "X-CSRF-Token": getCsrfToken() },
             });

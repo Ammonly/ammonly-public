@@ -13,7 +13,6 @@ use App\Core\Engine\Application\Security\PermissionContextFactory;
 use App\Core\Engine\Application\Security\PermissionGuard;
 use App\Core\Engine\Application\Service\DataMappingApplicationService;
 use App\Core\Engine\Domain\Model\PermissionContext;
-use App\Core\Engine\Domain\Repository\MetadataRepositoryInterface;
 use App\Modules\DataMapping\Application\DTO\SaveDataMappingRequestDto;
 use App\Shared\Infrastructure\Validation\RequestValidationService;
 use Exception;
@@ -44,7 +43,6 @@ final readonly class DataMappingHtmxController
 
     public function __construct(
         private DataMappingApplicationService $mappingService,
-        private MetadataRepositoryInterface $metadataRepository,
         private TwigEnvironment $twig,
         private Psr17Factory $psr17Factory,
         ?PermissionGuard $permissionGuard = null,
@@ -76,8 +74,8 @@ final readonly class DataMappingHtmxController
 
     private function renderEditorForModules(int $sourceId, int $targetId, PermissionContext $ctx): ResponseInterface
     {
-        $sourceModule = $this->metadataRepository->findModuleById($sourceId);
-        $targetModule = $this->metadataRepository->findModuleById($targetId);
+        $sourceModule = $this->mappingService->findModuleById($sourceId);
+        $targetModule = $this->mappingService->findModuleById($targetId);
         if (
             $this->permissionGuard === null
             || !$this->permissionGuard->canView($ctx, $sourceModule->name)
@@ -90,8 +88,8 @@ final readonly class DataMappingHtmxController
         $html = $this->twig->render('data_mapping/partials/editor.twig', [
             'source_module'  => $sourceModule,
             'target_module'  => $targetModule,
-            'source_fields'  => $this->metadataRepository->findFields($sourceId),
-            'target_fields'  => $this->metadataRepository->findFields($targetId),
+            'source_fields'  => $this->mappingService->findFields($sourceId),
+            'target_fields'  => $this->mappingService->findFields($targetId),
             'saved_rules'    => $savedRules,
             'copy_inventory' => $copyInventory,
             'mapping_name'   => $existing['mapping_name'] ?? ($sourceModule->name . ' to ' . $targetModule->name),
@@ -146,8 +144,8 @@ final readonly class DataMappingHtmxController
         PermissionContext $ctx
     ): ResponseInterface {
         try {
-            $sourceModule = $this->metadataRepository->findModuleById($dto->sourceModuleId);
-            $targetModule = $this->metadataRepository->findModuleById($dto->targetModuleId);
+            $sourceModule = $this->mappingService->findModuleById($dto->sourceModuleId);
+            $targetModule = $this->mappingService->findModuleById($dto->targetModuleId);
             if (
                 $this->permissionGuard === null
                 || !$this->permissionGuard->canView($ctx, $sourceModule->name)
@@ -204,13 +202,13 @@ final readonly class DataMappingHtmxController
         PermissionContext $ctx
     ): ?array {
         $srcAllowed = [];
-        foreach ($this->metadataRepository->findFields($sourceId) as $f) {
+        foreach ($this->mappingService->findFields($sourceId) as $f) {
             if (!in_array(strtolower($f->fieldKey), self::PROTECTED_COLUMNS, true)) {
                 $srcAllowed[$f->fieldKey] = true;
             }
         }
         $dstAllowed = [];
-        foreach ($this->metadataRepository->findFields($targetId) as $f) {
+        foreach ($this->mappingService->findFields($targetId) as $f) {
             if (
                 !$f->isSystem
                 && !$f->isReadonly

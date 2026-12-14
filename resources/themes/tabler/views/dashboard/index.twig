@@ -203,7 +203,11 @@
                 <div class="grid-stack grid-stack-12"
                      id="gridstack-dashboard"
                      data-module-name="dashboard"
-                     data-tab-id="{{ active_tab_id|e('html_attr') }}">
+                     data-tab-id="{{ active_tab_id|e('html_attr') }}"
+                     {%- if initial_grid_widgets is defined and initial_grid_widgets is not null %}
+                     data-initial-device="{{ initial_grid_device|default('desktop')|e('html_attr') }}"
+                     data-initial-widgets="{{ initial_grid_widgets|json_encode(15)|e('html_attr') }}"
+                     {%- endif %}>
                     <div class="gridstack-placeholder-banner my-4 text-center py-5"
                          id="gridstack-empty-dashboard">
                         <i class="bi bi-grid-3x3-gap text-primary fs-1 mb-2 d-inline-block"></i>
@@ -241,11 +245,10 @@
 {% endblock %}
 
 {% block scripts %}
-    <script {{ csp_script_attr() }} src="/assets/vendor/tom-select/tom-select.complete.min.js" defer></script>
-    <script {{ csp_script_attr() }} src="/assets/vendor/gridstack/gridstack-all.js" defer></script>
+    <script {{ csp_script_attr() }} src="{{ asset('/assets/vendor/gridstack/gridstack-all.js') }}" defer></script>
     <script {{ csp_script_attr() }} src="{{ asset('/assets/engine/widget-entrance-effects.js') }}" defer></script>
-    <script {{ csp_script_attr() }} src="/assets/vendor/echarts/echarts.min.js" defer></script>
-    <script {{ csp_script_attr() }} src="/assets/vendor/leaflet/leaflet.js" defer></script>
+    <script {{ csp_script_attr() }} src="{{ asset('/assets/vendor/echarts/echarts.min.js') }}" defer></script>
+    <script {{ csp_script_attr() }} src="{{ asset('/assets/vendor/leaflet/leaflet.js') }}" defer></script>
     <script {{ csp_script_attr() }} src="{{ asset('/assets/engine/grid/chart-widget-options.js') }}" defer></script>
     <script {{ csp_script_attr() }} src="{{ asset('/assets/engine/grid/chart-widget-actions.js') }}" defer></script>
     <script {{ csp_script_attr() }} src="{{ asset('/assets/engine/grid/chart-widget-engine.js') }}" defer></script>
@@ -255,8 +258,6 @@
     <script {{ csp_script_attr() }}
             src="{{ asset('/assets/engine/grid/grid-widget-tile-fetcher.js') }}" defer></script>
     <script {{ csp_script_attr() }} src="{{ asset('/assets/engine/grid/grid-widget-loader.js') }}" defer></script>
-    <script {{ csp_script_attr() }}
-            src="{{ asset('/assets/engine/grid/grid-widget-resize-badge.js') }}" defer></script>
     <script {{ csp_script_attr() }} src="{{ asset('/assets/engine/grid/grid-widget-actions.js') }}" defer></script>
     <script {{ csp_script_attr() }}
             src="{{ asset('/assets/engine/grid/widget-live-filter-modal.js') }}" defer></script>
@@ -270,10 +271,6 @@
     <script {{ csp_script_attr() }}
             src="{{ asset('/assets/engine/grid/grid-widget-builder-preview.js') }}" defer></script>
     <script {{ csp_script_attr() }} src="{{ asset('/assets/engine/grid/grid-widget-builder.js') }}" defer></script>
-    <script {{ csp_script_attr() }} src="{{ asset('/assets/engine/grid/grid-modal-validation.js') }}" defer></script>
-    <script {{ csp_script_attr() }} src="{{ asset('/assets/engine/grid/grid-modal-form-sync.js') }}" defer></script>
-    <script {{ csp_script_attr() }} src="{{ asset('/assets/engine/grid/grid-modal-controls.js') }}" defer></script>
-    <script {{ csp_script_attr() }} src="{{ asset('/assets/engine/grid/grid-modals.js') }}" defer></script>
     <script {{ csp_script_attr() }}
             src="{{ asset('/assets/modules/dashboard/dashboard-events-modal.js') }}" defer></script>
     <script {{ csp_script_attr() }} src="{{ asset('/assets/modules/dashboard/dashboard.js') }}" defer></script>

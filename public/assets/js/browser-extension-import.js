@@ -38,10 +38,10 @@
     let candidateAnalysis = {};
     let pendingPurgeResolver = null;
 
-    const postJsonApi = (path, payload) => fetch(apiUrl(path), {
+    const postJsonApi = (path, payload) => root.AmmonlyApiClient.raw(apiUrl(path), {
         method: "POST",
-        headers: { "Content-Type": "application/json", "X-CSRF-Token": readCsrf(), Accept: "application/json" },
-        body: JSON.stringify(payload),
+        headers: { "X-CSRF-Token": readCsrf() },
+        body: payload,
     });
 
     function updatePendingIndicators(count) {
@@ -355,9 +355,7 @@
     async function initiateMutualHandshake() {
         if (root.top !== root.self || !document.getElementById("modal-browser-extension-import")) return;
         try {
-            const res = await fetch(apiUrl("/api/v1/user/browser-extension/status"), {
-                headers: { Accept: "application/json" },
-            });
+            const res = await root.AmmonlyApiClient.raw(apiUrl("/api/v1/user/browser-extension/status"));
             if (!res.ok) return;
             const offers = (await res.json())?.data?.offers;
             if (!Array.isArray(offers) || offers.length === 0) return;

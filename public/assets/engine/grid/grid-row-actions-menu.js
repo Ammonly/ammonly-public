@@ -11,20 +11,11 @@
 (function () {
     const t = (key, fallback) => String((globalThis.AmmonlyUtils?.t || globalThis.t)?.(key) ?? fallback);
 
-    function escapeHtml(str) {
-        if (globalThis.AmmonlyGridCellRenderers?.escapeHtml) {
-            return globalThis.AmmonlyGridCellRenderers.escapeHtml(str);
-        }
-        if (str === null || str === undefined) {
-            return "";
-        }
-        return String(str)
-            .replaceAll("&", "&amp;")
-            .replaceAll("<", "&lt;")
-            .replaceAll(">", "&gt;")
-            .replaceAll('"', "&quot;")
-            .replaceAll("'", "&#39;");
-    }
+    const escapeHtml = (val) => globalThis.AmmonlyUtils?.escapeHtml
+        ? globalThis.AmmonlyUtils.escapeHtml(val)
+        : String(val ?? "").replace(/[&<>"']/g, (c) => (
+            { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#039;" }[c]
+        ));
 
     function buildConfigurationUrl(routeBase, recordId, state) {
         const cleanId = encodeURIComponent(String(recordId ?? "").replace(/\s+/g, ""));
@@ -34,12 +25,6 @@
         const cfgParam = state?.configurationParam || "workflow_id";
         if (cfgParam !== "record_id") {
             params.set(cfgParam, cleanId);
-        }
-
-        const urlParams = new URLSearchParams(globalThis.location?.search || "");
-        const tier = state?.level || urlParams.get("tier") || urlParams.get("level") || "";
-        if (tier !== "") {
-            params.set("tier", String(tier));
         }
 
         return `${routeBase}?${params.toString()}`;

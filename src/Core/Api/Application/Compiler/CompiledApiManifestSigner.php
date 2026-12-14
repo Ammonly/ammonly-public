@@ -11,6 +11,7 @@ defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 use App\Core\Memory\Domain\Contract\ResettableCacheInterface;
 use App\Core\Security\Cryptography\AppSecretKeyResolver;
 use App\Core\Security\Path\SafeStoragePathResolver;
+use App\Shared\Infrastructure\Filesystem\SafeDirectory;
 use InvalidArgumentException;
 
 /**
@@ -90,11 +91,9 @@ final class CompiledApiManifestSigner implements ResettableCacheInterface
     public function loadVerifiedPhpFile(string $targetPath, ?int $now = null): ?array
     {
         $safeTarget = $this->resolveSafeTargetPath($targetPath, false);
-        $rawBytes = ($safeTarget !== null && is_file($safeTarget) && is_readable($safeTarget))
-            ? file_get_contents($safeTarget)
-            : false;
+        $rawBytes = $safeTarget !== null ? SafeDirectory::readFileQuietly($safeTarget) : null;
 
-        return is_string($rawBytes) ? $this->verifyAndDecodeRawManifest($rawBytes, $now) : null;
+        return $rawBytes !== null ? $this->verifyAndDecodeRawManifest($rawBytes, $now) : null;
     }
 
     /**
@@ -142,8 +141,8 @@ final class CompiledApiManifestSigner implements ResettableCacheInterface
         callable $hydrator,
         callable $freshnessCheck,
     ): ?object {
-        $rawBytes = file_get_contents($safeTarget);
-        $parts = is_string($rawBytes) ? $this->extractVerifiedHeaderAndBody($rawBytes) : null;
+        $rawBytes = SafeDirectory::readFileQuietly($safeTarget);
+        $parts = $rawBytes !== null ? $this->extractVerifiedHeaderAndBody($rawBytes) : null;
         if ($parts === null) {
             return null;
         }
@@ -195,16 +194,20 @@ final class CompiledApiManifestSigner implements ResettableCacheInterface
 
     private function resolveFastStatKey(string $safeTarget): ?string
     {
-        if (PHP_SAPI === 'cli') {
+        $hdr = PHP_SAPI !== 'cli' ? SafeDirectory::readFileQuietly($safeTarget, self::HEADER_TOTAL_LEN) : null;
+        if ($hdr === null || strlen($hdr) < self::HEADER_TOTAL_LEN || !is_file($safeTarget)) {
             return null;
         }
-        $st = stat($safeTarget);
-        $hdr = file_get_contents($safeTarget, false, null, 0, self::HEADER_TOTAL_LEN);
-        if (!is_array($st) || !is_string($hdr) || strlen($hdr) < self::HEADER_TOTAL_LEN) {
-            return null;
+        set_error_handler(static fn(): bool => true);
+        try {
+            $st = stat($safeTarget);
+        } finally {
+            restore_error_handler();
         }
 
-        return "{$safeTarget}:{$st['ino']}:{$st['mtime']}:{$st['ctime']}:{$st['size']}:" . substr($hdr, 31, 64);
+        return is_array($st)
+            ? "{$safeTarget}:{$st['ino']}:{$st['mtime']}:{$st['ctime']}:{$st['size']}:" . substr($hdr, 31, 64)
+            : null;
     }
 
     /** @return array{0: string, 1: string}|null */
@@ -256,19 +259,11 @@ final class CompiledApiManifestSigner implements ResettableCacheInterface
 
     private function persistAtomically(string $tmpFile, string $safeTarget, string $fileContent): bool
     {
-        if (!is_writable(dirname($safeTarget)) || file_put_contents($tmpFile, $fileContent, LOCK_EX) === false) {
-            error_log('[CompiledApiManifestSigner] Failed writing temporary manifest file: ' . $tmpFile);
+        unset($tmpFile);
+        if (!SafeDirectory::writeFileAtomically($safeTarget, $fileContent, 0600, 0700)) {
+            error_log('[CompiledApiManifestSigner] Failed writing manifest file atomically: ' . $safeTarget);
             return false;
         }
-        chmod($tmpFile, 0600);
-        if (!rename($tmpFile, $safeTarget)) {
-            if (is_file($tmpFile)) {
-                unlink($tmpFile);
-            }
-            error_log('[CompiledApiManifestSigner] Atomic rename failed for manifest: ' . $safeTarget);
-            return false;
-        }
-        chmod($safeTarget, 0600);
         return true;
     }
 
@@ -304,7 +299,7 @@ final class CompiledApiManifestSigner implements ResettableCacheInterface
     private function resolveWithinRoot(string $root, string $targetPath, bool $forWrite): ?string
     {
         $realRoot = realpath($root);
-        if ($realRoot === false && $forWrite && (mkdir($root, 0700, true) || is_dir($root))) {
+        if ($realRoot === false && $forWrite && SafeDirectory::ensureIfWritable($root, 0700)) {
             $realRoot = realpath($root);
         }
         $relative = $realRoot !== false ? $this->extractRelativePath($root, $realRoot, $targetPath) : null;
@@ -347,8 +342,7 @@ final class CompiledApiManifestSigner implements ResettableCacheInterface
         foreach ($segments as $seg) {
             $bad = $seg === '' || $seg === '.' || $seg === '..' || str_contains($seg, ':');
             $current .= DIRECTORY_SEPARATOR . $seg;
-            $missing = !$bad && !is_dir($current)
-                && (!is_writable(dirname($current)) || (!mkdir($current, 0700) && !is_dir($current)));
+            $missing = !$bad && !is_dir($current) && !SafeDirectory::ensureIfWritable($current, 0700);
             if ($bad || is_link($current) || $missing) {
                 return false;
             }

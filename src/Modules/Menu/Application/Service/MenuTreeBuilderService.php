@@ -14,6 +14,7 @@ use App\Core\Engine\Domain\Model\ModuleMetadata;
 use App\Core\Engine\Domain\Model\PermissionContext;
 use App\Core\Engine\Domain\Repository\MetadataRepositoryInterface;
 use App\Core\Engine\Infrastructure\Metadata\SqlModuleCatalogReader;
+use App\Core\Security\Tier\Policy\VisibilityAccessEvaluator;
 use App\Core\Tier\Domain\Model\AppTier;
 use App\Modules\Menu\Domain\Model\MenuItem;
 use App\Modules\Menu\Domain\Repository\MenuRepositoryInterface;
@@ -48,7 +49,7 @@ final readonly class MenuTreeBuilderService implements MenuTreeBuilderInterface
         $activeHostId = $tier->tierId();
         $filteredTree = $this->filterMenuTree($rawTree, $activeHostId, $tier);
 
-        if ($tier->isPanel() && $this->partitioner !== null) {
+        if ($tier->isControlPlane() && $this->partitioner !== null) {
             $filteredTree = $this->partitioner->partition($filteredTree);
         }
 
@@ -131,6 +132,10 @@ final readonly class MenuTreeBuilderService implements MenuTreeBuilderInterface
         int $activeHostId,
         AppTier $tier
     ): bool {
+        if (!$item->showInMenu() || !$this->passesVisibilityScope($item)) {
+            return false;
+        }
+
         return match ($item->getType()) {
             'header', 'category' => $this->isHeaderAccessibleForTier($item, $tier),
             'separator', 'divider' => true,
@@ -161,35 +166,59 @@ final readonly class MenuTreeBuilderService implements MenuTreeBuilderInterface
     ): bool {
         $routeUrl = $item->getRouteUrl();
         $normalized = $routeUrl !== null ? '/' . trim($routeUrl, '/') : '';
-        if ($normalized === '' || $normalized === '/') {
-            return false;
-        }
-        $module = $modulesByRoute[$normalized] ?? null;
+        $module = $this->findModuleByExplicitName($item->getModuleName(), $modulesByRoute)
+            ?? (($normalized !== '' && $normalized !== '/') ? ($modulesByRoute[$normalized] ?? null) : null);
         if ($module !== null) {
             return $this->isModulePermittedForTier($module, $activeHostId, $tier)
                 && $this->canUserViewModule($module->name);
         }
+        if ($normalized === '' || $normalized === '/') {
+            return false;
+        }
         $slug = str_replace('-', '_', trim($normalized, '/'));
         $mappedSlug = $slug === 'mail' ? 'webmail' : $slug;
-        $tierAllowed = \App\Core\Tier\Application\Policy\TierAccessPolicy::isModuleOperationalOnTier(
-            $tier,
-            $mappedSlug
-        );
 
-        return $tierAllowed && $this->canUserViewModule($mappedSlug);
+        return \App\Core\Tier\Application\Policy\TierAccessPolicy::isModuleOperationalOnTier($tier, $mappedSlug)
+            && $this->canUserViewModule($mappedSlug);
+    }
+
+    /** @param array<string, ModuleMetadata> $modulesByRoute */
+    private function findModuleByExplicitName(?string $explicitMod, array $modulesByRoute): ?ModuleMetadata
+    {
+        if (
+            $explicitMod === null
+            || $explicitMod === ''
+            || str_starts_with($explicitMod, 'group_')
+            || str_starts_with($explicitMod, 'root_')
+        ) {
+            return null;
+        }
+
+        return array_find($modulesByRoute, static fn(ModuleMetadata $m): bool => $m->name === $explicitMod);
     }
 
     private function isModulePermittedForTier(ModuleMetadata $module, int $activeHostId, AppTier $tier): bool
     {
-        $isPanelBound = $module->isControlPlaneOnly
+        $isControlPlaneBound = $module->isControlPlaneOnly
             || $module->isConfiguration
             || SqlModuleCatalogReader::isConfigurationModule($module->name)
-            || ($module->tableName !== '' && $module->getTier()->isPanel() && !$module->isPanelManaged());
-        if (!$tier->isPanel() && $isPanelBound) {
+            || ($module->tableName !== '' && $module->getTier()->isControlPlane() && !$module->isPanelManaged());
+        if (!$tier->isControlPlane() && $isControlPlaneBound) {
             return false;
         }
 
         return $this->isHostAllowed($module, $activeHostId, $tier);
+    }
+
+    private function passesVisibilityScope(MenuItem $item): bool
+    {
+        if ($item->getAllowedProfileIds() === null && $item->getAllowedAccessIds() === null) {
+            return true;
+        }
+        $user = $this->resolveCurrentUser();
+        $ctx = $user !== [] ? PermissionContext::fromSession($user, '') : null;
+
+        return (new VisibilityAccessEvaluator())->canViewEntity($item->toVisibilityEntity(), [], $ctx);
     }
 
     private function canUserViewModule(string $moduleName): bool
@@ -211,7 +240,7 @@ final readonly class MenuTreeBuilderService implements MenuTreeBuilderInterface
     private function isHostAllowed(ModuleMetadata $module, int $activeHostId, AppTier $tier): bool
     {
         return $module->isAvailableForHost($activeHostId)
-            || ($tier->isCrm() && $module->isAvailableForHost(2))
+            || ($tier->hasCapability('crm') && $module->isAvailableForHost(2))
             || $tier->allowsOperationalModule($module->name);
     }
 

@@ -17,7 +17,7 @@ return [
     'table_name' => \App\Core\Tier\Domain\Model\AppTier::from('crm')->moduleTable('digitals'),
     'table_alias' => 'dig',
     'route_url' => '/digitals',
-    'api_endpoint' => '/htmx/engine/digitals/list',
+    'api_endpoint' => '/api/v1/engine/digitals/list',
     'icon_class' => $digitalsIcon,
     'description' => 'Digital goods, SaaS subscriptions, software licenses, vouchers, and virtual entitlements catalog',
     'tier_id' => 3,

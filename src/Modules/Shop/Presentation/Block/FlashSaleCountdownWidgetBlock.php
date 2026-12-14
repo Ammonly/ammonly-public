@@ -126,7 +126,18 @@ final readonly class FlashSaleCountdownWidgetBlock implements BlockInterface
     private function collectCandidateProducts(array $options, int $limit): array
     {
         if (isset($options['products']) && is_array($options['products'])) {
-            return array_values(array_filter($options['products'], static fn(mixed $p): bool => $p instanceof Product));
+            $supplied = array_values(array_filter(
+                $options['products'],
+                static fn(mixed $p): bool => $p instanceof Product
+            ));
+            return $this->catalogService === null
+                ? $supplied
+                : $this->catalogService->filterProductsByCategoryAccess(
+                    $supplied,
+                    $this->catalogService->getAllCategories(),
+                    $this->viewAccessPolicy,
+                    ShopBlockSupport::visitorContext($options)
+                );
         }
         if ($this->catalogService === null) {
             return [];

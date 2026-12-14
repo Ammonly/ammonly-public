@@ -312,7 +312,7 @@ final class ErrorResponseRenderer
     public static function resolveDashboardHref(): string
     {
         $tier = (new TierPrefixResolver())->resolveTier();
-        $path = $tier->baseUri() . ($tier->isShop() ? '/account' : '/dashboard');
+        $path = $tier->baseUri() . ($tier->isStorefront() ? '/account' : '/dashboard');
 
         return htmlspecialchars($path, ENT_QUOTES, 'UTF-8');
     }

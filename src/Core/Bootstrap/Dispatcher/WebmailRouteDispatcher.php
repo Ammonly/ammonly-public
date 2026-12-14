@@ -169,6 +169,7 @@ final readonly class WebmailRouteDispatcher implements ModuleRouteDispatcherInte
                     '/htmx/mail/preview' => $this->ctrl->messagePreview($req),
                     '/htmx/mail/flags' => $this->ctrl->toggleFlag($req),
                     '/htmx/mail/compose' => $this->ctrl->composeModal($req),
+                    '/htmx/mail/compose/stage-pdf' => $this->ctrl->composeStagePdf($req),
                     '/htmx/mail/send' => $this->ctrl->sendMessage($req),
                     '/htmx/mail/draft' => $this->ctrl->saveDraft($req),
                     '/htmx/mail/templates/quick-save' => $this->ctrl->quickSaveTemplate($req),

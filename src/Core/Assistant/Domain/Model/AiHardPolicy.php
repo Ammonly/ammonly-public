@@ -80,13 +80,13 @@ final readonly class AiHardPolicy
 
     public static function defaultsForTier(AppTier $currentTier): self
     {
-        $isOperational = !$currentTier->isShop();
+        $isOperational = !$currentTier->isStorefront();
 
         return new self(
             allowCreate: $isOperational,
             allowUpdate: $isOperational,
             allowDelete: false,
-            allowSchemaBuilder: $currentTier->isPanel(),
+            allowSchemaBuilder: $currentTier->isControlPlane(),
             confirmationMode: 'single_confirm',
             allowedModules: [],
             excludedModules: self::ALWAYS_EXCLUDED_MODULES,
@@ -125,7 +125,7 @@ final readonly class AiHardPolicy
                 ? (bool) $decoded['allow_update'] : $defaults->allowUpdate,
             allowDelete: array_key_exists('allow_delete', $decoded)
                 ? (bool) $decoded['allow_delete'] : $defaults->allowDelete,
-            allowSchemaBuilder: $currentTier->isPanel() && (array_key_exists('allow_schema_builder', $decoded)
+            allowSchemaBuilder: $currentTier->isControlPlane() && (array_key_exists('allow_schema_builder', $decoded)
                 ? (bool) $decoded['allow_schema_builder'] : $defaults->allowSchemaBuilder),
             confirmationMode: $mode,
             allowedModules: $allowed,

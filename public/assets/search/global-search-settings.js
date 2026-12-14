@@ -89,14 +89,8 @@
 
     async function refreshModules(ctx) {
         try {
-            const res = await fetch(getSettingsUrl(), {
-                headers: { Accept: "application/json" }
-            });
-            if (!res.ok) {
-                return;
-            }
-            const json = await res.json();
-            const modules = json.data?.modules || [];
+            const json = await globalThis.AmmonlyApiClient.get(getSettingsUrl(), { Accept: "application/json" });
+            const modules = json?.data?.modules || [];
             populateTopbarModules(ctx, modules);
         } catch (err) {
             globalThis.AmmonlyDebug?.(err);
@@ -156,11 +150,8 @@
             </div>`;
 
         try {
-            const res = await fetch(getSettingsUrl(), {
-                headers: { Accept: "application/json" }
-            });
-            const json = await res.json();
-            const data = json.data || {};
+            const json = await globalThis.AmmonlyApiClient.get(getSettingsUrl(), { Accept: "application/json" });
+            const data = json?.data || {};
             const settings = data.settings || {};
             const modules = data.modules || [];
 
@@ -181,21 +172,7 @@
     }
 
     async function processSaveSettings(ctx, payload) {
-        const csrfToken = document.querySelector('meta[name="csrf-token"]')?.getAttribute("content") || "";
-        const response = await fetch(getSettingsUrl(), {
-            method: "POST",
-            headers: {
-                "Content-Type": "application/json",
-                "Accept": "application/json",
-                "X-CSRF-Token": csrfToken
-            },
-            body: JSON.stringify(payload)
-        });
-
-        if (!response.ok) {
-            throw new Error(`HTTP ${response.status}`);
-        }
-
+        await globalThis.AmmonlyApiClient.post(getSettingsUrl(), payload, { Accept: "application/json" });
         ctx.bsSettingsModal?.hide();
         await refreshModules(ctx);
     }

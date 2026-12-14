@@ -12,6 +12,12 @@
  */
 
 (function () {
+    function clearDomNode(n) {
+        if (!n) return;
+        if (globalThis.AmmonlyDom?.clear) globalThis.AmmonlyDom.clear(n);
+        else if (n.replaceChildren) n.replaceChildren();
+        else n.textContent = "";
+    }
     const __t = (s) => (globalThis.AmmonlyUtils?.t || globalThis.t)?.(s) ?? s;
     const escapeHtml = (s) => (globalThis.AmmonlyMapIcons?.escapeHtml || globalThis.AmmonlyUtils?.escapeHtml)?.(s)
         ?? String(s ?? "").replaceAll("&", "&amp;").replaceAll("<", "&lt;")
@@ -39,7 +45,8 @@
             }
         }
 
-        const resp = await fetch(`/api/v1/maps/geocode?q=${encodeURIComponent(query)}&limit=1`);
+        const resp = await globalThis.AmmonlyApiClient.raw(
+            `/api/v1/maps/geocode?q=${encodeURIComponent(query)}&limit=1`);
         if (!resp.ok) {
             return null;
         }
@@ -79,7 +86,7 @@
      * @param {HTMLElement} container Container element.
      */
     function renderSearchResults(state, results, container) {
-        container.innerHTML = "";
+        clearDomNode(container);
         if (results.length === 0) {
             container.innerHTML = '<li class="text-muted small p-2">' + __t("No results found.") + '</li>';
             return;
@@ -116,13 +123,14 @@
             clearTimeout(debounceTimer);
             const query = searchInput.value.trim();
             if (query.length < 3) {
-                resultsList.innerHTML = "";
+                clearDomNode(resultsList);
                 return;
             }
 
             debounceTimer = setTimeout(async () => {
                 try {
-                    const resp = await fetch(`/api/v1/maps/geocode?q=${encodeURIComponent(query)}`);
+                    const resp = await globalThis.AmmonlyApiClient.raw(
+                        `/api/v1/maps/geocode?q=${encodeURIComponent(query)}`);
                     if (!resp.ok) {
                         return;
                     }
@@ -178,7 +186,7 @@
         }
 
         if (stepsEl && Array.isArray(route.steps)) {
-            stepsEl.innerHTML = "";
+            clearDomNode(stepsEl);
             route.steps.forEach((step) => {
                 const li = document.createElement("li");
                 li.className = "ammonly-route-step";
@@ -215,7 +223,7 @@
 
         const url = `/api/v1/maps/route?origin=${geoOrigin.latitude},${geoOrigin.longitude}` +
                     `&destination=${geoDest.latitude},${geoDest.longitude}`;
-        const resp = await fetch(url);
+        const resp = await globalThis.AmmonlyApiClient.raw(url);
         if (!resp.ok) {
             notify(__t("No available route."), "warning");
             return;

@@ -58,7 +58,9 @@ final readonly class TwigTemplateLinterService
                 ? TemplateLayoutSecuritySanitizer::validateParsedTwigAst($module, $policy, $this->allowedIncludes)
                 : null;
 
-            return $sandboxErr ?? $this->validateStaticEnumReferences($sourceCode);
+            return $sandboxErr
+                ?? $this->validateStaticEnumReferences($sourceCode)
+                ?? $this->validateCbacHelperCalls($sourceCode);
         } catch (TwigError $e) {
             return sprintf('%s (line %d)', $e->getRawMessage(), $e->getTemplateLine());
         } catch (Exception $e) {
@@ -94,6 +96,32 @@ final readonly class TwigTemplateLinterService
             $enumClass = ltrim(stripslashes($rawClass), '\\');
             if ($enumClass === '' || !enum_exists($enumClass)) {
                 return sprintf('Invalid or non-existent enum "%s" referenced in enum().', $enumClass);
+            }
+        }
+
+        return null;
+    }
+
+    /**
+     * Rejects `current_user.` variable property reads and reversed `can_action(module, verb)` calls.
+     */
+    private function validateCbacHelperCalls(string $sourceCode): ?string
+    {
+        $clean = (string) preg_replace('/\{#[\s\S]*?#\}/', '', $sourceCode);
+        if (preg_match('/\bcurrent_user\s*\.[a-zA-Z_]/', $clean) === 1) {
+            return 'Template uses `current_user.` variable instead of `current_user().` function.';
+        }
+        $crudVerbs = ['create', 'edit', 'delete', 'view', 'read'];
+        if (preg_match_all(
+            '/can_action\(\s*[\'"]([^\'"]+)[\'"]\s*,\s*[\'"](create|edit|delete|view|read)[\'"]\s*\)/',
+            $clean,
+            $matches,
+            PREG_SET_ORDER
+        ) > 0) {
+            foreach ($matches as $m) {
+                if (!in_array(strtolower($m[1]), $crudVerbs, true)) {
+                    return sprintf('Reversed `%s` (expected `can_action(action, module)`).', $m[0]);
+                }
             }
         }
 

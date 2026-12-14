@@ -117,12 +117,7 @@ final readonly class PlatformFeaturesBootstrapProvider
             $pdo, $sqlMailRepo, $coOwnersRepo, $enc, $registry, null, null, $mailGuard
         );
         $webmailFolder = new WebmailFolderService($pdo, $sqlMailRepo, $webmailAuth, $enc, $registry, $cache);
-        $oauthTokens = new \App\Modules\Mail\Application\Service\Auth\WebmailOAuth2TokenService(
-            $enc,
-            null,
-            null,
-            $pdo
-        );
+        $oauthTokens = new \App\Modules\Mail\Application\Service\Auth\WebmailOAuth2TokenService($enc, null, null, $pdo);
         $smimeCrypto = new \App\Modules\Mail\Application\Service\Security\SmimeCryptoService();
         $webmailMessage = new WebmailMessageService(
             $sqlMailRepo, $coOwnersRepo, $enc, $registry, $sanitizer,
@@ -133,8 +128,7 @@ final readonly class PlatformFeaturesBootstrapProvider
             $sqlMailRepo, $coOwnersRepo, $enc, $registry, null, false, $cache, null, null, $oauthTokens, $smimeCrypto
         );
         $webmailWebController = new WebmailWebController(
-            $sec->twig, $this->currentUser, $this->psr17Factory, $webmailAuth,
-            $sqlMailRepo, null, $mailGuard, $mailContextFactory
+            $sec->twig, $this->currentUser, $this->psr17Factory, $webmailAuth, null, $mailGuard, $mailContextFactory
         );
 
         $crmResolver = $pdo !== null
@@ -229,8 +223,10 @@ final readonly class PlatformFeaturesBootstrapProvider
             $sec->twig,
             $this->psr17Factory,
             $mapClient,
-            new SqlMapRecordRepository($pdo),
-            $ipGeoService,
+            new \App\Modules\Map\Application\Service\MapModalApplicationService(
+                new SqlMapRecordRepository($pdo),
+                $ipGeoService
+            ),
             $smartLoadBalancer,
             $mapGuard,
             $mapContextFactory
@@ -309,10 +305,11 @@ final readonly class PlatformFeaturesBootstrapProvider
             $pdfGuard,
             $pdfContextFactory
         );
+        $pdfTemplateService = new \App\Modules\Pdf\Application\Service\PdfTemplateApplicationService($pdfRepo);
         $pdfHtmxController = new PdfHtmxController(
             $sec->twig,
             $this->psr17Factory,
-            $pdfRepo,
+            $pdfTemplateService,
             $generator,
             $resolver,
             new PdfFilenameGenerator(),
@@ -324,17 +321,21 @@ final readonly class PlatformFeaturesBootstrapProvider
             $this->psr17Factory,
             $generator,
             $sec->twig,
-            $pdfRepo,
+            $pdfTemplateService,
             $crudService,
             $pdfContextFactory,
             $pdfGuard,
             $tierContextService
         );
-        $docVerificationRepo = $pdo !== null ? new SqlDocumentVerificationRepository($pdo) : null;
+        $docVerificationService = $pdo !== null
+            ? new \App\Modules\Pdf\Application\Service\DocumentVerificationService(
+                new SqlDocumentVerificationRepository($pdo)
+            )
+            : null;
         $docVerificationController = new DocumentVerificationWebController(
             $this->psr17Factory,
             $sec->twig,
-            $docVerificationRepo
+            $docVerificationService
         );
         $pdfSignatureService = $pdo !== null ? new PdfSignatureService($pdo) : null;
         $pdfSignatureHtmxController = new PdfSignatureHtmxController(
@@ -345,7 +346,9 @@ final readonly class PlatformFeaturesBootstrapProvider
             $crudService,
             $pdfContextFactory
         );
-        $pdfQueueRepo = $pdo !== null ? new SqlPdfQueueRepository($pdo) : null;
+        $pdfQueueService = $pdo !== null
+            ? new \App\Modules\Pdf\Application\Service\PdfQueueApplicationService(new SqlPdfQueueRepository($pdo))
+            : null;
         $storageService = $pdo !== null
             ? new \App\Core\Storage\Application\Service\TierFileStorageService($pdo)
             : null;
@@ -355,24 +358,24 @@ final readonly class PlatformFeaturesBootstrapProvider
         $pdfQueueHtmxController = new PdfQueueHtmxController(
             $sec->twig,
             $this->psr17Factory,
-            $pdfQueueRepo,
+            $pdfQueueService,
             $pdfQueueWorker,
             $storageService,
             $pdfGuard,
             $crudService,
             $pdfContextFactory,
-            $pdfRepo
+            $pdfTemplateService
         );
         $mailTemplateRepo = $pdo !== null
             ? new SqlMailTemplateRepository($pdo, $pdfPrefix, null, $tierContextService)
             : null;
         $mailTemplateWebController = new MailTemplateWebController(
-            responseFactory:    $this->psr17Factory,
-            twig:               $sec->twig,
-            templateRepository: $mailTemplateRepo,
-            contextFactory:     new PermissionContextFactory($this->session, $pdo),
-            permissionGuard:    $crudService->getGuard(),
-            tierContext:        $tierContextService
+            responseFactory: $this->psr17Factory,
+            twig:            $sec->twig,
+            builderService:  new \App\Modules\Mail\Application\Service\MailTemplateBuilderService($mailTemplateRepo),
+            contextFactory:  new PermissionContextFactory($this->session, $pdo),
+            permissionGuard: $crudService->getGuard(),
+            tierContext:     $tierContextService
         );
 
         return [

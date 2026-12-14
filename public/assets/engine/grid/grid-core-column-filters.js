@@ -202,12 +202,12 @@
         }
         state.level = select.value;
         state.page = 1;
-        const currentUrl = new URL(globalThis.location.href);
-        if (state.level) {
-            currentUrl.searchParams.set('level', state.level);
-        } else {
-            currentUrl.searchParams.delete('level');
+        if (state.level && document.body?.dataset) {
+            document.body.dataset.managedTier = state.level;
         }
+        const currentUrl = new URL(globalThis.location.href);
+        currentUrl.searchParams.delete('level');
+        currentUrl.searchParams.delete('tier');
         globalThis.history.replaceState({}, '', currentUrl.toString());
         fetchDate();
     }
@@ -322,7 +322,7 @@
                 ? globalThis.AmmonlyUtils.prefixPath(rawUrl)
                 : rawUrl;
             try {
-                await fetch(targetUrl, {
+                await globalThis.AmmonlyApiClient.raw(targetUrl, {
                     method: 'POST',
                     credentials: 'same-origin',
                     headers: {

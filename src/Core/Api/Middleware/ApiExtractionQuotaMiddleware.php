@@ -205,7 +205,7 @@ final readonly class ApiExtractionQuotaMiddleware implements MiddlewareInterface
     private function withKeyLock(string $key, callable $criticalSection): bool
     {
         $lockDir = sys_get_temp_dir() . '/ammonly_quota_locks';
-        if (!is_dir($lockDir) && !mkdir($lockDir, 0700, true) && !is_dir($lockDir)) {
+        if (!\App\Shared\Infrastructure\Filesystem\SafeDirectory::ensureIfWritable($lockDir, 0700)) {
             return $criticalSection();
         }
         $lockFile = $lockDir . '/' . hash('sha256', $key) . '.lock';

@@ -15,7 +15,7 @@ return [
     'table_name' => \App\Core\Tier\Domain\Model\AppTier::from('crm')->moduleTable('reviews'),
     'table_alias' => 'crev',
     'route_url' => '/reviews',
-    'api_endpoint' => '/htmx/engine/reviews/list',
+    'api_endpoint' => '/api/v1/engine/reviews/list',
     'icon_class' => 'bi bi-star-half',
     'description' => 'Storefront customer product reviews, star ratings, moderation, and seller replies',
     'tier' => 'crm',

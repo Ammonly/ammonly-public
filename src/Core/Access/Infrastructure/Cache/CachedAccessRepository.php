@@ -11,6 +11,7 @@ defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 use App\Core\Access\Domain\Model\AccessRule;
 use App\Core\Access\Domain\Model\ModuleAccessLevel;
 use App\Core\Access\Domain\Repository\AccessRepositoryInterface;
+use App\Core\Access\Domain\Repository\ActorAccessRulesBatchLoaderInterface;
 use App\Core\Memory\Domain\Contract\RequestMemoryResettableInterface;
 use App\Core\Security\Path\SafeStoragePathResolver;
 use App\Core\Tier\Application\Service\TierPrefixResolver;
@@ -31,6 +32,7 @@ use Yiisoft\Cache\CacheInterface;
 final class CachedAccessRepository implements AccessRepositoryInterface, RequestMemoryResettableInterface
 {
     private const string CACHE_KEY_LEVELS = 'ammonly_access_module_levels';
+    private const string CACHE_KEY_ACTOR_RULES = 'ammonly_access_actor_rules';
 
     /** @var array<string, array<string, ModuleAccessLevel>> */
     private array $memoryLevels = [];
@@ -39,6 +41,7 @@ final class CachedAccessRepository implements AccessRepositoryInterface, Request
     /** @var array<string, bool> */
     private array $memorySharedOwner = [];
     private readonly string $cacheKey;
+    private readonly ?ActorAccessRulesCacheEvaluator $actorRulesEvaluator;
 
     public function __construct(
         private readonly AccessRepositoryInterface $inner,
@@ -52,7 +55,15 @@ final class CachedAccessRepository implements AccessRepositoryInterface, Request
         if ($canonicalPrefix !== $resolved) {
             throw new InvalidArgumentException(sprintf('Invalid tier table prefix: "%s".', $resolved));
         }
-        $this->cacheKey = self::CACHE_KEY_LEVELS . '_' . trim($canonicalPrefix, '_');
+        $suffix = trim($canonicalPrefix, '_');
+        $this->cacheKey = self::CACHE_KEY_LEVELS . '_' . $suffix;
+        $this->actorRulesEvaluator = $this->inner instanceof ActorAccessRulesBatchLoaderInterface
+            ? new ActorAccessRulesCacheEvaluator(
+                $this->inner,
+                $this->cache,
+                self::CACHE_KEY_ACTOR_RULES . '_' . $suffix
+            )
+            : null;
     }
 
     public function getModuleLevel(string $moduleName, ?int $accessId = null): ModuleAccessLevel
@@ -71,34 +82,24 @@ final class CachedAccessRepository implements AccessRepositoryInterface, Request
     }
 
     public function setModuleLevel(
-        string $moduleName,
-        ModuleAccessLevel $level,
-        ?int $updatedBy = null,
-        ?int $accessId = null
+        string $moduleName, ModuleAccessLevel $level, ?int $updatedBy = null, ?int $accessId = null
     ): void {
         try {
-            if ($accessId !== null) {
-                $this->inner->setModuleLevel($moduleName, $level, $updatedBy, $accessId);
-            } else {
-                $this->inner->setModuleLevel($moduleName, $level, $updatedBy);
-            }
+            $accessId !== null
+                ? $this->inner->setModuleLevel($moduleName, $level, $updatedBy, $accessId)
+                : $this->inner->setModuleLevel($moduleName, $level, $updatedBy);
         } finally {
             $this->invalidateCache();
         }
     }
 
     public function setModuleLevelsBatch(
-        array $moduleNames,
-        ModuleAccessLevel $level,
-        ?int $updatedBy = null,
-        ?int $accessId = null
+        array $moduleNames, ModuleAccessLevel $level, ?int $updatedBy = null, ?int $accessId = null
     ): void {
         try {
-            if ($accessId !== null) {
-                $this->inner->setModuleLevelsBatch($moduleNames, $level, $updatedBy, $accessId);
-            } else {
-                $this->inner->setModuleLevelsBatch($moduleNames, $level, $updatedBy);
-            }
+            $accessId !== null
+                ? $this->inner->setModuleLevelsBatch($moduleNames, $level, $updatedBy, $accessId)
+                : $this->inner->setModuleLevelsBatch($moduleNames, $level, $updatedBy);
         } finally {
             $this->invalidateCache();
         }
@@ -143,21 +144,27 @@ final class CachedAccessRepository implements AccessRepositoryInterface, Request
     }
 
     public function findMatchingRules(
-        string $moduleName,
-        int $actorUserId,
-        array $actorStructureIds = [],
-        ?int $actorAccessId = null
+        string $moduleName, int $actorUserId, array $actorStructureIds = [], ?int $actorAccessId = null
     ): array {
-        return $this->inner->findMatchingRules($moduleName, $actorUserId, $actorStructureIds, $actorAccessId);
+        return $this->actorRulesEvaluator !== null
+            ? $this->actorRulesEvaluator->findMatchingRules(
+                $moduleName, $actorUserId, $actorStructureIds, $actorAccessId
+            )
+            : $this->inner->findMatchingRules($moduleName, $actorUserId, $actorStructureIds, $actorAccessId);
     }
 
     public function canAccessNonCrudModule(
-        string $moduleName,
-        int $actorUserId,
-        array $actorStructureIds = [],
-        ?int $actorAccessId = null
+        string $moduleName, int $actorUserId, array $actorStructureIds = [], ?int $actorAccessId = null
     ): bool {
-        return $this->inner->canAccessNonCrudModule($moduleName, $actorUserId, $actorStructureIds, $actorAccessId);
+        return $this->actorRulesEvaluator !== null
+            ? $this->actorRulesEvaluator->canAccessNonCrudModule(
+                $this->getModuleLevel($moduleName, $actorAccessId),
+                $moduleName,
+                $actorUserId,
+                $actorStructureIds,
+                $actorAccessId
+            )
+            : $this->inner->canAccessNonCrudModule($moduleName, $actorUserId, $actorStructureIds, $actorAccessId);
     }
 
     public function recompileModule(string $moduleName): void
@@ -197,11 +204,7 @@ final class CachedAccessRepository implements AccessRepositoryInterface, Request
     }
 
     public function hasSharedOwnerAccess(
-        string $moduleName,
-        int    $actorUserId,
-        string $ownerType,
-        int    $ownerId,
-        string $action = 'read'
+        string $moduleName, int $actorUserId, string $ownerType, int $ownerId, string $action = 'read'
     ): bool {
         $key = $moduleName . ':' . $actorUserId . ':' . $ownerType . ':' . $ownerId . ':' . $action;
 
@@ -210,11 +213,7 @@ final class CachedAccessRepository implements AccessRepositoryInterface, Request
     }
 
     public function hasModuleActionPermission(
-        string $moduleName,
-        int    $actorUserId,
-        array  $actorStructureIds,
-        string $action,
-        ?int   $actorAccessId = null
+        string $moduleName, int $actorUserId, array $actorStructureIds, string $action, ?int $actorAccessId = null
     ): ?bool {
         $accessKey = $actorAccessId !== null ? (string) $actorAccessId : 'any';
         $key = $moduleName . ':' . $actorUserId . ':' . implode(',', $actorStructureIds)
@@ -222,9 +221,13 @@ final class CachedAccessRepository implements AccessRepositoryInterface, Request
         if (isset($this->memoryModuleActions[$key])) {
             return $this->memoryModuleActions[$key]['val'];
         }
-        $val = $this->inner->hasModuleActionPermission(
-            $moduleName, $actorUserId, $actorStructureIds, $action, $actorAccessId
-        );
+        $val = $this->actorRulesEvaluator !== null
+            ? $this->actorRulesEvaluator->hasModuleActionPermission(
+                $moduleName, $actorUserId, $actorStructureIds, $action, $actorAccessId
+            )
+            : $this->inner->hasModuleActionPermission(
+                $moduleName, $actorUserId, $actorStructureIds, $action, $actorAccessId
+            );
         $this->memoryModuleActions[$key] = ['hit' => true, 'val' => $val];
 
         return $val;
@@ -235,6 +238,7 @@ final class CachedAccessRepository implements AccessRepositoryInterface, Request
         $this->memoryLevels = [];
         $this->memoryModuleActions = [];
         $this->memorySharedOwner = [];
+        $this->actorRulesEvaluator?->resetMemory();
     }
 
     /** @return array<string, ModuleAccessLevel> */
@@ -275,6 +279,7 @@ final class CachedAccessRepository implements AccessRepositoryInterface, Request
     {
         $this->resetRequestMemory();
         $this->cache?->remove($this->cacheKey);
+        $this->actorRulesEvaluator?->invalidatePersistent();
         $this->purgeSecurityBinDirectories(
             $this->runtimeCacheBaseDir ?? (dirname(__DIR__, 5) . '/storage/runtime/cache')
         );

@@ -10,6 +10,12 @@
 (function (root) {
     "use strict";
 
+    function clearDomNode(n) {
+        if (!n) return;
+        if (globalThis.AmmonlyDom?.clear) globalThis.AmmonlyDom.clear(n);
+        else if (n.replaceChildren) n.replaceChildren();
+        else n.textContent = "";
+    }
     const __t = (s) => (globalThis.AmmonlyUtils?.t || globalThis.t)?.(s) ?? s;
     /**
      * Resolves the primary DOM container for the compose drawer.
@@ -101,7 +107,7 @@
             drawer.style.right = "";
             drawer.style.bottom = "";
         }
-        container.innerHTML = "";
+        clearDomNode(container);
     }
 
     /**

@@ -76,7 +76,7 @@ final readonly class TierRobotsTxtResponder
 
         $label = self::TIER_LABELS[$tier->value] ?? ('Ammonly ' . ucfirst($tier->value));
         $baseUrl = self::resolveSafeBaseUrl($request, $trustedDomainService ?? new TrustedDomainService());
-        $prefix = $tier->isPanel() ? '/panel' : ('/' . $tier->folderName());
+        $prefix = $tier->isControlPlane() ? '/panel' : ('/' . $tier->folderName());
         $md = "# {$label}\n\n"
             . "> Structured Knowledge Base & Documentation Index for AI Search Agents.\n\n"
             . "## Crawl Endpoints\n"

@@ -156,6 +156,7 @@ final class ProfileMatrixCompiler implements ResettableCacheInterface
         $moduleName = $module->name;
         $tier = $module->getTier();
         $isCrud = ($module->type === 'crud');
+        $isWritableModule = $isCrud || ($module->type === 'dynamic' && $module->tableName !== '');
 
         $mPerm = $modulePerms[$moduleName] ?? new ProfileModulePermission(
             profileId: $profileId,
@@ -166,31 +167,24 @@ final class ProfileMatrixCompiler implements ResettableCacheInterface
             canDelete: false,
         );
 
-        $fieldItems = $isCrud
-            ? $this->batchLoader->resolveModuleFieldItems($moduleName, $module->id, $batchFields, $fieldPerms)
-            : [];
+        $fieldItems = $this->batchLoader->resolveModuleFieldItems($moduleName, $module->id, $batchFields, $fieldPerms);
 
         $tierActions = $allActions[$tier->prefix()] ?? ($allActions['default'] ?? []);
-        $moduleActions = ($isCrud || $module->hasGrid)
-            ? $this->resolveModuleActions($module, $tierActions, $actionPerms, $actionMfa)
-            : [];
+        $moduleActions = $this->resolveModuleActions($module, $tierActions, $actionPerms, $actionMfa);
 
         return [
             'module_id' => $module->id, 'name' => $moduleName, 'module_name' => $moduleName,
             'label' => $module->label, 'icon' => $module->getIconClass(), 'icon_class' => $module->getIconClass(),
-            'type' => $module->type, 'is_crud' => $isCrud, 'has_grid' => $module->hasGrid, 'tier_id' => $tier->tierId(),
-            'tier' => $tier->value, 'scope' => $tier->value, 'is_panel' => $tier->isPanel(),
-            'is_crm' => $tier->isCrm(), 'is_helpdesk' => $tier->isHelpdesk(), 'is_shop' => $tier->isShop(),
-            'is_user' => $tier->isCrm(), 'is_admin' => $tier->isPanel(),
-            'can_view' => $mPerm->canView,
-            'can_create' => $isCrud && $mPerm->canCreate,
-            'can_edit' => $isCrud && $mPerm->canEdit,
-            'can_delete' => $isCrud && $mPerm->canDelete,
-            'mfa_create' => $isCrud && $mPerm->mfaCreate,
-            'mfa_edit' => $isCrud && $mPerm->mfaEdit,
-            'mfa_delete' => $isCrud && $mPerm->mfaDelete,
-            'fields_count' => count($fieldItems), 'fields' => $fieldItems,
-            'actions_count' => count($moduleActions), 'actions' => $moduleActions,
+            'type' => $module->type, 'is_crud' => $isWritableModule, 'has_grid' => $module->hasGrid,
+            'tier_id' => $tier->tierId(), 'tier' => $tier->value, 'scope' => $tier->value,
+            'is_panel' => $tier->isControlPlane(), 'is_crm' => $tier->hasCapability('crm'),
+            'is_helpdesk' => $tier->hasCapability('helpdesk'), 'is_shop' => $tier->isStorefront(),
+            'is_user' => $tier->hasCapability('crm'), 'is_admin' => $tier->isControlPlane(),
+            'can_view' => $mPerm->canView, 'can_create' => $isWritableModule && $mPerm->canCreate,
+            'can_edit' => $isWritableModule && $mPerm->canEdit, 'can_delete' => $isWritableModule && $mPerm->canDelete,
+            'mfa_create' => $isWritableModule && $mPerm->mfaCreate, 'mfa_edit' => $isWritableModule && $mPerm->mfaEdit,
+            'mfa_delete' => $isWritableModule && $mPerm->mfaDelete, 'fields_count' => count($fieldItems),
+            'fields' => $fieldItems, 'actions_count' => count($moduleActions), 'actions' => $moduleActions,
         ];
     }
 
@@ -215,10 +209,11 @@ final class ProfileMatrixCompiler implements ResettableCacheInterface
             if ($category === 'system' || $category === 'webmail' || $targetType === 'global') {
                 continue;
             }
-            if (($category === 'grid_widget' && !$module->hasGrid) || (!$isCrud && $category !== 'grid_widget')) {
-                continue;
-            }
-            if (!$this->actionAppliesToModule($act, $module->id)) {
+            $explicit = $this->isExplicitlyBoundToModule($act, $module->id);
+            if (($category === 'grid_widget' && !$module->hasGrid)
+                || (!$isCrud && $category !== 'grid_widget' && !$explicit)
+                || !$this->actionAppliesToModule($act, $module->id)
+            ) {
                 continue;
             }
 
@@ -240,17 +235,30 @@ final class ProfileMatrixCompiler implements ResettableCacheInterface
     private function actionAppliesToModule(array $act, int $moduleId): bool
     {
         $actModId = isset($act['module_id']) && $act['module_id'] !== '' ? (int) $act['module_id'] : null;
-        $rawTargets = $act['target_module_ids'] ?? null;
-        $decoded = is_string($rawTargets) && trim($rawTargets) !== ''
-            ? json_decode($rawTargets, true)
-            : $rawTargets;
-        $targets = is_array($decoded)
-            ? array_values(array_filter(array_map('intval', $decoded), static fn(int $id): bool => $id > 0))
-            : [];
+        $targets = $this->parseTargetModuleIds($act['target_module_ids'] ?? null);
 
         return ($actModId === null && $targets === [])
             || $actModId === $moduleId
             || in_array($moduleId, $targets, true);
+    }
+
+    /** @param array<string, mixed> $act */
+    private function isExplicitlyBoundToModule(array $act, int $moduleId): bool
+    {
+        $actModId = isset($act['module_id']) && $act['module_id'] !== '' ? (int) $act['module_id'] : null;
+        $targets = $this->parseTargetModuleIds($act['target_module_ids'] ?? null);
+
+        return $actModId === $moduleId || in_array($moduleId, $targets, true);
+    }
+
+    /** @return list<int> */
+    private function parseTargetModuleIds(mixed $rawTargets): array
+    {
+        $decoded = is_string($rawTargets) && trim($rawTargets) !== '' ? json_decode($rawTargets, true) : $rawTargets;
+
+        return is_array($decoded)
+            ? array_values(array_filter(array_map('intval', $decoded), static fn(int $id): bool => $id > 0))
+            : [];
     }
 
     /**

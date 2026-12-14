@@ -17,7 +17,7 @@ return [
     'table_name' => \App\Core\Tier\Domain\Model\AppTier::from('helpdesk')->moduleTable('invoices'),
     'table_alias' => 'hinv',
     'route_url' => '/invoices',
-    'api_endpoint' => '/htmx/engine/invoices/list',
+    'api_endpoint' => '/api/v1/engine/invoices/list',
     'icon_class' => $helpdeskInvoicesIcon,
     'description' => 'Shared customer billing statements and e-invoice visualizations in Helpdesk portal',
     'tier_id' => 2,

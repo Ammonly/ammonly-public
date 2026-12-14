@@ -8,6 +8,7 @@ namespace App\Modules\Shop\Customer\Presentation\Web;
 
 defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
+use App\Modules\Shop\Application\Security\StorefrontCapabilityGateService;
 use App\Modules\Shop\Cart\Application\Service\ShopCartService;
 use App\Modules\Shop\Catalog\Application\Service\ShopCatalogService;
 use App\Modules\Shop\Chat\Application\DTO\ShopCustomerInquiryReplyDto;
@@ -15,6 +16,7 @@ use App\Modules\Shop\Chat\Application\Service\ShopCustomerInquiriesService;
 use App\Modules\Shop\Customer\Application\Service\ShopCustomerAccountService;
 use App\Modules\Shop\Customer\Application\Service\ShopCustomerSessionManager;
 use App\Modules\Shop\Presentation\Service\StorefrontThemeModeResolver;
+use App\Modules\Shop\Presentation\Service\StorefrontWebContextHelper;
 use App\Shared\Infrastructure\Validation\RequestValidationService;
 use InvalidArgumentException;
 use Psr\Http\Message\ResponseFactoryInterface;
@@ -42,15 +44,16 @@ final readonly class ShopCustomerInquiriesWebController
         private ResponseFactoryInterface $responseFactory,
         private ShopCustomerSessionManager $sessionManager = new ShopCustomerSessionManager(),
         private ?SessionInterface $session = null,
-        private RequestValidationService $validationService = new RequestValidationService()
+        private RequestValidationService $validationService = new RequestValidationService(),
+        private ?StorefrontCapabilityGateService $capabilityGate = null
     ) {
     }
 
     public function inquiriesList(ServerRequestInterface $request): ResponseInterface
     {
-        $customerId = $this->requireAuth($request);
-        if ($customerId === null) {
-            return $this->redirect(self::ROUTE_LOGIN);
+        [$customerId, $denied] = $this->requireAuthorizedCustomer($request, null);
+        if ($denied !== null || $customerId === null) {
+            return $denied ?? $this->redirect(self::ROUTE_LOGIN);
         }
 
         $customer = $this->customerService->getCustomer($customerId);
@@ -74,9 +77,9 @@ final readonly class ShopCustomerInquiriesWebController
         ?string $errorMsg = null,
         int $status = 200
     ): ResponseInterface {
-        $customerId = $this->requireAuth($request);
-        if ($customerId === null) {
-            return $this->redirect(self::ROUTE_LOGIN);
+        [$customerId, $denied] = $this->requireAuthorizedCustomer($request, null);
+        if ($denied !== null || $customerId === null) {
+            return $denied ?? $this->redirect(self::ROUTE_LOGIN);
         }
 
         $inquiry = $this->inquiriesService->getCustomerInquiryDetail($customerId, $inquiryId);
@@ -103,9 +106,9 @@ final readonly class ShopCustomerInquiriesWebController
 
     public function reply(ServerRequestInterface $request, int $inquiryId): ResponseInterface
     {
-        $customerId = $this->requireAuth($request);
-        if ($customerId === null) {
-            return $this->redirect(self::ROUTE_LOGIN);
+        [$customerId, $denied] = $this->requireAuthorizedCustomer($request, 'edit');
+        if ($denied !== null || $customerId === null) {
+            return $denied ?? $this->redirect(self::ROUTE_LOGIN);
         }
 
         $valResult = $this->validationService->validateRequest($request, ShopCustomerInquiryReplyDto::class);
@@ -136,9 +139,42 @@ final readonly class ShopCustomerInquiriesWebController
         return $response;
     }
 
-    private function requireAuth(ServerRequestInterface $request): ?int
+    /** @return array{0: ?int, 1: ?ResponseInterface} */
+    private function requireAuthorizedCustomer(ServerRequestInterface $request, ?string $mutation): array
     {
-        return $this->sessionManager->getAuthenticatedCustomerId($request, $this->session);
+        $customerId = $this->sessionManager->getAuthenticatedCustomerId($request, $this->session);
+        if ($customerId === null) {
+            return [null, $this->redirect(self::ROUTE_LOGIN)];
+        }
+        if ($this->capabilityGate === null) {
+            return [$customerId, null];
+        }
+        $cust = $this->customerService->getCustomer($customerId);
+        $denied = match (true) {
+            $cust === null || !$cust->canAccessAuthenticatedAccount() => $this->redirect(self::ROUTE_LOGIN),
+            !$cust->emailVerified => $this->redirect('/shop/account/profile?notice=verify_email_required'),
+            !$this->isInquiryCapabilityAllowed($request, $customerId, $mutation)
+                => $this->htmlResponse('Forbidden: profile lacks inquiry permissions.', 403),
+            default => null,
+        };
+
+        return $denied !== null ? [null, $denied] : [$customerId, null];
+    }
+
+    private function isInquiryCapabilityAllowed(
+        ServerRequestInterface $request,
+        int $customerId,
+        ?string $mutation
+    ): bool {
+        if ($this->capabilityGate === null) {
+            return true;
+        }
+
+        return $mutation === null
+            ? ($this->capabilityGate->isViewPermitted($request, $customerId, 'shop_product_chats')
+                || $this->capabilityGate->isViewPermitted($request, $customerId, 'product_chats'))
+            : ($this->capabilityGate->isRecordMutationPermitted($request, $customerId, $mutation, 'shop_product_chats')
+                || $this->capabilityGate->isRecordMutationPermitted($request, $customerId, $mutation, 'product_chats'));
     }
 
     /**
@@ -149,17 +185,10 @@ final readonly class ShopCustomerInquiriesWebController
         $sessionToken = (string) (($request->getCookieParams())['ammonly_cart_id'] ?? '');
         $cartCount = $this->cartService->getCartItemCount($sessionToken, $customerId);
         $customer = $this->customerService->getCustomer($customerId);
-        $isB2b = $customer !== null && $customer->isB2b();
-        $visitorCtx = [
-            'is_authenticated' => true,
-            'user_id'          => $customerId,
-            'is_b2b'           => $isB2b,
-            'account_type'     => $isB2b ? 'b2b' : 'b2c',
-        ];
         $categories = $this->catalogService->filterAccessibleCategories(
             $this->catalogService->getAllCategories(),
             new \App\Core\Security\Tier\Policy\StorefrontViewAccessPolicy(),
-            $visitorCtx
+            StorefrontWebContextHelper::buildVisitorContext($request, $this->sessionManager, $this->session, $customer)
         );
 
         return [

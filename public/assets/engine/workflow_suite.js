@@ -7,6 +7,12 @@
 
 (function () {
     'use strict';
+    function clearDomNode(n) {
+        if (!n) return;
+        if (globalThis.AmmonlyDom?.clear) globalThis.AmmonlyDom.clear(n);
+        else if (n.replaceChildren) n.replaceChildren();
+        else n.textContent = "";
+    }
     if (globalThis.__ammonlyWorkflowSuiteInitialized) { return; }
     globalThis.__ammonlyWorkflowSuiteInitialized = true;
 
@@ -29,19 +35,8 @@
     const getSummaryWorkflowId = () => Number.parseInt(byId('workflow-summary-root')?.dataset.workflowId || '0', 10);
     const getMonitorWorkflowId = () => Number.parseInt(byId('workflow-monitor-root')?.dataset.workflowId || '0', 10);
 
-    const apiFetch = async (url, options = {}) => {
-        const csrf = document.querySelector('meta[name="csrf-token"]')?.getAttribute('content') || '';
-        const headers = {
-            'Accept': 'application/json',
-            'X-Requested-With': 'XMLHttpRequest',
-            ...(csrf ? { 'X-CSRF-Token': csrf } : {}),
-            ...(options.headers || {}),
-        };
-        return (await globalThis.fetch(url, { ...options, headers })).json();
-    };
-    const postJson = (url, payload) => apiFetch(url, {
-        method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload || {}),
-    });
+    const apiFetch = async (url, options = {}) => (await globalThis.AmmonlyApiClient.raw(url, options)).json();
+    const postJson = (url, payload) => apiFetch(url, { method: 'POST', body: payload || {} });
     const safeRun = async (label, fn) => { try { await fn(); } catch (err) { globalThis.console.warn(label, err); } };
 
     function renderSummaryRibbon(d) {
@@ -110,7 +105,7 @@
             counts.set(item.moduleGroup, (counts.get(item.moduleGroup) || 0) + 1);
         }
         if (counts.size <= 1) {
-            pillsBox.innerHTML = '';
+            clearDomNode(pillsBox);
             return;
         }
         const pills = [`<button type="button" class="btn btn-xs ${

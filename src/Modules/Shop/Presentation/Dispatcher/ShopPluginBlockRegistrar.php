@@ -113,7 +113,11 @@ final readonly class ShopPluginBlockRegistrar
         $contactForm = new ContactFormPluginBlock($twig, $configService, $translator);
         $storeIdentity = new StoreIdentityWidgetBlock($configService, $translator);
         $methodRepo = $pdo !== null ? new SqlShopShippingAndPaymentMethodRepository($pdo) : null;
-        $shippingMatrix = new ShippingPaymentMatrixPluginBlock($configService, $translator, $methodRepo);
+        $shippingMatrix = new ShippingPaymentMatrixPluginBlock(
+            $configService,
+            $translator,
+            new \App\Modules\Shop\Application\Service\StorefrontShippingPaymentMatrixService($methodRepo)
+        );
         $privacyMatrix = new PrivacyRetentionMatrixPluginBlock($configService, $translator);
         $productInquiry = new ProductInquiryPluginBlock($twig, $configService, $translator);
         $newsletter = new NewsletterPluginBlock($twig, $configService, $powChallengeService, $translator);
@@ -183,7 +187,9 @@ final readonly class ShopPluginBlockRegistrar
                 NavigationMenuPluginBlock::class            => new NavigationMenuPluginBlock(),
                 SearchBoxPluginBlock::class                 => new SearchBoxPluginBlock(),
                 CheckoutTrustAndCrossSellPluginBlock::class =>
-                    new CheckoutTrustAndCrossSellPluginBlock($configService, $translator, $twig),
+                    new CheckoutTrustAndCrossSellPluginBlock(
+                        $configService, $translator, $twig, $catalogService, $policy
+                    ),
                 \App\Core\Translation\Presentation\Block\LanguageSwitcherPluginBlock::class =>
                     new \App\Core\Translation\Presentation\Block\LanguageSwitcherPluginBlock($twig, $translator),
                 \App\Modules\Admin\ViewTemplates\Presentation\Block\AccessibilityControlsPluginBlock::class =>

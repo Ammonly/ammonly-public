@@ -40,6 +40,7 @@ final readonly class RemoteInstanceApiClient implements RemoteInstanceApiClientI
         private ?Closure $curlAvailableChecker = null,
         private ?Closure $curlTransport = null,
         private ?Closure $dnsResolver = null,
+        private int $connectTimeoutMs = 0,
     ) {
     }
 
@@ -77,6 +78,7 @@ final readonly class RemoteInstanceApiClient implements RemoteInstanceApiClientI
             $this->curlAvailableChecker,
             $this->curlTransport,
             $this->dnsResolver,
+            $this->connectTimeoutMs,
         );
     }
 
@@ -251,7 +253,7 @@ final readonly class RemoteInstanceApiClient implements RemoteInstanceApiClientI
         }
         $profileId = max(0, (int) ($ctx->actorProfileId ?? 0));
         $sessionId = (string) ($ctx->requestId ?? '');
-        $isSuperuser = $tier->isPanel() && $ctx->isSuperuser;
+        $isSuperuser = $tier->isControlPlane() && $ctx->isSuperuser;
 
         return $targetTier !== null
             ? $signer->createAudienceBoundToken(
@@ -303,6 +305,10 @@ final readonly class RemoteInstanceApiClient implements RemoteInstanceApiClientI
             CURLOPT_SSL_VERIFYPEER  => true,
             CURLOPT_SSL_VERIFYHOST  => 2,
         ];
+        if ($this->connectTimeoutMs > 0) {
+            unset($curlOptions[CURLOPT_CONNECTTIMEOUT]);
+            $curlOptions[CURLOPT_CONNECTTIMEOUT_MS] = $this->connectTimeoutMs;
+        }
 
         if ($bodyJson !== null) {
             $curlOptions[CURLOPT_POSTFIELDS] = $bodyJson;

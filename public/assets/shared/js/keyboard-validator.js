@@ -9,10 +9,10 @@
  */
 
 (function (root, factory) {
+    const exported = factory();
+    root.AmmonlyKeyboardValidator = exported;
     if (typeof module === "object" && module.exports) {
-        module.exports = factory();
-    } else {
-        root.AmmonlyKeyboardValidator = factory();
+        module.exports = exported;
     }
 })(typeof globalThis !== "undefined" ? globalThis : this, function () {
     "use strict";

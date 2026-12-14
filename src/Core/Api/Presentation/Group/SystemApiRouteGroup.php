@@ -15,6 +15,7 @@ use App\Core\Instance\Presentation\Api\InstanceContextApiController;
 use App\Core\Layout\Presentation\Api\LayoutApiController;
 use App\Core\Settings\Presentation\Api\SettingsApiController;
 use App\Core\Tier\Domain\Model\AppTier;
+use App\Core\Tier\Presentation\Api\AdminTierContextApiController;
 use App\Core\Translation\Presentation\Api\TranslationApiController;
 use App\Modules\About\Presentation\Api\AboutLicensesApiController;
 use App\Modules\About\Presentation\Api\AboutRequirementsApiController;
@@ -48,6 +49,7 @@ final readonly class SystemApiRouteGroup
     private ?AboutRequirementsApiController $aboutRequirementsApi;
     private ?LayoutApiController $layoutApi;
     private ?InstanceContextApiController $instanceContextApi;
+    private AdminTierContextApiController $adminTierContextApi;
     private ?PermissionGuard $permissionGuard;
 
     public function __construct(
@@ -64,6 +66,10 @@ final readonly class SystemApiRouteGroup
         $this->aboutRequirementsApi = $extraApis['aboutRequirementsApi'] ?? null;
         $this->layoutApi = $extraApis['layoutApi'] ?? null;
         $this->instanceContextApi = $extraApis['instanceContextApi'] ?? null;
+        $tierCtxApi = $extraApis['adminTierContextApi'] ?? null;
+        $this->adminTierContextApi = $tierCtxApi instanceof AdminTierContextApiController
+            ? $tierCtxApi
+            : new AdminTierContextApiController($this->factory);
         $this->permissionGuard = ($extraApis['permissionGuard'] ?? null) instanceof PermissionGuard
             ? $extraApis['permissionGuard']
             : null;
@@ -163,7 +169,7 @@ final readonly class SystemApiRouteGroup
     private function canAccessSystemRequirements(PermissionContext $context): bool
     {
         $actorTier = AppTier::tryFromTierId($context->actorTierId) ?? AppTier::panel();
-        if (!$context->isAuthenticated() || !$actorTier->isPanel() || $this->permissionGuard === null) {
+        if (!$context->isAuthenticated() || !$actorTier->isControlPlane() || $this->permissionGuard === null) {
             return false;
         }
 
@@ -297,6 +303,10 @@ final readonly class SystemApiRouteGroup
             ($path === '/api/v1/system/context/switch' || $path === '/api/v1/instance-context/switch')
                 && $req->getMethod() === 'POST'
                 => $this->instanceContextApi?->actionSwitch($req, $context),
+            $path === '/api/v1/system/tier-context/switch'
+                => $req->getMethod() === 'POST'
+                    ? $this->adminTierContextApi->actionSwitch($req, $context)
+                    : $this->factory->createResponse(405),
             default => null,
         };
     }

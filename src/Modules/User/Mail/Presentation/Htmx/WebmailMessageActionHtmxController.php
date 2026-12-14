@@ -8,6 +8,7 @@ namespace App\Modules\Mail\Presentation\Htmx;
 
 defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
+use App\Shared\Infrastructure\Validation\RequestValidationService;
 use App\Modules\Mail\Application\Contract\EmailContextCrmResolverInterface;
 use App\Modules\Mail\Application\Service\{
     Encoding\MailCharsetConverter, Message\WebmailRichContentInspector, WebmailAuthService, WebmailMessageService,
@@ -42,7 +43,7 @@ final readonly class WebmailMessageActionHtmxController
     public function toggleFlag(ServerRequestInterface $request): ResponseInterface
     {
         $userId = (int) $this->currentUser->getId();
-        $body   = (array) $request->getParsedBody();
+        $body   = RequestValidationService::extractBody($request);
 
         $mailboxId = (int) ($body['mailbox_id'] ?? 0);
         $folder    = (string) ($body['folder'] ?? 'INBOX');
@@ -65,7 +66,7 @@ final readonly class WebmailMessageActionHtmxController
     public function messageAction(ServerRequestInterface $request): ResponseInterface
     {
         $userId          = (int) $this->currentUser->getId();
-        $body            = (array) $request->getParsedBody();
+        $body            = RequestValidationService::extractBody($request);
         $mailboxId       = (int) ($body['mailbox_id'] ?? 0);
         $targetMailboxId = isset($body['target_mailbox_id']) ? (int) $body['target_mailbox_id'] : $mailboxId;
         $folder          = (string) ($body['folder'] ?? 'INBOX');
@@ -105,7 +106,7 @@ final readonly class WebmailMessageActionHtmxController
     public function importMessages(ServerRequestInterface $request): ResponseInterface
     {
         $userId    = (int) $this->currentUser->getId();
-        $body      = (array) $request->getParsedBody();
+        $body      = RequestValidationService::extractBody($request);
         $params    = $request->getQueryParams();
         $mailboxId = (int) ($body['mailbox_id'] ?? $params['mailbox_id'] ?? 0);
         $folder    = trim((string) ($body['folder'] ?? $params['folder'] ?? 'INBOX')) ?: 'INBOX';

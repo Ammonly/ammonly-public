@@ -101,7 +101,12 @@ final readonly class Relation1mHtmxTableRenderer
             new GridRequest(page: 1, limit: 25, filters: [$fkKey => $filterVal]),
             $context
         );
-        $cols = $this->selectDisplayColumns($allFields, $fkKey);
+        $guard = $crud->getPermissionGuard();
+        $readableFields = array_values(array_filter(
+            $allFields,
+            static fn(FieldMetadata $f): bool => $guard->canField($context, $targetModule, $f->fieldKey, 'read')
+        ));
+        $cols = $this->selectDisplayColumns($readableFields, $fkKey);
         $basePath = $this->resolveBasePath($request, $context);
         $slug = $tgtMeta->routeUrl !== '' ? $tgtMeta->routeUrl : str_replace('_', '-', $targetModule);
         $targetRoute = $basePath . '/' . ltrim($slug, '/');

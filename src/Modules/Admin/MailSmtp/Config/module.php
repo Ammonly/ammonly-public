@@ -15,7 +15,7 @@ return [
     'table_name' => \App\Core\Tier\Domain\Model\AppTier::from('panel')->moduleTable('mail_smtp'),
     'table_alias' => 'ms',
     'route_url' => '/mail/smtp',
-    'api_endpoint' => '/htmx/engine/mail_smtp/list',
+    'api_endpoint' => '/api/v1/engine/mail_smtp/list',
     'icon_class' => 'bi bi-server',
     'description' => 'Outgoing SMTP mail servers configuration and health testing',
     'id' => 21,

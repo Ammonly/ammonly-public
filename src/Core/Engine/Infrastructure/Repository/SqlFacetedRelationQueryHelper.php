@@ -323,7 +323,7 @@ final readonly class SqlFacetedRelationQueryHelper
         $actorTier = $context->actorTierId > 0 ? AppTier::tryFromTierId($context->actorTierId) : null;
         $relPrefix = TierRegistry::extractTablePrefix($relTable);
 
-        return ($actorTier === null || $actorTier->isPanel() || $relPrefix === null)
+        return ($actorTier === null || $actorTier->isControlPlane() || $relPrefix === null)
             || $relPrefix === $actorTier->prefix();
     }
 

@@ -168,7 +168,7 @@ final readonly class SystemUpdatesHtmxController
         return $ctx !== null
             && $ctx->isAuthenticated()
             && $ctx->actorTierId === AppTier::panel()->tierId()
-            && (!($reqTier instanceof AppTier) || $reqTier->isPanel())
+            && (!($reqTier instanceof AppTier) || $reqTier->isControlPlane())
             && $this->permissionGuard !== null
             && $this->permissionGuard->canView($ctx, SystemUpdatesApiController::MODULE_NAME);
     }

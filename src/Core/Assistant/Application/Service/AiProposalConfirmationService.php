@@ -342,7 +342,7 @@ final readonly class AiProposalConfirmationService
      */
     private function executeSelectedFollowUps(AppTier $tier, int $aiUserId, array $followUps, string $summary): array
     {
-        if (!in_array('create_calendar_followup', $followUps, true) || $tier->isShop()) {
+        if (!in_array('create_calendar_followup', $followUps, true) || $tier->isStorefront()) {
             return [];
         }
         $startTs = strtotime('+1 day 09:00:00');

@@ -9,6 +9,8 @@
 {% set switchableUsers = impersonatable_users() %}
 {% set isRemote = is_remote_instance()|default(false) %}
 {% set activeInst = active_instance()|default(null) %}
+{% set isControlPlane = is_control_plane_tier
+    |default('control_plane' in (active_tier_capabilities|default([]))) %}
 <div class="modal fade"
      id="userSwitchModal"
      tabindex="-1"
@@ -26,17 +28,20 @@
                             <h5 class="modal-title fw-bold mb-0" id="userSwitchModalLabel">
                                 {{ 'switch_user'|trans('app')|default('Switch user') }}
                             </h5>
-                            {% if app_profile == 'crm' %}
-                                <span class="badge bg-green-lt text-green">
-                                    <i class="bi bi-person me-1" aria-hidden="true"></i>CRM
-                                </span>
-                            {% elseif isRemote and activeInst %}
+                            {% if isRemote and activeInst %}
                                 <span class="badge bg-indigo-lt text-indigo">
                                     <i class="bi bi-cloud me-1" aria-hidden="true"></i>{{ activeInst.name|e('html') }}
                                 </span>
+                            {% elseif not isControlPlane %}
+                                <span class="badge bg-green-lt text-green">
+                                    <i class="{{ (active_tier_icon|default('bi bi-person'))|e('html_attr') }} me-1"
+                                       aria-hidden="true"></i>
+                                    {{- active_tier_display_name|default('Workspace') -}}
+                                </span>
                             {% else %}
                                 <span class="badge bg-blue-lt text-blue">
-                                    <i class="bi bi-shield-check me-1" aria-hidden="true"></i>Panel
+                                    <i class="bi bi-shield-check me-1" aria-hidden="true"></i>
+                                    {{- active_tier_display_name|default('Panel') -}}
                                 </span>
                             {% endif %}
                         </div>
@@ -85,10 +90,10 @@
                                 <form action="{{ base_path|default('') }}/auth/impersonate/{{ u.id }}"
                                       method="POST" class="m-0 p-0">
                                     <input type="hidden" name="_csrf" value="{{ activeCsrfToken }}">
-                                    <input type="hidden" name="context"
-                                           value="{{ (isRemote or app_profile == 'crm')
-                                               ? 'crm'
-                                               : active_tier|default(app_profile|default('panel'))|e('html_attr') }}">
+                                    {% set switchCtx = isRemote
+                                        ? ''
+                                        : (active_tier|default(app_profile|default(''))) %}
+                                    <input type="hidden" name="context" value="{{ switchCtx|e('html_attr') }}">
                                     <button type="submit"
                                             class="btn w-100 text-start p-2.5 border border-secondary-subtle
                                                    rounded-3 d-flex align-items-center justify-content-between
@@ -126,7 +131,7 @@
                 </div>
             </div>
             <div class="modal-footer d-flex justify-content-between border-top py-2 px-3">
-                {% if app_profile != 'crm' and can_view('impersonation', 'system') %}
+                {% if isControlPlane and can_view('impersonation', 'system') %}
                     <a href="{{ base_path|default('') }}/system/impersonation"
                        class="btn btn-link text-secondary p-0 text-decoration-none small">
                         <i class="bi bi-sliders me-1" aria-hidden="true"></i>

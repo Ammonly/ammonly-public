@@ -14,6 +14,7 @@ use App\Core\Engine\Domain\Model\PermissionContext;
 use App\Core\Instance\Application\Dto\SwitchInstanceDto;
 use App\Core\Instance\Application\Service\InstanceContextManagerInterface;
 use App\Core\Tier\Domain\Model\AppTier;
+use App\Shared\Infrastructure\Http\ApiResponseTrait;
 use App\Shared\Infrastructure\Validation\RequestValidationService;
 use Psr\Http\Message\ResponseFactoryInterface;
 use Psr\Http\Message\ResponseInterface;
@@ -29,6 +30,8 @@ use Psr\Http\Message\ServerRequestInterface;
  */
 final readonly class InstanceContextApiController
 {
+    use ApiResponseTrait;
+
     private const string MODULE_SERVER_INSTANCES = 'server_instances';
     private const string TOOL_SYSTEM_SETTINGS = 'system_settings';
 
@@ -137,7 +140,7 @@ final readonly class InstanceContextApiController
         }
 
         $actorTier = AppTier::tryFromTierId($ctx->actorTierId);
-        if ($actorTier === null || !$actorTier->isPanel()) {
+        if ($actorTier === null || !$actorTier->isControlPlane()) {
             return $this->createJsonResponse([
                 'success' => false,
                 'error'   => 'Forbidden: Panel tier context is required.',
@@ -196,9 +199,6 @@ final readonly class InstanceContextApiController
      */
     private function createJsonResponse(array $data, int $status = 200): ResponseInterface
     {
-        $response = $this->responseFactory->createResponse($status);
-        $response->getBody()->write((string) json_encode($data, JSON_THROW_ON_ERROR));
-
-        return $response->withHeader('Content-Type', 'application/json; charset=UTF-8');
+        return $this->buildJsonResponse($this->responseFactory, $data, $status);
     }
 }

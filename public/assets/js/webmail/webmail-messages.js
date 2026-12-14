@@ -89,7 +89,7 @@
         formData.append("action", "read");
         formData.append("uids[]", uid);
 
-        fetch(resolveActionUrl(), {
+        globalThis.AmmonlyApiClient.raw(resolveActionUrl(), {
             method: "POST",
             headers: { "X-CSRF-Token": getCsrf() },
             body: formData
@@ -223,7 +223,7 @@
             formData.append("action", action);
             formData.append("uids[]", uid);
 
-            fetch(resolveActionUrl(), {
+            globalThis.AmmonlyApiClient.raw(resolveActionUrl(), {
                 method: "POST",
                 headers: { "X-CSRF-Token": getCsrf() },
                 body: formData

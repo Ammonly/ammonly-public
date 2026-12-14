@@ -10,6 +10,12 @@
 "use strict";
 
 (function (root) {
+    function clearDomNode(n) {
+        if (!n) return;
+        if (globalThis.AmmonlyDom?.clear) globalThis.AmmonlyDom.clear(n);
+        else if (n.replaceChildren) n.replaceChildren();
+        else n.textContent = "";
+    }
     const __t = (s) => (globalThis.AmmonlyUtils?.t || globalThis.t)?.(s) ?? s;
     const DEFAULT_CENTER = [52.0693, 19.4803];
     const DEFAULT_TILE_URL = "";
@@ -197,7 +203,7 @@
                 try {
                     const rawUrl = `/api/v1/engine/widgets/${encodeURIComponent(relationId)}/data`;
                     const url = globalThis.AmmonlyUtils?.prefixPath?.(rawUrl) || rawUrl;
-                    const resp = await fetch(url, {
+                    const resp = await globalThis.AmmonlyApiClient.raw(url, {
                         headers: { Accept: "application/json" },
                     });
                     if (!resp.ok) {
@@ -257,7 +263,7 @@
             previewMapInstance = null;
         }
 
-        canvasEl.innerHTML = "";
+        clearDomNode(canvasEl);
         canvasEl.classList.add("modal-widget-map-preview");
 
         const centerLat = mapData?.center?.latitude || DEFAULT_CENTER[0];

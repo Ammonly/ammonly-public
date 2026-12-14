@@ -91,7 +91,7 @@ final class SystemSelfTestConsoleCommand extends Command
                 $loginProbePath . '?lang=en',
                 '/assets/theme-tokens/' . $probeTokenSlug . '.css',
             ];
-            if ($tier->isPanel()) {
+            if ($tier->isControlPlane()) {
                 $paths[] = '/api/v1/system/updates';
             }
 

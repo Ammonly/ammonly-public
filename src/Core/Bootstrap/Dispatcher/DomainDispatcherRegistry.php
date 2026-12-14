@@ -190,7 +190,6 @@ final class DomainDispatcherRegistry implements ResettableCacheInterface
             $mailSender
         );
         $twig = $d->twig ?? throw new \InvalidArgumentException('TwigEnvironment is required.');
-        $webController = new AccountLockoutsWebController($twig, $d->psr17Factory, $lockoutRepo, $d->userRepository);
         $guard = $d->resolvePermissionGuard();
         $tierScopeFactory = static function (AppTier $tier) use ($lockoutRepo, $d, $pdo): array {
             $scopedRepo = $lockoutRepo->forTier($tier);
@@ -203,15 +202,19 @@ final class DomainDispatcherRegistry implements ResettableCacheInterface
 
             return [$scopedRepo, $scopedManager];
         };
+        $lockoutConsole = new \App\Modules\Security\Application\Service\AccountLockoutConsoleService(
+            $lockoutRepo,
+            $d->userRepository,
+            $lockoutManager,
+            $tierScopeFactory
+        );
+        $webController = new AccountLockoutsWebController($twig, $d->psr17Factory, $lockoutConsole, $guard);
         $htmxController = new AccountLockoutsHtmxController(
             $twig,
             $d->psr17Factory,
-            $lockoutRepo,
-            $lockoutManager,
-            $webController,
+            $lockoutConsole,
             $d->currentUser,
-            $guard,
-            $tierScopeFactory
+            $guard
         );
         $apiController = new AccountLockoutsApiController(
             $d->psr17Factory,
@@ -292,7 +295,7 @@ final class DomainDispatcherRegistry implements ResettableCacheInterface
         $activeTier = self::resolveActiveTier($request, $ctx->actorTierId);
 
         return match (true) {
-            !$activeTier->isPanel() => $psr17Factory->createResponse(403),
+            !$activeTier->isControlPlane() => $psr17Factory->createResponse(403),
             !$ctx->isAuthenticated() => $psr17Factory->createResponse(302)->withHeader('Location', '/auth/login'),
             self::isMfaEnrollmentRequired($request, $contextFactory)
                 => self::buildMfaEnrollmentGateResponse($request, $activeTier, $psr17Factory),

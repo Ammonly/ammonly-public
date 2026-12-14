@@ -9,8 +9,7 @@ namespace App\Modules\Shop\Presentation\Service;
 defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
 use App\Core\Security\Http\SafeRedirectPathNormalizer;
-use App\Core\Security\Sso\Domain\Model\SsoProviderConfig;
-use App\Core\Security\Sso\Domain\Repository\SsoProviderRepositoryInterface;
+use App\Core\Security\Sso\Application\Service\SsoPublicProviderCatalogService;
 use App\Core\Security\Tier\Policy\StorefrontViewAccessPolicy;
 use App\Core\Template\Application\Service\ViewTemplateResolverService;
 use App\Core\Tier\Domain\Model\AppTier;
@@ -30,9 +29,7 @@ use Twig\Environment as TwigEnvironment;
 use Yiisoft\Session\SessionInterface;
 use Yiisoft\Translator\TranslatorInterface;
 
-/**
- * Shared request/view-model helper for Tier 4 Shop storefront Web controllers.
- */
+/** Shared request/view-model helper for Tier 4 Shop storefront Web controllers. */
 final class StorefrontWebContextHelper
 {
     private const string CONTENT_TYPE_HTML = 'text/html; charset=utf-8';
@@ -40,20 +37,40 @@ final class StorefrontWebContextHelper
     private const string FLASH_REVIEW_ERROR = 'shop_review_error';
     private const string FLASH_REVIEW_SUCCESS = 'shop_review_success';
 
-    /** @return array{is_authenticated: bool, user_id: ?int, client_id: ?int, identity_space: string} */
+    /** @return array<string, mixed> */
     public static function buildVisitorContext(
-        ServerRequestInterface $request,
-        ?ShopCustomerSessionManager $sessionManager,
-        ?SessionInterface $session
+        ServerRequestInterface $request, ?ShopCustomerSessionManager $sessionManager,
+        ?SessionInterface $session, mixed $customer = null
     ): array {
-        $customerId = $sessionManager?->getAuthenticatedCustomerId($request, $session);
-
-        return [
-            'is_authenticated' => $customerId !== null,
-            'user_id'          => $customerId,
-            'client_id'        => $customerId,
-            'identity_space'   => 'customer',
+        $isCustomerObj = $customer instanceof \App\Modules\Shop\Customer\Domain\Model\ShopCustomer;
+        $customerId = $sessionManager?->getAuthenticatedCustomerId($request, $session)
+            ?? ($isCustomerObj ? $customer->id : null);
+        $ctx = [
+            'is_authenticated' => $customerId !== null, 'user_id' => $customerId, 'client_id' => $customerId,
+            'identity_space' => 'customer', 'is_customer' => $customerId !== null,
         ];
+        $custData = match (true) {
+            is_array($customer) => $customer,
+            $customerId !== null && $sessionManager !== null
+                => $sessionManager->getCustomerSessionData($request, $session),
+            default => null,
+        };
+        if (is_array($custData)) {
+            if (array_key_exists('email_verified', $custData)) {
+                $ctx['email_verified'] = (bool) $custData['email_verified'];
+            }
+            if (!empty($custData['is_b2b']) || ($custData['account_type'] ?? '') === 'b2b') {
+                $ctx['is_b2b'] = true;
+            }
+            if (!empty($custData['company_id'])) {
+                $ctx['company_id'] = (int) $custData['company_id'];
+            }
+        } elseif ($isCustomerObj) {
+            $ctx['email_verified'] = $customer->emailVerified && !$customer->isVirtual();
+            $ctx['is_b2b'] = $customer->accountType === 'b2b';
+        }
+
+        return $ctx;
     }
 
     public static function resolveCustomer(
@@ -286,7 +303,7 @@ final class StorefrontWebContextHelper
         ShopCartService $cartService,
         ShopCustomerSessionManager $sessionManager,
         ?SessionInterface $session = null,
-        ?SsoProviderRepositoryInterface $ssoProviderRepository = null,
+        ?SsoPublicProviderCatalogService $ssoProviderCatalog = null,
         string $fallbackReturnUrl = '/shop/account'
     ): array {
         $rawCookie = $request->getCookieParams()[self::COOKIE_CART] ?? '';
@@ -298,10 +315,9 @@ final class StorefrontWebContextHelper
             $sessionManager->getAuthenticatedCustomerId($request, $session)
         );
         $theme = StorefrontThemeModeResolver::resolveThemeMode($request, 'dark');
-        $providers = $ssoProviderRepository !== null ? array_values(array_map(
-            static fn(SsoProviderConfig $p): array => $p->toPublicSummary(),
-            $ssoProviderRepository->forTierId(AppTier::shop()->tierId())->findActiveProviders()
-        )) : [];
+        $providers = $ssoProviderCatalog !== null
+            ? $ssoProviderCatalog->listActivePublicSummaries(AppTier::shop()->tierId())
+            : [];
 
         $baseStyle = is_array($request->getAttribute('storefront_base_style'))
             ? $request->getAttribute('storefront_base_style') : [];

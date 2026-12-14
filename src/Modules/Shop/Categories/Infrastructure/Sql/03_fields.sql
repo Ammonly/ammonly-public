@@ -129,9 +129,17 @@ VALUES
  1, 1, 1),
 
 -- Section 12204: Publishing & System
-(122, 'view_access', 'scat.view_access', 'Visibility Access', 6001,
+(122, 'view_access', 'scat.view_access', 'Visibility Access', 6015,
  1, 1, 0, 0, 0, 0, 102, 12204, 1280, NULL,
  NULL, NULL, NULL, NULL, NULL, NULL, 'guest', NULL,
+ 1, 1, 1),
+(122, 'allowed_profile_ids', 'scat.allowed_profile_ids', 'Allowed Permission Profiles', 7005,
+ 0, 1, 0, 0, 0, 0, 104, 12204, NULL, 'system_profiles',
+ 'p_mod_profiles_records', 'id', 'name', NULL, NULL, NULL, NULL, NULL,
+ 1, 1, 1),
+(122, 'allowed_access_ids', 'scat.allowed_access_ids', 'Allowed Access Policies', 7005,
+ 0, 1, 0, 0, 0, 0, 106, 12204, NULL, 'system_access',
+ 'p_mod_access_records', 'id', 'name', NULL, NULL, NULL, NULL, NULL,
  1, 1, 1),
 (122, 'id', 'scat.id', 'ID', 2001,
  1, 1, 0, 0, 1, 1, 110, 12204, NULL, NULL,

@@ -9,6 +9,11 @@
  */
 
 (function () {
+    const escapeHtml = (val) => globalThis.AmmonlyUtils?.escapeHtml
+        ? globalThis.AmmonlyUtils.escapeHtml(val)
+        : String(val ?? "").replace(/[&<>"']/g, (c) => (
+            { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#039;" }[c]
+        ));
     const __t = (s) => (globalThis.AmmonlyUtils?.t || globalThis.t)?.(s) ?? s;
     const cssEscape = (val) => (globalThis.CSS && typeof globalThis.CSS.escape === "function"
         ? globalThis.CSS.escape(String(val))
@@ -311,15 +316,6 @@
         }
     }
 
-    function escapeHtml(str) {
-        if (!str) return "";
-        return String(str)
-            .replaceAll("&", "&amp;")
-            .replaceAll("<", "&lt;")
-            .replaceAll(">", "&gt;")
-            .replaceAll('"', "&quot;")
-            .replaceAll("'", "&#039;");
-    }
 
     function checkAndApplyPendingRestore() {
         const form = document.getElementById("record-form");

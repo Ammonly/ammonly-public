@@ -11,6 +11,12 @@
 "use strict";
 
 (function () {
+    function clearDomNode(n) {
+        if (!n) return;
+        if (globalThis.AmmonlyDom?.clear) globalThis.AmmonlyDom.clear(n);
+        else if (n.replaceChildren) n.replaceChildren();
+        else n.textContent = "";
+    }
     const __t = (s) => (globalThis.AmmonlyUtils?.t || globalThis.t)?.(s) ?? s;
     let filtersCache = [];
     let pendingDeleteFilterId = null;
@@ -23,17 +29,11 @@
         is_system: ''
     };
 
-    function escapeHtml(str) {
-        if (str === null || str === undefined) {
-            return '';
-        }
-        return String(str)
-            .replaceAll('&', '&amp;')
-            .replaceAll('<', '&lt;')
-            .replaceAll('>', '&gt;')
-            .replaceAll('"', '&quot;')
-            .replaceAll("'", '&#039;');
-    }
+    const escapeHtml = (val) => globalThis.AmmonlyUtils?.escapeHtml
+        ? globalThis.AmmonlyUtils.escapeHtml(val)
+        : String(val ?? "").replace(/[&<>"']/g, (c) => (
+            { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#039;" }[c]
+        ));
 
     function matchesStringFilter(val, query) {
         return !query || String(val || '').toLowerCase().includes(query);
@@ -113,7 +113,7 @@
         }
 
         try {
-            const response = await fetch(`/htmx/engine/system_modules/${moduleId}/filters`, {
+            const response = await globalThis.AmmonlyApiClient.raw(`/htmx/engine/system_modules/${moduleId}/filters`, {
                 headers: {
                     'Accept': 'application/json',
                     'X-Requested-With': 'XMLHttpRequest',
@@ -249,7 +249,7 @@
         }
 
         if (items.length === 0) {
-            tbody.innerHTML = '';
+            clearDomNode(tbody);
             emptyState?.classList.remove('d-none');
             return;
         }
@@ -261,7 +261,7 @@
             fragment.appendChild(createFilterRowElement(item, moduleId, returnUrl));
         }
 
-        tbody.innerHTML = '';
+        clearDomNode(tbody);
         tbody.appendChild(fragment);
 
         const deleteModalEl = document.getElementById('modal-module-filter-delete');
@@ -293,7 +293,8 @@
             : null;
 
         try {
-            const response = await fetch(`/htmx/engine/system_modules/${moduleId}/filters/${pendingDeleteFilterId}`, {
+            const response = await globalThis.AmmonlyApiClient.raw(
+                `/htmx/engine/system_modules/${moduleId}/filters/${pendingDeleteFilterId}`, {
                 method: 'DELETE',
                 headers: {
                     'Accept': 'application/json',

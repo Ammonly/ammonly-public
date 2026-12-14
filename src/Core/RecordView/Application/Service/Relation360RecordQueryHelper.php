@@ -108,11 +108,14 @@ final readonly class Relation360RecordQueryHelper
         ]));
         $reader = new RecordSecurityRowReader();
         foreach (self::PARENT_FK_MAP as $fk => $meta) {
+            $pid = (int) ($record[$fk] ?? 0);
+            if ($pid <= 0) {
+                continue;
+            }
             if ($parentModuleName !== '' && !$guard->canField($context, $parentModuleName, $fk, 'read')) {
                 continue;
             }
-            $pid = (int) ($record[$fk] ?? 0);
-            if ($pid <= 0 || !$guard->canView($context, 'module', $meta['module'])) {
+            if (!$guard->canView($context, 'module', $meta['module'])) {
                 continue;
             }
             $modRow = $this->catalog->findActiveModuleRow($pdo, $prefix, $meta['module']);
@@ -156,7 +159,7 @@ final readonly class Relation360RecordQueryHelper
         if ($row === null) {
             return null;
         }
-        $usersMod = AppTier::tryFromPrefix($prefix)?->isPanel() === true ? 'system_users' : 'users';
+        $usersMod = AppTier::tryFromPrefix($prefix)?->isControlPlane() === true ? 'system_users' : 'users';
         $canEmail = $context === null || $guard === null || $guard->canField($context, $usersMod, 'email', 'read');
         $full = trim(((string) ($row['first_name'] ?? '')) . ' ' . ((string) ($row['last_name'] ?? '')));
 

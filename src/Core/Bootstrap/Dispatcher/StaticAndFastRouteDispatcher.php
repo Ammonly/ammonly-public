@@ -184,7 +184,7 @@ final readonly class StaticAndFastRouteDispatcher
     private function canAccessServerInstances(ServerRequestInterface $request): bool
     {
         if (
-            !$this->resolveActiveTier($request)->isPanel()
+            !$this->resolveActiveTier($request)->isControlPlane()
             || $this->permissionGuard === null
             || $this->contextFactory === null
         ) {
@@ -192,7 +192,7 @@ final readonly class StaticAndFastRouteDispatcher
         }
 
         $ctx = $this->contextFactory->createFromRequest($request);
-        if (!$ctx->isAuthenticated() || $ctx->actorTierId !== AppTier::panel()->tierId()) {
+        if (!$ctx->isAuthenticated() || $ctx->actorTierId !== AppTier::controlPlane()->tierId()) {
             return false;
         }
 
@@ -203,7 +203,7 @@ final readonly class StaticAndFastRouteDispatcher
 
     private function guardAboutDiagnosticsRoute(ServerRequestInterface $request): ?ResponseInterface
     {
-        if (!$this->resolveActiveTier($request)->isPanel()) {
+        if (!$this->resolveActiveTier($request)->isControlPlane()) {
             return $this->psr17Factory->createResponse(404);
         }
 

@@ -14,7 +14,7 @@ return [
     'table_name' => \App\Core\Tier\Domain\Model\AppTier::from('crm')->moduleTable('companies'),
     'table_alias' => 'cmp',
     'route_url' => '/companies',
-    'api_endpoint' => '/htmx/engine/companies/list',
+    'api_endpoint' => '/api/v1/engine/companies/list',
     'icon_class' => 'bi bi-building',
     'description' => 'Company and customer data management module',
     'tier' => 'crm',

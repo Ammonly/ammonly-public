@@ -10,13 +10,13 @@ defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
 use App\Core\Database\Security\SqlIdentifierValidator;
 use App\Core\Memory\Domain\Contract\ResettableCacheInterface;
-use App\Core\Memory\Domain\Support\BoundedLruMap;
 use App\Core\Memory\Domain\Support\RuntimeMemoryRegistry;
 use App\Core\Tier\Domain\Model\AppTier;
 use App\Core\Updater\Domain\Model\SystemPatchRecordDto;
 use App\Core\Updater\Domain\Repository\SystemPatchRepositoryInterface;
 use PDO;
 use PDOException;
+use WeakMap;
 
 /**
  * PDO-backed repository persisting manual hotfix entries in `{prefix}core_system_patches`.
@@ -40,8 +40,8 @@ final class SqlSystemPatchRepository implements SystemPatchRepositoryInterface, 
         'execution_log_json', 'installed_at', 'special_access',
     ];
 
-    /** @var array<string, list<string>> */
-    private static array $columnCache = [];
+    /** @var WeakMap<PDO, array<string, list<string>>>|null */
+    private static ?WeakMap $columnCache = null;
 
     private readonly string $prefix;
 
@@ -54,7 +54,7 @@ final class SqlSystemPatchRepository implements SystemPatchRepositoryInterface, 
 
     public static function resetMemoryState(): void
     {
-        self::$columnCache = [];
+        self::$columnCache = null;
     }
 
     public function countActivePatches(): int
@@ -322,9 +322,10 @@ final class SqlSystemPatchRepository implements SystemPatchRepositoryInterface, 
     /** @return list<string> */
     private function discoverAvailableColumns(string $table): array
     {
-        $cacheKey = spl_object_id($this->pdo) . ':' . $table;
-        if (isset(self::$columnCache[$cacheKey])) {
-            return self::$columnCache[$cacheKey];
+        $map = self::$columnCache ??= new WeakMap();
+        $perPdo = $map[$this->pdo] ?? [];
+        if (isset($perPdo[$table])) {
+            return $perPdo[$table];
         }
 
         $found = [];
@@ -353,7 +354,8 @@ final class SqlSystemPatchRepository implements SystemPatchRepositoryInterface, 
 
         if ($found !== []) {
             RuntimeMemoryRegistry::register(self::class);
-            BoundedLruMap::put(self::$columnCache, $cacheKey, $found, 32, self::class);
+            $perPdo[$table] = $found;
+            $map[$this->pdo] = $perPdo;
         }
 
         return $found;

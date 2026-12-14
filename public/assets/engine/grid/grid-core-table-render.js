@@ -10,6 +10,90 @@
 
 (function () {
     const __t = (s) => (globalThis.AmmonlyUtils?.t || globalThis.t)?.(s) ?? s;
+    const columnPools = new Map();
+
+    function ensureModuleColumnPool(moduleName, table) {
+        let pool = columnPools.get(moduleName);
+        if (pool && pool.table === table) return pool;
+        pool = { table, headers: new Map(), filters: new Map() };
+        const headerThs = Array.from(table.querySelectorAll('thead tr:first-child th[data-field]'));
+        const filterThs = Array.from(
+            table.querySelectorAll('thead tr:nth-child(2) th:not(.engine-action-col):not(.engine-selection-col)')
+        );
+        headerThs.forEach((th, idx) => {
+            const key = th.dataset.field;
+            if (!key) return;
+            pool.headers.set(key, th);
+            const fltTh = table.querySelector(`thead th[data-filter-col="${cssEscape(key)}"]`) || filterThs[idx];
+            if (fltTh) pool.filters.set(key, fltTh);
+        });
+        const tpl = document.getElementById(`grid-columns-pool-${moduleName}`);
+        const root = tpl?.content || tpl;
+        if (root) {
+            root.querySelectorAll('[data-pool-row="headers"] th[data-field]').forEach((th) => {
+                if (th.dataset.field && !pool.headers.has(th.dataset.field)) pool.headers.set(th.dataset.field, th);
+            });
+            root.querySelectorAll('[data-pool-row="filters"] th[data-filter-col]').forEach((th) => {
+                const k = th.dataset.filterCol;
+                if (k && !pool.filters.has(k)) pool.filters.set(k, th);
+            });
+        }
+        columnPools.set(moduleName, pool);
+        return pool;
+    }
+
+    function canResolveFilterColumns(moduleName, nextColsCsv) {
+        const table = document.getElementById(`grid-table-${moduleName}`);
+        if (!table) return false;
+        const keys = String(nextColsCsv || '').split(',').map((s) => s.trim()).filter(Boolean);
+        if (keys.length === 0) return true;
+        const cur = Array.from(table.querySelectorAll('thead th[data-field]'), (th) => th.dataset.field).join(',');
+        if (cur === keys.join(',')) return true;
+        const pool = ensureModuleColumnPool(moduleName, table);
+        return keys.every((k) => pool.headers.has(k) && pool.filters.has(k));
+    }
+
+    function resetTableHeadFilterValues(table) {
+        table.querySelectorAll('thead input.engine-filter-input').forEach((inp) => { inp.value = ''; });
+        table.querySelectorAll('thead select[data-field]').forEach((sel) => {
+            if (sel.tomselect) sel.tomselect.clear(true);
+            else Array.from(sel.options).forEach((o) => { o.selected = false; });
+        });
+    }
+
+    function mountResolvedHeaderColumns(table, pool, keys) {
+        const hRow = table.querySelector('thead tr:first-child');
+        const fRow = table.querySelector('thead tr:nth-child(2)');
+        if (!hRow || !fRow) return false;
+        const hEnd = hRow.querySelector('.engine-selection-col') || null;
+        const fEnd = fRow.querySelector('.engine-selection-col') || null;
+        Array.from(hRow.querySelectorAll('th[data-field]')).forEach((th) => {
+            pool.headers.set(th.dataset.field, th);
+            th.remove();
+        });
+        Array.from(fRow.querySelectorAll('th:not(.engine-action-col):not(.engine-selection-col)')).forEach((th) => {
+            if (th.dataset.filterCol) pool.filters.set(th.dataset.filterCol, th);
+            th.remove();
+        });
+        for (const key of keys) {
+            hRow.insertBefore(pool.headers.get(key), hEnd);
+            fRow.insertBefore(pool.filters.get(key), fEnd);
+        }
+        return true;
+    }
+
+    function syncTableColumnsForFilter(moduleName, nextColsCsv, state, fetchDate) {
+        const table = document.getElementById(`grid-table-${moduleName}`);
+        if (!table) return;
+        const keys = String(nextColsCsv || '').split(',').map((s) => s.trim()).filter(Boolean);
+        const cur = Array.from(table.querySelectorAll('thead th[data-field]'), (th) => th.dataset.field).join(',');
+        if (keys.length > 0 && cur !== keys.join(',') && canResolveFilterColumns(moduleName, nextColsCsv)) {
+            if (mountResolvedHeaderColumns(table, ensureModuleColumnPool(moduleName, table), keys)) {
+                globalThis.AmmonlyGridFilters?.initTomSelects?.(state, fetchDate);
+            }
+        }
+        resetTableHeadFilterValues(table);
+    }
     function collectHeaderColumnMeta(th, acc) {
         const fieldKey = th.dataset.field;
         if (!fieldKey) return;
@@ -275,19 +359,13 @@
 
     function updateAlphabetBarAvailability(moduleName, availableLetters, state) {
         const alphabetBar = document.getElementById(`grid-alphabet-bar-${moduleName}`);
-        if (!alphabetBar || !Array.isArray(availableLetters)) {
-            return;
-        }
-        const availableSet = new Set(
-            availableLetters.map(l => String(l).trim().toUpperCase())
-        );
+        if (!alphabetBar || !Array.isArray(availableLetters)) return;
+        const availableSet = new Set(availableLetters.map(l => String(l).trim().toUpperCase()));
         const activeLetter = (state?.filters?._letter || '').trim().toUpperCase();
-
         alphabetBar.querySelectorAll('.btn-grid-alphabet-letter').forEach(btn => {
             const letter = (btn.dataset.letter || '').trim().toUpperCase();
             const isActive = activeLetter !== '' && letter === activeLetter;
             const isAvailable = isActive || availableSet.has(letter);
-
             btn.disabled = !isAvailable;
             btn.classList.toggle('disabled', !isAvailable);
             btn.setAttribute('aria-disabled', isAvailable ? 'false' : 'true');
@@ -302,13 +380,8 @@
     }
 
     globalThis.AmmonlyGridTableRender = {
-        getTableColumns,
-        renderRows,
-        renderPagination,
-        renderInfo,
-        updateSegmentedGlider,
-        syncSortHeaders,
-        syncInitialColumnFilterInputs,
-        updateAlphabetBarAvailability,
+        getTableColumns, renderRows, renderPagination, renderInfo, updateSegmentedGlider,
+        syncSortHeaders, syncInitialColumnFilterInputs, updateAlphabetBarAvailability,
+        canResolveFilterColumns, syncTableColumnsForFilter,
     };
 })();

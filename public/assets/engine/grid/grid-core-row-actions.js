@@ -77,7 +77,7 @@
 
         try {
             const token = document.querySelector('meta[name="csrf-token"]')?.getAttribute('content') || '';
-            const res = await fetch(`/api/v1/engine/${targetModule}/${recordId}/favorite`, {
+            const res = await globalThis.AmmonlyApiClient.raw(`/api/v1/engine/${targetModule}/${recordId}/favorite`, {
                 method: 'POST',
                 headers: {
                     'Accept': 'application/json',
@@ -115,7 +115,7 @@
 
         try {
             const token = document.querySelector('meta[name="csrf-token"]')?.getAttribute('content') || '';
-            const res = await fetch(`/api/v1/engine/${targetModule}/${recordId}/pin`, {
+            const res = await globalThis.AmmonlyApiClient.raw(`/api/v1/engine/${targetModule}/${recordId}/pin`, {
                 method: 'POST',
                 headers: {
                     'Accept': 'application/json',
@@ -163,13 +163,10 @@
             event.preventDefault();
             return;
         }
-        const tierParam = resolveActiveTier(state);
-        const tierQueryAmp = tierParam ? `&tier=${encodeURIComponent(tierParam)}` : '';
-        const tierQuery = tierParam ? `?tier=${encodeURIComponent(tierParam)}` : '';
         if (btn.dataset.presentation === 'modal' && globalThis.AmmonlyGridModals?.openCreateModal) {
             event.preventDefault();
             globalThis.AmmonlyGridModals.openCreateModal(
-                `${route}/create?modal=1${tierQueryAmp}`,
+                `${route}/create?modal=1`,
                 mod,
                 () => { fetchDate(); },
                 'create',
@@ -180,7 +177,7 @@
         }
         if (btn.tagName !== 'A') {
             event.preventDefault();
-            globalThis.AmmonlySafeRedirector?.safeRedirect(`${route}/create${tierQuery}`, route);
+            globalThis.AmmonlySafeRedirector?.safeRedirect(`${route}/create`, route);
         }
     }
 
@@ -196,11 +193,9 @@
         if (tryOpenCalendarDrawerAction(mod, recordId, 'duplicate', fetchDate)) {
             return;
         }
-        const tierParam = resolveActiveTier(state);
-        const tierQueryAmp = tierParam ? `&tier=${encodeURIComponent(tierParam)}` : '';
         if (btn.dataset.presentation === 'modal' && globalThis.AmmonlyGridModals?.openCreateModal) {
             globalThis.AmmonlyGridModals.openCreateModal(
-                `${route}/create?modal=1&duplicate_from=${recordId}${tierQueryAmp}`,
+                `${route}/create?modal=1&duplicate_from=${recordId}`,
                 mod,
                 () => { fetchDate(); },
                 'duplicate'
@@ -208,7 +203,7 @@
             return;
         }
         globalThis.AmmonlySafeRedirector?.safeRedirect(
-            `${route}/create?duplicate_from=${recordId}${tierQueryAmp}`,
+            `${route}/create?duplicate_from=${recordId}`,
             route
         );
     }
@@ -274,11 +269,14 @@
 
         try {
             const tierParam = resolveActiveTier(null);
-            const tierQs = tierParam ? `?tier=${encodeURIComponent(tierParam)}` : '';
             const token = document.querySelector('meta[name="csrf-token"]')?.getAttribute('content') || '';
-            const res = await fetch(`/htmx/engine/${targetModule}/${recordId}${tierQs}`, {
+            const res = await globalThis.AmmonlyApiClient.raw(`/htmx/engine/${targetModule}/${recordId}`, {
                 method: 'DELETE',
-                headers: { 'Accept': 'application/json', 'X-CSRF-Token': token },
+                headers: {
+                    'Accept': 'application/json',
+                    'X-CSRF-Token': token,
+                    ...(tierParam ? { 'X-Admin-Tier': tierParam } : {}),
+                },
             });
 
             if (modalEl && globalThis.bootstrap?.Modal) {
@@ -312,12 +310,18 @@
 
         try {
             const tierParam = resolveActiveTier(null);
-            const tierQs = tierParam ? `?tier=${encodeURIComponent(tierParam)}` : '';
             const token = document.querySelector('meta[name="csrf-token"]')?.getAttribute('content') || '';
-            const res = await fetch(`/htmx/engine/${targetModule}/${recordId}/status/${targetStatus}${tierQs}`, {
-                method: 'POST',
-                headers: { 'Accept': 'application/json', 'X-CSRF-Token': token },
-            });
+            const res = await globalThis.AmmonlyApiClient.raw(
+                `/htmx/engine/${targetModule}/${recordId}/status/${targetStatus}`,
+                {
+                    method: 'POST',
+                    headers: {
+                        'Accept': 'application/json',
+                        'X-CSRF-Token': token,
+                        ...(tierParam ? { 'X-Admin-Tier': tierParam } : {}),
+                    },
+                }
+            );
 
             if (res.ok) {
                 fetchDate();
@@ -344,17 +348,17 @@
 
         try {
             const tierParam = resolveActiveTier(state);
-            const tierQs = tierParam ? `?tier=${encodeURIComponent(tierParam)}` : '';
-            const rawUrl = `/htmx/engine/${encodeURIComponent(targetModule)}/${encodeURIComponent(recordId)}${tierQs}`;
+            const rawUrl = `/htmx/engine/${encodeURIComponent(targetModule)}/${encodeURIComponent(recordId)}`;
             const url = globalThis.AmmonlyUtils?.prefixPath ? globalThis.AmmonlyUtils.prefixPath(rawUrl) : rawUrl;
             const token = document.querySelector('meta[name="csrf-token"]')?.getAttribute('content') || '';
-            const res = await fetch(url, {
+            const res = await globalThis.AmmonlyApiClient.raw(url, {
                 method: 'PUT',
                 headers: {
                     'Content-Type': 'application/json',
                     'Accept': 'application/json',
                     'X-CSRF-Token': token,
                     'X-Requested-With': 'XMLHttpRequest',
+                    ...(tierParam ? { 'X-Admin-Tier': tierParam } : {}),
                 },
                 body: JSON.stringify({ is_default: 1 }),
             });

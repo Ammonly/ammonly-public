@@ -76,7 +76,7 @@ final readonly class CentralEngineContextResolver
         );
         $activeInstance = $this->resolveRemoteInstance($safeLevel);
         if ($activeInstance !== null) {
-            $remoteUsers = $this->resolveGateway()->fetchRemoteUsers($activeInstance);
+            $remoteUsers = $this->resolveGateway($context)->fetchRemoteUsers($activeInstance);
             if (!empty($remoteUsers)) {
                 $contextData['user_options'] = $remoteUsers;
             }
@@ -169,7 +169,7 @@ final readonly class CentralEngineContextResolver
         $activeInstance = $this->resolveRemoteInstance($safeLevel);
         if ($activeInstance !== null) {
             Support\RemoteCrudAccessGuard::authorizeOperation($this->crudService, $moduleName, $context, 'read');
-            $remoteRes = $this->fetchRemoteRecord($activeInstance, $moduleName, $id);
+            $remoteRes = $this->fetchRemoteRecord($activeInstance, $moduleName, $id, $context);
             $rawRecord = $remoteRes['data']['record'] ?? $remoteRes['record'] ?? $remoteRes['data'] ?? $remoteRes;
 
             return is_array($rawRecord)
@@ -186,10 +186,14 @@ final readonly class CentralEngineContextResolver
      *
      * @return array<mixed>
      */
-    private function fetchRemoteRecord(UserInstance $instance, string $moduleName, int $id): array
-    {
+    private function fetchRemoteRecord(
+        UserInstance $instance,
+        string $moduleName,
+        int $id,
+        ?PermissionContext $context = null,
+    ): array {
         try {
-            return $this->resolveGateway()->fetchRecord($instance, $moduleName, $id);
+            return $this->resolveGateway($context)->fetchRecord($instance, $moduleName, $id);
         } catch (RemoteInstanceApiException $e) {
             throw $e->getCode() === 404 ? RecordNotFoundException::forId($moduleName, $id) : $e;
         }
@@ -242,7 +246,7 @@ final readonly class CentralEngineContextResolver
         $activeInstance = $this->resolveRemoteInstance($safeLevel);
         if ($activeInstance !== null) {
             Support\RemoteCrudAccessGuard::authorizeOperation($this->crudService, $moduleName, $context, 'read');
-            $remoteRes = $this->resolveGateway()->fetchNavigation(
+            $remoteRes = $this->resolveGateway($context)->fetchNavigation(
                 $activeInstance,
                 $moduleName,
                 $id,
@@ -270,8 +274,8 @@ final readonly class CentralEngineContextResolver
         return SystemLevelResolver::resolveCrossTierInstance($level);
     }
 
-    private function resolveGateway(): RemoteInstanceEngineGatewayInterface
+    private function resolveGateway(?PermissionContext $context = null): RemoteInstanceEngineGatewayInterface
     {
-        return $this->remoteGateway ?? new RemoteInstanceEngineGateway(new RemoteInstanceApiClient());
+        return Support\RemoteCrudAccessGuard::resolveGateway($this->remoteGateway, $context);
     }
 }

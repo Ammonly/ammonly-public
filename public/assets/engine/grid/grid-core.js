@@ -15,6 +15,15 @@
     const Table = () => globalThis.AmmonlyGridTableRender;
     const Filters = () => globalThis.AmmonlyGridColumnFilters;
 
+    function registerScopedKeydown(scopeId, handler) {
+        if (globalThis.AmmonlyKeyboardManager?.registerScoped) {
+            globalThis.AmmonlyKeyboardManager.registerScoped(scopeId, handler);
+            return;
+        }
+        const docRef = globalThis.document;
+        docRef?.addEventListener?.('keydown', handler);
+    }
+
     function syncSearchUrlParam(searchVal) {
         try {
             const url = new URL(globalThis.location.href);
@@ -30,13 +39,9 @@
             const parsed = JSON.parse(rawJson);
             if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) return;
             for (const [k, v] of Object.entries(parsed)) {
-                if (typeof v === 'string' && v.trim() !== '') {
-                    target[k] = v.trim();
-                }
+                if (typeof v === 'string' && v.trim() !== '') target[k] = v.trim();
             }
-        } catch (err) {
-            console.warn('Failed to parse user filters:', err);
-        }
+        } catch (err) { console.warn('Failed to parse user filters:', err); }
     }
 
     function parseInitialGridFilters(scriptTag, initialUrlParams) {
@@ -71,7 +76,7 @@
             module: ds.module, api: ds.api, ...readDatasetMeta(ds, ds.module),
             filterId: defaultFilterId > 0 ? defaultFilterId : null, page: 1,
             recordStatus: rawUserStatus !== '' && !Number.isNaN(parsedStatus) ? parsedStatus : null,
-            level: initialUrlParams.get('level') || initialUrlParams.get('tier') || ds.level || null,
+            level: ds.level || document.body?.dataset?.managedTier || null,
             search: (initialUrlParams.get('search') || '').trim(),
             filters: parseInitialGridFilters(scriptTag, initialUrlParams),
             total: 0, totalPages: 0, availableLetters: null, cachedLettersSignature: null,
@@ -92,12 +97,13 @@
         });
     }
 
-    function resolveActiveGridLevel(state, moduleName, urlParams) {
+    function resolveActiveGridLevel(state, moduleName) {
         if (state.level) return state.level;
-        const fromUrl = urlParams.get('level') || urlParams.get('tier');
-        if (fromUrl) return fromUrl;
         const levelEl = document.getElementById(`engine-level-select-${moduleName}`);
-        return (levelEl instanceof HTMLSelectElement || levelEl instanceof HTMLInputElement) ? levelEl.value : null;
+        if (levelEl instanceof HTMLSelectElement || levelEl instanceof HTMLInputElement) {
+            return levelEl.value || null;
+        }
+        return document.body?.dataset?.managedTier || null;
     }
 
     function appendAlphabetQueryParams(params, state, moduleName, activeLevel, activeFilterId) {
@@ -192,7 +198,7 @@
         onClick((e) => Tabs()?.handleAddFilterClick?.(e));
         onClick((e) => Tabs()?.handleEditFilterClick?.(e));
         onClick((e) => Tabs()?.handleDuplicateFilterClick?.(e));
-        onClick((e) => Tabs()?.handleFilterTabEvent(e));
+        onClick((e) => Tabs()?.handleFilterTabEvent(e, state, moduleName, fetchDate));
         document.addEventListener('contextmenu', (e) => Tabs()?.handleFilterTabEvent(e));
         onClick((e) => Filters()?.handleSegmentedStatusClick(e, state, moduleName, fetchDate));
         onClick((e) => Actions()?.handleDeleteRecordClick(e, moduleName));
@@ -217,7 +223,7 @@
             Filters()?.handleFilterInput(e, state, moduleName, fetchDate);
         });
         document.addEventListener('change', (e) => Filters()?.handleFilterInput(e, state, moduleName, fetchDate));
-        document.addEventListener('keydown', (e) => {
+        registerScopedKeydown(`grid_core_${moduleName}`, (e) => {
             handleQuickSearchEvent(e, state, moduleName, fetchDate, true);
             Filters()?.handleFilterKeydown(e, state, moduleName, fetchDate);
         });
@@ -246,8 +252,18 @@
         globalThis.AmmonlyGridFilterColumns?.initHorizontalColumnReorder?.(moduleName, state);
     }
 
-    let activeState = null;
-    let activeFetchDate = null;
+    function handlePaginationClick(event, state, fetchDate) {
+        event.preventDefault();
+        const link = event.target.closest('[data-page]');
+        if (!link || link.closest('.disabled')) return;
+        const p = Number.parseInt(link.dataset.page, 10);
+        if (Number.isNaN(p) || p < 1 || p > state.totalPages || p === state.page) return;
+        state.page = p;
+        state.reuseFacets = true;
+        fetchDate();
+    }
+
+    let activeState = null, activeFetchDate = null;
 
     function initEngineGrid() {
         const scriptTag = document.currentScript || document.querySelector('script[data-module]');
@@ -268,9 +284,9 @@
                 params.append('record_status', String(state.recordStatus));
             }
             const urlParams = new URLSearchParams(globalThis.location.search);
-            const activeLevel = resolveActiveGridLevel(state, moduleName, urlParams);
-            if (activeLevel) params.append('level', activeLevel);
-            const activeFilterId = urlParams.get('filter') || urlParams.get('filter_id');
+            const activeLevel = resolveActiveGridLevel(state, moduleName);
+            const activeFilterId = urlParams.get('filter') || urlParams.get('filter_id')
+                || (state._xhrFilterOverride ? String(state._xhrFilterOverride) : '');
             if (activeFilterId) params.append('filter_id', activeFilterId);
             if (state.search && state.search.trim() !== '') params.set('search', state.search.trim());
             for (const [key, value] of Object.entries(state.filters)) {
@@ -290,9 +306,8 @@
             if (!tableBody) return;
             renderGridLoadingRow(tableBody);
             try {
-                const response = await fetch(`${state.api}?${buildQueryString()}`, {
-                    headers: { 'Accept': 'application/json', 'X-Requested-With': 'XMLHttpRequest' },
-                });
+                const reqOpts = state.level ? { tier: state.level } : undefined;
+                const response = await globalThis.AmmonlyApiClient.raw(`${state.api}?${buildQueryString()}`, reqOpts);
                 if (!response.ok) throw new Error(`HTTP ${response.status}`);
                 const json = await response.json();
                 if (!json.success || !Array.isArray(json.data.records)) {
@@ -300,27 +315,14 @@
                     return;
                 }
                 applyFetchedGridPayload(json.data, state, {
-                    moduleName, tableBody, paginationId, infoId, handlePaginationClick,
+                    moduleName, tableBody, paginationId, infoId,
+                    handlePaginationClick: (e) => handlePaginationClick(e, state, fetchDate),
                 });
             } catch (error) {
                 globalThis.AmmonlyGridFormatter?.renderError?.(
                     tableBody, error instanceof Error ? error.message : 'Network error'
                 );
             }
-        }
-
-        function handlePaginationClick(event) {
-            event.preventDefault();
-            const link = event.target.closest('[data-page]');
-            if (!link || link.closest('.disabled')) return;
-            const targetPage = Number.parseInt(link.dataset.page, 10);
-            if (Number.isNaN(targetPage) || targetPage < 1 || targetPage > state.totalPages
-                || targetPage === state.page) {
-                return;
-            }
-            state.page = targetPage;
-            state.reuseFacets = true;
-            fetchDate();
         }
 
         function handleSortClick(event) {
@@ -350,9 +352,7 @@
 
     function ensureLoaded(moduleName) {
         if (!activeState?._readyForLazyFetch || activeState._initialLoaded
-            || (moduleName && activeState.module !== moduleName)) {
-            return;
-        }
+            || (moduleName && activeState.module !== moduleName)) return;
         activeState._initialLoaded = true;
         activeFetchDate?.();
     }
@@ -378,11 +378,7 @@
     }
 
     globalThis.AmmonlyGridCore = {
-        initEngineGrid,
-        ensureLoaded,
-        getCurrentState: () => activeState,
-        refreshCurrentGrid: () => activeFetchDate?.(),
-        applyCardsSort,
-        applyCardsQuickSearch,
+        initEngineGrid, ensureLoaded, getCurrentState: () => activeState,
+        refreshCurrentGrid: () => activeFetchDate?.(), applyCardsSort, applyCardsQuickSearch,
     };
 })();

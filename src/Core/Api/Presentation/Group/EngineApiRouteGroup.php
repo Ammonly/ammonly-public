@@ -265,7 +265,7 @@ final readonly class EngineApiRouteGroup
                 ?? $this->factory->createResponse(404),
             $action === 'relation-options'     => $this->engineApi?->actionRelationOptions($req, $mod, $ctx)
                 ?? $this->factory->createResponse(404),
-            $action === 'fields'               => $this->engineApi?->actionFields($mod, $ctx)
+            $action === 'fields'               => $this->engineApi?->actionFields($mod, $ctx, $req)
                 ?? $this->factory->createResponse(404),
             $action === 'schema'               => $this->engineApi?->actionSchema($mod, $ctx, $req)
                 ?? $this->factory->createResponse(404),

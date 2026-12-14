@@ -91,6 +91,9 @@ final class SqlLayoutRepository implements LayoutRepositoryInterface
     /** @var array<string, list<array<string, mixed>>>|null */
     private ?array $pluginsByPositionCache = null;
 
+    /** @var array<int, bool>|null */
+    private ?array $activeModulesCache = null;
+
     private bool $hasAnySeededWidgets = false;
 
     public function __construct(
@@ -187,6 +190,9 @@ final class SqlLayoutRepository implements LayoutRepositoryInterface
         if ($rt === '' || $rt === '*' || $rt === $req) {
             return true;
         }
+        if ((str_starts_with($req, 'storefront_') || str_starts_with($req, 'shop_theme_')) && $rt === 'shop') {
+            return true;
+        }
 
         return $req === 'authenticated' && $rt === 'tabler';
     }
@@ -249,7 +255,11 @@ final class SqlLayoutRepository implements LayoutRepositoryInterface
             $this->hasAnySeededWidgets = $rows !== [];
             $grouped = [];
             foreach ($rows as $row) {
-                if (!is_array($row) || (isset($row['is_active']) && (int) $row['is_active'] !== 1)) {
+                if (
+                    !is_array($row)
+                    || (isset($row['is_active']) && (int) $row['is_active'] !== 1)
+                    || !$this->isOwnerModuleActive($row)
+                ) {
                     continue;
                 }
                 $normalized = HeadScriptPluginNormalizer::normalizePluginRow($row);
@@ -288,11 +298,52 @@ final class SqlLayoutRepository implements LayoutRepositoryInterface
             /** @var mixed $row */
             $row = $stmt->fetch(PDO::FETCH_ASSOC);
 
-            return is_array($row) ? HeadScriptPluginNormalizer::normalizePluginRow($row) : null;
+            return (is_array($row) && $this->isOwnerModuleActive($row))
+                ? HeadScriptPluginNormalizer::normalizePluginRow($row)
+                : null;
         } catch (Exception $e) {
             error_log('[SqlLayoutRepository] findPluginByKey notice: ' . $e->getMessage());
             return null;
         }
+    }
+
+    /** @param array<string, mixed> $row */
+    private function isOwnerModuleActive(array $row): bool
+    {
+        $ownerModId = isset($row['owner_module_id']) ? (int) $row['owner_module_id'] : 0;
+        if ($ownerModId <= 0) {
+            return true;
+        }
+        $activeMap = $this->loadActiveModulesMap();
+
+        return $activeMap === [] || !array_key_exists($ownerModId, $activeMap) || $activeMap[$ownerModId];
+    }
+
+    /** @return array<int, bool> */
+    private function loadActiveModulesMap(): array
+    {
+        if ($this->activeModulesCache !== null) {
+            return $this->activeModulesCache;
+        }
+        $modTable = $this->tablePrefix . 'core_module_records';
+        $cols = SqlTableSchemaHelper::getTableColumns($this->pdo, $modTable);
+        $map = [];
+        if (isset($cols['id'], $cols['is_active'])) {
+            $saCheck = isset($cols['special_access']) ? ' AND `special_access` = 1' : '';
+            try {
+                $safe = SqlIdentifierValidator::quote($modTable);
+                $stmt = $this->pdo->query(
+                    "SELECT `id`, CASE WHEN `is_active` = 1{$saCheck} THEN 1 ELSE 0 END AS `ok` FROM {$safe}"
+                );
+                foreach (($stmt !== false ? $stmt->fetchAll(PDO::FETCH_ASSOC) : []) as $r) {
+                    $map[(int) $r['id']] = ((int) ($r['ok'] ?? 0)) === 1;
+                }
+            } catch (Exception $e) {
+                error_log('[SqlLayoutRepository] loadActiveModulesMap notice: ' . $e->getMessage());
+            }
+        }
+
+        return $this->activeModulesCache = $map;
     }
 
     private function resolveWidgetColumnSql(string $widgetsTable): string

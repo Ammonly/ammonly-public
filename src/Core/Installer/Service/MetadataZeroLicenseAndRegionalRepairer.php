@@ -148,7 +148,6 @@ final readonly class MetadataZeroLicenseAndRegionalRepairer
     /** @param array<string, bool> $existingTables */
     private function repairWorkloadModuleFlagsAndIds(string $prefix, string $driver, array $existingTables): int
     {
-        $crmPrefix = AppTier::crm()->prefix();
         $shopPrefix = AppTier::shop()->prefix();
         $tbl = $prefix . 'core_module_records';
         if ($prefix === AppTier::panel()->prefix() || !isset($existingTables[$tbl])) {
@@ -157,16 +156,15 @@ final readonly class MetadataZeroLicenseAndRegionalRepairer
         $cols = $this->fetchColumns($tbl, $driver);
         $repairs = 0;
         if (isset($cols['is_configuration'], $cols['is_panel_managed'], $cols['system_key'])) {
-            if ($prefix === AppTier::crm()->prefix()) {
-                $desc = 'Catalog of content, product, and service categories in the system';
-                $repairs += $this->execAffected(
-                    "UPDATE `{$crmPrefix}core_module_records` SET `is_configuration` = 0, `is_panel_managed` = 1, "
-                    . "`system_key` = 'panel.categories', `allowed_hosts` = '[1]', `description` = '{$desc}' "
-                    . "WHERE `id` = 94 AND `name` = 'categories' AND (`is_configuration` != 0 "
-                    . "OR `is_panel_managed` != 1 OR `system_key` != 'panel.categories' "
-                    . "OR COALESCE(`allowed_hosts`, '') != '[1]' OR COALESCE(`description`, '') != '{$desc}')"
-                );
-            } elseif ($prefix === AppTier::shop()->prefix()) {
+            $desc = 'Catalog of content, product, and service categories in the system';
+            $repairs += $this->execAffected(
+                "UPDATE `{$prefix}core_module_records` SET `is_configuration` = 0, `is_panel_managed` = 1, "
+                . "`system_key` = 'panel.categories', `allowed_hosts` = '[1]', `description` = '{$desc}' "
+                . "WHERE `id` = 94 AND `name` = 'categories' AND (`is_configuration` != 0 "
+                . "OR `is_panel_managed` != 1 OR `system_key` != 'panel.categories' "
+                . "OR COALESCE(`allowed_hosts`, '') != '[1]' OR COALESCE(`description`, '') != '{$desc}')"
+            );
+            if ($prefix === AppTier::shop()->prefix()) {
                 $repairs += $this->execAffected(
                     "UPDATE `{$shopPrefix}core_module_records` SET `is_configuration` = 0, `is_panel_managed` = 0, "
                     . "`system_key` = '' WHERE `name` IN ('shop_shipping_methods', 'shop_payment_methods') "

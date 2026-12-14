@@ -19,17 +19,11 @@
      * @param {string} str Input string.
      * @return {string} Escaped HTML string.
      */
-    function escapeHtml(str) {
-        if (!str) {
-            return "";
-        }
-        return String(str)
-            .replaceAll("&", "&amp;")
-            .replaceAll("<", "&lt;")
-            .replaceAll(">", "&gt;")
-            .replaceAll('"', "&quot;")
-            .replaceAll("'", "&#039;");
-    }
+    const escapeHtml = (val) => globalThis.AmmonlyUtils?.escapeHtml
+        ? globalThis.AmmonlyUtils.escapeHtml(val)
+        : String(val ?? "").replace(/[&<>"']/g, (c) => (
+            { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#039;" }[c]
+        ));
 
     /**
      * Extracts uppercase avatar initials from a recipient name or email.
@@ -151,7 +145,7 @@
             const url = typeof globalThis.AmmonlyUtils?.prefixPath === "function"
                 ? globalThis.AmmonlyUtils.prefixPath("/api/v1/mail/webmail/organization-domains")
                 : "/api/v1/mail/webmail/organization-domains";
-            const res = await fetch(url, {
+            const res = await globalThis.AmmonlyApiClient.raw(url, {
                 credentials: "same-origin",
                 headers: {
                     "X-Requested-With": "XMLHttpRequest",

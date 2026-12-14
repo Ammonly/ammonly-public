@@ -13,6 +13,7 @@ return [
     'layout_plugin_type' => 'Plugin Category',
     'layout_widget_type' => 'Plugin Type',
     'Authenticated Users Only' => 'Authenticated Users Only',
+    'B2B Verified Companies Only' => 'B2B Verified Companies Only',
     'H5 — Compact Heading' => 'H5 — Compact Heading',
     'H6 — Small Label Heading' => 'H6 — Small Label Heading',
     'Raw Output (No Wrapper)' => 'Raw Output (No Wrapper)',

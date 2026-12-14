@@ -4,7 +4,7 @@
     @description Software Libraries and Dependencies Catalog View.
     Supports interactive column sorting, column search filters, category tabs, and word-wrapped cell presentation.
 #}
-{% extends "layouts/admin_main.twig" %}
+{% extends active_shell_template.twig_template|default("layouts/admin_main.twig") %}
 
 {% block styles %}
 <link rel="stylesheet" href="{{ asset('/assets/modules/about/about-libraries.css') }}">

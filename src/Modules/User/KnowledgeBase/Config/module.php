@@ -19,7 +19,7 @@ return [
     'table_alias'      => 'kb',
     'primary_key'      => 'id',
     'route_url'        => '/knowledge-base',
-    'api_endpoint'     => '/htmx/engine/knowledge_base/list',
+    'api_endpoint'     => '/api/v1/engine/knowledge_base/list',
     'icon_class'       => 'bi bi-journal-bookmark',
     'description'      => 'Engineering knowledge base, troubleshooting articles, and ticket solutions',
     'tier_id'          => 3,

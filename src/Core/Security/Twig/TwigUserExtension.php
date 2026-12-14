@@ -101,14 +101,36 @@ final class TwigUserExtension extends AbstractAttributeTwigExtension implements
     #[AsTwigFunction('current_user')]
     public function getCurrentUser(): array
     {
-        if ($this->session !== null && $this->session->has('user')) {
+        if ($this->session === null) {
+            return [];
+        }
+        if ($this->session->has('user')) {
             $user = $this->session->get('user');
             if (is_array($user)) {
                 return $user;
             }
         }
 
-        return [];
+        return $this->resolveShopCustomerUser();
+    }
+
+    /** @return array<string, mixed> */
+    private function resolveShopCustomerUser(): array
+    {
+        if ($this->session === null) {
+            return [];
+        }
+        $cust = $this->session->get('shop_customer');
+        if (is_array($cust) && !empty($cust['id'])) {
+            return $cust;
+        }
+        $custId = (int) ($this->session->get('shop_customer_id') ?? 0);
+        $name = (string) $this->session->get('shop_customer_name', '');
+
+        return $custId > 0 ? [
+            'id' => $custId, 'name' => $name, 'username' => $name,
+            'email' => (string) $this->session->get('shop_customer_email', ''),
+        ] : [];
     }
 
     #[AsTwigFunction('current_user_name')]

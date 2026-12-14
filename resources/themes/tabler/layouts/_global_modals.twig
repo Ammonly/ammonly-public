@@ -17,16 +17,17 @@
 <!-- Centered Record Password Change Modal (OWASP ASVS 5 & NIST) -->
 {% include 'layouts/_record_password_modal.twig' %}
 
-{% if app_profile == 'crm' %}
+{% set tier_caps = active_tier_capabilities|default([]) %}
+{% if 'dav' in tier_caps %}
 <!-- Mobile Phone Synchronization Modal -->
 {% include 'layouts/_phone_sync_modal.twig' %}
 {% endif %}
 {% set bext_allowed = (
-    app_profile == 'crm'
+    'sales' in tier_caps
     and can_action('browser_extension_capture', 'contacts')
     and can_action('create', 'contacts')
 ) or (
-    app_profile == 'helpdesk'
+    'support' in tier_caps
     and can_action('browser_extension_capture', 'tickets')
     and can_action('create', 'tickets')
 ) %}

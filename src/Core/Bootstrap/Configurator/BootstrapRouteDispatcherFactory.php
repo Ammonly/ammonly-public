@@ -11,6 +11,7 @@ defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 use App\Core\Access\Presentation\Web\AccessWebController;
 use App\Core\Api\Presentation\ApiDispatcher;
 use App\Core\Api\Presentation\Web\OpenApiDocController;
+use App\Core\Bootstrap\Support\LazyServiceProxyFactory;
 use App\Core\DataExchange\Application\Service\DataExportService;
 use App\Core\DataExchange\Application\Service\DataImportService;
 use App\Core\DataExchange\Infrastructure\Repository\SqlImportJobRepository;
@@ -118,13 +119,17 @@ final readonly class BootstrapRouteDispatcherFactory
         $pdo = $engineFactory->universalCrudService->getPersistenceManager()->getPdo();
         $contextFactory = new PermissionContextFactory($this->session, $pdo, $appProfile);
         $permissionGuard = $engineFactory->universalCrudService->getPermissionGuard();
-        $openApiDocController = new OpenApiDocController(
-            $this->psr17Factory,
-            $sec->twig,
-            $sec->activeProfile,
-            new \App\Core\Api\Application\Compiler\TierApiCompilerService($pdo),
-            $contextFactory,
-            $permissionGuard
+        $psr17 = $this->psr17Factory;
+        $openApiDocController = LazyServiceProxyFactory::proxy(
+            OpenApiDocController::class,
+            static fn(): OpenApiDocController => new OpenApiDocController(
+                $psr17,
+                $sec->twig,
+                $sec->activeProfile,
+                new \App\Core\Api\Application\Compiler\TierApiCompilerService($pdo),
+                $contextFactory,
+                $permissionGuard
+            )
         );
         $jsErrorLogApiController = new JsErrorLogApiController(
             $this->psr17Factory,
@@ -133,7 +138,14 @@ final readonly class BootstrapRouteDispatcherFactory
         );
         $authMiddleware = new AuthenticatedOnlyMiddleware($this->currentUser, $this->psr17Factory, $this->session);
         $guestMiddleware = new GuestOnlyMiddleware($this->currentUser, $this->psr17Factory);
-        $extra = $this->buildExtraControllers($sec, $appProfile, $pdo, $metadataRepo, $engineFactory);
+        $extraCache = null;
+        $resolveExtra = static function () use (
+            &$extraCache, $psr17, $sec, $appProfile, $pdo, $metadataRepo, $engineFactory
+        ): array {
+            return $extraCache ??= self::buildExtraControllers(
+                $psr17, $sec, $appProfile, $pdo, $metadataRepo, $engineFactory
+            );
+        };
 
         return [
             OpenApiDocController::class                    => $openApiDocController,
@@ -191,10 +203,19 @@ final readonly class BootstrapRouteDispatcherFactory
             QuoteConversionWebController::class            => $context['quote_conversion_web'] ?? null,
             CurrenciesWebController::class                 => $context['currencies_web'] ?? null,
             LanguageTranslationsApiController::class       => $engineFactory->languageTranslationsApiController,
-            DataExchangeHtmxController::class              => $extra['data_exchange_htmx'],
-            ModuleBuilderWebController::class              => $extra['module_builder_web'],
+            DataExchangeHtmxController::class              => LazyServiceProxyFactory::proxy(
+                DataExchangeHtmxController::class,
+                static fn(): DataExchangeHtmxController => $resolveExtra()['data_exchange_htmx']
+            ),
+            ModuleBuilderWebController::class              => LazyServiceProxyFactory::proxy(
+                ModuleBuilderWebController::class,
+                static fn(): ModuleBuilderWebController => $resolveExtra()['module_builder_web']
+            ),
             CalendarRsvpWebController::class               => $context['calendar_rsvp_web'] ?? null,
-            BuildersHubWebController::class                => $extra['builders_hub_web'],
+            BuildersHubWebController::class                => LazyServiceProxyFactory::proxy(
+                BuildersHubWebController::class,
+                static fn(): BuildersHubWebController => $resolveExtra()['builders_hub_web']
+            ),
             AboutRequirementsWebController::class          => $engineFactory->aboutRequirementsWebController,
             FilterColumnsApiController::class              => $engineFactory->filterColumnsApiController,
         ];
@@ -210,6 +231,9 @@ final readonly class BootstrapRouteDispatcherFactory
         $opt = static fn(string $id): ?object => $container->has($id) && is_object($svc = $container->get($id))
             ? $svc
             : null;
+
+        $davCtrl = $opt(DavSetupWebController::class);
+        $twigEnv = $opt(TwigEnvironment::class);
 
         /** @psalm-suppress MixedArgument */
         return new BootstrapRouteDispatcher(
@@ -233,10 +257,11 @@ final readonly class BootstrapRouteDispatcherFactory
             $container->get(Psr17Factory::class),
             $opt(InstanceContextManagerInterface::class),
             $opt(RelationMmApiController::class),
-            $opt(DavSetupWebController::class),
+            ($davCtrl instanceof DavSetupWebController && $twigEnv instanceof TwigEnvironment)
+                ? $davCtrl->withTwig($twigEnv) : $davCtrl,
             $opt(WebmailWebController::class),
             $opt(WebmailHtmxController::class),
-            $opt(TwigEnvironment::class),
+            $twigEnv,
             $opt(MediaUploadApiControllerInterface::class),
             $opt(DocumentDownloadWebController::class),
             $opt(MapWebController::class),
@@ -294,12 +319,7 @@ final readonly class BootstrapRouteDispatcherFactory
         array $context
     ): BootstrapRouteDispatcher {
         $defs = $this->buildControllerDefinitions(
-            $sec,
-            $basePath,
-            $authController,
-            $apiDispatcher,
-            $engineFactory,
-            $context
+            $sec, $basePath, $authController, $apiDispatcher, $engineFactory, $context
         );
         $container = ContainerConfigurator::create($defs);
 
@@ -313,7 +333,8 @@ final readonly class BootstrapRouteDispatcherFactory
      *     builders_hub_web: BuildersHubWebController
      * }
      */
-    private function buildExtraControllers(
+    private static function buildExtraControllers(
+        Psr17Factory $psr17Factory,
         SecurityAndTemplateConfigurator $sec,
         string $appProfile,
         \PDO $pdo,
@@ -325,51 +346,27 @@ final readonly class BootstrapRouteDispatcherFactory
         $tierPrefix = (new TierPrefixResolver())->resolvePrefix($appProfile);
         $pkgProviders = [
             new WorkflowPackageExportProvider(
-                new SqlWorkflowRepository($pdo, $tierPrefix),
-                $crudService,
-                $permissionGuard
+                new SqlWorkflowRepository($pdo, $tierPrefix), $crudService, $permissionGuard
             ),
         ];
         $exportService = new DataExportService($crudService, $pdo, $tierPrefix, $permissionGuard, $pkgProviders);
         $importService = new DataImportService(
-            $crudService,
-            $pdo,
-            $tierPrefix,
-            $permissionGuard,
-            DataImportService::MAX_SYNC_ROWS,
-            DataImportService::MAX_BACKGROUND_ROWS,
-            $pkgProviders
+            $crudService, $pdo, $tierPrefix, $permissionGuard,
+            DataImportService::MAX_SYNC_ROWS, DataImportService::MAX_BACKGROUND_ROWS, $pkgProviders
         );
-        $importJobRepo = new SqlImportJobRepository($pdo, $tierPrefix);
+        $dataExchangePortal = new \App\Core\DataExchange\Application\Service\DataExchangePortalService(
+            $metadataRepo, new SqlImportJobRepository($pdo, $tierPrefix)
+        );
         $dataExchangeHtmxController = new DataExchangeHtmxController(
-            $exportService,
-            $importService,
-            $metadataRepo,
-            null,
-            $sec->twig,
-            $this->psr17Factory,
-            $importJobRepo,
-            $permissionGuard
+            $exportService, $importService, $dataExchangePortal, $sec->twig, $psr17Factory, $permissionGuard
         );
-
         $moduleBuilderService = new ModuleBuilderService(
-            $pdo,
-            null,
-            $tierPrefix,
-            null,
-            null,
-            null,
-            null,
-            $permissionGuard
+            $pdo, null, $tierPrefix, null, null, null, null, $permissionGuard
         );
         $moduleBuilderWebController = new ModuleBuilderWebController(
-            $moduleBuilderService,
-            $sec->twig,
-            $this->psr17Factory,
-            $appProfile,
-            $permissionGuard
+            $moduleBuilderService, $sec->twig, $psr17Factory, $appProfile, $permissionGuard
         );
-        $buildersHubWebController = new BuildersHubWebController($this->psr17Factory, $permissionGuard);
+        $buildersHubWebController = new BuildersHubWebController($psr17Factory, $permissionGuard);
 
         return [
             'data_exchange_htmx' => $dataExchangeHtmxController,

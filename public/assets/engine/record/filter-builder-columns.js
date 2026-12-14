@@ -9,19 +9,21 @@
  */
 
 (function () {
-    function escapeHtml(str) {
-        if (str === null || str === undefined) return '';
-        return String(str)
-            .replaceAll('&', '&amp;')
-            .replaceAll('<', '&lt;')
-            .replaceAll('>', '&gt;')
-            .replaceAll('"', '&quot;')
-            .replaceAll("'", '&#039;');
+    function clearDomNode(n) {
+        if (!n) return;
+        if (globalThis.AmmonlyDom?.clear) globalThis.AmmonlyDom.clear(n);
+        else if (n.replaceChildren) n.replaceChildren();
+        else n.textContent = "";
     }
+    const escapeHtml = (val) => globalThis.AmmonlyUtils?.escapeHtml
+        ? globalThis.AmmonlyUtils.escapeHtml(val)
+        : String(val ?? "").replace(/[&<>"']/g, (c) => (
+            { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#039;" }[c]
+        ));
 
     function renderAvailableFields(container, availableFields, onAdd) {
         if (!container) return;
-        container.innerHTML = '';
+        clearDomNode(container);
         if (availableFields.length === 0) {
             container.innerHTML = '<div class="text-secondary small p-2">All fields added.</div>';
             return;
@@ -46,7 +48,7 @@
 
     function renderSelectedFields(container, selectedKeys, schemaFields, onMove, onRemove) {
         if (!container) return;
-        container.innerHTML = '';
+        clearDomNode(container);
         if (selectedKeys.length === 0) {
             container.innerHTML = '<div class="text-secondary small p-3 text-center">' +
                 'No columns selected. Click a field from the left list to add it.</div>';

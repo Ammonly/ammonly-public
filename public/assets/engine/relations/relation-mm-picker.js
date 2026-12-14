@@ -13,10 +13,12 @@
     const notifyToast = (type, msg) => (globalThis.AmmonlyUtils?.showToast || globalThis.showToast)?.(type, msg);
     let filterDebounceTimer = null;
 
-    function getCsrfToken() {
-        const meta = document.querySelector('meta[name="csrf-token"]');
-        return meta ? (meta.getAttribute("content") || "") : "";
-    }
+    const getCsrfToken = () => globalThis.AmmonlyApiClient?.getCsrfToken?.()
+        || globalThis.AmmonlyUtils?.getCsrfToken?.()
+        || (typeof document !== "undefined"
+            ? (document.querySelector?.('meta[name="csrf-token"]')?.getAttribute?.("content")
+                || document.querySelector?.('meta[name="csrf-token"]')?.content || "")
+            : "");
 
     async function handleOpenPickerClick(event) {
         const btn = event.target.closest('.btn-open-mm-picker');
@@ -53,7 +55,7 @@
 
         try {
             const url = `/htmx/engine/${sourceModule}/${sourceId}/relations/${targetModule}/picker`;
-            const res = await fetch(url, {
+            const res = await globalThis.AmmonlyApiClient.raw(url, {
                 headers: { 'X-Requested-With': 'XMLHttpRequest' }
             });
             if (res.ok) {
@@ -120,7 +122,7 @@
         try {
             const qs = params.toString();
             const url = `/htmx/engine/${sourceModule}/${sourceId}/relations/${targetModule}/picker?${qs}`;
-            const res = await fetch(url, {
+            const res = await globalThis.AmmonlyApiClient.raw(url, {
                 headers: { 'X-Requested-With': 'XMLHttpRequest' }
             });
             if (res.ok) {
@@ -252,7 +254,7 @@
 
         try {
             const url = `/htmx/engine/${sourceModule}/${sourceId}/relations/${targetModule}/link`;
-            const res = await fetch(url, {
+            const res = await globalThis.AmmonlyApiClient.raw(url, {
                 method: 'POST',
                 headers: {
                     'Content-Type': 'application/json',

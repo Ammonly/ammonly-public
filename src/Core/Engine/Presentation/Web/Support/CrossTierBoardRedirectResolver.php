@@ -73,7 +73,7 @@ final readonly class CrossTierBoardRedirectResolver
         $safeLevel = RemoteCrudAccessGuard::guardModuleAndLevel($this->crudService, $moduleName, $cleanLevel, $context);
         $target = $safeLevel !== null && trim($safeLevel) !== '' ? AppTier::tryFromProfile($safeLevel) : null;
         $active = $activeTier ?? (new TierPrefixResolver())->resolveTier();
-        if ($target === null || $target->isPanel() || !$active->isPanel()) {
+        if ($target === null || $target->isControlPlane() || !$active->isControlPlane()) {
             return null;
         }
         $route = $this->crudService->getMetadataRepository()->findModule($moduleName)->routeUrl;

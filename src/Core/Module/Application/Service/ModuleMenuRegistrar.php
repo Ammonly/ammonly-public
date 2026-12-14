@@ -75,7 +75,7 @@ final class ModuleMenuRegistrar
     {
         $allowedProfiles = $manifest->getAllowedProfiles();
         $currentTier = AppTier::tryFromPrefix($this->tablePrefix);
-        if ($currentTier !== null && !$currentTier->isPanel() && $manifest->isConfiguration()) {
+        if ($currentTier !== null && !$currentTier->isControlPlane() && $manifest->isConfiguration()) {
             return;
         }
         if ($currentTier !== null && !empty($allowedProfiles)

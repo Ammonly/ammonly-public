@@ -9,18 +9,20 @@
  */
 
 (function () {
+    const askConfirm = (msg) => (globalThis.AmmonlyModal?.confirm
+        ? globalThis.AmmonlyModal.confirm(msg)
+        : Promise.resolve(typeof globalThis["confirm"] !== "function" || Boolean(globalThis["confirm"](msg))));
     /**
      * Retrieves CSRF token from DOM meta tag or global header.
      *
      * @returns {string} CSRF token.
      */
-    function getCsrfToken() {
-        const meta = document.querySelector('meta[name="csrf-token"]');
-        if (meta) {
-            return meta.getAttribute('content') || '';
-        }
-        return '';
-    }
+    const getCsrfToken = () => globalThis.AmmonlyApiClient?.getCsrfToken?.()
+        || globalThis.AmmonlyUtils?.getCsrfToken?.()
+        || (typeof document !== "undefined"
+            ? (document.querySelector?.('meta[name="csrf-token"]')?.getAttribute?.("content")
+                || document.querySelector?.('meta[name="csrf-token"]')?.content || "")
+            : "");
 
     /**
      * Handles live search filtering on linked emails table rows.
@@ -170,7 +172,7 @@
         }
 
         const confirmMsg = `Are you sure you want to unlink email message "${subject}" from this ticket?`;
-        if (!globalThis.confirm(confirmMsg)) {
+        if (!(await askConfirm(confirmMsg))) {
             return;
         }
 
@@ -181,7 +183,7 @@
             const rawUrl = `/htmx/engine/tickets/${encodeURIComponent(ticketId)}`
                 + `/emails/unlink/${encodeURIComponent(emailId)}`;
             const url = globalThis.AmmonlyUtils?.prefixPath?.(rawUrl) || rawUrl;
-            const res = await fetch(url, {
+            const res = await globalThis.AmmonlyApiClient.raw(url, {
                 method: 'POST',
                 headers: {
                     'X-CSRF-Token': getCsrfToken(),
@@ -259,7 +261,7 @@
         }
 
         try {
-            const res = await fetch(`/htmx/engine/${moduleName}/${recordId}/emails/rescan`, {
+            const res = await globalThis.AmmonlyApiClient.raw(`/htmx/engine/${moduleName}/${recordId}/emails/rescan`, {
                 method: 'POST',
                 headers: {
                     'X-CSRF-Token': getCsrfToken(),

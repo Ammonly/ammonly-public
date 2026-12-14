@@ -14,7 +14,7 @@ return [
     'table_name' => \App\Core\Tier\Domain\Model\AppTier::from('crm')->moduleTable('project_tasks'),
     'table_alias' => 'tsk',
     'route_url' => '/project-tasks',
-    'api_endpoint' => '/htmx/engine/project_tasks/list',
+    'api_endpoint' => '/api/v1/engine/project_tasks/list',
     'icon_class' => 'bi bi-check2-square',
     'description' => 'Detailed work package and project task tracking',
     'tier' => 'crm',

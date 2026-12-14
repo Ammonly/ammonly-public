@@ -40,6 +40,7 @@ final readonly class ThreePlaneGatewayMiddleware implements MiddlewareInterface
         private ResponseFactoryInterface $responseFactory,
         private ResolvedApiRouteContextResolver $routeResolver = new ResolvedApiRouteContextResolver(),
         private bool $enforceHttps = false,
+        private ?\Yiisoft\Session\SessionInterface $session = null,
     ) {
     }
 
@@ -57,7 +58,8 @@ final readonly class ThreePlaneGatewayMiddleware implements MiddlewareInterface
         $gateError = $this->verifyTlsTransport($request)
             ?? $this->verifyPlanePayloadCap($request, $resolved->plane)
             ?? $this->verifyIdempotencyPrecondition($request, $resolved)
-            ?? $this->verifyWorkerSystemPlaneSignature($request, $resolved);
+            ?? $this->verifyWorkerSystemPlaneSignature($request, $resolved)
+            ?? $this->verifyPanelTabTierConsistency($request, $resolved);
         if ($gateError !== null) {
             return $gateError;
         }
@@ -185,5 +187,51 @@ final readonly class ThreePlaneGatewayMiddleware implements MiddlewareInterface
             ),
             default => null,
         };
+    }
+
+    private function verifyPanelTabTierConsistency(
+        ServerRequestInterface $request,
+        ResolvedApiRouteContext $resolved,
+    ): ?ResponseInterface {
+        $method = strtoupper($request->getMethod());
+        $tabTier = AppTier::tryFromProfile(strtolower(trim($request->getHeaderLine('X-Admin-Tier'))));
+        if (
+            $tabTier === null
+            || in_array($method, ['GET', 'HEAD', 'OPTIONS'], true)
+            || !$resolved->tier->isControlPlane()
+            || $request->getAttribute('internal_subrequest') === true
+            || str_ends_with($request->getUri()->getPath(), '/tier-context/switch')
+        ) {
+            return null;
+        }
+        $rawSess = $this->readPanelSessionTier($request);
+        $sessTier = is_string($rawSess) && trim($rawSess) !== '' ? AppTier::tryFromProfile(trim($rawSess)) : null;
+        if ($sessTier === null || $sessTier === $tabTier) {
+            return null;
+        }
+
+        return $this->jsonError(
+            $this->responseFactory,
+            sprintf(
+                'Managed tier context changed in another tab (tab: %s, active session: %s). Reload before saving.',
+                $tabTier->value,
+                $sessTier->value
+            ),
+            409,
+            ['code' => 'TIER_CONTEXT_CHANGED', 'active_tier' => $sessTier->value, 'tab_tier' => $tabTier->value]
+        );
+    }
+
+    private function readPanelSessionTier(ServerRequestInterface $request): mixed
+    {
+        $session = $request->getAttribute('session');
+        if (!$session instanceof \Yiisoft\Session\SessionInterface) {
+            $session = $this->session;
+        }
+        if ($session instanceof \Yiisoft\Session\SessionInterface && $session->isActive()) {
+            return $session->get('admin_active_tier');
+        }
+
+        return null;
     }
 }

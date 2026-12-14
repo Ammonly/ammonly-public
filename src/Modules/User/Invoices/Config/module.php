@@ -17,7 +17,7 @@ return [
     'table_name' => \App\Core\Tier\Domain\Model\AppTier::from('crm')->moduleTable('invoices'),
     'table_alias' => 'inv',
     'route_url' => '/invoices',
-    'api_endpoint' => '/htmx/engine/invoices/list',
+    'api_endpoint' => '/api/v1/engine/invoices/list',
     'icon_class' => $invoicesIcon,
     'description' => 'Sales e-invoices (FA(3)), named consumer invoices, advances, corrections, and visualizations',
     'tier_id' => 3,

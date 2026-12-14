@@ -6,6 +6,12 @@
  * touch swipe, zoom toggle, video slide), Client-Validated Back-in-Stock Alert, & CPQ Uploads.
  */
 (function initShopPdpLightboxAndActions(globalScope) {
+    function clearDomNode(n) {
+        if (!n) return;
+        if (globalThis.AmmonlyDom?.clear) globalThis.AmmonlyDom.clear(n);
+        else if (n.replaceChildren) n.replaceChildren();
+        else n.textContent = "";
+    }
     const doc = globalScope.document;
     if (!doc) return;
 
@@ -149,7 +155,7 @@
 
     function buildLightboxThumbs(thumbsWrap, onSelect) {
         if (!thumbsWrap || state.slides.length <= 1) return;
-        thumbsWrap.innerHTML = "";
+        clearDomNode(thumbsWrap);
         state.slides.forEach((slide, i) => {
             const btn = doc.createElement("button");
             btn.type = "button";

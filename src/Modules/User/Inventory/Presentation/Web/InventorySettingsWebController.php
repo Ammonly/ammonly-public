@@ -12,7 +12,6 @@ use App\Core\Engine\Application\Security\PermissionContextFactory;
 use App\Core\Engine\Application\Security\PermissionGuard;
 use App\Core\Engine\Application\Service\InventoryApplicationService;
 use App\Core\Engine\Domain\Model\PermissionContext;
-use App\Core\Engine\Domain\Repository\MetadataRepositoryInterface;
 use App\Core\Instance\Application\Service\InstanceContextManagerInterface;
 use Nyholm\Psr7\Factory\Psr17Factory;
 use Psr\Http\Message\ResponseInterface;
@@ -28,7 +27,6 @@ final readonly class InventorySettingsWebController
 
     public function __construct(
         private InventoryApplicationService $inventoryService,
-        private MetadataRepositoryInterface $metadataRepository,
         private TwigEnvironment $twig,
         private Psr17Factory $psr17Factory,
         private ?InstanceContextManagerInterface $instanceManager = null,
@@ -60,22 +58,19 @@ final readonly class InventorySettingsWebController
             return $denied;
         }
 
-        $module = $this->metadataRepository->findModuleById($moduleId);
+        $module = $this->inventoryService->findModuleById($moduleId);
         $fields = $this->inventoryService->getInventoryFields($moduleId);
         $activeInstance = $this->instanceManager?->getActiveInstance();
 
-        $html = $this->twig->render('inventory/index.twig', [
+        return (new \App\Core\Engine\Presentation\Web\Support\CentralModuleWorkspaceRenderer(
+            $this->twig,
+            $this->psr17Factory
+        ))->renderStandaloneWorkspace($request, 'inventory', 'inventory/index.twig', [
             'module'          => $module,
             'fields'          => $fields,
             'page_title'      => 'Dynamic Inventory Fields - ' . $module->label,
             'active_instance' => $activeInstance,
             'app_profile'     => $this->appProfile,
-        ]);
-
-        $response = $this->psr17Factory->createResponse(200)
-            ->withHeader('Content-Type', self::HTML_CONTENT_TYPE);
-        $response->getBody()->write($html);
-
-        return $response;
+        ], $ctx);
     }
 }

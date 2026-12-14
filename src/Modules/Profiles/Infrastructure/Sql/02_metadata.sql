@@ -14,7 +14,7 @@ INSERT INTO `p_core_module_records`
  `allowed_hosts`, `created_by`, `owner`)
 VALUES
 (83, 'crud', 'system_profiles', 'Profiles', '/system/profiles',
- '/htmx/engine/system_profiles/list', 'bi bi-person-badge', '1.0.0', 1, 1, 0, 'tree', 'panel', 1,
+ '/api/v1/engine/system_profiles/list', 'bi bi-person-badge', '1.0.0', 1, 1, 0, 'tree', 'panel', 1,
  'Permission profiles and module/field access control manager',
  'p_mod_profiles_records', 'prof', 'id', '[]', 1, 1)
 ON DUPLICATE KEY UPDATE

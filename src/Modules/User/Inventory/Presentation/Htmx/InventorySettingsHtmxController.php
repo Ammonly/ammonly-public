@@ -8,11 +8,11 @@ namespace App\Modules\Inventory\Presentation\Htmx;
 
 defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
+use App\Shared\Infrastructure\Validation\RequestValidationService;
 use App\Core\Engine\Application\Security\PermissionContextFactory;
 use App\Core\Engine\Application\Security\PermissionGuard;
 use App\Core\Engine\Application\Service\InventoryApplicationService;
 use App\Core\Engine\Domain\Model\PermissionContext;
-use App\Core\Engine\Domain\Repository\MetadataRepositoryInterface;
 use Exception;
 use Nyholm\Psr7\Factory\Psr17Factory;
 use Psr\Http\Message\ResponseInterface;
@@ -28,7 +28,6 @@ final readonly class InventorySettingsHtmxController
 
     public function __construct(
         private InventoryApplicationService $inventoryService,
-        private MetadataRepositoryInterface $metadataRepository,
         private TwigEnvironment $twig,
         private Psr17Factory $psr17Factory,
         private ?PermissionGuard $permissionGuard = null,
@@ -44,7 +43,7 @@ final readonly class InventorySettingsHtmxController
             return $denied;
         }
 
-        $module = $this->metadataRepository->findModuleById($moduleId);
+        $module = $this->inventoryService->findModuleById($moduleId);
         $fields = $this->inventoryService->getInventoryFields($moduleId);
 
         return $this->htmlResponse($this->twig->render('inventory/partials/fields_table.twig', [
@@ -61,7 +60,7 @@ final readonly class InventorySettingsHtmxController
             return $denied;
         }
 
-        $module = $this->metadataRepository->findModuleById($moduleId);
+        $module = $this->inventoryService->findModuleById($moduleId);
 
         return $this->htmlResponse($this->twig->render('inventory/partials/field_modal.twig', [
             'module' => $module,
@@ -76,8 +75,7 @@ final readonly class InventorySettingsHtmxController
             return $denied;
         }
 
-        $data = $request->getParsedBody();
-        $body = is_array($data) ? $data : [];
+        $body = RequestValidationService::extractBody($request);
 
         try {
             $fieldKey = trim((string) ($body['field_key'] ?? ''));

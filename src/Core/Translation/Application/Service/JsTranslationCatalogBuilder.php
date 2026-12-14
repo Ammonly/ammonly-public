@@ -178,13 +178,7 @@ final class JsTranslationCatalogBuilder implements ResettableCacheInterface
 
     private static function hasInterpolation(string ...$values): bool
     {
-        foreach ($values as $value) {
-            if (str_contains($value, '{{')) {
-                return true;
-            }
-        }
-
-        return false;
+        return array_any($values, static fn(string $value): bool => str_contains($value, '{{'));
     }
 
     public static function ensureStaticBundle(
@@ -212,7 +206,7 @@ final class JsTranslationCatalogBuilder implements ResettableCacheInterface
         }
         $targetDir = dirname($absFile);
         if (!$allowWrite || !is_dir($targetDir) || !is_writable($targetDir)) {
-            return null;
+            return self::isUsableExistingBundle($absFile) ? $relPath : null;
         }
 
         return self::writeBundleFile($normLocale, $normSurface, $baseDir, $absFile) ? $relPath : null;
@@ -303,6 +297,14 @@ final class JsTranslationCatalogBuilder implements ResettableCacheInterface
         return $out;
     }
 
+    private static function isUsableExistingBundle(string $absFile): bool
+    {
+        return is_file($absFile)
+            && is_readable($absFile)
+            && (filesize($absFile) ?: 0) > 64
+            && self::hasValidBundleHeader($absFile);
+    }
+
     private static function isStaticBundleFresh(string $absFile, string $baseDir, string $locale): bool
     {
         if (!is_file($absFile) || !is_readable($absFile) || (filesize($absFile) ?: 0) <= 64) {
@@ -326,10 +328,7 @@ final class JsTranslationCatalogBuilder implements ResettableCacheInterface
     {
         foreach (array_unique(['en', $locale]) as $loc) {
             $locDir = $baseDir . '/' . $loc;
-            if (!is_dir($locDir)) {
-                continue;
-            }
-            if (self::safeFileMtime($locDir) > $bundleMtime || self::hasNewerPhpFileInDir($locDir, $bundleMtime)) {
+            if (is_dir($locDir) && self::hasNewerPhpFileInDir($locDir, $bundleMtime)) {
                 return true;
             }
         }
@@ -339,13 +338,10 @@ final class JsTranslationCatalogBuilder implements ResettableCacheInterface
 
     private static function hasNewerPhpFileInDir(string $locDir, int $bundleMtime): bool
     {
-        foreach (glob($locDir . '/*.php') ?: [] as $catFile) {
-            if (is_file($catFile) && self::safeFileMtime($catFile) > $bundleMtime) {
-                return true;
-            }
-        }
-
-        return false;
+        return array_any(
+            glob($locDir . '/*.php') ?: [],
+            static fn(string $catFile): bool => is_file($catFile) && self::safeFileMtime($catFile) > $bundleMtime
+        );
     }
 
     private static function hasValidBundleHeader(string $absFile): bool

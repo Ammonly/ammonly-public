@@ -105,7 +105,7 @@
         const params = buildComposeParams(normalizeComposeOptions(opts));
 
         try {
-            const res = await fetch(prefixUrl("/htmx/mail/compose?" + params.toString()), {
+            const res = await globalThis.AmmonlyApiClient.raw(prefixUrl("/htmx/mail/compose?" + params.toString()), {
                 headers: { "X-Requested-With": "XMLHttpRequest" },
             });
             const ct = (res.headers?.get?.("content-type") || "").toLowerCase();
@@ -198,7 +198,7 @@
         if (ticketId <= 0 || !document.getElementById("ticket-linked-emails-panel")) {
             return;
         }
-        fetch(prefixUrl("/htmx/engine/tickets/" + ticketId + "/emails"), {
+        globalThis.AmmonlyApiClient.raw(prefixUrl("/htmx/engine/tickets/" + ticketId + "/emails"), {
             headers: { "X-Requested-With": "XMLHttpRequest" },
         })
             .then(function (res) {
@@ -297,16 +297,15 @@
             );
         }
 
-        document.addEventListener("keydown", function (e) {
-            if (e.key === "Escape") {
-                if (document.querySelector(".modal.show, .dropdown-menu.show, .ammonly-ac-dropdown:not(.d-none)")) {
-                    return;
-                }
-                const drawer = document.getElementById("webmail-compose-drawer");
-                if (drawer) {
-                    root.AmmonlyEmailComposerWindow?.closeMailComposer();
-                }
+        root.AmmonlyKeyboardManager?.registerScoped?.("email_composer_escape", function (e) {
+            if (e.key !== "Escape") return false;
+            if (document.querySelector(".modal.show, .dropdown-menu.show, .ammonly-ac-dropdown:not(.d-none)")) {
+                return false;
             }
+            const drawer = document.getElementById("webmail-compose-drawer");
+            if (!drawer) return false;
+            root.AmmonlyEmailComposerWindow?.closeMailComposer();
+            return true;
         });
     }
 

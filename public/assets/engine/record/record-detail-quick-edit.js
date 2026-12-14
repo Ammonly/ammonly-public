@@ -22,19 +22,11 @@
         const m = /^\/(panel|helpdesk|crm|shop)(?=\/|$)/i.exec(String(globalThis.location?.pathname || ""));
         return m ? `/${m[1].toLowerCase()}` : "";
     }
-    /** Preserves active `?tier=` / `?level=` query scope when quick-editing multi-tier modules. */
-    function resolveTierQuery(sep) {
-        const match = /[?&](?:tier|level)=([^&#]+)/.exec(String(globalThis.location?.search || ""));
-        if (!match) return "";
-        try { return `${sep}tier=${encodeURIComponent(decodeURIComponent(match[1]))}`; } catch { return ""; }
-    }
-
     function buildEngineQuickUpdateUrl(moduleName, recordId) {
         const raw = `/htmx/engine/${encodeURIComponent(moduleName)}/${encodeURIComponent(recordId)}`;
         const tierPrefix = resolveTierPrefix();
         const fallbackPath = tierPrefix ? `${tierPrefix}${raw}` : raw;
-        const prefixed = globalThis.AmmonlyUtils?.prefixPath ? globalThis.AmmonlyUtils.prefixPath(raw) : fallbackPath;
-        return `${prefixed}${resolveTierQuery("?")}`;
+        return globalThis.AmmonlyUtils?.prefixPath ? globalThis.AmmonlyUtils.prefixPath(raw) : fallbackPath;
     }
     function isSafeClientUrl(rawUrl) {
         const u = String(rawUrl || "").trim();
@@ -96,9 +88,12 @@
         row.classList.add("engine-detail-flash-success");
     }
 
-    function getCsrfToken() {
-        return document.querySelector('meta[name="csrf-token"]')?.getAttribute("content") || "";
-    }
+    const getCsrfToken = () => globalThis.AmmonlyApiClient?.getCsrfToken?.()
+        || globalThis.AmmonlyUtils?.getCsrfToken?.()
+        || (typeof document !== "undefined"
+            ? (document.querySelector?.('meta[name="csrf-token"]')?.getAttribute?.("content")
+                || document.querySelector?.('meta[name="csrf-token"]')?.content || "")
+            : "");
 
     function notify(type, message) {
         if (typeof globalThis.showToast === "function") globalThis.showToast(type, message);
@@ -121,7 +116,7 @@
         saveBtn.disabled = true;
         saveBtn.innerHTML = '<span class="spinner-border spinner-border-sm" role="status"></span>';
         try {
-            const res = await fetch(buildEngineQuickUpdateUrl(moduleName, recordId), {
+            const res = await globalThis.AmmonlyApiClient.raw(buildEngineQuickUpdateUrl(moduleName, recordId), {
                 method: "PUT",
                 headers: {
                     "Content-Type": "application/json", "Accept": "application/json",
@@ -304,7 +299,7 @@
             }
         }
         const fieldQ = encodeURIComponent(fieldKey);
-        return `${routeBase}/${encodeURIComponent(recordId)}/edit?modal=1&field=${fieldQ}${resolveTierQuery("&")}`;
+        return `${routeBase}/${encodeURIComponent(recordId)}/edit?modal=1&field=${fieldQ}`;
     }
 
     function applyGridModalEditSuccess(row, input, fieldKey, uitype, json, payload) {

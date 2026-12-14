@@ -226,7 +226,7 @@ final class SqlModuleTierInspector implements ResettableCacheInterface
             if (isset($row['tier_id']) && is_numeric($row['tier_id'])) {
                 $tiers[] = (int) $row['tier_id'];
             }
-            if ($tableTier !== null && !$tableTier->isPanel()) {
+            if ($tableTier !== null && !$tableTier->isControlPlane()) {
                 $tiers[] = $tableTier->tierId();
             }
         }

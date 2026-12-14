@@ -17,7 +17,7 @@ return [
     'table_name' => \App\Core\Tier\Domain\Model\AppTier::from('panel')->logsTable('user_auth'),
     'table_alias' => 'la',
     'route_url' => '/logs/auth',
-    'api_endpoint' => '/htmx/engine/logs_auth/list',
+    'api_endpoint' => '/api/v1/engine/logs_auth/list',
     'icon_class' => $icon,
     'description' => 'User authentication security logs',
     'tier' => 'panel',

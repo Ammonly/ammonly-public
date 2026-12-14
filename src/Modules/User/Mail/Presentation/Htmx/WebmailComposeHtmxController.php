@@ -12,16 +12,16 @@ use App\Core\Engine\Application\Security\PermissionContextFactory;
 use App\Core\Engine\Application\Security\PermissionGuard;
 use App\Core\Engine\Domain\Model\PermissionContext;
 use App\Core\Security\Sanitizer\HtmlSanitizerService;
+use App\Modules\Mail\Application\Service\Compose\WebmailAttachmentStagingService;
+use App\Modules\Mail\Application\Service\Compose\WebmailCalendarInviteEnricher;
+use App\Modules\Mail\Application\Service\Compose\WebmailTemplateLookupService;
 use App\Modules\Mail\Application\Service\WebmailAuthService;
 use App\Modules\Mail\Application\Service\WebmailMessageService;
 use App\Modules\Mail\Domain\Contract\WebmailSenderServiceInterface;
 use App\Modules\Mail\Domain\Model\MailOutgoingMessageDto;
 use App\Modules\Mail\Domain\Model\UserMailbox;
-use App\Modules\Mail\Domain\Repository\MailRepositoryInterface;
-use App\Modules\Mail\Domain\Repository\WebmailRecipientLookupRepositoryInterface;
 use App\Modules\Mail\Presentation\DTO\WebmailQuickTemplateSaveDto;
 use App\Modules\Pdf\Application\Service\PdfGeneratorServiceInterface;
-use App\Modules\Pdf\Domain\Repository\PdfTemplateRepositoryInterface;
 use App\Shared\Infrastructure\Validation\RequestValidationService;
 use InvalidArgumentException;
 use Psr\Http\Message\ResponseFactoryInterface;
@@ -41,26 +41,19 @@ final readonly class WebmailComposeHtmxController
     private WebmailTemplateLookupService $templateLookupService;
 
     public function __construct(
-        private TwigEnvironment $twig,
-        private CurrentUser $currentUser,
-        private ResponseFactoryInterface $responseFactory,
-        private WebmailAuthService $authService,
-        private WebmailMessageService $messageService,
-        private WebmailSenderServiceInterface $senderService,
-        private MailRepositoryInterface $mailRepo,
+        private TwigEnvironment $twig, private CurrentUser $currentUser,
+        private ResponseFactoryInterface $responseFactory, private WebmailAuthService $authService,
+        private WebmailMessageService $messageService, private WebmailSenderServiceInterface $senderService,
         private ?PdfGeneratorServiceInterface $pdfGenerator = null,
-        private ?PdfTemplateRepositoryInterface $pdfTemplateRepo = null,
         ?WebmailAttachmentStagingService $stagingService = null,
         ?WebmailCalendarInviteEnricher $calendarEnricher = null,
         ?WebmailComposePrefillResolver $prefillResolver = null,
         ?WebmailTemplateLookupService $templateLookupService = null,
-        private ?PermissionGuard $permissionGuard = null,
-        private ?PermissionContextFactory $contextFactory = null,
-        ?WebmailRecipientLookupRepositoryInterface $recipientRepo = null,
+        private ?PermissionGuard $permissionGuard = null, private ?PermissionContextFactory $contextFactory = null,
     ) {
         $this->stagingService = $stagingService ?? new WebmailAttachmentStagingService(
-            $this->mailRepo, $this->pdfGenerator, $this->pdfTemplateRepo,
-            $recipientRepo, null, null, $this->permissionGuard
+            $this->authService, $this->pdfGenerator, null,
+            null, null, null, $this->permissionGuard
         );
         $this->calendarEnricher = $calendarEnricher ?? new WebmailCalendarInviteEnricher(
             $this->twig, $this->currentUser, $this->stagingService, null, $this->permissionGuard
@@ -112,23 +105,20 @@ final readonly class WebmailComposeHtmxController
         $bcc = (string) $prefillCtx['bcc'];
         $replyBody = (string) $prefillCtx['body'];
 
-        [$to, $subject, $replyBody, $recordPreloaded, $bcc] = $this->enrichWithRecordAndPdf(
-            $params,
-            $module,
-            $recordId,
-            ['to' => $to, 'subject' => $subject, 'body' => $replyBody, 'bcc' => $bcc],
-            $permContext
+        $deferPdf = (strtolower($request->getHeaderLine('HX-Request')) === 'true'
+            || strtolower($request->getHeaderLine('X-Requested-With')) === 'xmlhttprequest')
+            && (string) ($params['sync_pdf'] ?? '') !== '1';
+        [$to, $subject, $replyBody, $recordPreloaded, $bcc, $deferredStageUrl] = $this->enrichWithRecordAndPdf(
+            $params, $module, $recordId,
+            ['to' => $to, 'subject' => $subject, 'body' => $replyBody, 'bcc' => $bcc], $permContext, $deferPdf
         );
         $preloadedAttachments = array_merge($prefillCtx['preloaded_attachments'], $recordPreloaded);
-
         $this->appendBulkRecipients((string) ($params['record_ids'] ?? ''), $module, $to, $bcc, $permContext);
-
         if ($templateId > 0) {
             [$subject, $replyBody] = $this->templateLookupService->compileTemplate(
                 $templateId, $module, $recordId, $subject, $replyBody, $permContext
             );
         }
-
         $safeBody = $replyBody !== '' ? HtmlSanitizerService::sanitizeOutgoingEmail($replyBody) : '';
         $availableTemplates = $this->templateLookupService->findAvailableComposeTemplates($permContext);
 
@@ -139,11 +129,31 @@ final readonly class WebmailComposeHtmxController
             'in_reply_to' => $prefillCtx['in_reply_to'], 'references' => $prefillCtx['references'],
             'replied_folder' => $prefillCtx['replied_folder'], 'replied_uid' => $prefillCtx['replied_uid'],
             'existing_draft_uid' => $prefillCtx['existing_draft_uid'],
-            'reply_to_email' => $prefillCtx['reply_to_email'] ?? '',
-            'priority' => $prefillCtx['priority'] ?? 3,
+            'reply_to_email' => $prefillCtx['reply_to_email'] ?? '', 'priority' => $prefillCtx['priority'] ?? 3,
             'request_read_receipt' => !empty($prefillCtx['request_read_receipt']),
             'preloaded_attachments' => $preloadedAttachments, 'available_templates' => $availableTemplates,
+            'deferred_pdf_stage_url' => $deferredStageUrl,
         ]));
+    }
+
+    /** Asynchronously generates and stages a record PDF chip after the compose drawer opens. */
+    public function stageDeferredPdfAttachment(ServerRequestInterface $request): ResponseInterface
+    {
+        $permContext = $this->resolvePermissionContext($request);
+        if (session_status() === PHP_SESSION_ACTIVE) {
+            session_write_close();
+        }
+        $params = $request->getQueryParams();
+        $module = trim((string) ($params['module'] ?? ''));
+        $recordId = isset($params['record_id']) ? (int) $params['record_id'] : 0;
+        $att = ($module !== '' && $recordId > 0 && $this->pdfGenerator !== null
+            && $this->canViewModule($permContext, $module))
+            ? $this->stagingService->generatePreloadedPdfAttachment($module, $recordId, $permContext) : null;
+
+        return $this->htmlResponse(
+            $att !== null
+                ? $this->twig->render('mail/webmail/partials/compose_preloaded_chip.twig', ['att' => $att]) : ''
+        );
     }
 
     /** Persists an authored compose snippet as a `#22 mail_templates` quick response. */
@@ -219,7 +229,7 @@ final readonly class WebmailComposeHtmxController
     public function sendMessage(ServerRequestInterface $request): ResponseInterface
     {
         $userId = (int) $this->currentUser->getId();
-        $body = (array) $request->getParsedBody();
+        $body = RequestValidationService::extractBody($request);
         $mailboxId = (int) ($body['mailbox_id'] ?? 0);
 
         $mailboxes = $this->authService->getUserMailboxes($userId);
@@ -256,7 +266,7 @@ final readonly class WebmailComposeHtmxController
     public function saveDraft(ServerRequestInterface $request): ResponseInterface
     {
         $userId = (int) $this->currentUser->getId();
-        $body = (array) $request->getParsedBody();
+        $body = RequestValidationService::extractBody($request);
         $mailboxId = (int) ($body['mailbox_id'] ?? 0);
 
         $mailboxes = $this->authService->getUserMailboxes($userId);
@@ -291,36 +301,35 @@ final readonly class WebmailComposeHtmxController
     /**
      * @param array<string, mixed>                                          $params
      * @param array{to: string, subject: string, body: string, bcc: string} $draft
-     * @return array{0: string, 1: string, 2: string, 3: array<int, array<string, string>>, 4: string}
+     * @return array{0: string, 1: string, 2: string, 3: array<int, array<string, string>>, 4: string, 5: string}
      */
     private function enrichWithRecordAndPdf(
-        array $params,
-        string $module,
-        int $recordId,
-        array $draft,
-        ?PermissionContext $permContext
+        array $params, string $module, int $recordId, array $draft,
+        ?PermissionContext $permContext, bool $deferPdf = false
     ): array {
         if ($module === '' || $recordId <= 0) {
-            return [$draft['to'], $draft['subject'], $draft['body'], [], $draft['bcc']];
+            return [$draft['to'], $draft['subject'], $draft['body'], [], $draft['bcc'], ''];
         }
         if (in_array(strtolower($module), ['calendar', 'calendar_records'], true)) {
-            return $this->calendarEnricher->enrichWithCalendarInvite(
+            $cal = $this->calendarEnricher->enrichWithCalendarInvite(
                 $recordId, $params, $draft['to'], $draft['subject'], $draft['body'], $draft['bcc'], $permContext
             );
+            return [$cal[0], $cal[1], $cal[2], $cal[3], $cal[4], ''];
         }
 
         $recordPrefill = $this->stagingService->resolveModuleRecordPrefill($module, $recordId, $permContext);
         $to = ($draft['to'] === '' && $recordPrefill['to'] !== '') ? $recordPrefill['to'] : $draft['to'];
         $subject = ($draft['subject'] === '' && $recordPrefill['subject'] !== '')
-            ? $recordPrefill['subject']
-            : $draft['subject'];
+            ? $recordPrefill['subject'] : $draft['subject'];
         $replyBody = $recordPrefill['body'] !== '' ? $recordPrefill['body'] . $draft['body'] : $draft['body'];
-        $attachPdf = (string) ($params['attach_pdf'] ?? '') === '1';
-        $preloaded = ($attachPdf && $this->pdfGenerator !== null && $this->pdfTemplateRepo !== null)
-            ? $this->stagingService->generatePreloadedPdfAttachment($module, $recordId, $permContext)
-            : null;
+        $attachPdf = (string) ($params['attach_pdf'] ?? '') === '1' && $this->pdfGenerator !== null;
+        $stageUrl = ($attachPdf && $deferPdf)
+            ? '/htmx/mail/compose/stage-pdf?module=' . rawurlencode($module) . '&record_id=' . $recordId
+            : '';
+        $preloaded = ($attachPdf && !$deferPdf)
+            ? $this->stagingService->generatePreloadedPdfAttachment($module, $recordId, $permContext) : null;
 
-        return [$to, $subject, $replyBody, $preloaded !== null ? [$preloaded] : [], $draft['bcc']];
+        return [$to, $subject, $replyBody, $preloaded !== null ? [$preloaded] : [], $draft['bcc'], $stageUrl];
     }
 
     private function resolvePermissionContext(ServerRequestInterface $request): ?PermissionContext
@@ -350,23 +359,14 @@ final readonly class WebmailComposeHtmxController
 
     /** @param array<string, mixed> $body */
     private function buildOutgoingMessage(
-        int $mailboxId,
-        UserMailbox $activeMbox,
-        array $body,
-        ServerRequestInterface $request,
-        bool $keepStagedTokens = false
+        int $mailboxId, UserMailbox $activeMbox, array $body, ServerRequestInterface $req, bool $keepTokens = false
     ): MailOutgoingMessageDto {
-        $uid = (int) $this->currentUser->getId();
         return (new WebmailOutgoingPayloadMapper($this->stagingService))
-            ->mapToOutgoingDto($mailboxId, $activeMbox, $body, $request, $keepStagedTokens, $uid);
+            ->mapToOutgoingDto($mailboxId, $activeMbox, $body, $req, $keepTokens, (int) $this->currentUser->getId());
     }
-
     /** @param array<int, UserMailbox> $mailboxes */
     private function findActiveMailbox(array $mailboxes, int $mailboxId): ?UserMailbox
-    {
-        return array_find($mailboxes, static fn(UserMailbox $m): bool => $m->id === $mailboxId);
-    }
-
+    { return array_find($mailboxes, static fn(UserMailbox $m): bool => $m->id === $mailboxId); }
     private function renderAlertResponse(string $type, string $message, int $status = 200): ResponseInterface
     {
         return $this->htmlResponse(
@@ -374,12 +374,10 @@ final readonly class WebmailComposeHtmxController
             $status
         );
     }
-
     private function htmlResponse(string $html, int $status = 200): ResponseInterface
     {
-        $response = $this->responseFactory->createResponse($status)
-            ->withHeader('Content-Type', 'text/html; charset=utf-8');
-        $response->getBody()->write($html);
-        return $response;
+        $res = $this->responseFactory->createResponse($status)->withHeader('Content-Type', 'text/html; charset=utf-8');
+        $res->getBody()->write($html);
+        return $res;
     }
 }

@@ -41,16 +41,17 @@
     const readCsrf = () => globalThis.AmmonlyUtils?.getCsrfToken?.()
         || document.querySelector?.('meta[name="csrf-token"]')?.getAttribute?.("content") || "";
 
-    async function apiJson(url, method = "GET", body = null) {
+    async function apiJson(url, method = "GET", body = null, tier = "") {
         const opts = {
             method, credentials: "same-origin",
+            ...(tier ? { tier } : {}),
             headers: { Accept: "application/json", "X-CSRF-Token": readCsrf(), "X-Requested-With": "XMLHttpRequest" },
         };
         if (body !== null) {
             opts.headers["Content-Type"] = "application/json";
             opts.body = JSON.stringify(body);
         }
-        const res = await globalThis.fetch(url, opts);
+        const res = await globalThis.AmmonlyApiClient.raw(url, opts);
         const json = await res.json().catch(() => ({}));
         return { ok: res.ok, status: res.status, data: json?.data ?? json };
     }
@@ -170,9 +171,7 @@
 
         const helpers = ctrl();
         const apiBase = resolveApiBase(board);
-        const urlQs = new globalThis.URLSearchParams(globalThis.location?.search || "");
-        const effectiveTier = urlQs.get("tier") || (board.dataset.apiTier === "shop" ? "shop" : "");
-        const levelSuffix = effectiveTier ? `tier=${encodeURIComponent(effectiveTier)}` : "";
+        const effectiveTier = document.body?.dataset?.managedTier || "shop";
         const gallery = board.querySelector("#sf-studio-gallery");
         const iframe = board.querySelector("#sf-studio-iframe");
         const form = board.querySelector("#sf-studio-form");
@@ -186,11 +185,7 @@
         let homeSections = helpers.normalizeHomeSections ? helpers.normalizeHomeSections([]) : [];
         const el = (id) => board.querySelector(`#${id}`);
         const setStatus = (msg) => { if (statusEl) statusEl.textContent = msg; };
-        const withTierQs = (u) => {
-            if (!levelSuffix) return u;
-            const sep = u.includes("?") ? "&" : "?";
-            return `${u}${sep}${levelSuffix}`;
-        };
+        const callStudioApi = (u, method = "GET", body = null) => apiJson(u, method, body, effectiveTier);
 
         function syncHeaderSwatches() {
             const toHexFn = helpers.toHex || ((v, fb) => v || fb);
@@ -245,7 +240,7 @@
 
         async function setDefaultTheme(id) {
             setStatus(t("Setting default storefront theme..."));
-            await apiJson(withTierQs(`${apiBase}/${id}`), "PUT", { is_default: 1 });
+            await callStudioApi(`${apiBase}/${id}`, "PUT", { is_default: 1 });
             await loadThemes(id);
             setStatus(t("Default storefront theme updated."));
         }
@@ -255,7 +250,7 @@
             if (!found) return;
             let cur = found;
             if (cur.style_config_json === undefined) {
-                const det = await apiJson(withTierQs(`${apiBase}/${cur.id}`));
+                const det = await callStudioApi(`${apiBase}/${cur.id}`);
                 if (det.ok && det.data) cur = Object.assign(cur, normalizeThemeRecord(det.data.record ?? det.data));
             }
             activeId = Number(cur.id);
@@ -282,7 +277,7 @@
         }
 
         async function loadThemes(preferredId = 0) {
-            const listRes = await apiJson(withTierQs(`${apiBase}?limit=100&filter_view_type=storefront_theme`));
+            const listRes = await callStudioApi(`${apiBase}?limit=100&filter_view_type=storefront_theme`);
             themes = extractRecordList(listRes.data)
                 .filter((r) => unwrapVal(r.view_type) === "storefront_theme")
                 .map((r) => normalizeThemeRecord(r));
@@ -302,7 +297,7 @@
             if (!cur || !validateFaviconInput()) return;
             setStatus(t("Saving storefront theme..."));
             const payload = helpers.buildPersistPayload ? helpers.buildPersistPayload(el, cur, homeSections) : {};
-            const res = await apiJson(withTierQs(`${apiBase}/${cur.id}`), "PUT", payload);
+            const res = await callStudioApi(`${apiBase}/${cur.id}`, "PUT", payload);
             setStatus(res.ok ? t("Saved successfully.") : t("Could not save theme changes."));
             if (res.ok) await loadThemes(cur.id);
         });
@@ -322,7 +317,7 @@
                 }
             );
             setStatus(t("Duplicating template style..."));
-            const res = await apiJson(withTierQs(apiBase), "POST", payload);
+            const res = await callStudioApi(apiBase, "POST", payload);
             if (res.ok) {
                 setStatus(t("Duplicated new template style."));
                 await loadThemes(Number(res.data?.record?.id ?? res.data?.id ?? 0));

@@ -7,6 +7,12 @@
 "use strict";
 
 (function (root) {
+    function clearDomNode(n) {
+        if (!n) return;
+        if (globalThis.AmmonlyDom?.clear) globalThis.AmmonlyDom.clear(n);
+        else if (n.replaceChildren) n.replaceChildren();
+        else n.textContent = "";
+    }
     const __t = (s) => (globalThis.AmmonlyUtils?.t || globalThis.t)?.(s) ?? s;
     function state() {
         return root.AmmonlyModuleBuilderState?.STATE;
@@ -31,7 +37,7 @@
         const sortSelect = document.getElementById("filter-sort-field-select");
 
         if (container && s) {
-            container.innerHTML = "";
+            clearDomNode(container);
             s.fields.forEach((fld, idx) => {
                 const colDiv = document.createElement("div");
                 colDiv.className = "col-md-6";
@@ -105,7 +111,7 @@
             return;
         }
 
-        tbody.innerHTML = "";
+        clearDomNode(tbody);
         if (s.relations.length === 0) {
             tbody.innerHTML = `
                 <tr>

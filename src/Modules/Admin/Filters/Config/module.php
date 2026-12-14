@@ -15,7 +15,7 @@ return [
     'table_name' => \App\Core\Tier\Domain\Model\AppTier::from('panel')->coreTable('filter_records'),
     'table_alias' => 'flt',
     'route_url' => '/system/filters',
-    'api_endpoint' => '/htmx/engine/system_filters/list',
+    'api_endpoint' => '/api/v1/engine/system_filters/list',
     'icon_class' => 'bi bi-funnel',
     'description' => 'Module list view and column visibility filters',
     'id' => 11,

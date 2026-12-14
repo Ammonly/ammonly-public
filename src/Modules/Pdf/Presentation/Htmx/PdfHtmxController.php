@@ -17,7 +17,7 @@ use App\Core\Template\Application\Service\TemplateVariableResolverInterface;
 use App\Modules\Pdf\Application\Service\PdfFilenameGenerator;
 use App\Modules\Pdf\Application\Service\PdfGeneratorService;
 use App\Modules\Pdf\Application\Service\PdfGeneratorServiceInterface;
-use App\Modules\Pdf\Domain\Repository\PdfTemplateRepositoryInterface;
+use App\Modules\Pdf\Application\Service\PdfTemplateApplicationService;
 use App\Modules\Pdf\Presentation\Web\PdfWebAccessGuard;
 use Psr\Http\Message\ResponseFactoryInterface;
 use Psr\Http\Message\ResponseInterface;
@@ -40,7 +40,7 @@ final readonly class PdfHtmxController
     public function __construct(
         private TwigEnvironment $twig,
         private ResponseFactoryInterface $responseFactory,
-        private PdfTemplateRepositoryInterface $repository,
+        private PdfTemplateApplicationService $templateService,
         private PdfGeneratorServiceInterface $generator,
         private ?TemplateVariableResolverInterface $resolver = null,
         ?PdfFilenameGenerator $filenameGenerator = null,
@@ -51,7 +51,7 @@ final readonly class PdfHtmxController
         $this->filenameGenerator = $filenameGenerator ?? new PdfFilenameGenerator();
         $this->accessGuard = new PdfWebAccessGuard(
             $this->responseFactory,
-            $this->repository,
+            $this->templateService,
             $this->crudService,
             $this->contextFactory,
             $this->permissionGuard
@@ -79,7 +79,7 @@ final readonly class PdfHtmxController
         $templates = $this->accessGuard->filterReadableTemplates(
             $request,
             $cleanModule,
-            $this->repository->findAllActiveByModule($cleanModule)
+            $this->templateService->listActiveTemplatesForModule($cleanModule)
         );
         $selectedTemplate = $templates !== [] ? $templates[0] : null;
         $action = (string) ($request->getQueryParams()['action'] ?? 'print');
@@ -119,7 +119,7 @@ final readonly class PdfHtmxController
         $templates = $this->accessGuard->filterReadableTemplates(
             $request,
             $cleanModule,
-            $this->repository->findAllActiveByModule($cleanModule)
+            $this->templateService->listActiveTemplatesForModule($cleanModule)
         );
         $html = $this->twig->render('modules/pdf_templates/partials/modal_bulk_pdf.twig', [
             'module_name' => $cleanModule,
@@ -137,7 +137,7 @@ final readonly class PdfHtmxController
      */
     public function preview(ServerRequestInterface $request, int $templateId, int $recordId): ResponseInterface
     {
-        $template = $this->repository->findById($templateId);
+        $template = $this->templateService->findTemplate($templateId);
         $requestedModule = strtolower(trim((string) ($request->getQueryParams()['module'] ?? '')));
         $tplModule = $template !== null ? strtolower(trim($template->targetModule)) : '';
         $fallbackModule = ($tplModule !== '' && $tplModule !== 'global') ? $tplModule : '';

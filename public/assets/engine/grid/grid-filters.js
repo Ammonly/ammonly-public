@@ -75,7 +75,7 @@
      */
     async function loadRemoteUsers(autocompleteUrl, query, callback) {
         try {
-            const res = await fetch(
+            const res = await globalThis.AmmonlyApiClient.raw(
                 `${autocompleteUrl}?q=${encodeURIComponent(query || '')}&limit=20`,
                 { headers: { 'Accept': 'application/json', 'X-Requested-With': 'XMLHttpRequest' } }
             );

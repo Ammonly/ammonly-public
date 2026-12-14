@@ -125,10 +125,12 @@ document.addEventListener("DOMContentLoaded", function () {
         );
     }
 
-    function getCsrfToken() {
-        const tokenMeta = document.querySelector('meta[name="csrf-token"]');
-        return tokenMeta?.content ?? "";
-    }
+    const getCsrfToken = () => globalThis.AmmonlyApiClient?.getCsrfToken?.()
+        || globalThis.AmmonlyUtils?.getCsrfToken?.()
+        || (typeof document !== "undefined"
+            ? (document.querySelector?.('meta[name="csrf-token"]')?.getAttribute?.("content")
+                || document.querySelector?.('meta[name="csrf-token"]')?.content || "")
+            : "");
 
     const handleFormSubmit = async function () {
         clearValidationErrors();
@@ -146,7 +148,7 @@ document.addEventListener("DOMContentLoaded", function () {
             const apiUrl = globalThis.AmmonlyUtils?.prefixPath?.(rawApiUrl) || rawApiUrl;
             const apiMethod = isEdit ? "PUT" : "POST";
 
-            const response = await fetch(apiUrl, {
+            const response = await globalThis.AmmonlyApiClient.raw(apiUrl, {
                 method: apiMethod,
                 headers: {
                     "Content-Type": "application/json",

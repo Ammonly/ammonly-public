@@ -132,7 +132,7 @@ final readonly class WidgetCatalogDictionary
 
         $prefix = \App\Core\Tier\Domain\Service\TierRegistry::extractTablePrefix($module->tableName);
         $tier = $prefix !== null ? \App\Core\Tier\Domain\Model\AppTier::tryFromPrefix($prefix) : null;
-        if ($tier !== null && !$tier->isPanel()) {
+        if ($tier !== null && !$tier->isControlPlane()) {
             return !in_array($cleanName, ['system_users', 'system_structure', 'users', 'structure'], true);
         }
 

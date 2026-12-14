@@ -169,7 +169,7 @@ final class TierAiAtlasCompiler implements ResettableCacheInterface
     private function compilePicklistSection(AppTier $tier, PermissionContext $ctx, AiHardPolicy $policy): string
     {
         if (
-            !$tier->isPanel()
+            !$tier->isControlPlane()
             || !$policy->allowSchemaBuilder
             || !$this->permissionGuard->canView($ctx, 'system_picklists')
         ) {

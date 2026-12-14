@@ -8,6 +8,7 @@ namespace App\Modules\Pdf\Presentation\Web;
 
 defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
+use App\Shared\Infrastructure\Validation\RequestValidationService;
 use App\Core\Engine\Application\Security\PermissionContextFactory;
 use App\Core\Engine\Application\Security\PermissionGuard;
 use App\Core\Engine\Application\Service\UniversalCrudService;
@@ -18,7 +19,7 @@ use App\Core\Security\Sanitizer\HtmlSanitizerService;
 use App\Core\Template\Application\Service\TemplateCompilerService;
 use App\Core\Tier\Application\Service\Contract\AdminTierContextServiceInterface;
 use App\Modules\Pdf\Application\Service\PdfGeneratorServiceInterface;
-use App\Modules\Pdf\Domain\Repository\PdfTemplateRepositoryInterface;
+use App\Modules\Pdf\Application\Service\PdfTemplateApplicationService;
 use App\Modules\Pdf\Infrastructure\Security\PdfCssAndUriSanitizer;
 use Exception;
 use Psr\Http\Message\ResponseFactoryInterface;
@@ -43,7 +44,7 @@ readonly class PdfWebController
         private ResponseFactoryInterface $responseFactory,
         private PdfGeneratorServiceInterface $generator,
         private ?TwigEnvironment $twig = null,
-        private ?PdfTemplateRepositoryInterface $repository = null,
+        private ?PdfTemplateApplicationService $templateService = null,
         ?UniversalCrudServiceInterface $crudService = null,
         private ?PermissionContextFactory $contextFactory = null,
         ?PermissionGuard $permissionGuard = null,
@@ -54,7 +55,7 @@ readonly class PdfWebController
             ?? ($crudService instanceof UniversalCrudService ? $crudService->getGuard() : null);
         $this->accessGuard = new PdfWebAccessGuard(
             $this->responseFactory,
-            $this->repository,
+            $this->templateService,
             $crudService,
             $this->contextFactory,
             $permissionGuard,
@@ -94,7 +95,7 @@ readonly class PdfWebController
             return $permError;
         }
 
-        $templates = $this->repository?->findAllActiveByModule($module) ?? [];
+        $templates = $this->templateService?->listActiveTemplatesForModule($module) ?? [];
         $allowedTemplate = null;
         foreach ($templates as $candidate) {
             $tplError = $this->accessGuard->checkExportPermission(
@@ -133,7 +134,7 @@ readonly class PdfWebController
     /** Handles POST /pdf/bulk-download */
     public function bulkDownload(ServerRequestInterface $request): ResponseInterface
     {
-        $body = (array) $request->getParsedBody();
+        $body = RequestValidationService::extractBody($request);
         $templateId = (int) ($body['template_id'] ?? 0);
         $module = strtolower(trim((string) ($body['module_name'] ?? 'tickets')));
         $rawIds = (string) ($body['record_ids'] ?? '');
@@ -206,12 +207,11 @@ readonly class PdfWebController
             $templateId,
             true
         );
-        if ($accessErr !== null || $template === null || $this->repository === null) {
+        if ($accessErr !== null || $template === null || $this->templateService === null) {
             return $accessErr ?? $this->accessGuard->plainTextResponse(PdfWebAccessGuard::MSG_TPL_NOT_FOUND, 404);
         }
 
-        $body = $request->getParsedBody();
-        $data = is_array($body) ? $body : [];
+        $data = RequestValidationService::extractBody($request);
         $rawBlocks = (string) ($data['blocks_json'] ?? '');
         $cssStyles = $this->sanitizeCss((string) ($data['css_styles'] ?? ''));
 
@@ -221,7 +221,7 @@ readonly class PdfWebController
             $compiledHtml = HtmlSanitizerService::sanitizeRichText((string) $data['body_html']);
         }
 
-        $this->repository->updateDesignerBlocks(
+        $this->templateService->saveDesignerBlocks(
             $templateId,
             $rawBlocks !== '' ? $rawBlocks : null,
             $compiledHtml,

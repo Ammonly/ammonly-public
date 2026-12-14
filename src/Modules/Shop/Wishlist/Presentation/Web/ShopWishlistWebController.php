@@ -27,7 +27,7 @@ use Yiisoft\Session\SessionInterface;
 /**
  * Storefront Web controller rendering the authenticated customer's Wishlist (`/shop/account/wishlist`).
  *
- * Delegates all persistence strictly to `ShopWishlistService` (zero direct PDO / repository injection).
+ * Delegates all persistence strictly to `ShopWishlistService` (zero direct database or repository injection).
  *
  * @package App\Modules\Shop\Wishlist\Presentation\Web
  */
@@ -77,7 +77,13 @@ final readonly class ShopWishlistWebController
 
         $sessionToken = (string) (($request->getCookieParams())['ammonly_cart_id'] ?? '');
         $cartCount = $this->cartService->getCartItemCount($sessionToken, $customerId);
-        $categories = $this->catalogService->getAllCategories();
+        $categories = $this->catalogService->filterAccessibleCategories(
+            $this->catalogService->getAllCategories(),
+            new \App\Core\Security\Tier\Policy\StorefrontViewAccessPolicy(),
+            \App\Modules\Shop\Presentation\Service\StorefrontWebContextHelper::buildVisitorContext(
+                $request, $this->sessionManager, $this->session, $customer
+            )
+        );
 
         $html = $this->twig->render(self::TEMPLATE_WISHLIST, [
             'customer'             => $customer,

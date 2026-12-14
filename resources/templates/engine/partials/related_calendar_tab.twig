@@ -21,9 +21,10 @@
         {% set prefill_param = 'subprocess_ref=' ~ active_module ~ ':' ~ target_record_id %}
     {% endif %}
 
-    {% set cal_actions = allowed_actions|default(['create', 'refresh']) %}
+    {% set default_cal_actions = can_action('create', 'calendar') ? ['create', 'refresh'] : ['refresh'] %}
+    {% set cal_actions = allowed_actions|default(default_cal_actions) %}
     {% include 'engine/partials/related_tab_header.twig' with {
-        'title': 'calendar_events'|trans('app')|default('Events w kalendarzu'),
+        'title': 'calendar_events'|trans('app')|default('Calendar events'),
         'icon': 'bi bi-calendar-event',
         'allowed_actions': cal_actions,
         'badges': [
@@ -56,11 +57,11 @@
              id="related-cal-empty-{{ target_record_id|e('html_attr') }}">
             <i class="bi bi-calendar-x fs-1 text-secondary opacity-50 mb-2 d-block" aria-hidden="true"></i>
             <div class="fw-medium text-body mb-1">
-                {{ 'no_calendar_events'|trans('app')|default('None zaplanowanych events') }}
+                {{ 'no_calendar_events'|trans('app')|default('No scheduled events') }}
             </div>
             <p class="text-secondary small mb-3">
                 {{ 'no_events_linked_hint'|trans('app')
-                    |default('No found events linked z tym record.') }}
+                    |default('No events linked to this record were found.') }}
             </p>
         </div>
     </div>

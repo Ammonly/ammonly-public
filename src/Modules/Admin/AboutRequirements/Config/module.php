@@ -13,7 +13,7 @@ return [
     'type' => 'dynamic',
     'version' => '1.0.0',
     'route_url' => '/about/requirements',
-    'api_endpoint' => '/htmx/engine/about_requirements/list',
+    'api_endpoint' => '/api/v1/engine/about_requirements/list',
     'icon_class' => 'bi bi-cpu',
     'description' => 'System requirements and environment diagnostics dedicated view',
     'tier' => 'panel',

@@ -149,7 +149,7 @@ final readonly class WidgetCatalogDiscoveryService
         if (in_array($module->name, self::TIER_TELEMETRY_MODULES, true)) {
             return true;
         }
-        $isPanelSystemOnNonPanel = !$activeTier->isPanel() && (
+        $isPanelSystemOnNonPanel = !$activeTier->isControlPlane() && (
             $module->isControlPlaneOnly
             || ($module->isPanelManaged && !str_starts_with($module->name, 'shop_'))
             || str_starts_with($module->name, 'system_')
@@ -263,10 +263,10 @@ final readonly class WidgetCatalogDiscoveryService
         ];
         $isCoreOrPrefixExcluded = str_starts_with($name, 'wdg_')
             || in_array($name, $baseExcluded, true)
-            || (str_starts_with($name, 'admin_') && !$activeTier->isPanel())
-            || (str_starts_with($name, 'lockout_') && !$activeTier->isPanel())
-            || (str_starts_with($name, 'shop_') && !$activeTier->isShop())
-            || (in_array($name, self::USER_ONLY_WIDGETS, true) && !$activeTier->isCrm());
+            || (str_starts_with($name, 'admin_') && !$activeTier->isControlPlane())
+            || (str_starts_with($name, 'lockout_') && !$activeTier->isControlPlane())
+            || (str_starts_with($name, 'shop_') && !$activeTier->isStorefront())
+            || (in_array($name, self::USER_ONLY_WIDGETS, true) && !$activeTier->hasCapability('crm'));
         if ($isCoreOrPrefixExcluded) {
             return true;
         }

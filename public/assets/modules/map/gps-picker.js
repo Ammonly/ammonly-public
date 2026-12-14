@@ -109,7 +109,8 @@
         const query = `${street} ${bldg} ${city}`.trim();
         if (query.length >= 3) {
             try {
-                const resp = await fetch(`/api/v1/maps/geocode?q=${encodeURIComponent(query)}&limit=1`);
+                const resp = await globalThis.AmmonlyApiClient.raw(
+                    `/api/v1/maps/geocode?q=${encodeURIComponent(query)}&limit=1`);
                 if (resp.ok) {
                     const data = await resp.json();
                     if (data.results && data.results.length > 0) {
@@ -223,7 +224,8 @@
         }
 
         try {
-            const resp = await fetch(`/api/v1/maps/geocode?q=${encodeURIComponent(trimmed)}&limit=1`);
+            const resp = await globalThis.AmmonlyApiClient.raw(
+                `/api/v1/maps/geocode?q=${encodeURIComponent(trimmed)}&limit=1`);
             if (!resp.ok) {
                 return;
             }

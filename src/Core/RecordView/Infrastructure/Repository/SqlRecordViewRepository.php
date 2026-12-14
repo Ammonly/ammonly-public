@@ -158,9 +158,16 @@ final class SqlRecordViewRepository implements RecordViewRepositoryInterface, Re
             $prefix . 'core_record_view_records',
             'record_views_table'
         );
+        $hasProfileScope = $this->pdo !== null
+            && \App\Core\Engine\Infrastructure\Schema\SqlTableSchemaHelper::hasColumn(
+                $this->pdo,
+                $prefix . 'core_record_view_records',
+                'allowed_profile_ids'
+            );
+        $extraCols = $hasProfileScope ? ', `view_access`, `allowed_profile_ids`, `allowed_access_ids` ' : ' ';
         $sql = 'SELECT `id`, `view_code`, `target_module`, `slug`, `label`, `icon_class`, `view_kind`, '
              . '`provider_key`, `template_path`, `required_action`, `config_json`, `visibility_conditions`, '
-             . '`is_default`, `sort_order` '
+             . "`is_default`, `sort_order`{$extraCols}"
              . "FROM `{$table}` "
              . 'WHERE `target_module` = :mod AND `special_access` = 1 '
              . 'ORDER BY `sort_order` ASC, `id` ASC';

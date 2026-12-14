@@ -156,10 +156,13 @@ final class TierApiCompilerService
             $this->cacheBaseDir,
             'tier_' . $tier->value . '/tier_api_epoch.txt'
         );
-        if ($safeEpochFile === null || !is_readable($safeEpochFile)) {
+        $content = $safeEpochFile !== null
+            ? \App\Shared\Infrastructure\Filesystem\SafeDirectory::readFileQuietly($safeEpochFile)
+            : null;
+        if ($content === null) {
             return 1;
         }
-        $raw = trim((string) file_get_contents($safeEpochFile));
+        $raw = trim($content);
 
         return ctype_digit($raw) && (int) $raw > 0 ? (int) $raw : 1;
     }
@@ -207,11 +210,8 @@ final class TierApiCompilerService
     private function resolveWritableEpochPath(AppTier $tier): ?string
     {
         $tierDir = $this->cacheBaseDir . '/tier_' . $tier->value;
-        if (!is_dir($tierDir)) {
-            $parent = is_dir($this->cacheBaseDir) ? $this->cacheBaseDir : dirname($this->cacheBaseDir);
-            if (!is_dir($parent) || !is_writable($parent) || (!mkdir($tierDir, 0700, true) && !is_dir($tierDir))) {
-                return null;
-            }
+        if (!\App\Shared\Infrastructure\Filesystem\SafeDirectory::ensureIfWritable($tierDir, 0700)) {
+            return null;
         }
 
         return SafeStoragePathResolver::resolveWritable(

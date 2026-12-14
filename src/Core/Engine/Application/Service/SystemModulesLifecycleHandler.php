@@ -69,7 +69,7 @@ final readonly class SystemModulesLifecycleHandler
 
         $routeUrl = trim((string) ($data['route_url'] ?? ''));
         $data['route_url'] = $routeUrl !== '' ? ('/' . ltrim($routeUrl, '/')) : ('/' . $cleanName);
-        $data['api_endpoint'] = $data['api_endpoint'] ?? "/htmx/engine/{$cleanName}/list";
+        $data['api_endpoint'] = $data['api_endpoint'] ?? "/api/v1/engine/{$cleanName}/list";
         $data['icon_class'] = !empty($data['icon_class']) ? (string) $data['icon_class'] : self::DEFAULT_ICON;
         $data['version'] = !empty($data['version']) ? (string) $data['version'] : '1.0.0';
 

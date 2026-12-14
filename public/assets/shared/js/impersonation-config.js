@@ -7,18 +7,24 @@
  * @description Search-driven client interactions for user impersonation configuration panel.
  */
 (() => {
-    const __t = (s) => (globalThis.AmmonlyUtils?.t || globalThis.t)?.(s) ?? s;
-    function debounce(callback, waitMs) {
-        let timeoutId = null;
-        return (...args) => {
-            if (timeoutId !== null) {
-                clearTimeout(timeoutId);
-            }
-            timeoutId = setTimeout(() => {
-                callback(...args);
-            }, waitMs);
-        };
+    function clearDomNode(n) {
+        if (!n) return;
+        if (globalThis.AmmonlyDom?.clear) globalThis.AmmonlyDom.clear(n);
+        else if (n.replaceChildren) n.replaceChildren();
+        else n.textContent = "";
     }
+    const __t = (s) => (globalThis.AmmonlyUtils?.t || globalThis.t)?.(s) ?? s;
+    const askConfirm = (msg) => (globalThis.AmmonlyModal?.confirm
+        ? globalThis.AmmonlyModal.confirm(msg)
+        : Promise.resolve(typeof globalThis["confirm"] !== "function" || Boolean(globalThis["confirm"](msg))));
+    const debounce = (fn, delay = 250) => {
+        if (globalThis.AmmonlyUtils?.debounce) return globalThis.AmmonlyUtils.debounce(fn, delay);
+        let timer = null;
+        return function (...args) {
+            if (timer !== null) clearTimeout(timer);
+            timer = setTimeout(() => fn.apply(this, args), delay);
+        };
+    };
 
     function createAvatarElement(username) {
         const initial = username ? username.charAt(0).toUpperCase() : "U";
@@ -39,7 +45,7 @@
 
         const hideResults = () => {
             resultsBox.classList.add("d-none");
-            resultsBox.innerHTML = "";
+            clearDomNode(resultsBox);
         };
 
         const executeSearch = async (term) => {
@@ -57,7 +63,7 @@
                     tier: activeTier,
                 });
                 const searchUrl = `${basePath}/system/impersonation/search-users?${params.toString()}`;
-                const response = await fetch(searchUrl, {
+                const response = await globalThis.AmmonlyApiClient.raw(searchUrl, {
                     headers: { Accept: "application/json" },
                 });
 
@@ -111,12 +117,8 @@
             }
 
             button.addEventListener("click", () => {
-                const activeTier = container.dataset.activeTier || "panel";
                 const basePath = document.body?.dataset?.basePath || "";
-                const queryParts = [
-                    "user_id=" + encodeURIComponent(u.id),
-                    "tier=" + encodeURIComponent(activeTier),
-                ];
+                const queryParts = ["user_id=" + encodeURIComponent(u.id)];
                 if (activeContext) {
                     queryParts.push("context=" + encodeURIComponent(activeContext));
                 }
@@ -128,7 +130,7 @@
         };
 
         const renderResults = (users, isInitialList = false) => {
-            resultsBox.innerHTML = "";
+            clearDomNode(resultsBox);
             if (users.length === 0) {
                 const emptyItem = document.createElement("div");
                 emptyItem.className = "p-2.5 text-secondary text-center small";
@@ -221,12 +223,28 @@
         if (!form?.classList?.contains("form-clear-impersonation-rule")) {
             return;
         }
+        if (form.dataset.ammonlyConfirmedOnce === "1") {
+            return;
+        }
         const operatorName = form.dataset.operatorName || __t("user");
         const confirmMsg =
             `${__t("Are you sure you want to remove all impersonation permissions for")} ${operatorName}?`;
-        if (!globalThis.confirm(confirmMsg)) {
-            evt.preventDefault();
-        }
+        evt.preventDefault();
+        askConfirm(confirmMsg).then((ok) => {
+            if (!ok) {
+                return;
+            }
+            form.dataset.ammonlyConfirmedOnce = "1";
+            try {
+                if (typeof form.requestSubmit === "function") {
+                    form.requestSubmit();
+                } else {
+                    form.submit?.();
+                }
+            } finally {
+                delete form.dataset.ammonlyConfirmedOnce;
+            }
+        });
     }
 
     function initConfiguredRulesList() {

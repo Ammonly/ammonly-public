@@ -9,50 +9,29 @@
  */
 (() => {
     const __t = (s) => (globalThis.AmmonlyUtils?.t || globalThis.t)?.(s) ?? s;
-    function getCsrfToken() {
-        const meta = document.querySelector('meta[name="csrf-token"]');
-        if (meta) {
-            return meta.getAttribute("content");
-        }
-        const bodyHeaders = document.body.getAttribute("hx-headers");
-        if (bodyHeaders) {
-            try {
-                const parsed = JSON.parse(bodyHeaders);
-                return parsed["X-CSRF-Token"] || "";
-            } catch {
-                return "";
-            }
-        }
-        return "";
-    }
+    const askConfirm = (msg) => (globalThis.AmmonlyModal?.confirm
+        ? globalThis.AmmonlyModal.confirm(msg)
+        : Promise.resolve(typeof globalThis["confirm"] !== "function" || Boolean(globalThis["confirm"](msg))));
+    const getCsrfToken = () => globalThis.AmmonlyApiClient?.getCsrfToken?.()
+        || globalThis.AmmonlyUtils?.getCsrfToken?.()
+        || (typeof document !== "undefined"
+            ? (document.querySelector?.('meta[name="csrf-token"]')?.getAttribute?.("content")
+                || document.querySelector?.('meta[name="csrf-token"]')?.content || "")
+            : "");
 
-    function showToast(message, type = "success") {
-        if (globalThis.AmmonlyUtils?.showToast) {
-            globalThis.AmmonlyUtils.showToast(type, message);
-            return;
-        }
-        if (globalThis.AppToast && typeof globalThis.AppToast.show === "function") {
-            globalThis.AppToast.show(message, type);
-            return;
-        }
-        if (typeof globalThis.showToast === "function") {
-            globalThis.showToast(type, message);
-        }
-    }
+    const showToast = (msg, type = "info") => (globalThis.AmmonlyUtils?.showToast
+        ? globalThis.AmmonlyUtils.showToast(type, msg)
+        : (globalThis.ToastNotifier?.show?.(msg, type) ?? globalThis.showToast?.(msg, type)));
 
     function prefixApiPath(path) {
         return globalThis.AmmonlyUtils?.prefixPath ? globalThis.AmmonlyUtils.prefixPath(path) : path;
     }
 
-    function escapeHtml(str) {
-        if (str === null || str === undefined) return "";
-        return String(str)
-            .replaceAll("&", "&amp;")
-            .replaceAll("<", "&lt;")
-            .replaceAll(">", "&gt;")
-            .replaceAll('"', "&quot;")
-            .replaceAll("'", "&#039;");
-    }
+    const escapeHtml = (val) => globalThis.AmmonlyUtils?.escapeHtml
+        ? globalThis.AmmonlyUtils.escapeHtml(val)
+        : String(val ?? "").replace(/[&<>"']/g, (c) => (
+            { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#039;" }[c]
+        ));
 
     function handleRollbackSuccess() {
         showToast(__t("Selected version restored successfully!"), "success");
@@ -114,7 +93,7 @@
             change_summary: formData.get("change_summary") || "",
         };
 
-        fetch(prefixApiPath(`/api/v1/documents/${encodeURIComponent(docId)}/versions`), {
+        globalThis.AmmonlyApiClient.raw(prefixApiPath(`/api/v1/documents/${encodeURIComponent(docId)}/versions`), {
             method: "POST",
             headers: {
                 "Content-Type": "application/json",
@@ -149,7 +128,7 @@
         const formEl = container.querySelector(".js-form-create-version");
 
         function fetchVersions() {
-            fetch(prefixApiPath(`/api/v1/documents/${encodeURIComponent(docId)}/versions`))
+            globalThis.AmmonlyApiClient.raw(prefixApiPath(`/api/v1/documents/${encodeURIComponent(docId)}/versions`))
                 .then((r) => r.json())
                 .then((res) => {
                     if (res.success && Array.isArray(res.data)) {
@@ -170,14 +149,14 @@
             listEl.innerHTML = versions.map(renderVersionItemHtml).join("");
         }
 
-        listEl.addEventListener("click", (e) => {
+        listEl.addEventListener("click", async (e) => {
             const btn = e.target.closest(".js-btn-rollback");
             if (!btn) {
                 return;
             }
             const promptMsg = `${__t("Are you sure you want to restore the document to version v")}`
                 + `${btn.dataset.versionNumber}?`;
-            if (confirm(promptMsg)) {
+            if (await askConfirm(promptMsg)) {
                 rollbackVersion(btn.dataset.versionId);
             }
         });
@@ -186,7 +165,7 @@
             const url = prefixApiPath(
                 `/api/v1/documents/${encodeURIComponent(docId)}/versions/${encodeURIComponent(versionId)}/rollback`
             );
-            fetch(url, {
+            globalThis.AmmonlyApiClient.raw(url, {
                 method: "POST",
                 headers: { "X-CSRF-Token": getCsrfToken() },
             })

@@ -10,18 +10,10 @@
  */
 
 (function () {
-    /**
-     * Safely escapes untrusted strings for insertion into HTML markup.
-     *
-     * @param {unknown} value String or scalar to sanitize.
-     * @returns {string} Sanitized HTML-safe string.
-     */
+    /** Safely escapes untrusted strings for insertion into HTML markup. */
     function escapeHtml(value) {
-        if (value === null || value === undefined) {
-            return '';
-        }
-        const str = String(value);
-        return str
+        if (value === null || value === undefined) return '';
+        return String(value)
             .replaceAll('&', '&amp;')
             .replaceAll('<', '&lt;')
             .replaceAll('>', '&gt;')
@@ -29,23 +21,20 @@
             .replaceAll("'", '&#039;');
     }
 
-    /**
-     * Retrieves the current CSRF token from the DOM meta tag or global token holder.
-     *
-     * @returns {string} CSRF token value or empty string.
-     */
+    /** Retrieves the current CSRF token from the DOM meta tag or HTMX body header. */
     function getCsrfToken() {
         if (typeof globalThis.getCsrfToken === 'function' && globalThis.getCsrfToken !== getCsrfToken) {
             return globalThis.getCsrfToken();
         }
-        const meta = document.querySelector('meta[name="csrf-token"]');
+        const doc = globalThis.document || (typeof document !== 'undefined' ? document : null);
+        const meta = doc?.querySelector?.('meta[name="csrf-token"]');
         if (meta) {
-            const content = meta.getAttribute('content') || meta.content || '';
+            const content = meta.getAttribute?.('content') || meta.content || '';
             if (content) {
                 return content;
             }
         }
-        const bodyHeaders = document.body?.getAttribute?.('hx-headers');
+        const bodyHeaders = doc?.body?.getAttribute?.('hx-headers');
         if (bodyHeaders) {
             try {
                 const parsed = JSON.parse(bodyHeaders);
@@ -57,15 +46,31 @@
         return '';
     }
 
-    /**
-     * Dispatches a global toast notification.
-     *
-     * @param {string} type Notification style (success, danger, warning, info).
-     * @param {string} message Primary notification message text.
-     * @param {string} [title=''] Optional notification header title.
-     * @returns {void}
-     */
-    function showToast(type, message, title = '') {
+    const KNOWN_TOAST_TYPES = new Set(['success', 'danger', 'warning', 'info', 'error']);
+
+    function normalizeToastTuple(arg1, arg2, arg3) {
+        const s1 = typeof arg1 === 'string' ? arg1 : String(arg1 ?? '');
+        const s2 = typeof arg2 === 'string' ? arg2 : String(arg2 ?? '');
+        const s3 = typeof arg3 === 'string' ? arg3 : String(arg3 ?? '');
+        const l1 = s1.toLowerCase();
+        const l2 = s2.toLowerCase();
+        if (KNOWN_TOAST_TYPES.has(l1) && s2 !== '') {
+            return { type: l1 === 'error' ? 'danger' : l1, message: s2, title: s3 };
+        }
+        if (KNOWN_TOAST_TYPES.has(l2) && s1 !== '') {
+            return { type: l2 === 'error' ? 'danger' : l2, message: s1, title: s3 };
+        }
+        const normL1 = l1 === 'error' ? 'danger' : l1;
+        const resolvedType = KNOWN_TOAST_TYPES.has(l1) ? normL1 : 'info';
+        return { type: resolvedType, message: s1 || s2, title: s3 };
+    }
+
+    /** Dispatches a global toast notification (accepting `(type, message)` or `(message, type)`). */
+    function showToast(arg1, arg2 = '', arg3 = '') {
+        const { type, message, title } = normalizeToastTuple(arg1, arg2, arg3);
+        if (!message) {
+            return;
+        }
         if (typeof globalThis.showToastNotification === 'function') {
             globalThis.showToastNotification(type, message, title);
             return;
@@ -74,41 +79,26 @@
             globalThis.showToast(type, message, title);
             return;
         }
-        document.dispatchEvent(new CustomEvent('showToast', {
-            detail: { type, message, title }
-        }));
+        const doc = globalThis.document || (typeof document !== 'undefined' ? document : null);
+        if (typeof doc?.dispatchEvent === 'function' && typeof CustomEvent === 'function') {
+            doc.dispatchEvent(new CustomEvent('showToast', {
+                detail: { type, message, title }
+            }));
+        }
     }
 
-    /**
-     * Creates a debounced version of a function delayed by the specified timeout.
-     *
-     * @template {(...args: any[]) => void} T
-     * @param {T} fn Function to debounce.
-     * @param {number} delay Milliseconds delay before execution.
-     * @returns {(...args: Parameters<T>) => void} Debounced wrapper function.
-     */
+    /** Creates a debounced version of a function delayed by the specified timeout. */
     function debounce(fn, delay = 250) {
         let timer = null;
         return function (...args) {
-            if (timer !== null) {
-                clearTimeout(timer);
-            }
-            timer = setTimeout(() => {
-                fn.apply(this, args);
-            }, delay);
+            if (timer !== null) clearTimeout(timer);
+            timer = setTimeout(() => { fn.apply(this, args); }, delay);
         };
     }
 
-    /**
-     * Copies text to the user's system clipboard using navigator.clipboard.
-     *
-     * @param {string} text Text string to copy.
-     * @returns {Promise<boolean>} True if copy was successful.
-     */
+    /** Copies text to the user's system clipboard using navigator.clipboard. */
     async function copyToClipboard(text) {
-        if (!navigator.clipboard) {
-            return false;
-        }
+        if (!navigator.clipboard) return false;
         try {
             await navigator.clipboard.writeText(text);
             return true;
@@ -119,11 +109,7 @@
 
     let cachedI18nCatalog = null;
 
-    /**
-     * Loads and caches the page-level JSON translation catalog.
-     *
-     * @returns {Record<string, string>} Parsed key-value dictionary.
-     */
+    /** Loads and caches the page-level JSON translation catalog. */
     function getI18nCatalog() {
         if (globalThis.__AMMONLY_I18N__ && typeof globalThis.__AMMONLY_I18N__ === 'object') {
             return globalThis.__AMMONLY_I18N__;
@@ -132,7 +118,7 @@
             return cachedI18nCatalog;
         }
         const el = typeof document !== 'undefined'
-            ? document.getElementById('ammonly-i18n-catalog')
+            ? document?.getElementById?.('ammonly-i18n-catalog')
             : null;
         if (!el || !el.textContent) {
             cachedI18nCatalog = {};
@@ -147,14 +133,7 @@
         return cachedI18nCatalog;
     }
 
-    /**
-     * Translates a message key or English UI phrase using the active locale dictionary.
-     *
-     * @param {string} key Translation key or default English text.
-     * @param {Record<string, unknown>|string|null} [paramsOrFallback=null] Placeholder map or fallback text.
-     * @param {Record<string, unknown>|null} [maybeParams=null] Placeholder map when 2nd arg is fallback text.
-     * @returns {string} Localized and interpolated string.
-     */
+    /** Translates a message key or English UI phrase using the active locale dictionary. */
     function t(key, paramsOrFallback = null, maybeParams = null) {
         if (key === null || key === undefined || key === '') {
             return typeof paramsOrFallback === 'string' ? paramsOrFallback : '';
@@ -357,12 +336,20 @@
         return sessionExpired;
     }
 
+    function confirmAction(input) {
+        if (typeof globalThis.AmmonlyModal?.confirm === 'function') {
+            return globalThis.AmmonlyModal.confirm(input);
+        }
+        return Promise.resolve(true);
+    }
+
     const AmmonlyUtils = Object.freeze({
         escapeHtml,
         getCsrfToken,
         showToast,
         debounce,
         copyToClipboard,
+        confirm: confirmAction,
         resolveActiveTierSlug,
         isValidTierSlug,
         resolveTierSlug,
@@ -385,5 +372,8 @@
     }
     if (typeof globalThis.getCsrfToken !== 'function') {
         globalThis.getCsrfToken = getCsrfToken;
+    }
+    if (typeof globalThis.debounce !== 'function') {
+        globalThis.debounce = debounce;
     }
 })();

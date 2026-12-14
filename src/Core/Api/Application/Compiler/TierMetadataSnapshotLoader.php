@@ -111,7 +111,7 @@ final readonly class TierMetadataSnapshotLoader
     /** @param array<string, mixed> $row */
     private function belongsToTier(array $row, AppTier $tier): bool
     {
-        if ($tier->isPanel()) {
+        if ($tier->isControlPlane()) {
             $rowTierId = isset($row['tier_id']) ? (int) $row['tier_id'] : 1;
             $isPanelManaged = !empty($row['is_panel_managed']);
             return $rowTierId === 1 || $isPanelManaged;

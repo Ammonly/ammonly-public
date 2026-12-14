@@ -12,7 +12,7 @@ INSERT INTO `p_core_module_records`
  `allowed_hosts`, `tier_id`, `tier`, `system_key`, `is_panel_managed`, `created_by`, `owner`)
 VALUES
 (108, 'crud', 'checklist', 'Checklist', '/automation/checklist',
- '/htmx/engine/checklist/list', 'bi bi-list-check', '1.0.0', 1, 1, 0, 1, 'tree',
+ '/api/v1/engine/checklist/list', 'bi bi-list-check', '1.0.0', 1, 1, 0, 1, 'tree',
  'Universal stage-based checklist and process supervision engine',
  'p_mod_checklist_records', 'chk', 'id', '[1]', 1, 'panel', 'panel.checklist', 1, 1, 1)
 ON DUPLICATE KEY UPDATE

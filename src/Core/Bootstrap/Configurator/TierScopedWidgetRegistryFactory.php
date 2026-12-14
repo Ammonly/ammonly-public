@@ -80,7 +80,13 @@ final readonly class TierScopedWidgetRegistryFactory implements TierScopedWidget
         $shopAnalytics = new StorefrontDashboardAnalyticsService(
             new SqlStorefrontDashboardAnalyticsRepository($pdo)
         );
-        $activeGuard = $guard ?? new PermissionGuard();
+        $activeGuard = $guard ?? new PermissionGuard(
+            new \App\Core\Access\Infrastructure\Repository\SqlAccessRepository($pdo, tablePrefix: $prefix),
+            new \App\Modules\Profiles\Infrastructure\Repository\SqlProfilePermissionRepository(
+                $pdo,
+                tablePrefix: $prefix
+            )
+        );
         $scopedMeta = new SqlMetadataRepository($pdo, null, null, null, $prefix);
         $filterMiniListService = new FilterMiniListQueryService($pdo, $scopedMeta, $activeGuard, null, $prefix);
         $filterChartService = new FilterChartDataService($pdo, $scopedMeta, $activeGuard, $prefix);

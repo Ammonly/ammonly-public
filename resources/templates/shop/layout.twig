@@ -42,8 +42,8 @@
     and (raw_tpl_wl and not (raw_tpl_wl is same as('false'))) %}
 {% set raw_mob_nav = layout_cfg.show_mobile_bottom_nav ?? true %}
 {% set show_mob_nav = (not is_min_hdr) and raw_mob_nav and not (raw_mob_nav is same as('false')) %}
-{% set shop_tier = active_tier|default('shop') %}
 {% set shop_base = base_path is defined and base_path is not null ? base_path : '/shop' %}
+{% set shop_tier = active_tier|default((shop_base|trim('/'))|split('/')|first) %}
 {% set eff_base_curr_ctx = base_currency|default(sf_cfg.currency|default('')) %}
 {% set eff_price_setting = price_display_mode|default(sf_cfg.price_display_mode|default('gross')) %}
 {% set is_price_locked = price_display_locked|default(eff_price_setting in ['gross_only', 'net_only']) %}
@@ -56,8 +56,8 @@
 {% set pos_ctx = {
     'menu_item_id': menu_route.menuItemId|default(0), 'menu_lineage_ids': eff_lineage, 'page_kind': eff_page_kind,
     'language_code': current_locale|default('en'), 'current_locale': current_locale|default('en'),
-    'active_tier': shop_tier, 'theme_name': 'shop', 'active_theme': ui_theme, 'active_theme_mode': theme_mode,
-    'theme_mode': theme_mode, 'ui_theme': ui_theme, 'base_path': shop_base,
+    'active_tier': shop_tier, 'active_theme': ui_theme, 'active_theme_mode': theme_mode,
+    'theme_name': 'shop', 'theme_mode': theme_mode, 'ui_theme': ui_theme, 'base_path': shop_base,
     'app_name': app_name|default('Ammonly Store'), 'logo_dark': logo_dark, 'logo_light': logo_light,
     'storefront_config': sf_cfg, 'base_currency': eff_base_curr_ctx,
     'price_display_mode': eff_price_setting, 'effective_price_mode': act_price_mode,
@@ -380,12 +380,6 @@
     {% endif %}
     {% if article_headings is defined and article_headings is not empty %}
     <script {{ csp_script_attr() }} src="{{ asset('/assets/js/cms-toc-navigator.js') }}" defer></script>
-    {% endif %}
-    {% if is_cust_actor %}
-    <script {{ csp_script_attr() }} src="{{ asset('/assets/engine/ai/ai-copilot-renderer.js') }}" defer></script>
-    <script {{ csp_script_attr() }} src="{{ asset('/assets/engine/ai/ai-copilot-speech.js') }}" defer></script>
-    <script {{ csp_script_attr() }} src="{{ asset('/assets/engine/ai/ai-copilot-workspace.js') }}" defer></script>
-    <script {{ csp_script_attr() }} src="{{ asset('/assets/engine/ai/ai-copilot.js') }}" defer></script>
     {% endif %}
     {% block scripts %}{% endblock %}
     {{ render_extension_js() }}

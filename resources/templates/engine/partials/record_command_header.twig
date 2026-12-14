@@ -1,0 +1,122 @@
+{# For full copyright and license information, please see the LICENSE.md file. #}
+{#
+  @file resources/templates/engine/partials/record_command_header.twig
+  @description Canonical sticky command header shared across single-record `detail` and `edit` workspaces.
+               Unifies record identity, lock badge, quick status / manual workflow transitions,
+               `detail <-> edit` surface switch (`amm_nav()`), and `supportsDocumentActions()` toolbar.
+#}
+{% set cmd_mode = view_mode|default(view_type|default('detail')) %}
+{% set cmd_id = record_id|default(record.id|default(0)) %}
+{% set cmd_title = record_title|default('#' ~ cmd_id) %}
+{% set cmd_locked = record.is_locked|default(0) == 1 %}
+{% set cmd_locked_other = cmd_locked
+    and record.locked_by|default(0) > 0
+    and record.locked_by|default(0) != current_user_id|default(0)
+    and not can_action('force_unlock_record', module.name) %}
+{% set cmd_sys_ro = is_system_record|default(false)
+    or record.is_system|default(0) == 1
+    or record.is_readonly|default(0) == 1 %}
+{% set cmd_can_edit = cmd_id > 0
+    and module.isWritable()
+    and not cmd_locked_other
+    and not cmd_sys_ro
+    and can_action('edit', module.name) %}
+{% set cmd_has_docs = cmd_id > 0 and (module.supportsDocumentActions() or has_pdf_templates|default(false)) %}
+<header class="card shadow-xs border-secondary-subtle mb-2 px-3 py-2 record-command-header"
+        id="record-command-header-{{ module.name|e('html_attr') }}-{{ cmd_id|e('html_attr') }}"
+        data-amm-command-header="{{ cmd_mode|e('html_attr') }}"
+        data-module="{{ module.name|e('html_attr') }}"
+        data-record-id="{{ cmd_id|e('html_attr') }}">
+    <div class="d-flex align-items-center justify-content-between flex-wrap gap-2">
+        <div class="d-flex align-items-center gap-2 min-w-0">
+            <span class="avatar avatar-sm bg-primary-subtle text-primary-emphasis rounded flex-shrink-0">
+                <i class="{{ module.getIconClass()|e('html_attr') }}" aria-hidden="true"></i>
+            </span>
+            <div class="min-w-0">
+                <div class="d-flex align-items-center gap-1.5 flex-wrap">
+                    <span class="extra-small text-uppercase fw-semibold text-body-secondary">
+                        {{ module.label|trans('module')|default(module.label)|e('html') }}
+                    </span>
+                    {% if cmd_id > 0 %}
+                        <span class="badge bg-secondary-subtle text-secondary-emphasis font-monospace tabular-nums">
+                            #{{ cmd_id|e('html') }}
+                        </span>
+                    {% endif %}
+                    {% if cmd_locked %}
+                        <span class="badge bg-danger-subtle text-danger-emphasis border border-danger-subtle
+                                     d-inline-flex align-items-center gap-1">
+                            <i class="bi bi-lock-fill" aria-hidden="true"></i>
+                            <span>{{ 'Locked'|trans('app')|default('Locked') }}</span>
+                        </span>
+                    {% endif %}
+                </div>
+                <div class="fw-bold text-body text-truncate fs-4" title="{{ cmd_title|e('html_attr') }}">
+                    {{ cmd_title|e('html') }}
+                </div>
+            </div>
+        </div>
+
+        <div class="hstack gap-1.5 flex-wrap">
+            {% if cmd_has_docs and cmd_mode == 'detail' %}
+                <div class="btn-group btn-group-sm" role="group"
+                     aria-label="{{ 'Document actions'|trans('app')|default('Document actions') }}">
+                    <button type="button"
+                            class="btn btn-outline-secondary"
+                            hx-get="{{ base_path|default('') }}/htmx/pdf/{{
+                                module.name|lower|e('html_attr') }}/print-modal/{{ cmd_id }}"
+                            hx-target="#modal-print-record-container"
+                            hx-swap="innerHTML"
+                            title="{{ 'Print'|trans }}">
+                        <i class="bi bi-printer" aria-hidden="true"></i>
+                    </button>
+                    <button type="button"
+                            class="btn btn-outline-secondary text-danger-emphasis"
+                            hx-get="{{ base_path|default('') }}/htmx/pdf/{{
+                                module.name|lower|e('html_attr') }}/print-modal/{{ cmd_id }}?action=download"
+                            hx-target="#modal-print-record-container"
+                            hx-swap="innerHTML"
+                            title="{{ 'Download PDF'|trans }}">
+                        <i class="bi bi-file-earmark-pdf" aria-hidden="true"></i>
+                    </button>
+                </div>
+            {% endif %}
+
+            {% if cmd_id > 0 and module.isWritable() %}
+                <div class="btn-group btn-group-sm" role="group"
+                     aria-label="{{ 'Record workspace mode'|trans('app')|default('Record workspace mode') }}">
+                    <a {{ amm_nav(module, 'detail', cmd_id, {
+                           'tab': active_record_tab|default(null),
+                           'return_url': return_url|default(null)
+                       }) }}
+                       class="btn {{ cmd_mode == 'detail' ? 'btn-primary active' : 'btn-outline-secondary' }}">
+                        <i class="bi bi-eye me-1" aria-hidden="true"></i>
+                        <span>{{ 'details'|trans('action')|default('Details') }}</span>
+                    </a>
+                    {% if cmd_can_edit %}
+                        <a {{ amm_nav(module, 'edit', cmd_id, {
+                               'return_url': return_url|default(null)
+                           }) }}
+                           class="btn {{ cmd_mode == 'edit' ? 'btn-primary active' : 'btn-outline-secondary' }}">
+                            <i class="bi bi-pencil-square me-1" aria-hidden="true"></i>
+                            <span>{{ 'edit'|trans('action')|default('Edit') }}</span>
+                        </a>
+                    {% endif %}
+                </div>
+            {% endif %}
+        </div>
+    </div>
+
+    {% if cmd_mode == 'detail'
+       and (quick_status_context|default(null) is not empty or manual_workflows|default([]) is not empty) %}
+        <div class="mt-2 pt-2 border-top">
+            {% include 'engine/partials/record_quick_status_actions.twig' with {
+                'module': module,
+                'record': record,
+                'record_id': cmd_id,
+                'quick_status_context': quick_status_context|default(null),
+                'manual_workflows': manual_workflows|default([]),
+                'current_level': current_level|default(null)
+            } %}
+        </div>
+    {% endif %}
+</header>

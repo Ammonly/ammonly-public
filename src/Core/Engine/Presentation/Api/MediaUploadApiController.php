@@ -54,7 +54,7 @@ final readonly class MediaUploadApiController implements MediaUploadApiControlle
         ServerRequestInterface $request,
         ?PermissionContext $context = null,
     ): ResponseInterface {
-        $authError = $this->guardUploadAccess($this->resolveContext($request, $context));
+        $authError = $this->guardUploadAccess($request, $this->resolveContext($request, $context));
         if ($authError !== null) {
             return $authError;
         }
@@ -81,15 +81,31 @@ final readonly class MediaUploadApiController implements MediaUploadApiControlle
             : $this->jsonSuccess($this->psr17, ['files' => $results, 'errors' => $errors]);
     }
 
-    private function guardUploadAccess(?PermissionContext $ctx): ?ResponseInterface
+    private function guardUploadAccess(ServerRequestInterface $request, ?PermissionContext $ctx): ?ResponseInterface
     {
-        return match (true) {
-            $ctx === null || !$ctx->isAuthenticated()
-                => $this->jsonError($this->psr17, 'Authentication required.', 401),
-            $this->guard === null || !$this->guard->canAction($ctx, 'upload', 'media')
-                => $this->jsonError($this->psr17, 'Access denied.', 403),
-            default => null,
-        };
+        if ($ctx === null || !$ctx->isAuthenticated()) {
+            return $this->jsonError($this->psr17, 'Authentication required.', 401);
+        }
+
+        return $this->isUploadPermitted($request, $ctx)
+            ? null
+            : $this->jsonError($this->psr17, 'Access denied.', 403);
+    }
+
+    private function isUploadPermitted(ServerRequestInterface $request, PermissionContext $ctx): bool
+    {
+        if ($this->guard === null) {
+            return false;
+        }
+        if ($this->guard->canAction($ctx, 'upload', 'media')) {
+            return true;
+        }
+        $rawMod = $request->getQueryParams()['module'] ?? '';
+        $targetModule = is_string($rawMod) ? trim($rawMod) : '';
+
+        return $targetModule !== ''
+            && ($this->guard->canAction($ctx, 'create', $targetModule)
+                || $this->guard->canAction($ctx, 'edit', $targetModule));
     }
 
     private function resolveContext(

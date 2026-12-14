@@ -27,10 +27,14 @@ final class Relation360CatalogLoader implements ResettableCacheInterface
     /** @var WeakMap<PDO, array<string, list<array<string, mixed>>>>|null */
     private static ?WeakMap $mmRelationRows = null;
 
+    /** @var WeakMap<PDO, array<string, list<array<string, mixed>>>>|null */
+    private static ?WeakMap $rel1mRows = null;
+
     public static function resetMemoryState(): void
     {
         self::$moduleRows = null;
         self::$mmRelationRows = null;
+        self::$rel1mRows = null;
     }
 
     /** @return array<string, mixed>|null */
@@ -104,9 +108,17 @@ final class Relation360CatalogLoader implements ResettableCacheInterface
     /** @return list<array<string, mixed>> */
     public function load1mDefinitions(PDO $pdo, string $prefix, int $srcModuleId): array
     {
+        self::$rel1mRows ??= new WeakMap();
+        $cacheKey = $prefix . ':' . $srcModuleId;
+        $byKey = self::$rel1mRows[$pdo] ?? [];
+        if (isset($byKey[$cacheKey])) {
+            return $byKey[$cacheKey];
+        }
         $relTable = $prefix . 'core_relation_1m_records';
         $modTable = $prefix . 'core_module_records';
         if (SqlTableSchemaHelper::getTableColumns($pdo, $relTable) === []) {
+            $byKey[$cacheKey] = [];
+            self::$rel1mRows[$pdo] = $byKey;
             return [];
         }
         $sql = 'SELECT r.`name`, r.`label`, r.`target_field_key`, r.`allowed_actions`, '
@@ -116,8 +128,10 @@ final class Relation360CatalogLoader implements ResettableCacheInterface
             . 'INNER JOIN ' . SqlIdentifierValidator::quote($modTable) . ' m ON m.`id` = r.`target_module_id` '
             . 'WHERE r.`source_module_id` = :sid AND r.`is_active` = 1 AND m.`is_active` = 1 '
             . 'ORDER BY r.`sort_order` ASC, r.`id` ASC';
+        $byKey[$cacheKey] = $this->safeFetch($pdo, $sql, [':sid' => $srcModuleId]);
+        self::$rel1mRows[$pdo] = $byKey;
 
-        return $this->safeFetch($pdo, $sql, [':sid' => $srcModuleId]);
+        return $byKey[$cacheKey];
     }
 
     /** @return list<array<string, mixed>> */

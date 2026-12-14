@@ -9,6 +9,7 @@ namespace App\Modules\Mail\Application\Service;
 defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
 use App\Core\Engine\Domain\Model\PermissionContext;
+use App\Modules\Mail\Domain\Model\MailServer;
 use App\Modules\Mail\Domain\Model\UserMailbox;
 
 /**
@@ -113,4 +114,16 @@ interface WebmailAuthServiceInterface
      * @return bool True if unassigned successfully.
      */
     public function unassignMailbox(int $mailboxId, int $userId): bool;
+
+    /**
+     * @return array<int, MailServer>
+     */
+    public function findAllActiveServers(): array;
+
+    public function findMailServerById(int $serverId): ?MailServer;
+
+    /**
+     * @param array<string, mixed> $data
+     */
+    public function recordOutboundEmail(array $data): void;
 }

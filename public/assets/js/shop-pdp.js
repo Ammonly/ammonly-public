@@ -6,6 +6,12 @@
 (() => {
     'use strict';
 
+    function clearDomNode(n) {
+        if (!n) return;
+        if (globalThis.AmmonlyDom?.clear) globalThis.AmmonlyDom.clear(n);
+        else if (n.replaceChildren) n.replaceChildren();
+        else n.textContent = "";
+    }
     const __t = (s) => (globalThis.AmmonlyUtils?.t || globalThis.t)?.(s) ?? s;
     const getCsrfToken = () => globalThis.getCsrfToken?.()
         || globalThis.AmmonlyUtils?.getCsrfToken?.()
@@ -152,14 +158,15 @@
 
     async function postShopJson(url, payload) {
         const headers = { 'Content-Type': 'application/json', 'X-CSRF-Token': getCsrfToken() };
-        const res = await fetch(url, { method: 'POST', headers, body: JSON.stringify(payload) });
+        const res = await globalThis.AmmonlyApiClient.raw(
+            url, { method: 'POST', headers, body: JSON.stringify(payload) });
         const json = await res.json();
         const ok = json.success === true || json.status === 'success' || json.data?.success === true;
         return { ok: res.ok && ok, json };
     }
 
     function renderChatMessages(msgContainer, messages) {
-        msgContainer.innerHTML = '';
+        clearDomNode(msgContainer);
         messages.forEach((m) => {
             const isCustomer = m.sender_type === 'customer';
             const row = document.createElement('div');
@@ -306,7 +313,7 @@
             if (!activeToken) return;
             try {
                 const url = `/api/v1/shop/products/${productId}/chat/messages`;
-                const res = await fetch(url, {
+                const res = await globalThis.AmmonlyApiClient.raw(url, {
                     credentials: 'same-origin',
                     headers: {
                         'X-Requested-With': 'XMLHttpRequest',

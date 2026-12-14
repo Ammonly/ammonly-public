@@ -97,7 +97,6 @@
             Modal()?.bindScopeAndAiButtons?.(this);
             this.bindSettingsEvents();
             this.initTopbarControls();
-            this.ensureModulesLoaded();
         }
 
         open(initialQuery = "") {

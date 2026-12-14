@@ -26,6 +26,7 @@ use App\Modules\User\Invoices\Domain\Enum\InvoiceStatus;
 use App\Modules\User\Invoices\Domain\Exception\InvoiceDomainException;
 use App\Modules\User\Invoices\Infrastructure\Ksef\Exception\KsefIntegrationException;
 use App\Modules\User\Invoices\Infrastructure\Ksef\Service\KsefV2SynchronizationOrchestrator;
+use App\Shared\Infrastructure\Http\ApiResponseTrait;
 use App\Shared\Infrastructure\Validation\RequestValidationService;
 use Nyholm\Psr7\Factory\Psr17Factory;
 use Psr\Http\Message\ResponseFactoryInterface;
@@ -38,6 +39,8 @@ use Psr\Http\Message\ServerRequestInterface;
  */
 final readonly class InvoicesApiController
 {
+    use ApiResponseTrait;
+
     private const string MODULE_INVOICES = 'invoices';
     private const string ERROR_INVALID_INVOICE_ID = 'Invalid invoice ID.';
     private const string ERROR_ACCESS_DENIED = 'Access denied.';
@@ -360,10 +363,6 @@ final readonly class InvoicesApiController
     /** @param array<string, mixed> $payload */
     private function json(array $payload, int $status): ResponseInterface
     {
-        $res = $this->responseFactory->createResponse($status)
-            ->withHeader('Content-Type', 'application/json; charset=UTF-8');
-        $res->getBody()->write((string) json_encode($payload, JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE));
-
-        return $res;
+        return $this->buildJsonResponse($this->responseFactory, $payload, $status);
     }
 }

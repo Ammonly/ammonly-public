@@ -206,8 +206,7 @@ final readonly class ShopNewsletterWebController
      */
     public function oneClickUnsubscribe(ServerRequestInterface $request): ResponseInterface
     {
-        $parsedBody = $request->getParsedBody();
-        $bodyArr = is_array($parsedBody) ? $parsedBody : [];
+        $bodyArr = RequestValidationService::extractBody($request);
         $signedToken = trim((string) ($request->getQueryParams()['token'] ?? $bodyArr['token'] ?? ''));
         $flag = trim((string) ($bodyArr['List-Unsubscribe'] ?? ''));
 

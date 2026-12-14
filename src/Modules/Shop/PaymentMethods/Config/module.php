@@ -18,7 +18,7 @@ return [
     'table_name'       => \App\Core\Tier\Domain\Model\AppTier::from('shop')->moduleTable('payment_methods'),
     'table_alias'      => 'spay',
     'route_url'        => '/settings/payment-methods',
-    'api_endpoint'     => '/htmx/engine/shop_payment_methods/list',
+    'api_endpoint'     => '/api/v1/engine/shop_payment_methods/list',
     'icon_class'       => 'bi bi-credit-card-2-front',
     'description'      => 'Storefront payment methods, gateways, fees, B2B credit rules, and IBAN accounts',
     'tier'             => 'shop',

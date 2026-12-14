@@ -60,7 +60,7 @@ final readonly class RemoteCrudAccessGuard
         ) {
             $resolvedTier = $activeTier ?? (new \App\Core\Tier\Application\Service\TierPrefixResolver())->resolveTier();
 
-            return !$resolvedTier->isPanel()
+            return !$resolvedTier->isControlPlane()
                 ? $resolvedTier->value
                 : (SystemLevelResolver::resolveSessionLevel() ?? AppTier::panel()->value);
         }
@@ -128,7 +128,11 @@ final readonly class RemoteCrudAccessGuard
         ?PermissionContext $actorContext = null,
     ): RemoteInstanceEngineGatewayInterface {
         $gateway = $remoteGateway
-            ?? new RemoteInstanceEngineGateway(new RemoteInstanceApiClient(actorContext: $actorContext));
+            ?? new RemoteInstanceEngineGateway(
+                new \App\Core\Engine\Infrastructure\Client\ClusterTierEngineApiClientAdapter(
+                    actorContext: $actorContext
+                )
+            );
 
         return ($gateway instanceof RemoteInstanceEngineGateway && $actorContext !== null)
             ? $gateway->withActorContext($actorContext)

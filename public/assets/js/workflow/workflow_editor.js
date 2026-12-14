@@ -309,7 +309,7 @@
         }
 
         try {
-            const response = await fetch(`/api/v1/workflows/${workflowId}/graph`, {
+            const response = await globalThis.AmmonlyApiClient.raw(`/api/v1/workflows/${workflowId}/graph`, {
                 method: "PUT",
                 headers: {
                     "Content-Type": "application/json",
@@ -355,7 +355,7 @@
         }
         container.dataset.workflowId = String(id);
         try {
-            const response = await fetch(`/api/v1/workflows/${id}/graph`, {
+            const response = await globalThis.AmmonlyApiClient.raw(`/api/v1/workflows/${id}/graph`, {
                 headers: { "Accept": "application/json" },
             });
             const json = await response.json();

@@ -11,11 +11,13 @@
     {% set route_suffix = contextual_route starts with '/' ? contextual_route : ('/' ~ contextual_route) %}
     {% set contextual_route = current_base ~ route_suffix %}
 {% endif %}
+{% set can_edit_sharing = can_action('edit', 'system_sharing') %}
 <article id="view-tree-container-{{ module.name|e('html_attr') }}"
          class="card shadow-sm border border-secondary-subtle engine-view-tree-card mb-3 {{
              module.defaultView != 'tree' ? 'd-none' : '' }}"
          data-route-url="{{ contextual_route|e('html_attr') }}"
          data-tier="{{ current_level|default('panel')|e('html_attr') }}"
+         data-can-edit="{{ can_edit_sharing ? '1' : '0' }}"
          aria-label="{{ 'sharing_matrix_title'|trans('app')|default('Sharing & Ownership Governance') }}">
 
     <header class="card-header bg-body-tertiary py-2 px-3 border-bottom d-flex align-items-center
@@ -73,36 +75,42 @@
                             <div class="d-inline-flex align-items-center gap-2">
                                 <i class="bi bi-person-badge text-primary" aria-hidden="true"></i>
                                 <span>{{ 'owner'|trans('field')|default('Owner') }}</span>
+                                {% if can_edit_sharing %}
                                 <input type="checkbox"
                                        class="form-check-input m-0 sharing-bulk-toggle"
                                        data-field="owner"
                                        title="{{ 'sharing_toggle_column_all'|trans('app') }}"
                                        aria-label="{{ 'sharing_toggle_column_all'|trans('app') }}: {{
                                            'owner'|trans('field')|default('Owner') }}">
+                                {% endif %}
                             </div>
                         </th>
                         <th class="text-center">
                             <div class="d-inline-flex align-items-center gap-2">
                                 <i class="bi bi-people text-info" aria-hidden="true"></i>
                                 <span>{{ 'co_owners'|trans('field')|default('Co-owners') }}</span>
+                                {% if can_edit_sharing %}
                                 <input type="checkbox"
                                        class="form-check-input m-0 sharing-bulk-toggle"
                                        data-field="co_owners"
                                        title="{{ 'sharing_toggle_column_all'|trans('app') }}"
                                        aria-label="{{ 'sharing_toggle_column_all'|trans('app') }}: {{
                                            'co_owners'|trans('field')|default('Co-owners') }}">
+                                {% endif %}
                             </div>
                         </th>
                         <th class="text-center">
                             <div class="d-inline-flex align-items-center gap-2">
                                 <i class="bi bi-envelope-check text-success" aria-hidden="true"></i>
                                 <span>{{ 'shared_with'|trans('field')|default('Shared With') }}</span>
+                                {% if can_edit_sharing %}
                                 <input type="checkbox"
                                        class="form-check-input m-0 sharing-bulk-toggle"
                                        data-field="shared_with"
                                        title="{{ 'sharing_toggle_column_all'|trans('app') }}"
                                        aria-label="{{ 'sharing_toggle_column_all'|trans('app') }}: {{
                                            'shared_with'|trans('field')|default('Shared With') }}">
+                                {% endif %}
                             </div>
                         </th>
                     </tr>

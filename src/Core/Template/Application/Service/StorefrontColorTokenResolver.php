@@ -196,12 +196,25 @@ final readonly class StorefrontColorTokenResolver
         return $decls;
     }
 
-    /** @var array<string, string> Corner radius presets for tier shell templates. */
+    /** @var array<string, string> Non-default corner radius overrides (`rounded` = `10px` is in `ammonly.min.css`). */
     private const array CORNER_STYLE_RADII = [
-        'sharp'   => '4px',
-        'rounded' => '10px',
-        'pill'    => '16px',
+        'sharp' => '4px',
+        'pill'  => '16px',
     ];
+
+    /**
+     * Checks whether a tier shell template declares any non-default CSS token overrides.
+     *
+     * @param array<string, mixed> $styleConfig
+     */
+    public static function hasCustomTierShellTokens(array $styleConfig, string $themeSlug = 'tabler'): bool
+    {
+        if (strtolower(trim($themeSlug)) === 'wcag') {
+            return false;
+        }
+
+        return self::collectShellTokenDeclarations($styleConfig) !== [];
+    }
 
     /**
      * Compiles a CSP-safe external CSS token sheet for any tier shell template (`panel`, `helpdesk`, `crm`, `shop`),

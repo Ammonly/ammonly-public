@@ -6,7 +6,9 @@
 #}
 {% set raw_prof = current_user_profile() %}
 {% set profiles = raw_prof is iterable ? raw_prof : {} %}
-{% set default_name = app_profile|default('') == 'crm' ? 'User' : 'Administrator' %}
+{% set is_control_plane = is_control_plane_tier
+    |default('control_plane' in (active_tier_capabilities|default(['control_plane']))) %}
+{% set default_name = is_control_plane ? 'Administrator' : 'User' %}
 {% set display_name = profiles.full_name|default(current_user_name(default_name)) %}
 {% set profile_aria = profile_label ~ ': ' ~ display_name %}
 <span class="d-inline-flex align-items-center gap-1">

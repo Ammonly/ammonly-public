@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 /** @license For full copyright and license information, please see the LICENSE.md file. */
 
-namespace App\Modules\Mail\Presentation\Htmx;
+namespace App\Modules\Mail\Application\Service\Compose;
 
 defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
@@ -269,7 +269,7 @@ final readonly class WebmailTemplateLookupService
     /** @param array<string, mixed> $record */
     private function resolveDocumentLabel(string $module, int $recordId, array $record): string
     {
-        $pdfDefaultsFile = dirname(__DIR__, 6) . '/config/pdf/defaults.php';
+        $pdfDefaultsFile = dirname(__DIR__, 7) . '/config/pdf/defaults.php';
         $pdfDefaults = is_file($pdfDefaultsFile) ? require $pdfDefaultsFile : [];
         $labels = is_array($pdfDefaults['module_document_labels'] ?? null)
             ? $pdfDefaults['module_document_labels']
@@ -294,7 +294,7 @@ final readonly class WebmailTemplateLookupService
         if ($dbFound !== null) {
             return $dbFound;
         }
-        $catalogFile = dirname(__DIR__, 6) . '/config/mail/default_templates.php';
+        $catalogFile = dirname(__DIR__, 7) . '/config/mail/default_templates.php';
         $catalog = is_file($catalogFile) ? require $catalogFile : [];
         $locale = strtolower(substr(RuntimeSettingResolver::getString('default_locale', null, null, 'en'), 0, 2));
         $variants = is_array($catalog[self::SHARE_TEMPLATE_CODE] ?? null) ? $catalog[self::SHARE_TEMPLATE_CODE] : [];

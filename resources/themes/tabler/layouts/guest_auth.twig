@@ -7,7 +7,7 @@
 #}
 <!DOCTYPE html>
 <html lang="{{ current_locale|default('pl')|e('html_attr') }}"
-      data-tier="{{ active_tier|default('panel')|e('html_attr') }}"
+      data-tier="{{ active_tier|default(app_profile|default(''))|e('html_attr') }}"
       data-registered-tier="1"
       data-theme="{{ active_theme|default('tabler')|e('html_attr') }}"
       data-bs-theme="{{ active_theme_mode|default('light')|e('html_attr') }}"
@@ -27,7 +27,7 @@
     <meta name="theme-color" content="#070b14" media="(prefers-color-scheme: dark)">
     <script {{ csp_script_attr() }} src="{{ asset('/assets/js/trusted-types-policy.js') }}"></script>
     <script {{ csp_script_attr() }} src="{{ asset('/assets/shared/js/theme-init.js') }}"></script>
-    {% set defaultAppName = app_profile == 'crm' ? 'Ammonly CRM' : 'Ammonly Enterprise' %}
+    {% set defaultAppName = 'Ammonly ' ~ (active_tier_display_name|default('Enterprise')) %}
     <title>
         {%- block title -%}{{ pageTitle|default('sign_in'|trans('auth')) }}{%- endblock %}
         | {{ app_name|default(defaultAppName) -}}
@@ -122,6 +122,8 @@
             src="{{ asset('/assets/vendor/floating-ui/floating-ui.core.umd.min.js') }}" defer></script>
     <script {{ csp_script_attr() }}
             src="{{ asset('/assets/vendor/floating-ui/floating-ui.dom.umd.min.js') }}" defer></script>
+    <script {{ csp_script_attr() }} src="{{ asset('/assets/shared/js/AmmonlyUtils.js') }}" defer></script>
+    <script {{ csp_script_attr() }} src="{{ asset('/assets/shared/js/AmmonlyApiClient.js') }}" defer></script>
     <script {{ csp_script_attr() }} src="{{ asset('/assets/shared/js/csrf-handler.js') }}" defer></script>
     <script {{ csp_script_attr() }} src="{{ asset('/assets/shared/js/safe-redirector.js') }}" defer></script>
     <script {{ csp_script_attr() }} src="{{ asset('/assets/shared/js/theme-toggle.js') }}" defer></script>

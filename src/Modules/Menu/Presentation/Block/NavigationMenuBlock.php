@@ -13,8 +13,8 @@ use App\Core\Api\Client\TierApiClientInterface;
 use App\Core\Api\Domain\Model\ApiPlane;
 use App\Core\Layout\Domain\Contract\ConfigurableBlockInterface;
 use App\Core\Tier\Domain\Model\AppTier;
+use App\Modules\Menu\Application\Service\MenuTreeApplicationService;
 use App\Modules\Menu\Domain\Model\MenuItem;
-use App\Modules\Menu\Domain\Repository\MenuRepositoryInterface;
 use App\Modules\Menu\Presentation\Api\MenuApiController;
 use App\Modules\Menu\Presentation\Service\SidebarSsrStateResolver;
 use App\Shared\Utils\JsonArrayHelper;
@@ -41,7 +41,7 @@ final readonly class NavigationMenuBlock implements ConfigurableBlockInterface
     private const array HORIZONTAL_POSITIONS = ['menu', 'topbar', 'header-top', 'below-top'];
 
     public function __construct(
-        private MenuApiController|TierApiClientInterface|ApiClientInterface|MenuRepositoryInterface $menuSource,
+        private MenuApiController|TierApiClientInterface|ApiClientInterface|MenuTreeApplicationService $menuSource,
         private TwigEnvironment $twig,
         private ?ServerRequestInterface $request = null,
         private SidebarSsrStateResolver $ssrResolver = new SidebarSsrStateResolver(),
@@ -247,7 +247,7 @@ final readonly class NavigationMenuBlock implements ConfigurableBlockInterface
     /** @return array<int, MenuItem> */
     private function fetchMenuTree(?ServerRequestInterface $request): array
     {
-        if ($this->menuSource instanceof MenuRepositoryInterface) {
+        if ($this->menuSource instanceof MenuTreeApplicationService) {
             return $this->menuSource->getActiveMenuTree();
         }
 

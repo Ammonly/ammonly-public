@@ -12,6 +12,12 @@
  */
 
 (function (root) {
+    function clearDomNode(n) {
+        if (!n) return;
+        if (globalThis.AmmonlyDom?.clear) globalThis.AmmonlyDom.clear(n);
+        else if (n.replaceChildren) n.replaceChildren();
+        else n.textContent = "";
+    }
     const __t = (s) => (globalThis.AmmonlyUtils?.t || globalThis.t)?.(s) ?? s;
     const selectedUsersByModule = new Map();
     const tomSelectMap = new Map();
@@ -128,7 +134,7 @@
                 }
                 const rawUrl = `/api/v1/engine/${encodeURIComponent(moduleName)}/calendar-users?${q.toString()}`;
                 const url = globalThis.AmmonlyUtils?.prefixPath ? globalThis.AmmonlyUtils.prefixPath(rawUrl) : rawUrl;
-                const res = await fetch(url, { headers: { Accept: "application/json" } });
+                const res = await globalThis.AmmonlyApiClient.raw(url, { headers: { Accept: "application/json" } });
                 if (!res.ok) {
                     return;
                 }
@@ -166,7 +172,7 @@
             tomSelectMap.delete(moduleName);
         }
 
-        selectEl.innerHTML = "";
+        clearDomNode(selectEl);
         users.forEach((u) => {
             const opt = document.createElement("option");
             opt.value = String(u.id);

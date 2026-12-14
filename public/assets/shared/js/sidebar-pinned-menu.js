@@ -4,11 +4,12 @@
 
 /**
  * @file public/assets/shared/js/sidebar-pinned-menu.js
- * @description Manages pinned navigation items in the sidebar and configuration modal dialog.
+ * @description Manages pinned navigation items in the sidebar and lazy-hydrated configuration modal dialog.
  */
 
 (function () {
     const STORAGE_KEY_PREFIX = "ammonly_pinned_menu_";
+    const SAFE_ICON_RE = /^[a-z0-9 -]+$/i;
 
     /** Resolves active tier identifier dynamically via AmmonlyUtils or URL path. */
     function resolveTier() {
@@ -20,9 +21,7 @@
         const path = globalThis.location?.pathname || "";
         const apiMatch = /^\/api\/v1\/([a-z][a-z0-9_-]{1,31})(?:\/|$)/.exec(path);
         const seg = apiMatch ? apiMatch[1] : (path.replace(/^\/+/, "").split("/")[0]?.toLowerCase() || "");
-        if (seg && globalThis.AmmonlyUtils?.isValidTierSlug?.(seg)) {
-            return seg;
-        }
+        if (seg && globalThis.AmmonlyUtils?.isValidTierSlug?.(seg)) return seg;
         if (seg === "helpdesk" || seg === "crm") return seg;
         return "panel";
     }
@@ -33,7 +32,7 @@
         const tier = resolveTier();
         const scope = accordion?.dataset?.currentScope || "admin";
         const userId = document.body?.dataset?.userId || "";
-        const userSuffix = userId ? `_${userId}` : "";
+        const userSuffix = userId ? "_" + userId : "";
         return `${STORAGE_KEY_PREFIX}${tier}_${scope}${userSuffix}`;
     }
 
@@ -60,7 +59,7 @@
         return [{
             url: dCb?.getAttribute("data-url") || (basePath ? `${basePath}/dashboard` : "/dashboard"),
             title: dCb?.getAttribute("data-title") || "Dashboard",
-            icon: dCb?.getAttribute("data-icon") || "bi bi-speedometer2"
+            icon: dCb?.getAttribute("data-icon") || "bi bi-speedometer2",
         }];
     }
 
@@ -75,7 +74,7 @@
             const compact = (Array.isArray(items) ? items : []).slice(0, 12).map((it) => ({
                 u: String(it?.url ?? ""),
                 t: String(it?.title ?? "").slice(0, 80),
-                i: String(it?.icon ?? "")
+                i: String(it?.icon ?? ""),
             }));
             const secureAttr = globalThis.location?.protocol === "https:" ? "; Secure" : "";
             document.cookie = `ammonly_pinned_${safeTier}_${safeScope}=${encodeURIComponent(JSON.stringify(compact))}`
@@ -103,56 +102,112 @@
     }
 
     function sanitizePinnedUrl(rawUrl) {
-        if (typeof rawUrl !== "string") {
-            return "#";
-        }
+        if (typeof rawUrl !== "string") return "#";
         const trimmed = rawUrl.trim();
-        const lower = trimmed.toLowerCase();
-        if (
-            !trimmed.startsWith("/") ||
-            trimmed.startsWith("//") ||
-            trimmed.startsWith("/\\") ||
-            lower.startsWith("javascript:") ||
-            lower.startsWith("vbscript:") ||
-            lower.startsWith("data:")
-        ) {
+        const low = trimmed.toLowerCase();
+        if (!trimmed.startsWith("/") || trimmed.startsWith("//") || trimmed.startsWith("/\\")
+            || low.startsWith("javascript:") || low.startsWith("vbscript:") || low.startsWith("data:")) {
             return "#";
         }
+        try { return "/" + encodeURI(decodeURI(trimmed.slice(1))); } catch { return "#"; }
+    }
+
+    function sanitizeIconClass(rawIcon, fallback = "bi bi-circle") {
+        return typeof rawIcon === "string" && SAFE_ICON_RE.test(rawIcon) ? rawIcon : fallback;
+    }
+
+    function setAttrs(el, attrs) {
+        for (const [k, v] of Object.entries(attrs)) el.setAttribute(k, v);
+        return el;
+    }
+
+    function buildCatalogEntryRow(entry, groupTitle) {
+        const safeUrl = sanitizePinnedUrl(entry?.url);
+        const safeTitle = String(entry?.title ?? "");
+        const safeIcon = sanitizeIconClass(entry?.icon);
+        const label = setAttrs(document.createElement("label"), {
+            "data-item-url": safeUrl, "data-item-title": safeTitle,
+            "data-item-icon": safeIcon, "data-item-group": groupTitle,
+        });
+        label.className = "list-group-item list-group-item-action d-flex align-items-center gap-3 py-2 px-3 "
+            + "pinned-menu-item cursor-pointer";
+        const cb = setAttrs(Object.assign(document.createElement("input"), {
+            type: "checkbox", className: "form-check-input flex-shrink-0 m-0 pinned-menu-checkbox", value: safeUrl,
+        }), { "data-url": safeUrl, "data-title": safeTitle, "data-icon": safeIcon, "data-group": groupTitle });
+        const iconWrap = Object.assign(document.createElement("span"), {
+            className: "nav-link-icon d-inline-flex align-items-center justify-content-center flex-shrink-0",
+        });
+        iconWrap.appendChild(setAttrs(Object.assign(document.createElement("i"), {
+            className: `${safeIcon} fs-4 text-secondary`,
+        }), { "aria-hidden": "true" }));
+        const titleEl = Object.assign(document.createElement("span"), {
+            className: "flex-grow-1 text-truncate fw-medium pinned-menu-item-label", textContent: safeTitle,
+        });
+        const badgeEl = Object.assign(document.createElement("span"), {
+            className: "badge bg-secondary-lt text-secondary fs-8 flex-shrink-0", textContent: safeUrl,
+        });
+        label.append(cb, iconWrap, titleEl, badgeEl);
+        return label;
+    }
+
+    function hydratePinnedCatalogIfNeeded() {
+        const listEl = document.getElementById("pinned-menu-available-items");
+        if (!listEl || listEl.getAttribute("data-catalog-hydrated") === "1") return;
+        const rawCatalog = listEl.getAttribute("data-pinned-catalog");
+        if (!rawCatalog) return;
+        listEl.setAttribute("data-catalog-hydrated", "1");
         try {
-            return "/" + encodeURI(decodeURI(trimmed.slice(1)));
-        } catch {
-            return "#";
+            const groups = JSON.parse(rawCatalog);
+            if (!Array.isArray(groups)) return;
+            for (const grp of groups) {
+                const entries = Array.isArray(grp?.items) ? grp.items : [];
+                if (entries.length === 0) continue;
+                const grpTitle = String(grp?.group ?? "");
+                const grpWrap = document.createElement("div");
+                grpWrap.className = "pinned-menu-group mb-3";
+                grpWrap.setAttribute("data-group-name", grpTitle);
+
+                const hdr = document.createElement("div");
+                hdr.className = "text-uppercase text-secondary fw-bold fs-7 mb-2 pinned-menu-group-header";
+                const hdrIcon = document.createElement("i");
+                hdrIcon.className = `${sanitizeIconClass(grp?.icon, "bi bi-folder")} me-1`;
+                hdrIcon.setAttribute("aria-hidden", "true");
+                hdr.appendChild(hdrIcon);
+                hdr.appendChild(document.createTextNode(grpTitle));
+
+                const listGroup = document.createElement("div");
+                listGroup.className = "list-group list-group-flush border rounded-2 overflow-hidden shadow-xs";
+                for (const entry of entries) {
+                    listGroup.appendChild(buildCatalogEntryRow(entry, grpTitle));
+                }
+                grpWrap.appendChild(hdr);
+                grpWrap.appendChild(listGroup);
+                listEl.appendChild(grpWrap);
+            }
+        } catch (err) {
+            globalThis.AmmonlyDebug?.(err);
         }
     }
 
-    /**
-     * Renders pinned navigation items into the sidebar pinned container.
-     */
+    /** Renders pinned navigation items into the sidebar pinned container. */
     function renderPinnedItems() {
         const container = document.getElementById("sidebar-pinned-items-container");
-        if (!container) {
-            return;
-        }
-
-        while (container.firstChild) {
-            container.firstChild.remove();
-        }
+        if (!container) return;
+        while (container.firstChild) container.firstChild.remove();
 
         const items = getPinnedItems();
         const currentPath = globalThis.location.pathname;
-
         if (items.length === 0) {
             const emptyLi = document.createElement("li");
             emptyLi.className = "nav-item sidebar-pinned-empty";
-
             const emptyTextStr = container.getAttribute("data-empty-text") || "Pin shortcuts...";
-            const emptyTitleStr = container.getAttribute("data-empty-title") ||
-                "Click to configure pinned navigation items";
+            const emptyTitleStr = container.getAttribute("data-empty-title")
+                || "Click to configure pinned navigation items";
 
             const emptyBtn = document.createElement("button");
             emptyBtn.type = "button";
-            emptyBtn.className = "sidebar-pinned-empty-btn w-100 d-flex align-items-center justify-content-center " +
-                "gap-1 border-0";
+            emptyBtn.className = "sidebar-pinned-empty-btn w-100 d-flex align-items-center justify-content-center "
+                + "gap-1 border-0";
             emptyBtn.setAttribute("data-bs-toggle", "modal");
             emptyBtn.setAttribute("data-bs-target", "#sidebarPinnedMenuModal");
             emptyBtn.setAttribute("title", emptyTitleStr);
@@ -161,7 +216,6 @@
             const plusIcon = document.createElement("i");
             plusIcon.className = "bi bi-plus-circle fs-6";
             plusIcon.setAttribute("aria-hidden", "true");
-
             const emptyText = document.createElement("span");
             emptyText.className = "sidebar-pinned-empty-text small";
             emptyText.textContent = emptyTextStr;
@@ -176,26 +230,20 @@
         items.forEach((item) => {
             const li = document.createElement("li");
             li.className = "nav-item";
-
             const safeUrl = sanitizePinnedUrl(item?.url);
             const safeTitle = String(item?.title ?? "");
             const a = document.createElement("a");
-            const active = isLinkActive(safeUrl, currentPath);
-            a.className = `nav-link sidebar-pinned-link ${active ? "active" : ""}`;
+            a.className = `nav-link sidebar-pinned-link ${isLinkActive(safeUrl, currentPath) ? "active" : ""}`;
             a.href = safeUrl;
             a.setAttribute("data-sidebar-title", safeTitle);
             a.setAttribute("aria-label", safeTitle);
             a.setAttribute("data-bs-placement", "right");
 
             const iconSpan = document.createElement("span");
-            iconSpan.className = "nav-link-icon d-inline-flex align-items-center justify-content-center " +
-                "sidebar-icon-parent";
-
-            const rawIcon = typeof item?.icon === "string" && /^[a-z0-9 -]+$/i.test(item.icon)
-                ? item.icon
-                : "bi bi-circle";
+            iconSpan.className = "nav-link-icon d-inline-flex align-items-center justify-content-center "
+                + "sidebar-icon-parent";
             const iconEl = document.createElement("i");
-            iconEl.className = `${rawIcon} fs-5`;
+            iconEl.className = `${sanitizeIconClass(item?.icon)} fs-5`;
             iconEl.setAttribute("aria-hidden", "true");
             iconSpan.appendChild(iconEl);
 
@@ -210,16 +258,10 @@
         });
     }
 
-    /**
-     * Initializes the modal dialog: relocates to body, synchronizes check states and binds actions.
-     */
+    /** Initializes the modal dialog: relocates to body, hydrates lazily, and binds actions. */
     function initPinnedModal() {
         const modalEl = document.getElementById("sidebarPinnedMenuModal");
-        if (!modalEl) {
-            return;
-        }
-
-        // Relocate modal out of the sidebar container directly into body to prevent clipping
+        if (!modalEl) return;
         if (modalEl.parentElement !== document.body) {
             document.body.appendChild(modalEl);
         }
@@ -230,66 +272,42 @@
         const btnClear = document.getElementById("btn-pinned-menu-clear");
         const btnDefault = document.getElementById("btn-pinned-menu-default");
 
-        // Sync modal checkbox states whenever modal opens
-        modalEl.addEventListener("show.bs.modal", () => {
-            const pinned = getPinnedItems();
-            const pinnedUrls = new Set(pinned.map((item) => item.url));
+        function filterMenuItems(query) {
+            const normalized = query.trim().toLowerCase();
+            let totalVisible = 0;
+            modalEl.querySelectorAll(".pinned-menu-group").forEach((grp) => {
+                let grpVisibleCount = 0;
+                grp.querySelectorAll(".pinned-menu-item").forEach((item) => {
+                    const title = (item.getAttribute("data-item-title") || "").toLowerCase();
+                    const group = (item.getAttribute("data-item-group") || "").toLowerCase();
+                    const url = (item.getAttribute("data-item-url") || "").toLowerCase();
+                    const isMatch = normalized === "" || title.includes(normalized)
+                        || group.includes(normalized) || url.includes(normalized);
+                    item.classList.toggle("d-none", !isMatch);
+                    if (isMatch) grpVisibleCount++;
+                });
+                grp.classList.toggle("d-none", grpVisibleCount === 0);
+                totalVisible += grpVisibleCount;
+            });
+            emptyState?.classList.toggle("d-none", totalVisible > 0);
+        }
 
-            const checkboxes = modalEl.querySelectorAll(".pinned-menu-checkbox");
-            checkboxes.forEach((cb) => {
+        modalEl.addEventListener("show.bs.modal", () => {
+            hydratePinnedCatalogIfNeeded();
+            const pinnedUrls = new Set(getPinnedItems().map((item) => item.url));
+            modalEl.querySelectorAll(".pinned-menu-checkbox").forEach((cb) => {
                 cb.checked = pinnedUrls.has(cb.value);
             });
-
             if (searchInput) {
                 searchInput.value = "";
                 filterMenuItems("");
             }
         });
 
-        // Live Search Filtering
-        function filterMenuItems(query) {
-            const normalized = query.trim().toLowerCase();
-            const groups = modalEl.querySelectorAll(".pinned-menu-group");
-            let totalVisible = 0;
-
-            groups.forEach((grp) => {
-                const items = grp.querySelectorAll(".pinned-menu-item");
-                let grpVisibleCount = 0;
-
-                items.forEach((item) => {
-                    const title = (item.getAttribute("data-item-title") || "").toLowerCase();
-                    const group = (item.getAttribute("data-item-group") || "").toLowerCase();
-                    const url = (item.getAttribute("data-item-url") || "").toLowerCase();
-                    const isMatch = normalized === "" || title.includes(normalized) ||
-                        group.includes(normalized) || url.includes(normalized);
-
-                    if (isMatch) {
-                        item.classList.remove("d-none");
-                        grpVisibleCount++;
-                    } else {
-                        item.classList.add("d-none");
-                    }
-                });
-
-                if (grpVisibleCount > 0) {
-                    grp.classList.remove("d-none");
-                    totalVisible += grpVisibleCount;
-                } else {
-                    grp.classList.add("d-none");
-                }
-            });
-
-            emptyState?.classList.toggle("d-none", totalVisible > 0);
-        }
-
-        searchInput?.addEventListener("input", (e) => {
-            filterMenuItems(e.target.value);
-        });
-
+        searchInput?.addEventListener("input", (e) => filterMenuItems(e.target.value));
         btnClear?.addEventListener("click", () => {
             modalEl.querySelectorAll(".pinned-menu-checkbox").forEach((cb) => { cb.checked = false; });
         });
-
         btnDefault?.addEventListener("click", () => {
             modalEl.querySelectorAll(".pinned-menu-checkbox").forEach((cb) => { cb.checked = false; });
             const dCb = modalEl.querySelector(
@@ -297,18 +315,15 @@
             );
             if (dCb) dCb.checked = true;
         });
-
         btnSave?.addEventListener("click", () => {
             const checkedBoxes = modalEl.querySelectorAll(".pinned-menu-checkbox:checked");
             const newPinned = Array.from(checkedBoxes).map((cb) => ({
                 url: cb.getAttribute("data-url") || cb.value,
                 title: cb.getAttribute("data-title") || "Item",
-                icon: cb.getAttribute("data-icon") || "bi bi-circle"
+                icon: cb.getAttribute("data-icon") || "bi bi-circle",
             }));
-
             savePinnedItems(newPinned);
             renderPinnedItems();
-
             if (globalThis.bootstrap?.Modal) {
                 globalThis.bootstrap.Modal.getInstance(modalEl)?.hide();
             } else {
@@ -317,13 +332,9 @@
         });
     }
 
-    /**
-     * Intercepts clicks on the gear config trigger icon to prevent collapsing the parent accordion.
-     */
     function initTriggerListener() {
         const configBtn = document.getElementById("btn-open-pinned-config");
         if (!configBtn) return;
-
         function openModal(e) {
             e.stopPropagation();
             e.preventDefault();
@@ -332,40 +343,29 @@
                 globalThis.bootstrap.Modal.getOrCreateInstance(modalEl).show();
             }
         }
-
         configBtn.addEventListener("click", openModal);
         configBtn.addEventListener("keydown", (e) => {
             if (e.key === "Enter" || e.key === " ") openModal(e);
         });
     }
 
-    /**
-     * Listens to change event on the profile drawer pinned menu switches.
-     */
     function initProfileSwitchListener() {
         document.body?.addEventListener("change", async (event) => {
             const target = event.target;
             if (!target) return;
             let isHidden;
-            if (target.id === "switch-profile-pinned-menu") {
-                isHidden = !target.checked;
-            } else if (target.id === "switch-profile-hide-pinned-menu") {
-                isHidden = target.checked;
-            } else {
-                return;
-            }
-            const pinnedCategory = document.getElementById("sidebar-pinned-category-item");
-            if (pinnedCategory) {
-                pinnedCategory.classList.toggle("d-none", isHidden);
-            }
+            if (target.id === "switch-profile-pinned-menu") isHidden = !target.checked;
+            else if (target.id === "switch-profile-hide-pinned-menu") isHidden = target.checked;
+            else return;
+
+            document.getElementById("sidebar-pinned-category-item")?.classList.toggle("d-none", isHidden);
             try {
-                const csrfMeta = document.querySelector('meta[name="csrf-token"]');
-                const csrfToken = csrfMeta?.getAttribute("content") || "";
+                const csrfToken = document.querySelector('meta[name="csrf-token"]')?.getAttribute("content") || "";
                 const basePath = document.body?.dataset?.basePath || "";
-                await fetch(`${basePath}/api/v1/user/pinned-menu`, {
+                await globalThis.AmmonlyApiClient.raw(`${basePath}/api/v1/user/pinned-menu`, {
                     method: "POST",
                     headers: { "Content-Type": "application/json", "X-CSRF-Token": csrfToken },
-                    body: JSON.stringify({ hide_pinned_menu: isHidden })
+                    body: JSON.stringify({ hide_pinned_menu: isHidden }),
                 });
             } catch (err) {
                 globalThis.AmmonlyDebug?.(err);
@@ -386,6 +386,5 @@
     } else {
         init();
     }
-
     document.body?.addEventListener("htmx:afterOnLoad", renderPinnedItems);
 })();

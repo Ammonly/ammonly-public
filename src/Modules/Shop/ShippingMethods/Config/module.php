@@ -18,7 +18,7 @@ return [
     'table_name'       => \App\Core\Tier\Domain\Model\AppTier::from('shop')->moduleTable('shipping_methods'),
     'table_alias'      => 'sshp',
     'route_url'        => '/settings/shipping-methods',
-    'api_endpoint'     => '/htmx/engine/shop_shipping_methods/list',
+    'api_endpoint'     => '/api/v1/engine/shop_shipping_methods/list',
     'icon_class'       => 'bi bi-truck',
     'description'      => 'Storefront shipping methods, carrier rates, parcel lockers, and country rules',
     'tier'             => 'shop',

@@ -83,7 +83,8 @@
             return;
         }
         try {
-            const res = await fetch(prefixPath(`/htmx/engine/system_picklists/${pid}/values`), {
+            const res = await globalThis.AmmonlyApiClient.raw(
+                prefixPath(`/htmx/engine/system_picklists/${pid}/values`), {
                 headers: { "Accept": "application/json" }
             });
             const json = await res.json();
@@ -283,7 +284,8 @@
         const errors = [];
         for (const delId of deletedIds) {
             try {
-                const res = await fetch(prefixPath(`/htmx/engine/system_picklists/${pid}/values/${delId}`), {
+                const res = await globalThis.AmmonlyApiClient.raw(
+                    prefixPath(`/htmx/engine/system_picklists/${pid}/values/${delId}`), {
                     method: "DELETE",
                     headers: { "Accept": "application/json", "X-CSRF-Token": token }
                 });
@@ -309,7 +311,7 @@
                 ? `/htmx/engine/system_picklists/${pid}/values/${item.id}`
                 : `/htmx/engine/system_picklists/${pid}/values`
         );
-        const res = await fetch(url, {
+        const res = await globalThis.AmmonlyApiClient.raw(url, {
             method: item.id ? "PUT" : "POST",
             headers: {
                 "Content-Type": "application/json",

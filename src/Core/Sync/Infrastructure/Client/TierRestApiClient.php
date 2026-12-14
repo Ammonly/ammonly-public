@@ -38,6 +38,7 @@ final class TierRestApiClient implements TierRestApiClientInterface
         private readonly ?Psr17Factory $psr17Factory = null,
         private readonly bool $allowSystemFallback = true,
         private readonly ?string $signingKey = null,
+        private readonly int $connectTimeoutMs = 5000,
     ) {
         if ($systemApiToken !== '') {
             $this->token = $systemApiToken;
@@ -268,6 +269,7 @@ final class TierRestApiClient implements TierRestApiClientInterface
         curl_setopt($ch, CURLOPT_URL, $url);
         curl_setopt($ch, CURLOPT_RETURNTRANSFER, true);
         curl_setopt($ch, CURLOPT_TIMEOUT, self::TIMEOUT_SECONDS);
+        curl_setopt($ch, CURLOPT_CONNECTTIMEOUT_MS, max(10, $this->connectTimeoutMs));
         $this->configureSslVerification($ch, $url);
         curl_setopt($ch, CURLOPT_CUSTOMREQUEST, $method);
 

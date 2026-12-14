@@ -15,7 +15,7 @@ return [
     'table_name' => \App\Core\Tier\Domain\Model\AppTier::from('panel')->moduleTable('user_password_resets'),
     'table_alias' => 'upr',
     'route_url' => '/security/password-resets',
-    'api_endpoint' => '/htmx/engine/user_password_resets/list',
+    'api_endpoint' => '/api/v1/engine/user_password_resets/list',
     'icon_class' => 'bi bi-shield-lock',
     'description' => 'Password reset token generation and audit registry',
     'tier' => 'panel',

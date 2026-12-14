@@ -117,20 +117,11 @@
         return scalarCandidate || null;
     }
 
-    function escapeHtml(str) {
-        if (globalThis.AmmonlyGridCellRenderers?.escapeHtml) {
-            return globalThis.AmmonlyGridCellRenderers.escapeHtml(str);
-        }
-        if (str === null || str === undefined) {
-            return '';
-        }
-        return String(str)
-            .replaceAll('&', '&amp;')
-            .replaceAll('<', '&lt;')
-            .replaceAll('>', '&gt;')
-            .replaceAll('"', '&quot;')
-            .replaceAll("'", '&#39;');
-    }
+    const escapeHtml = (val) => globalThis.AmmonlyUtils?.escapeHtml
+        ? globalThis.AmmonlyUtils.escapeHtml(val)
+        : String(val ?? "").replace(/[&<>"']/g, (c) => (
+            { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#039;" }[c]
+        ));
 
     function formatValue(val) {
         if (globalThis.AmmonlyGridCellRenderers?.formatValue) {

@@ -20,6 +20,7 @@ use App\Modules\Mail\Domain\Contract\WebmailSenderServiceInterface;
 use App\Modules\Mail\Domain\Exception\WebmailAuthException;
 use App\Modules\Structure\Application\Service\OrganizationDomainService;
 use App\Shared\Infrastructure\Http\ApiResponseTrait;
+use App\Shared\Infrastructure\Validation\RequestValidationService;
 use Exception;
 use Psr\Http\Message\ResponseFactoryInterface;
 use Psr\Http\Message\ResponseInterface;
@@ -94,7 +95,7 @@ final readonly class WebmailApiController
             return $denied;
         }
 
-        $body = $this->parseJsonBody($request);
+        $body = (new RequestValidationService())->extractSanitizedBody($request);
         $email = (string) ($body['email'] ?? '');
         $password = (string) ($body['password'] ?? '');
         $serverId = (int) ($body['mail_server_id'] ?? 0);
@@ -217,7 +218,7 @@ final readonly class WebmailApiController
             return $denied;
         }
 
-        $body = $this->parseJsonBody($request);
+        $body = (new RequestValidationService())->extractSanitizedBody($request);
         $newPassword = (string) ($body['password'] ?? '');
         if ($newPassword === '') {
             return $this->jsonValidation($this->responseFactory, ['password' => ['New password is required.']]);

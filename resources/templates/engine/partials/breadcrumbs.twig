@@ -20,8 +20,7 @@
     {% set route_suffix = contextual_route starts with '/' ? contextual_route : ('/' ~ contextual_route) %}
     {% set contextual_route = current_base ~ route_suffix %}
 {% endif %}
-{% set tier_query = current_level is defined and current_level != ''
-    ? ('?tier=' ~ current_level|url_encode) : '' %}
+{% set tier_query = '' %}
 <div class="engine-breadcrumbs-bar d-flex align-items-center justify-content-between w-100">
     <div class="d-flex align-items-center flex-wrap gap-2">
         <nav aria-label="breadcrumb" class="d-inline-flex align-items-center">
@@ -104,6 +103,8 @@
             <div class="d-inline-flex align-items-center gap-2">
                 {# Back button positioned directly next to active record title #}
                 <a href="{{ return_url|default(contextual_route ~ tier_query)|e('html_attr') }}"
+                   data-amm-back="1"
+                   data-amm-nav="workspace"
                    class="btn btn-sm btn-icon btn-ghost-secondary py-0 px-1 pe-auto engine-breadcrumbs-action-btn"
                    id="btn-breadcrumbs-back"
                    title="{{ 'back'|trans('action')|default('Return') }}"
@@ -169,6 +170,8 @@
             <div class="d-inline-flex align-items-center">
                 {# Back button positioned directly next to edit title #}
                 <a href="{{ return_url|default(contextual_route ~ '/' ~ record_id ~ tier_query)|e('html_attr') }}"
+                   data-amm-back="1"
+                   data-amm-nav="workspace"
                    class="btn btn-sm btn-icon btn-ghost-secondary py-0 px-1 pe-auto engine-breadcrumbs-action-btn"
                    id="btn-breadcrumbs-back"
                    title="{{ 'back'|trans('action')|default('Return') }}"
@@ -180,6 +183,8 @@
             <div class="d-inline-flex align-items-center">
                 {# Back button positioned directly next to new record title #}
                 <a href="{{ return_url|default(contextual_route ~ tier_query)|e('html_attr') }}"
+                   data-amm-back="1"
+                   data-amm-nav="workspace"
                    class="btn btn-sm btn-icon btn-ghost-secondary py-0 px-1 pe-auto engine-breadcrumbs-action-btn"
                    id="btn-breadcrumbs-back"
                    title="{{ 'back'|trans('action')|default('Return') }}"

@@ -32,15 +32,11 @@
      * @param {string} str
      * @returns {string}
      */
-    function escapeHtml(str) {
-        if (!str) return "";
-        return String(str)
-            .replaceAll("&", "&amp;")
-            .replaceAll("<", "&lt;")
-            .replaceAll(">", "&gt;")
-            .replaceAll('"', "&quot;")
-            .replaceAll("'", "&#039;");
-    }
+    const escapeHtml = (val) => globalThis.AmmonlyUtils?.escapeHtml
+        ? globalThis.AmmonlyUtils.escapeHtml(val)
+        : String(val ?? "").replace(/[&<>"']/g, (c) => (
+            { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#039;" }[c]
+        ));
 
     function ensureStructureMapInstance(canvas, tileUrl, showUnconfiguredMockup) {
         if (mapInstance) {
@@ -83,12 +79,9 @@
     }
 
     function fetchAndRenderStructurePoints(recordId, loadingEl, emptyEl, counterBadge) {
-        const urlParams = new URLSearchParams(globalThis.location.search);
-        const activeTier = urlParams.get("tier") || urlParams.get("level") || "";
-        const tierQuery = activeTier ? "?tier=" + encodeURIComponent(activeTier) : "";
-        const fetchUrl = "/api/v1/structure/map-points" + (recordId > 0 ? "/" + recordId : "") + tierQuery;
+        const fetchUrl = "/api/v1/structure/map-points" + (recordId > 0 ? "/" + recordId : "");
 
-        fetch(fetchUrl, {
+        globalThis.AmmonlyApiClient.raw(fetchUrl, {
             headers: { "Accept": "application/json", "X-Requested-With": "XMLHttpRequest" },
         })
             .then(function (res) {

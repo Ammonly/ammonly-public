@@ -4,7 +4,9 @@
   @file resources/themes/tabler/layouts/_context_modal.twig
   @description Instance Context Switcher modal dialog for selecting local console or remote user SaaS instances.
 #}
-{% if app_profile == 'panel' and can_view('server_instances') %}
+{% set is_control_plane = is_control_plane_tier
+    |default('control_plane' in (active_tier_capabilities|default([]))) %}
+{% if is_control_plane and can_view('server_instances') %}
 {% set activeInst = active_instance() %}
 {% set allInst = all_active_instances() %}
 <div class="modal fade"

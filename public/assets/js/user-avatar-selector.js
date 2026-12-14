@@ -125,7 +125,7 @@
         const csrfToken = metaTag?.getAttribute("content") || "";
 
         try {
-            const response = await fetch("/api/v1/user/avatar", {
+            const response = await globalThis.AmmonlyApiClient.raw("/api/v1/user/avatar", {
                 method: "POST",
                 headers: {
                     "Content-Type": "application/json",

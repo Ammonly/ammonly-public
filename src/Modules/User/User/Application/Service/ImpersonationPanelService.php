@@ -58,7 +58,7 @@ final readonly class ImpersonationPanelService
         bool   $returnRedirectToLogin = true,
     ): ?ResponseInterface {
         $tier = AppTier::tryFromProfile($this->appProfile);
-        if ($tier === null || !$tier->isPanel()) {
+        if ($tier === null || !$tier->isControlPlane()) {
             return $this->createForbidden('Impersonation management is only available from Panel console.');
         }
 
@@ -95,9 +95,10 @@ final readonly class ImpersonationPanelService
             return;
         }
 
-        if (AppTier::fromProfile($reqContext)->isCrm() && !$this->instanceContextManager->isRemote()) {
+        $targetTier = AppTier::fromProfile($reqContext);
+        if ($targetTier->hasCapability('impersonation_target') && !$this->instanceContextManager->isRemote()) {
             $this->instanceContextManager->switchToInstance(1);
-        } elseif (AppTier::fromProfile($reqContext)->isPanel() && $this->instanceContextManager->isRemote()) {
+        } elseif (AppTier::fromProfile($reqContext)->isControlPlane() && $this->instanceContextManager->isRemote()) {
             $this->instanceContextManager->switchToLocal();
         }
     }

@@ -42,7 +42,8 @@
         'icon': 'bi-briefcase',
         'label': 'b2b_quotes_nav'|trans('shop')|default('B2B Quotes & Approvals'),
         'active': active_item == 'quotes',
-        'badge': 0
+        'badge': 0,
+        'b2b_only': true
     },
     {
         'key': 'assets',
@@ -50,7 +51,8 @@
         'icon': 'bi-hdd-network',
         'label': 'portal_assets_nav'|trans('shop')|default('Devices & Licenses'),
         'active': active_item == 'assets',
-        'badge': 0
+        'badge': 0,
+        'b2b_only': true
     },
     {
         'key': 'contracts',
@@ -58,7 +60,8 @@
         'icon': 'bi-calendar2-check',
         'label': 'portal_contracts_nav'|trans('shop')|default('SLA, Calendar & Lists'),
         'active': active_item == 'contracts',
-        'badge': 0
+        'badge': 0,
+        'b2b_only': true
     },
     {
         'key': 'inquiries',
@@ -114,8 +117,40 @@
 {% set raw_a_twl = show_wishlist ?? (acc_cfg.show_wishlist ?? true) %}
 {% set eff_acc_wl = (raw_a_cwl and not (raw_a_cwl is same as('false')))
     and (raw_a_twl and not (raw_a_twl is same as('false'))) %}
+{% if storefront_user_menu is defined and storefront_user_menu is iterable and storefront_user_menu is not empty %}
+    {% set db_nav_items = [] %}
+    {% for m_row in storefront_user_menu %}
+        {% set m_raw = m_row.route_url|default(m_row.routeUrl|default(''))|trim %}
+        {% set m_href = m_raw starts with '/shop/' ? (acc_base ~ (m_raw|slice(5)))
+            : (m_raw == '/shop' ? acc_base : m_raw) %}
+        {% set m_lbl_key = m_row.label|default(m_row.name|default('')) %}
+        {% set m_lbl = (m_lbl_key|trans('shop')) != m_lbl_key
+            ? (m_lbl_key|trans('shop')) : ((m_lbl_key|trans('menu'))|default(m_lbl_key)) %}
+        {% set m_icon = (m_row.icon_class|default('bi-circle'))|replace({'bi ': ''})|trim %}
+        {% set is_wl_row = '/wishlist' in m_href %}
+        {% set m_badge = is_wl_row ? (wishlist_count|default(0))
+            : ('/inquiries' in m_href ? (customer_inquiries_count|default(0))
+                : ('/tickets' in m_href ? (customer_tickets_count|default(0))
+                    : (m_href ends with '/cart' ? sidebar_cart_cnt : 0))) %}
+        {% set m_act = (active_item == 'dashboard' and m_href == (acc_base ~ '/account'))
+            or (active_item != 'dashboard' and ('/' ~ active_item) in m_href)
+            or (is_tickets_active and '/tickets' in m_href) %}
+        {% if m_href != '' %}
+            {% set db_nav_items = db_nav_items|merge([{
+                'href': m_href, 'icon': m_icon, 'label': m_lbl,
+                'active': m_act, 'badge': m_badge, 'is_wishlist': is_wl_row
+            }]) %}
+        {% endif %}
+    {% endfor %}
+    {% if db_nav_items is not empty %}{% set nav_items = db_nav_items %}{% endif %}
+{% endif %}
 {% if not eff_acc_wl %}
     {% set nav_items = nav_items|filter(it => not (it.is_wishlist|default(false))) %}
+{% endif %}
+{% set is_b2b_actor = is_b2b|default(false)
+    or (customer is defined and customer and customer.isB2b is defined and customer.isB2b) %}
+{% if not is_b2b_actor %}
+    {% set nav_items = nav_items|filter(it => not (it.b2b_only|default(false))) %}
 {% endif %}
 
 {# Mobile (< 992px): Horizontal scrollable pill tabs bar #}

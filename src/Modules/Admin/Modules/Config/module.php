@@ -14,7 +14,7 @@ return [
     'table_name' => \App\Core\Tier\Domain\Model\AppTier::from('panel')->coreTable('module_records'),
     'table_alias' => 'm',
     'route_url' => '/system/modules',
-    'api_endpoint' => '/htmx/engine/system_modules/list',
+    'api_endpoint' => '/api/v1/engine/system_modules/list',
     'icon_class' => 'bi bi-boxes',
     'description' => 'System modules architecture catalog',
     'id' => 1,

@@ -7,6 +7,12 @@
 "use strict";
 
 (function (root) {
+    function clearDomNode(n) {
+        if (!n) return;
+        if (globalThis.AmmonlyDom?.clear) globalThis.AmmonlyDom.clear(n);
+        else if (n.replaceChildren) n.replaceChildren();
+        else n.textContent = "";
+    }
     const __t = (s) => (globalThis.AmmonlyUtils?.t || globalThis.t)?.(s) ?? s;
     const escapeHtml = (v) => String(v ?? "")
         .replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;")
@@ -82,7 +88,8 @@
         if (activeRecordId) params.set("record_id", activeRecordId);
         const queryStr = params.toString() ? `?${params.toString()}` : "";
 
-        fetch(`${resolveTierApiPrefix()}/engine/avatar/catalog${queryStr}`, { credentials: "same-origin" })
+        globalThis.AmmonlyApiClient.raw(
+            `${resolveTierApiPrefix()}/engine/avatar/catalog${queryStr}`, { credentials: "same-origin" })
             .then((res) => res.json())
             .then((data) => {
                 const payload = data?.data || data;
@@ -116,7 +123,7 @@
             });
         });
 
-        grid.innerHTML = "";
+        clearDomNode(grid);
         grid.appendChild(fragment);
         applyGridFilter();
     }
@@ -228,7 +235,7 @@
             const csrfToken = document.querySelector('meta[name="csrf-token"]')?.content
                 || document.querySelector('input[name="_csrf"]')?.value || "";
 
-            fetch(`${resolveTierApiPrefix()}/engine/avatar/generate`, {
+            globalThis.AmmonlyApiClient.raw(`${resolveTierApiPrefix()}/engine/avatar/generate`, {
                 method: "POST",
                 headers: { "Content-Type": "application/json", "X-CSRF-Token": csrfToken },
                 credentials: "same-origin",

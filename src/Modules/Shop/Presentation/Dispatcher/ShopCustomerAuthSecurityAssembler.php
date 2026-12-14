@@ -149,11 +149,15 @@ final readonly class ShopCustomerAuthSecurityAssembler
         [$lockoutManager, $attemptRecorder] = self::create($s['pdo']);
         $sso = $auth['sso'] ?? null;
 
+        $ssoCatalog = $sso?->providerRepository !== null
+            ? new \App\Core\Security\Sso\Application\Service\SsoPublicProviderCatalogService($sso->providerRepository)
+            : null;
+
         return new ShopCustomerAuthWebController(
             $s['account'], $s['catalog'], $s['cart'], $d->twig, $d->psr17Factory, $s['sessionMgr'], $d->session,
             configService: $s['config'], newsletterService: $auth['newsletter'] ?? null,
             mfaService: $auth['mfa'] ?? null, mfaTicketIssuer: $sso?->mfaTicketIssuer,
-            ssoProviderRepository: $sso?->providerRepository, lockoutManager: $lockoutManager,
+            ssoProviderCatalog: $ssoCatalog, lockoutManager: $lockoutManager,
             failedAttemptRecorder: $attemptRecorder, registrationMailer: $auth['regMailer'] ?? null,
             translator: $auth['translator'] ?? null,
             emailVerification: self::createEmailVerificationService($s['pdo'])

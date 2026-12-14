@@ -23,6 +23,9 @@ final class AdminTierContextService implements AdminTierContextServiceInterface
 {
     private ?AppTier $cachedTier = null;
 
+    /** @var array{key: string, type: string, params: array<string, mixed>}|null */
+    private ?array $inMemoryToast = null;
+
     /**
      * AdminTierContextService constructor.
      *
@@ -41,19 +44,33 @@ final class AdminTierContextService implements AdminTierContextServiceInterface
      */
     public function getActiveTier(?ServerRequestInterface $request = null): AppTier
     {
-        if ($request !== null) {
-            $candidate = $this->resolveFromRequest($request);
-            if ($candidate !== null) {
-                $this->setActiveTier($candidate);
-                return $candidate;
-            }
+        $sessionCandidate = $this->resolveFromSession();
+        if ($sessionCandidate !== null) {
+            $this->cachedTier = $sessionCandidate;
+            $this->syncPrefixResolver($sessionCandidate);
+
+            return $sessionCandidate;
         }
 
-        if ($this->cachedTier !== null) {
-            return $this->cachedTier;
+        $headerCandidate = $request !== null ? $this->resolveFromHeader($request) : null;
+        if ($headerCandidate !== null) {
+            $this->syncPrefixResolver($headerCandidate);
+
+            return $headerCandidate;
         }
 
-        return $this->resolveAndCacheDefaultTier();
+        return $this->cachedTier ?? $this->resolveAndCacheDefaultTier();
+    }
+
+    /**
+     * Detects whether a browser tab's `X-Admin-Tier` header conflicts with the active session tier.
+     */
+    public function hasConflictingTabHeader(ServerRequestInterface $request): bool
+    {
+        $sessionTier = $this->resolveFromSession();
+        $headerTier = $this->resolveFromHeader($request);
+
+        return $sessionTier !== null && $headerTier !== null && $sessionTier !== $headerTier;
     }
 
     private function resolveAndCacheDefaultTier(): AppTier
@@ -105,36 +122,77 @@ final class AdminTierContextService implements AdminTierContextServiceInterface
     {
         $uri = $currentUri ?? (string) ($_SERVER['REQUEST_URI'] ?? '');
         $parsed = \App\Shared\Http\SafeUriParser::parse($uri);
-        $path = $parsed->path ?? '';
+        $path = ($parsed->path ?? '') !== '' ? (string) $parsed->path : '/dashboard';
         $queryStr = $parsed->query ?? '';
 
         parse_str($queryStr, $params);
-        $folder = $targetTier->folderName();
-        $params['tier'] = $folder;
-        if (isset($params['level'])) {
-            $params['level'] = $folder;
+        unset($params['tier'], $params['level'], $params['tier_id'], $params['force_refresh'], $params['refresh']);
+
+        if ($params === []) {
+            return $path;
         }
-        unset($params['tier_id'], $params['force_refresh'], $params['refresh']);
 
         return $path . '?' . http_build_query($params);
     }
 
-    private function resolveFromRequest(ServerRequestInterface $request): ?AppTier
+    /**
+     * {@inheritdoc}
+     */
+    public function queueTierToast(string $messageKey, string $type = 'info', array $params = []): void
     {
-        $query = $request->getQueryParams();
-        $raw = $query['tier'] ?? $query['tier_id'] ?? $query['level'] ?? null;
+        $payload = [
+            'key'    => trim($messageKey),
+            'type'   => in_array($type, ['info', 'success', 'warning', 'danger'], true) ? $type : 'info',
+            'params' => $params,
+        ];
+        $this->inMemoryToast = $payload;
+        if ($this->session !== null && $this->session->isActive()) {
+            $this->session->set(self::TOAST_SESSION_KEY, $payload);
+        }
+    }
 
-        if ($raw !== null && (is_string($raw) || is_int($raw)) && trim((string) $raw) !== '') {
-            $clean = strtolower(trim((string) $raw));
-
-            return ctype_digit($clean)
-                ? AppTier::tryFromTierId((int) $clean)
-                : (AppTier::tryFromProfile($clean) ?? AppTier::tryFromPrefix($clean));
+    /**
+     * {@inheritdoc}
+     */
+    public function consumePendingTierToast(): ?array
+    {
+        $toast = $this->inMemoryToast;
+        $this->inMemoryToast = null;
+        if ($this->session === null || !$this->session->isActive()) {
+            return $toast;
         }
 
-        $header = $request->getHeaderLine('X-Admin-Tier');
+        $raw = $this->session->get(self::TOAST_SESSION_KEY);
+        if ($raw === null) {
+            return $toast;
+        }
 
-        return $header !== '' ? AppTier::tryFromProfile($header) : null;
+        $this->session->remove(self::TOAST_SESSION_KEY);
+
+        return $this->normalizeToastPayload($raw) ?? $toast;
+    }
+
+    /**
+     * @return array{key: string, type: string, params: array<string, mixed>}|null
+     */
+    private function normalizeToastPayload(mixed $raw): ?array
+    {
+        if (!is_array($raw) || !isset($raw['key']) || !is_string($raw['key'])) {
+            return null;
+        }
+
+        return [
+            'key'    => $raw['key'],
+            'type'   => isset($raw['type']) && is_string($raw['type']) ? $raw['type'] : 'info',
+            'params' => isset($raw['params']) && is_array($raw['params']) ? $raw['params'] : [],
+        ];
+    }
+
+    private function resolveFromHeader(ServerRequestInterface $request): ?AppTier
+    {
+        $header = trim($request->getHeaderLine('X-Admin-Tier'));
+
+        return $header !== '' ? AppTier::tryFromProfile(strtolower($header)) : null;
     }
 
     private function resolveFromSession(): ?AppTier

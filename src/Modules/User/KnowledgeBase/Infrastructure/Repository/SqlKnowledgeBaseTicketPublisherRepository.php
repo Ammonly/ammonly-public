@@ -49,7 +49,7 @@ final readonly class SqlKnowledgeBaseTicketPublisherRepository
             return null;
         }
         $actorTier = AppTier::tryFromTierId($actorTierId);
-        $tables = $actorTier?->isHelpdesk() === true ? [$helpdeskTicketsTable] : [$crmTicketsTable];
+        $tables = $actorTier?->hasCapability('helpdesk') === true ? [$helpdeskTicketsTable] : [$crmTicketsTable];
         foreach ($tables as $table) {
             $colMap = SqlTableSchemaHelper::getTableColumns($this->pdo, $table);
             if ($colMap === []) {

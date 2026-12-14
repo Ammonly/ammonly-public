@@ -222,6 +222,8 @@ class PositionManager
         $contentHtml = trim((string) ($pluginRow['content_html'] ?? ''));
         $showTitle = !isset($pluginRow['show_title']) || (int) $pluginRow['show_title'] === 1;
         $baseOpts = [
+            'widget_id' => isset($pluginRow['id']) ? (int) $pluginRow['id'] : null,
+            'widget_key' => (string) ($pluginRow['widget_key'] ?? ''),
             'title' => $showTitle ? (string) ($pluginRow['title'] ?? '') : '',
             'show_title' => $showTitle,
             'module_tag' => (string) ($pluginRow['module_tag'] ?? 'div'),

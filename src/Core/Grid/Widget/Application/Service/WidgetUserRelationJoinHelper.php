@@ -222,7 +222,7 @@ final readonly class WidgetUserRelationJoinHelper
         PermissionContext $context,
         PermissionGuard $guard,
     ): bool {
-        $isPanel = AppTier::tryFromPrefix($tierPrefix)?->isPanel() === true;
+        $isPanel = AppTier::tryFromPrefix($tierPrefix)?->isControlPlane() === true;
         $candidates = $isPanel ? ['system_users', 'users'] : ['users'];
         foreach ($candidates as $usersMod) {
             if (

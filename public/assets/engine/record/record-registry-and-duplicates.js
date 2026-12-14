@@ -16,20 +16,18 @@
 (() => {
     const __t = (s) => (globalThis.AmmonlyUtils?.t || globalThis.t)?.(s) ?? s;
 
-    function escapeHtml(str) {
-        if (!str && str !== 0) { return ""; }
-        return String(str)
-            .replaceAll("&", "&amp;")
-            .replaceAll("<", "&lt;")
-            .replaceAll(">", "&gt;")
-            .replaceAll('"', "&quot;")
-            .replaceAll("'", "&#039;");
-    }
+    const escapeHtml = (val) => globalThis.AmmonlyUtils?.escapeHtml
+        ? globalThis.AmmonlyUtils.escapeHtml(val)
+        : String(val ?? "").replace(/[&<>"']/g, (c) => (
+            { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#039;" }[c]
+        ));
 
-    function getCsrfToken() {
-        return document.querySelector?.('meta[name="csrf-token"]')?.getAttribute("content")
-            || document.querySelector?.('input[name="_csrf"]')?.value || "";
-    }
+    const getCsrfToken = () => globalThis.AmmonlyApiClient?.getCsrfToken?.()
+        || globalThis.AmmonlyUtils?.getCsrfToken?.()
+        || (typeof document !== "undefined"
+            ? (document.querySelector?.('meta[name="csrf-token"]')?.getAttribute?.("content")
+                || document.querySelector?.('meta[name="csrf-token"]')?.content || "")
+            : "");
 
     function prefixUrl(path) {
         if (typeof globalThis.AmmonlyUtils?.prefixPath === "function") {
@@ -64,7 +62,7 @@
         const url = prefixUrl(
             `/api/v1/engine/${encodeURIComponent(moduleName)}/registry-lookup?identifier=${encodeURIComponent(rawId)}`
         );
-        const res = await globalThis.fetch(url, { headers: { "Accept": "application/json" } });
+        const res = await globalThis.AmmonlyApiClient.raw(url, { headers: { "Accept": "application/json" } });
         const json = await res.json().catch(() => ({}));
         if (res.ok && json?.data?.matched) {
             applyMappedFieldsToForm(formEl, json.data.mapped_fields);
@@ -77,8 +75,11 @@
 
     async function hydrateFormRegistryButton(formEl) {
         const mod = formEl?.dataset?.module || "";
-        if (!mod) { return false; }
-        const res = await globalThis.fetch(
+        if (!mod || formEl?.dataset?.registryChecked === mod) { return false; }
+        if (formEl?.dataset) {
+            formEl.dataset.registryChecked = mod;
+        }
+        const res = await globalThis.AmmonlyApiClient.raw(
             prefixUrl(`/api/v1/engine/${encodeURIComponent(mod)}/registry-lookup?describe=1`),
             { headers: { "Accept": "application/json" } }
         );
@@ -106,7 +107,7 @@
         const url = prefixUrl(
             `/api/v1/engine/${encodeURIComponent(moduleName)}/${encodeURIComponent(masterId)}/merge`
         );
-        const res = await globalThis.fetch(url, {
+        const res = await globalThis.AmmonlyApiClient.raw(url, {
             method: "POST",
             headers: {
                 "Content-Type": "application/json",
@@ -122,12 +123,17 @@
         const outlet = detailRoot?.querySelector?.("#engine-record-view-outlet") || detailRoot;
         const mod = outlet?.dataset?.module || "";
         const recId = outlet?.dataset?.recordId || "";
-        if (!mod || !recId || outlet?.querySelector?.('[data-duplicate-banner="1"]')) {
+        const checkKey = `${mod}:${recId}`;
+        if (!mod || !recId || outlet?.dataset?.duplicatesChecked === checkKey
+            || outlet?.querySelector?.('[data-duplicate-banner="1"]')) {
             return [];
+        }
+        if (outlet?.dataset) {
+            outlet.dataset.duplicatesChecked = checkKey;
         }
 
         const url = prefixUrl(`/api/v1/engine/${encodeURIComponent(mod)}/${encodeURIComponent(recId)}/duplicates`);
-        const res = await globalThis.fetch(url, { headers: { "Accept": "application/json" } });
+        const res = await globalThis.AmmonlyApiClient.raw(url, { headers: { "Accept": "application/json" } });
         const json = await res.json().catch(() => ({}));
         const dups = Array.isArray(json?.data?.duplicates) ? json.data.duplicates : [];
         const canMerge = Boolean(json?.data?.can_merge);
@@ -153,15 +159,14 @@
     }
 
     function init(root = document) {
-        const formEl = root?.id === "record-form"
-            ? root
-            : (root?.querySelector?.("#record-form")
-                || root?.querySelector?.("form[data-module]")
-                || document.querySelector?.("#record-form"));
+        const scope = root || document;
+        const formEl = scope?.id === "record-form"
+            ? scope
+            : (scope?.querySelector?.("#record-form") || scope?.querySelector?.("form[data-module]"));
         if (formEl) { hydrateFormRegistryButton(formEl); }
-        const detailEl = root?.id === "engine-detail-section"
-            ? root
-            : (root?.querySelector?.("#engine-detail-section") || document.querySelector?.("#engine-detail-section"));
+        const detailEl = scope?.id === "engine-detail-section"
+            ? scope
+            : scope?.querySelector?.("#engine-detail-section");
         if (detailEl) { hydrateDetailDuplicateBanner(detailEl); }
     }
 
@@ -173,6 +178,7 @@
     document.addEventListener?.("htmx:afterSwap", (evt) => {
         init(evt?.detail?.target || evt?.detail?.elt || document);
     });
+    document.addEventListener?.("amm:surfaceSwapped", () => init(document));
 
     globalThis.AmmonlyRegistryAndDuplicates = {
         init,

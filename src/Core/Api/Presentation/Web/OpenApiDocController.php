@@ -130,7 +130,7 @@ final readonly class OpenApiDocController
         $isAllTiers = $tierArg !== null && strtolower($tierArg) === 'all';
         $tier = $isAllTiers ? null : $this->resolveTier($tierArg);
         $actorTier = OpenApiDocAccessGuard::resolveActorTier($request, $this->profile?->name, $tier);
-        $isPanelActor = $actorTier === null ? $isAllTiers : $actorTier->isPanel();
+        $isPanelActor = $actorTier === null ? $isAllTiers : $actorTier->isControlPlane();
         $docQuerySuffix = $this->resolveDocQuerySuffix($request, $tier, $isAllTiers);
         $definitions = $this->buildTierDefinitions($docQuerySuffix, $isPanelActor ? null : $actorTier);
 
@@ -238,7 +238,7 @@ final readonly class OpenApiDocController
             $incoming = trim($queryParams['doc_token']);
             $incomingScope = explode('.', $incoming)[1] ?? '';
             $canReuse = $strictActorTier === null
-                || $strictActorTier->isPanel()
+                || $strictActorTier->isControlPlane()
                 || $incomingScope === $strictActorTier->value;
             $docToken = $canReuse
                 ? $incoming

@@ -285,7 +285,7 @@ final readonly class SsoWebController
         $pendingMethod = (SessionAuthMethod::tryFrom((string) ($result['auth_method'] ?? ''))
             ?? SessionAuthMethod::SsoOidc)->value;
         $this->session?->set('mfa_pending_auth_method', $pendingMethod);
-        if ($tier->isShop()) {
+        if ($tier->isStorefront()) {
             $this->session?->set('shop_mfa_ticket', $ticket);
             $this->session?->set('shop_mfa_methods', $methods);
             if ($returnPath !== null) {
@@ -328,7 +328,7 @@ final readonly class SsoWebController
         if (!empty($result['mfa_enrollment_required'])) {
             $userData['mfa_enrollment_required'] = true;
         }
-        if ($tier->isShop()) {
+        if ($tier->isStorefront()) {
             return $this->helper->establishShopSession($userData, $returnPath);
         }
         if (!isset($userData['password_hash']) && !isset($userData['password_fingerprint'])) {
@@ -371,6 +371,8 @@ final readonly class SsoWebController
         }
         $this->reAuthService?->markFreshAuth($this->session);
 
-        return $this->helper->redirect($returnPath ?? ($tier->isShop() ? '/shop/account' : $basePath . '/dashboard'));
+        $fallback = $tier->isStorefront() ? '/shop/account' : $basePath . '/dashboard';
+
+        return $this->helper->redirect($returnPath ?? $fallback);
     }
 }

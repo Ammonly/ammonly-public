@@ -98,6 +98,23 @@ final class SafeDirectory
         return !is_link($path) && self::invokeQuietly(static fn(): bool => chmod($path, $mode));
     }
 
+    /**
+     * Reads a file without emitting transient PHP warnings during concurrent atomic renames on Windows/POSIX.
+     */
+    public static function readFileQuietly(string $path, ?int $maxLength = null): ?string
+    {
+        if ($path === '' || is_link($path) || !is_file($path)) {
+            return null;
+        }
+        $raw = self::invokeQuietly(
+            static fn(): string|false => $maxLength !== null
+                ? file_get_contents($path, false, null, 0, $maxLength)
+                : file_get_contents($path)
+        );
+
+        return is_string($raw) ? $raw : null;
+    }
+
     private static function isCandidateDirectoryPath(string $normalized): bool
     {
         return $normalized !== ''

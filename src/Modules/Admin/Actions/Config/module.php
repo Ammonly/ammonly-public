@@ -15,7 +15,7 @@ return [
     'table_name' => \App\Core\Tier\Domain\Model\AppTier::from('panel')->coreTable('action_records'),
     'table_alias' => 'act',
     'route_url' => '/system/actions',
-    'api_endpoint' => '/htmx/engine/system_actions/list',
+    'api_endpoint' => '/api/v1/engine/system_actions/list',
     'icon_class' => 'bi bi-lightning-charge',
     'description' => 'System actions, toolbars, and DataGrid mass actions catalog',
     'id' => 52,

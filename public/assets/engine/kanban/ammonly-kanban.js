@@ -12,11 +12,11 @@
     const instances = new WeakMap();
     let instanceSeq = 0;
 
-    function escapeHtml(str) {
-        if (!str && str !== 0) { return ""; }
-        return String(str).replaceAll("&", "&amp;").replaceAll("<", "&lt;")
-            .replaceAll(">", "&gt;").replaceAll('"', "&quot;").replaceAll("'", "&#039;");
-    }
+    const escapeHtml = (val) => globalThis.AmmonlyUtils?.escapeHtml
+        ? globalThis.AmmonlyUtils.escapeHtml(val)
+        : String(val ?? "").replace(/[&<>"']/g, (c) => (
+            { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#039;" }[c]
+        ));
 
     const getCsrfToken = () => document.querySelector('meta[name="csrf-token"]')?.getAttribute("content")
         || document.querySelector('input[name="_csrf"]')?.value || "";
@@ -201,7 +201,9 @@
         const headers = {
             "Content-Type": "application/json", "Accept": "application/json", "X-CSRF-Token": getCsrfToken(),
         };
-        const res = await globalThis.fetch(url, { method: "PATCH", headers, body: JSON.stringify(payload) });
+        const res = await globalThis.AmmonlyApiClient.raw(url, {
+            method: "PATCH", headers, body: JSON.stringify(payload),
+        });
         const json = await res.json().catch(() => ({}));
         if (res.status === 422 && json?.data?.requires_reason && !transitionReason) {
             openReasonPrompt(state, json.data, (r) => executeCardMove(state, cardEl, fromBody, toBody, r), () => {
@@ -226,7 +228,7 @@
         btnEl.disabled = true;
         try {
             const url = buildScopeUrl(state.apiEndpoint, { ...state, columnKey: colKey, columnOffset: nextOffset });
-            const res = await globalThis.fetch(url, {
+            const res = await globalThis.AmmonlyApiClient.raw(url, {
                 headers: { "Accept": "application/json", "X-CSRF-Token": getCsrfToken() },
             });
             const json = res.ok ? await res.json() : null;
@@ -307,7 +309,7 @@
         if (!colsEl) { return; }
         loader?.classList.remove("d-none");
         try {
-            const res = await globalThis.fetch(buildScopeUrl(state.apiEndpoint, state), {
+            const res = await globalThis.AmmonlyApiClient.raw(buildScopeUrl(state.apiEndpoint, state), {
                 headers: { "Accept": "application/json", "X-CSRF-Token": getCsrfToken() },
             });
             if (!res.ok) { throw new Error(res.statusText || `HTTP ${res.status}`); }

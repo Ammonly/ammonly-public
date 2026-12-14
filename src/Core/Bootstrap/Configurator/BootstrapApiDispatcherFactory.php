@@ -18,6 +18,7 @@ use App\Core\Api\Middleware\IdempotencyMiddleware;
 use App\Core\Api\Middleware\RequestIdMiddleware;
 use App\Core\Api\Presentation\ApiDispatcher;
 use App\Core\Api\Presentation\ApiPublicRouteResolver;
+use App\Core\Bootstrap\Support\LazyServiceProxyFactory;
 use App\Core\Engine\Application\Security\PermissionContextFactory;
 use App\Core\Engine\Presentation\Api\CentralEngineApiController;
 use App\Core\Api\Domain\Service\PayloadSanitizer;
@@ -83,10 +84,23 @@ final readonly class BootstrapApiDispatcherFactory
         $apiRateLimit = 300;
         $permissionGuard = $this->centralEngineApiController->getCrudService()->getPermissionGuard();
 
-        [$dataExchangeApiController, $moduleBuilderApiController] = $this->createFeatureApiControllers(
-            $pdo,
-            $prefix,
-            $permissionGuard
+        $psr17 = $this->psr17Factory;
+        $crudService = $this->centralEngineApiController->getCrudService();
+        $featureApis = null;
+        $resolveFeatureApis = static function () use (
+            &$featureApis, $psr17, $crudService, $pdo, $prefix, $permissionGuard
+        ): array {
+            return $featureApis ??= self::createFeatureApiControllers(
+                $psr17, $crudService, $pdo, $prefix, $permissionGuard
+            );
+        };
+        $dataExchangeApiController = LazyServiceProxyFactory::proxy(
+            \App\Core\DataExchange\Presentation\Api\DataExchangeApiController::class,
+            static fn() => $resolveFeatureApis()[0]
+        );
+        $moduleBuilderApiController = LazyServiceProxyFactory::proxy(
+            \App\Core\ModuleBuilder\Presentation\Api\ModuleBuilderApiController::class,
+            static fn() => $resolveFeatureApis()[1]
         );
         [$tierGatewayMiddleware, $psr16Cache] = $this->createTierGatewayAndCache(
             $pdo,
@@ -140,7 +154,10 @@ final readonly class BootstrapApiDispatcherFactory
             new RequestIdMiddleware(), new CorsMiddleware($this->psr17Factory),
             new ApiPayloadGuardMiddleware($this->psr17Factory), $apiLimiter, $idempotencyMiddleware,
             $sec->csrfMiddleware, $tokenMiddleware, $apiLoggingMiddleware, null, null, $tierGatewayMiddleware,
-            new \App\Core\Api\Middleware\ThreePlaneGatewayMiddleware($this->psr17Factory),
+            new \App\Core\Api\Middleware\ThreePlaneGatewayMiddleware(
+                $this->psr17Factory,
+                session: $this->session
+            ),
             new \App\Core\Api\Middleware\StepUpSudoMiddleware($this->psr17Factory, $this->session),
             new \App\Core\Api\Middleware\ApiExtractionQuotaMiddleware(
                 $this->psr17Factory, $psr16Cache, 10_000, false, $sec->securityAuditLogger
@@ -169,18 +186,24 @@ final readonly class BootstrapApiDispatcherFactory
             $engineFactory->languageTranslationsApiController, $dataExchangeApiController,
             $moduleBuilderApiController, $engineFactory->gridWidgetManagementApiController,
             $publicRouteResolver, $pipelineBuilder, $engineFactory->filterColumnsApiController,
-            $apis['client_pricing'] ?? new UserPricingLookupApiController(
-                new SqlPricingLookupRepository($pdo, $prefix, $permissionGuard),
-                $this->psr17Factory,
-                $prefix,
-                $permissionGuard
+            $apis['client_pricing'] ?? LazyServiceProxyFactory::proxy(
+                UserPricingLookupApiController::class,
+                static fn(): UserPricingLookupApiController => new UserPricingLookupApiController(
+                    new SqlPricingLookupRepository($pdo, $prefix, $permissionGuard),
+                    $psr17,
+                    $prefix,
+                    $permissionGuard
+                )
             ),
             $tierGatewayMiddleware, $apis['access_definition'] ?? null,
             $webAuthnApi, $ssoAdminApi, $serverInstancesApi, $clusterNodeApi,
             $apis['sales_conversion'] ?? null, $apis['invoices'] ?? null,
             $sudoApi, $sudoMiddleware,
-            \App\Core\Bootstrap\Provider\SystemApiInspectorBootstrapProvider::create(
-                $this->psr17Factory, $pdo, $permissionGuard
+            LazyServiceProxyFactory::proxy(
+                \App\Modules\Admin\SystemApi\Presentation\Api\SystemApiInspectorController::class,
+                static fn() => \App\Core\Bootstrap\Provider\SystemApiInspectorBootstrapProvider::create(
+                    $psr17, $pdo, $permissionGuard
+                )
             )
         );
     }
@@ -191,12 +214,13 @@ final readonly class BootstrapApiDispatcherFactory
      *     1: \App\Core\ModuleBuilder\Presentation\Api\ModuleBuilderApiController
      * }
      */
-    private function createFeatureApiControllers(
+    private static function createFeatureApiControllers(
+        Psr17Factory $psr17Factory,
+        \App\Core\Engine\Application\Service\UniversalCrudService $crudService,
         PDO $pdo,
         string $prefix,
         \App\Core\Engine\Application\Security\PermissionGuard $permissionGuard
     ): array {
-        $crudService = $this->centralEngineApiController->getCrudService();
         $pkgProviders = [
             new \App\Modules\Automation\Infrastructure\DataExchange\WorkflowPackageExportProvider(
                 new \App\Modules\Automation\Infrastructure\Repository\SqlWorkflowRepository($pdo, $prefix),
@@ -205,46 +229,25 @@ final readonly class BootstrapApiDispatcherFactory
             ),
         ];
         $exportService = new \App\Core\DataExchange\Application\Service\DataExportService(
-            $crudService,
-            $pdo,
-            $prefix,
-            $permissionGuard,
-            $pkgProviders
+            $crudService, $pdo, $prefix, $permissionGuard, $pkgProviders
         );
         $importService = new \App\Core\DataExchange\Application\Service\DataImportService(
-            $crudService,
-            $pdo,
-            $prefix,
-            $permissionGuard,
+            $crudService, $pdo, $prefix, $permissionGuard,
             \App\Core\DataExchange\Application\Service\DataImportService::MAX_SYNC_ROWS,
             \App\Core\DataExchange\Application\Service\DataImportService::MAX_BACKGROUND_ROWS,
             $pkgProviders
         );
         $dataExchangeApiController = new \App\Core\DataExchange\Presentation\Api\DataExchangeApiController(
-            $exportService,
-            $importService,
-            $this->psr17Factory,
-            $pdo,
-            $prefix,
-            $permissionGuard
+            $exportService, $importService, $psr17Factory, $pdo, $prefix, $permissionGuard
         );
         $moduleBuilderService = new \App\Core\ModuleBuilder\Application\Service\ModuleBuilderService(
-            $pdo,
-            null,
-            $prefix,
-            null,
-            null,
-            null,
-            null,
-            $permissionGuard
+            $pdo, null, $prefix, null, null, null, null, $permissionGuard
         );
 
         return [
             $dataExchangeApiController,
             new \App\Core\ModuleBuilder\Presentation\Api\ModuleBuilderApiController(
-                $moduleBuilderService,
-                $this->psr17Factory,
-                $permissionGuard
+                $moduleBuilderService, $psr17Factory, $permissionGuard
             ),
         ];
     }
@@ -286,15 +289,8 @@ final readonly class BootstrapApiDispatcherFactory
 
         return [
             new TierApiGatewayMiddleware(
-                $this->psr17Factory,
-                new RequestTierResolver(),
-                new IdentityTierBindingGuard(),
-                $authService,
-                $cryptoValidator,
-                $actorSigner,
-                $nonceCache,
-                null,
-                $actorEnricher
+                $this->psr17Factory, new RequestTierResolver(), new IdentityTierBindingGuard(),
+                $authService, $cryptoValidator, $actorSigner, $nonceCache, null, $actorEnricher
             ),
             $psr16Cache,
         ];
@@ -318,73 +314,74 @@ final readonly class BootstrapApiDispatcherFactory
         PermissionContextFactory $contextFactory,
         ?\App\Core\Audit\Application\Service\SecurityAuditLoggerInterface $auditLogger = null,
     ): array {
-        $userRepo = new SqlUserRepository($pdo, $prefix);
-        $mfaSvc = new UserMfaDeviceService($pdo, $userRepo, null, null, $prefix);
-        $reAuth = new ReAuthenticationService($userRepo, $mfaSvc);
-        $sudoApi = new SudoApiController(
-            $this->psr17Factory, $reAuth, $this->currentUser, $this->session, auditLogger: $auditLogger
-        );
-        $sudoMiddleware = new SudoModeMiddleware($reAuth, $this->psr17Factory, $this->session, $this->currentUser);
-        $lockoutManager = new AccountLockoutManager(
-            new SqlAccountLockoutRepository($pdo, $prefix),
-            $userRepo,
-            new SqlSettingsRepository($pdo, $prefix)
-        );
-        $ssoAssembler = SsoBootstrapAssembler::create($pdo, $prefix, $userRepo, $mfaSvc);
+        $psr17 = $this->psr17Factory;
+        $currUser = $this->currentUser;
+        $sess = $this->session;
+        $bundle = null;
+        $resolve = static function () use (
+            &$bundle, $psr17, $currUser, $sess, $pdo, $prefix, $permissionGuard, $contextFactory, $auditLogger
+        ): array {
+            if ($bundle !== null) {
+                return $bundle;
+            }
+            $userRepo = new SqlUserRepository($pdo, $prefix);
+            $mfaSvc = new UserMfaDeviceService($pdo, $userRepo, null, null, $prefix);
+            $reAuth = new ReAuthenticationService($userRepo, $mfaSvc);
+            $lockoutManager = new AccountLockoutManager(
+                new SqlAccountLockoutRepository($pdo, $prefix), $userRepo, new SqlSettingsRepository($pdo, $prefix)
+            );
+            $sso = SsoBootstrapAssembler::create($pdo, $prefix, $userRepo, $mfaSvc);
+            if ($sso === null) {
+                throw new \LogicException('SsoBootstrapAssembler failed to initialize with non-null PDO.');
+            }
+            $clusterRepo = new \App\Core\Tier\Infrastructure\Repository\SqlClusterTierRegistryRepository($pdo);
+            $clusterPairingSvc = new \App\Core\Tier\Application\Service\ClusterPairingService($clusterRepo);
 
-        $webAuthnApi = $ssoAssembler !== null
-            ? new WebAuthnApiController(
-                responseFactory: $this->psr17Factory,
-                ceremonyService: $ssoAssembler->webAuthnService,
-                credentialRepository: $ssoAssembler->webAuthnRepository,
-                userRepository: $userRepo,
-                currentUser: $this->currentUser,
-                ticketIssuer: $ssoAssembler->mfaTicketIssuer,
-                session: $this->session,
-                reAuthService: $reAuth,
-                lockoutManager: $lockoutManager
-            )
-            : null;
-        $ssoPublicApi = $ssoAssembler !== null
-            ? new SsoPublicApiController(
-                responseFactory: $this->psr17Factory,
-                orchestrator: $ssoAssembler->orchestrator,
-                session: $this->session,
-                lockoutManager: $lockoutManager
-            )
-            : null;
-        $ssoAdminApi = $ssoAssembler !== null
-            ? new SsoProviderManagementApiController(
-                $this->psr17Factory,
-                $ssoAssembler->providerRepository,
-                $ssoAssembler->oidcDiscoveryService,
-                $permissionGuard,
-                $reAuth,
-                $this->session
-            )
-            : null;
-
-        $clusterRegistryRepo = new \App\Core\Tier\Infrastructure\Repository\SqlClusterTierRegistryRepository($pdo);
-        $clusterNodeApi = new \App\Core\Tier\Presentation\Api\ClusterNodeHandshakeApiController(
-            $this->psr17Factory,
-            new \App\Core\Tier\Application\Service\NodeClusterIdentityService(null, null, null, $clusterRegistryRepo),
-            null,
-            $permissionGuard,
-            $contextFactory
-        );
-        $clusterPairingSvc = new \App\Core\Tier\Application\Service\ClusterPairingService($clusterRegistryRepo);
-        $serverInstancesApi = new \App\Core\Tier\Presentation\Api\ServerInstancesApiController(
-            $this->psr17Factory,
-            new \App\Core\Tier\Application\Service\TierTopologyService($pdo, null, $clusterPairingSvc),
-            $clusterPairingSvc,
-            null,
-            $permissionGuard,
-            $this->session
-        );
+            return $bundle = [
+                'webauthn' => new WebAuthnApiController(
+                    responseFactory: $psr17, ceremonyService: $sso->webAuthnService,
+                    credentialRepository: $sso->webAuthnRepository, userRepository: $userRepo,
+                    currentUser: $currUser, ticketIssuer: $sso->mfaTicketIssuer, session: $sess,
+                    reAuthService: $reAuth, lockoutManager: $lockoutManager
+                ),
+                'sso_public' => new SsoPublicApiController(
+                    responseFactory: $psr17, orchestrator: $sso->orchestrator,
+                    session: $sess, lockoutManager: $lockoutManager
+                ),
+                'sso_admin' => new SsoProviderManagementApiController(
+                    $psr17, $sso->providerRepository, $sso->oidcDiscoveryService, $permissionGuard, $reAuth, $sess
+                ),
+                'cluster_node' => new \App\Core\Tier\Presentation\Api\ClusterNodeHandshakeApiController(
+                    $psr17,
+                    new \App\Core\Tier\Application\Service\NodeClusterIdentityService(null, null, null, $clusterRepo),
+                    null, $permissionGuard, $contextFactory
+                ),
+                'server_instances' => new \App\Core\Tier\Presentation\Api\ServerInstancesApiController(
+                    $psr17,
+                    new \App\Core\Tier\Application\Service\TierTopologyService($pdo, null, $clusterPairingSvc),
+                    $clusterPairingSvc, null, $permissionGuard, $sess
+                ),
+                'sudo_api' => new SudoApiController($psr17, $reAuth, $currUser, $sess, auditLogger: $auditLogger),
+                'sudo_mw' => new SudoModeMiddleware($reAuth, $psr17, $sess, $currUser),
+            ];
+        };
 
         return [
-            $webAuthnApi, $ssoPublicApi, $ssoAdminApi, $clusterNodeApi,
-            $serverInstancesApi, $sudoApi, $sudoMiddleware,
+            LazyServiceProxyFactory::proxy(WebAuthnApiController::class, static fn() => $resolve()['webauthn']),
+            LazyServiceProxyFactory::proxy(SsoPublicApiController::class, static fn() => $resolve()['sso_public']),
+            LazyServiceProxyFactory::proxy(
+                SsoProviderManagementApiController::class, static fn() => $resolve()['sso_admin']
+            ),
+            LazyServiceProxyFactory::proxy(
+                \App\Core\Tier\Presentation\Api\ClusterNodeHandshakeApiController::class,
+                static fn() => $resolve()['cluster_node']
+            ),
+            LazyServiceProxyFactory::proxy(
+                \App\Core\Tier\Presentation\Api\ServerInstancesApiController::class,
+                static fn() => $resolve()['server_instances']
+            ),
+            LazyServiceProxyFactory::proxy(SudoApiController::class, static fn() => $resolve()['sudo_api']),
+            LazyServiceProxyFactory::proxy(SudoModeMiddleware::class, static fn() => $resolve()['sudo_mw']),
         ];
     }
 }

@@ -9,19 +9,21 @@
  */
 
 (function () {
+    function clearDomNode(n) {
+        if (!n) return;
+        if (globalThis.AmmonlyDom?.clear) globalThis.AmmonlyDom.clear(n);
+        else if (n.replaceChildren) n.replaceChildren();
+        else n.textContent = "";
+    }
     const __t = (s) => (globalThis.AmmonlyUtils?.t || globalThis.t)?.(s) ?? s;
     let activePickerContext = null;
     let activeSearchAbortController = null;
 
-    function escapeHtml(str) {
-        if (str === null || str === undefined) return '';
-        return String(str)
-            .replaceAll('&', '&amp;')
-            .replaceAll('<', '&lt;')
-            .replaceAll('>', '&gt;')
-            .replaceAll('"', '&quot;')
-            .replaceAll("'", '&#39;');
-    }
+    const escapeHtml = (val) => globalThis.AmmonlyUtils?.escapeHtml
+        ? globalThis.AmmonlyUtils.escapeHtml(val)
+        : String(val ?? "").replace(/[&<>"']/g, (c) => (
+            { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#039;" }[c]
+        ));
 
     function syncSelectElementSelection(selectEl, item) {
         const ts = selectEl?.tomselect || selectEl?._tomSelectInstance;
@@ -141,7 +143,7 @@
         }
         url.searchParams.set('limit', '50');
 
-        fetch(url.toString(), {
+        globalThis.AmmonlyApiClient.raw(url.toString(), {
             signal: activeSearchAbortController.signal,
             headers: {
                 'Accept': 'application/json',
@@ -157,7 +159,7 @@
                 }
 
                 if (tbody) {
-                    tbody.innerHTML = '';
+                    clearDomNode(tbody);
                     result.data.items.forEach(item => {
                         tbody.appendChild(createModalTableRow(item));
                     });

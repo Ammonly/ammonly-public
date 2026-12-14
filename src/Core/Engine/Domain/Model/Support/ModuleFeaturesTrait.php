@@ -330,6 +330,11 @@ trait ModuleFeaturesTrait
         return $this->hasModuleCapability('exclusive_default_by_type');
     }
 
+    public function supportsDocumentActions(): bool
+    {
+        return $this->getAssetFlag('supports_document_actions') || $this->hasModuleCapability('document_actions');
+    }
+
     /** Checks whether direct record creation through Universal Engine endpoints is permitted. */
     public function supportsEngineCreate(): bool
     {

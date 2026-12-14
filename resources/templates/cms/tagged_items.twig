@@ -6,9 +6,10 @@
 {% extends base_layout_twig|default('layouts/admin_main.twig') %}
 
 {% set rootPath = base_path|default('/shop') %}
-{% set isShop = (active_tier|default('shop')) == 'shop' %}
-{% set tagsIndexUrl = isShop ? (rootPath ~ '/tags') : (rootPath ~ '/cms/tags') %}
-{% set tagBasePath = isShop ? (rootPath ~ '/tag/') : (rootPath ~ '/cms/tag/') %}
+{% set isStorefront = is_storefront_tier
+    |default('storefront' in (active_tier_capabilities|default(['storefront']))) %}
+{% set tagsIndexUrl = isStorefront ? (rootPath ~ '/tags') : (rootPath ~ '/cms/tags') %}
+{% set tagBasePath = isStorefront ? (rootPath ~ '/tag/') : (rootPath ~ '/cms/tag/') %}
 {% set _rawCont = style_config.container_size|default('container-xl') %}
 {% set containerCls = _rawCont in ['standard', 'wide', 'full', ''] ? 'container-xl' : _rawCont %}
 
@@ -19,7 +20,8 @@
     {% include 'cms/_partials/breadcrumbs.twig' with {
         'breadcrumbs': breadcrumbs|default([]),
         'base_path': rootPath,
-        'active_tier': active_tier|default('shop'),
+        'is_storefront_tier': isStorefront,
+        'active_tier': active_tier|default(''),
         'current_label': page_title|default('Tags')
     } only %}
 
@@ -71,7 +73,8 @@
                             'article': art,
                             'article_url': article_urls[art.pageId()]|default(null),
                             'base_path': rootPath,
-                            'active_tier': active_tier|default('shop'),
+                            'is_storefront_tier': isStorefront,
+                            'active_tier': active_tier|default(''),
                             'item_heading_tag': 'h2'
                         } only %}
                     </div>

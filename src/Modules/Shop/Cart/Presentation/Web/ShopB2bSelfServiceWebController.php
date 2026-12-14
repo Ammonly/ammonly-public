@@ -65,6 +65,14 @@ final readonly class ShopB2bSelfServiceWebController
         $cnt = $cart !== null ? $cart->totalQuantity() : 0;
         $query = $request->getQueryParams();
 
+        $customer = StorefrontWebContextHelper::resolveCustomer(
+            $request, $this->sessionManager, $this->session, $this->customerService
+        );
+        $categories = $this->catalogService->filterAccessibleCategories(
+            $this->catalogService->getAllCategories(),
+            new \App\Core\Security\Tier\Policy\StorefrontViewAccessPolicy(),
+            StorefrontWebContextHelper::buildVisitorContext($request, $this->sessionManager, $this->session, $customer)
+        );
         $html = $this->twig->render('shop/account/quotes.twig', [
             'page_title'        => 'B2B Quotes & Corporate Approvals',
             'active_nav'        => 'quotes',
@@ -82,10 +90,8 @@ final readonly class ShopB2bSelfServiceWebController
             'mini_cart'         => $cart,
             'cart_count'        => $cnt,
             'cart_items_count'  => $cnt,
-            'categories'        => $this->catalogService->getAllCategories(),
-            'customer'          => StorefrontWebContextHelper::resolveCustomer(
-                $request, $this->sessionManager, $this->session, $this->customerService
-            ),
+            'categories'        => $categories,
+            'customer'          => $customer,
             'shop_theme_mode'   => StorefrontThemeModeResolver::resolveThemeMode($request),
             'style_config'      => StorefrontThemeModeResolver::enrichStyleConfig($request, []),
             'current_path'      => $request->getUri()->getPath(),
@@ -158,6 +164,14 @@ final readonly class ShopB2bSelfServiceWebController
             $request, $this->cartService, $this->sessionManager, $this->session
         );
         $cnt = $cart !== null ? $cart->totalQuantity() : 0;
+        $customer = StorefrontWebContextHelper::resolveCustomer(
+            $request, $this->sessionManager, $this->session, $this->customerService
+        );
+        $categories = $this->catalogService->filterAccessibleCategories(
+            $this->catalogService->getAllCategories(),
+            new \App\Core\Security\Tier\Policy\StorefrontViewAccessPolicy(),
+            StorefrontWebContextHelper::buildVisitorContext($request, $this->sessionManager, $this->session, $customer)
+        );
         $html = $this->twig->render('shop/shared_cart_preview.twig', [
             'page_title'       => 'Shared Cart Preview',
             'shared_token'     => $sharedToken,
@@ -165,10 +179,8 @@ final readonly class ShopB2bSelfServiceWebController
             'mini_cart'        => $cart,
             'cart_count'       => $cnt,
             'cart_items_count' => $cnt,
-            'categories'       => $this->catalogService->getAllCategories(),
-            'customer'         => StorefrontWebContextHelper::resolveCustomer(
-                $request, $this->sessionManager, $this->session, $this->customerService
-            ),
+            'categories'       => $categories,
+            'customer'         => $customer,
             'shop_theme_mode'  => StorefrontThemeModeResolver::resolveThemeMode($request),
             'style_config'     => StorefrontThemeModeResolver::enrichStyleConfig($request, []),
             'current_path'     => $request->getUri()->getPath(),

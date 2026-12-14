@@ -15,7 +15,7 @@ return [
     'table_name' => \App\Core\Tier\Domain\Model\AppTier::from('panel')->coreTable('tag_records'),
     'table_alias' => 'tg',
     'route_url' => '/system/tags',
-    'api_endpoint' => '/htmx/engine/system_tags/list',
+    'api_endpoint' => '/api/v1/engine/system_tags/list',
     'icon_class' => 'bi bi-tags',
     'description' => 'System tags and user-created tags catalog with block and creator governance',
     'id' => 25,

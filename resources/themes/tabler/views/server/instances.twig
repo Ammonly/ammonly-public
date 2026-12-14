@@ -4,7 +4,7 @@
   @file resources/themes/tabler/views/server/instances.twig
   @description Multi-Tier Architecture Topology, Remote Node Pairing & Application Endpoints Overview.
 #}
-{% extends "layouts/admin_main.twig" %}
+{% extends active_shell_template.twig_template|default("layouts/admin_main.twig") %}
 
 {% block workspace_breadcrumbs %}{% endblock %}
 
@@ -50,6 +50,7 @@
                 {{ last_refresh }}
             </span>
             {% endif %}
+            {% if can_action('edit', 'server_instances') %}
             <button type="button"
                     class="btn btn-sm btn-primary d-inline-flex align-items-center gap-1"
                     id="btn-open-pair-modal"
@@ -58,6 +59,7 @@
                 <i class="bi bi-shield-lock" aria-hidden="true"></i>
                 <span>{{ 'cluster.pair_remote_tier'|trans('app')|default('Pair Remote Tier') }}</span>
             </button>
+            {% endif %}
             <a href="?force_refresh=1" class="btn btn-sm btn-outline-secondary">
                 <i class="bi bi-arrow-repeat me-1" aria-hidden="true"></i>
                 {{ 'Refresh'|trans('app')|default('Refresh') }}
@@ -242,7 +244,7 @@
                                 </button>
                                 {% set is_remote_node = inst.topologyMode is defined
                                     and inst.topologyMode == 'remote' and inst.tierId != 1 %}
-                                {% if is_remote_node %}
+                                {% if is_remote_node and can_action('edit', 'server_instances') %}
                                 {% set unpair_lbl = 'cluster.unpair_node'|trans('app')|default('Unpair Remote Tier') %}
                                 <button type="button"
                                         class="btn btn-sm btn-icon btn-outline-danger"

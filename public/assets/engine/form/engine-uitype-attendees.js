@@ -9,6 +9,12 @@
  */
 
 (function (root) {
+    function clearDomNode(n) {
+        if (!n) return;
+        if (globalThis.AmmonlyDom?.clear) globalThis.AmmonlyDom.clear(n);
+        else if (n.replaceChildren) n.replaceChildren();
+        else n.textContent = "";
+    }
     const __t = (s) => (globalThis.AmmonlyUtils?.t || globalThis.t)?.(s) ?? s;
     const escapeHtml = (v) => String(v ?? "")
         .replaceAll("&", "&amp;")
@@ -119,7 +125,7 @@
         listEl.appendChild(row);
         if (searchInp) searchInp.value = "";
         if (menu) {
-            menu.innerHTML = "";
+            clearDomNode(menu);
             menu.classList.add("d-none");
         }
         syncAttendeesWidget(widget);
@@ -174,11 +180,20 @@
         }
     }
 
+    function registerScopedKeydown(scopeId, handler) {
+        if (globalThis.AmmonlyKeyboardManager?.registerScoped) {
+            globalThis.AmmonlyKeyboardManager.registerScoped(scopeId, handler);
+            return;
+        }
+        const docRef = globalThis.document;
+        docRef?.addEventListener?.("keydown", handler);
+    }
+
     function initAttendeesListeners() {
         document.addEventListener("click", handleAttendeeDocumentClick);
 
-        document.addEventListener("keydown", function (e) {
-            const searchInp = e.target.closest(".engine-attendee-search-input");
+        registerScopedKeydown("engine_uitype_attendees", function (e) {
+            const searchInp = e.target?.closest?.(".engine-attendee-search-input");
             if (!searchInp || e.key !== "Enter") return;
             e.preventDefault();
             e.stopPropagation();
@@ -197,7 +212,7 @@
             if (attendeeSearchTimer) clearTimeout(attendeeSearchTimer);
 
             if (q.length < 2) {
-                menu.innerHTML = "";
+                clearDomNode(menu);
                 menu.classList.add("d-none");
                 return;
             }
@@ -206,7 +221,7 @@
                 try {
                     const qParam = encodeURIComponent(q);
                     const url = `/api/v1/engine/calendar/relation-options?field_key=contact_id&query=${qParam}`;
-                    const res = await fetch(url, {
+                    const res = await globalThis.AmmonlyApiClient.raw(url, {
                         credentials: "same-origin",
                         headers: { Accept: "application/json" }
                     });
@@ -220,7 +235,7 @@
                         return;
                     }
 
-                    menu.innerHTML = "";
+                    clearDomNode(menu);
                     options.forEach((opt) => {
                         const optName = opt.label || opt.text || opt.name || `${__t("Contact #")}${opt.value}`;
                         const optEmail = opt.email || "";

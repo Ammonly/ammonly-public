@@ -8,6 +8,8 @@ namespace App\Core\Theme\Domain\Contract;
 
 defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
+use App\Core\Security\Http\HttpCookieBuilder;
+
 /**
  * Pure Domain Host-Only Set-Cookie header builder for UI preferences.
  *
@@ -46,21 +48,14 @@ final readonly class UiPreferenceCookieWriter
         $resolvedName = $isPrefixed
             ? $name
             : self::cookieName($name, $tier ?? UiPreferencesContract::DEFAULT_TIER);
-        $sec = $isSecure ? '; Secure' : '';
 
-        return sprintf('%s=%s; Path=/; Max-Age=%d; SameSite=Lax%s', $resolvedName, rawurlencode($value), $maxAge, $sec);
+        return HttpCookieBuilder::build($resolvedName, $value, $isSecure, $maxAge, '/', 'Lax', false);
     }
 
     /** Builds a Host-Only Set-Cookie clearing header. */
     public static function buildClearCookieHeader(string $rawCookieName, bool $isSecure = false): string
     {
-        $sec = $isSecure ? '; Secure' : '';
-
-        return sprintf(
-            '%s=; Path=/; Max-Age=0; Expires=Thu, 01 Jan 1970 00:00:00 GMT; SameSite=Lax%s',
-            $rawCookieName,
-            $sec
-        );
+        return HttpCookieBuilder::expire($rawCookieName, $isSecure, '/', 'Lax', false);
     }
 
     /**

@@ -15,7 +15,7 @@ return [
     'table_name' => \App\Core\Tier\Domain\Model\AppTier::from('crm')->moduleTable('categories'),
     'table_alias' => 'cat',
     'route_url' => '/categories',
-    'api_endpoint' => '/htmx/engine/categories/list',
+    'api_endpoint' => '/api/v1/engine/categories/list',
     'icon_class' => 'bi bi-diagram-3',
     'description' => 'Catalog of content, product, and service categories in the system',
     'tier' => 'panel',

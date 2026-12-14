@@ -56,6 +56,9 @@ final readonly class SqlSmartSearchFinderRepository
             . "{$catCol} FROM {$table} WHERE `is_active` = 1 AND `special_access` = 1 AND {$tokenWhere}";
 
         $nowStr = (new DateTimeImmutable())->format(self::SQL_DT_FMT);
+        if ($cols === [] || isset($cols['status'])) {
+            $sql .= " AND (`status` IS NULL OR `status` = '' OR `status` = 'active')";
+        }
         if ($cols === [] || isset($cols['publish_up'])) {
             $sql .= ' AND (`publish_up` IS NULL OR `publish_up` <= :now_up)';
             $params[':now_up'] = $nowStr;

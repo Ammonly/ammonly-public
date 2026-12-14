@@ -17,7 +17,7 @@ return [
     'primary_key' => 'id',
     'version' => '1.0.0',
     'route_url' => '/system/view-templates',
-    'api_endpoint' => '/htmx/engine/view_templates/list',
+    'api_endpoint' => '/api/v1/engine/view_templates/list',
     'icon_class' => 'bi bi-layout-text-window-reverse',
     'description' => 'Universal per-tier shell and view templates with layout slot positions and package importer',
     'tier' => 'panel',

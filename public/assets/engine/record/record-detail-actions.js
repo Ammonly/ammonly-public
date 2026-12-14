@@ -10,15 +10,20 @@
 
 (function () {
     const __t = (s) => (globalThis.AmmonlyUtils?.t || globalThis.t)?.(s) ?? s;
+    const askConfirm = (msg) => (globalThis.AmmonlyModal?.confirm
+        ? globalThis.AmmonlyModal.confirm(msg)
+        : Promise.resolve(typeof globalThis["confirm"] !== "function" || Boolean(globalThis["confirm"](msg))));
     /**
      * Resolves the current CSRF token from DOM meta tags.
      *
      * @returns {string} CSRF token value or empty string.
      */
-    function getCsrfToken() {
-        const meta = document.querySelector('meta[name="csrf-token"]');
-        return meta ? meta.getAttribute("content") || "" : "";
-    }
+    const getCsrfToken = () => globalThis.AmmonlyApiClient?.getCsrfToken?.()
+        || globalThis.AmmonlyUtils?.getCsrfToken?.()
+        || (typeof document !== "undefined"
+            ? (document.querySelector?.('meta[name="csrf-token"]')?.getAttribute?.("content")
+                || document.querySelector?.('meta[name="csrf-token"]')?.content || "")
+            : "");
 
     /**
      * Dispatches toast notification using global helper.
@@ -41,7 +46,8 @@
         const originalText = button.innerHTML;
         button.disabled = true;
         try {
-            const response = await fetch(prefixTierPath(`/api/v1/user/preferences/${recordId}/reset`), {
+            const response = await globalThis.AmmonlyApiClient.raw(
+                prefixTierPath(`/api/v1/user/preferences/${recordId}/reset`), {
                 method: "POST",
                 headers: {
                     "Content-Type": "application/json",
@@ -62,9 +68,7 @@
 
     function resolveActiveTier(button) {
         if (button?.dataset?.tier) return String(button.dataset.tier);
-        const search = String(globalThis.location?.search || "");
-        const match = /[?&](?:tier|level)=([^&#]+)/.exec(search);
-        return match ? decodeURIComponent(match[1]) : "";
+        return String(document.body?.dataset?.managedTier || "");
     }
 
     async function handleUnlockLockout(recordId, button) {
@@ -72,15 +76,18 @@
         button.disabled = true;
         try {
             const tier = resolveActiveTier(button);
-            const tierQs = tier ? `?tier=${encodeURIComponent(tier)}` : "";
-            const response = await fetch(prefixTierPath(`/api/v1/security/lockouts/${recordId}/unlock${tierQs}`), {
-                method: "POST",
-                headers: {
-                    "Content-Type": "application/json", "Accept": "application/json",
-                    "X-CSRF-Token": getCsrfToken(), "X-Requested-With": "XMLHttpRequest",
-                },
-                body: JSON.stringify({ tier: tier || undefined }),
-            });
+            const response = await globalThis.AmmonlyApiClient.raw(
+                prefixTierPath(`/api/v1/security/lockouts/${recordId}/unlock`),
+                {
+                    method: "POST",
+                    headers: {
+                        "Content-Type": "application/json", "Accept": "application/json",
+                        "X-CSRF-Token": getCsrfToken(), "X-Requested-With": "XMLHttpRequest",
+                        ...(tier ? { "X-Admin-Tier": tier } : {}),
+                    },
+                    body: JSON.stringify({ tier: tier || undefined }),
+                }
+            );
             const result = await response.json();
             if (response.ok && (result.status || result.success)) {
                 notify("success", result.message || __t("Account lockout unlocked successfully."));
@@ -107,15 +114,15 @@
         button.disabled = true;
         try {
             const tier = resolveActiveTier(button);
-            const tierQs = tier ? `?tier=${encodeURIComponent(tier)}` : "";
             const url = prefixTierPath(
-                `/api/v1/engine/${encodeURIComponent(moduleName)}/${encodeURIComponent(recordId)}${tierQs}`
+                `/api/v1/engine/${encodeURIComponent(moduleName)}/${encodeURIComponent(recordId)}`
             );
-            const response = await fetch(url, {
+            const response = await globalThis.AmmonlyApiClient.raw(url, {
                 method: "PUT",
                 headers: {
                     "Content-Type": "application/json", "Accept": "application/json",
                     "X-CSRF-Token": getCsrfToken(), "X-Requested-With": "XMLHttpRequest",
+                    ...(tier ? { "X-Admin-Tier": tier } : {}),
                 },
                 body: JSON.stringify({ [fieldKey]: statusValue }),
             });
@@ -143,7 +150,7 @@
         button.disabled = true;
         try {
             const url = prefixTierPath(`/api/v1/workflows/${encodeURIComponent(workflowId)}/execute-manual`);
-            const response = await fetch(url, {
+            const response = await globalThis.AmmonlyApiClient.raw(url, {
                 method: "POST",
                 headers: {
                     "Content-Type": "application/json", "Accept": "application/json",
@@ -199,7 +206,7 @@
         button.disabled = true;
 
         try {
-            const response = await fetch(endpoint, {
+            const response = await globalThis.AmmonlyApiClient.raw(endpoint, {
                 method: "POST",
                 headers: {
                     Accept: "application/json",
@@ -252,7 +259,7 @@
         const confirmationMessage = button.dataset.confirmMessage ||
             __t("Are you sure you want to perform this action?");
 
-        if (confirmationRequired && !globalThis.confirm(confirmationMessage)) {
+        if (confirmationRequired && !(await askConfirm(confirmationMessage))) {
             return;
         }
         if (await dispatchBuiltinHandler(handlerKey, recordId, button)) {

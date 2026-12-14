@@ -14,7 +14,6 @@ use App\Core\Engine\Domain\Model\PermissionContext;
 use App\Core\Security\Middleware\PermissionContextMiddleware;
 use App\Core\Tier\Domain\Model\AppTier;
 use App\Modules\Admin\Administrator\Application\Service\AdministratorSecurityHistoryServiceInterface;
-use App\Modules\Admin\Administrator\Domain\Repository\AdministratorRepositoryInterface;
 use App\Shared\Infrastructure\Config\InstallerConfigLoader;
 use Nyholm\Psr7\Factory\Psr17Factory;
 use Psr\Http\Message\ResponseInterface;
@@ -37,7 +36,6 @@ final readonly class AdministratorSecurityHistoryHtmxController
         private Psr17Factory $responseFactory,
         private AdministratorSecurityHistoryServiceInterface $historyService,
         private ?PermissionGuard $permissionGuard = null,
-        private ?AdministratorRepositoryInterface $adminRepository = null,
     ) {
     }
 
@@ -188,18 +186,17 @@ final readonly class AdministratorSecurityHistoryHtmxController
 
         if (
             $this->permissionGuard === null
-            || $this->adminRepository === null
             || $rawCtx->actorTierId !== AppTier::panel()->tierId()
             || !$this->hasHistoryCapability($rawCtx)
         ) {
             return $this->errorResponse(self::ERROR_FORBIDDEN, 403);
         }
 
-        $record = $this->resolveTargetRecord($targetAdminId);
+        $record = $this->historyService->resolveTargetRecord($targetAdminId);
         if ($record === null) {
             $denied = $this->errorResponse(self::ERROR_ADMIN_NOT_FOUND, 404);
         } else {
-            $denied = $this->permissionGuard->canRecord($rawCtx, $record, 'view')
+            $denied = $this->permissionGuard->canRecord($rawCtx, $record, 'read')
                 ? null
                 : $this->errorResponse(self::ERROR_FORBIDDEN, 403);
         }
@@ -209,24 +206,9 @@ final readonly class AdministratorSecurityHistoryHtmxController
 
     private function hasHistoryCapability(PermissionContext $ctx): bool
     {
-        return $this->permissionGuard !== null && $this->permissionGuard->canView($ctx, 'system_users');
-    }
-
-    /** @return array<string, mixed>|null */
-    private function resolveTargetRecord(int $targetAdminId): ?array
-    {
-        $admin = $this->adminRepository?->findById($targetAdminId);
-        if ($admin === null) {
-            return null;
-        }
-
-        return [
-            'id'             => $admin->getId(),
-            'module_name'    => 'system_users',
-            'owner'          => $admin->getOwner(),
-            'created_by'     => $admin->getCreatedBy(),
-            'special_access' => $admin->getSpecialAccess(),
-        ];
+        return $this->permissionGuard !== null
+            && ($this->permissionGuard->canView($ctx, 'users')
+                || $this->permissionGuard->canView($ctx, 'system_users'));
     }
 
     private function htmlResponse(string $html): ResponseInterface

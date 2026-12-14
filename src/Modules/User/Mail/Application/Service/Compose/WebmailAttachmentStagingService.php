@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 /** @license For full copyright and license information, please see the LICENSE.md file. */
 
-namespace App\Modules\Mail\Presentation\Htmx;
+namespace App\Modules\Mail\Application\Service\Compose;
 
 defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
@@ -16,6 +16,7 @@ use App\Core\Settings\Infrastructure\Service\RuntimeSettingResolver;
 use App\Core\Template\Application\Service\TemplateVariableResolverInterface;
 use App\Core\Tier\Application\Service\TierPrefixResolver;
 use App\Modules\Documents\Application\Service\DocumentFileValidator;
+use App\Modules\Mail\Application\Service\WebmailAuthServiceInterface;
 use App\Modules\Mail\Domain\Model\UserMailbox;
 use App\Modules\Mail\Domain\Repository\MailRepositoryInterface;
 use App\Modules\Mail\Domain\Repository\MailTemplateRepositoryInterface;
@@ -34,7 +35,7 @@ use Psr\Http\Message\UploadedFileInterface;
 readonly class WebmailAttachmentStagingService
 {
     public function __construct(
-        private MailRepositoryInterface $mailRepo,
+        private MailRepositoryInterface|WebmailAuthServiceInterface|null $mailRepo = null,
         private ?PdfGeneratorServiceInterface $pdfGenerator = null,
         private ?PdfTemplateRepositoryInterface $pdfTemplateRepo = null,
         private ?WebmailRecipientLookupRepositoryInterface $recipientRepo = null,
@@ -241,7 +242,7 @@ readonly class WebmailAttachmentStagingService
         if ($ticketId > 0 && !$this->isRecordReadAuthorized('tickets', $ticketId, $permContext)) {
             $ticketId = 0;
         }
-        $this->mailRepo->recordOutboundEmail([
+        $this->mailRepo?->recordOutboundEmail([
             'subject' => $subject, 'from_email' => $activeMbox->email, 'from_name' => $activeMbox->fromName,
             'to_email' => implode(', ', $toAddresses),
             'body_html' => $htmlBody !== '' ? $htmlBody : nl2br(htmlspecialchars($textBody)),
@@ -388,7 +389,7 @@ readonly class WebmailAttachmentStagingService
 
     private function resolveTierStagingDir(): string
     {
-        $baseDir = $this->stagingBaseDir ?? (dirname(__DIR__, 6) . '/storage/runtime/webmail_staging');
+        $baseDir = $this->stagingBaseDir ?? (dirname(__DIR__, 7) . '/storage/runtime/webmail_staging');
         return rtrim($baseDir, '/\\') . DIRECTORY_SEPARATOR . (new TierPrefixResolver())->resolveTier()->value;
     }
 }

@@ -50,7 +50,7 @@
 
     {% set sla_module_name = (module is defined and module and module.name is defined) ? module.name : '' %}
     {% set can_mutate_sla = sla_module_name is not empty
-        and can_view(sla_module_name, 'edit')
+        and can_action('edit', sla_module_name)
         and can_record(record|default({}), 'edit')
         and ((view_mode is defined and view_mode == 'detail') or not (is_readonly_mode|default(false))) %}
     {% if field.fieldKey == 'resolution_due' and record.id|default(0) > 0 and can_mutate_sla %}

@@ -120,24 +120,16 @@
             return;
         }
 
-        const csrfToken = document.querySelector('meta[name="csrf-token"]')?.getAttribute('content') || '';
-
         try {
             const rawUrl = `/api/v1/engine/${encodeURIComponent(moduleName)}/bulk-action`;
             const url = globalThis.AmmonlyUtils?.prefixPath ? globalThis.AmmonlyUtils.prefixPath(rawUrl) : rawUrl;
-            const resp = await fetch(url, {
+            const resp = await globalThis.AmmonlyApiClient.raw(url, {
                 method: 'POST',
-                headers: {
-                    'Content-Type': 'application/json',
-                    'Accept': 'application/json',
-                    'X-Requested-With': 'XMLHttpRequest',
-                    'X-CSRF-Token': csrfToken,
-                },
-                body: JSON.stringify({
+                body: {
                     action: actionTypee,
                     record_ids: selectedIds,
                     updates: updates,
-                }),
+                },
             });
 
             const json = await resp.json();
@@ -309,6 +301,15 @@
         }
     }
 
+    function registerScopedKeydown(scopeId, handler) {
+        if (globalThis.AmmonlyKeyboardManager?.registerScoped) {
+            globalThis.AmmonlyKeyboardManager.registerScoped(scopeId, handler);
+            return;
+        }
+        const docRef = globalThis.document;
+        docRef?.addEventListener?.('keydown', handler);
+    }
+
     function initListeners() {
         document.addEventListener('click', (e) => {
             const target = e.target;
@@ -357,7 +358,7 @@
         });
 
         // Close dropdown on Escape key
-        document.addEventListener('keydown', (e) => {
+        registerScopedKeydown('grid_bulk_actions', (e) => {
             if (e.key === 'Escape') {
                 closeAllBulkDropdowns();
             }

@@ -12,11 +12,11 @@ INSERT INTO `p_core_module_records`
  `description`, `table_name`, `table_alias`, `primary_key`, `allowed_hosts`, `created_by`, `owner`)
 VALUES
 (101, 'crud', 'knowledge_base', 3, 'crm', 'crm.knowledge_base', 0, 'Knowledge Base', '/knowledge-base',
- '/htmx/engine/knowledge_base/list', 'bi bi-journal-bookmark', '1.0.0', 1, 1, 1, 'list',
+ '/api/v1/engine/knowledge_base/list', 'bi bi-journal-bookmark', '1.0.0', 1, 1, 1, 'list',
  'Internal and public troubleshooting articles and FAQ knowledge base',
  'c_mod_knowledge_base_records', 'kb', 'id', '[]', 1, 1),
 (2101, 'crud', 'knowledge_base', 2, 'helpdesk', 'helpdesk.knowledge_base', 0, 'Knowledge Base', '/knowledge-base',
- '/htmx/engine/knowledge_base/list', 'bi bi-journal-bookmark', '1.0.0', 1, 1, 1, 'list',
+ '/api/v1/engine/knowledge_base/list', 'bi bi-journal-bookmark', '1.0.0', 1, 1, 1, 'list',
  'Customer self-service FAQ, troubleshooting guides, and knowledge base articles',
  'h_mod_knowledge_base_records', 'kb', 'id', '[]', 1, 1)
 ON DUPLICATE KEY UPDATE

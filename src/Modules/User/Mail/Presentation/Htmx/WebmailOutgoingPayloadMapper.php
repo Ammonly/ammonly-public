@@ -9,6 +9,7 @@ namespace App\Modules\Mail\Presentation\Htmx;
 defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
 use App\Core\Security\Sanitizer\HtmlSanitizerService;
+use App\Modules\Mail\Application\Service\Compose\WebmailAttachmentStagingService;
 use App\Modules\Mail\Domain\Model\MailOutgoingMessageDto;
 use App\Modules\Mail\Domain\Model\UserMailbox;
 use Psr\Http\Message\ServerRequestInterface;

@@ -356,7 +356,7 @@ final readonly class AuthApiController
         $payload = [
             'user_id' => (int) $user->getId(), 'username' => $user->getUsername(), 'email' => $user->getEmail(),
             'is_superuser' => $user->isSuperuser(), 'locale' => $user->getLocale(), 'status' => $user->getStatus(),
-            'profile_id' => $user->getProfileId(), 'is_user_user' => !$resolvedTier->isPanel(),
+            'profile_id' => $user->getProfileId(), 'is_user_user' => !$resolvedTier->isControlPlane(),
             'user_tier' => $resolvedTier->value,
         ];
         if ($authLogId > 0) {

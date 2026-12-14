@@ -21,6 +21,7 @@ use App\Core\Instance\Application\Service\RemoteInstanceEngineGatewayInterface;
 use App\Core\Settings\Infrastructure\Service\RuntimeSettingResolver;
 use App\Modules\Inventory\Application\Service\InventoryRecordSynchronizer;
 use App\Shared\Infrastructure\Http\ApiResponseTrait;
+use App\Shared\Infrastructure\Validation\RequestValidationService;
 use Exception;
 use Nyholm\Psr7\Factory\Psr17Factory;
 use Psr\Http\Message\ResponseInterface;
@@ -103,7 +104,7 @@ final readonly class InventoryItemsApiController
         }
 
         try {
-            $data = $this->parseJsonBody($request);
+            $data = (new RequestValidationService())->extractSanitizedBody($request);
             $remote = $this->resolveRemoteInstance();
             if ($remote !== null && $this->remoteGateway !== null) {
                 $remoteData = $this->remoteGateway->calculateInventoryItems($remote, $moduleName, $recordId, $data);
@@ -137,7 +138,7 @@ final readonly class InventoryItemsApiController
         }
 
         try {
-            $data = $this->parseJsonBody($request);
+            $data = (new RequestValidationService())->extractSanitizedBody($request);
             $remote = $this->resolveRemoteInstance();
             if ($remote !== null && $this->remoteGateway !== null) {
                 $remoteData = $this->remoteGateway->saveInventoryItems(

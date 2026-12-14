@@ -18,7 +18,7 @@ return [
     'table_name' => \App\Core\Tier\Domain\Model\AppTier::from('shop')->moduleTable('invoices'),
     'table_alias' => 'sinv',
     'route_url' => '/shop/account/invoices',
-    'api_endpoint' => '/htmx/engine/shop_invoices/list',
+    'api_endpoint' => '/api/v1/engine/shop_invoices/list',
     'icon_class' => $shopInvoicesIcon,
     'description' => 'Storefront customer account invoices and visualizations (disabled by default)',
     'tier_id' => 4,

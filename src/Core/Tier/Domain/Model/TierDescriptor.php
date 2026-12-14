@@ -115,7 +115,9 @@ final readonly class TierDescriptor
      */
     private static function resolveNormalizedLists(array $config, int $id, string $name): array
     {
-        $defaultCaps = ($id === 1 || $name === 'panel') ? ['control_plane'] : ['workload'];
+        $defaultCaps = ($id === 1 || $name === 'panel')
+            ? ['control_plane', 'multi_tier_management']
+            : ['workload'];
         $rawCaps = self::normalizeLowerStringList((array) ($config['capabilities'] ?? []));
         $capabilities = array_values(array_unique([...$defaultCaps, ...$rawCaps]));
         $aliases = array_values(array_filter(
@@ -130,8 +132,10 @@ final readonly class TierDescriptor
             ? self::normalizeLowerStringList($config['modules'])
             : ['dashboard'];
         $preset = self::resolvePreset($config, $capabilities);
-        if ($preset === 'storefront' || $preset === 'control_plane') {
-            $capabilities = array_values(array_unique([...$capabilities, $preset]));
+        if ($preset === 'storefront') {
+            $capabilities = array_values(array_unique([...$capabilities, 'storefront']));
+        } elseif ($preset === 'control_plane') {
+            $capabilities = array_values(array_unique([...$capabilities, 'control_plane', 'multi_tier_management']));
         }
 
         return [$capabilities, $aliases, $hooks, $modules, $preset];
@@ -176,6 +180,16 @@ final readonly class TierDescriptor
     public function hasCapability(string $capability): bool
     {
         return in_array(strtolower(trim($capability)), $this->capabilities, true);
+    }
+
+    /**
+     * Indicates whether this tier exposes public unauthenticated (`ApiPlane::Guest`) modules beyond pre-auth login.
+     */
+    public function exposesGuestPlane(): bool
+    {
+        return $this->preset === 'storefront'
+            || $this->hasCapability('storefront')
+            || $this->hasCapability('guest_portal');
     }
 
     public function allowsOperationalModule(string $moduleName): bool

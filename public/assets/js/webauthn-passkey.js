@@ -107,7 +107,7 @@
     }
 
     async function postJson(url, payload, csrfToken) {
-        const response = await fetch(url, {
+        const response = await globalThis.AmmonlyApiClient.raw(url, {
             method: "POST",
             headers: {
                 "Content-Type": "application/json",

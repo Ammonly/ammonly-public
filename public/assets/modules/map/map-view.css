@@ -149,7 +149,7 @@
     position: absolute;
     top: 1rem;
     right: 1rem;
-    z-index: 1000;
+    z-index: 1060;
     display: flex;
     flex-direction: column;
     gap: 0.5rem;
@@ -353,6 +353,7 @@
     align-items: center;
     justify-content: center;
     padding: 1.5rem;
+    pointer-events: none;
     background: rgba(var(--tblr-body-bg-rgb, 248, 249, 250), 0.88);
     backdrop-filter: blur(6px);
     -webkit-backdrop-filter: blur(6px);
@@ -361,6 +362,7 @@
 .ammonly-map-empty-state .card {
     max-width: 520px;
     width: 100%;
+    pointer-events: auto;
 }
 
 .ammonly-map-container--dark .ammonly-map-empty-state,

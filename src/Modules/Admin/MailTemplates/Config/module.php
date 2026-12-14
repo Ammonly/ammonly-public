@@ -15,7 +15,7 @@ return [
     'table_name' => \App\Core\Tier\Domain\Model\AppTier::from('panel')->moduleTable('mail_template'),
     'table_alias' => 'mt',
     'route_url' => '/mail/templates',
-    'api_endpoint' => '/htmx/engine/mail_templates/list',
+    'api_endpoint' => '/api/v1/engine/mail_templates/list',
     'icon_class' => 'bi bi-file-earmark-richtext',
     'description' => 'WYSIWYG email templates and notifications',
     'id' => 22,

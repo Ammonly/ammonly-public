@@ -21,6 +21,7 @@ use App\Core\Engine\Application\Security\PermissionContextFactory;
 use App\Core\Engine\Application\Security\PermissionGuard;
 use App\Core\Engine\Domain\Exception\PermissionDeniedException;
 use App\Core\Engine\Domain\Model\PermissionContext;
+use App\Shared\Infrastructure\Http\ApiResponseTrait;
 use App\Shared\Infrastructure\Validation\RequestValidationService;
 use InvalidArgumentException;
 use Psr\Http\Message\ResponseFactoryInterface;
@@ -37,8 +38,8 @@ use Psr\Http\Message\ServerRequestInterface;
  */
 final readonly class AccessDefinitionApiController
 {
-    private const string CONTENT_TYPE = 'Content-Type';
-    private const string APP_JSON = 'application/json';
+    use ApiResponseTrait;
+
     private const string ERR_AUTH = 'Authentication required.';
     private const string ERR_DENIED = 'Insufficient capability permissions for access management.';
     private const string ERR_VALIDATION = 'Validation failed.';
@@ -295,8 +296,7 @@ final readonly class AccessDefinitionApiController
         if (!$context->isAuthenticated()) {
             return $this->jsonResponse(['success' => false, 'error' => self::ERR_AUTH], 401);
         }
-        $params = $request->getQueryParams();
-        $rawTier = $params['tier'] ?? $params['level'] ?? $params['scope'] ?? null;
+        $rawTier = \App\Core\Engine\Application\Service\SystemLevelResolver::extractRequestTier($request);
         $tierParam = is_string($rawTier) ? $rawTier : null;
         $service = $this->hasCapability($context, $mode)
             ? $this->resolveServiceForTier($tierParam, $context)
@@ -365,10 +365,6 @@ final readonly class AccessDefinitionApiController
         $envelope = array_merge(['success' => $isSuccess, 'data' => $data['data'] ?? []], $data);
         $envelope['success'] = $isSuccess;
 
-        $response = $this->responseFactory->createResponse($status)
-            ->withHeader(self::CONTENT_TYPE, self::APP_JSON);
-        $response->getBody()->write(json_encode($envelope, JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE));
-
-        return $response;
+        return $this->buildJsonResponse($this->responseFactory, $envelope, $status);
     }
 }

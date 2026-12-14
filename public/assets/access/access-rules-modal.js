@@ -10,6 +10,9 @@
 
 (() => {
     const __t = (s) => (globalThis.AmmonlyUtils?.t || globalThis.t)?.(s) ?? s;
+    const askConfirm = (msg) => (globalThis.AmmonlyModal?.confirm
+        ? globalThis.AmmonlyModal.confirm(msg)
+        : Promise.resolve(typeof globalThis["confirm"] !== "function" || Boolean(globalThis["confirm"](msg))));
 
     function getCurrentScope() {
         const table = document.getElementById("accessMatrixTable");
@@ -28,20 +31,16 @@
         return globalThis.AmmonlyAccessManager?.getCurrentTierCode?.() || "panel";
     }
 
-    function getCsrfToken() {
-        const meta = document.querySelector('meta[name="csrf-token"]');
-        return meta?.getAttribute("content") || "";
-    }
+    const getCsrfToken = () => globalThis.AmmonlyApiClient?.getCsrfToken?.()
+        || globalThis.AmmonlyUtils?.getCsrfToken?.()
+        || (typeof document !== "undefined"
+            ? (document.querySelector?.('meta[name="csrf-token"]')?.getAttribute?.("content")
+                || document.querySelector?.('meta[name="csrf-token"]')?.content || "")
+            : "");
 
-    function showToast(message, type = "info") {
-        if (typeof globalThis.AgyToast?.show === "function") {
-            globalThis.AgyToast.show(type, message);
-        } else if (typeof globalThis.showToast === "function") {
-            globalThis.showToast(message, type);
-        } else if (type === "danger") {
-            console.error(message);
-        }
-    }
+    const showToast = (msg, type = "info") => (globalThis.AmmonlyUtils?.showToast
+        ? globalThis.AmmonlyUtils.showToast(type, msg)
+        : (globalThis.ToastNotifier?.show?.(msg, type) ?? globalThis.showToast?.(msg, type)));
 
     function renderModalLoading(container, labelText) {
         container.replaceChildren();
@@ -152,20 +151,20 @@
         document.querySelectorAll(".btn-delete-rule").forEach((btn) => {
             btn.addEventListener("click", async (e) => {
                 const ruleId = Number.parseInt(e.currentTarget.dataset.id || "0", 10);
-                if (ruleId <= 0 || !globalThis.confirm(__t("Are you sure you want to delete this rule?"))) {
+                if (ruleId <= 0 || !(await askConfirm(__t("Are you sure you want to delete this rule?")))) {
                     return;
                 }
 
                 try {
                     const accessId = getCurrentAccessId();
                     const tierCode = getCurrentTierCode();
-                    const deleteUrl = `/api/v1/access-definitions/${accessId}/rules/${ruleId}`
-                        + `?tier=${encodeURIComponent(tierCode)}`;
-                    const res = await fetch(deleteUrl, {
+                    const deleteUrl = `/api/v1/access-definitions/${accessId}/rules/${ruleId}`;
+                    const res = await globalThis.AmmonlyApiClient.raw(deleteUrl, {
                         method: "DELETE",
                         headers: {
                             "Accept": "application/json",
                             "X-CSRF-Token": getCsrfToken(),
+                            ...(tierCode ? { "X-Admin-Tier": tierCode } : {}),
                         },
                     });
                     const data = await res.json();
@@ -190,7 +189,7 @@
                 const currentScope = getCurrentScope();
                 const recompileUrl = `/api/v1/access/recompile?module=${encodeURIComponent(moduleName)}`
                     + `&scope=${encodeURIComponent(currentScope)}`;
-                const res = await fetch(recompileUrl, {
+                const res = await globalThis.AmmonlyApiClient.raw(recompileUrl, {
                     method: "POST",
                     headers: {
                         "Accept": "application/json",
@@ -221,7 +220,7 @@
             const { accessId, payload } = buildAccessRulePayload(form, moduleName);
 
             try {
-                const res = await fetch(`/api/v1/access-definitions/${accessId}/rules`, {
+                const res = await globalThis.AmmonlyApiClient.raw(`/api/v1/access-definitions/${accessId}/rules`, {
                     method: "POST",
                     headers: {
                         "Content-Type": "application/json",
@@ -273,7 +272,7 @@
             const drawerUrl = `/system/access/rules-drawer?module=${encodeURIComponent(moduleName)}`
                 + `&scope=${encodeURIComponent(currentScope)}`
                 + `&access_id=${encodeURIComponent(String(accessId))}`;
-            const res = await fetch(drawerUrl, {
+            const res = await globalThis.AmmonlyApiClient.raw(drawerUrl, {
                 headers: { "Accept": "text/html" },
             });
             if (!res.ok) {

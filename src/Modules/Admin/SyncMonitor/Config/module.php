@@ -15,7 +15,7 @@ return [
     'table_name' => \App\Core\Tier\Domain\Model\AppTier::from('panel')->moduleTable('sync_monitor'),
     'table_alias' => 'mon',
     'route_url' => '/logs/sync',
-    'api_endpoint' => '/htmx/engine/sync_monitor/list',
+    'api_endpoint' => '/api/v1/engine/sync_monitor/list',
     'icon_class' => 'bi bi-arrow-repeat',
     'description' => 'Synchronization operations and REST API audit log registry',
     'tier' => 'panel',

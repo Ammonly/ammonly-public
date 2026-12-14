@@ -10,6 +10,7 @@ defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
 use App\Core\Api\Application\Security\BusinessRecordStateLockGuard;
 use App\Core\Engine\Application\Security\PermissionGuard;
+use App\Core\Engine\Application\Security\Support\RecordCapabilityEvaluator;
 use App\Core\Engine\Domain\Exception\PermissionDeniedException;
 use App\Core\Engine\Domain\Model\ModuleMetadata;
 use App\Core\Engine\Domain\Model\PermissionContext;
@@ -37,15 +38,20 @@ final readonly class RecordEditPermissionGuard
      * @param string               $moduleName Module machine name.
      * @param array<string, mixed> $record     Record attributes.
      * @param PermissionContext    $context    User permission context.
+     * @param ModuleMetadata|null  $module     Optional resolved module metadata for owner-scope awareness.
      */
-    public function canEditRecord(string $moduleName, array $record, PermissionContext $context): bool
-    {
+    public function canEditRecord(
+        string $moduleName,
+        array $record,
+        PermissionContext $context,
+        ?ModuleMetadata $module = null,
+    ): bool {
         if ($this->permissionGuard === null) {
             return false;
         }
 
         try {
-            $this->assertCanEditRecord($moduleName, $record, $context);
+            $this->assertCanEditRecord($moduleName, $record, $context, $module);
 
             return true;
         } catch (PermissionDeniedException) {
@@ -59,10 +65,15 @@ final readonly class RecordEditPermissionGuard
      * @param string               $moduleName Module machine name.
      * @param array<string, mixed> $record     Record attributes.
      * @param PermissionContext    $context    User permission context.
+     * @param ModuleMetadata|null  $module     Optional resolved module metadata for owner-scope awareness.
      * @throws PermissionDeniedException If modification is forbidden or permission guard is unavailable.
      */
-    public function assertCanEditRecord(string $moduleName, array $record, PermissionContext $context): void
-    {
+    public function assertCanEditRecord(
+        string $moduleName,
+        array $record,
+        PermissionContext $context,
+        ?ModuleMetadata $module = null,
+    ): void {
         if ((bool) ($record['is_system'] ?? false)) {
             throw new PermissionDeniedException(
                 sprintf('System records in module "%s" are read-only and cannot be modified.', $moduleName)
@@ -89,8 +100,19 @@ final readonly class RecordEditPermissionGuard
                 sprintf('Record in module "%s" is locked (%s) and cannot be modified.', $moduleName, $lockReason)
             );
         }
+        $requiresOwnerRecordCheck = ($module === null || $module->hasOwnerScope())
+            && RecordCapabilityEvaluator::hasOwnerScopeFields($record);
         if (ModuleMetadata::matchesBootstrapCapability($moduleName, 'filter_definition')) {
             $this->assertSystemFilterEditable($record, $context, $guard);
+        } elseif (
+            $guard->getProfileRepository() !== null
+            && (!$guard->canAction($context, 'edit', $moduleName)
+                || ($requiresOwnerRecordCheck
+                    && !$guard->canRecord($context, $record + ['module_name' => $moduleName], 'edit')))
+        ) {
+            throw new PermissionDeniedException(
+                sprintf('Edit access denied for module "%s".', $moduleName)
+            );
         }
     }
 

@@ -18,7 +18,7 @@ use App\Core\Engine\Domain\Model\PermissionContext;
 final readonly class RecordTimelineRollupResolver
 {
     private const array CHILD_SOURCES = ['comments', 'calendar', 'emails'];
-    private const int MAX_CHILD_RECORDS = 12;
+    private const int MAX_CHILD_RECORDS = 4;
 
     /**
      * @param list<array<string, mixed>> $hydratedRelations Authorized relation descriptors.
@@ -63,7 +63,7 @@ final readonly class RecordTimelineRollupResolver
             return $pinCmp !== 0 ? $pinCmp : $dateCmp;
         });
 
-        $sliced = array_slice($merged, 0, 35);
+        $sliced = $aggregator->hydrateEntryAuthors($prefix, array_slice($merged, 0, 35), $context);
 
         return [
             'entries' => $sliced,
@@ -110,11 +110,10 @@ final readonly class RecordTimelineRollupResolver
         array &$seenIds,
         array &$merged,
     ): void {
-        $entries = $aggregator->aggregateStream(
+        $entries = $aggregator->aggregateAuthorizedChildStream(
             $child['module'],
             $child['id'],
             self::CHILD_SOURCES,
-            null,
             8,
             $prefix,
             $context

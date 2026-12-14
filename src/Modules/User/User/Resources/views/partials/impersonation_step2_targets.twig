@@ -41,7 +41,9 @@
                       id="formImpersonationGrants">
                     <input type="hidden" name="_csrf" value="{{ csrf_token() }}">
                     <input type="hidden" name="context" value="{{ active_context }}">
-                    <input type="hidden" name="tier" value="{{ active_tier|default('panel') }}">
+                    <input type="hidden"
+                           name="tier"
+                           value="{{ active_tier|default(active_context|default(''))|e('html_attr') }}">
                     <input type="hidden" name="user_id" value="{{ active_user.id }}" id="inputOperatorUserId">
 
                     <!-- Search engine targets -->
@@ -56,8 +58,8 @@
                                         |default('You are configuring another account. The header button will '
                                         ~ 'appear for:') }}
                                     <strong>{{ active_user.username|e('html') }}</strong>.
-                                    <a href="{{ base_path|default('') }}/system/impersonation?tier={{
-                                        active_tier|default('panel') }}&amp;user_id={{ current_user().id }}"
+                                    <a href="{{ base_path|default('') }}/system/impersonation?user_id={{
+                                        current_user().id }}"
                                        class="fw-semibold text-primary ms-1">
                                         {{ 'impersonation_switch_to_my_config'|trans('app')
                                             |default('Switch to my account') }}
@@ -88,7 +90,7 @@
                                 <span class="input-icon-addon d-none" id="targetUserSearchSpinner">
                                     <div class="spinner-border spinner-border-sm text-primary" role="status">
                                         <span class="visually-hidden">
-                                            {{ 'loading'|trans('app')|default('Wczytywanie...') }}
+                                            {{ 'loading'|trans('app')|default('Loading...') }}
                                         </span>
                                     </div>
                                 </span>
@@ -106,7 +108,7 @@
                         <div class="d-flex align-items-center justify-content-between mb-2">
                             <span class="small fw-semibold text-body">
                                 {{ 'impersonation_targets_list_title'|trans('app')
-                                    |default('Lista dozwolonych kont docelowych:') }}
+                                    |default('Allowed target accounts:') }}
                             </span>
                             <button type="button"
                                     class="btn btn-sm btn-link text-danger text-decoration-none p-0
@@ -167,8 +169,7 @@
 
                     <!-- Save Actions Bar -->
                     <div class="d-flex justify-content-end align-items-center gap-2 pt-3 border-top">
-                        <a href="{{ base_path|default('') }}/system/impersonation?tier={{
-                            active_tier|default('panel') }}"
+                        <a href="{{ base_path|default('') }}/system/impersonation"
                            class="btn btn-outline-secondary btn-sm">
                             {{ 'cancel'|trans('action')|default('Cancel') }}
                         </a>

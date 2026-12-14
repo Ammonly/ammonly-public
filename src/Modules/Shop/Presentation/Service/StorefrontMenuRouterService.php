@@ -102,24 +102,47 @@ final readonly class StorefrontMenuRouterService implements MenuRouteLookupInter
         return $byLang;
     }
 
-    /**
-     * @param array<string, mixed> $visitorContext
-     * @return list<array<string, mixed>>
-     */
+    /** @param array<string, mixed> $visitorContext @return list<array<string, mixed>> */
     public function getNavigationTree(
         string $menuLocation, string $languageCode = 'pl', array $visitorContext = []
     ): array {
         $rows = $this->repository->findActiveRowsByLocation($menuLocation, $languageCode, $this->menuTable);
         $deduped = $this->deduplicateByAssociationKey($rows, $languageCode);
-        $visibleRows = $this->accessPolicy->filterAccessibleEntities($deduped, $visitorContext);
+        $accessible = $this->accessPolicy->filterAccessibleEntities($deduped, $visitorContext);
+        $this->repository->preloadTargetEntityAccessRows($accessible, $this->menuTable);
+        $visibleRows = array_values(array_filter(
+            $accessible,
+            fn(array $row): bool => $this->isLinkedNavigationTargetAccessible($row, $visitorContext)
+        ));
 
         return $this->pruneHiddenNavigationNodes($this->buildNestedNavigationArray($visibleRows));
     }
 
-    /**
-     * @param list<array<string, mixed>> $nodes
-     * @return list<array<string, mixed>>
-     */
+    /** @param array<string, mixed> $row @param array<string, mixed> $visitorContext */
+    private function isLinkedNavigationTargetAccessible(array $row, array $visitorContext): bool
+    {
+        $targetType = (string) ($row['target_type'] ?? 'module_view');
+        $targetId = isset($row['target_entity_id']) ? (int) $row['target_entity_id'] : 0;
+        if ($targetId <= 0) {
+            return true;
+        }
+        if ($targetType === 'menu_alias' && $targetId !== (int) ($row['id'] ?? 0)) {
+            $aliased = $this->repository->findCachedActiveRowById($targetId, '*', $this->menuTable);
+            return $aliased === null || $this->accessPolicy->canAccess(
+                (string) ($aliased['view_access'] ?? 'guest'), $visitorContext, $aliased
+            );
+        }
+        $entity = $this->repository->findTargetEntityAccessRow($targetType, $targetId, $this->menuTable);
+
+        return $entity === null || (
+            (!isset($entity['special_access']) || (int) $entity['special_access'] === 1)
+            && (!isset($entity['is_active']) || (int) $entity['is_active'] === 1)
+            && (!isset($entity['status']) || (string) $entity['status'] === 'active')
+            && $this->accessPolicy->canAccess((string) ($entity['view_access'] ?? 'guest'), $visitorContext, $entity)
+        );
+    }
+
+    /** @param list<array<string, mixed>> $nodes @return list<array<string, mixed>> */
     private function pruneHiddenNavigationNodes(array $nodes): array
     {
         $visible = [];
@@ -136,13 +159,7 @@ final readonly class StorefrontMenuRouterService implements MenuRouteLookupInter
         return $visible;
     }
 
-    /**
-     * Prefers language-specific rows (`language_code = $languageCode`) over wildcard (`*`) rows
-     * when both share a non-empty `association_key`, inheriting parent_id when omitted.
-     *
-     * @param list<array<string, mixed>> $rows
-     * @return list<array<string, mixed>>
-     */
+    /** @param list<array<string, mixed>> $rows @return list<array<string, mixed>> */
     private function deduplicateByAssociationKey(array $rows, string $languageCode): array
     {
         $normLang = strtolower(trim($languageCode));
@@ -217,11 +234,14 @@ final readonly class StorefrontMenuRouterService implements MenuRouteLookupInter
         $targetEntityId = isset($row['target_entity_id']) ? (int) $row['target_entity_id'] : 0;
         if ($targetType === 'menu_alias' && $targetEntityId > 0 && $targetEntityId !== (int) $row['id']) {
             $aliasedRow = $this->repository->findRowById($targetEntityId, $this->menuTable);
-            if ($aliasedRow !== null && $this->accessPolicy->canAccess(
-                (string) ($aliasedRow['view_access'] ?? 'guest'),
-                $visitorContext,
-                $aliasedRow
-            )) {
+            if ($aliasedRow !== null) {
+                if (!$this->accessPolicy->canAccess(
+                    (string) ($aliasedRow['view_access'] ?? 'guest'),
+                    $visitorContext,
+                    $aliasedRow
+                )) {
+                    return null;
+                }
                 $targetRow = $aliasedRow;
             }
         }
@@ -253,12 +273,7 @@ final readonly class StorefrontMenuRouterService implements MenuRouteLookupInter
         return $out;
     }
 
-    /**
-     * Walks `parent_id` chain to collect `[menuItemId, parentId, ...]` for hierarchical Menu Assignment.
-     *
-     * @param array<string, mixed> $row
-     * @return list<int>
-     */
+    /** @param array<string, mixed> $row @return list<int> */
     private function resolveMenuLineageIds(array $row, string $languageCode): array
     {
         $selfId = (int) ($row['id'] ?? 0);
@@ -304,11 +319,7 @@ final readonly class StorefrontMenuRouterService implements MenuRouteLookupInter
         }
     }
 
-    /**
-     * Resolves explicit `storefront_theme_id` or walks parent menu hierarchy (hierarchical section style inheritance).
-     *
-     * @param array<string, mixed> $row
-     */
+    /** @param array<string, mixed> $row */
     private function resolveEffectiveStorefrontThemeId(array $row, string $languageCode): ?int
     {
         $direct = (int) ($row['storefront_theme_id'] ?? 0);
@@ -335,10 +346,7 @@ final readonly class StorefrontMenuRouterService implements MenuRouteLookupInter
         return $resolved;
     }
 
-    /**
-     * @param list<array<string, mixed>> $rows
-     * @return list<array<string, mixed>>
-     */
+    /** @param list<array<string, mixed>> $rows @return list<array<string, mixed>> */
     private function buildNestedNavigationArray(array $rows): array
     {
         $byId = [];
@@ -363,10 +371,7 @@ final readonly class StorefrontMenuRouterService implements MenuRouteLookupInter
         return $roots;
     }
 
-    /**
-     * @param array<string, mixed> $row
-     * @return array<string, mixed>
-     */
+    /** @param array<string, mixed> $row @return array<string, mixed> */
     private function sanitizeMenuRowUrl(array $row): array
     {
         if (isset($row['route_url']) && is_string($row['route_url']) && trim($row['route_url']) !== '') {

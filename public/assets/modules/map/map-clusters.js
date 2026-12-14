@@ -12,6 +12,12 @@
  */
 
 (function () {
+    function clearDomNode(n) {
+        if (!n) return;
+        if (globalThis.AmmonlyDom?.clear) globalThis.AmmonlyDom.clear(n);
+        else if (n.replaceChildren) n.replaceChildren();
+        else n.textContent = "";
+    }
     const __t = (s) => (globalThis.AmmonlyUtils?.t || globalThis.t)?.(s) ?? s;
     const escapeHtml = (s) => (globalThis.AmmonlyMapIcons?.escapeHtml || globalThis.AmmonlyUtils?.escapeHtml)?.(s)
         ?? String(s ?? "").replaceAll("&", "&amp;").replaceAll("<", "&lt;")
@@ -183,7 +189,7 @@
             return;
         }
 
-        container.innerHTML = "";
+        clearDomNode(container);
         records.forEach((rec) => {
             const li = document.createElement("li");
             li.className = `ammonly-hierarchy-item ${rec.id === currentId ? "ammonly-hierarchy-item--active" : ""}`;
@@ -215,7 +221,8 @@
      */
     async function loadHierarchy(state, module, id) {
         try {
-            const resp = await fetch(`/api/v1/maps/hierarchy?module=${encodeURIComponent(module)}&id=${id}`);
+            const resp = await globalThis.AmmonlyApiClient.raw(
+                `/api/v1/maps/hierarchy?module=${encodeURIComponent(module)}&id=${id}`);
             if (!resp.ok) {
                 return;
             }
@@ -242,7 +249,8 @@
      */
     async function loadBatchPoints(state, module, idsStr, autoTriggerTrip) {
         try {
-            const resp = await fetch(`/api/v1/maps/points?module=${encodeURIComponent(module)}&ids=${idsStr}`);
+            const resp = await globalThis.AmmonlyApiClient.raw(
+                `/api/v1/maps/points?module=${encodeURIComponent(module)}&ids=${idsStr}`);
             if (!resp.ok) {
                 return;
             }

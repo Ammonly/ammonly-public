@@ -28,24 +28,44 @@ final readonly class StorefrontViewAccessPolicy
     public const string ACCESS_GUEST_ONLY = 'guest_only';
     public const string ACCESS_PUBLIC = 'public';
     public const string ACCESS_AUTHENTICATED = 'authenticated';
+    public const string ACCESS_B2B_ONLY = 'b2b_only';
     public const string ACCESS_PRIVATE = 'private';
 
     /**
-     * Evaluates whether the current visitor context can access an entity with `$viewAccess`.
+     * Evaluates whether the current visitor context can access an entity with `$viewAccess` (scalar or multi-value)
+     * AND optional multi-profile (`allowed_profile_ids`) / multi-access (`allowed_access_ids`) constraints.
      *
-     * @param string               $viewAccess Visibility ('guest', 'guest_only', 'public', 'authenticated', 'private').
+     * @param string|array<mixed>  $viewAccess Visibility (guest, guest_only, public, authenticated, b2b_only, private).
      * @param array<string, mixed> $context    Visitor security context (`is_authenticated`, `user_id`, capabilities).
-     * @param array<string, mixed> $entity     Optional record metadata (`owner`, `co_owners`, `client_id`, `user_id`).
+     * @param array<string, mixed> $entity     Optional record metadata (`owner`, `co_owners`, `allowed_profile_ids`).
      */
-    public function canAccess(string $viewAccess, array $context = [], array $entity = []): bool
+    public function canAccess(string|array $viewAccess, array $context = [], array $entity = []): bool
     {
-        $normalized = strtolower(trim($viewAccess));
+        $tokens = VisibilityAccessEvaluator::parseAccessTokens($viewAccess);
+        if ($tokens === []) {
+            return false;
+        }
 
+        $audienceMatched = array_any(
+            $tokens,
+            fn(string $token): bool => $this->evaluateSingleToken($token, $context, $entity)
+        );
+
+        return $audienceMatched && VisibilityAccessEvaluator::matchesProfileAndAccessScope($context, $entity);
+    }
+
+    /**
+     * @param array<string, mixed> $context
+     * @param array<string, mixed> $entity
+     */
+    private function evaluateSingleToken(string $normalized, array $context, array $entity): bool
+    {
         return match ($normalized) {
             self::ACCESS_GUEST                          => true,
             self::ACCESS_GUEST_ONLY                     => !$this->isAuthenticated($context),
             self::ACCESS_PUBLIC,
             self::ACCESS_AUTHENTICATED                  => $this->evaluatePublicAccess($context),
+            self::ACCESS_B2B_ONLY                       => $this->evaluateB2bAccess($context),
             self::ACCESS_PRIVATE                        => $this->evaluatePrivateAccess($context, $entity),
             default                                     => false,
         };
@@ -68,7 +88,12 @@ final readonly class StorefrontViewAccessPolicy
             return [self::ACCESS_GUEST];
         }
 
-        return [self::ACCESS_GUEST, self::ACCESS_PUBLIC, self::ACCESS_AUTHENTICATED, self::ACCESS_PRIVATE];
+        $levels = [self::ACCESS_GUEST, self::ACCESS_PUBLIC, self::ACCESS_AUTHENTICATED, self::ACCESS_PRIVATE];
+        if ($this->evaluateB2bAccess($context)) {
+            $levels[] = self::ACCESS_B2B_ONLY;
+        }
+
+        return $levels;
     }
 
     /**
@@ -84,8 +109,7 @@ final readonly class StorefrontViewAccessPolicy
         $visible = [];
         foreach ($entities as $entity) {
             $rawAccess = $entity['view_access'] ?? '';
-            $access = is_string($rawAccess) ? $rawAccess : '';
-            if ($this->canAccess($access, $context, $entity)) {
+            if ((is_string($rawAccess) || is_array($rawAccess)) && $this->canAccess($rawAccess, $context, $entity)) {
                 $visible[] = $entity;
             }
         }
@@ -101,7 +125,10 @@ final readonly class StorefrontViewAccessPolicy
      */
     private function evaluatePublicAccess(array $context): bool
     {
-        if (!$this->isAuthenticated($context)) {
+        if (
+            !$this->isAuthenticated($context)
+            || (array_key_exists('email_verified', $context) && $context['email_verified'] !== true)
+        ) {
             return false;
         }
 
@@ -115,6 +142,17 @@ final readonly class StorefrontViewAccessPolicy
         }
 
         return true;
+    }
+
+    /**
+     * `b2b_only`: Requires an authenticated, email-verified user belonging to a verified B2B company.
+     *
+     * @param array<string, mixed> $context
+     */
+    private function evaluateB2bAccess(array $context): bool
+    {
+        return $this->evaluatePublicAccess($context)
+            && (!empty($context['is_verified_b2b']) || !empty($context['is_b2b']));
     }
 
     /**
@@ -176,21 +214,31 @@ final readonly class StorefrontViewAccessPolicy
     {
         $userId = $this->extractPositiveInt($context['user_id'] ?? null);
         $clientId = $this->extractPositiveInt($context['client_id'] ?? $userId);
+        $isCustomerPlane = ($context['actor_plane'] ?? '') === 'customer'
+            || ($context['identity_space'] ?? '') === 'customer'
+            || !empty($context['is_customer']);
 
-        if ($userId > 0) {
-            $ownerId = $this->extractPositiveInt($entity['owner'] ?? null);
-            $entityUserId = $this->extractPositiveInt($entity['user_id'] ?? null);
-            if ($ownerId === $userId || $entityUserId === $userId) {
-                return true;
-            }
-
-            if ($this->isInCoOwners($userId, $entity['co_owners'] ?? null)) {
-                return true;
-            }
+        if ($userId > 0 && !$isCustomerPlane && $this->matchesOperatorOwner($userId, $entity)) {
+            return true;
         }
 
         $entityClientId = $this->extractPositiveInt($entity['client_id'] ?? $entity['customer_id'] ?? null);
-        return $clientId > 0 && $entityClientId === $clientId;
+        $entityCompanyId = $this->extractPositiveInt($entity['company_id'] ?? null);
+        $ctxCompanyId = $this->extractPositiveInt($context['company_id'] ?? null);
+
+        return ($clientId > 0 && $entityClientId === $clientId)
+            || ($entityCompanyId > 0 && $ctxCompanyId === $entityCompanyId);
+    }
+
+    /** @param array<string, mixed> $entity */
+    private function matchesOperatorOwner(int $userId, array $entity): bool
+    {
+        $ownerId = $this->extractPositiveInt($entity['owner'] ?? null);
+        $entityUserId = $this->extractPositiveInt($entity['user_id'] ?? null);
+
+        return $ownerId === $userId
+            || $entityUserId === $userId
+            || $this->isInCoOwners($userId, $entity['co_owners'] ?? null);
     }
 
     private function isInCoOwners(int $userId, mixed $coOwnersRaw): bool

@@ -220,7 +220,7 @@ final class BootstrapRouteDispatcher
         if ($tier->isStorefront() && !$isMeta) {
             return [null, $request];
         }
-        $norm = ($sub === '' || $sub === '/') ? self::PATH_DASHBOARD : $sub;
+        $norm = ($sub === '' || $sub === '/') ? '/' : $sub;
         $nextReq = str_starts_with($norm, '/api/v' . '1/')
             ? $request->withUri($request->getUri()->withPath($norm))
             : $request;
@@ -282,6 +282,9 @@ final class BootstrapRouteDispatcher
 
     private function dispatchFastAndStatic(string $path, ServerRequestInterface $request): ?ResponseInterface
     {
+        [$path, $request] = \App\Core\Cms\Application\Service\MenuRouteContextResolver::prepareWebDispatch(
+            $path, $request, $this->resolvePdo(), $this->appProfile
+        );
         $fastDispatcher = new StaticAndFastRouteDispatcher(
             openApiDocController: $this->openApiDocController, jsErrorLogApiController: $this->jsErrorLogApiController,
             authMiddleware: $this->authMiddleware, psr17Factory: $this->psr17Factory,
@@ -335,6 +338,9 @@ final class BootstrapRouteDispatcher
 
     private function dispatchWebRoutes(string $path, ServerRequestInterface $request): ResponseInterface
     {
+        [$path, $request] = \App\Core\Cms\Application\Service\MenuRouteContextResolver::prepareWebDispatch(
+            $path, $request, $this->resolvePdo(), $this->appProfile
+        );
         $fb = $this->resolveDomainFallbackPath($path);
         if ($fb !== null && $fb !== $path && ($res = $this->findDomainResponse($fb, $request)) !== null) {
             return $res;

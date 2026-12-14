@@ -15,8 +15,8 @@ use App\Core\Engine\Application\Service\UniversalCrudServiceInterface;
 use App\Core\Engine\Domain\Model\PermissionContext;
 use App\Core\Tier\Application\Service\Contract\AdminTierContextServiceInterface;
 use App\Core\Tier\Domain\Model\AppTier;
+use App\Modules\Pdf\Application\Service\PdfTemplateApplicationService;
 use App\Modules\Pdf\Domain\Model\PdfTemplate;
-use App\Modules\Pdf\Domain\Repository\PdfTemplateRepositoryInterface;
 use Exception;
 use Psr\Http\Message\ResponseFactoryInterface;
 use Psr\Http\Message\ResponseInterface;
@@ -39,7 +39,7 @@ final readonly class PdfWebAccessGuard
 
     public function __construct(
         private ResponseFactoryInterface $responseFactory,
-        private ?PdfTemplateRepositoryInterface $repository = null,
+        private ?PdfTemplateApplicationService $templateService = null,
         private ?UniversalCrudServiceInterface $crudService = null,
         private ?PermissionContextFactory $contextFactory = null,
         private ?PermissionGuard $permissionGuard = null,
@@ -179,11 +179,11 @@ final readonly class PdfWebAccessGuard
         PermissionContext $context,
         PermissionGuard $guard
     ): ?ResponseInterface {
-        if ($this->repository === null) {
+        if ($this->templateService === null) {
             return $this->plainTextResponse(self::MSG_SERVICE_UNAVAILABLE, 403);
         }
 
-        $template = $this->repository->findById($templateId);
+        $template = $this->templateService->findTemplate($templateId);
         if ($template === null) {
             return $this->plainTextResponse(self::MSG_TPL_NOT_FOUND, 404);
         }
@@ -208,8 +208,8 @@ final readonly class PdfWebAccessGuard
         bool $requireEdit
     ): array {
         [$prefixOverride, $tierQuerySuffix] = $this->resolveTierOverride($request, $context);
-        $template = $this->repository?->findById($templateId, $prefixOverride);
-        if ($template === null || ($requireEdit && $this->repository === null)) {
+        $template = $this->templateService?->findTemplate($templateId, $prefixOverride);
+        if ($template === null || ($requireEdit && $this->templateService === null)) {
             return [$prefixOverride, $tierQuerySuffix, null, $this->plainTextResponse(self::MSG_TPL_NOT_FOUND, 404)];
         }
         $recordSubject = $this->buildTemplateRecordSubject($template);
@@ -312,17 +312,8 @@ final readonly class PdfWebAccessGuard
         if ($ctx->actorTierId !== AppTier::panel()->tierId()) {
             return [AppTier::tryFromTierId($ctx->actorTierId)?->prefix(), ''];
         }
-        $query = $request->getQueryParams();
-        $rawTier = $query['tier'] ?? $query['level'] ?? null;
-        $explicitTier = (is_string($rawTier) && trim($rawTier) !== '') ? AppTier::tryFromProfile(trim($rawTier)) : null;
-        if ($explicitTier !== null) {
-            return [$explicitTier->prefix(), '?tier=' . rawurlencode($explicitTier->folderName())];
-        }
         $activeTier = $this->tierContext?->getActiveTier($request);
-        $suffix = ($activeTier !== null && $activeTier !== AppTier::panel())
-            ? '?tier=' . rawurlencode($activeTier->folderName())
-            : '';
 
-        return [$activeTier?->prefix(), $suffix];
+        return [$activeTier?->prefix(), ''];
     }
 }

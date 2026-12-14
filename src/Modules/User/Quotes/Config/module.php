@@ -14,7 +14,7 @@ return [
     'table_name' => \App\Core\Tier\Domain\Model\AppTier::from('crm')->moduleTable('quotes'),
     'table_alias' => 'quo',
     'route_url' => '/quotes',
-    'api_endpoint' => '/htmx/engine/quotes/list',
+    'api_endpoint' => '/api/v1/engine/quotes/list',
     'icon_class' => 'bi bi-file-earmark-text',
     'description' => 'Sales quotes and commercial proposals management module',
     'tier' => 'crm',

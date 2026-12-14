@@ -24,12 +24,16 @@ final class ModuleDiRegistry implements ResettableCacheInterface
     /** @var array<string, array<string, mixed>> In-memory cache for resolved definitions. */
     private static array $memoryCache = [];
 
+    /** @var array<string, array<string, mixed>> In-memory cache for extension override definitions. */
+    private static array $extensionMemoryCache = [];
+
     /** @var array<string, array<string, mixed>> Bounded cache of parsed module.php manifests. */
     private static array $manifestCache = [];
 
     public static function clearCache(): void
     {
         self::$memoryCache = [];
+        self::$extensionMemoryCache = [];
         self::$manifestCache = [];
     }
 
@@ -45,8 +49,14 @@ final class ModuleDiRegistry implements ResettableCacheInterface
      */
     public static function loadExtensionOverrideDefinitions(string $basePath, ?string $activeProfile = null): array
     {
-        $profile = $activeProfile ?? (getenv('APP_PROFILE') ?: ($_ENV['APP_PROFILE'] ?? null));
+        $profile = $activeProfile
+            ?? (getenv('APP_PROFILE') ?: ($_ENV['APP_PROFILE']
+                ?? (getenv('AMMONLY_APP_PROFILE') ?: ($_ENV['AMMONLY_APP_PROFILE'] ?? null))));
         $effectiveProfile = ($profile !== null && $profile !== '') ? (string) $profile : null;
+        $extKey = hash('sha256', $basePath) . '_' . ($effectiveProfile ?? 'default');
+        if (isset(self::$extensionMemoryCache[$extKey])) {
+            return self::$extensionMemoryCache[$extKey];
+        }
         $definitions = [];
         foreach (ExtensionClassOverlayAutoloader::mergeOrderedExtensionDirs($basePath) as $extDir) {
             self::loadCachedDiFiles(
@@ -54,6 +64,7 @@ final class ModuleDiRegistry implements ResettableCacheInterface
                 $definitions
             );
         }
+        BoundedLruMap::put(self::$extensionMemoryCache, $extKey, $definitions, 8, self::class);
 
         return $definitions;
     }
@@ -135,15 +146,7 @@ final class ModuleDiRegistry implements ResettableCacheInterface
     private static function writeCompiledCacheAtomically(string $cacheFile, array $diFiles, array $providers): void
     {
         $content = "<?php\n\nreturn " . var_export(['di_files' => $diFiles, 'providers' => $providers], true) . ";\n";
-        $tmpFile = $cacheFile . '.' . bin2hex(random_bytes(8)) . '.tmp';
-        if (file_put_contents($tmpFile, $content, LOCK_EX) === false) {
-            error_log('[ModuleDiRegistry] Failed to write temporary DI cache file: ' . $tmpFile);
-            return;
-        }
-        if (!rename($tmpFile, $cacheFile)) {
-            if (is_file($tmpFile)) {
-                unlink($tmpFile);
-            }
+        if (!\App\Shared\Infrastructure\Filesystem\SafeDirectory::writeFileAtomically($cacheFile, $content)) {
             error_log('[ModuleDiRegistry] Failed to promote compiled DI cache file: ' . $cacheFile);
         }
     }
@@ -211,8 +214,8 @@ final class ModuleDiRegistry implements ResettableCacheInterface
 
         $tier = AppTier::tryFromProfile($activeProfile);
         $norm = str_replace('\\', '/', $configDir);
-        $isCrm = $tier !== null ? $tier->isCrm() : $activeProfile === 'user';
-        $isPanel = $tier !== null ? $tier->isPanel() : $activeProfile === 'admin';
+        $isCrm = $tier !== null ? $tier->hasCapability('crm') : $activeProfile === 'user';
+        $isPanel = $tier !== null ? $tier->isControlPlane() : $activeProfile === 'admin';
         $userDisallowed = str_contains($norm, '/Modules/User/') && !$isCrm;
         $adminDisallowed = str_contains($norm, '/Modules/Admin/') && !$isPanel;
 

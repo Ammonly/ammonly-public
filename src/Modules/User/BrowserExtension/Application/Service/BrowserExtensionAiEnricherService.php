@@ -246,7 +246,9 @@ final readonly class BrowserExtensionAiEnricherService
             $b = $clip['base_item'];
             $serializedClips[] = [
                 'client_item_id' => $clip['client_item_id'],
-                'target_entity'  => (string) ($b['target_entity'] ?? ($tier->isHelpdesk() ? 'tickets' : 'contacts')),
+                'target_entity'  => (string) (
+                    $b['target_entity'] ?? ($tier->hasCapability('helpdesk') ? 'tickets' : 'contacts')
+                ),
                 'source_url'     => mb_substr(trim((string) ($b['source_url'] ?? '')), 0, 255),
                 'page_title'     => mb_substr(trim((string) ($b['page_title'] ?? '')), 0, 180),
                 'existing_hint'  => array_filter([
@@ -349,7 +351,7 @@ final readonly class BrowserExtensionAiEnricherService
     private function applyNipRegistryPrefill(AppTier $tier, array $merged): array
     {
         $nip = preg_replace('/\D+/', '', (string) ($merged['detected_nip'] ?? '')) ?? '';
-        if (strlen($nip) !== 10 || $this->prefillResolver === null || !$tier->isCrm()) {
+        if (strlen($nip) !== 10 || $this->prefillResolver === null || !$tier->hasCapability('crm')) {
             return $merged;
         }
         $regPayload = $this->prefillResolver->resolvePrefill($tier, 'companies', ['tax_identifier' => $nip])['payload'];

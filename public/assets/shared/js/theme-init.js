@@ -338,29 +338,6 @@
         });
     }
 
-    function initSidebarTierSwitcher() {
-        const tierSelect = document.getElementById("sidebar-tier-switcher");
-        if (!(tierSelect instanceof HTMLSelectElement)) {
-            return;
-        }
-        tierSelect.addEventListener("change", function () {
-            const selectedOpt = tierSelect.options[tierSelect.selectedIndex];
-            const targetUrl = selectedOpt ? selectedOpt.dataset.tierUrl : "";
-            if (targetUrl) {
-                globalThis.AmmonlySafeRedirector?.safeRedirect(targetUrl);
-                return;
-            }
-            if (tierSelect.value) {
-                const url = new URL(globalThis.location.href);
-                url.searchParams.set("tier", tierSelect.value);
-                if (url.searchParams.has("level")) {
-                    url.searchParams.set("level", tierSelect.value);
-                }
-                globalThis.AmmonlySafeRedirector?.safeRedirect(url.pathname + url.search);
-            }
-        });
-    }
-
     document.addEventListener("DOMContentLoaded", function () {
         const isCurrentlyCollapsed = root.classList.contains("sidebar-collapsed");
         if (isCurrentlyCollapsed && document.body) {
@@ -377,6 +354,5 @@
         document.body?.addEventListener("htmx:afterOnLoad", updateSidebarTooltips);
 
         initMainSidebarToggle(isCurrentlyCollapsed);
-        initSidebarTierSwitcher();
     });
 })();

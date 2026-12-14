@@ -83,7 +83,7 @@ final readonly class CmsContentVersionLifecycleHook implements RecordLifecycleHo
         }
 
         $targetTier = AppTier::tryFromPrefix($prefix);
-        if ($entityType === 'page' && $targetTier !== null && !$targetTier->isPanel()) {
+        if ($entityType === 'page' && $targetTier !== null && !$targetTier->isControlPlane()) {
             $this->pingIndexNowForPublishedPage($recordId, $merged, $targetTier);
         }
 
@@ -94,8 +94,13 @@ final readonly class CmsContentVersionLifecycleHook implements RecordLifecycleHo
     private function pingIndexNowForPublishedPage(int $recordId, array $merged, AppTier $tier): void
     {
         $isActive = ((int) ($merged['is_active'] ?? 1)) === 1 && ((int) ($merged['special_access'] ?? 1)) === 1;
-        $isPublic = (($merged['view_access'] ?? 'guest') === 'guest')
-            && stripos((string) ($merged['meta_robots'] ?? ''), 'noindex') === false;
+        $tokens = \App\Core\Security\Tier\Policy\VisibilityAccessEvaluator::parseAccessTokens(
+            $merged['view_access'] ?? 'guest'
+        );
+        $isUnscopedGuest = in_array('guest', $tokens, true)
+            && empty($merged['allowed_profile_ids'])
+            && empty($merged['allowed_access_ids']);
+        $isPublic = $isUnscopedGuest && stripos((string) ($merged['meta_robots'] ?? ''), 'noindex') === false;
         $baseUrl = rtrim(trim($this->storeBaseUrlOverride
             ?? (string) (getenv('APP_URL') ?: ($_ENV['APP_URL'] ?? ''))), '/');
         $host = $baseUrl !== '' ? (string) parse_url($baseUrl, PHP_URL_HOST) : '';

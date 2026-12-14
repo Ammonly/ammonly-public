@@ -348,7 +348,7 @@ final readonly class FilterMiniListQueryService
         $tierRoutePrefix = trim((string) ($params['route_prefix'] ?? ''), '/');
         if ($tierRoutePrefix === '' && $this->tablePrefix !== null && $this->tablePrefix !== '') {
             $tier = AppTier::tryFromPrefix($this->tablePrefix);
-            if ($tier !== null && !$tier->isPanel()) {
+            if ($tier !== null && !$tier->isControlPlane()) {
                 $tierRoutePrefix = $tier->folderName();
             }
         }

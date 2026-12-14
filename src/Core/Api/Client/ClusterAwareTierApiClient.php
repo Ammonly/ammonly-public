@@ -129,12 +129,12 @@ final readonly class ClusterAwareTierApiClient implements TierApiClientInterface
 
     private function assertOneWayTopology(AppTier $targetTier, ?ApiPlane $plane): void
     {
-        if ($targetTier !== $this->localTier && !$this->localTier->isPanel()) {
+        if ($targetTier !== $this->localTier && !$this->localTier->isControlPlane()) {
             throw new DomainException(
                 'Forbidden inter-tier outbound call: only Panel may initiate cross-tier API requests.'
             );
         }
-        if ($plane === ApiPlane::System && !$this->localTier->isPanel()) {
+        if ($plane === ApiPlane::System && !$this->localTier->isControlPlane()) {
             throw new DomainException('Forbidden plane access: only Panel may invoke System API plane.');
         }
     }

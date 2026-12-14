@@ -5,6 +5,12 @@
 
 "use strict";
 (function (root) {
+    function clearDomNode(n) {
+        if (!n) return;
+        if (globalThis.AmmonlyDom?.clear) globalThis.AmmonlyDom.clear(n);
+        else if (n.replaceChildren) n.replaceChildren();
+        else n.textContent = "";
+    }
     const __t = (s) => (globalThis.AmmonlyUtils?.t || globalThis.t)?.(s) ?? s;
     function state() {
         return root.AmmonlyModuleBuilderState?.STATE;
@@ -151,7 +157,7 @@
             return;
         }
 
-        tbody.innerHTML = "";
+        clearDomNode(tbody);
         const customFields = s.fields.filter((f) => !f.isCoreField);
 
         if (customFields.length === 0) {
@@ -202,7 +208,7 @@
 
     function openSmartPasteModal(modalEl, secSelect, textarea, s) {
         if (secSelect && s) {
-            secSelect.innerHTML = "";
+            clearDomNode(secSelect);
             s.sections.forEach((sec) => {
                 const opt = document.createElement("option");
                 opt.value = sec.name;

@@ -279,12 +279,12 @@ final readonly class HttpTierApiClient implements TierApiClientInterface
 
     private function assertOneWayTopology(AppTier $targetTier, ?ApiPlane $plane): void
     {
-        if ($targetTier !== $this->activeTier && !$this->activeTier->isPanel()) {
+        if ($targetTier !== $this->activeTier && !$this->activeTier->isControlPlane()) {
             throw new DomainException(
                 'Forbidden inter-tier outbound call: only Panel may initiate cross-tier API requests.'
             );
         }
-        if ($plane === ApiPlane::System && !$this->activeTier->isPanel()) {
+        if ($plane === ApiPlane::System && !$this->activeTier->isControlPlane()) {
             throw new DomainException('Forbidden plane access: only Panel may invoke System API plane.');
         }
     }

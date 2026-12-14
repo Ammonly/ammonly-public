@@ -18,17 +18,14 @@ define('AMMONLY_APP', true);
  */
 
 use App\Core\Cache\Service\RuntimeCachePurgerService;
+use App\Core\Console\Kernel\CliKernel;
 use App\Core\Tier\Domain\Model\AppTier;
 use App\Shared\Infrastructure\Config\InstallerConfigLoader;
 
-require_once __DIR__ . '/../vendor/autoload.php';
-
-if (PHP_SAPI !== 'cli') {
-    fwrite(STDERR, "CLI only.\n");
-    exit(1);
-}
-
 $rootDir = dirname(__DIR__);
+require_once $rootDir . '/vendor/autoload.php';
+CliKernel::bootstrap($rootDir);
+
 $options = getopt('auosht:', ['all', 'user-prefs', 'opcache', 'storage', 'tier:', 'help']);
 
 if (isset($options['help']) || isset($options['h'])) {
@@ -43,10 +40,11 @@ if (isset($options['help']) || isset($options['h'])) {
     exit(0);
 }
 
-$rawTier = strtolower(trim((string) ($options['tier'] ?? ($options['t'] ?? 'all'))));
-$targetTier = ($rawTier !== '' && $rawTier !== 'all') ? AppTier::tryFromProfile($rawTier) : null;
-if ($rawTier !== '' && $rawTier !== 'all' && $targetTier === null) {
-    fwrite(STDERR, "Error: Unknown tier '{$rawTier}'. Expected panel, helpdesk, crm, shop, or all.\n");
+$argvList = isset($argv) ? $argv : (is_array($_SERVER['argv'] ?? null) ? $_SERVER['argv'] : []);
+try {
+    $targetTier = CliKernel::resolveTargetTiers($argvList, true)['explicitTier'];
+} catch (InvalidArgumentException $e) {
+    fwrite(STDERR, 'Error: ' . $e->getMessage() . "\n");
     exit(1);
 }
 

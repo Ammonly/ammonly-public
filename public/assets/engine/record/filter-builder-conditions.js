@@ -9,6 +9,12 @@
  */
 
 (function () {
+    function clearDomNode(n) {
+        if (!n) return;
+        if (globalThis.AmmonlyDom?.clear) globalThis.AmmonlyDom.clear(n);
+        else if (n.replaceChildren) n.replaceChildren();
+        else n.textContent = "";
+    }
     const __t = (s) => (globalThis.AmmonlyUtils?.t || globalThis.t)?.(s) ?? s;
     const OPERATORS = [
         { value: 'equals', label: 'Equal (=)' },
@@ -36,15 +42,11 @@
     const BOOLEAN_OPS = new Set(['equals', 'not_equals', 'is_null', 'is_not_null']);
     const PICKLIST_OPS = new Set(['equals', 'not_equals', 'in', 'is_null', 'is_not_null']);
 
-    function escapeHtml(str) {
-        if (str === null || str === undefined) return '';
-        return String(str)
-            .replaceAll('&', '&amp;')
-            .replaceAll('<', '&lt;')
-            .replaceAll('>', '&gt;')
-            .replaceAll('"', '&quot;')
-            .replaceAll("'", '&#039;');
-    }
+    const escapeHtml = (val) => globalThis.AmmonlyUtils?.escapeHtml
+        ? globalThis.AmmonlyUtils.escapeHtml(val)
+        : String(val ?? "").replace(/[&<>"']/g, (c) => (
+            { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#039;" }[c]
+        ));
 
     function getOperatorsForUiTypee(uitypeName) {
         const type = (uitypeName || '').toLowerCase();
@@ -189,14 +191,14 @@
             const newKey = fieldSelect.value;
             const newDef = schemaFields.find(f => f.field_key === newKey) || null;
             const newOps = getOperatorsForUiTypee(newDef?.uitype_name);
-            opSelect.innerHTML = '';
+            clearDomNode(opSelect);
             newOps.forEach(op => {
                 const opt = document.createElement('option');
                 opt.value = op.value;
                 opt.textContent = __t(op.label);
                 opSelect.appendChild(opt);
             });
-            colVal.innerHTML = '';
+            clearDomNode(colVal);
             valWidget = renderConditionValueWidget(newDef, opSelect.value, '');
             colVal.appendChild(valWidget);
             valWidget.addEventListener('input', onSync);
@@ -206,7 +208,7 @@
 
         opSelect.addEventListener('change', () => {
             const currentDef = schemaFields.find(f => f.field_key === fieldSelect.value) || null;
-            colVal.innerHTML = '';
+            clearDomNode(colVal);
             valWidget = renderConditionValueWidget(currentDef, opSelect.value, '');
             colVal.appendChild(valWidget);
             valWidget.addEventListener('input', onSync);
@@ -263,7 +265,7 @@
 
     function populateLoadedConditions(container, conditions, schemaFields, hiddenInput) {
         if (!container) return;
-        container.innerHTML = '';
+        clearDomNode(container);
         if (Array.isArray(conditions) && conditions.length > 0) {
             conditions.forEach(cond => {
                 addConditionRow(container, schemaFields, hiddenInput, cond.field, cond.operator, cond.value);

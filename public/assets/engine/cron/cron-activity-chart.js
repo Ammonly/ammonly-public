@@ -145,7 +145,7 @@
         try {
             const url = `/api/v1/cron/${encodeURIComponent(jobId)}/activity?range=${encodeURIComponent(range)}`
                 + `&chart_type=${encodeURIComponent(chartType)}`;
-            const response = await fetch(url, { headers: { Accept: "application/json" } });
+            const response = await globalThis.AmmonlyApiClient.raw(url, { headers: { Accept: "application/json" } });
             if (!response.ok) {
                 throw new Error(`HTTP ${response.status}`);
             }

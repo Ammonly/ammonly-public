@@ -52,7 +52,16 @@ final readonly class EmailCandidateSearchService
         ?SqlEmailOpportunityLinkRepository $opportunityRepo = null,
     ) {
         $this->tablePrefix = $tablePrefix ?? (new TierPrefixResolver())->resolvePrefix();
-        $this->permissionGuard = $permissionGuard ?? new PermissionGuard();
+        $this->permissionGuard = $permissionGuard ?? new PermissionGuard(
+            new \App\Core\Access\Infrastructure\Repository\SqlAccessRepository(
+                $this->pdo,
+                tablePrefix: $this->tablePrefix
+            ),
+            new \App\Modules\Profiles\Infrastructure\Repository\SqlProfilePermissionRepository(
+                $this->pdo,
+                tablePrefix: $this->tablePrefix
+            )
+        );
         $this->securityFilterBuilder = $securityFilterBuilder
             ?? new SecurityFilterClauseBuilder(null, null, $this->pdo);
         $this->opportunityRepo = $opportunityRepo

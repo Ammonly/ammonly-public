@@ -15,7 +15,7 @@ return [
     'table_name' => \App\Core\Tier\Domain\Model\AppTier::from('helpdesk')->moduleTable('companies'),
     'table_alias' => 'cmp',
     'route_url' => '/companies',
-    'api_endpoint' => '/htmx/engine/companies/list',
+    'api_endpoint' => '/api/v1/engine/companies/list',
     'icon_class' => 'bi bi-building',
     'description' => 'Customer companies, branches, and client organizations catalog for Helpdesk',
     'tier_id' => 2,

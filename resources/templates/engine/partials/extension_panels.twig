@@ -8,33 +8,35 @@
   @var int|null       record_id Primary key ID.
   @var string         view_mode Mode: 'create' | 'edit' | 'detail'.
 #}
-{% set active_tabs = module.getExtensionTabs(view_mode|default('detail')) %}
-{% if visible_relation_keys|default([]) is not empty %}
+{% set active_tabs = resolved_extension_tabs|default(module.getExtensionTabs(view_mode|default('detail'))) %}
+{% if resolved_extension_tabs is not defined and visible_relation_keys|default([]) is not empty %}
     {% set filtered_tabs = active_tabs|filter(
         t => (t.id|lower in visible_relation_keys) or (t.target_module_name|default('')|lower in visible_relation_keys)
     ) %}
     {% if filtered_tabs is not empty %}{% set active_tabs = filtered_tabs %}{% endif %}
 {% endif %}
+{% set selected_tab_id = active_record_tab|default('') %}
+{% set has_matched_tab = false %}
+{% for t in active_tabs %}
+    {% if selected_tab_id != '' and (t.id|lower == selected_tab_id|lower) %}
+        {% set has_matched_tab = true %}
+    {% endif %}
+{% endfor %}
 {% if active_tabs is not empty %}
     <div class="tab-content flex-grow-1 h-100" id="extension-tab-content-{{ module.name|e('html_attr') }}">
         {% for tab in active_tabs %}
-            <div class="tab-pane fade {% if loop.first %}show active{% endif %} h-100"
+            {% set is_tab_active = has_matched_tab
+                ? (tab.id|lower == selected_tab_id|lower)
+                : loop.first %}
+            {% set is_create_ready = tab.available_on_create is defined
+                ? tab.available_on_create
+                : false %}
+            <div class="tab-pane fade {% if is_tab_active %}show active{% endif %} h-100"
                  id="tab-content-{{ tab.id|e('html_attr') }}"
+                 data-tab-slug="{{ tab.id|e('html_attr') }}"
                  role="tabpanel"
                  aria-labelledby="tab-btn-{{ tab.id|e('html_attr') }}">
-                {% if view_mode == 'create'
-                   and tab.id not in [
-                       'calendar_view',
-                       'template_builder',
-                       'inventory_items',
-                       'document_files',
-                       'profile_permissions',
-                       'values',
-                       'plugin_visual_studio',
-                       'plugin_menu_assignment',
-                       'page_visual_studio',
-                       'category_visual_studio'
-                   ] %}
+                {% if view_mode == 'create' and not is_create_ready %}
                     <aside class="card shadow-sm h-100 border-secondary-subtle border-top-0 rounded-top-0
                                   border-dashed bg-body-tertiary d-flex flex-column"
                            aria-label="Module Extension Block">
@@ -98,33 +100,50 @@
                     {% endif %}
                     <div class="d-flex flex-column {{ is_1m_switchable ? 'flex-grow-1 overflow-hidden' : 'h-100' }}"
                          {% if is_1m_switchable %}data-rel-view-outlet="table"{% endif %}>
-                        {% include tab.partial with {
-                            'module': module,
-                            'record': record,
-                            'linked_emails': linked_emails|default([]),
-                            'linked_email': linked_email|default(null),
-                            'ticket_context': ticket_context|default(null),
-                            'mailboxes': mailboxes|default([]),
-                            'picklist_id': record_id|default(duplicate_from|default(null)),
-                            'module_id': record_id|default(null),
-                            'module_name': module.name,
-                            'target_module_name': tab.target_module_name|default(''),
-                            'tab_target_field_key': tab.target_field_key|default(''),
-                            'tab_relation_1m_id': tab.relation_1m_id|default(0),
-                            'tab_id': tab.id,
-                            'tab_label': tab.label,
-                            'is_first_tab': loop.first,
-                            'record_id': record_id|default(null),
-                            'duplicate_from': duplicate_from|default(null),
-                            'tab_limit': tab.limit|default(20),
-                            'fields': fields|default([]),
-                            'is_system': record.is_system is defined
-                                and (record.is_system == 1 or record.is_system == '1'),
-                            'view_mode': view_mode|default('detail'),
-                            'readonly': (view_mode == 'detail' or readonly|default(false)),
-                            'return_url': return_url,
-                            'checklist_state': checklist_state|default(null)
-                        } %}
+                        {% if tab.lazy|default(false) and not is_tab_active and record_id|default(0) > 0 %}
+                            {% set lazy_url = (base_path|default('')) ~ '/htmx/engine/'
+                                ~ module.name ~ '/' ~ record_id ~ '/tab/' ~ tab.id %}
+                            <div id="tab-lazy-outlet-{{ tab.id|e('html_attr') }}"
+                                 class="h-100 p-3 placeholder-glow"
+                                 data-lazy-tab="1"
+                                 hx-get="{{ lazy_url|e('html_attr') }}"
+                                 hx-trigger="amm:activateLazyTab once"
+                                 hx-swap="innerHTML">
+                                <div class="placeholder col-8 mb-2 rounded">
+                                    <span class="visually-hidden">
+                                        {{ 'loading'|trans('app')|default('Loading...') }}
+                                    </span>
+                                </div>
+                            </div>
+                        {% else %}
+                            {% include tab.partial with {
+                                'module': module,
+                                'record': record,
+                                'linked_emails': linked_emails|default([]),
+                                'linked_email': linked_email|default(null),
+                                'ticket_context': ticket_context|default(null),
+                                'mailboxes': mailboxes|default([]),
+                                'picklist_id': record_id|default(duplicate_from|default(null)),
+                                'module_id': record_id|default(null),
+                                'module_name': module.name,
+                                'target_module_name': tab.target_module_name|default(''),
+                                'tab_target_field_key': tab.target_field_key|default(''),
+                                'tab_relation_1m_id': tab.relation_1m_id|default(0),
+                                'tab_id': tab.id,
+                                'tab_label': tab.label,
+                                'is_first_tab': is_tab_active,
+                                'record_id': record_id|default(null),
+                                'duplicate_from': duplicate_from|default(null),
+                                'tab_limit': tab.limit|default(20),
+                                'fields': fields|default([]),
+                                'is_system': record.is_system is defined
+                                    and (record.is_system == 1 or record.is_system == '1'),
+                                'view_mode': view_mode|default('detail'),
+                                'readonly': (view_mode == 'detail' or readonly|default(false)),
+                                'return_url': return_url,
+                                'checklist_state': checklist_state|default(null)
+                            } %}
+                        {% endif %}
                     </div>
                     {% if is_1m_switchable %}
                         <section class="d-none flex-grow-1 overflow-auto p-2" data-rel-view-outlet="kanban"

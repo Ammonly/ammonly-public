@@ -61,7 +61,11 @@ final readonly class TierCryptographicSigner
      */
     public function signForTarget(AppTier $issuerTier, AppTier $targetTier, TierSignaturePayload $payload): string
     {
-        if ($issuerTier->isPanel() && !$targetTier->isPanel() && $this->hasDedicatedKeyForTier($targetTier)) {
+        if (
+            $issuerTier->isControlPlane()
+            && !$targetTier->isControlPlane()
+            && $this->hasDedicatedKeyForTier($targetTier)
+        ) {
             return $this->sign($targetTier, $payload);
         }
 

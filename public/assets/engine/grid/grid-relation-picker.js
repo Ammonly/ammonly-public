@@ -11,6 +11,12 @@
 "use strict";
 
 (function () {
+    function clearDomNode(n) {
+        if (!n) return;
+        if (globalThis.AmmonlyDom?.clear) globalThis.AmmonlyDom.clear(n);
+        else if (n.replaceChildren) n.replaceChildren();
+        else n.textContent = "";
+    }
     const __t = (s) => (globalThis.AmmonlyUtils?.t || globalThis.t)?.(s) ?? s;
     /**
      * Safely escapes HTML string.
@@ -18,20 +24,11 @@
      * @param {string} str Raw string.
      * @returns {string} Escaped string.
      */
-    function escapeHtml(str) {
-        if (globalThis.AmmonlyGridFormatter?.escapeHtml) {
-            return globalThis.AmmonlyGridFormatter.escapeHtml(str);
-        }
-        if (str === null || str === undefined) {
-            return '';
-        }
-        return String(str)
-            .replaceAll('&', '&amp;')
-            .replaceAll('<', '&lt;')
-            .replaceAll('>', '&gt;')
-            .replaceAll('"', '&quot;')
-            .replaceAll("'", '&#39;');
-    }
+    const escapeHtml = (val) => globalThis.AmmonlyUtils?.escapeHtml
+        ? globalThis.AmmonlyUtils.escapeHtml(val)
+        : String(val ?? "").replace(/[&<>"']/g, (c) => (
+            { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#039;" }[c]
+        ));
 
     /**
      * Handles clicking the relation pick button.
@@ -245,7 +242,7 @@
      */
     async function fetchPicklistItems(loadingEl, tableWrapEl, tbodyEl, emptyEl, searchInput, onPickItem) {
         try {
-            const res = await fetch('/api/v1/engine/system_picklists/list?limit=200', {
+            const res = await globalThis.AmmonlyApiClient.raw('/api/v1/engine/system_picklists/list?limit=200', {
                 headers: { 'Accept': 'application/json', 'X-Requested-With': 'XMLHttpRequest' }
             });
             const json = await res.json();
@@ -256,7 +253,7 @@
 
             const renderRows = (filterText) => {
                 const term = (filterText || '').trim().toLowerCase();
-                tbodyEl.innerHTML = '';
+                clearDomNode(tbodyEl);
                 let matchCount = 0;
 
                 for (const item of items) {

@@ -137,7 +137,7 @@ final readonly class HostedModulePicklistSqlResolver
             return [];
         }
         $root = rtrim(self::normalizePath($projectRoot), '/');
-        if ($tier->isPanel()) {
+        if ($tier->isControlPlane()) {
             $candidates = [
                 $root . '/src/Modules/Shop/Catalog/Infrastructure/Sql/04_sections.sql',
                 $root . '/src/Modules/Shop/Catalog/Infrastructure/Sql/05_fields.sql',
@@ -149,25 +149,41 @@ final readonly class HostedModulePicklistSqlResolver
                 $root . '/src/Modules/User/Reviews/Infrastructure/Sql/05_relations.sql',
                 $root . '/src/Modules/User/Reviews/Infrastructure/Sql/06_filters.sql',
             ];
-        } elseif ($tier->isShop()) {
-            $candidates = [
-                $root . '/src/Modules/Menu/Infrastructure/Sql/02_fields.sql',
-                $root . '/src/Modules/Shop/Customer/Infrastructure/Sql/02_sections.sql',
-                $root . '/src/Modules/Shop/Customer/Infrastructure/Sql/03_fields.sql',
-                $root . '/src/Modules/Shop/Catalog/Infrastructure/Sql/04_sections.sql',
-                $root . '/src/Modules/Shop/Catalog/Infrastructure/Sql/05_fields.sql',
-                $root . '/src/Modules/Shop/Catalog/Infrastructure/Sql/06_view_templates.sql',
-                $root . '/src/Modules/Shop/Categories/Infrastructure/Sql/02_sections.sql',
-                $root . '/src/Modules/Shop/Categories/Infrastructure/Sql/03_fields.sql',
-                $root . '/src/Modules/Shop/Pages/Infrastructure/Sql/02_sections.sql',
-                $root . '/src/Modules/Shop/Pages/Infrastructure/Sql/03_fields.sql',
-            ];
         } else {
             $candidates = [
                 $root . '/src/Modules/Menu/Infrastructure/Sql/02_fields.sql',
+                $root . '/src/Modules/User/Categories/Infrastructure/Sql/02_sections.sql',
+                $root . '/src/Modules/User/Categories/Infrastructure/Sql/03_fields.sql',
+                $root . '/src/Modules/Admin/MailReputation/Infrastructure/Sql/04_picklists.sql',
                 $root . '/src/Modules/Admin/MailReputation/Infrastructure/Sql/02_sections.sql',
                 $root . '/src/Modules/Admin/MailReputation/Infrastructure/Sql/03_fields.sql',
+                $root . '/src/Modules/Admin/MailReputation/Infrastructure/Sql/06_filters.sql',
+                $root . '/src/Modules/Admin/Notifications/Infrastructure/Sql/02b_picklists.sql',
+                $root . '/src/Modules/Admin/Notifications/Infrastructure/Sql/02_sections.sql',
+                $root . '/src/Modules/Admin/Notifications/Infrastructure/Sql/03_fields.sql',
+                $root . '/src/Modules/Admin/Notifications/Infrastructure/Sql/04_filters.sql',
             ];
+            $desc = \App\Core\Tier\Domain\Service\TierRegistry::descriptor($tier->value);
+            if ($desc !== null && $desc->exposesGuestPlane()) {
+                array_push(
+                    $candidates,
+                    $root . '/src/Modules/Shop/Customer/Infrastructure/Sql/02_sections.sql',
+                    $root . '/src/Modules/Shop/Customer/Infrastructure/Sql/03_fields.sql',
+                    $root . '/src/Modules/Shop/Catalog/Infrastructure/Sql/04_sections.sql',
+                    $root . '/src/Modules/Shop/Catalog/Infrastructure/Sql/05_fields.sql',
+                    $root . '/src/Modules/Shop/Catalog/Infrastructure/Sql/06_view_templates.sql',
+                    $root . '/src/Modules/Shop/Categories/Infrastructure/Sql/02_sections.sql',
+                    $root . '/src/Modules/Shop/Categories/Infrastructure/Sql/03_fields.sql',
+                    $root . '/src/Modules/Shop/Pages/Infrastructure/Sql/02_sections.sql',
+                    $root . '/src/Modules/Shop/Pages/Infrastructure/Sql/03_fields.sql',
+                    $root . '/src/Modules/Shop/PaymentMethods/Infrastructure/Sql/02_sections.sql',
+                    $root . '/src/Modules/Shop/PaymentMethods/Infrastructure/Sql/03_fields.sql',
+                    $root . '/src/Modules/Shop/PaymentMethods/Infrastructure/Sql/04_filters.sql',
+                    $root . '/src/Modules/Shop/ShippingMethods/Infrastructure/Sql/02_sections.sql',
+                    $root . '/src/Modules/Shop/ShippingMethods/Infrastructure/Sql/03_fields.sql',
+                    $root . '/src/Modules/Shop/ShippingMethods/Infrastructure/Sql/04_filters.sql'
+                );
+            }
         }
 
         return array_values(array_filter($candidates, 'is_file'));

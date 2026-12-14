@@ -203,7 +203,7 @@
             const token = document.querySelector('meta[name="csrf-token"]')?.getAttribute("content") || "";
             const isEdit = Boolean(currentMode === "edit" && editingFieldId);
             const endpoint = isEdit ? `/api/v1/engine/system_fields/${editingFieldId}` : "/api/v1/engine/system_fields";
-            const res = await fetch(endpoint, {
+            const res = await globalThis.AmmonlyApiClient.raw(endpoint, {
                 method: isEdit ? "PUT" : "POST",
                 headers: {
                     "Content-Type": "application/json", "Accept": "application/json",
@@ -277,7 +277,7 @@
         document.getElementById("btn-fw-submit-text").textContent = __t("Save changes");
 
         try {
-            const res = await fetch(`/api/v1/engine/system_fields/${fid}`, {
+            const res = await globalThis.AmmonlyApiClient.raw(`/api/v1/engine/system_fields/${fid}`, {
                 headers: { "Accept": "application/json" }
             });
             const json = await res.json();

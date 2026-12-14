@@ -14,6 +14,7 @@ use App\Modules\Mail\Application\Contract\MailSenderServiceInterface;
 use App\Modules\Mail\Domain\Model\UserMailbox;
 use App\Modules\Mail\Domain\Repository\MailRepositoryInterface;
 use App\Shared\Infrastructure\Http\ApiResponseTrait;
+use App\Shared\Infrastructure\Validation\RequestValidationService;
 use Exception;
 use Psr\Http\Message\ResponseFactoryInterface;
 use Psr\Http\Message\ResponseInterface;
@@ -100,7 +101,7 @@ final readonly class MailApiController
             );
         }
 
-        $payload = $this->parseJsonBody($request);
+        $payload = (new RequestValidationService())->extractSanitizedBody($request);
         $testRecipient = (string) ($payload['recipient_email'] ?? $smtp->fromEmail);
 
         return $this->executeSmtpConnectionTest($smtp, $smtpId, $testRecipient);
@@ -220,7 +221,7 @@ final readonly class MailApiController
             return $denied;
         }
 
-        $payload = $this->parseJsonBody($request);
+        $payload = (new RequestValidationService())->extractSanitizedBody($request);
         $templateCode = (string) ($payload['template_code'] ?? '');
         $recipientEmail = (string) ($payload['recipient_email'] ?? '');
         $validationErrors = $this->validateEnqueuePayload($templateCode, $recipientEmail);
@@ -274,8 +275,9 @@ final readonly class MailApiController
     ): array {
         $reqCtx = $request?->getAttribute('permission_context');
         $effective = $ctx ?? ($reqCtx instanceof PermissionContext ? $reqCtx : null);
-        $guard = $this->permissionGuard ?? new PermissionGuard();
-        $allowed = $effective !== null
+        $guard = $this->permissionGuard;
+        $allowed = $guard !== null
+            && $effective !== null
             && $effective->isAuthenticated()
             && (
                 $guard->canAction($effective, $action, $module)
@@ -289,15 +291,14 @@ final readonly class MailApiController
 
     private function canAccessMailbox(PermissionContext $ctx, UserMailbox $mailbox): bool
     {
-        $guard = $this->permissionGuard ?? new PermissionGuard();
-        if ($mailbox->owner === $ctx->actorUserId) {
-            return true;
+        if ($this->permissionGuard === null) {
+            return false;
         }
-        if ($guard->canTool($ctx, 'system_settings')) {
+        if ($mailbox->owner === $ctx->actorUserId || $this->permissionGuard->canTool($ctx, 'system_settings')) {
             return true;
         }
 
-        return $guard->canRecord($ctx, [
+        return $this->permissionGuard->canRecord($ctx, [
             'module' => 'user_mailboxes',
             'id'     => $mailbox->id,
             'owner'  => $mailbox->owner,

@@ -15,7 +15,7 @@ return [
     'table_name' => \App\Core\Tier\Domain\Model\AppTier::from('panel')->coreTable('prefix_records'),
     'table_alias' => 'prf',
     'route_url' => '/system/prefixes',
-    'api_endpoint' => '/htmx/engine/system_prefixes/list',
+    'api_endpoint' => '/api/v1/engine/system_prefixes/list',
     'icon_class' => 'bi bi-123',
     'description' => 'System record number prefix sequence generator catalog',
     'id' => 34,

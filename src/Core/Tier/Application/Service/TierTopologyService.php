@@ -103,7 +103,7 @@ final readonly class TierTopologyService
         $current = $this->listTiers('all', $tier->value, true)[0] ?? null;
         $effectivePairing = $pairingService ?? $this->pairingService;
         if (
-            !$tier->isPanel()
+            !$tier->isControlPlane()
             && $current !== null
             && $current->topologyMode === 'remote'
             && $current->pairingStatus === 'paired'

@@ -18,14 +18,12 @@
      *
      * @returns {string} CSRF token.
      */
-    function getCsrfToken() {
-        const meta = document.querySelector('meta[name="csrf-token"]');
-        if (meta?.content) {
-            return meta.content;
-        }
-        const input = document.querySelector('input[name="_csrf"]');
-        return input ? input.value : "";
-    }
+    const getCsrfToken = () => globalThis.AmmonlyApiClient?.getCsrfToken?.()
+        || globalThis.AmmonlyUtils?.getCsrfToken?.()
+        || (typeof document !== "undefined"
+            ? (document.querySelector?.('meta[name="csrf-token"]')?.getAttribute?.("content")
+                || document.querySelector?.('meta[name="csrf-token"]')?.content || "")
+            : "");
 
     function setSubmitButtonLoading(submitBtn, isLoading) {
         if (!submitBtn) {
@@ -69,7 +67,7 @@
 
         try {
             const payload = payloadHelper?.extractFormData(form) || {};
-            const response = await fetch(actionUrl, {
+            const response = await globalThis.AmmonlyApiClient.raw(actionUrl, {
                 method: mode === "edit" ? "PUT" : "POST",
                 credentials: "same-origin",
                 headers: {

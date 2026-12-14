@@ -10,7 +10,7 @@ defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
 use App\Core\Security\{
     Http\ClientIpResolver, Http\LoginErrorCodeAllowlist, Mfa\MfaTicketIssuerInterface,
-    Sso\Domain\Repository\SsoProviderRepositoryInterface
+    Sso\Application\Service\SsoPublicProviderCatalogService
 };
 use App\Core\Session\Domain\Model\SessionAuthMethod;
 use App\Core\Tier\Domain\Model\AppTier;
@@ -60,7 +60,7 @@ final readonly class ShopCustomerAuthWebController
         private ?ShopNewsletterService $newsletterService = null,
         private ?UserMfaDeviceServiceInterface $mfaService = null,
         private ?MfaTicketIssuerInterface $mfaTicketIssuer = null,
-        private ?SsoProviderRepositoryInterface $ssoProviderRepository = null,
+        private ?SsoPublicProviderCatalogService $ssoProviderCatalog = null,
         private ?AccountLockoutManager $lockoutManager = null, private ?Closure $failedAttemptRecorder = null,
         private ?ShopCustomerRegistrationMailerService $registrationMailer = null,
         private ?TranslatorInterface $translator = null,
@@ -165,7 +165,7 @@ final readonly class ShopCustomerAuthWebController
 
     public function mfaVerifySubmit(ServerRequestInterface $request): ResponseInterface
     {
-        $body = (array) $request->getParsedBody();
+        $body = RequestValidationService::extractBody($request);
         $ticket = (string) ($body['mfa_ticket'] ?? $this->resolveSessionMfaTicket());
         $code = (string) ($body['code'] ?? '');
         if ($ticket === '' || $this->mfaService === null || $this->mfaTicketIssuer === null) {
@@ -372,9 +372,8 @@ final readonly class ShopCustomerAuthWebController
 
     private function renderRegisterWithError(ServerRequestInterface $r, string $err, int $code = 400): ResponseInterface
     {
-        return $this->renderTemplate(
-            $r, 'shop/account/register.twig', ['error_msg' => $err, 'form_data' => (array) $r->getParsedBody()], $code
-        );
+        $ctx = ['error_msg' => $err, 'form_data' => RequestValidationService::extractBody($r)];
+        return $this->renderTemplate($r, 'shop/account/register.twig', $ctx, $code);
     }
 
     /** @param array<string, mixed> $extra */
@@ -383,7 +382,7 @@ final readonly class ShopCustomerAuthWebController
     ): ResponseInterface {
         $base = StorefrontWebContextHelper::buildAuthViewData(
             $req, $this->catalogService, $this->cartService, $this->sessionManager,
-            $this->session, $this->ssoProviderRepository, self::ROUTE_ACCOUNT
+            $this->session, $this->ssoProviderCatalog, self::ROUTE_ACCOUNT
         );
         return StorefrontWebContextHelper::createHtmlResponse(
             $this->responseFactory, $this->twig->render($template, array_merge($base, $extra)), $status

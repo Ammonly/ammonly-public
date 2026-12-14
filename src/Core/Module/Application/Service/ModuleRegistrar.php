@@ -65,7 +65,7 @@ readonly class ModuleRegistrar
     public function upsertModuleRecord(CrudModuleManifestInterface $manifest, int $userId = 1): int
     {
         $table = SqlIdentifierValidator::quote($this->tablePrefix . 'core_module_records');
-        $apiEndpoint = $manifest->getApiEndpoint() ?? ('/htmx/engine/' . $manifest->getName() . '/list');
+        $apiEndpoint = $manifest->getApiEndpoint() ?? ('/api/v1/engine/' . $manifest->getName() . '/list');
         $resolvedTier = AppTier::tryFromProfile($manifest->getTier()) ?? AppTier::from('panel');
         $tier = $resolvedTier->profileName();
         $tierId = $resolvedTier->tierId();
@@ -101,7 +101,7 @@ readonly class ModuleRegistrar
         $rawTable = $manifest->getTableName();
         $allPfx = array_values(array_unique(['a_', 'u_', 't_', ...TierRegistry::prefixes()]));
         $pfxGroup = implode('|', array_map(static fn(string $p): string => preg_quote($p, '/'), $allPfx));
-        $prefixPattern = $resolvedTier->isPanel() ? '/^(?:a_|u_)/' : '/^(?:' . $pfxGroup . ')/';
+        $prefixPattern = $resolvedTier->isControlPlane() ? '/^(?:a_|u_)/' : '/^(?:' . $pfxGroup . ')/';
         $resolvedTable = $rawTable === null
             ? null
             : (string) preg_replace($prefixPattern, $resolvedTier->prefix(), $rawTable);

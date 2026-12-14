@@ -41,7 +41,7 @@ final readonly class OneWayPanelSyncHubService
         private ?WorkflowNewsletterSyncService $newsletterSync = null,
     ) {
         $this->executingTier = $executingTier ?? AppTier::from('panel');
-        if (!$this->executingTier->isPanel()) {
+        if (!$this->executingTier->isControlPlane()) {
             throw new DomainException('OneWayPanelSyncHubService may execute exclusively on the Panel tier.');
         }
     }

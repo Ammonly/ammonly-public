@@ -110,7 +110,7 @@ final readonly class IndexNowPingService
         }
         $tiersTable = $this->tier->prefix() . 'core_tiers';
         if (SqlTableSchemaHelper::getTableColumns($this->pdo, $tiersTable) === []) {
-            return !$this->tier->isPanel();
+            return !$this->tier->isControlPlane();
         }
 
         return (new TierSearchIndexingPolicy($this->pdo))->isTierIndexable($this->tier);

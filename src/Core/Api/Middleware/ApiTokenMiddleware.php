@@ -275,12 +275,12 @@ final readonly class ApiTokenMiddleware implements MiddlewareInterface
             ->withAttribute('auth_type', 'internal')
             ->withAttribute('user_id', $uid)
             ->withAttribute('actor_tier_id', $issuer->tierId())
-            ->withAttribute('scopes', $issuer->isPanel() ? ['system', '*'] : ['*']);
+            ->withAttribute('scopes', $issuer->isControlPlane() ? ['system', '*'] : ['*']);
     }
 
     private function isPanelSystemTokenPermitted(ServerRequestInterface $request, AppTier $activeTier): bool
     {
-        if (!$activeTier->isPanel()) {
+        if (!$activeTier->isControlPlane()) {
             return false;
         }
         $resolved = $request->getAttribute(ResolvedApiRouteContext::ATTRIBUTE_NAME);
@@ -289,7 +289,7 @@ final readonly class ApiTokenMiddleware implements MiddlewareInterface
             $resolved = (new ResolvedApiRouteContextResolver())->resolve($request);
         }
         if ($resolved instanceof ResolvedApiRouteContext) {
-            return $resolved->tier->isPanel()
+            return $resolved->tier->isControlPlane()
                 && (!$resolved->isExplicitThreePlaneRoute || $resolved->plane === ApiPlane::System);
         }
 

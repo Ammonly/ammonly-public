@@ -13,6 +13,7 @@ use App\Core\Security\Cryptography\NonceCacheInterface;
 use App\Core\Sync\Infrastructure\Provider\SyncDispatcherServiceProvider;
 use App\Core\Sync\Presentation\Api\SyncApiController;
 use App\Core\Tier\Application\Service\ClusterPeerKeyStore;
+use App\Modules\Admin\SyncMonitor\Application\Service\SyncMonitorDashboardService;
 use App\Modules\Admin\SyncMonitor\Presentation\Web\SyncMonitorWebController;
 use App\Modules\Admin\SyncProfiles\Presentation\Htmx\SyncProfilesHtmxController;
 
@@ -49,7 +50,7 @@ final readonly class SyncDispatcherFactory
             ? new SyncMonitorWebController(
                 $d->twig,
                 $d->psr17Factory,
-                $services['auditRepo'],
+                new SyncMonitorDashboardService($services['auditRepo']),
                 $permissionGuard,
                 $d->contextFactory
             )
@@ -58,8 +59,7 @@ final readonly class SyncDispatcherFactory
             ? new SyncProfilesHtmxController(
                 $d->twig,
                 $d->psr17Factory,
-                $services['profileStudioService'],
-                $services['profileRepo']
+                $services['profileStudioService']
             )
             : null;
 

@@ -7,7 +7,16 @@
 "use strict";
 
 (function () {
+    function clearDomNode(n) {
+        if (!n) return;
+        if (globalThis.AmmonlyDom?.clear) globalThis.AmmonlyDom.clear(n);
+        else if (n.replaceChildren) n.replaceChildren();
+        else n.textContent = "";
+    }
     const __t = (s) => (globalThis.AmmonlyUtils?.t || globalThis.t)?.(s) ?? s;
+    const askConfirm = (msg) => (globalThis.AmmonlyModal?.confirm
+        ? globalThis.AmmonlyModal.confirm(msg)
+        : Promise.resolve(typeof globalThis["confirm"] !== "function" || Boolean(globalThis["confirm"](msg))));
     const STATE = {
         blocks: [],
         selectedBlockId: null,
@@ -131,8 +140,8 @@
     function bindToolbarEvents() {
         bindViewportButtons();
 
-        document.getElementById("btn-clear-canvas")?.addEventListener("click", () => {
-            if (confirm(__t("Are you sure you want to remove all blocks from the template?"))) {
+        document.getElementById("btn-clear-canvas")?.addEventListener("click", async () => {
+            if (await askConfirm(__t("Are you sure you want to remove all blocks from the template?"))) {
                 STATE.blocks = [];
                 STATE.selectedBlockId = null;
                 renderCanvas();
@@ -196,7 +205,7 @@
             return;
         }
 
-        container.innerHTML = "";
+        clearDomNode(container);
 
         if (STATE.blocks.length === 0) {
             container.innerHTML = `

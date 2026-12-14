@@ -15,7 +15,7 @@ return [
     'table_name'       => \App\Core\Tier\Domain\Model\AppTier::from('panel')->logsTable('ai_chat'),
     'table_alias'      => 'laic',
     'route_url'        => '/logs/ai-chat',
-    'api_endpoint'     => '/htmx/engine/logs_ai_chat/list',
+    'api_endpoint'     => '/api/v1/engine/logs_ai_chat/list',
     'icon_class'       => 'bi bi-stars',
     'description'      => 'Immutable chronological audit log of AI Copilot prompts, responses, and proposals',
     'tier'             => 'panel',

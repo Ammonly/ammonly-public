@@ -9,6 +9,7 @@ namespace App\Modules\Shop\Customer\Presentation\Web;
 defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
 use App\Core\Security\Http\ClientIpResolver;
+use App\Core\Template\Application\Service\ViewTemplateResolverService;
 use App\Shared\Utils\JsonArrayHelper;
 use App\Modules\Shop\Application\Security\StorefrontCapabilityGateService;
 use App\Modules\Shop\Cart\Application\Service\ShopCartService;
@@ -55,7 +56,8 @@ final readonly class ShopCustomerAccountWebController
         private ?ShopNewsletterCustomerPreferenceService $newsletterPrefService = null,
         private ?\App\Modules\Shop\Customer\Application\Service\ShopOrderKsefService $ksefService = null,
         private ?\App\Modules\Shop\Application\Service\StorefrontConfigService $configService = null,
-        private ?StorefrontCapabilityGateService $capabilityGate = null
+        private ?StorefrontCapabilityGateService $capabilityGate = null,
+        private ?ViewTemplateResolverService $templateResolver = null
     ) {
     }
 
@@ -78,15 +80,18 @@ final readonly class ShopCustomerAccountWebController
                 $defaultAddress = $decodedAddr;
             }
         }
-        $common = $this->loadCommonViewData($request, $customer);
+        $common = $this->loadCommonViewData($request, $customer, 'shop_account');
 
-        $html = $this->twig->render('shop/account/dashboard.twig', array_merge($common, [
-            'customer'           => $customer,
-            'recent_orders'      => $recentOrders,
-            'total_orders_count' => $totalOrdersCount,
-            'default_address'    => $defaultAddress,
-            'active_tab'         => 'dashboard',
-        ]));
+        $html = $this->twig->render($this->resolveAccountTwig($common, 'shop/account/dashboard.twig'), array_merge(
+            $common,
+            [
+                'customer'           => $customer,
+                'recent_orders'      => $recentOrders,
+                'total_orders_count' => $totalOrdersCount,
+                'default_address'    => $defaultAddress,
+                'active_tab'         => 'dashboard',
+            ]
+        ));
 
         return $this->htmlResponse($html);
     }
@@ -104,15 +109,18 @@ final readonly class ShopCustomerAccountWebController
         $totalPages = max(1, (int) ceil($totalCount / $perPage));
         $page = min($requestedPage, $totalPages);
         $orders = $this->customerService->getCustomerOrders($customerId, $perPage, ($page - 1) * $perPage);
-        $common = $this->loadCommonViewData($request);
+        $common = $this->loadCommonViewData($request, $customer, 'shop_orders');
 
-        $html = $this->twig->render('shop/account/orders.twig', array_merge($common, [
-            'customer'     => $customer,
-            'orders'       => $orders,
-            'current_page' => $page,
-            'total_pages'  => $totalPages,
-            'active_tab'   => 'orders',
-        ]));
+        $html = $this->twig->render($this->resolveAccountTwig($common, 'shop/account/orders.twig'), array_merge(
+            $common,
+            [
+                'customer'     => $customer,
+                'orders'       => $orders,
+                'current_page' => $page,
+                'total_pages'  => $totalPages,
+                'active_tab'   => 'orders',
+            ]
+        ));
 
         return $this->htmlResponse($html);
     }
@@ -129,7 +137,7 @@ final readonly class ShopCustomerAccountWebController
             return $this->redirect('/shop/account/orders');
         }
 
-        $common = $this->loadCommonViewData($request);
+        $common = $this->loadCommonViewData($request, $customer, 'shop_orders');
         $billing = JsonArrayHelper::decode((string) ($order['billing_address'] ?? '{}'));
         $shipping = JsonArrayHelper::decode((string) ($order['shipping_address'] ?? '{}'));
 
@@ -302,15 +310,31 @@ final readonly class ShopCustomerAccountWebController
         return $denied !== null ? [null, $customer, $denied] : [$customer->id, $customer, null];
     }
 
-    /**
-     * @return array<string, mixed>
-     */
-    private function loadCommonViewData(ServerRequestInterface $request, ?ShopCustomer $customer = null): array
+    /** @param array<string, mixed> $common */
+    private function resolveAccountTwig(array $common, string $fallback): string
     {
+        $vt = is_array($common['view_template'] ?? null) ? $common['view_template'] : [];
+        $cand = (string) ($vt['twig_template'] ?? '');
+
+        return ($cand !== '' && $this->twig->getLoader()->exists($cand)) ? $cand : $fallback;
+    }
+
+    /** @return array<string, mixed> */
+    private function loadCommonViewData(
+        ServerRequestInterface $request,
+        ?ShopCustomer $customer = null,
+        string $viewType = 'shop_account'
+    ): array {
         $sessionToken = (string) (($request->getCookieParams())['ammonly_cart_id'] ?? '');
         $customerId = $this->requireAuth($request);
         $cartCount = $this->cartService->getCartItemCount($sessionToken, $customerId);
-        $categories = $this->catalogService->getAllCategories();
+        $categories = $this->catalogService->filterAccessibleCategories(
+            $this->catalogService->getAllCategories(),
+            new \App\Core\Security\Tier\Policy\StorefrontViewAccessPolicy(),
+            \App\Modules\Shop\Presentation\Service\StorefrontWebContextHelper::buildVisitorContext(
+                $request, $this->sessionManager, $this->session, $customer
+            )
+        );
         $rawLoc = strtolower(substr(trim((string) ($request->getAttribute('storefront_locale') ?? '')), 0, 2));
         $allowed = $this->configService?->allowedLocales() ?? ['en', 'pl'];
         $locale = in_array($rawLoc, $allowed, true)
@@ -319,6 +343,8 @@ final readonly class ShopCustomerAccountWebController
         $newsletterSnap = ($customer !== null && $this->newsletterPrefService !== null)
             ? $this->newsletterPrefService->buildCustomerSnapshot($customer->email, $locale)
             : null;
+        $resolvedTpl = $this->templateResolver?->resolveViewTemplate($viewType);
+        $styleCfg = is_array($resolvedTpl['style_config'] ?? null) ? $resolvedTpl['style_config'] : [];
 
         return [
             'cart_items_count'    => $cartCount,
@@ -327,6 +353,8 @@ final readonly class ShopCustomerAccountWebController
             'shop_theme_mode'     => StorefrontThemeModeResolver::resolveThemeMode($request),
             'current_path'        => $request->getUri()->getPath(),
             'newsletter_snapshot' => $newsletterSnap,
+            'view_template'       => $resolvedTpl,
+            'style_config'        => StorefrontThemeModeResolver::enrichStyleConfig($request, $styleCfg),
         ];
     }
 

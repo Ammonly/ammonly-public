@@ -6,11 +6,12 @@
 {% extends base_layout_twig|default('layouts/admin_main.twig') %}
 
 {% set rootPath = base_path|default('/shop') %}
-{% set isShop = (active_tier|default('shop')) == 'shop' %}
+{% set isStorefront = is_storefront_tier
+    |default('storefront' in (active_tier_capabilities|default(['storefront']))) %}
 {% set archIndexUrl = menu_route and menu_route.routeUrl()
     ? menu_route.routeUrl()
-    : (isShop ? (rootPath ~ '/archive') : (rootPath ~ '/cms/archive')) %}
-{% set archStepBase = isShop ? (rootPath ~ '/archive/') : (rootPath ~ '/cms/archive/') %}
+    : (isStorefront ? (rootPath ~ '/archive') : (rootPath ~ '/cms/archive')) %}
+{% set archStepBase = isStorefront ? (rootPath ~ '/archive/') : (rootPath ~ '/cms/archive/') %}
 {% set _rawCont = style_config.container_size|default('container-xl') %}
 {% set containerCls = _rawCont in ['standard', 'wide', 'full', ''] ? 'container-xl' : _rawCont %}
 
@@ -21,7 +22,8 @@
     {% include 'cms/_partials/breadcrumbs.twig' with {
         'breadcrumbs': breadcrumbs|default([]),
         'base_path': rootPath,
-        'active_tier': active_tier|default('shop'),
+        'is_storefront_tier': isStorefront,
+        'active_tier': active_tier|default(''),
         'current_label': page_title|default('Article Archive')
     } only %}
 

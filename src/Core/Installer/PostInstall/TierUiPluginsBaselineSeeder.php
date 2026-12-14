@@ -129,10 +129,13 @@ final readonly class TierUiPluginsBaselineSeeder implements PostInstallHookInter
     {
         $desc = TierRegistry::descriptor($tierName) ?? TierRegistry::findByPrefix($prefix);
         if ($desc !== null) {
-            return [$desc->hasCapability('storefront'), $desc->hasCapability('control_plane')];
+            return [
+                $desc->hasCapability('storefront'),
+                $desc->hasCapability('multi_tier_management') || $desc->hasCapability('control_plane'),
+            ];
         }
         if ($tier !== null) {
-            return [$tier->isShop(), $tier->isPanel()];
+            return [$tier->isStorefront(), $tier->supportsMultiTierManagement()];
         }
 
         return [$tierName === 'shop', $tierName === 'panel'];

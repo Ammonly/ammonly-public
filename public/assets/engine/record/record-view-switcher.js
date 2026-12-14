@@ -110,12 +110,21 @@
         }
     }
 
+    function registerScopedKeydown(scopeId, handler) {
+        if (globalThis.AmmonlyKeyboardManager?.registerScoped) {
+            globalThis.AmmonlyKeyboardManager.registerScoped(scopeId, handler);
+            return;
+        }
+        const docRef = globalThis.document;
+        docRef?.addEventListener?.("keydown", handler);
+    }
+
     function bindListeners() {
         if (listenersBound) {
             return;
         }
         listenersBound = true;
-        document.addEventListener("keydown", handleKeydown);
+        registerScopedKeydown("record_view_switcher", handleKeydown);
         ["htmx:afterSwap", "htmx:historyRestore"].forEach((evtName) => {
             document.addEventListener(evtName, () => {
                 syncCachedViewFromDom();

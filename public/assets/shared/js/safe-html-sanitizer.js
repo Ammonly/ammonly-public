@@ -37,10 +37,11 @@
     const SAFE_CID_RE = /^cid:[^\s"'<>]+$/i;
     const BLOCKED_REMOTE_TOKEN = "__BLOCKED_REMOTE_MEDIA__";
 
-    function escapeHtml(val) {
-        return String(val ?? "").replaceAll("&", "&amp;").replaceAll("<", "&lt;")
-            .replaceAll(">", "&gt;").replaceAll('"', "&quot;").replaceAll("'", "&#039;");
-    }
+    const escapeHtml = (val) => globalThis.AmmonlyUtils?.escapeHtml
+        ? globalThis.AmmonlyUtils.escapeHtml(val)
+        : String(val ?? "").replace(/[&<>"']/g, (c) => (
+            { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#039;" }[c]
+        ));
 
     function decodeEntities(str) {
         return String(str ?? "").replaceAll("&nbsp;", " ").replaceAll("&lt;", "<").replaceAll("&gt;", ">")

@@ -35,7 +35,14 @@ final class WebmailRecipientSearchService
     ) {
         $this->repository = $repository ?? (
             $this->pdo !== null
-                ? new SqlWebmailRecipientRepository($this->pdo, null, $permissionGuard ?? new PermissionGuard())
+                ? new SqlWebmailRecipientRepository(
+                    $this->pdo,
+                    null,
+                    $permissionGuard ?? new PermissionGuard(
+                        new \App\Core\Access\Infrastructure\Repository\SqlAccessRepository($this->pdo),
+                        new \App\Modules\Profiles\Infrastructure\Repository\SqlProfilePermissionRepository($this->pdo)
+                    )
+                )
                 : null
         );
     }

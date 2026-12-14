@@ -11,6 +11,12 @@
  */
 
 (function (root) {
+    function clearDomNode(n) {
+        if (!n) return;
+        if (globalThis.AmmonlyDom?.clear) globalThis.AmmonlyDom.clear(n);
+        else if (n.replaceChildren) n.replaceChildren();
+        else n.textContent = "";
+    }
     const __t = (s) => (globalThis.AmmonlyUtils?.t || globalThis.t)?.(s) ?? s;
     let tagGroupId = null;
     let valuesCache = [];
@@ -19,10 +25,12 @@
 
     const activeFilters = { label: "", value: "", creator: "", special_access: "" };
 
-    function getCsrfToken() {
-        return (typeof root.getCsrfToken === "function" && root.getCsrfToken()) ||
-            document.querySelector('meta[name="csrf-token"]')?.getAttribute("content") || "";
-    }
+    const getCsrfToken = () => globalThis.AmmonlyApiClient?.getCsrfToken?.()
+        || globalThis.AmmonlyUtils?.getCsrfToken?.()
+        || (typeof document !== "undefined"
+            ? (document.querySelector?.('meta[name="csrf-token"]')?.getAttribute?.("content")
+                || document.querySelector?.('meta[name="csrf-token"]')?.content || "")
+            : "");
 
     function notify(type, message) {
         if (typeof root.showToast === "function") {
@@ -34,11 +42,11 @@
         }
     }
 
-    function escapeHtml(text) {
-        if (text === null || text === undefined) return "";
-        return String(text).replaceAll("&", "&amp;").replaceAll("<", "&lt;")
-            .replaceAll(">", "&gt;").replaceAll('"', "&quot;");
-    }
+    const escapeHtml = (val) => globalThis.AmmonlyUtils?.escapeHtml
+        ? globalThis.AmmonlyUtils.escapeHtml(val)
+        : String(val ?? "").replace(/[&<>"']/g, (c) => (
+            { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#039;" }[c]
+        ));
 
     function slugifyTagCode(label) {
         let s = String(label || "").trim().toLowerCase().replaceAll(/[^a-z0-9_-]+/g, "_");
@@ -69,7 +77,7 @@
             `<div class="spinner-border spinner-border-sm me-2"></div>${loadingText}</td></tr>`;
 
         try {
-            const resp = await fetch(`/htmx/engine/system_tags/${tagGroupId}/values`, {
+            const resp = await globalThis.AmmonlyApiClient.raw(`/htmx/engine/system_tags/${tagGroupId}/values`, {
                 headers: { "Accept": "application/json", "X-Requested-With": "XMLHttpRequest" },
                 credentials: "same-origin",
             });
@@ -117,7 +125,7 @@
         if (!tbody) {
             return;
         }
-        tbody.innerHTML = "";
+        clearDomNode(tbody);
         if (items.length === 0) {
             const safeEmptyMsg = escapeHtml(__t("No tags defined."));
             tbody.innerHTML = '<tr><td colspan="7" class="text-center py-4 text-secondary">' +
@@ -209,7 +217,8 @@
 
     async function handleToggleBlock(valueId, nextAvailable) {
         try {
-            const resp = await fetch(`/htmx/engine/system_tags/${tagGroupId}/values/${valueId}/toggle-block`, {
+            const resp = await globalThis.AmmonlyApiClient.raw(
+                `/htmx/engine/system_tags/${tagGroupId}/values/${valueId}/toggle-block`, {
                 method: "POST",
                 headers: jsonHeaders(),
                 body: JSON.stringify({ special_access: nextAvailable ? 1 : 0 }),
@@ -283,7 +292,7 @@
             ? `/htmx/engine/system_tags/${tagGroupId}/values/${editingValueId}`
             : `/htmx/engine/system_tags/${tagGroupId}/values`;
         try {
-            const resp = await fetch(url, {
+            const resp = await globalThis.AmmonlyApiClient.raw(url, {
                 method: editingValueId ? "PUT" : "POST",
                 headers: jsonHeaders(),
                 body: JSON.stringify({ label, value, color, special_access: specialAccess }),
@@ -318,7 +327,8 @@
             return;
         }
         try {
-            const resp = await fetch(`/htmx/engine/system_tags/${tagGroupId}/values/${deletingValueId}/delete`, {
+            const resp = await globalThis.AmmonlyApiClient.raw(
+                `/htmx/engine/system_tags/${tagGroupId}/values/${deletingValueId}/delete`, {
                 method: "POST",
                 headers: jsonHeaders(),
                 body: JSON.stringify({}),

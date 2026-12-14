@@ -51,14 +51,20 @@ final readonly class DiscountSettingsWebController
         $activeInstance = $this->instanceManager?->getActiveInstance();
         $discounts = $this->discountService->getDiscounts();
 
-        $html = $this->twig->render('discount/index.twig', [
+        $viewData = [
             'discounts' => $discounts,
             'page_title' => 'Discounts & Offers Management',
             'active_instance' => $activeInstance,
             'app_profile' => $this->appProfile,
-        ]);
+        ];
+        if ($request !== null) {
+            return (new \App\Core\Engine\Presentation\Web\Support\CentralModuleWorkspaceRenderer(
+                $this->twig,
+                $this->psr17Factory
+            ))->renderStandaloneWorkspace($request, self::MODULE_NAME, 'discount/index.twig', $viewData);
+        }
 
-        return $this->htmlResponse($html);
+        return $this->htmlResponse($this->twig->render('discount/index.twig', $viewData));
     }
 
     private function authorize(?ServerRequestInterface $request): ?ResponseInterface

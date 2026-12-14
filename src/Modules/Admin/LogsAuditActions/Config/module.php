@@ -15,7 +15,7 @@ return [
     'table_name' => \App\Core\Tier\Domain\Model\AppTier::from('panel')->logsTable('audit_actions'),
     'table_alias' => 'aa',
     'route_url' => '/logs/audit/actions',
-    'api_endpoint' => '/htmx/engine/logs_audit_actions/list',
+    'api_endpoint' => '/api/v1/engine/logs_audit_actions/list',
     'icon_class' => 'bi bi-lightning-charge',
     'description' => 'Audit log for executed actions and generated files',
     'tier' => 'panel',

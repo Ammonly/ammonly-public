@@ -134,7 +134,7 @@ final readonly class SsoWebRequestHelper
 
     public function terminateCurrentSession(AppTier $tier): void
     {
-        if ($tier->isShop() && $this->session !== null) {
+        if ($tier->isStorefront() && $this->session !== null) {
             $this->shopSessionManager->logout($this->session);
             return;
         }
@@ -144,7 +144,7 @@ final readonly class SsoWebRequestHelper
 
     public function resolveSessionUserId(AppTier $tier, ServerRequestInterface $request): ?int
     {
-        if ($tier->isShop()) {
+        if ($tier->isStorefront()) {
             return $this->shopSessionManager->getAuthenticatedCustomerId($request, $this->session);
         }
         $uid = (int) ($this->session?->get('user_id') ?? 0);
@@ -194,7 +194,7 @@ final readonly class SsoWebRequestHelper
 
     public function resolveLoginPath(AppTier $tier, ServerRequestInterface $request): string
     {
-        return $tier->isShop() ? '/shop/login' : ($this->resolveBasePath($tier, $request) . '/login');
+        return $tier->isStorefront() ? '/shop/login' : ($this->resolveBasePath($tier, $request) . '/login');
     }
 
     public function redirectToLoginWithError(

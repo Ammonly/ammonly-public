@@ -16,17 +16,11 @@
     const SAFE_ALIGN = new Set(["start", "center", "end", "justify"]);
     const SAFE_WEIGHT = new Set(["light", "normal", "medium", "semibold", "bold"]);
 
-    function escapeHtml(val) {
-        if (globalThis.AmmonlyUtils?.escapeHtml) {
-            return globalThis.AmmonlyUtils.escapeHtml(val);
-        }
-        return String(val ?? "")
-            .replaceAll("&", "&amp;")
-            .replaceAll("<", "&lt;")
-            .replaceAll(">", "&gt;")
-            .replaceAll('"', "&quot;")
-            .replaceAll("'", "&#039;");
-    }
+    const escapeHtml = (val) => globalThis.AmmonlyUtils?.escapeHtml
+        ? globalThis.AmmonlyUtils.escapeHtml(val)
+        : String(val ?? "").replace(/[&<>"']/g, (c) => (
+            { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#039;" }[c]
+        ));
 
     function sanitizeSafeColor(rawColor) {
         const trimmed = typeof rawColor === "string" ? rawColor.trim() : "";

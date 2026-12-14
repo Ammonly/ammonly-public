@@ -13,6 +13,7 @@ use App\Modules\Tax\Application\DTO\TaxGroupDto;
 use App\Modules\Tax\Application\Service\TaxApplicationService;
 use App\Modules\Tax\Domain\Model\TaxGroup;
 use App\Shared\Infrastructure\Http\ApiResponseTrait;
+use App\Shared\Infrastructure\Validation\RequestValidationService;
 use Nyholm\Psr7\Factory\Psr17Factory;
 use Psr\Http\Message\ResponseInterface;
 use Psr\Http\Message\ServerRequestInterface;
@@ -91,7 +92,7 @@ final readonly class TaxGroupsApiController
             return $denied;
         }
 
-        $body = $this->parseJsonBody($request);
+        $body = (new RequestValidationService())->extractSanitizedBody($request);
 
         try {
             $dto = TaxGroupDto::fromArray($body);
@@ -123,7 +124,7 @@ final readonly class TaxGroupsApiController
         }
 
         $id = (int) ($request->getAttribute('id') ?? 0);
-        $body = $this->parseJsonBody($request);
+        $body = (new RequestValidationService())->extractSanitizedBody($request);
 
         try {
             $dto = TaxGroupDto::fromArray($body, $id);

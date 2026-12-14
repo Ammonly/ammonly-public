@@ -255,7 +255,7 @@ final class ShopCatalogHydrator
             categoryScope: $this->nonEmptyString($row, 'category_scope') ?? 'both',
             defaultSortMode: $this->nonEmptyString($row, 'default_sort_mode') ?? 'manual_order',
             owner: $this->nullableInt($row['owner'] ?? null),
-            coOwners: $this->nullableString($row['co_owners'] ?? null),
+            coOwners: $this->nullableString($row['co_owners'] ?? $row['shared_with'] ?? null),
             specialAccess: (int) ($row['special_access'] ?? 1),
             googleProductCategory: $this->nonEmptyString($row, 'google_product_category'),
             articlesCount: (int) ($row['articles_count'] ?? 0),

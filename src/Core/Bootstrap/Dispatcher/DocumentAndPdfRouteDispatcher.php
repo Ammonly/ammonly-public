@@ -179,11 +179,18 @@ final readonly class DocumentAndPdfRouteDispatcher implements ModuleRouteDispatc
                     $userId = $ctx->actorUserId;
                     $guard = $this->permissionGuard;
                     $isAuth = $guard !== null && (
-                        $guard->canAction($ctx, 'pdf_queue', 'pdf')
+                        $guard->canAction($ctx, 'pdf_queue', 'pdf_templates')
+                        || $guard->canAction($ctx, 'pdf_queue', 'pdf')
+                        || $guard->canAction($ctx, 'bulk_pdf', 'pdf_templates')
+                        || $guard->canAction($ctx, 'bulk_pdf', 'invoices')
+                        || $guard->canAction($ctx, 'export_pdf', 'invoices')
+                        || $guard->canAction($ctx, 'export_pdf', 'quotes')
+                        || $guard->canAction($ctx, 'export_pdf', 'orders')
                         || $guard->canAction($ctx, 'bulk_pdf', 'pdf')
                         || $guard->canAction($ctx, 'export_pdf', 'pdf')
                     );
-                    $canManageQueue = $guard?->canTool($ctx, 'pdf_queue_admin') ?? false;
+                    $canManageQueue = ($guard?->canTool($ctx, 'pdf_queue') ?? false)
+                        || ($guard?->canTool($ctx, 'pdf_queue_admin') ?? false);
 
                     return match (true) {
                         (bool) preg_match('#^/pdf/queue/download/([a-fA-F0-9]{64})$#', $this->path, $m) =>

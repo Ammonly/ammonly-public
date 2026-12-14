@@ -12,11 +12,12 @@
         return typeof out === "string" && out !== "" ? out : fb;
     };
 
-    function getCsrfToken() {
-        return globalThis.AmmonlyUtils?.getCsrfToken?.()
-            || document.querySelector('meta[name="csrf-token"]')?.getAttribute("content")
-            || "";
-    }
+    const getCsrfToken = () => globalThis.AmmonlyApiClient?.getCsrfToken?.()
+        || globalThis.AmmonlyUtils?.getCsrfToken?.()
+        || (typeof document !== "undefined"
+            ? (document.querySelector?.('meta[name="csrf-token"]')?.getAttribute?.("content")
+                || document.querySelector?.('meta[name="csrf-token"]')?.content || "")
+            : "");
 
     function buildTree(rows) {
         const byId = new Map();
@@ -61,8 +62,7 @@
 
         const titleLink = document.createElement("a");
         titleLink.className = "fw-semibold text-body text-decoration-none text-truncate";
-        const tierQs = cfg.tier ? `?tier=${encodeURIComponent(cfg.tier)}` : "";
-        titleLink.href = `${cfg.routeUrl}/${Number(node.id)}${tierQs}`;
+        titleLink.href = `${cfg.routeUrl}/${Number(node.id)}`;
         titleLink.textContent = String(node.category_name || node.name || `#${node.id}`);
 
         const slugBadge = document.createElement("span");
@@ -86,13 +86,12 @@
 
         const studioBtn = document.createElement("a");
         studioBtn.className = "btn btn-xs btn-outline-primary";
-        studioBtn.href = `${cfg.routeUrl}/${Number(node.id)}${tierQs}`;
+        studioBtn.href = `${cfg.routeUrl}/${Number(node.id)}`;
         studioBtn.textContent = t("Edit Studio", "Edit Studio");
 
         const subBtn = document.createElement("a");
         subBtn.className = "btn btn-xs btn-outline-secondary";
-        const sep = tierQs ? "&" : "?";
-        subBtn.href = `${cfg.routeUrl}/create${tierQs}${sep}parent_id=${Number(node.id)}`;
+        subBtn.href = `${cfg.routeUrl}/create?parent_id=${Number(node.id)}`;
         subBtn.title = t("Add Subcategory", "Add Subcategory");
         subBtn.textContent = "+";
 
@@ -111,15 +110,15 @@
     }
 
     async function updateCategory(cfg, id, body) {
-        const qs = cfg.tier ? `?tier=${encodeURIComponent(cfg.tier)}` : "";
-        const url = `${cfg.basePath}/api/v1/engine/${encodeURIComponent(cfg.module)}/${id}${qs}`;
-        const resp = await globalThis.fetch(url, {
+        const url = `${cfg.basePath}/api/v1/engine/${encodeURIComponent(cfg.module)}/${id}`;
+        const resp = await globalThis.AmmonlyApiClient.raw(url, {
             method: "PUT",
             headers: {
                 "Content-Type": "application/json",
                 "Accept": "application/json",
                 "X-CSRF-Token": getCsrfToken(),
                 "X-Requested-With": "XMLHttpRequest",
+                ...(cfg.tier ? { "X-Admin-Tier": cfg.tier } : {}),
             },
             body: JSON.stringify(body),
         });
@@ -174,10 +173,14 @@
         };
 
         const load = async () => {
-            const qs = cfg.tier ? `&tier=${encodeURIComponent(cfg.tier)}` : "";
-            const url = `${cfg.basePath}/api/v1/engine/${encodeURIComponent(cfg.module)}?limit=200${qs}`;
+            const url = `${cfg.basePath}/api/v1/engine/${encodeURIComponent(cfg.module)}?limit=200`;
             try {
-                const resp = await globalThis.fetch(url, { headers: { "Accept": "application/json" } });
+                const resp = await globalThis.AmmonlyApiClient.raw(url, {
+                    headers: {
+                        "Accept": "application/json",
+                        ...(cfg.tier ? { "X-Admin-Tier": cfg.tier } : {}),
+                    },
+                });
                 if (!resp.ok) throw new Error(`HTTP ${resp.status}`);
                 const payload = await resp.json();
                 const rows = payload?.data?.records || payload?.records || payload?.data || [];

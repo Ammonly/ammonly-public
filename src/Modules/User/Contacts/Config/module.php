@@ -14,7 +14,7 @@ return [
     'table_name' => \App\Core\Tier\Domain\Model\AppTier::from('crm')->moduleTable('contacts'),
     'table_alias' => 'cnt',
     'route_url' => '/contacts',
-    'api_endpoint' => '/htmx/engine/contacts/list',
+    'api_endpoint' => '/api/v1/engine/contacts/list',
     'icon_class' => 'bi bi-person-vcard',
     'description' => 'Contact and person data management module',
     'tier' => 'crm',

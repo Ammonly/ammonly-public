@@ -13,11 +13,11 @@
         "primary", "secondary", "success", "danger", "warning", "info", "indigo", "azure", "purple", "teal",
     ]);
 
-    function escapeHtml(str) {
-        if (globalThis.AmmonlyUtils?.escapeHtml) return globalThis.AmmonlyUtils.escapeHtml(str);
-        return String(str ?? "").replaceAll("&", "&amp;").replaceAll("<", "&lt;")
-            .replaceAll(">", "&gt;").replaceAll('"', "&quot;").replaceAll("'", "&#039;");
-    }
+    const escapeHtml = (val) => globalThis.AmmonlyUtils?.escapeHtml
+        ? globalThis.AmmonlyUtils.escapeHtml(val)
+        : String(val ?? "").replace(/[&<>"']/g, (c) => (
+            { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#039;" }[c]
+        ));
 
     function resolvePolymorphicTarget(val, key, record) {
         let targetModule = record?.[key + "_module"] || "";

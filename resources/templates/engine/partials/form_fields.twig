@@ -23,8 +23,9 @@
 )|values %}
 
 {% set default_layout = (module is defined and module) ? module.getDefaultSectionsLayout() : 'tabs' %}
-{% set current_sections_layout = section_layout
-    |default(sections_layout|default(layout_mode|default(default_layout))) %}
+{% set valid_sec_layouts = ['tabs', 'accordion', 'grouped', 'collapsible', 'cards', 'summary'] %}
+{% set safe_layout_hint = (layout_mode|default('') in valid_sec_layouts) ? layout_mode : default_layout %}
+{% set current_sections_layout = section_layout|default(sections_layout|default(safe_layout_hint)) %}
 {% set resolved_fields_mode = (current_sections_layout in ['accordion', 'grouped', 'collapsible', 'cards'])
     ? 'accordion'
     : (current_sections_layout == 'summary' ? 'summary' : 'tabs') %}

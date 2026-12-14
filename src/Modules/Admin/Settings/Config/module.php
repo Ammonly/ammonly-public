@@ -15,7 +15,7 @@ return [
     'table_name' => \App\Core\Tier\Domain\Model\AppTier::from('panel')->coreTable('settings_records'),
     'table_alias' => 's',
     'route_url' => '/settings/parameters',
-    'api_endpoint' => '/htmx/engine/settings_parameters/list',
+    'api_endpoint' => '/api/v1/engine/settings_parameters/list',
     'icon_class' => 'bi bi-sliders2',
     'description' => 'Global system parameter settings catalog',
     'id' => 8,

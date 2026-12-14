@@ -4,7 +4,7 @@
   @description 8/12 Immutable Content Version History & 1-Click Snapshot Restore panel.
 #}
 {% set can_restore = module is defined and module.isWritable() and can_action('edit', module.name) %}
-{% set active_tier_slug = current_level|default(active_tier|default('panel')) %}
+{% set active_tier_slug = current_level|default(active_tier|default('')) %}
 <section class="p-3 overflow-auto h-100 js-cms-versions-panel"
          data-module="{{ module.name|e('html_attr') }}"
          data-record-id="{{ record_id|default(0)|e('html_attr') }}"

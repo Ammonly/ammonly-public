@@ -15,7 +15,7 @@ return [
     'table_name' => \App\Core\Tier\Domain\Model\AppTier::from('panel')->moduleTable('mail_queue'),
     'table_alias' => 'mq',
     'route_url' => '/mail/queue',
-    'api_endpoint' => '/htmx/engine/mail_queue/list',
+    'api_endpoint' => '/api/v1/engine/mail_queue/list',
     'icon_class' => 'bi bi-envelope-paper',
     'description' => 'Outgoing email dispatch queue and delivery audit logs',
     'id' => 23,

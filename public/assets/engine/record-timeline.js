@@ -138,13 +138,10 @@
         const basePath = document.body.dataset.basePath || '';
         const docLang = encodeURIComponent(document.documentElement.lang || '');
         const langSuffix = docLang ? `&lang=${docLang}` : '';
-        const searchParams = new URLSearchParams(globalThis.location?.search || '');
-        const tierParam = searchParams.get('tier') || searchParams.get('level') || '';
-        const tierSuffix = tierParam ? `&tier=${encodeURIComponent(tierParam)}` : '';
         const apiUrl = `${basePath}/htmx/engine/${modParam}/${recordId}/timeline`
-            + `?page=${page}&limit=${pageSize}${langSuffix}${tierSuffix}`;
+            + `?page=${page}&limit=${pageSize}${langSuffix}`;
 
-        fetch(apiUrl, {
+        globalThis.AmmonlyApiClient.raw(apiUrl, {
             method: 'GET',
             headers: {
                 'Accept': 'application/json',

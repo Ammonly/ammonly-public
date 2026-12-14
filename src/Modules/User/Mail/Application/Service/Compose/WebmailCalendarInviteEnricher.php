@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 /** @license For full copyright and license information, please see the LICENSE.md file. */
 
-namespace App\Modules\Mail\Presentation\Htmx;
+namespace App\Modules\Mail\Application\Service\Compose;
 
 defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 

@@ -13,11 +13,11 @@
     let currentEditingId = null;
     let currentDeletingId = null;
 
-    function escapeHtml(text) {
-        if (!text) return '';
-        return String(text).replaceAll('&', '&amp;').replaceAll('<', '&lt;')
-            .replaceAll('>', '&gt;').replaceAll('"', '&quot;').replaceAll("'", '&#039;');
-    }
+    const escapeHtml = (val) => globalThis.AmmonlyUtils?.escapeHtml
+        ? globalThis.AmmonlyUtils.escapeHtml(val)
+        : String(val ?? "").replace(/[&<>"']/g, (c) => (
+            { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#039;" }[c]
+        ));
 
     function slugify(text) {
         return text ? text.toLowerCase().trim().split(/[^a-z0-9]+/i).filter(Boolean).join('_') : '';
@@ -242,7 +242,7 @@
         }
 
         try {
-            const resp = await fetch(url, {
+            const resp = await globalThis.AmmonlyApiClient.raw(url, {
                 method: method,
                 headers: {
                     'Content-Type': 'application/json',
@@ -330,7 +330,8 @@
         }
 
         try {
-            const resp = await fetch(`/htmx/engine/system_picklists/${picklistId}/values/${currentDeletingId}`, {
+            const deleteUrl = `/htmx/engine/system_picklists/${picklistId}/values/${currentDeletingId}`;
+            const resp = await globalThis.AmmonlyApiClient.raw(deleteUrl, {
                 method: 'DELETE',
                 headers: {
                     'Content-Type': 'application/json',

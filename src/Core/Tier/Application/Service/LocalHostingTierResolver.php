@@ -96,7 +96,7 @@ final class LocalHostingTierResolver
         }
         $tier = AppTier::tryFromProfile(trim($raw));
 
-        return ($tier !== null && !$tier->isPanel()) ? $tier : null;
+        return ($tier !== null && !$tier->isControlPlane()) ? $tier : null;
     }
 
     /**

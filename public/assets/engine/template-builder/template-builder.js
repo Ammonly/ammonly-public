@@ -13,6 +13,9 @@
 
 (function (root) {
     const __t = (s) => (globalThis.AmmonlyUtils?.t || globalThis.t)?.(s) ?? s;
+    const askConfirm = (msg) => (globalThis.AmmonlyModal?.confirm
+        ? globalThis.AmmonlyModal.confirm(msg)
+        : Promise.resolve(typeof globalThis["confirm"] !== "function" || Boolean(globalThis["confirm"](msg))));
     let grid = null;
     let activeBlocks = [];
     let activeScope = "record";
@@ -215,7 +218,8 @@
         modal?.show();
 
         try {
-            const resp = await fetch(`/api/v1/engine/fields?module=${encodeURIComponent(targetModuleName)}`);
+            const resp = await globalThis.AmmonlyApiClient.raw(
+                `/api/v1/engine/fields?module=${encodeURIComponent(targetModuleName)}`);
             const res = await resp.json();
             const fields = res?.data?.fields ?? [];
             const fieldsHtml = root.AmmonlyTemplateBuilderPropsModal?.renderModalFields(
@@ -348,8 +352,8 @@
         root.AmmonlyTemplateBuilderUi?.setupFullscreenHandlers(rootEl, fullscreenBtn, grid);
         root.AmmonlyTemplateBuilderUi?.setupVariableClipboard();
 
-        document.getElementById("btn-clear-canvas")?.addEventListener("click", () => {
-            if (globalThis.confirm(__t("Are you sure you want to remove all blocks from the canvas?"))) {
+        document.getElementById("btn-clear-canvas")?.addEventListener("click", async () => {
+            if (await askConfirm(__t("Are you sure you want to remove all blocks from the canvas?"))) {
                 grid.removeAll(true);
                 activeBlocks = [];
                 syncOutputs(blocksInput, bodyInput);

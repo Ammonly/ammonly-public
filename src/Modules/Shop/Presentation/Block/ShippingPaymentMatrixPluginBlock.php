@@ -10,21 +10,21 @@ defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
 use App\Core\Layout\Domain\Contract\BlockInterface;
 use App\Modules\Shop\Application\Service\StorefrontConfigService;
-use App\Modules\Shop\Checkout\Domain\Repository\ShopShippingAndPaymentMethodRepositoryInterface;
+use App\Modules\Shop\Application\Service\StorefrontShippingPaymentMatrixService;
 use Yiisoft\Translator\TranslatorInterface;
 
 /**
  * Dynamic Shipping Rates & Payment Methods Matrix Plugin Block (`{{ plugin:shipping_payment_matrix }}`).
  *
  * Renders live shipping fees, optional free-shipping threshold, and accepted B2C/B2B payment methods
- * directly from `ShopShippingAndPaymentMethodRepositoryInterface` and `StorefrontConfigService`.
+ * via `StorefrontShippingPaymentMatrixService` and `StorefrontConfigService`.
  */
 final readonly class ShippingPaymentMatrixPluginBlock implements BlockInterface
 {
     public function __construct(
         private ?StorefrontConfigService $configService = null,
         private ?TranslatorInterface $translator = null,
-        private ?ShopShippingAndPaymentMethodRepositoryInterface $methodRepository = null
+        private ?StorefrontShippingPaymentMatrixService $matrixService = null
     ) {
     }
 
@@ -34,10 +34,10 @@ final readonly class ShippingPaymentMatrixPluginBlock implements BlockInterface
     public function render(array $options = []): string
     {
         $cfg = $this->configService ?? new StorefrontConfigService();
-        $repo = $this->methodRepository ?? StorefrontConfigService::createDefaultMethodRepository();
+        $service = $this->matrixService ?? new StorefrontShippingPaymentMatrixService();
         $lang = strtolower(trim((string) ($options['language_code'] ?? $cfg->defaultLocale())));
         $curr = htmlspecialchars($cfg->defaultCurrency(), ENT_QUOTES, 'UTF-8');
-        $shippingMethods = $repo->findActiveShippingMethods(true);
+        $shippingMethods = $service->findActiveShippingMethods(true);
         $rawThreshold = $this->resolveFreeShippingThreshold($shippingMethods, $cfg);
 
         $shipTitle = $this->t('matrix_shipping_title', 'Current Shipping Methods & Rates', $lang);
@@ -71,7 +71,7 @@ final readonly class ShippingPaymentMatrixPluginBlock implements BlockInterface
 
         $payTitle = $this->t('matrix_payments_title', 'Accepted Payment Methods', $lang);
         $payList = '';
-        foreach ($repo->findActivePaymentMethods() as $pm) {
+        foreach ($service->findActivePaymentMethods() as $pm) {
             $pName = $this->t('payment_method_' . $pm['code'], (string) $pm['name'], $lang);
             $surcharge = (float) ($pm['surcharge_fee_gross'] ?? 0.0);
             if ($surcharge > 0.0) {

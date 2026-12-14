@@ -15,7 +15,7 @@
 {% set studio_uid = (studio_kind|default('html')) ~ '-' ~ (record_id|default('new')) %}
 {% set can_edit_studio = (view_mode|default('detail') in ['create', 'edit'])
     or (module is defined and module.isWritable() and can_action('edit', module.name)) %}
-{% set active_tier_slug = current_level|default(active_tier|default('panel')) %}
+{% set active_tier_slug = current_level|default(active_tier|default('')) %}
 {% set safe_preview_url = preview_url|default('') %}
 {% set is_tpl_preview = safe_preview_url != ''
     and module.name|default('') == 'view_templates'

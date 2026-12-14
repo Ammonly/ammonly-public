@@ -55,7 +55,7 @@ final readonly class SqlTierApiMetadataCatalogRepository implements TierApiMetad
             $stmt = $this->pdo->prepare($sql);
             $params = [];
             if ($useTierFilter) {
-                $params = [':tid' => $tier->tierId(), ':is_panel' => $tier->isPanel() ? 1 : 0];
+                $params = [':tid' => $tier->tierId(), ':is_panel' => $tier->isControlPlane() ? 1 : 0];
             }
             $stmt->execute($params);
             $rows = $stmt->fetchAll(PDO::FETCH_ASSOC);
@@ -128,7 +128,7 @@ final readonly class SqlTierApiMetadataCatalogRepository implements TierApiMetad
 
         try {
             $startedTx = !$this->pdo->inTransaction() && $this->pdo->beginTransaction();
-            if (!$tier->isPanel()) {
+            if (!$tier->isControlPlane()) {
                 $this->pdo->prepare("DELETE FROM `{$tierMethodsTable}` WHERE `tier_id` != :tid")
                     ->execute([':tid' => $tier->tierId()]);
             }

@@ -78,10 +78,12 @@
         collapsible_subheadings: { label: "Collapsible H3 Subsections (0 / 1)", type: "number", placeholder: "1" },
     };
 
-    function getCsrfToken() {
-        return globalThis.AmmonlyUtils?.getCsrfToken?.()
-            || document.querySelector('meta[name="csrf-token"]')?.getAttribute("content") || "";
-    }
+    const getCsrfToken = () => globalThis.AmmonlyApiClient?.getCsrfToken?.()
+        || globalThis.AmmonlyUtils?.getCsrfToken?.()
+        || (typeof document !== "undefined"
+            ? (document.querySelector?.('meta[name="csrf-token"]')?.getAttribute?.("content")
+                || document.querySelector?.('meta[name="csrf-token"]')?.content || "")
+            : "");
 
     function parseJsonObj(raw) {
         try {
@@ -94,19 +96,19 @@
         const mod = root.dataset.module || "layout_widgets";
         const id = Number.parseInt(root.dataset.recordId || "0", 10);
         const basePath = root.dataset.basePath || "";
-        const tier = (root.dataset.tier || "").trim();
-        const qs = tier ? `?tier=${encodeURIComponent(tier)}` : "";
-        return `${basePath}/api/v1/engine/${encodeURIComponent(mod)}/${id}${qs}`;
+        return `${basePath}/api/v1/engine/${encodeURIComponent(mod)}/${id}`;
     }
 
     async function putRecord(root, payload) {
-        const resp = await globalThis.fetch(buildApiUrl(root), {
+        const tier = (root.dataset.tier || "").trim();
+        const resp = await globalThis.AmmonlyApiClient.raw(buildApiUrl(root), {
             method: "PUT",
             headers: {
                 "Content-Type": "application/json",
                 "Accept": "application/json",
                 "X-CSRF-Token": getCsrfToken(),
                 "X-Requested-With": "XMLHttpRequest",
+                ...(tier ? { "X-Admin-Tier": tier } : {}),
             },
             body: JSON.stringify(payload),
         });

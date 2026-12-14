@@ -150,12 +150,19 @@ final readonly class TranslationAndMenuConfigurator
             $this->localeContext,
             new \App\Core\Translation\Infrastructure\Source\ExactCatalogMessageLookup($messageSource)
         ));
-        $tierContextService = new \App\Core\Tier\Application\Service\AdminTierContextService(
-            $session,
-            null,
-            new \App\Core\Tier\Application\Service\TierTopologyService($pdo)
+        \App\Core\Template\Infrastructure\Twig\LazyTwigRuntimeLoader::registerLazyExtension(
+            $twig,
+            TwigTierModuleExtension::class,
+            static fn(): TwigTierModuleExtension => new TwigTierModuleExtension(
+                $metadataRepo,
+                $activeTier,
+                new \App\Core\Tier\Application\Service\AdminTierContextService(
+                    $session,
+                    null,
+                    new \App\Core\Tier\Application\Service\TierTopologyService($pdo)
+                )
+            )
         );
-        $twig->addExtension(new TwigTierModuleExtension($metadataRepo, $activeTier, $tierContextService));
         $twig->addExtension(new \App\Modules\Mail\Presentation\Twig\TwigMailSanitizerExtension());
 
         $menuRepository = new SqlMenuRepository($pdo, $prefix, $appProfile);
@@ -176,9 +183,10 @@ final readonly class TranslationAndMenuConfigurator
             ? $menuOptions['tierApiClient']
             : null;
         $menuSource = $tierApiClient ?? $this->menuApiController;
-        $sidebarMenuBlock = new SidebarMenuBlock($menuSource, $twig);
-        $navigationMenuBlock = new NavigationMenuBlock($menuSource, $twig);
-        $feed = new ActiveNotificationFeedService(new SqlNotificationFeedRepository($pdo, $prefix));
+        $feed = null;
+        $resolveFeed = static function () use (&$feed, $pdo, $prefix): ActiveNotificationFeedService {
+            return $feed ??= new ActiveNotificationFeedService(new SqlNotificationFeedRepository($pdo, $prefix));
+        };
         $menuController = $this->menuApiController;
         \App\Core\Template\Infrastructure\Twig\LazyTwigRuntimeLoader::registerLazyExtension(
             $twig,
@@ -188,31 +196,42 @@ final readonly class TranslationAndMenuConfigurator
 
         $trans = $this->translator;
         $container = $this->createContainer([
-            SidebarMenuBlock::class              => $sidebarMenuBlock,
-            NavigationMenuBlock::class           => $navigationMenuBlock,
-            NotificationBannerPluginBlock::class => new NotificationBannerPluginBlock($feed, $twig, $trans),
-            NotificationsBellPluginBlock::class  => new NotificationsBellPluginBlock($feed, $twig, $trans),
-            AiCopilotLauncherPluginBlock::class  => $this->createAiCopilotBlock(
-                $pdo,
-                $permissionGuard,
-                $permissionContextFactory,
-                $activeTier,
-                $twig
-            ),
-            \App\Core\Analytics\Presentation\Block\GoogleTagPluginBlock::class =>
-                new \App\Core\Analytics\Presentation\Block\GoogleTagPluginBlock(
-                    new \App\Core\Analytics\Application\Service\GoogleTagConfigResolver(
-                        new \App\Core\Analytics\Infrastructure\Repository\SqlTierGoogleTagSettingsProvider(
-                            $pdo,
-                            $activeTier,
-                            $prefix
-                        ),
-                        new \App\Core\Cms\Infrastructure\Repository\SqlRichMediaIntegrationRepository($pdo, $prefix)
-                    ),
-                    $twig
+            SidebarMenuBlock::class              => static fn(): SidebarMenuBlock =>
+                new SidebarMenuBlock($menuSource, $twig),
+            NavigationMenuBlock::class           => static fn(): NavigationMenuBlock =>
+                new NavigationMenuBlock($menuSource, $twig),
+            NotificationBannerPluginBlock::class => static fn(): NotificationBannerPluginBlock =>
+                new NotificationBannerPluginBlock($resolveFeed(), $twig, $trans),
+            NotificationsBellPluginBlock::class  => static fn(): NotificationsBellPluginBlock =>
+                new NotificationsBellPluginBlock($resolveFeed(), $twig, $trans),
+            AiCopilotLauncherPluginBlock::class  => static fn(): AiCopilotLauncherPluginBlock =>
+                self::createAiCopilotBlock(
+                    $pdo, $permissionGuard, $permissionContextFactory, $activeTier, $twig, $trans
                 ),
+            \App\Core\Analytics\Presentation\Block\GoogleTagPluginBlock::class =>
+                static fn(): \App\Core\Analytics\Presentation\Block\GoogleTagPluginBlock =>
+                    new \App\Core\Analytics\Presentation\Block\GoogleTagPluginBlock(
+                        new \App\Core\Analytics\Application\Service\GoogleTagConfigResolver(
+                            new \App\Core\Analytics\Infrastructure\Repository\SqlTierGoogleTagSettingsProvider(
+                                $pdo,
+                                $activeTier,
+                                $prefix
+                            ),
+                            new \App\Core\Cms\Infrastructure\Repository\SqlRichMediaIntegrationRepository($pdo, $prefix)
+                        ),
+                        $twig
+                    ),
         ], $twig, $trans);
 
+        $this->registerPositionAndStorefrontExtensions($twig, $tierApiClient, $container, $prefix);
+    }
+
+    private function registerPositionAndStorefrontExtensions(
+        TwigEnvironment $twig,
+        ?\App\Core\Api\Client\TierApiClientInterface $tierApiClient,
+        \Psr\Container\ContainerInterface $container,
+        string $prefix,
+    ): void {
         $positionManager = new PositionManager(
             $tierApiClient ?? $this->layoutApiController,
             $container,
@@ -220,7 +239,13 @@ final readonly class TranslationAndMenuConfigurator
             chromeRenderer: new ModuleChromeRenderer($twig),
             pluginProvider: $this->layoutApiController
         );
-        $twig->addExtension(new TwigPositionExtension($positionManager));
+        $permExt = $twig->hasExtension(\App\Core\Security\Twig\TwigPermissionExtension::class)
+            ? $twig->getExtension(\App\Core\Security\Twig\TwigPermissionExtension::class)
+            : null;
+        $twig->addExtension(new TwigPositionExtension(
+            $positionManager,
+            $permExt instanceof \App\Core\Security\Twig\TwigPermissionExtension ? $permExt : null
+        ));
         if (!$twig->hasExtension(SafeStorefrontUrlTwigExtension::class)) {
             $twig->addExtension(new SafeStorefrontUrlTwigExtension());
         }
@@ -229,12 +254,13 @@ final readonly class TranslationAndMenuConfigurator
         }
     }
 
-    private function createAiCopilotBlock(
+    private static function createAiCopilotBlock(
         PDO $pdo,
         PermissionGuard $permissionGuard,
         PermissionContextFactory $permissionContextFactory,
         AppTier $activeTier,
         TwigEnvironment $twig,
+        TranslatorInterface $translator,
     ): AiCopilotLauncherPluginBlock {
         $aiLimits = new AiRuntimeLimitsConfig($pdo);
         $aiAvailGate = new AiChatAvailabilityGate(
@@ -250,12 +276,12 @@ final readonly class TranslationAndMenuConfigurator
             $activeTier,
             $aiLimits,
             $twig,
-            $this->translator
+            $translator
         );
     }
 
     /**
-     * @param array<string, object> $services
+     * @param array<string, object|\Closure> $services
      */
     private function createContainer(
         array $services,
@@ -267,9 +293,9 @@ final readonly class TranslationAndMenuConfigurator
 
         return new class($services, $resolver, $checker) implements ContainerInterface {
             /**
-             * @param array<string, object>        $services
-             * @param \Closure(string): ?object    $resolver
-             * @param \Closure(string): bool       $checker
+             * @param array<string, object|\Closure> $services
+             * @param \Closure(string): ?object      $resolver
+             * @param \Closure(string): bool         $checker
              */
             public function __construct(
                 private array $services,
@@ -281,6 +307,10 @@ final readonly class TranslationAndMenuConfigurator
             public function get(string $id): mixed
             {
                 if (isset($this->services[$id])) {
+                    if ($this->services[$id] instanceof \Closure) {
+                        $this->services[$id] = ($this->services[$id])();
+                    }
+
                     return $this->services[$id];
                 }
                 $instance = ($this->resolver)($id);

@@ -46,12 +46,12 @@ class IdentityTierBindingGuard
     private function evaluateIssuerTierAttribute(AppTier $targetTier, mixed $issuerTier): ?bool
     {
         if ($issuerTier instanceof AppTier) {
-            return $issuerTier->isPanel() || $issuerTier === $targetTier;
+            return $issuerTier->isControlPlane() || $issuerTier === $targetTier;
         }
         if (is_string($issuerTier) && trim($issuerTier) !== '') {
             $resolvedIssuer = AppTier::tryFrom($issuerTier) ?? AppTier::tryFromProfile($issuerTier);
 
-            return $resolvedIssuer !== null && ($resolvedIssuer->isPanel() || $resolvedIssuer === $targetTier);
+            return $resolvedIssuer !== null && ($resolvedIssuer->isControlPlane() || $resolvedIssuer === $targetTier);
         }
 
         return null;
@@ -76,7 +76,7 @@ class IdentityTierBindingGuard
             return false;
         }
 
-        return $actorTier->isPanel() || $actorTier === $targetTier;
+        return $actorTier->isControlPlane() || $actorTier === $targetTier;
     }
 
     /**
@@ -87,7 +87,7 @@ class IdentityTierBindingGuard
         if (isset($apiKey->tierId) && is_numeric($apiKey->tierId)) {
             $keyTier = AppTier::tryFromTierId((int) $apiKey->tierId);
             if ($keyTier !== null) {
-                if ($keyTier->isPanel()) {
+                if ($keyTier->isControlPlane()) {
                     return true;
                 }
                 return $keyTier === $targetTier;

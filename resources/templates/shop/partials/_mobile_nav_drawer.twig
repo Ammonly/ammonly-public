@@ -154,6 +154,38 @@
             {% if customer %}
                 <p class="shop-drawer-account-email text-truncate">{{ customer.email }}</p>
                 <div class="shop-drawer-links-grid">
+                    {% if storefront_user_menu is defined and storefront_user_menu is not empty %}
+                        {% for drw_u in storefront_user_menu %}
+                            {% set d_raw = drw_u.route_url|default(drw_u.routeUrl|default(''))|trim %}
+                            {% set d_href = d_raw starts with '/shop/' ? (base_url ~ (d_raw|slice(5)))
+                                : (d_raw == '/shop' ? base_url : d_raw) %}
+                            {% set d_is_wl = '/wishlist' in d_href %}
+                            {% if d_href != '' and (not d_is_wl or eff_wl) %}
+                                {% set d_key = drw_u.label|default(drw_u.name|default('')) %}
+                                {% set d_lbl = (d_key|trans('shop')) != d_key
+                                    ? (d_key|trans('shop')) : ((d_key|trans('menu'))|default(d_key)) %}
+                                {% set d_ico = drw_u.icon_class|default('bi bi-chevron-right') %}
+                                {% set d_cnt = '/tickets' in d_href ? (customer_tickets_count|default(0))
+                                    : ('/inquiries' in d_href ? (customer_inquiries_count|default(0)) : 0) %}
+                                <a class="shop-drawer-link" href="{{ d_href|e('html_attr') }}">
+                                    <i class="{{ d_ico|e('html_attr') }}" aria-hidden="true"></i>
+                                    <span>{{ d_lbl }}</span>
+                                    {% if d_is_wl %}
+                                        <span class="shop-wishlist-badge ms-auto tabular-nums
+                                                     {{ wishlist_count|default(0) == 0 ? 'is-empty' : '' }}"
+                                              data-shop-wishlist-badge="1"
+                                              {% if wishlist_count|default(0) == 0 %}hidden{% endif %}>
+                                            {{- wishlist_count|default(0) -}}
+                                        </span>
+                                    {% elseif d_cnt > 0 %}
+                                        <span class="shop-badge shop-badge--featured ms-auto tabular-nums">
+                                            {{ d_cnt }}
+                                        </span>
+                                    {% endif %}
+                                </a>
+                            {% endif %}
+                        {% endfor %}
+                    {% else %}
                     <a class="shop-drawer-link" href="{{ base_url|e('html_attr') }}/account">
                         <i class="bi bi-person-circle" aria-hidden="true"></i>
                         <span>{{ 'account'|trans('shop')|default('Account') }}</span>
@@ -196,6 +228,7 @@
                         <i class="bi bi-shield-lock" aria-hidden="true"></i>
                         <span>{{ 'account_privacy_nav'|trans('shop')|default('Privacy & Cookies') }}</span>
                     </a>
+                    {% endif %}
                 </div>
                 <form action="{{ base_url|e('html_attr') }}/logout" method="POST" class="mt-2">
                     {{ csrf_field()|raw }}

@@ -11,6 +11,7 @@ defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 use App\Core\Bootstrap\Configurator\BootstrapRouteDispatcher;
 use App\Core\Bootstrap\Configurator\SecurityAndTemplateConfigurator;
 use App\Core\Bootstrap\Dispatcher\SalesWorkflowRouteDispatcher;
+use App\Core\Bootstrap\Support\LazyServiceProxyFactory;
 use App\Core\Engine\Application\Security\PermissionContextFactory;
 use App\Core\Engine\Application\Security\PermissionGuard;
 use App\Core\Engine\Application\Service\CartConversionCatalogPricer;
@@ -68,91 +69,119 @@ final readonly class SalesWorkflowBootstrapProvider
         PermissionContextFactory $contextFactory,
         array $options = []
     ): array {
-        $panelPrefix = AppTier::panel()->prefix();
-        $activePrefix = (new TierPrefixResolver(pdo: $pdo))->resolvePrefix();
-        $crmPrefix = $activePrefix !== $panelPrefix ? $activePrefix : (new TierPrefixResolver())->resolvePrefix('crm');
-        $mappingService = ($options['mapping_service'] ?? null) instanceof DataMappingApplicationService
-            ? $options['mapping_service']
-            : null;
-        $permissionGuard = $this->resolvePermissionGuard($options, $sec, $pdo);
-        $cartNotifier = $this->resolveOptionalService(
-            $options,
-            'cart_conversion_notifier',
-            CartConversionNotifierInterface::class,
-            static fn(): ?object => $pdo !== null ? ShopCartCrmSyncService::createFromPdo($pdo) : null
-        );
-        $inquiryNotifier = $this->resolveOptionalService(
-            $options,
-            'inquiry_sync_notifier',
-            InquirySyncNotifierInterface::class,
-            static fn(): ?object => $pdo !== null ? ShopInquiryCrmSyncService::createFromPdo($pdo) : null
-        );
+        /** @var array<string, mixed>|null $core */
+        $core = null;
+        $self = $this;
+        $psr17 = $this->psr17Factory;
+        $resolveCore = static function () use (
+            &$core, $self, $psr17, $pdo, $sec, $metadataRepo, $crudService, $inventoryService, $contextFactory, $options
+        ): array {
+            if ($core !== null) {
+                return $core;
+            }
+            $panelPrefix = AppTier::panel()->prefix();
+            $activePrefix = (new TierPrefixResolver(pdo: $pdo))->resolvePrefix();
+            $crmPrefix = $activePrefix !== $panelPrefix
+                ? $activePrefix
+                : (new TierPrefixResolver())->resolvePrefix('crm');
+            $mappingService = ($options['mapping_service'] ?? null) instanceof DataMappingApplicationService
+                ? $options['mapping_service']
+                : null;
+            $permissionGuard = $self->resolvePermissionGuard($options, $sec, $pdo);
+            $cartNotifier = $self->resolveOptionalService(
+                $options,
+                'cart_conversion_notifier',
+                CartConversionNotifierInterface::class,
+                static fn(): ?object => $pdo !== null ? ShopCartCrmSyncService::createFromPdo($pdo) : null
+            );
+            $inquiryNotifier = $self->resolveOptionalService(
+                $options,
+                'inquiry_sync_notifier',
+                InquirySyncNotifierInterface::class,
+                static fn(): ?object => $pdo !== null ? ShopInquiryCrmSyncService::createFromPdo($pdo) : null
+            );
+            $pipeline = new RecordConversionPipelineService(
+                crudService: $crudService,
+                inventoryService: $inventoryService,
+                metadataRepo: $metadataRepo,
+                dataMappingService: $mappingService,
+                catalogPricer: new CartConversionCatalogPricer(tablePrefix: $crmPrefix),
+                soldItemsProvisioner: new SoldItemsProvisioner($crmPrefix),
+                cartConversionNotifier: $cartNotifier,
+                permissionGuard: $permissionGuard,
+                pdo: $pdo,
+                tablePrefix: $crmPrefix,
+                opportunityLinker: new OpportunityRelationLinker($crmPrefix),
+            );
+            $conversationService = new InquiriesConversationService(
+                conversationRepo: new SqlInquiriesConversationRepository($pdo, $crmPrefix),
+                crudService: $crudService,
+                permissionGuard: $permissionGuard,
+                syncNotifier: $inquiryNotifier,
+            );
+            $validation = new RequestValidationService();
 
-        $pipeline = new RecordConversionPipelineService(
-            crudService: $crudService,
-            inventoryService: $inventoryService,
-            metadataRepo: $metadataRepo,
-            dataMappingService: $mappingService,
-            catalogPricer: new CartConversionCatalogPricer(tablePrefix: $crmPrefix),
-            soldItemsProvisioner: new SoldItemsProvisioner($crmPrefix),
-            cartConversionNotifier: $cartNotifier,
-            permissionGuard: $permissionGuard,
-            pdo: $pdo,
-            tablePrefix: $crmPrefix,
-            opportunityLinker: new OpportunityRelationLinker($crmPrefix),
-        );
+            return $core = [
+                'crm_prefix' => $crmPrefix,
+                'guard' => $permissionGuard,
+                'validation' => $validation,
+                'pipeline' => $pipeline,
+                'conversation' => $conversationService,
+                'inquiries_htmx' => new InquiriesHtmxController(
+                    $conversationService, $sec->twig, $psr17, $contextFactory, $validation
+                ),
+                'inquiries_web' => new InquiriesConversionWebController(
+                    $pipeline, $contextFactory, $psr17, $validation
+                ),
+                'carts_web' => new CartsConversionWebController(
+                    $pipeline, $contextFactory, $psr17, $validation
+                ),
+                'sales_api' => new SalesConversionApiController(
+                    $pipeline, $contextFactory, $psr17, $validation
+                ),
+            ];
+        };
 
-        $conversationService = new InquiriesConversationService(
-            conversationRepo: new SqlInquiriesConversationRepository($pdo, $crmPrefix),
-            crudService: $crudService,
-            permissionGuard: $permissionGuard,
-            syncNotifier: $inquiryNotifier,
-        );
-
-        $validation = new RequestValidationService();
-        $inquiriesHtmx = new InquiriesHtmxController(
-            $conversationService,
-            $sec->twig,
-            $this->psr17Factory,
-            $contextFactory,
-            $validation
-        );
-        $inquiriesWeb = new InquiriesConversionWebController(
-            $pipeline,
-            $contextFactory,
-            $this->psr17Factory,
-            $validation
-        );
-        $cartsWeb = new CartsConversionWebController(
-            $pipeline,
-            $contextFactory,
-            $this->psr17Factory,
-            $validation
-        );
-        $salesConversionApi = new SalesConversionApiController(
-            $pipeline,
-            $contextFactory,
-            $this->psr17Factory,
-            $validation
-        );
-        $apis = ['sales_conversion' => $salesConversionApi];
+        $apis = [
+            'sales_conversion' => LazyServiceProxyFactory::proxy(
+                SalesConversionApiController::class,
+                static fn(): SalesConversionApiController => $resolveCore()['sales_api']
+            ),
+        ];
         if ($pdo instanceof PDO) {
-            $apis['invoices'] = $this->createInvoicesApiController(
-                $pdo,
-                $crmPrefix,
-                $contextFactory,
-                $permissionGuard,
-                $validation
+            $apis['invoices'] = LazyServiceProxyFactory::proxy(
+                \App\Modules\User\Invoices\Presentation\Api\InvoicesApiController::class,
+                function () use ($pdo, $contextFactory, $resolveCore): object {
+                    $c = $resolveCore();
+                    return $this->createInvoicesApiController(
+                        $pdo, $c['crm_prefix'], $contextFactory, $c['guard'], $c['validation']
+                    );
+                }
             );
         }
 
         return [
             'apis' => $apis,
-            'conversion_pipeline' => $pipeline,
-            'inquiries_conversation_service' => $conversationService,
-            'inquiries_htmx' => $inquiriesHtmx,
-            'inquiries_conversion_web' => $inquiriesWeb,
-            'carts_conversion_web' => $cartsWeb,
+            'conversion_pipeline' => LazyServiceProxyFactory::proxy(
+                RecordConversionPipelineService::class,
+                static fn(): RecordConversionPipelineService => $resolveCore()['pipeline']
+            ),
+            'inquiries_conversation_service' => LazyServiceProxyFactory::proxy(
+                InquiriesConversationService::class,
+                static fn(): InquiriesConversationService => $resolveCore()['conversation']
+            ),
+            'inquiries_htmx' => LazyServiceProxyFactory::proxy(
+                InquiriesHtmxController::class,
+                static fn(): InquiriesHtmxController => $resolveCore()['inquiries_htmx']
+            ),
+            'inquiries_conversion_web' => LazyServiceProxyFactory::proxy(
+                InquiriesConversionWebController::class,
+                static fn(): InquiriesConversionWebController => $resolveCore()['inquiries_web']
+            ),
+            'carts_conversion_web' => LazyServiceProxyFactory::proxy(
+                CartsConversionWebController::class,
+                static fn(): CartsConversionWebController => $resolveCore()['carts_web']
+            ),
         ];
     }
 

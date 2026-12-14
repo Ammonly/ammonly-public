@@ -68,6 +68,7 @@
                         ? contextual_route : ('/' ~ contextual_route) %}
                     {% set contextual_route = current_base ~ route_suffix %}
                 {% endif %}
+                {% set create_mode_attr = module.createPresentationMode|default('page') %}
                 <a href="{{ contextual_route ~ '/create' }}"
                    class="engine-add-record-btn btn-add-record-modal
                           {{ ((not module.hasList and not module.supportsCards())
@@ -75,7 +76,12 @@
                    id="btn-add-record-{{ module.name|e('html_attr') }}"
                    data-module="{{ module.name|e('html_attr') }}"
                    data-route="{{ contextual_route|e('html_attr') }}"
-                   data-presentation="{{ module.createPresentationMode|default('page') }}"
+                   data-presentation="{{ create_mode_attr }}"
+                   {% if create_mode_attr != 'modal' %}
+                       data-amm-nav="workspace"
+                       data-amm-action="create"
+                       data-amm-module="{{ module.name|e('html_attr') }}"
+                   {% endif %}
                    title="{{ 'add_record'|trans('action')|default('Add New Record') }}"
                    aria-label="{{ 'add_record'|trans('action')|default('Add New Record') }}">
                     <i class="bi bi-plus-lg" aria-hidden="true"></i>

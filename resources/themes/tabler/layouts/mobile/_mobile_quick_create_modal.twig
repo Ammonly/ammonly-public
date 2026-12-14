@@ -5,7 +5,7 @@
   @description Mobile modal bottom sheet for 1-tap quick entity creation.
   @package Ammonly\User\Layouts\Mobile
 #}
-{% if app_profile == 'crm' %}
+{% if 'sales' in (active_tier_capabilities|default([])) %}
 <div class="modal fade mobile-action-sheet"
      id="modal-mobile-quick-create"
      tabindex="-1"
@@ -27,7 +27,7 @@
             </div>
             <div class="modal-body p-3">
                 <div class="row g-2">
-                    {% if can_action('contacts', 'create') %}
+                    {% if can_action('create', 'contacts') %}
                     <div class="col-6">
                         <a href="{{ base_path|default('') }}/contacts/create"
                            class="btn btn-outline-primary w-100 py-3 d-flex flex-column align-items-center
@@ -39,7 +39,7 @@
                         </a>
                     </div>
                     {% endif %}
-                    {% if can_action('companies', 'create') %}
+                    {% if can_action('create', 'companies') %}
                     <div class="col-6">
                         <a href="{{ base_path|default('') }}/companies/create"
                            class="btn btn-outline-info w-100 py-3 d-flex flex-column align-items-center
@@ -51,7 +51,7 @@
                         </a>
                     </div>
                     {% endif %}
-                    {% if can_action('opportunities', 'create') %}
+                    {% if can_action('create', 'opportunities') %}
                     <div class="col-6">
                         <a href="{{ base_path|default('') }}/opportunities/create"
                            class="btn btn-outline-warning w-100 py-3 d-flex flex-column align-items-center
@@ -63,7 +63,7 @@
                         </a>
                     </div>
                     {% endif %}
-                    {% if can_action('products', 'create') %}
+                    {% if can_action('create', 'products') %}
                     <div class="col-6">
                         <a href="{{ base_path|default('') }}/products/create"
                            class="btn btn-outline-purple w-100 py-3 d-flex flex-column align-items-center
@@ -75,7 +75,7 @@
                         </a>
                     </div>
                     {% endif %}
-                    {% if can_action('project_tasks', 'create') %}
+                    {% if can_action('create', 'project_tasks') %}
                     <div class="col-6">
                         <a href="{{ base_path|default('') }}/project-tasks/create"
                            class="btn btn-outline-success w-100 py-3 d-flex flex-column align-items-center
@@ -87,7 +87,7 @@
                         </a>
                     </div>
                     {% endif %}
-                    {% if can_action('tickets', 'create') %}
+                    {% if can_action('create', 'tickets') %}
                     <div class="col-6">
                         <a href="{{ base_path|default('') }}/tickets/create"
                            class="btn btn-outline-danger w-100 py-3 d-flex flex-column align-items-center

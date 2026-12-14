@@ -9,6 +9,7 @@ namespace App\Core\Layout\Application\Service;
 defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
 use App\Core\Security\Tier\Policy\StorefrontViewAccessPolicy;
+use App\Core\Security\Tier\Policy\VisibilityAccessEvaluator;
 use DateTimeImmutable;
 use Exception;
 
@@ -52,36 +53,27 @@ final readonly class ModuleDisplayConditionEvaluator
     {
         $conditions = [
             'language_code' => (string) ($pluginRow['language_code'] ?? '*'),
-            'view_access'   => (string) ($pluginRow['view_access'] ?? 'guest'),
-            'publish_up'    => $pluginRow['publish_up'] ?? null,
-            'publish_down'  => $pluginRow['publish_down'] ?? null,
-            'owner'         => $pluginRow['owner'] ?? null,
-            'co_owners'     => $pluginRow['co_owners'] ?? null,
+            'view_access' => $pluginRow['view_access'] ?? 'guest',
+            'allowed_profile_ids' => $pluginRow['allowed_profile_ids'] ?? null,
+            'allowed_access_ids' => $pluginRow['allowed_access_ids'] ?? null,
+            'publish_up' => $pluginRow['publish_up'] ?? null, 'publish_down' => $pluginRow['publish_down'] ?? null,
+            'owner' => $pluginRow['owner'] ?? null, 'co_owners' => $pluginRow['co_owners'] ?? null,
         ];
         $widgetType = strtolower(trim((string) ($pluginRow['widget_type'] ?? '')));
         $blockClass = trim((string) ($pluginRow['block_class'] ?? ''));
-        if (
-            $widgetType === 'document_folders_tree'
-            || str_ends_with($blockClass, 'DocumentFoldersTreePluginBlock')
-        ) {
+        if ($widgetType === 'document_folders_tree' || str_ends_with($blockClass, 'DocumentFoldersTreePluginBlock')) {
             $conditions['modules'] = ['documents'];
             $conditions['view_types'] = ['list'];
         }
         $assignment = strtolower(trim((string) ($pluginRow['menu_assignment'] ?? 'all')));
         $rawIds = trim((string) ($pluginRow['assigned_menu_ids'] ?? ''));
-        $ids = [];
-        if ($rawIds !== '' && preg_match_all('/\d+/', $rawIds, $m) > 0) {
-            $ids = array_values(array_filter(array_map('intval', $m[0])));
-        }
+        $ids = ($rawIds !== '' && preg_match_all('/\d+/', $rawIds, $m) > 0)
+            ? array_values(array_filter(array_map('intval', $m[0]))) : [];
         $this->appendParamConditions($conditions, $pluginRow['params_json'] ?? null);
-        if ($assignment === 'none') {
+        if ($assignment === 'none' || ($assignment === 'selected' && $ids === [])) {
             $conditions['menu_assignment_mode'] = 'none';
         } elseif ($assignment === 'selected') {
-            if ($ids === []) {
-                $conditions['menu_assignment_mode'] = 'none';
-            } else {
-                $conditions['menu_item_ids'] = $ids;
-            }
+            $conditions['menu_item_ids'] = $ids;
         } elseif ($assignment === 'except' && $ids !== []) {
             $conditions['excluded_menu_ids'] = $ids;
         }
@@ -96,8 +88,17 @@ final readonly class ModuleDisplayConditionEvaluator
         $conditions['include_child_items'] = !is_array($params)
             || !array_key_exists('include_child_items', $params)
             || (bool) $params['include_child_items'];
-        if (is_array($params) && isset($params['show_on']) && is_scalar($params['show_on'])) {
+        if (!is_array($params)) {
+            return;
+        }
+        if (isset($params['show_on']) && is_scalar($params['show_on'])) {
             $conditions['show_on'] = strtolower(trim((string) $params['show_on']));
+        }
+        $listKeys = ['capabilities', 'permissions', 'modules', 'excluded_modules', 'view_types', 'excluded_view_types'];
+        foreach ($listKeys as $k) {
+            if (isset($params[$k]) && is_array($params[$k]) && $params[$k] !== []) {
+                $conditions[$k] = array_values($params[$k]);
+            }
         }
     }
 
@@ -107,14 +108,15 @@ final readonly class ModuleDisplayConditionEvaluator
      */
     private function evaluateViewAccess(array $conditions, array $context): bool
     {
-        $viewAccess = isset($conditions['view_access']) && is_string($conditions['view_access'])
-            ? trim($conditions['view_access'])
-            : '';
-        if ($viewAccess === '') {
-            return true;
+        if (!array_key_exists('view_access', $conditions) || $conditions['view_access'] === '') {
+            return VisibilityAccessEvaluator::matchesProfileAndAccessScope($context, $conditions);
+        }
+        $raw = $conditions['view_access'];
+        if (!is_string($raw) && !is_array($raw)) {
+            return false;
         }
 
-        return $this->viewAccessPolicy->canAccess($viewAccess, $context, $conditions);
+        return $this->viewAccessPolicy->canAccess($raw, $context, $conditions);
     }
 
     /**

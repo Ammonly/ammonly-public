@@ -174,7 +174,8 @@
                 "X-CSRF-Token": resolveCsrfToken(),
             };
 
-            const response = await fetch(url, { credentials: "same-origin", headers: headers });
+            const response = await globalThis.AmmonlyApiClient.raw(
+                url, { credentials: "same-origin", headers: headers });
             if (handleSyncAuthFailure(response.status) || !response.ok) {
                 return;
             }

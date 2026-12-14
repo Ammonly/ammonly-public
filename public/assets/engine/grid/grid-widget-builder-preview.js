@@ -12,14 +12,7 @@
 (function (root) {
     const __t = (s) => (globalThis.AmmonlyUtils?.t || globalThis.t)?.(s) ?? s;
     function withTierParam(url) {
-        const m = /[?&](?:tier|level)=([^&#]+)/.exec(String(globalThis.location?.search || ""));
-        const domTier = document.querySelector(
-            ".dashboard-section[data-tier], .engine-module-section[data-tier]"
-        )?.dataset?.tier || "";
-        const tier = (m?.[1] ? decodeURIComponent(m[1]) : domTier).trim().toLowerCase();
-        if (!tier) return url;
-        const sep = url.includes("?") ? "&" : "?";
-        return `${url}${sep}tier=${encodeURIComponent(tier)}`;
+        return globalThis.AmmonlyUtils?.prefixPath ? globalThis.AmmonlyUtils.prefixPath(url) : url;
     }
     let debounceTimer = null;
 
@@ -27,9 +20,12 @@
      * Retrieves CSRF token from document meta tag.
      * @returns {string} CSRF token.
      */
-    function getCsrfToken() {
-        return document.querySelector('meta[name="csrf-token"]')?.getAttribute("content") || "";
-    }
+    const getCsrfToken = () => globalThis.AmmonlyApiClient?.getCsrfToken?.()
+        || globalThis.AmmonlyUtils?.getCsrfToken?.()
+        || (typeof document !== "undefined"
+            ? (document.querySelector?.('meta[name="csrf-token"]')?.getAttribute?.("content")
+                || document.querySelector?.('meta[name="csrf-token"]')?.content || "")
+            : "");
 
     function getSelectVal(id, fallback = "") {
         const el = document.getElementById(id);
@@ -154,17 +150,11 @@
         };
     }
 
-    function escapeHtml(val) {
-        if (globalThis.AmmonlyUtils?.escapeHtml) {
-            return globalThis.AmmonlyUtils.escapeHtml(val);
-        }
-        return String(val ?? "")
-            .replaceAll("&", "&amp;")
-            .replaceAll("<", "&lt;")
-            .replaceAll(">", "&gt;")
-            .replaceAll('"', "&quot;")
-            .replaceAll("'", "&#039;");
-    }
+    const escapeHtml = (val) => globalThis.AmmonlyUtils?.escapeHtml
+        ? globalThis.AmmonlyUtils.escapeHtml(val)
+        : String(val ?? "").replace(/[&<>"']/g, (c) => (
+            { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#039;" }[c]
+        ));
 
     /**
      * Renders a lightweight preview table for mini-list records.
@@ -275,7 +265,7 @@
         previewLoading?.classList.remove("d-none");
 
         try {
-            const response = await fetch(withTierParam("/api/v1/engine/widgets/preview"), {
+            const response = await globalThis.AmmonlyApiClient.raw(withTierParam("/api/v1/engine/widgets/preview"), {
                 method: "POST",
                 headers: {
                     "Content-Type": "application/json",

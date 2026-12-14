@@ -21,6 +21,7 @@ use App\Core\Audit\Application\Service\AuditRetentionService;
 use App\Core\Audit\Application\Service\SecurityAuditLogger;
 use App\Core\Audit\Presentation\Api\AuditApiController;
 use App\Core\Cron\Presentation\Api\CronApiController;
+use App\Core\Database\Transaction\SqlTransactionManager;
 use App\Core\Database\YiiDbConnectionFactory;
 use App\Core\Engine\Application\Security\PermissionGuard;
 use App\Core\Engine\Application\Service\RecordConversionPipelineServiceInterface;
@@ -40,6 +41,9 @@ use App\Core\Profile\Domain\Model\Profile;
 use App\Core\Router\AppRouterFactory;
 use App\Core\Security\Cryptography\ActorTokenSigner;
 use App\Core\Security\Cryptography\TierCryptographicSigner;
+use App\Core\Security\Http\SsrfPinnedHttpClient;
+use App\Shared\Domain\Clock\ClockInterface;
+use App\Shared\Infrastructure\Clock\SystemClock;
 use App\Core\Settings\Presentation\Api\SettingsApiController;
 use App\Core\Tier\Application\Service\TierPrefixResolver;
 use App\Core\Tier\Domain\Model\AppTier;
@@ -150,7 +154,7 @@ final readonly class ApplicationContainerBuilder
         /** @var SecurityAndTemplateConfigurator $sec */
         $sec = $services['sec'];
         $basePath = (string)($services['basePath'] ?? dirname(__DIR__, 4));
-        $moduleDefinitions = ModuleDiRegistry::loadModuleDefinitions($basePath);
+        $moduleDefinitions = ModuleDiRegistry::loadModuleDefinitions($basePath, $sec->activeProfile->name);
         $profileDefinitions = $sec->profileManager->loadDiDefinitions($sec->activeProfile);
         $extensionDefinitions = ModuleDiRegistry::loadExtensionOverrideDefinitions(
             $basePath,
@@ -221,6 +225,7 @@ final readonly class ApplicationContainerBuilder
             $tierSigner,
             (string) ($services['basePath'] ?? dirname(__DIR__, 4))
         );
+        \App\Core\Api\Client\ClusterTierClientRuntimeRegistry::set($tierApiClient);
 
         /** @var array<string, mixed> $dispatcherDefs */
         $dispatcherDefs = is_array($services['dispatcher_defs'] ?? null) ? $services['dispatcher_defs'] : [];
@@ -234,6 +239,7 @@ final readonly class ApplicationContainerBuilder
                 $context['secContext']['accessRepo'] ?? null,
                 $services['profile_repo'] ?? null,
                 $context['sessionSecurityValidator'] ?? null,
+                $sec->twigPermissionExtension,
             ],
             $currentUser instanceof CurrentUser ? $currentUser : null,
             $pdo instanceof PDO ? $pdo : null
@@ -266,6 +272,7 @@ final readonly class ApplicationContainerBuilder
             InternalSubRequestApiClient::class     => $localSubRequestClient,
             ApiDispatcher::class                   => $apiDispatcher,
             TwigEnvironment::class                 => $sec->twig,
+            \App\Core\Security\Twig\TwigPermissionExtension::class => $sec->twigPermissionExtension,
             LoaderInterface::class                 => $sec->twig->getLoader(),
             UniversalCrudService::class            => $centralEngineApiController->getCrudService(),
             \App\Core\Engine\Application\Persistence\UniversalPersistenceManager::class =>
@@ -298,6 +305,7 @@ final readonly class ApplicationContainerBuilder
                 new SqlApiLoggerRepository($pdo),
             PayloadSanitizer::class                => static fn(): PayloadSanitizer =>
                 new PayloadSanitizer(),
+            ...$this->createFoundationDefinitions($pdo instanceof PDO ? $pdo : null),
             UserImpersonationService::class        => $services['impersonation_service'] ?? null,
             ImpersonationWebController::class      => $services['impersonation_web'] ?? null,
             ProfilePermissionRepositoryInterface::class => $services['profile_repo'] ?? null,
@@ -337,7 +345,7 @@ final readonly class ApplicationContainerBuilder
         TierCryptographicSigner $signer,
         string $basePath,
     ): ?TierApiClientInterface {
-        if (!$activeTier->isPanel()) {
+        if (!$activeTier->isControlPlane()) {
             return $localClient;
         }
 
@@ -349,5 +357,17 @@ final readonly class ApplicationContainerBuilder
             $signer,
             $basePath
         );
+    }
+
+    /** @return array<class-string, callable> */
+    private function createFoundationDefinitions(?PDO $pdo): array
+    {
+        return [
+            ClockInterface::class        => static fn(): ClockInterface => new SystemClock(),
+            SystemClock::class           => static fn(): SystemClock => new SystemClock(),
+            SsrfPinnedHttpClient::class  => static fn(): SsrfPinnedHttpClient => new SsrfPinnedHttpClient(),
+            SqlTransactionManager::class => static fn(): ?SqlTransactionManager =>
+                $pdo !== null ? new SqlTransactionManager($pdo) : null,
+        ];
     }
 }

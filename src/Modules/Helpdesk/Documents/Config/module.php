@@ -15,7 +15,7 @@ return [
     'table_name' => \App\Core\Tier\Domain\Model\AppTier::from('helpdesk')->moduleTable('documents'),
     'table_alias' => 'doc',
     'route_url' => '/documents',
-    'api_endpoint' => '/htmx/engine/documents/list',
+    'api_endpoint' => '/api/v1/engine/documents/list',
     'icon_class' => 'bi bi-file-earmark-text',
     'description' => 'Customer service documentation, SLA terms, protocols, and attachments for Helpdesk',
     'tier_id' => 2,

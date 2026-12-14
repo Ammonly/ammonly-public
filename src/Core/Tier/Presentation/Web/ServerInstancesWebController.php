@@ -64,20 +64,17 @@ final readonly class ServerInstancesWebController
         $instances = $this->topologyService->listTiers($statusFilter, $tierFilter);
         $unpairedTiers = $this->topologyService->listUnpairedTiers();
 
-        $html = $this->twig->render('server/instances.twig', [
+        return (new \App\Core\Engine\Presentation\Web\Support\CentralModuleWorkspaceRenderer(
+            $this->twig,
+            $this->psr17Factory
+        ))->renderStandaloneWorkspace($request, 'server_instances', 'server/instances.twig', [
             'instances'      => $instances,
             'unpaired_tiers' => $unpairedTiers,
             'status_filter'  => $statusFilter,
             'current_level'  => $currentLevel,
             'page_title'     => 'Tiers and Instances',
             'last_refresh'   => date('Y-m-d H:i:s'),
-        ]);
-
-        $response = $this->psr17Factory->createResponse(200)
-            ->withHeader('Content-Type', self::HTML_CONTENT_TYPE);
-        $response->getBody()->write($html);
-
-        return $response;
+        ], $ctx, 'tree', self::HTML_CONTENT_TYPE);
     }
 
     private function authorizeView(ServerRequestInterface $request, ?PermissionContext $ctx): ?ResponseInterface
@@ -89,7 +86,7 @@ final readonly class ServerInstancesWebController
             return $this->plainResponse(401, 'Authentication required.');
         }
 
-        if ($this->permissionGuard === null || $resolved->actorTierId !== AppTier::panel()->tierId()) {
+        if ($this->permissionGuard === null || $resolved->actorTierId !== AppTier::controlPlane()->tierId()) {
             return $this->plainResponse(403, 'Access denied to server instances topology.');
         }
 

@@ -9,6 +9,12 @@
  */
 
 (function () {
+    function clearDomNode(n) {
+        if (!n) return;
+        if (globalThis.AmmonlyDom?.clear) globalThis.AmmonlyDom.clear(n);
+        else if (n.replaceChildren) n.replaceChildren();
+        else n.textContent = "";
+    }
     /**
      * Resolves in-memory record by ID from table state or current DOM row.
      *
@@ -92,20 +98,17 @@
         const payload = { [fieldKey]: parsedVal };
         const csrfToken = document.querySelector('meta[name="csrf-token"]')?.getAttribute("content") || "";
         const stateLevel = globalThis.AmmonlyGridCore?.getCurrentState?.()?.level || "";
-        const search = String(globalThis.location?.search || "");
-        const tierMatch = /[?&](?:tier|level)=([^&#]+)/.exec(search);
-        const tierParam = stateLevel || (tierMatch ? decodeURIComponent(tierMatch[1]) : "");
-        const tierQs = tierParam ? `?tier=${encodeURIComponent(tierParam)}` : "";
-        const rawUrl = `/htmx/engine/${encodeURIComponent(moduleName)}/${encodeURIComponent(recordId)}${tierQs}`;
+        const rawUrl = `/htmx/engine/${encodeURIComponent(moduleName)}/${encodeURIComponent(recordId)}`;
         const url = globalThis.AmmonlyUtils?.prefixPath ? globalThis.AmmonlyUtils.prefixPath(rawUrl) : rawUrl;
 
-        const res = await fetch(url, {
+        const res = await globalThis.AmmonlyApiClient.raw(url, {
             method: "PUT",
             headers: {
                 "Content-Type": "application/json",
                 "Accept": "application/json",
                 "X-CSRF-Token": csrfToken,
-                "X-Requested-With": "XMLHttpRequest"
+                "X-Requested-With": "XMLHttpRequest",
+                ...(stateLevel ? { "X-Admin-Tier": stateLevel } : {}),
             },
             body: JSON.stringify(payload)
         });
@@ -202,7 +205,7 @@
         wrapper.appendChild(saveBtn);
         wrapper.appendChild(cancelBtn);
 
-        cell.innerHTML = "";
+        clearDomNode(cell);
         cell.appendChild(wrapper);
 
         inputEl.focus();

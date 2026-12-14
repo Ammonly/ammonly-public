@@ -198,7 +198,7 @@ final readonly class MetadataPicklistIdCollisionRepairer
         if (isset($existingTables[$fldTbl])) {
             $qFld = SqlIdentifierValidator::quote($fldTbl);
             $pruned += $this->execSafe(
-                "DELETE FROM {$qFld} WHERE `module_id` IN (36, 124, 1087, 2114) "
+                "DELETE FROM {$qFld} WHERE `module_id` IN (36, 124, 1087, 2110, 2114) "
                 . "AND `field_key` IN ('owner', 'co_owners', 'shared_with', 'created_by', 'is_shared')"
             );
             $pruned += $this->execSafe(

@@ -129,7 +129,7 @@
 {% endblock %}
 
 {% block scripts %}
-    <script {{ csp_script_attr() }} src="/assets/vendor/leaflet/leaflet.js" defer></script>
+    <script {{ csp_script_attr() }} src="{{ asset('/assets/vendor/leaflet/leaflet.js') }}" defer></script>
     <script {{ csp_script_attr() }} src="{{ asset('/assets/modules/map/map-icons.js') }}" defer></script>
     <script {{ csp_script_attr() }} src="{{ asset('/assets/modules/map/map-theme-controls.js') }}" defer></script>
     <script {{ csp_script_attr() }} src="{{ asset('/assets/modules/map/map-routing.js') }}" defer></script>

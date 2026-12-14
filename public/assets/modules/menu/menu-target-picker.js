@@ -116,9 +116,10 @@
         else if (tierSlug === "shop") mod = "shop_categories";
         const cacheKey = `${mod}:${tierSlug}`;
         if (entityCache[cacheKey]) return entityCache[cacheKey];
-        const url = `${resolveBasePath()}/api/v1/engine/${mod}?limit=100&tier=${encodeURIComponent(tierSlug)}`;
+        const url = `${resolveBasePath()}/api/v1/engine/${mod}?limit=100`;
         try {
-            const resp = await globalThis.fetch(url, { headers: { "Accept": "application/json" } });
+            const headers = { "Accept": "application/json", ...(tierSlug ? { "X-Admin-Tier": tierSlug } : {}) };
+            const resp = await globalThis.AmmonlyApiClient.raw(url, { headers });
             if (!resp.ok) return [];
             const payload = await resp.json();
             const rows = payload?.data?.records || payload?.records || payload?.data || [];
@@ -136,7 +137,7 @@
         const tierSlug = resolveTierSlug();
         const basePath = resolveBasePath();
         const routeBase = kind === "page" ? `${basePath}/shop-pages` : `${basePath}/categories`;
-        if (createBtn) createBtn.href = `${routeBase}/create?tier=${encodeURIComponent(tierSlug)}`;
+        if (createBtn) createBtn.href = `${routeBase}/create`;
 
         const phLabel = kind === "page"
             ? t("— Select a CMS Page (Optional for Landing/Contact) —", "— Select a CMS Page —")
@@ -152,7 +153,7 @@
             });
             Object.assign(opt.dataset, {
                 label: lbl, slug, url: buildEntityRouteUrl(targetType, slug, tierSlug),
-                editUrl: `${routeBase}/${r.id}?tier=${encodeURIComponent(tierSlug)}`,
+                editUrl: `${routeBase}/${r.id}`,
             });
             select.appendChild(opt);
         });

@@ -15,7 +15,7 @@ return [
     'table_name' => \App\Core\Tier\Domain\Model\AppTier::from('panel')->coreTable('relation_mm_records'),
     'table_alias' => 'relmm',
     'route_url' => '/system/relations-mm',
-    'api_endpoint' => '/htmx/engine/system_relations_mm/list',
+    'api_endpoint' => '/api/v1/engine/system_relations_mm/list',
     'icon_class' => 'bi bi-arrow-left-right',
     'description' => 'M:M relations and multi-module catalog',
     'id' => 27,

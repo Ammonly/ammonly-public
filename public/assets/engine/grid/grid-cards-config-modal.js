@@ -12,9 +12,12 @@
     const __t = (s) => (globalThis.AmmonlyUtils?.t || globalThis.t)?.(s) ?? s;
     const SENTINEL_NONE = "none";
 
-    function getCsrfToken() {
-        return document.querySelector('meta[name="csrf-token"]')?.getAttribute("content") || "";
-    }
+    const getCsrfToken = () => globalThis.AmmonlyApiClient?.getCsrfToken?.()
+        || globalThis.AmmonlyUtils?.getCsrfToken?.()
+        || (typeof document !== "undefined"
+            ? (document.querySelector?.('meta[name="csrf-token"]')?.getAttribute?.("content")
+                || document.querySelector?.('meta[name="csrf-token"]')?.content || "")
+            : "");
 
     function prefixUrl(rawPath) {
         return typeof globalThis.AmmonlyUtils?.prefixPath === "function"
@@ -22,9 +25,9 @@
             : rawPath;
     }
 
-    function showToast(type, message) {
-        (globalThis.AmmonlyUtils?.showToast || globalThis.showToast)?.(type, message);
-    }
+    const showToast = (type, msg = "", title = "") =>
+        (globalThis.AmmonlyUtils?.showToast || globalThis.showToast
+            || globalThis.showToastNotification)?.(type, msg, title);
 
     function getActiveFilterId(moduleName) {
         const urlParams = new URLSearchParams(globalThis.location.search);
@@ -115,7 +118,7 @@
     }
 
     async function postCardConfig(url, bodyObj) {
-        const res = await fetch(prefixUrl(url), {
+        const res = await globalThis.AmmonlyApiClient.raw(prefixUrl(url), {
             method: "POST",
             credentials: "same-origin",
             headers: {
@@ -249,7 +252,8 @@
             document.body.appendChild(container);
         }
         try {
-            const res = await fetch(prefixUrl(`/api/v1/engine/${moduleName}/filters/${filterId}/cards-modal`), {
+            const res = await globalThis.AmmonlyApiClient.raw(
+                prefixUrl(`/api/v1/engine/${moduleName}/filters/${filterId}/cards-modal`), {
                 credentials: "same-origin",
                 headers: { "Accept": "text/html", "X-Requested-With": "XMLHttpRequest" },
             });

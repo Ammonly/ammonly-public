@@ -81,7 +81,7 @@ class TierApiAuthorizationService
         }
 
         $acceptedScopes = $definition->acceptedScopes();
-        if ($issuerTier !== null && $issuerTier->isPanel()) {
+        if ($issuerTier !== null && $issuerTier->isControlPlane()) {
             $isRead = in_array(strtoupper($definition->httpMethod), ['GET', 'HEAD', 'OPTIONS'], true);
             $acceptedScopes[] = $isRead ? 'cluster:read' : 'cluster:write';
         }
@@ -105,7 +105,7 @@ class TierApiAuthorizationService
         ?AppTier $issuerTier = null,
     ): ?TierApiAuthResult {
         $isMethodAllowed = $definition->isAllowedForTier($tier)
-            || ($issuerTier !== null && $issuerTier->isPanel() && $definition->isAllowedForTier($issuerTier));
+            || ($issuerTier !== null && $issuerTier->isControlPlane() && $definition->isAllowedForTier($issuerTier));
         if (!$isMethodAllowed) {
             $status = $definition->isPanelOnly ? 404 : 403;
             return TierApiAuthResult::forbidden(

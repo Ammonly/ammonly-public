@@ -8,6 +8,7 @@ namespace App\Modules\Mail\Presentation\Web;
 
 defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
+use App\Shared\Infrastructure\Validation\RequestValidationService;
 use App\Core\Engine\Application\Security\PermissionContextFactory;
 use App\Core\Engine\Application\Security\PermissionGuard;
 use App\Core\Engine\Domain\Model\PermissionContext;
@@ -17,7 +18,7 @@ use App\Core\Tier\Application\Service\Contract\AdminTierContextServiceInterface;
 use App\Core\Tier\Domain\Model\AppTier;
 use App\Modules\Mail\Application\Service\EmailTemplateCompilerService;
 use App\Modules\Mail\Application\Service\EmailTemplateCompilerServiceInterface;
-use App\Modules\Mail\Domain\Repository\MailTemplateRepositoryInterface;
+use App\Modules\Mail\Application\Service\MailTemplateBuilderService;
 use App\Modules\Mail\Domain\Service\EmailBlockRegistry;
 use App\Shared\Utils\JsonArrayHelper;
 use Psr\Http\Message\ResponseFactoryInterface;
@@ -45,19 +46,19 @@ final readonly class MailTemplateWebController
     /**
      * MailTemplateWebController constructor.
      *
-     * @param ResponseFactoryInterface                   $responseFactory    PSR-17 response factory.
-     * @param TwigEnvironment|null                       $twig               Twig template engine.
-     * @param EmailTemplateCompilerServiceInterface|null $compiler           Email block compiler.
-     * @param MailTemplateRepositoryInterface|null       $templateRepository Template repository.
-     * @param PermissionContextFactory|null              $contextFactory     Security context factory.
-     * @param PermissionGuard|null                       $permissionGuard    Capability guard.
-     * @param AdminTierContextServiceInterface|null      $tierContext        Optional tier context service.
+     * @param ResponseFactoryInterface                   $responseFactory PSR-17 response factory.
+     * @param TwigEnvironment|null                       $twig            Twig template engine.
+     * @param EmailTemplateCompilerServiceInterface|null $compiler        Email block compiler.
+     * @param MailTemplateBuilderService|null            $builderService  Template builder application service.
+     * @param PermissionContextFactory|null              $contextFactory  Security context factory.
+     * @param PermissionGuard|null                       $permissionGuard Capability guard.
+     * @param AdminTierContextServiceInterface|null      $tierContext     Optional tier context service.
      */
     public function __construct(
         private ResponseFactoryInterface $responseFactory,
         private ?TwigEnvironment $twig = null,
         ?EmailTemplateCompilerServiceInterface $compiler = null,
-        private ?MailTemplateRepositoryInterface $templateRepository = null,
+        private ?MailTemplateBuilderService $builderService = null,
         private ?PermissionContextFactory $contextFactory = null,
         private ?PermissionGuard $permissionGuard = null,
         private ?AdminTierContextServiceInterface $tierContext = null,
@@ -141,8 +142,9 @@ final readonly class MailTemplateWebController
         }
 
         $ctx = $this->contextFactory->createFromRequest($request);
-        $guard = $this->permissionGuard ?? new PermissionGuard();
-        $allowed = $guard->canView($ctx, self::MODULE_NAME) || $guard->canAction($ctx, 'edit', self::MODULE_NAME);
+        $guard = $this->permissionGuard;
+        $allowed = $guard !== null
+            && ($guard->canView($ctx, self::MODULE_NAME) || $guard->canAction($ctx, 'edit', self::MODULE_NAME));
 
         return $allowed ? $ctx : $this->responseFactory->createResponse(403);
     }
@@ -168,10 +170,12 @@ final readonly class MailTemplateWebController
             return $response;
         }
 
-        $guard = $this->permissionGuard ?? new PermissionGuard();
+        if ($this->permissionGuard === null) {
+            return $this->responseFactory->createResponse(403);
+        }
         $recordSubject = array_merge($template, ['module' => self::MODULE_NAME]);
 
-        return $guard->canRecord($ctx, $recordSubject, $recordOp)
+        return $this->permissionGuard->canRecord($ctx, $recordSubject, $recordOp)
             ? $template
             : $this->responseFactory->createResponse(403);
     }
@@ -186,8 +190,11 @@ final readonly class MailTemplateWebController
     public function saveBlocks(ServerRequestInterface $request, int $templateId): ResponseInterface
     {
         $ctx = $this->contextFactory?->createFromRequest($request);
-        $guard = $this->permissionGuard ?? new PermissionGuard();
-        if ($ctx === null || !$guard->canAction($ctx, 'edit', self::MODULE_NAME)) {
+        if (
+            $ctx === null
+            || $this->permissionGuard === null
+            || !$this->permissionGuard->canAction($ctx, 'edit', self::MODULE_NAME)
+        ) {
             return $this->responseFactory->createResponse(403);
         }
 
@@ -197,8 +204,7 @@ final readonly class MailTemplateWebController
             return $templateOrResponse;
         }
 
-        $body = $request->getParsedBody();
-        $data = is_array($body) ? $body : [];
+        $data = RequestValidationService::extractBody($request);
         $rawBlocks = (string) ($data['blocks_json'] ?? '');
         $cssStyles = $this->sanitizeCss((string) ($data['css_styles'] ?? ''));
 
@@ -219,7 +225,7 @@ final readonly class MailTemplateWebController
     }
 
     /**
-     * Resolves tier table prefix override when switching tiers in Panel or via explicit request parameter.
+     * Resolves tier table prefix override from session-scoped `AdminTierContextServiceInterface`.
      *
      * @return array{0: ?string, 1: string} [prefixOverride, tierQuerySuffix]
      */
@@ -231,27 +237,9 @@ final readonly class MailTemplateWebController
             return [$actorTier?->prefix(), ''];
         }
 
-        $query = $request->getQueryParams();
-        $body = $request->getParsedBody();
-        $data = is_array($body) ? $body : [];
-        $rawTier = $query['tier'] ?? $query['level'] ?? $data['tier'] ?? $data['level'] ?? null;
-
-        if (is_string($rawTier) && trim($rawTier) !== '') {
-            $tier = AppTier::tryFromProfile(trim($rawTier));
-            if ($tier !== null) {
-                $this->tierContext?->setActiveTier($tier);
-                $suffix = '?tier=' . rawurlencode($tier->folderName());
-
-                return [$tier->prefix(), $suffix];
-            }
-        }
-
         $activeTier = $this->tierContext?->getActiveTier($request);
-        $suffix = ($activeTier !== null && $activeTier !== AppTier::panel())
-            ? '?tier=' . rawurlencode($activeTier->folderName())
-            : '';
 
-        return [$activeTier?->prefix(), $suffix];
+        return [$activeTier?->prefix(), ''];
     }
 
     /**
@@ -328,7 +316,7 @@ final readonly class MailTemplateWebController
      */
     private function findTemplateRow(int $templateId, ?string $prefixOverride = null): ?array
     {
-        return $this->templateRepository?->findById($templateId, $prefixOverride);
+        return $this->builderService?->findTemplate($templateId, $prefixOverride);
     }
 
     /**
@@ -341,11 +329,11 @@ final readonly class MailTemplateWebController
         string $cssStyles,
         ?string $prefixOverride = null
     ): void {
-        $this->templateRepository?->updateBlocks(
+        $this->builderService?->saveTemplateBlocks(
             $templateId,
-            $blocksJson !== '' ? $blocksJson : null,
+            $blocksJson,
             $compiledHtml,
-            $cssStyles !== '' ? $cssStyles : null,
+            $cssStyles,
             $prefixOverride
         );
     }

@@ -9,6 +9,7 @@ namespace App\Core\Access\Infrastructure\Compiler;
 defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
 use App\Core\Database\Security\SqlIdentifierValidator;
+use App\Core\Engine\Infrastructure\Schema\SqlTableSchemaHelper;
 use App\Core\Tier\Application\Service\TierPrefixResolver;
 use PDO;
 use PDOException;
@@ -64,9 +65,17 @@ class AccessScopeResolver
     private function loadUsersFromTable(string $tableUsers): void
     {
         $quotedTable = SqlIdentifierValidator::quote($tableUsers);
+        $columns = SqlTableSchemaHelper::getTableColumns($this->pdo, $tableUsers);
+        $structureCol = $columns === [] || isset($columns['structure_id'])
+            ? '`structure_id`'
+            : 'NULL AS `structure_id`';
+        $parentCol = $columns === [] || isset($columns['parent_id'])
+            ? '`parent_id`'
+            : 'NULL AS `parent_id`';
         try {
             $stmt = $this->pdo->query(
-                "SELECT `id`, `access_id`, `structure_id`, `parent_id` FROM {$quotedTable} WHERE `special_access` = 1"
+                "SELECT `id`, `access_id`, {$structureCol}, {$parentCol} "
+                . "FROM {$quotedTable} WHERE `special_access` = 1"
             );
             if ($stmt === false) {
                 $this->clear();

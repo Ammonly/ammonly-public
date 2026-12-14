@@ -19,32 +19,21 @@ use Psr\Http\Message\ServerRequestInterface;
 use Psr\Http\Server\RequestHandlerInterface;
 
 /**
- * HTMX Engine Dispatch Handler.
- *
- * Inner request handler executing after authentication checks to route HTMX requests
- * for Picklists, Module Relations, M:M Relations, and Central Engine CRUD.
- *
- * @package App\Core\Engine\Presentation\Web
+ * Inner request handler executing after authentication checks to route HTMX Engine requests.
  */
 final readonly class HtmxEngineDispatchHandler implements RequestHandlerInterface
 {
     private HtmxEngineRelationsDispatcher $relationsDispatcher;
     private HtmxTicketEmailsDispatcher $ticketEmailsDispatcher;
     private HtmxRecordMergeDispatcher $recordMergeDispatcher;
+    private HtmxRecordWorkspaceDispatcher $recordWorkspaceDispatcher;
 
-    /**
-     * HtmxEngineDispatchHandler constructor.
-     *
-     * @param HtmxEngineRequestHandler $parent Parent request handler provider.
-     * @param HtmxEngineRelationsDispatcher|null $relationsDispatcher Dispatcher for relations.
-     * @param HtmxTicketEmailsDispatcher|null $ticketEmailsDispatcher Dispatcher for ticket emails.
-     * @param HtmxRecordMergeDispatcher|null $recordMergeDispatcher Dispatcher for record merge/lock/split.
-     */
     public function __construct(
         private HtmxEngineRequestHandler $parent,
         ?HtmxEngineRelationsDispatcher $relationsDispatcher = null,
         ?HtmxTicketEmailsDispatcher $ticketEmailsDispatcher = null,
         ?HtmxRecordMergeDispatcher $recordMergeDispatcher = null,
+        ?HtmxRecordWorkspaceDispatcher $recordWorkspaceDispatcher = null,
     ) {
         $this->relationsDispatcher = $relationsDispatcher ?? new HtmxEngineRelationsDispatcher($this->parent);
         $this->ticketEmailsDispatcher = $ticketEmailsDispatcher ?? new HtmxTicketEmailsDispatcher(
@@ -52,14 +41,11 @@ final readonly class HtmxEngineDispatchHandler implements RequestHandlerInterfac
             $this->parent->getEngineApi()->getCrudService()->getGuard()
         );
         $this->recordMergeDispatcher = $recordMergeDispatcher ?? new HtmxRecordMergeDispatcher($this->parent);
+        $this->recordWorkspaceDispatcher = $recordWorkspaceDispatcher
+            ?? new HtmxRecordWorkspaceDispatcher($this->parent);
     }
 
-    /**
-     * Handles incoming request by resolving permission context and matching routes.
-     *
-     * @param ServerRequestInterface $r PSR-7 server request.
-     * @return ResponseInterface PSR-7 response.
-     */
+    /** Handles incoming request by resolving permission context and matching routes. */
     public function handle(ServerRequestInterface $r): ResponseInterface
     {
         $ctx = $this->parent->getContextFactory()->createFromRequest($r);
@@ -72,6 +58,8 @@ final readonly class HtmxEngineDispatchHandler implements RequestHandlerInterfac
         }
 
         try {
+            $this->assertHtmxStateChangingMfa($r, $ctx, $moduleName);
+
             return $this->routeDataExchange($r, $ctx)
                 ?? $this->routeFilterColumns($r, $ctx)
                 ?? $this->routePicklists($r, $ctx)
@@ -81,6 +69,7 @@ final readonly class HtmxEngineDispatchHandler implements RequestHandlerInterfac
                 ?? $this->relationsDispatcher->route($r, $ctx)
                 ?? $this->ticketEmailsDispatcher->route($r, $ctx)
                 ?? $this->recordMergeDispatcher->route($r, $ctx)
+                ?? $this->recordWorkspaceDispatcher->route($r, $ctx)
                 ?? $this->routeEngineCrud($r, $ctx)
                 ?? $this->parent->getFactory()->createResponse(404);
         } catch (MfaStepUpRequiredException $e) {
@@ -104,12 +93,44 @@ final readonly class HtmxEngineDispatchHandler implements RequestHandlerInterfac
         return null;
     }
 
+    private function assertHtmxStateChangingMfa(
+        ServerRequestInterface $request,
+        PermissionContext $ctx,
+        ?string $moduleName,
+    ): void {
+        $method = strtoupper($request->getMethod());
+        if (!in_array($method, ['POST', 'PUT', 'PATCH', 'DELETE'], true)) {
+            return;
+        }
+        $path = $request->getUri()->getPath();
+        $targetModule = $moduleName;
+        if ($targetModule === null && preg_match('#/htmx/engine/(?:system_tags|tags)/#i', $path) === 1) {
+            $targetModule = 'system_tags';
+        }
+        if ($targetModule === null || $targetModule === '') {
+            return;
+        }
+        $isDelete = $method === 'DELETE' || preg_match('#/(?:unlink|delete)$#i', $path) === 1;
+        $isCreate = !$isDelete && $method === 'POST'
+            && preg_match('#/htmx/engine/[a-zA-Z0-9_-]+(?:/(?:values|fields))?$#', $path) === 1;
+        $operation = match (true) {
+            $isDelete => 'delete',
+            $isCreate => 'create',
+            default   => 'edit',
+        };
+
+        $this->parent->getEngineApi()
+            ->getCrudService()
+            ->getGuard()
+            ->assertOperationMfaStepUp($ctx, $targetModule, $operation);
+    }
+
     private function isModuleAllowedForTier(
         ServerRequestInterface $request,
         PermissionContext $ctx,
         string $moduleName
     ): bool {
-        $hasExplicitTierContext = $ctx->actorTierId !== AppTier::panel()->tierId()
+        $hasExplicitTierContext = $ctx->actorTierId !== AppTier::controlPlane()->tierId()
             || $this->resolveTierFromServerAttribute($request) !== null
             || $this->resolveTierFromScopeOrHost($request) !== null;
         if (!$hasExplicitTierContext) {
@@ -124,7 +145,7 @@ final readonly class HtmxEngineDispatchHandler implements RequestHandlerInterfac
 
     private function resolveActiveTier(ServerRequestInterface $request, int $actorTierId): AppTier
     {
-        if ($actorTierId !== AppTier::panel()->tierId()) {
+        if ($actorTierId !== AppTier::controlPlane()->tierId()) {
             $actorTier = AppTier::tryFromTierId($actorTierId);
             if ($actorTier !== null) {
                 return $actorTier;
@@ -163,9 +184,7 @@ final readonly class HtmxEngineDispatchHandler implements RequestHandlerInterfac
         return $host !== '' ? AppTier::tryFromHost($host) : null;
     }
 
-    /**
-     * Routes data exchange operations (Data Import & Data Export modals and streaming).
-     */
+    /** Routes data exchange operations (Data Import & Data Export modals and streaming). */
     private function routeDataExchange(ServerRequestInterface $r, PermissionContext $ctx): ?ResponseInterface
     {
         $path = $this->parent->getPath();
@@ -191,9 +210,7 @@ final readonly class HtmxEngineDispatchHandler implements RequestHandlerInterfac
         };
     }
 
-    /**
-     * Routes filter columns modal rendering, updating and resetting.
-     */
+    /** Routes filter columns modal rendering, updating and resetting. */
     private function routeFilterColumns(ServerRequestInterface $r, PermissionContext $ctx): ?ResponseInterface
     {
         $path = $this->parent->getPath();
@@ -224,9 +241,7 @@ final readonly class HtmxEngineDispatchHandler implements RequestHandlerInterfac
         };
     }
 
-    /**
-     * Routes language translations listing, inline editing, adding and resetting.
-     */
+    /** Routes language translations listing, inline editing, adding and resetting. */
     private function routeLanguageTranslations(
         ServerRequestInterface $r,
         PermissionContext $ctx
@@ -255,9 +270,7 @@ final readonly class HtmxEngineDispatchHandler implements RequestHandlerInterfac
         };
     }
 
-    /**
-     * Routes asynchronous media uploads.
-     */
+    /** Routes asynchronous media uploads. */
     private function routeMediaUpload(ServerRequestInterface $r, PermissionContext $ctx): ?ResponseInterface
     {
         $path = $this->parent->getPath();
@@ -270,9 +283,7 @@ final readonly class HtmxEngineDispatchHandler implements RequestHandlerInterfac
         return null;
     }
 
-    /**
-     * Routes picklist value reordering, CRUD and item management.
-     */
+    /** Routes picklist value reordering, CRUD and item management. */
     private function routePicklists(ServerRequestInterface $r, PermissionContext $ctx): ?ResponseInterface
     {
         $path = $this->parent->getPath();
@@ -301,9 +312,7 @@ final readonly class HtmxEngineDispatchHandler implements RequestHandlerInterfac
         };
     }
 
-    /**
-     * Routes tag catalog CRUD, blocking, and inline user creation.
-     */
+    /** Routes tag catalog CRUD, blocking, and inline user creation. */
     private function routeTags(ServerRequestInterface $r, PermissionContext $ctx): ?ResponseInterface
     {
         $path = $this->parent->getPath();
@@ -342,9 +351,7 @@ final readonly class HtmxEngineDispatchHandler implements RequestHandlerInterfac
         };
     }
 
-    /**
-     * Routes central engine CRUD endpoints.
-     */
+    /** Routes central engine CRUD endpoints. */
     private function routeEngineCrud(ServerRequestInterface $r, PermissionContext $ctx): ?ResponseInterface
     {
         $path = $this->parent->getPath();

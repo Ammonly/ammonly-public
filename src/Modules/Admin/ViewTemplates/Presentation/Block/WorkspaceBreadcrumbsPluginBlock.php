@@ -39,7 +39,7 @@ final readonly class WorkspaceBreadcrumbsPluginBlock extends AbstractConfigurabl
      */
     public function render(array $options = []): string
     {
-        if ($this->isShop($options) || ($options['suppress_breadcrumbs'] ?? false) === true) {
+        if ($this->isStorefrontSurface($options) || ($options['suppress_breadcrumbs'] ?? false) === true) {
             return '';
         }
 

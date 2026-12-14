@@ -93,7 +93,11 @@ final class CoreServiceProvider implements ServiceProviderInterface
                 $cacheDir = $resolver->getRuntimeCachePath(dirname(__DIR__, 4), $activeTier);
                 \App\Shared\Infrastructure\Filesystem\SafeDirectory::ensure($cacheDir, 0755);
                 $fileCache = (new FileCache($cacheDir))->withDirectoryLevel(0);
-                return new \App\Core\Cache\TierScopedCache(new Cache($fileCache), $activeTier);
+                $l1Cache = new \App\Core\Cache\Adapter\ApcuWithFileFallbackCache(
+                    $fileCache,
+                    'ammonly:app:' . $activeTier->value . ':'
+                );
+                return new \App\Core\Cache\TierScopedCache(new Cache($l1Cache), $activeTier);
             },
             \Psr\SimpleCache\CacheInterface::class => static fn(
                 CacheInterface $c

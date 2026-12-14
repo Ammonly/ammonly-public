@@ -15,7 +15,7 @@ return [
     'table_name' => \App\Core\Tier\Domain\Model\AppTier::from('crm')->moduleTable('emails'),
     'table_alias' => 'eml',
     'route_url' => '/emails',
-    'api_endpoint' => '/htmx/engine/emails/list',
+    'api_endpoint' => '/api/v1/engine/emails/list',
     'icon_class' => 'bi bi-envelope-at',
     'tier' => 'crm',
     'allowed_profiles' => array(0 => 'crm'),

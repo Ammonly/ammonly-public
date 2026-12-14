@@ -197,6 +197,16 @@
 
         recordGridInstance.batchUpdate(false);
 
+        if (!isDesktop()) {
+            getGridstackEl()?.style?.removeProperty?.("height");
+            widgetElements.forEach((el) => {
+                el.style?.removeProperty?.("height");
+                el.style?.removeProperty?.("min-height");
+                el.style?.removeProperty?.("top");
+                el.style?.removeProperty?.("left");
+            });
+        }
+
         // For widgets saved with autoHeightActive, adapt height to active content
         setTimeout(() => {
             widgetElements.forEach((el) => {
@@ -229,13 +239,12 @@
 
         const desktop = isDesktop();
         recordGridInstance = globalThis.GridStack.init({
-            column: 12,
+            column: desktop ? 12 : 1,
             cellHeight: 56,
             minRow: 2,
             animate: true,
             float: desktop,
             mode: desktop ? "float" : "list",
-            disableOneColumnMode: true,
             disableResize: !desktop,
             disableDrag: !desktop,
             handle: ".card-header",
@@ -331,7 +340,7 @@
             }
         });
 
-        ["htmx:afterSwap", "htmx:afterSettle", "htmx:historyRestore"].forEach((evt) => {
+        ["htmx:afterSwap", "htmx:afterSettle", "htmx:historyRestore", "amm:surfaceSwapped"].forEach((evt) => {
             document.addEventListener(evt, () => initRecordGrid());
         });
 

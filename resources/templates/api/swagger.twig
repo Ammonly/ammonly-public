@@ -63,8 +63,10 @@
          data-definitions="{{ definitionsJson|default('[]')|e('html_attr') }}"
          data-active-tier="{{ activeTier|default('panel')|e('html_attr') }}"></div>
 
-    <script src="/assets/vendor/swagger-ui/swagger-ui-bundle.js" charset="UTF-8"></script>
-    <script src="/assets/vendor/swagger-ui/swagger-ui-standalone-preset.js" charset="UTF-8"></script>
-    <script src="/assets/js/swagger-init.js" defer></script>
+    <script {{ csp_script_attr() }}
+            src="{{ asset('/assets/vendor/swagger-ui/swagger-ui-bundle.js') }}" charset="UTF-8"></script>
+    <script {{ csp_script_attr() }}
+            src="{{ asset('/assets/vendor/swagger-ui/swagger-ui-standalone-preset.js') }}" charset="UTF-8"></script>
+    <script {{ csp_script_attr() }} src="{{ asset('/assets/js/swagger-init.js') }}" defer></script>
 </body>
 </html>

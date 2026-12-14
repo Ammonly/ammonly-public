@@ -46,7 +46,7 @@ final readonly class CalendarAccessScopeGuard
         if ($actorTier === null) {
             throw PermissionDeniedException::superuserRequired($moduleName);
         }
-        if ($actorTier->isPanel()) {
+        if ($actorTier->isControlPlane()) {
             return $hintPrefix ?? $actorTier->prefix();
         }
         if ($hintPrefix !== null && $hintPrefix !== $actorTier->prefix()) {

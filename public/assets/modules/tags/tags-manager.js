@@ -22,9 +22,12 @@
     let deletingValueId = null;
     let isInitialized = false;
 
-    function getCsrfToken() {
-        return document.querySelector('meta[name="csrf-token"]')?.getAttribute("content") || "";
-    }
+    const getCsrfToken = () => globalThis.AmmonlyApiClient?.getCsrfToken?.()
+        || globalThis.AmmonlyUtils?.getCsrfToken?.()
+        || (typeof document !== "undefined"
+            ? (document.querySelector?.('meta[name="csrf-token"]')?.getAttribute?.("content")
+                || document.querySelector?.('meta[name="csrf-token"]')?.content || "")
+            : "");
 
     function notify(type, message) {
         if (typeof globalThis.showToast === "function") {
@@ -140,7 +143,7 @@
             + `<span class="spinner-border spinner-border-sm me-2"></span>`
             + `${esc(__t("Loading tags..."))}</td></tr>`;
         try {
-            const resp = await globalThis.fetch(`/htmx/engine/system_tags/${currentGroupId}/values`, {
+            const resp = await globalThis.AmmonlyApiClient.raw(`/htmx/engine/system_tags/${currentGroupId}/values`, {
                 headers: { Accept: "application/json", "X-Requested-With": "XMLHttpRequest" },
                 credentials: "same-origin",
             });
@@ -182,7 +185,7 @@
             return;
         }
         try {
-            const res = await globalThis.fetch("/api/v1/engine/system_tags?limit=200", {
+            const res = await globalThis.AmmonlyApiClient.raw("/api/v1/engine/system_tags?limit=200", {
                 headers: { Accept: "application/json", "X-Requested-With": "XMLHttpRequest" },
             });
             const json = await res.json();
@@ -236,7 +239,7 @@
 
     async function handleToggleBlock(valueId, nextAvailable) {
         try {
-            const resp = await globalThis.fetch(
+            const resp = await globalThis.AmmonlyApiClient.raw(
                 `/htmx/engine/system_tags/${currentGroupId}/values/${valueId}/toggle-block`,
                 {
                     method: "POST",
@@ -274,7 +277,7 @@
             ? `/htmx/engine/system_tags/${currentGroupId}/values/${editingValueId}`
             : `/htmx/engine/system_tags/${currentGroupId}/values`;
         try {
-            const resp = await globalThis.fetch(url, {
+            const resp = await globalThis.AmmonlyApiClient.raw(url, {
                 method: editingValueId ? "PUT" : "POST",
                 headers: jsonHeaders(),
                 body: JSON.stringify({ label, value, color, special_access: specialAccess }),
@@ -295,7 +298,7 @@
     async function handleConfirmDelete() {
         if (!deletingValueId) { return; }
         try {
-            const resp = await globalThis.fetch(
+            const resp = await globalThis.AmmonlyApiClient.raw(
                 `/htmx/engine/system_tags/${currentGroupId}/values/${deletingValueId}/delete`,
                 { method: "POST", headers: jsonHeaders(), body: JSON.stringify({}) }
             );

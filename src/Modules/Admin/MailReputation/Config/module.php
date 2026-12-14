@@ -15,7 +15,7 @@ return [
     'table_name' => \App\Core\Tier\Domain\Model\AppTier::from('panel')->moduleTable('mail_reputation'),
     'table_alias' => 'mrep',
     'route_url' => '/mail/reputation',
-    'api_endpoint' => '/htmx/engine/mail_reputation/list',
+    'api_endpoint' => '/api/v1/engine/mail_reputation/list',
     'icon_class' => 'bi bi-shield-check',
     'description' => 'Domain and IP email reputation, trusted senders, RBL/CERT.pl telemetry, and admin overrides',
     'tier' => 'panel',

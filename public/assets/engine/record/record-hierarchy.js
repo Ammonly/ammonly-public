@@ -9,6 +9,17 @@
  */
 
 (function () {
+    function clearDomNode(n) {
+        if (!n) return;
+        if (globalThis.AmmonlyDom?.clear) globalThis.AmmonlyDom.clear(n);
+        else if (n.replaceChildren) n.replaceChildren();
+        else n.textContent = "";
+    }
+    const escapeHtml = (val) => globalThis.AmmonlyUtils?.escapeHtml
+        ? globalThis.AmmonlyUtils.escapeHtml(val)
+        : String(val ?? "").replace(/[&<>"']/g, (c) => (
+            { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#039;" }[c]
+        ));
     const __t = (s) => (globalThis.AmmonlyUtils?.t || globalThis.t)?.(s) ?? s;
     const modalEl = document.getElementById("modal-record-hierarchy");
     if (!modalEl) {
@@ -55,13 +66,9 @@
             || document.body?.dataset?.tierPrefix
             || "";
         const fallbackPath = resolvedBase !== "" ? `${resolvedBase}${rawPath}` : rawPath;
-        const prefixed = globalThis.AmmonlyUtils?.prefixPath
+        return globalThis.AmmonlyUtils?.prefixPath
             ? globalThis.AmmonlyUtils.prefixPath(rawPath)
             : fallbackPath;
-        const urlParams = new URLSearchParams(globalThis.location?.search || "");
-        const tierParam = urlParams.get("tier") || urlParams.get("level") || "";
-        const tierQs = tierParam ? `?tier=${encodeURIComponent(tierParam)}` : "";
-        return `${prefixed}${tierQs}`;
     }
 
     async function loadHierarchyTree(moduleName, recordId) {
@@ -71,10 +78,10 @@
 
         loaderEl.classList.remove("d-none");
         containerEl.classList.add("d-none");
-        containerEl.innerHTML = "";
+        clearDomNode(containerEl);
 
         try {
-            const response = await fetch(buildHierarchyEndpointUrl(moduleName, recordId), {
+            const response = await globalThis.AmmonlyApiClient.raw(buildHierarchyEndpointUrl(moduleName, recordId), {
                 headers: { "Accept": "application/json" }
             });
 
@@ -208,15 +215,4 @@
      * @param {string} str 
      * @returns {string} Safe HTML string
      */
-    function escapeHtml(str) {
-        if (!str) {
-            return "";
-        }
-        return String(str)
-            .replaceAll("&", "&amp;")
-            .replaceAll("<", "&lt;")
-            .replaceAll(">", "&gt;")
-            .replaceAll('"', "&quot;")
-            .replaceAll("'", "&#039;");
-    }
 })();

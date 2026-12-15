@@ -2,12 +2,7 @@
 
 "use strict";
 
-/**
- * @file public/assets/engine/cms/cms-plugin-block-studio.js
- * @description 8/12 Visual Block Studio for structured JSON plugins (`hero_banner`, `feature_pillars`,
- *   `promo_banner`, `announcement_bar`) and Quick Placement/Display controls for built-in system
- *   and dynamic module plugins (`layout_widgets`).
- */
+/** @file public/assets/engine/cms/cms-plugin-block-studio.js */
 (function () {
     const t = (key, fb) => {
         const out = globalThis.AmmonlyUtils?.t?.(key, fb);
@@ -63,7 +58,15 @@
         show_counts: { label: "Show Item/Article Counts (0 / 1)", type: "number", placeholder: "1" },
         show_empty_categories: { label: "Show Empty Categories (0 / 1)", type: "number", placeholder: "1" },
         expand_mode: { label: "Tree Expand Mode (active_branch / all / collapsed)", type: "text", placeholder: "all" },
-        category_code: { label: "Newsletter Category Code", type: "text", placeholder: "shop_news" },
+        campaign_names: {
+            label: "Campaign Public Names (comma / semicolon separated)",
+            type: "text", placeholder: "Store News; Product Releases",
+        },
+        form_fields: {
+            label: "Form Fields (key:Label:1; ... or JSON)",
+            type: "text", placeholder: "first_name:First name:1; last_name:Last name:1; email:Email:1",
+        },
+        category_code: { label: "Newsletter Category Code", type: "text", placeholder: "Store News" },
         tag_id: { label: "Google Tag / Container ID", type: "text", placeholder: "GTM-XXXXXXX or G-XXXXXXXXXX" },
         loader_mode: { label: "Tag Loader Mode (auto / gtm / gtag)", type: "text", placeholder: "auto" },
         consent_mode: {
@@ -104,10 +107,8 @@
         const resp = await globalThis.AmmonlyApiClient.raw(buildApiUrl(root), {
             method: "PUT",
             headers: {
-                "Content-Type": "application/json",
-                "Accept": "application/json",
-                "X-CSRF-Token": getCsrfToken(),
-                "X-Requested-With": "XMLHttpRequest",
+                "Content-Type": "application/json", "Accept": "application/json",
+                "X-CSRF-Token": getCsrfToken(), "X-Requested-With": "XMLHttpRequest",
                 ...(tier ? { "X-Admin-Tier": tier } : {}),
             },
             body: JSON.stringify(payload),
@@ -209,21 +210,14 @@
                     ["description", "Description", "col-4"],
                 ];
                 cols.forEach(([k, ph, cls]) => {
-                        const col = document.createElement("div");
-                        col.className = cls;
-                        const inp = document.createElement("input");
-                        inp.type = "text";
-                        inp.className = "form-control form-control-sm";
-                        inp.placeholder = ph;
-                        inp.value = String(pillar?.[k] || "");
-                        inp.disabled = !canEdit;
-                        inp.addEventListener("input", () => {
-                            state.pillars[idx][k] = inp.value;
-                            onChange();
-                        });
-                        col.appendChild(inp);
-                        g.appendChild(col);
-                    });
+                    const col = document.createElement("div");
+                    col.className = cls;
+                    const inp = document.createElement("input");
+                    inp.type = "text"; inp.className = "form-control form-control-sm";
+                    inp.placeholder = ph; inp.value = String(pillar?.[k] || ""); inp.disabled = !canEdit;
+                    inp.addEventListener("input", () => { state.pillars[idx][k] = inp.value; onChange(); });
+                    col.appendChild(inp); g.appendChild(col);
+                });
 
                 row.appendChild(g);
                 if (canEdit) {

@@ -112,11 +112,36 @@ final readonly class ApiTokenMiddleware implements MiddlewareInterface
                 ->withAttribute('scopes', ['system']);
         }
 
-        if ($this->apiKeyRepository === null) {
+        $apiKeyAuth = $this->apiKeyRepository !== null ? $this->authenticateWithApiKey($request, $token) : null;
+
+        return $apiKeyAuth ?? $this->authenticatePairedClusterBridge($request, $token, $activeTier);
+    }
+
+    private function authenticatePairedClusterBridge(
+        ServerRequestInterface $request,
+        string $token,
+        AppTier $activeTier,
+    ): ?ServerRequestInterface {
+        $hasPanelSig = trim($request->getHeaderLine('X-Signature')) !== ''
+            && strtolower(trim($request->getHeaderLine('X-Tier-Id'))) === AppTier::panel()->value;
+        if (!$hasPanelSig || $activeTier->isControlPlane()) {
             return null;
         }
+        $store = new \App\Core\Tier\Application\Service\ClusterPeerKeyStore();
+        $pairedBearer = $store->resolvePairedBearerToken(AppTier::panel())
+            ?? $store->resolvePairedBearerToken($activeTier);
+        if ($pairedBearer === null || !hash_equals($pairedBearer, $token)) {
+            return null;
+        }
+        $bridgeKey = new ApiKey(
+            id: 0, name: 'cluster_panel_bridge', keyPrefix: substr($pairedBearer, 0, 12),
+            keyHash: hash('sha256', $pairedBearer), scopes: ['cluster:sync', 'cluster:read', 'cluster:write'],
+            isActive: true, tierId: AppTier::panel()->tierId(), apiPlane: ApiPlane::System, isSystemAccount: true,
+        );
 
-        return $this->authenticateWithApiKey($request, $token);
+        return $this->isApiKeyPermittedOnPlane($request, $bridgeKey)
+            ? $this->attachApiKeyAttributes($request, $bridgeKey)
+            : null;
     }
 
     private function authenticateWithApiKey(ServerRequestInterface $request, string $token): ?ServerRequestInterface

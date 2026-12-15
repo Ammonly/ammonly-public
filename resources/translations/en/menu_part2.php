@@ -66,4 +66,7 @@ return [
     'Product Reviews' => 'Product Reviews',
     'reviews' => 'Product Reviews',
     'Reviews' => 'Product Reviews',
+    'Campaigns' => 'Campaigns',
+    'campaigns' => 'Campaigns',
+    'marketing' => 'Marketing',
 ];

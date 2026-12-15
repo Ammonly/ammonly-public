@@ -172,8 +172,8 @@ final readonly class GuestTemplateSwitcherPluginBlock extends AbstractConfigurab
                 . 'ammonly-plugin-template-switcher"><input type="hidden" name="_csrf" value="%s">'
                 . '<input type="hidden" name="return_url" value="%s">'
                 . '<select name="theme" class="%s" aria-label="%s" data-auto-submit="change">'
-                . '%s</select><button type="submit" class="btn btn-sm btn-ghost-secondary" aria-label="%s">'
-                . '<i class="bi bi-check2" aria-hidden="true"></i></button></form>',
+                . '%s</select><noscript><button type="submit" class="btn btn-sm btn-ghost-secondary" aria-label="%s">'
+                . '<i class="bi bi-check2" aria-hidden="true"></i></button></noscript></form>',
                 $this->esc((string) $d['action_url']),
                 $this->esc((string) $d['csrf_token']),
                 $this->esc((string) $d['return_url']),

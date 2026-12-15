@@ -12,8 +12,9 @@
 {% set nl_url = acc_base ~ '/account/privacy/newsletter' %}
 {% set safe_return = return_to|default(acc_base ~ '/account#newsletter') %}
 {% set st = nl.status|default('unsubscribed') %}
-{% set badge_cls = st == 'subscribed' ? 'bg-success-lt text-success'
-    : (st in ['pending', 'pending_confirmation'] ? 'bg-warning-lt text-warning' : 'bg-secondary-lt text-secondary') %}
+{% set badge_cls = st == 'confirmed' ? 'bg-success-lt text-success'
+    : (st in ['subscribed', 'pending', 'pending_confirmation'] ? 'bg-warning-lt text-warning'
+        : 'bg-secondary-lt text-secondary') %}
 
 <section id="newsletter" class="shop-surface-card rounded-4 p-4 mb-4" data-shop-newsletter-card>
     <div class="d-flex flex-wrap align-items-start justify-content-between gap-3 mb-3">
@@ -78,7 +79,7 @@
         </div>
 
         <div class="d-flex flex-wrap align-items-center gap-2">
-            {% if st != 'subscribed' and nl.active_categories|default([]) is empty %}
+            {% if st != 'confirmed' and nl.active_categories|default([]) is empty %}
                 <button type="submit"
                         name="quick_subscribe_default"
                         value="1"
@@ -97,7 +98,7 @@
                     {{- 'privacy_newsletter_save_btn'|trans('shop')|default('Save Category Preferences') -}}
                 </span>
             </button>
-            {% if st == 'subscribed' or nl.active_categories|default([]) is not empty %}
+            {% if st in ['confirmed', 'subscribed'] or nl.active_categories|default([]) is not empty %}
                 <button type="submit"
                         name="unsubscribe_all"
                         value="1"

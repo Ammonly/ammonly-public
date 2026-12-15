@@ -7,6 +7,7 @@
 
 <div class="modal fade"
      id="modal-customize-columns"
+     data-filter-id="{{ filter.id }}"
      tabindex="-1"
      aria-labelledby="modal-customize-columns-title"
      aria-modal="true"
@@ -18,13 +19,13 @@
                     <i class="bi bi-layout-three-columns text-primary fs-3" aria-hidden="true"></i>
                     <div>
                         <h5 class="modal-title fw-semibold m-0" id="modal-customize-columns-title">
-                            {{ 'customize_columns'|trans('action')|default('Dopasuj kolumny') }}
+                            {{ 'customize_columns'|trans('action')|default('Customize columns') }}
                         </h5>
                         <small class="text-secondary">
                             {{ filter.label|trans('filter')|default(filter.label) }}
                             {% if has_custom %}
                                 <span class="badge bg-warning-subtle text-warning-emphasis ms-1">
-                                    {{ 'customized'|trans('app')|default('Zmodyfikowany') }}
+                                    {{ 'customized'|trans('app')|default('Customized') }}
                                 </span>
                             {% endif %}
                         </small>

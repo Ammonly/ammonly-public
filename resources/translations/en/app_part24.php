@@ -243,5 +243,5 @@ return [
     'diag_fs_transport_title' => 'Code Tree Mode & Upload Transport',
     'diag_fs_ok' => 'In-place Web update enabled with automatic 4 MB chunked upload fallback.',
     'diag_fs_ro_container' => 'Immutable container code tree — apply staged updates via host CLI command.',
-    'diag_fs_fail' => 'PHP >= 8.4 required and storage/{updates,backups,cache} must be writable.',
+    'diag_fs_fail' => 'PHP >= 8.6 required and storage/{updates,backups,cache} must be writable.',
 ];

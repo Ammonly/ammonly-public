@@ -94,7 +94,7 @@ return [
             'description' => 'Refined editorial storefront inspired by luxury D2C houses: warm alabaster & obsidian '
                 . 'surfaces, serif display typography, 2-tier split header, architectural 2px borders, and 3:4 cards.',
             'is_default' => 0,
-            'is_active' => 1,
+            'is_active' => 0,
         ],
     ],
 ];

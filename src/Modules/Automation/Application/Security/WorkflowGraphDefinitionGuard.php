@@ -39,6 +39,8 @@ final readonly class WorkflowGraphDefinitionGuard
         'apply_stage_completion_fields', 'action_apply_stage_completion_fields',
         'execute_workflow', 'action_execute_workflow', 'node_sub_workflow', 'node_execute_workflow',
         'action_assign_round_robin', 'assign_round_robin', 'action_send_newsletter',
+        'action_newsletter_resolve_contact', 'action_newsletter_evaluate_campaign',
+        'action_newsletter_link_campaign_mm', 'action_newsletter_finalize_status',
     ];
 
     /** @var array<string, array{0: string, 1: string}> Node type -> [targetModule, requiredActionOrView]. */
@@ -50,6 +52,10 @@ final readonly class WorkflowGraphDefinitionGuard
         'action_send_notification' => ['notifications', 'view'], 'cadence_step' => ['calendar', 'create'],
         'action_send_email_template' => ['mail_templates', 'view'], 'action_cadence_step' => ['calendar', 'create'],
         'action_send_email_with_pdf' => ['mail_templates', 'view'],
+        'action_newsletter_resolve_contact' => ['contacts', 'create'],
+        'action_newsletter_evaluate_campaign' => ['campaigns', 'view'],
+        'action_newsletter_link_campaign_mm' => ['campaigns', 'edit'],
+        'action_newsletter_finalize_status' => ['newsletter', 'edit'],
     ];
 
     private WorkflowDagParser $parser;
@@ -88,12 +94,7 @@ final readonly class WorkflowGraphDefinitionGuard
         return $canonicalJson;
     }
 
-    /**
-     * Strips protected security columns from a single node's `pin_data` array.
-     *
-     * @param array<string, mixed>|null $pinPayload
-     * @return array<string, mixed>|null
-     */
+    /** Strips protected security columns from a single node's `pin_data` array. */
     public static function sanitizePinPayload(?array $pinPayload): ?array
     {
         if ($pinPayload === null) {

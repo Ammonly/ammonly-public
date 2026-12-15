@@ -20,8 +20,8 @@ use PDO;
  * Executes `#65 Workflows` `action_send_newsletter` nodes on CRM (`#95 Newsletter`) in both
  * single-subscriber lifecycle triggers and batch campaign broadcasts.
  *
- * Enforces `newsletter_status === 'subscribed'` + `special_access === 1`, resolves subscriber
- * `language_code` (falling back to configurable `newsletter.default_language` -> `'en'`), injects
+ * Enforces latest effective `newsletter_status === 'confirmed'` + `special_access === 1`, resolves
+ * subscriber `language_code` (falling back to configurable `newsletter.default_language` -> `'en'`), injects
  * `{{ unsubscribe_confirm_url }}` (with localized legal footer guarantee), and attaches RFC 8058
  * `List-Unsubscribe` / `List-Unsubscribe-Post` headers.
  *
@@ -62,13 +62,21 @@ final readonly class WorkflowNewsletterDispatchActionHandler
             return $execContext;
         }
 
-        $categoryCode = trim((string) ($params['category_code'] ?? ''));
-        $scope = $categoryCode !== '' ? strtolower($categoryCode) : '*';
+        $campaignName = trim((string) ($params['campaign_public_name'] ?? ($params['category_code'] ?? '')));
+        $campaignId = isset($params['campaign_id']) && (int) $params['campaign_id'] > 0
+            ? (int) $params['campaign_id']
+            : null;
+        $scope = $campaignName !== '' ? $campaignName : '*';
 
-        $subscribers = $this->resolveTargetSubscribers($execContext, $categoryCode, $params);
+        $subscribers = $this->resolveTargetSubscribers($execContext, $campaignName, $campaignId, $params);
         $queueIds = [];
         foreach ($subscribers as $sub) {
-            $qid = $this->dispatchToSubscriber($sub, $tplCode, $scope, $execContext, $params);
+            $subScope = $scope;
+            if ($subScope === '*') {
+                $subCampaign = trim((string) ($sub['campaign_public_name'] ?? ''));
+                $subScope = $subCampaign !== '' ? $subCampaign : '*';
+            }
+            $qid = $this->dispatchToSubscriber($sub, $tplCode, $subScope, $execContext, $params);
             if ($qid !== null) {
                 $queueIds[] = $qid;
             }
@@ -96,7 +104,8 @@ final readonly class WorkflowNewsletterDispatchActionHandler
      */
     private function resolveTargetSubscribers(
         WorkflowExecutionContext $execContext,
-        string $categoryCode,
+        string $campaignName,
+        ?int $campaignId,
         array $params,
     ): array {
         $hasSingleRecord = ($execContext->recordId !== null && $execContext->recordId > 0)
@@ -110,7 +119,11 @@ final readonly class WorkflowNewsletterDispatchActionHandler
             ));
             $limit = max(1, min($maxBatch, (int) ($params['batch_limit'] ?? $maxBatch)));
 
-            return $this->repository->findActiveSubscribers($categoryCode !== '' ? $categoryCode : null, $limit);
+            return $this->repository->findActiveSubscribers(
+                $campaignName !== '' ? $campaignName : null,
+                $limit,
+                $campaignId
+            );
         }
 
         $row = ($execContext->recordId !== null && $execContext->recordId > 0)
@@ -121,10 +134,10 @@ final readonly class WorkflowNewsletterDispatchActionHandler
             static fn(mixed $v): bool => $v !== null && $v !== ''
         ));
 
-        $status = strtolower(trim((string) ($row['newsletter_status'] ?? ($row['status'] ?? 'subscribed'))));
+        $status = strtolower(trim((string) ($row['newsletter_status'] ?? ($row['status'] ?? ''))));
         $specialAccess = (int) ($row['special_access'] ?? 1);
-        $matchesCat = $categoryCode === '' || $this->repository->subscriberMatchesCategory($row, $categoryCode);
-        $eligible = $specialAccess === 1 && $status === 'subscribed' && $matchesCat;
+        $matchesCamp = $this->repository->subscriberMatchesCampaign($row, $campaignName, $campaignId);
+        $eligible = $specialAccess === 1 && $status === 'confirmed' && $matchesCamp;
 
         return $eligible ? [$row] : [];
     }

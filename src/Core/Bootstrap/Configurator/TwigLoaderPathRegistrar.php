@@ -84,7 +84,8 @@ final class TwigLoaderPathRegistrar implements ResettableCacheInterface
             $themeContext,
             $basePath . self::PATH_RESOURCES_THEMES,
             $importedTemplatesDir,
-            $extThemesRoots
+            $extThemesRoots,
+            $basePath . self::PATH_RESOURCES_TEMPLATES
         );
         if ($activeProfile->hasViews()) {
             $loader->addPath($activeProfile->viewsPath, 'profile');
@@ -146,6 +147,7 @@ final class TwigLoaderPathRegistrar implements ResettableCacheInterface
             self::appendRealDir($templatePaths, $base . self::PATH_THEMES_TABLER);
             self::appendRealDir($templatePaths, $base . self::PATH_RESOURCES_TEMPLATES);
             self::appendRealDir($themeRoots, $base . self::PATH_RESOURCES_THEMES);
+            self::appendRealDir($themeRoots, $base . self::PATH_RESOURCES_TEMPLATES . '/shop/themes');
         }
 
         return [array_values(array_unique($templatePaths)), array_values(array_unique($themeRoots))];

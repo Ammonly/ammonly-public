@@ -30,6 +30,7 @@ INSERT INTO `p_core_menu_records` (
 
     -- 3. Marketing
     (3700, 3010, 3, 'group_marketing', 'group', 'Marketing', NULL, 'bi bi-megaphone', 300, 1, 1, 1),
+    (3705, 3700, 3, 'campaigns', 'view', 'Campaigns', '/campaigns', 'bi bi-megaphone', 5, 1, 1, 1),
     (3305, 3700, 3, 'carts', 'view', 'Carts', '/carts', 'bi bi-cart3', 10, 1, 1, 1),
     (3308, 3700, 3, 'inquiries', 'view', 'Inquiries', '/inquiries', 'bi bi-chat-square-text', 20, 1, 1, 1),
     (3720, 3700, 3, 'reviews', 'view', 'Product Reviews', '/reviews', 'bi bi-star-half', 25, 1, 1, 1),

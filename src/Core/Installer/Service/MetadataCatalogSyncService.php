@@ -28,11 +28,14 @@ final class MetadataCatalogSyncService
 {
     /** @var list<string> */
     private const array PROFILE_METADATA_FILES = [
-        '03_settings.sql', '05_modules.sql', '05_a_modules_core.sql', '05_b_modules_domain.sql',
+        '03_settings.sql', '03b_settings_comments.sql', '03b_settings_mail_and_dav.sql',
+        '05_modules.sql', '05_a_modules_core.sql', '05_b_modules_domain.sql',
+        '05b_module_capabilities.sql', '05c_module_ui_capabilities.sql',
         '06_menu.sql', '07_widgets.sql', '07_layout_widgets.sql',
         '08_mail_templates.sql', '09_picklists.sql', '09_transactional_mail_templates.sql',
         '10_picklist_values.sql', '10_a_picklist_values_core.sql', '10_b_picklist_values_domain.sql',
-        '10c_picklist_semantics.sql', '66_actions.sql',
+        '10c_picklist_semantics.sql', '11_data_mappings_and_prefixes.sql', '12_sync_profiles_seed.sql',
+        '13_workflows_cron_and_templates.sql', '66_actions.sql',
     ];
     /** @var list<string> */
     private const array UPSERTABLE_METADATA_SUFFIXES = [
@@ -68,10 +71,7 @@ final class MetadataCatalogSyncService
     }
 
     /** @return array<string, int> */
-    public function synchronizeAll(bool $purgeCache = true): array
-    {
-        return $this->sync(null, $purgeCache);
-    }
+    public function synchronizeAll(bool $purgeCache = true): array { return $this->sync(null, $purgeCache); }
 
     /** @return array<string, int> */
     public function sync(?string $onlyProfile = null, bool $purgeCache = true): array
@@ -96,7 +96,8 @@ final class MetadataCatalogSyncService
             $summary['repairs_applied'] += $stats['repairs'];
         }
         $reconciler = new MetadataCrossTierReconciler($this->pdo, $this->projectRoot);
-        if ($onlyProfile === null) {
+        $hasPanelCatalog = isset($existingTables[AppTier::panel()->coreTable('module_records')]);
+        if ($onlyProfile === null || !$hasPanelCatalog) {
             $summary['repairs_applied'] += $reconciler->reconcile($driver, $existingTables);
         }
         $summary['repairs_applied'] += (new SystemVersionBaselineRepairService())

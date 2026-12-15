@@ -72,6 +72,7 @@
 
     <!-- Global Modals & System Messages -->
     {% include 'layouts/_global_modals.twig' ignore missing %}
+    {% include 'engine/partials/modal_entity_relation_picker.twig' %}
     {% include 'layouts/partials/_system_messages.twig' %}
 
     <!-- Scripts -->
@@ -87,6 +88,9 @@
     <script {{ csp_script_attr() }} src="{{ asset('/assets/vendor/htmx/htmx.min.js') }}" defer></script>
     <script {{ csp_script_attr() }} src="{{ asset('/assets/vendor/ammonly/ammonly-core.min.js') }}" defer></script>
     <script {{ csp_script_attr() }} src="{{ asset('/assets/engine/record/entity-relation-modal.js') }}" defer></script>
+    <script {{ csp_script_attr() }}
+            src="{{ asset('/assets/engine/record/entity-relation-polymorphic.js') }}" defer></script>
+    <script {{ csp_script_attr() }} src="{{ asset('/assets/engine/record/entity-relation-picker.js') }}" defer></script>
     <script {{ csp_script_attr() }} src="{{ asset('/assets/themes/wcag/wcag-tools.js') }}" defer></script>
     <script {{ csp_script_attr() }} src="{{ asset('/assets/engine/uitypes/avatar-photo-upload.js') }}" defer></script>
     <script {{ csp_script_attr() }} src="{{ asset('/assets/engine/uitypes/avatar-picker.js') }}" defer></script>

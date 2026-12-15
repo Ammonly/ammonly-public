@@ -30,11 +30,10 @@ use App\Core\Search\Application\Service\SearchIndexOptimizer;
 use App\Core\Settings\Domain\Service\SettingsSecretMasker;
 use App\Core\Sync\{Application\Service\SyncExecutionContext, Domain\Policy\SharedRecordPolicy};
 use App\Core\Tier\Domain\Service\TierRegistry;
+use App\Core\Engine\Application\Service\Support\MarketingRecordPayloadNormalizer;
 use App\Modules\Map\Application\Service\MapGeocodingService;
 use App\Modules\Profiles\Application\Service\ProfilePermissionService;
 use App\Modules\Profiles\Domain\Repository\ProfilePermissionRepositoryInterface;
-use App\Modules\User\Newsletter\Application\Service\NewsletterRecordLifecycleEnricher;
-use App\Modules\User\Newsletter\Infrastructure\Repository\SqlCrmNewsletterPartnerLookupRepository;
 use Exception;
 
 /** Handles record lifecycle enrichment, integration configurations, geocoding, and post-create side effects. */
@@ -101,9 +100,8 @@ final readonly class UniversalRecordLifecycleEnricher
         foreach (CrudPostPersistHookDispatcher::getCreateFieldDefaults($module->name) as $defKey => $defVal) {
             $data[$defKey] = empty($data[$defKey]) ? $defVal : $data[$defKey];
         }
-        return $this->isModuleType($module, 'newsletter')
-            ? $this->createNewsletterEnricher()->prepareCreate($data, $input, $context, $this->guard)
-            : $data;
+        MarketingRecordPayloadNormalizer::normalizeForCreate($module, $data, $input, $context);
+        return $data;
     }
 
     /** Handles post-creation side effects and relational synchronizations. */
@@ -180,9 +178,7 @@ final readonly class UniversalRecordLifecycleEnricher
             (new AccountLockoutLifecycleHandler($this->persistence->getPdo()))
                 ->enrichUpdate($data, $input, $snapshot, $context);
         }
-        if ($this->isModuleType($module, 'newsletter')) {
-            $this->createNewsletterEnricher()->enrichUpdate($data, $input, $snapshot, $context, $this->guard);
-        }
+        MarketingRecordPayloadNormalizer::normalizeForUpdate($module, $data);
         $tblName = $module instanceof ModuleMetadata ? $module->tableName : '';
         $this->applyProcessEnrichment(
             $moduleName, $tblName, isset($snapshot['id']) ? (int) $snapshot['id'] : null, $data, $snapshot
@@ -213,7 +209,6 @@ final readonly class UniversalRecordLifecycleEnricher
             'geo'         => $modObj->supportsGeocoding(),
             'calendar'    => $modObj->isCalendarModule(),
             'lockout'     => ModuleMetadata::matchesBootstrapCapability($name, 'account_lockout'),
-            'newsletter'  => ModuleMetadata::matchesBootstrapCapability($name, 'newsletter_campaign'),
             default       => false,
         };
     }
@@ -282,13 +277,6 @@ final readonly class UniversalRecordLifecycleEnricher
                 );
             }
         }
-    }
-
-    private function createNewsletterEnricher(): NewsletterRecordLifecycleEnricher
-    {
-        $pdo = $this->persistence->getPdo();
-        $lookup = new SqlCrmNewsletterPartnerLookupRepository($pdo, permissionGuard: $this->guard);
-        return new NewsletterRecordLifecycleEnricher($lookup, permissionGuard: $this->guard);
     }
 
     private function protectCalendarStatus(array &$data, array $snapshot): void

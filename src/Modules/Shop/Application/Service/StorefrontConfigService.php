@@ -236,8 +236,9 @@ final class StorefrontConfigService implements GoogleTagSettingsProviderInterfac
         return ($raw >= 10 && $raw <= 3600) ? $raw : 120;
     }
     public function newsletterDefaultCategory(): string {
-        $raw = strtolower(trim($this->readString('shop.newsletter_default_category', '', 'shop_news')));
-        return preg_match('/^[a-z0-9_.-]{2,64}$/', $raw) === 1 ? $raw : 'shop_news';
+        $raw = trim($this->readString('shop.newsletter_default_category', '', 'Store News'));
+        $parsed = \App\Modules\Shop\Newsletter\Domain\Service\CampaignPublicNameListParser::parse($raw);
+        return $parsed[0] ?? 'Store News';
     }
     public function operationalPolicy(): StorefrontOperationalPolicy {
         return $this->operationalCache ??= StorefrontOperationalPolicy::fromSettings($this->loadSettings());

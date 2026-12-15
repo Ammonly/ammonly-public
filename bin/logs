@@ -25,7 +25,8 @@ require_once $basePath . '/vendor/autoload.php';
 \App\Core\Console\Kernel\CliKernel::bootstrap($basePath);
 
 $logDir = $basePath . '/storage/logs';
-$args = array_slice($argv, 1);
+$cliArgv = is_array($_SERVER['argv'] ?? null) ? array_values(array_map('strval', $_SERVER['argv'])) : [];
+$args = array_slice($cliArgv, 1);
 
 if (in_array('--clear', $args, true)) {
     $files = ['frontend_errors.log', 'js_errors.log', 'csp_violations.log'];

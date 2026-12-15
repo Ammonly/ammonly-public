@@ -288,18 +288,14 @@ final readonly class WebEnvironmentMetricsDetector
     private function evaluatePhpSecurityPatchLevel(SystemRequirement $req): RequirementCheckResult
     {
         $ver = $this->phpVersion ?? PHP_VERSION;
-        $patched = match (true) {
-            str_starts_with($ver, '8.5.') => version_compare($ver, '8.5.13', '>='),
-            str_starts_with($ver, '8.4.') => version_compare($ver, '8.4.28', '>='),
-            default                       => version_compare($ver, '8.6.0', '>='),
-        };
+        $patched = version_compare($ver, '8.6.0', '>=');
         $failStatus = $req->severity === 'critical' ? 'fail' : 'warning';
 
         return new RequirementCheckResult(
             $req,
             $ver,
             $patched ? 'pass' : $failStatus,
-            $patched ? 'Patched PHP security release active.' : 'Upgrade to PHP >= 8.5.13 or >= 8.4.28.'
+            $patched ? 'Patched PHP security release active.' : 'Upgrade to PHP >= 8.6.0.'
         );
     }
 

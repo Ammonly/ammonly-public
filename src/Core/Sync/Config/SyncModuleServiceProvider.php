@@ -55,7 +55,6 @@ use App\Core\Sync\Domain\Repository\{
     WorkflowNewsletterSyncRepositoryInterface,
 };
 use App\Core\Sync\Domain\Service\{
-    NewsletterCrossTierPayloadBuilder,
     ShopOrderCrmPayloadBuilder,
     ShopOrderStatusSyncMapper,
 };
@@ -230,14 +229,11 @@ final class SyncModuleServiceProvider implements ServiceProviderInterface
                     $c->get(ShopOrderStatusSyncMapper::class),
                     $c->get(ShopOrderCrmPayloadBuilder::class)
                 ),
-            NewsletterCrossTierPayloadBuilder::class => static fn(): NewsletterCrossTierPayloadBuilder
-                => new NewsletterCrossTierPayloadBuilder(),
             WorkflowNewsletterSyncService::class => static fn(ContainerInterface $c): WorkflowNewsletterSyncService
                 => new WorkflowNewsletterSyncService(
                     $c->get(WorkflowNewsletterSyncRepositoryInterface::class),
                     $c->get(SyncIdentityMapRepositoryInterface::class),
-                    $c->get(SyncAuditRepositoryInterface::class),
-                    $c->get(NewsletterCrossTierPayloadBuilder::class)
+                    $c->get(SyncAuditRepositoryInterface::class)
                 ),
             SyncEligibilityGuard::class => static fn(ContainerInterface $c): SyncEligibilityGuard
                 => new SyncEligibilityGuard(

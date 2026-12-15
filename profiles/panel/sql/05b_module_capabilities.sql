@@ -7,12 +7,18 @@ SET NAMES utf8mb4;
 -- ============================================================================
 
 UPDATE `p_core_module_records`
-SET `is_control_plane_only` = 1
+SET `is_control_plane_only` = 1,
+    `is_panel_managed` = 0
+WHERE `name` IN (
+    'server_instances', 'sso_providers', 'sync_monitor', 'sync_profiles',
+    'system_api', 'system_debugging', 'system_updates', 'system_record_views', 'system_sharing'
+);
+
+UPDATE `p_core_module_records`
+SET `is_control_plane_only` = 0
 WHERE `name` IN (
     'account_lockouts', 'automation_cron', 'automation_queue',
     'logs_api', 'logs_cron', 'mail_queue', 'mail_servers', 'mail_smtp',
-    'server_instances', 'sso_providers', 'sync_monitor', 'sync_profiles',
-    'system_api', 'system_debugging', 'system_updates', 'system_record_views', 'system_sharing',
     'user_password_resets', 'workflows'
 );
 

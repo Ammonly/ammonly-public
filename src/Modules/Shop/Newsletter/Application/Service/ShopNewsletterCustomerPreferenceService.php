@@ -9,33 +9,35 @@ namespace App\Modules\Shop\Newsletter\Application\Service;
 defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
 use App\Core\Sync\Application\Service\ShopSyncOutboxService;
-use App\Core\Sync\Domain\Service\NewsletterCategoryMergeEngine;
 use App\Modules\Shop\Customer\Domain\Model\ShopCustomer;
 use App\Modules\Shop\Newsletter\Application\DTO\ShopNewsletterCustomerPreferencesDto;
 use App\Modules\Shop\Newsletter\Application\DTO\ShopNewsletterSubscribeDto;
 use App\Modules\Shop\Newsletter\Domain\Repository\ShopNewsletterRepositoryInterface;
+use App\Modules\Shop\Newsletter\Domain\Service\CampaignPublicNameListParser;
 
 /**
- * BOLA-isolated Customer Newsletter preference service for `/shop/account/privacy`
+ * Per-user `owner` BOLA-isolated Customer Newsletter preference service for `/shop/account/privacy`
  * and customer profile email-change transitions.
  *
- * Strictly operates only on the server-authenticated `ShopCustomer::$email`.
+ * Strictly operates only on the server-authenticated `ShopCustomer` (`$customer->id` & `$customer->email`).
  *
  * @package App\Modules\Shop\Newsletter\Application\Service
  */
 final readonly class ShopNewsletterCustomerPreferenceService
 {
+    private const string TS_FORMAT = 'Y-m-d H:i:s.u';
+
     public function __construct(
         private ShopNewsletterRepositoryInterface $repository,
         private ShopNewsletterService $newsletterService,
-        private ShopNewsletterTokenService $tokenService,
-        private NewsletterCategoryMergeEngine $mergeEngine = new NewsletterCategoryMergeEngine(),
-        private ?ShopSyncOutboxService $outboxService = null
+        ?ShopNewsletterTokenService $tokenService = null,
+        private ?ShopSyncOutboxService $outboxService = null,
     ) {
+        unset($tokenService);
     }
 
     /**
-     * Builds the authenticated customer's newsletter category snapshot for `/shop/account/privacy`.
+     * Builds the authenticated customer's newsletter campaign snapshot for `/shop/account/privacy`.
      *
      * @return array{
      *     status: string,
@@ -52,42 +54,99 @@ final readonly class ShopNewsletterCustomerPreferenceService
      *     }>
      * }
      */
-    public function buildCustomerSnapshot(string $customerEmail, string $locale = 'en'): array
-    {
+    public function buildCustomerSnapshot(
+        string $customerEmail,
+        string $locale = 'en',
+        ?int $customerUserId = null,
+    ): array {
         $cleanEmail = strtolower(trim($customerEmail));
-        $row = $cleanEmail !== '' ? $this->repository->findByEmail($cleanEmail) : null;
-        $active = $row !== null ? $this->decodeList($row['categories'] ?? '[]') : [];
-        $pending = $row !== null ? $this->decodeList($row['pending_categories'] ?? '[]') : [];
-        $status = $row !== null
-            ? (string) ($row['status'] ?? NewsletterCategoryMergeEngine::STATUS_UNSUBSCRIBED)
-            : NewsletterCategoryMergeEngine::STATUS_UNSUBSCRIBED;
+        $latestEvents = $cleanEmail !== ''
+            ? $this->repository->findLatestEffectiveEventsByEmail($cleanEmail, $customerUserId)
+            : [];
+        [$active, $pending, $confirmedAt, $unsubscribedAt] = $this->classifyCustomerEvents($latestEvents);
 
-        $available = [];
-        foreach ($this->newsletterService->getAvailableCategories($locale) as $cat) {
-            $code = $cat['code'];
-            $available[] = [
-                'code'       => $code,
-                'label'      => $cat['label'],
-                'icon_class' => $cat['icon_class'],
-                'is_active'  => in_array($code, $active, true),
-                'is_pending' => in_array($code, $pending, true) && !in_array($code, $active, true),
-            ];
+        $status = 'unsubscribed';
+        if ($active !== []) {
+            $status = 'confirmed';
+        } elseif ($pending !== []) {
+            $status = 'subscribed';
         }
 
         return [
             'status'               => $status,
             'active_categories'    => $active,
             'pending_categories'   => $pending,
-            'confirmed_at'         => isset($row['confirmed_at']) ? (string) $row['confirmed_at'] : null,
-            'unsubscribed_at'      => isset($row['unsubscribed_at']) ? (string) $row['unsubscribed_at'] : null,
-            'available_categories' => $available,
+            'confirmed_at'         => $confirmedAt,
+            'unsubscribed_at'      => $active === [] ? $unsubscribedAt : null,
+            'available_categories' => $this->buildAvailableCategoryRows($locale, $active, $pending),
         ];
     }
 
     /**
-     * Applies category preference changes for the authenticated `ShopCustomer`:
-     * - Unchecking categories or opting out takes effect immediately.
-     * - Checking newly added categories initiates a 24h Double Opt-In verification for those new categories.
+     * @param array<string, array<string, mixed>> $latestEvents
+     * @return array{0: list<string>, 1: list<string>, 2: ?string, 3: ?string}
+     */
+    private function classifyCustomerEvents(array $latestEvents): array
+    {
+        $active = [];
+        $pending = [];
+        $confirmedAt = null;
+        $unsubscribedAt = null;
+        foreach ($latestEvents as $campaignName => $ev) {
+            $st = (string) ($ev['newsletter_status'] ?? '');
+            $occ = isset($ev['occurred_at']) ? (string) $ev['occurred_at'] : null;
+            if ($st === 'confirmed') {
+                $active[] = $campaignName;
+                $confirmedAt = self::pickLaterTimestamp($confirmedAt, $occ);
+            } elseif ($st === 'subscribed') {
+                $pending[] = $campaignName;
+            } elseif ($st === 'unsubscribed') {
+                $unsubscribedAt = self::pickLaterTimestamp($unsubscribedAt, $occ);
+            }
+        }
+
+        return [$active, $pending, $confirmedAt, $unsubscribedAt];
+    }
+
+    private static function pickLaterTimestamp(?string $current, ?string $candidate): ?string
+    {
+        if ($candidate === null) {
+            return $current;
+        }
+
+        return ($current === null || $candidate > $current) ? $candidate : $current;
+    }
+
+    /**
+     * @param list<string> $active
+     * @param list<string> $pending
+     * @return list<array{code: string, label: string, icon_class: string, is_active: bool, is_pending: bool}>
+     */
+    private function buildAvailableCategoryRows(string $locale, array $active, array $pending): array
+    {
+        $activeLower = array_map(static fn(string $s): string => mb_strtolower($s, 'UTF-8'), $active);
+        $pendingLower = array_map(static fn(string $s): string => mb_strtolower($s, 'UTF-8'), $pending);
+        $available = [];
+        foreach ($this->newsletterService->getAvailableCategories($locale) as $cat) {
+            $code = $cat['code'];
+            $lower = mb_strtolower($code, 'UTF-8');
+            $isActive = in_array($lower, $activeLower, true);
+            $available[] = [
+                'code'       => $code,
+                'label'      => $cat['label'],
+                'icon_class' => $cat['icon_class'],
+                'is_active'  => $isActive,
+                'is_pending' => !$isActive && in_array($lower, $pendingLower, true),
+            ];
+        }
+
+        return $available;
+    }
+
+    /**
+     * Applies campaign preference changes for the authenticated `ShopCustomer`:
+     * - Unchecking campaigns or opting out appends immediate `unsubscribed` events owned by `$customer->id`.
+     * - Checking newly added campaigns initiates a 24h Double Opt-In verification for those new campaigns.
      *
      * @return array{status: string, doi_sent: bool, active_categories: list<string>, pending_categories: list<string>}
      */
@@ -96,45 +155,24 @@ final readonly class ShopNewsletterCustomerPreferenceService
         ShopNewsletterCustomerPreferencesDto $dto,
         string $locale = 'en',
         ?string $clientIp = null,
-        ?string $requestHost = null
+        ?string $requestHost = null,
     ): array {
         $email = strtolower(trim($customer->email));
-        $existing = $this->repository->findByEmail($email);
-        $currentActive = $existing !== null ? $this->decodeList($existing['categories'] ?? '[]') : [];
-        $selected = $dto->unsubscribeAll ? [] : $dto->categories;
-        if ($dto->quickSubscribeDefault && !$dto->unsubscribeAll && $selected === []) {
-            $selected = [$this->resolveDefaultCategoryCode($locale)];
+        if ($customer->id > 1) {
+            $this->repository->claimUnlinkedEventsForUser($email, $customer->id);
         }
 
-        $keptActive = array_values(array_intersect($currentActive, $selected));
-        $newlyRequested = array_values(array_diff($selected, $currentActive));
+        $latestEvents = $this->repository->findLatestEffectiveEventsByEmail($email, $customer->id);
+        [$currentConfirmed, $currentSubscribed] = $this->classifyCustomerEvents($latestEvents);
+        $currentEngaged = array_values(array_unique(array_merge($currentConfirmed, $currentSubscribed)));
+        $selected = $this->resolveSelectedCustomerCampaigns($dto, $locale);
 
-        if ($existing !== null && ($dto->unsubscribeAll || count($keptActive) !== count($currentActive))) {
-            $this->applyImmediateRemoval($existing, $keptActive, $dto->unsubscribeAll, 'account_privacy', $clientIp);
-        }
+        $this->processCustomerUnsubscriptions($customer, $dto, $email, $currentEngaged, $selected, $clientIp);
+        $doiSent = $this->dispatchNewCustomerDoiIfNeeded(
+            $customer, $dto, $selected, $currentConfirmed, $locale, ['ip' => $clientIp, 'host' => $requestHost]
+        );
 
-        $doiSent = false;
-        if ($newlyRequested !== [] && !$dto->unsubscribeAll) {
-            $subDto = new ShopNewsletterSubscribeDto(
-                email: $email,
-                firstName: $customer->firstName ?? '',
-                lastName: $customer->lastName,
-                categories: $newlyRequested,
-                source: 'account_privacy'
-            );
-            $this->newsletterService->requestSubscription($subDto, $locale, $clientIp, $requestHost);
-            if ($existing !== null) {
-                $validCodes = array_column($this->newsletterService->getAvailableCategories($locale), 'code');
-                $mergedPending = array_values(array_unique(array_merge(
-                    $this->decodeList($existing['pending_categories'] ?? '[]'),
-                    array_values(array_intersect($newlyRequested, $validCodes))
-                )));
-                $this->repository->updateSubscription((int) $existing['id'], ['pending_categories' => $mergedPending]);
-            }
-            $doiSent = true;
-        }
-
-        $updatedSnap = $this->buildCustomerSnapshot($email, $locale);
+        $updatedSnap = $this->buildCustomerSnapshot($email, $locale, $customer->id);
 
         return [
             'status'             => $updatedSnap['status'],
@@ -144,16 +182,90 @@ final readonly class ShopNewsletterCustomerPreferenceService
         ];
     }
 
+    /** @return list<string> */
+    private function resolveSelectedCustomerCampaigns(
+        ShopNewsletterCustomerPreferencesDto $dto,
+        string $locale,
+    ): array {
+        if ($dto->unsubscribeAll) {
+            return [];
+        }
+        $availableCodes = array_column($this->newsletterService->getAvailableCategories($locale), 'code');
+        $selected = CampaignPublicNameListParser::intersectAllowed($dto->sanitizedCampaigns(), $availableCodes);
+        if ($dto->quickSubscribeDefault && $selected === []) {
+            return [$this->resolveDefaultCampaignName($locale)];
+        }
+
+        return $selected;
+    }
+
+    /**
+     * @param list<string> $currentEngaged
+     * @param list<string> $selected
+     */
+    private function processCustomerUnsubscriptions(
+        ShopCustomer $customer,
+        ShopNewsletterCustomerPreferencesDto $dto,
+        string $email,
+        array $currentEngaged,
+        array $selected,
+        ?string $clientIp,
+    ): void {
+        $keptEngaged = CampaignPublicNameListParser::intersectAllowed($selected, $currentEngaged);
+        $removed = $this->excludeCaseInsensitive($currentEngaged, $keptEngaged);
+        if ($removed === [] && (!$dto->unsubscribeAll || $currentEngaged === [])) {
+            return;
+        }
+        $toUnsub = $dto->unsubscribeAll ? $currentEngaged : $removed;
+        $this->appendCustomerUnsubscribeEvents($customer, $email, $toUnsub, 'account_privacy', $clientIp);
+        if ($dto->unsubscribeAll) {
+            $this->repository->revokeActiveTokensByEmail(
+                $email, ShopNewsletterService::PURPOSE_DOI, gmdate(self::TS_FORMAT)
+            );
+        }
+    }
+
+    /**
+     * @param list<string>                       $selected
+     * @param list<string>                       $currentConfirmed
+     * @param array{ip: ?string, host: ?string}  $httpMeta
+     */
+    private function dispatchNewCustomerDoiIfNeeded(
+        ShopCustomer $customer,
+        ShopNewsletterCustomerPreferencesDto $dto,
+        array $selected,
+        array $currentConfirmed,
+        string $locale,
+        array $httpMeta,
+    ): bool {
+        $newlyRequested = $this->excludeCaseInsensitive($selected, $currentConfirmed);
+        if ($newlyRequested === [] || $dto->unsubscribeAll) {
+            return false;
+        }
+        $subDto = new ShopNewsletterSubscribeDto(
+            email: strtolower(trim($customer->email)),
+            firstName: $customer->firstName ?? '',
+            lastName: $customer->lastName,
+            categories: $newlyRequested,
+            source: 'account_privacy'
+        );
+        $this->newsletterService->requestSubscription(
+            $subDto, $locale, $httpMeta['ip'], $httpMeta['host'], $customer->id
+        );
+
+        return true;
+    }
+
     /**
      * Safely transitions newsletter opt-in when a customer changes their account email address:
-     * unsubscribes the old address and sends a fresh 24h Double Opt-In verification to the new email.
+     * appends `unsubscribed` events on the old address and sends a fresh 24h Double Opt-In to the new email.
      */
     public function handleCustomerEmailChanged(
         string $oldEmail,
         ShopCustomer $updatedCustomer,
         string $locale = 'en',
         ?string $clientIp = null,
-        ?string $requestHost = null
+        ?string $requestHost = null,
     ): void {
         $cleanOld = strtolower(trim($oldEmail));
         $cleanNew = strtolower(trim($updatedCustomer->email));
@@ -161,13 +273,29 @@ final readonly class ShopNewsletterCustomerPreferenceService
             return;
         }
 
-        $oldRow = $this->repository->findByEmail($cleanOld);
-        $previousActive = $oldRow !== null ? $this->decodeList($oldRow['categories'] ?? '[]') : [];
-        if ($oldRow === null || $previousActive === []) {
+        $oldEvents = $this->repository->findLatestEffectiveEventsByEmail($cleanOld, $updatedCustomer->id);
+        $previousActive = [];
+        foreach ($oldEvents as $cmp => $ev) {
+            if (in_array((string) ($ev['newsletter_status'] ?? ''), ['confirmed', 'subscribed'], true)) {
+                $previousActive[] = $cmp;
+            }
+        }
+        if ($previousActive === []) {
             return;
         }
 
-        $this->applyImmediateRemoval($oldRow, [], true, 'account_email_changed', $clientIp);
+        $this->appendCustomerUnsubscribeEvents(
+            $updatedCustomer,
+            $cleanOld,
+            $previousActive,
+            'account_email_changed',
+            $clientIp
+        );
+        $this->repository->revokeActiveTokensByEmail(
+            $cleanOld,
+            ShopNewsletterService::PURPOSE_DOI,
+            gmdate(self::TS_FORMAT)
+        );
 
         $subDto = new ShopNewsletterSubscribeDto(
             email: $cleanNew,
@@ -176,77 +304,69 @@ final readonly class ShopNewsletterCustomerPreferenceService
             categories: $previousActive,
             source: 'account_email_changed'
         );
-        $this->newsletterService->requestSubscription($subDto, $locale, $clientIp, $requestHost);
+        $this->newsletterService->requestSubscription(
+            $subDto,
+            $locale,
+            $clientIp,
+            $requestHost,
+            $updatedCustomer->id
+        );
     }
 
     /**
-     * @param array<string, mixed> $existing
-     * @param list<string>         $keptActive
+     * @param list<string> $campaignsToRemove
      */
-    private function applyImmediateRemoval(
-        array $existing,
-        array $keptActive,
-        bool $clearPending,
+    private function appendCustomerUnsubscribeEvents(
+        ShopCustomer $customer,
+        string $email,
+        array $campaignsToRemove,
         string $source,
-        ?string $clientIp
+        ?string $clientIp,
     ): void {
-        $subId = (int) $existing['id'];
-        $now = gmdate('Y-m-d H:i:s.u');
-        $currentActive = $this->decodeList($existing['categories'] ?? '[]');
-        $removed = array_values(array_diff($currentActive, $keptActive));
-        $states = $this->mergeEngine->parseCategoryStates($existing['category_states_json'] ?? null);
-
-        $newStates = $keptActive === []
-            ? $this->mergeEngine->markAllUnsubscribed($states, $currentActive, $now, $source)
-            : $this->mergeEngine->applyExplicitSelection($states, $keptActive, $now, $source, true);
-        $newStatus = $keptActive !== []
-            ? NewsletterCategoryMergeEngine::STATUS_SUBSCRIBED
-            : NewsletterCategoryMergeEngine::STATUS_UNSUBSCRIBED;
-
-        $this->repository->updateSubscription($subId, [
-            'categories'           => $keptActive,
-            'pending_categories'   => $clearPending ? [] : $this->decodeList($existing['pending_categories'] ?? '[]'),
-            'category_states_json' => $newStates,
-            'status'               => $newStatus,
-            'unsubscribed_at'      => $keptActive === [] ? $now : null,
-            'updated_at'           => $now,
-        ]);
-
-        $emailHash = $this->tokenService->hashIdentifierForAudit((string) $existing['email']);
-        $ipHash = ($clientIp !== null && trim($clientIp) !== '')
-            ? $this->tokenService->hashIdentifierForAudit($clientIp)
-            : null;
-        $action = $keptActive === [] ? 'global_unsubscribed' : 'category_unsubscribed';
-        foreach (($removed !== [] ? $removed : ['*']) as $code) {
-            $this->repository->appendConsentLog([
-                'subscription_id' => $subId,
-                'email_hash'      => $emailHash,
-                'category_code'   => $code,
-                'action'          => $action,
-                'source'          => $source,
-                'consent_version' => ShopNewsletterService::CONSENT_VERSION,
-                'ip_hash'         => $ipHash,
+        $now = gmdate(self::TS_FORMAT);
+        $ownerId = $customer->id > 0 ? $customer->id : 1;
+        foreach ($campaignsToRemove as $campaignName) {
+            $eventId = $this->repository->appendEvent([
+                'campaign_public_name' => $campaignName,
+                'email'                => $email,
+                'first_name'           => $customer->firstName ?? '',
+                'last_name'            => $customer->lastName,
+                'newsletter_status'    => 'unsubscribed',
+                'requested_action'     => 'unsubscribe',
+                'occurred_at'          => $now,
+                'ip_address'           => $clientIp,
+                'source'               => $source,
+                'consent_version'      => ShopNewsletterService::CONSENT_VERSION,
+                'created_by'           => $ownerId,
+                'owner'                => $ownerId,
             ]);
+            $this->outboxService?->enqueueImmediateSync('shop_newsletter', $eventId, 'create');
         }
-
-        $this->outboxService?->enqueueImmediateSync('shop_newsletter', $subId, 'update');
     }
 
-    /** @return list<string> */
-    private function decodeList(mixed $raw): array
+    /**
+     * @param list<string> $candidates
+     * @param list<string> $excluded
+     * @return list<string>
+     */
+    private function excludeCaseInsensitive(array $candidates, array $excluded): array
     {
-        $arr = [];
-        if (is_array($raw)) {
-            $arr = $raw;
-        } elseif (is_string($raw) && $raw !== '') {
-            $decoded = json_decode($raw, true);
-            $arr = is_array($decoded) ? $decoded : [];
+        $excludedLower = [];
+        foreach ($excluded as $item) {
+            $excludedLower[mb_strtolower($item, 'UTF-8')] = true;
         }
 
-        return $this->mergeEngine->sanitizeCategoryList(array_values($arr));
+        $out = [];
+        foreach ($candidates as $cand) {
+            if (!isset($excludedLower[mb_strtolower($cand, 'UTF-8')])) {
+                $out[] = $cand;
+            }
+        }
+
+        return $out;
     }
 
-    private function resolveDefaultCategoryCode(string $locale): string
+    private function resolveDefaultCampaignName(string $locale): string
     {
         $available = $this->newsletterService->getAvailableCategories($locale);
         foreach ($available as $item) {
@@ -255,6 +375,6 @@ final readonly class ShopNewsletterCustomerPreferenceService
             }
         }
 
-        return $available[0]['code'] ?? 'shop_news';
+        return $available[0]['code'] ?? 'Store News';
     }
 }

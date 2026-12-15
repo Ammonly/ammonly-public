@@ -27,19 +27,6 @@
 .engine-code-preview { max-height: 180px; overflow-y: auto; white-space: pre-wrap; }
 .engine-pre-wrap { white-space: pre-wrap; }
 
-.engine-grid-quick-search {
-    width: 190px;
-    max-width: 48vw;
-    margin-bottom: 1px;
-}
-.engine-grid-quick-search .form-control {
-    height: 33px;
-    font-size: 0.8125rem;
-    border-radius: var(--tblr-border-radius, 6px) var(--tblr-border-radius, 6px) 0 0;
-    border-bottom-color: var(--tblr-border-color, #e2e8f0);
-}
-.engine-grid-quick-search.d-none { display: none; }
-
 .table-responsive {
     display: block;
     width: 100%;

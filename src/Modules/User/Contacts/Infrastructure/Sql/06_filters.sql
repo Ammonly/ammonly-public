@@ -10,7 +10,10 @@ INSERT INTO `p_core_filter_records`
  `created_by`, `owner`)
 VALUES
 (38, 'all', 'All', 'bi bi-person-lines-fill',
- '["first_name","last_name","organizations","job_title","email","phone","address_full","special_access"]',
+ CONCAT(
+   '["first_name","last_name","organizations","job_title","email",',
+   '"phone","campaigns","address_full","special_access"]'
+ ),
  'first_name', 'ASC', 15, 1, 1, 'public', NULL, 1, 1),
 (38, 'favorites', 'My Favorites', 'bi bi-star-fill text-warning',
  '["is_favorite","first_name","last_name","organizations","job_title","email","phone","special_access"]',

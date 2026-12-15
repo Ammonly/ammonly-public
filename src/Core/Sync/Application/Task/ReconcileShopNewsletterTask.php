@@ -45,7 +45,7 @@ final readonly class ReconcileShopNewsletterTask implements CronTaskInterface
         } else {
             $pdo = $this->resolvePanelPdo();
             $shopLocal = \App\Core\Tier\Application\Service\LocalHostingTierResolver::isLocallyHosted(
-                AppTier::from('shop'), $pdo, 'mod_newsletter_subscriptions'
+                AppTier::from('shop'), $pdo, 'mod_newsletter_records'
             );
             $crmLocal = \App\Core\Tier\Application\Service\LocalHostingTierResolver::isLocallyHosted(
                 AppTier::from('crm'), $pdo, 'mod_newsletter_records'

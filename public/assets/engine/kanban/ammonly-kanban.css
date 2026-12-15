@@ -253,11 +253,3 @@
         animation: none;
     }
 }
-
-/**
- * Kanban Live Search Input Container.
- */
-.engine-kanban-search-box {
-    min-width: 220px;
-    max-width: 280px;
-}

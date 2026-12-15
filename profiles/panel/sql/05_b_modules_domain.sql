@@ -49,6 +49,14 @@ VALUES
  '/api/v1/engine/reviews/list','bi bi-star-half','1.0.0',1,1,1,'list',
  'Storefront customer product reviews, star ratings, moderation, and seller replies',
  'c_mod_reviews_records','crev','id','[]',1,1),
+(95,'crud','newsletter',3,'crm','crm.newsletter',0,'Newsletter','/newsletter',
+ '/api/v1/engine/newsletter/list','bi bi-envelope-paper','1.0.0',1,1,1,'list',
+ 'CRM marketing newsletter event ledger linked to Contacts and Campaigns',
+ 'c_mod_newsletter_records','nwl','id','[]',1,1),
+(105,'crud','campaigns',3,'crm','crm.campaigns',0,'Campaigns','/campaigns',
+ '/api/v1/engine/campaigns/list','bi bi-megaphone','1.0.0',1,1,1,'list',
+ 'Multi-channel marketing campaigns, budgets, goals, and audience participation module',
+ 'c_mod_campaigns_records','cmpg','id','[]',1,1),
 (94,'crud','categories',1,'panel','panel.categories',1,'Categories','/categories',
  '/api/v1/engine/categories/list','bi bi-diagram-3','1.0.0',1,1,1,'list',
  'Product and service category hierarchy','p_mod_categories_records','cat','id','[1]',1,1),
@@ -197,14 +205,13 @@ UPDATE `p_core_module_records` SET `is_panel_managed` = 1 WHERE `name` IN (
     'system_modules', 'system_menu', 'automation_cron', 'settings_parameters', 'system_fields',
     'system_filters', 'system_languages', 'system_picklists', 'system_tags', 'system_uitypes', 'automation_queue',
     'mail_smtp', 'mail_templates', 'mail_queue', 'system_relations_1m', 'system_relations_mm', 'system_widgets',
-    'system_relations_grid', 'system_widgets_record', 'system_record_views', 'system_prefixes', 'system_sections',
+    'system_relations_grid', 'system_widgets_record', 'system_prefixes', 'system_sections',
     'system_actions', 'mail_servers', 'user_mailboxes', 'mail_reputation', 'mail_reputation_events',
     'pdf_templates', 'workflows', 'checklist', 'integrations',
-    'system_structure', 'system_profiles', 'currencies', 'taxes', 'discounts', 'system_access', 'system_sharing',
-    'impersonation', 'system_api',
-    'account_lockouts', 'user_password_resets', 'sso_providers', 'data_mapping', 'notifications', 'users',
-    'sync_profiles', 'sync_monitor', 'categories', 'shop_categories', 'shop_pages', 'shop_shipping_methods',
-    'shop_payment_methods', 'server_instances', 'system_debugging', 'view_templates', 'layout_widgets',
+    'system_structure', 'system_profiles', 'currencies', 'taxes', 'discounts', 'system_access',
+    'impersonation', 'account_lockouts', 'user_password_resets', 'data_mapping', 'notifications', 'users',
+    'categories', 'shop_categories', 'shop_pages', 'shop_shipping_methods',
+    'shop_payment_methods', 'view_templates', 'layout_widgets',
     'logs_auth', 'logs_sessions', 'logs_cron', 'logs_audit_create', 'logs_audit_read',
     'logs_audit_update', 'logs_audit_delete', 'logs_audit_actions', 'logs_api', 'logs_ai_chat'
 ) OR `id` = 1063;
@@ -213,10 +220,13 @@ UPDATE `p_core_module_records` SET `is_panel_managed` = 0 WHERE `name` IN (
     'contracts', 'webmail', 'emails', 'quotes', 'orders', 'invoices', 'cost_invoices', 'shop_invoices', 'projects',
     'project_stages', 'project_tasks', 'work_time', 'documents', 'calendar', 'comments', 'opportunities',
     'products', 'services', 'digitals', 'sold_items', 'knowledge_base', 'inquiries', 'carts', 'reviews',
-    'shop_inquiries', 'shop_tickets', 'process_targets'
+    'campaigns', 'newsletter', 'shop_inquiries', 'shop_tickets', 'process_targets',
+    'server_instances', 'sso_providers', 'sync_monitor', 'sync_profiles',
+    'system_api', 'system_debugging', 'system_record_views', 'system_sharing', 'system_updates'
 ) OR `id` = 71;
 UPDATE `p_core_module_records` SET `has_kanban` = 1, `kanban_field_name` = 'inquiry_status' WHERE `name` = 'inquiries';
 UPDATE `p_core_module_records` SET `has_kanban` = 1, `kanban_field_name` = 'review_status' WHERE `name` = 'reviews';
+UPDATE `p_core_module_records` SET `has_kanban` = 1, `kanban_field_name` = 'campaign_status' WHERE `name` = 'campaigns';
 UPDATE `p_core_module_records` SET `has_inventory` = 1, `has_kanban` = 1, `kanban_field_name` = 'cart_status'
 WHERE `name` = 'carts';
 UPDATE `p_core_module_records` SET `has_list` = 0, `has_grid` = 0

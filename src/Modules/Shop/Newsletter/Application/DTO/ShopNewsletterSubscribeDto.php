@@ -8,6 +8,9 @@ namespace App\Modules\Shop\Newsletter\Application\DTO;
 
 defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
+use App\Modules\Shop\Newsletter\Domain\Service\CampaignPublicNameListParser;
+use App\Modules\Shop\Newsletter\Domain\Service\NewsletterPluginFieldSpecParser;
+use Yiisoft\Hydrator\Attribute\Parameter\Data;
 use Yiisoft\Validator\Rule\Email;
 use Yiisoft\Validator\Rule\Length;
 use Yiisoft\Validator\Rule\Required;
@@ -31,15 +34,22 @@ final class ShopNewsletterSubscribeDto
     public ?string $lastName = null;
 
     /** @var list<string> */
+    public array $campaigns = [];
+
+    /** @var list<string> */
     public array $categories = [];
 
+    /** @var array<string, string> */
+    public array $contactPayload = [];
+
     #[Length(max: 64, skipOnEmpty: true)]
-    public string $source = 'shop_footer';
+    public string $source = 'shop_plugin';
 
     #[Length(max: 12, skipOnEmpty: true)]
     public string $languageCode = '';
 
     public string $powPayload = '';
+    #[Data('website_url')]
     public string $honeypot = '';
 
     /**
@@ -50,17 +60,28 @@ final class ShopNewsletterSubscribeDto
         string $firstName = '',
         ?string $lastName = null,
         array|string|null $categories = null,
-        string $source = 'shop_footer',
+        string $source = 'shop_plugin',
         string $powPayload = '',
-        string $honeypot = ''
+        #[Data('website_url')]
+        string $honeypot = '',
     ) {
         $this->email = strtolower(trim($email));
         $this->firstName = trim($firstName);
         $this->lastName = self::normalizeNullable($lastName);
-        $this->categories = self::parseCategories($categories);
+        $parsedCampaigns = CampaignPublicNameListParser::parse($categories);
+        $this->campaigns = $parsedCampaigns;
+        $this->categories = $parsedCampaigns;
         $this->source = self::sanitizeSource($source);
         $this->powPayload = trim($powPayload);
         $this->honeypot = trim($honeypot);
+    }
+
+    /** @param array<string, mixed> $contactPayload */
+    public function withContactPayload(array $contactPayload): self
+    {
+        $this->contactPayload = self::sanitizeContactPayloadMap($contactPayload);
+
+        return $this;
     }
 
     public function withLanguage(string $languageCode): self
@@ -73,62 +94,107 @@ final class ShopNewsletterSubscribeDto
     public function __set(string $name, mixed $value): void
     {
         match ($name) {
-            'email'         => $this->email = is_scalar($value) ? strtolower(trim((string) $value)) : '',
+            'email' => $this->email = is_scalar($value) ? strtolower(trim((string) $value)) : '',
             'first_name', 'firstName' => $this->firstName = is_scalar($value) ? trim((string) $value) : '',
-            'last_name', 'lastName'   => $this->lastName = is_scalar($value)
+            'last_name', 'lastName' => $this->lastName = is_scalar($value)
                 ? self::normalizeNullable((string) $value)
                 : null,
-            'categories', 'category', 'category_code' => $this->appendCategories($value),
-            'source'        => $this->source = is_scalar($value)
+            'campaigns', 'campaign_names', 'campaign_public_name', 'categories', 'category', 'category_code' =>
+                $this->appendCampaigns($value),
+            'contact_payload', 'contactPayload' =>
+                $this->contactPayload = array_merge(
+                    $this->contactPayload,
+                    self::sanitizeContactPayloadMap(is_array($value) ? $value : [])
+                ),
+            'phone', 'secondary_phone', 'c_o', 'job_title', 'address_city', 'address_country' =>
+                $this->setSingleContactField($name, $value),
+            'source' => $this->source = is_scalar($value)
                 ? self::sanitizeSource((string) $value)
-                : 'shop_footer',
+                : 'shop_plugin',
             'language_code', 'languageCode', 'locale' => $this->languageCode = is_scalar($value)
                 ? self::sanitizeLanguage((string) $value)
                 : '',
             'pow_payload', 'powPayload' => $this->powPayload = is_scalar($value) ? trim((string) $value) : '',
-            'website_url', 'honeypot'   => $this->honeypot = is_scalar($value) ? trim((string) $value) : '',
-            default         => null,
+            'website_url', 'honeypot' => $this->honeypot = is_scalar($value) ? trim((string) $value) : '',
+            default => null,
         };
     }
 
     /**
-     * Returns deduplicated, format-validated category codes even if Yii3 Hydrator populated `$categories` directly.
+     * Returns deduplicated, validated public campaign names even if Yii3 Hydrator populated `$campaigns`
+     * or `$categories` directly.
      *
      * @return list<string>
      */
-    public function sanitizedCategories(): array
+    public function sanitizedCampaigns(): array
     {
-        return self::parseCategories($this->categories);
-    }
+        $merged = CampaignPublicNameListParser::parse(array_merge($this->campaigns, $this->categories));
+        $this->campaigns = $merged;
+        $this->categories = $merged;
 
-    private function appendCategories(mixed $value): void
-    {
-        $parsed = self::parseCategories($value);
-        if ($parsed !== []) {
-            $this->categories = array_values(array_unique(array_merge($this->categories, $parsed)));
-        }
+        return $merged;
     }
 
     /**
      * @return list<string>
      */
-    private static function parseCategories(mixed $raw): array
+    public function sanitizedCategories(): array
     {
-        $items = [];
-        if (is_array($raw)) {
-            $items = $raw;
-        } elseif (is_scalar($raw)) {
-            $items = explode(',', (string) $raw);
+        return $this->sanitizedCampaigns();
+    }
+
+    /**
+     * @return array<string, string>
+     */
+    public function sanitizedContactPayload(): array
+    {
+        $this->contactPayload = self::sanitizeContactPayloadMap($this->contactPayload);
+
+        return $this->contactPayload;
+    }
+
+    private function appendCampaigns(mixed $value): void
+    {
+        $parsed = CampaignPublicNameListParser::parse($value);
+        if ($parsed !== []) {
+            $merged = CampaignPublicNameListParser::parse(array_merge($this->campaigns, $this->categories, $parsed));
+            $this->campaigns = $merged;
+            $this->categories = $merged;
         }
+    }
+
+    private function setSingleContactField(string $fieldKey, mixed $value): void
+    {
+        if (!is_scalar($value)) {
+            return;
+        }
+        $clean = self::sanitizeContactPayloadMap([$fieldKey => $value]);
+        if ($clean !== []) {
+            $this->contactPayload = array_merge($this->contactPayload, $clean);
+        }
+    }
+
+    /**
+     * @param array<int|string, mixed> $raw
+     * @return array<string, string>
+     */
+    private static function sanitizeContactPayloadMap(array $raw): array
+    {
+        $allowed = NewsletterPluginFieldSpecParser::ALLOWED_CONTACT_FIELDS;
         $out = [];
-        foreach ($items as $item) {
-            if (!is_scalar($item)) {
+        foreach ($raw as $key => $val) {
+            if (!is_string($key) || !is_scalar($val)) {
                 continue;
             }
-            $code = strtolower(trim((string) $item));
-            if ($code !== '' && preg_match('/^[a-z0-9_\-]{1,64}$/', $code) === 1 && !in_array($code, $out, true)) {
-                $out[] = $code;
+            $normKey = strtolower(trim($key));
+            if (in_array($normKey, ['first_name', 'last_name', 'email'], true) || !isset($allowed[$normKey])) {
+                continue;
             }
+            $cleanVal = preg_replace('/[\x00-\x1F\x7F]/u', '', trim((string) $val)) ?? '';
+            if ($cleanVal === '') {
+                continue;
+            }
+            $out[$normKey] = mb_substr($cleanVal, 0, $allowed[$normKey]['max_length'], 'UTF-8');
         }
 
         return $out;
@@ -148,7 +214,7 @@ final class ShopNewsletterSubscribeDto
     {
         $clean = strtolower(trim($raw));
 
-        return preg_match('/^[a-z0-9_\-]{1,64}$/', $clean) === 1 ? $clean : 'shop_footer';
+        return preg_match('/^[a-z0-9_\-]{1,64}$/', $clean) === 1 ? $clean : 'shop_plugin';
     }
 
     private static function sanitizeLanguage(string $raw): string

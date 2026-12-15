@@ -101,7 +101,7 @@ final class SystemUpdatesApplicationService implements SystemUpdatesServiceInter
         $activeHotfixes = $this->createTierPatchRepo($tier)?->countActivePatches() ?? 0;
         $serial = $this->resolveOrInitializeTierSerial($tier);
         $effectivePdo = $this->schemaAdminPdo ?? $this->pdo;
-        $envReport = (new PreUpdateCheckService($this->projectRoot, '8.4.0', pdo: $effectivePdo))->checkEnvironment();
+        $envReport = (new PreUpdateCheckService($this->projectRoot, '8.6.0', pdo: $effectivePdo))->checkEnvironment();
         $keyRing = $this->resolveKeyRingSafe();
         $activeKeyIds = [];
         foreach ($keyRing?->getAllKeys() ?? [] as $entry) {

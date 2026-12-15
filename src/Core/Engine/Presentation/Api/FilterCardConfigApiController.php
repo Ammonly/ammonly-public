@@ -68,9 +68,10 @@ final readonly class FilterCardConfigApiController
         }
         try {
             $module = $this->accessGuard->authorizeModuleRead($moduleName, $ctx);
-            $err = $this->accessGuard->assertFilterAccessibleForModule($module, $filterId, $ctx);
+            $resolvedId = $this->accessGuard->resolveTargetFilterId($module, $filterId, $ctx);
+            $err = $this->accessGuard->assertFilterAccessibleForModule($module, $resolvedId, $ctx);
 
-            return $err ?? $this->renderAuthorizedModalResponse($request, $module, $moduleName, $filterId, $ctx);
+            return $err ?? $this->renderAuthorizedModalResponse($request, $module, $moduleName, $resolvedId, $ctx);
         } catch (Exception $e) {
             return $this->handleApiException($this->psr17, $e);
         }
@@ -89,12 +90,13 @@ final readonly class FilterCardConfigApiController
         }
         try {
             $module = $this->accessGuard->authorizeModuleRead($moduleName, $ctx);
-            $err = $this->accessGuard->assertFilterAccessibleForModule($module, $filterId, $ctx);
+            $resolvedId = $this->accessGuard->resolveTargetFilterId($module, $filterId, $ctx);
+            $err = $this->accessGuard->assertFilterAccessibleForModule($module, $resolvedId, $ctx);
             $validated = $err ?? $this->validateCardSavePayload($request, $module, $moduleName, $ctx);
 
             return $validated instanceof ResponseInterface
                 ? $validated
-                : $this->persistCardConfig($module, $filterId, $ctx, $validated);
+                : $this->persistCardConfig($module, $resolvedId, $ctx, $validated);
         } catch (Exception $e) {
             return $this->handleApiException($this->psr17, $e);
         }
@@ -113,9 +115,10 @@ final readonly class FilterCardConfigApiController
         }
         try {
             $module = $this->accessGuard->authorizeModuleRead($moduleName, $ctx);
-            $err = $this->accessGuard->assertFilterAccessibleForModule($module, $filterId, $ctx);
+            $resolvedId = $this->accessGuard->resolveTargetFilterId($module, $filterId, $ctx);
+            $err = $this->accessGuard->assertFilterAccessibleForModule($module, $resolvedId, $ctx);
 
-            return $err ?? $this->executeCardConfigReset($module, $moduleName, $filterId, $ctx);
+            return $err ?? $this->executeCardConfigReset($module, $moduleName, $resolvedId, $ctx);
         } catch (Exception $e) {
             return $this->handleApiException($this->psr17, $e);
         }

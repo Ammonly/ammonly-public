@@ -2,57 +2,51 @@
 
 -- ============================================================================
 -- Domain Module: User/Newsletter - Schema (CRM Tier 3: Module 95)
--- Single-email subscriber registry with multi-category dictionary preferences
+-- Immutable append-only CRUD event ledger linked to Contacts and Campaigns
 -- ============================================================================
 
 CREATE TABLE IF NOT EXISTS `c_mod_newsletter_records` (
   `id` INT UNSIGNED NOT NULL AUTO_INCREMENT,
-  `first_name` VARCHAR(64) NOT NULL,
-  `last_name` VARCHAR(64) DEFAULT NULL,
-  `email` VARCHAR(191) NOT NULL,
-  `categories` LONGTEXT CHARACTER SET utf8mb4 COLLATE utf8mb4_bin NOT NULL
-    CHECK (json_valid(`categories`)),
-  `newsletter_status` VARCHAR(32) NOT NULL DEFAULT 'pending_confirmation',
-  `related_party_ref` VARCHAR(128) DEFAULT NULL COMMENT 'Polymorphic: companies:id or partners:id',
-  `company_id` INT UNSIGNED DEFAULT NULL,
-  `partner_id` INT UNSIGNED DEFAULT NULL,
+  `event_uuid` CHAR(36) NOT NULL,
   `contact_id` INT UNSIGNED DEFAULT NULL,
-  `source` VARCHAR(64) NOT NULL DEFAULT 'crm',
-  `language_code` VARCHAR(12) NOT NULL DEFAULT 'pl',
+  `campaign_id` INT UNSIGNED DEFAULT NULL,
+  `campaign_public_name` VARCHAR(191) DEFAULT NULL,
+  `newsletter_status` VARCHAR(32) NOT NULL DEFAULT 'subscribed',
+  `requested_action` VARCHAR(32) NOT NULL DEFAULT 'subscribe',
+  `error_reason` VARCHAR(64) DEFAULT NULL,
+  `occurred_at` DATETIME(6) NOT NULL DEFAULT CURRENT_TIMESTAMP(6),
+  `ip_address` VARCHAR(45) DEFAULT NULL,
+  `user_agent` VARCHAR(512) DEFAULT NULL,
+  `source` VARCHAR(64) NOT NULL DEFAULT 'crm_manual',
+  `language_code` VARCHAR(12) NOT NULL DEFAULT 'en',
   `consent_version` VARCHAR(32) DEFAULT NULL,
-  `category_states_json` LONGTEXT CHARACTER SET utf8mb4 COLLATE utf8mb4_bin DEFAULT NULL
-    CHECK (`category_states_json` IS NULL OR json_valid(`category_states_json`)),
-  `subscribed_at` DATETIME(6) DEFAULT NULL,
-  `confirmed_at` DATETIME(6) DEFAULT NULL,
-  `unsubscribed_at` DATETIME(6) DEFAULT NULL,
+  `raw_contact_payload_json` LONGTEXT CHARACTER SET utf8mb4 COLLATE utf8mb4_bin DEFAULT NULL
+    CHECK (`raw_contact_payload_json` IS NULL OR json_valid(`raw_contact_payload_json`)),
   `is_pinned` TINYINT(1) UNSIGNED NOT NULL DEFAULT 0,
   `special_access` TINYINT UNSIGNED NOT NULL DEFAULT 1 COMMENT '0=Hidden, 1=Available, 2=Archived, 3=Deleted',
   `created_at` DATETIME(6) NOT NULL DEFAULT CURRENT_TIMESTAMP(6),
   `updated_at` DATETIME(6) NOT NULL DEFAULT CURRENT_TIMESTAMP(6) ON UPDATE CURRENT_TIMESTAMP(6),
   `created_by` INT UNSIGNED NOT NULL DEFAULT 1,
   `owner` INT UNSIGNED NOT NULL DEFAULT 1,
-  `shared_with` JSON DEFAULT NULL,
+  `shared_with` LONGTEXT CHARACTER SET utf8mb4 COLLATE utf8mb4_bin DEFAULT NULL
+    CHECK (`shared_with` IS NULL OR json_valid(`shared_with`)),
   `is_shared` TINYINT(1) UNSIGNED NOT NULL DEFAULT 0,
   PRIMARY KEY (`id`),
-  UNIQUE KEY `uk_c_newsletter_email` (`email`),
-  KEY `idx_c_newsletter_status_access_created` (`newsletter_status`, `special_access`, `created_at`),
-  KEY `idx_c_newsletter_contact` (`contact_id`),
-  KEY `idx_c_newsletter_company` (`company_id`),
-  KEY `idx_c_newsletter_partner` (`partner_id`),
-  KEY `idx_c_newsletter_related_party` (`related_party_ref`),
-  KEY `idx_c_newsletter_owner_access` (`owner`, `special_access`),
-  KEY `idx_c_newsletter_created_by` (`created_by`),
+  UNIQUE KEY `uk_c_newsletter_event_uuid` (`event_uuid`),
+  KEY `idx_c_nwl_cnt_cmp_acc_occ` (`contact_id`, `campaign_id`, `special_access`, `occurred_at`, `id`),
+  KEY `idx_c_nwl_cmp_cnt_acc_occ` (`campaign_id`, `contact_id`, `special_access`, `occurred_at`, `id`),
+  KEY `idx_c_nwl_status_acc_occ` (`newsletter_status`, `special_access`, `occurred_at`),
+  KEY `idx_c_nwl_owner_access` (`owner`, `special_access`),
+  KEY `idx_c_nwl_created_by` (`created_by`),
+  KEY `idx_c_mod_newsletter_records_shared` (`is_shared`),
   CONSTRAINT `fk_c_newsletter_contact`
     FOREIGN KEY (`contact_id`) REFERENCES `c_mod_contacts_records` (`id`) ON DELETE SET NULL,
-  CONSTRAINT `fk_c_newsletter_company`
-    FOREIGN KEY (`company_id`) REFERENCES `c_mod_companies_records` (`id`) ON DELETE SET NULL,
-  CONSTRAINT `fk_c_newsletter_partner`
-    FOREIGN KEY (`partner_id`) REFERENCES `c_mod_partners_records` (`id`) ON DELETE SET NULL,
+  CONSTRAINT `fk_c_newsletter_campaign`
+    FOREIGN KEY (`campaign_id`) REFERENCES `c_mod_campaigns_records` (`id`) ON DELETE SET NULL,
   CONSTRAINT `fk_c_newsletter_created_by`
     FOREIGN KEY (`created_by`) REFERENCES `c_mod_users_records` (`id`),
   CONSTRAINT `fk_c_newsletter_owner`
-    FOREIGN KEY (`owner`) REFERENCES `c_mod_users_records` (`id`),
-  KEY `idx_c_mod_newsletter_records_shared` (`is_shared`)
+    FOREIGN KEY (`owner`) REFERENCES `c_mod_users_records` (`id`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 CREATE TABLE IF NOT EXISTS `c_mod_newsletter_records_co_owners` (

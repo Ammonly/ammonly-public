@@ -398,17 +398,7 @@ VALUES
 (9822, 201, 'guest',         'Guest',         10, 'secondary', 'bi bi-person-dash',         1, 1, 1, 1),
 (9823, 201, 'customer',      'Customer',      20, 'azure',     'bi bi-bag-check-fill',    0, 1, 1, 1),
 (9824, 201, 'user',          'User',          30, 'primary',   'bi bi-person-fill',       0, 1, 1, 1),
-(9825, 201, 'administrator', 'Administrator', 40, 'purple',    'bi bi-person-badge-fill', 0, 1, 1, 1),
--- Picklist 221: newsletter_category
-(22101, 221, 'shop_news', 'Notify me about store news', 10, 'primary', 'bi bi-megaphone', 1, 1, 1, 1),
-(22102, 221, 'shop_promotions', 'Promotions, special offers and discount codes',
- 20, 'success', 'bi bi-tag', 0, 1, 1, 1),
-(22103, 221, 'product_updates', 'Product launches and technical updates',
- 30, 'info', 'bi bi-box-seam', 0, 1, 1, 1),
-(22104, 221, 'b2b_partner', 'Commercial updates for B2B companies and partners',
- 40, 'indigo', 'bi bi-building', 0, 1, 1, 1),
-(22105, 221, 'company_blog', 'Company newsletter and knowledge base',
- 50, 'teal', 'bi bi-journal-richtext', 0, 1, 1, 1)
+(9825, 201, 'administrator', 'Administrator', 40, 'purple',    'bi bi-person-badge-fill', 0, 1, 1, 1)
 ON DUPLICATE KEY UPDATE
  `picklist_id` = VALUES(`picklist_id`),
  `value` = VALUES(`value`),

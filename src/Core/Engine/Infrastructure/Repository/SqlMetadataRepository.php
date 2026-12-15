@@ -12,7 +12,7 @@ use App\Core\Engine\Application\Security\PermissionGuard;
 use App\Core\Engine\Domain\Exception\ModuleNotFoundException;
 use App\Core\Engine\Domain\Model\{FilterMetadata, ModuleMetadata, PermissionContext, WidgetMetadata};
 use App\Core\Engine\Domain\Model\{Relation1mMetadata, RelationGridMetadata, RelationMmMetadata};
-use App\Core\Engine\Domain\Repository\MetadataRepositoryInterface;
+use App\Core\Engine\Domain\Repository\{DefaultModuleFilterMaterializerInterface, MetadataRepositoryInterface};
 use App\Core\Engine\Infrastructure\Metadata\{BootstrapModuleCatalogConfig, SqlModuleCatalogReader};
 use App\Core\Engine\Infrastructure\Repository\Loader\{SqlFieldMetadataLoader, SqlFilterMetadataLoader};
 use App\Core\Engine\Infrastructure\Schema\SqlTableSchemaHelper;
@@ -22,7 +22,8 @@ use App\Core\Tier\Domain\Service\TierRegistry;
 use PDO;
 
 /** Concrete PDO implementation of MetadataRepositoryInterface. */
-final readonly class SqlMetadataRepository implements MetadataRepositoryInterface
+final readonly class SqlMetadataRepository implements
+    MetadataRepositoryInterface, DefaultModuleFilterMaterializerInterface
 {
     private const string SELECT_MODULE_FIELDS = 'SELECT `id`, `type`, `name`, `label`, `route_url`, '
         . '`api_endpoint`, `icon_class`, `version`, `is_active`, `has_list`, `has_grid`, `has_calendar`, '
@@ -187,12 +188,15 @@ final readonly class SqlMetadataRepository implements MetadataRepositoryInterfac
     {
         return $this->filterLoader->findModuleFilters($m, $c, $this);
     }
+    public function ensureDefaultModuleFilterId(int $m, int $u = 1): int
+    {
+        return $this->filterLoader->ensureDefaultModuleFilterId($m, $this, $u);
+    }
     public function findAllModuleOptions(): array { return $this->optionsResolver->findAllModuleOptions(); }
     public function findFacetedFilterOptions(ModuleMetadata $m, array $fields, PermissionContext $ctx): array
     {
         return $this->optionsResolver->findFacetedFilterOptions($fields, $m, $ctx);
     }
-
     public function findRelationsBySourceModule(int $sourceModuleId): array
     {
         $modTable = "{$this->tablePrefix}core_module_records";
@@ -389,7 +393,6 @@ final readonly class SqlMetadataRepository implements MetadataRepositoryInterfac
             'description' => $r['w_description'] ?? null, 'default_params' => $r['w_default_params'] ?? null,
         ]));
     }
-
     public function findPicklistValues(int $id): array { return $this->optionsResolver->findPicklistValues($id); }
     public function clearCache(?int $moduleId = null): void { $this->filterLoader->clearCache(); }
 }

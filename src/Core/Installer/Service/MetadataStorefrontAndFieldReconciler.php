@@ -60,7 +60,8 @@ final readonly class MetadataStorefrontAndFieldReconciler
             + $this->reconcileStorefrontMenuRecords($safePrefix, $existingTables)
             + $this->alignRelationsGridArchetypeFields($safePrefix, $existingTables)
             + $this->alignWorkloadActionSharedDefaults($safePrefix, $existingTables)
-            + $this->reconcileStorefrontCartViewTemplates($safePrefix, $existingTables);
+            + $this->reconcileStorefrontCartViewTemplates($safePrefix, $existingTables)
+            + (new MetadataNewsletterAndOperationalReconciler($this->pdo))->repairTier($safePrefix, $existingTables);
     }
 
     /** @param array<string, bool> $existingTables */
@@ -329,6 +330,14 @@ final readonly class MetadataStorefrontAndFieldReconciler
             );
             $s2->execute([':s_new' => self::CART_B2B_STYLE_NEW, ':s_old' => self::CART_B2B_STYLE_OLD]);
             $repairs += $s2->rowCount();
+
+            $s3 = $this->pdo->prepare(
+                "UPDATE {$qTpl} SET `is_active` = 0 "
+                . "WHERE `code` IN ('shop_theme_atelier_editorial', 'shop_theme_pulse_bento') "
+                . 'AND `is_default` = 0 AND `is_active` = 1'
+            );
+            $s3->execute();
+            $repairs += $s3->rowCount();
         } catch (PDOException $e) {
             error_log('MetadataStorefrontAndFieldReconciler template error: ' . $e->getMessage());
         }

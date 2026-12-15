@@ -8,6 +8,8 @@ namespace App\Modules\Shop\Newsletter\Application\DTO;
 
 defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
+use App\Modules\Shop\Newsletter\Domain\Service\CampaignPublicNameListParser;
+
 /**
  * Validated DTO for authenticated Customer newsletter preference updates (`POST /shop/account/privacy/newsletter`).
  *
@@ -24,6 +26,9 @@ final class ShopNewsletterCustomerPreferencesDto
     ];
 
     /** @var list<string> */
+    public array $campaigns = [];
+
+    /** @var list<string> */
     public array $categories = [];
 
     public bool $unsubscribeAll = false;
@@ -34,14 +39,18 @@ final class ShopNewsletterCustomerPreferencesDto
 
     /**
      * @param array<int, mixed>|null $categories
+     * @param array<int, mixed>|null $campaigns
      */
     public function __construct(
         ?array $categories = null,
         mixed $unsubscribeAll = false,
         mixed $quickSubscribeDefault = false,
-        string $returnTo = ''
+        string $returnTo = '',
+        ?array $campaigns = null,
     ) {
-        $this->categories = self::parseCategories($categories ?? []);
+        $parsed = CampaignPublicNameListParser::parse(array_merge($campaigns ?? [], $categories ?? []));
+        $this->campaigns = $parsed;
+        $this->categories = $parsed;
         $this->unsubscribeAll = self::parseBool($unsubscribeAll);
         $this->quickSubscribeDefault = self::parseBool($quickSubscribeDefault);
         $this->returnTo = trim($returnTo);
@@ -50,13 +59,25 @@ final class ShopNewsletterCustomerPreferencesDto
     public function __set(string $name, mixed $value): void
     {
         match ($name) {
-            'categories' => $this->categories = self::parseCategories($value),
+            'campaigns', 'campaign_names', 'categories' => $this->setCampaignList($value),
             'unsubscribe_all', 'unsubscribeAll' => $this->unsubscribeAll = self::parseBool($value),
             'quick_subscribe_default', 'quickSubscribeDefault' =>
                 $this->quickSubscribeDefault = self::parseBool($value),
             'return_to', 'returnTo' => $this->returnTo = is_scalar($value) ? trim((string) $value) : '',
-            default      => null,
+            default => null,
         };
+    }
+
+    /**
+     * @return list<string>
+     */
+    public function sanitizedCampaigns(): array
+    {
+        $parsed = CampaignPublicNameListParser::parse(array_merge($this->campaigns, $this->categories));
+        $this->campaigns = $parsed;
+        $this->categories = $parsed;
+
+        return $parsed;
     }
 
     public function safeReturnPath(string $fallback = '/shop/account/privacy'): string
@@ -66,26 +87,11 @@ final class ShopNewsletterCustomerPreferencesDto
         return in_array($candidate, self::ALLOWED_RETURN_PATHS, true) ? $candidate : $fallback;
     }
 
-    /**
-     * @return list<string>
-     */
-    private static function parseCategories(mixed $raw): array
+    private function setCampaignList(mixed $raw): void
     {
-        if (!is_array($raw)) {
-            return [];
-        }
-        $out = [];
-        foreach ($raw as $item) {
-            if (!is_scalar($item)) {
-                continue;
-            }
-            $code = strtolower(trim((string) $item));
-            if ($code !== '' && preg_match('/^[a-z0-9_\-]{1,64}$/', $code) === 1 && !in_array($code, $out, true)) {
-                $out[] = $code;
-            }
-        }
-
-        return $out;
+        $parsed = is_array($raw) ? CampaignPublicNameListParser::parse($raw) : [];
+        $this->campaigns = $parsed;
+        $this->categories = $parsed;
     }
 
     private static function parseBool(mixed $value): bool

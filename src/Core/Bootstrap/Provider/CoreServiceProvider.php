@@ -165,11 +165,6 @@ final class CoreServiceProvider implements ServiceProviderInterface
                 new \App\Core\Concurrency\Application\Service\DistributedLockService($mf)
             ),
 
-            \Yiisoft\ProxyMiddleware\TrustedHostsNetworkResolver::class => static fn(
-            ): \Yiisoft\ProxyMiddleware\TrustedHostsNetworkResolver => (
-                new \Yiisoft\ProxyMiddleware\TrustedHostsNetworkResolver()
-            ),
-
             \App\Core\Security\Middleware\TrustedProxyMiddleware::class => static fn(
             ): \App\Core\Security\Middleware\TrustedProxyMiddleware => (
                 \App\Core\Security\Middleware\TrustedProxyMiddleware::fromEnvironment()

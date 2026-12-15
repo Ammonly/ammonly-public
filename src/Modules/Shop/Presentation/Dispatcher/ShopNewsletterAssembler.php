@@ -150,7 +150,7 @@ final class ShopNewsletterAssembler
             'newsletterService'         => $newsletterService,
             'unsubscribeService'        => $unsubscribeService,
             'customerPreferenceService' => $customerPreferenceService,
-            'powService'                => $powService,
+            'powService'                => $enforcePow ? $powService : null,
             'controller'                => $controller,
             'apiController'             => $apiController,
             'routeDispatcher'           => $routeDispatcher,

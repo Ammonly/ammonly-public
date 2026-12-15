@@ -9,10 +9,8 @@ namespace App\Core\Sync\Domain\Repository;
 defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
 /**
- * Persistence contract for bidirectional Shop (`s_mod_newsletter_subscriptions`) <-> Panel <-> CRM
- * (`c_mod_newsletter_records`) category dictionary and subscription state synchronization.
- *
- * @package App\Core\Sync\Domain\Repository
+ * Persistence contract for bidirectional Shop (`s_mod_newsletter_records`) <-> Panel <-> CRM
+ * (`c_mod_newsletter_records`) `event_uuid` ledger and dictionary synchronization.
  */
 interface WorkflowNewsletterSyncRepositoryInterface
 {
@@ -21,34 +19,22 @@ interface WorkflowNewsletterSyncRepositoryInterface
     public function replicateCategoryPicklistToShop(): int;
 
     /** @return array<string, mixed>|null */
-    public function findShopSubscriptionById(int $shopSubId): ?array;
+    public function findShopEventById(int $shopEventId): ?array;
 
     /** @return array<string, mixed>|null */
-    public function findShopSubscriptionByEmail(string $email): ?array;
+    public function findShopEventByUuid(string $eventUuid): ?array;
 
     /** @return array<string, mixed>|null */
-    public function findCrmNewsletterById(int $crmRecordId): ?array;
+    public function findCrmEventById(int $crmEventId): ?array;
 
     /** @return array<string, mixed>|null */
-    public function findCrmNewsletterByEmail(string $email): ?array;
-
-    /**
-     * @return array{
-     *     contact_id: ?int,
-     *     company_id: ?int,
-     *     partner_id: ?int,
-     *     related_party_ref: ?string,
-     *     first_name: string,
-     *     last_name: string
-     * }|null
-     */
-    public function resolveCrmPartnerAndContactByEmail(string $email): ?array;
+    public function findCrmEventByUuid(string $eventUuid): ?array;
 
     /** @param array<string, mixed> $payload */
-    public function upsertCrmNewsletterRecord(array $payload, ?int $existingCrmId = null): int;
+    public function upsertCrmEvent(array $payload, ?int $existingCrmId = null): int;
 
     /** @param array<string, mixed> $payload */
-    public function upsertShopSubscriptionRecord(array $payload, ?int $existingShopId = null): int;
+    public function upsertShopEvent(array $payload, ?int $existingShopId = null): int;
 
     /** @return list<int> */
     public function findShopSubscriptionIdsForReconciliation(int $limit = 100): array;
@@ -62,6 +48,6 @@ interface WorkflowNewsletterSyncRepositoryInterface
         string $moduleName,
         int $sourceRecordId,
         string $operation,
-        string $errorMessage
+        string $errorMessage,
     ): void;
 }

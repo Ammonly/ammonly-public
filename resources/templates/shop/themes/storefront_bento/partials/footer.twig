@@ -80,7 +80,8 @@
                         'container_id': 'newsletter-form-container',
                         'form_source': 'shop_footer',
                         'category_code': sf_cfg.newsletter_default_category|default('shop_news'),
-                        'privacy_href': privacy_href
+                        'privacy_href': privacy_href,
+                        'pow_challenge': shop_pow_challenge()
                     } %}
                     {{ render_position('footer-col-4', 'shop', pos_ctx) }}
                 </div>

@@ -29,17 +29,28 @@
         (globalThis.AmmonlyUtils?.showToast || globalThis.showToast
             || globalThis.showToastNotification)?.(type, msg, title);
 
+    const resolveModalApi = () =>
+        globalThis.bootstrap?.Modal || globalThis.tabler?.bootstrap?.Modal || globalThis.tabler?.Modal || null;
+
     function getActiveFilterId(moduleName) {
         const urlParams = new URLSearchParams(globalThis.location.search);
-        const fromUrl = urlParams.get("filter") || urlParams.get("filter_id");
-        if (fromUrl) {
+        const fromUrl = urlParams.get("filter") ?? urlParams.get("filter_id");
+        if (fromUrl !== null && fromUrl !== "") {
             return Number.parseInt(fromUrl, 10);
         }
         const activeTab = document.querySelector(
             `#filter-tabs-${moduleName} .engine-filter-tab-link.active, ` +
             `#filter-tabs-${moduleName} .engine-filter-tab-link[data-is-active="1"]`
         );
-        return activeTab?.dataset.filterId ? Number.parseInt(activeTab.dataset.filterId, 10) : null;
+        if (activeTab?.dataset?.filterId !== undefined && activeTab.dataset.filterId !== "") {
+            return Number.parseInt(activeTab.dataset.filterId, 10);
+        }
+        const scriptEl = document.querySelector(
+            `script[src*="/assets/engine/grid.js"][data-module="${moduleName}"]`
+        );
+        return scriptEl?.dataset?.filterId !== undefined && scriptEl.dataset.filterId !== ""
+            ? Number.parseInt(scriptEl.dataset.filterId, 10)
+            : null;
     }
 
     function isCardsViewActive(moduleName) {
@@ -243,7 +254,7 @@
     }
 
     async function openCardsConfigModal(moduleName, filterId) {
-        if (!filterId) {
+        if (filterId === null || filterId === undefined || Number.isNaN(filterId) || filterId < 0) {
             return;
         }
         let container = document.getElementById("modal-filter-cards-container");
@@ -261,39 +272,45 @@
                 throw new Error(`HTTP ${res.status}`);
             }
             const html = await res.text();
+            const ModalApi = resolveModalApi();
             const prevEl = document.getElementById("modal-customize-cards");
-            if (prevEl && globalThis.bootstrap?.Modal) {
-                globalThis.bootstrap.Modal.getInstance(prevEl)?.dispose();
+            if (prevEl && ModalApi) {
+                ModalApi.getInstance(prevEl)?.dispose();
             }
             container.innerHTML = globalThis.trustedTypes?.defaultPolicy
                 ? globalThis.trustedTypes.defaultPolicy.createHTML(html)
                 : html;
             const modalEl = document.getElementById("modal-customize-cards");
-            if (!modalEl || !globalThis.bootstrap?.Modal) {
+            if (!modalEl || !ModalApi) {
                 return;
             }
-            const modalInstance = globalThis.bootstrap.Modal.getOrCreateInstance(modalEl);
-            initCardModalInteractions(modalEl, moduleName, filterId, modalInstance);
+            const domFilterId = Number.parseInt(modalEl.dataset?.filterId ?? "", 10);
+            const effectiveFilterId = !Number.isNaN(domFilterId) && domFilterId > 0 ? domFilterId : filterId;
+            const modalInstance = ModalApi.getOrCreateInstance(modalEl);
+            initCardModalInteractions(modalEl, moduleName, effectiveFilterId, modalInstance);
             modalInstance.show();
         } catch (err) {
             console.error("Failed to open customize cards modal:", err);
         }
     }
 
+    function handleConfigureViewFieldsClick(cfgBtn) {
+        const mod = cfgBtn.dataset.module;
+        const filterId = mod ? getActiveFilterId(mod) : null;
+        if (!mod || filterId === null || Number.isNaN(filterId) || filterId < 0) return;
+        if (cfgBtn.dataset.hasCards === "1" && isCardsViewActive(mod)) {
+            openCardsConfigModal(mod, filterId);
+            return;
+        }
+        globalThis.AmmonlyGridFilterColumns?.openCustomizeModal?.(mod, filterId);
+    }
+
     function bindGlobalToolbarEvents() {
-        let searchTimer = null;
         document.addEventListener("click", (e) => {
             const cfgBtn = e.target.closest(".btn-configure-view-fields");
             if (cfgBtn) {
                 e.preventDefault();
-                const mod = cfgBtn.dataset.module;
-                const filterId = getActiveFilterId(mod);
-                if (!mod || !filterId) return;
-                if (cfgBtn.dataset.hasCards === "1" && isCardsViewActive(mod)) {
-                    openCardsConfigModal(mod, filterId);
-                } else {
-                    globalThis.AmmonlyGridFilterColumns?.openCustomizeModal?.(mod, filterId);
-                }
+                handleConfigureViewFieldsClick(cfgBtn);
                 return;
             }
             const sortDirBtn = e.target.closest(".js-cards-sort-dir-btn");
@@ -313,19 +330,6 @@
             if (sortSel) {
                 globalThis.AmmonlyGridCore?.applyCardsSort?.(sortSel.dataset.module, sortSel.value, null);
             }
-        });
-
-        document.addEventListener("input", (e) => {
-            const searchInput = e.target.closest(".js-cards-quick-search");
-            if (!searchInput) return;
-            clearTimeout(searchTimer);
-            searchTimer = setTimeout(() => {
-                globalThis.AmmonlyGridCore?.applyCardsQuickSearch?.(
-                    searchInput.dataset.module,
-                    searchInput.dataset.searchField,
-                    searchInput.value
-                );
-            }, 250);
         });
     }
 

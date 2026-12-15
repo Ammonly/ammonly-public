@@ -59,5 +59,5 @@ INSERT IGNORE INTO `s_core_layout_widgets` (
     ('ui_shop_newsletter_widget', 130, 'commerce', 'newsletter', 'Storefront Newsletter Subscription', 0, 'h3',
      'home-bottom', '*', 'inline', 'raw',
      'App\\Modules\\Shop\\Presentation\\Block\\NewsletterPluginBlock',
-     '{"category_code":"shop_news","show_last_name":true,"source":"shop_plugin"}',
+     '{"campaign_names":"Store News","form_fields":"","source":"shop_plugin"}',
      '*', 'guest', 'all', NULL, 10, 0, 1, 1, 1);

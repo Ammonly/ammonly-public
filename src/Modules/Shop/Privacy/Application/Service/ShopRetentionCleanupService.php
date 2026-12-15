@@ -81,9 +81,9 @@ final readonly class ShopRetentionCleanupService
                 self::BATCH_SIZE,
                 self::MAX_BATCHES
             ),
-            'mod_newsletter_subscriptions' => $this->privacyRepo->pruneByCutoff(
-                'mod_newsletter_subscriptions',
-                "WHERE `status` IN ('unsubscribed', 'pending_confirmation') AND `updated_at` < :cutoff",
+            'mod_newsletter_records' => $this->privacyRepo->pruneByCutoff(
+                'mod_newsletter_records',
+                "WHERE `newsletter_status` = 'unsubscribed' AND `updated_at` < :cutoff",
                 [':cutoff' => $newsletterCutoff],
                 self::BATCH_SIZE,
                 self::MAX_BATCHES

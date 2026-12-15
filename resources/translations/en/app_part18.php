@@ -81,4 +81,14 @@ return [
     'e.g. reopen_record' => 'e.g. reopen_record',
     'e.g. payment_status, paid_amount, paid_date' => 'e.g. payment_status, paid_amount, paid_date',
     'Locks Record' => 'Locks Record',
+    'Resolve Newsletter Contact' => 'Resolve Newsletter Contact',
+    'Evaluate Newsletter Campaign' => 'Evaluate Newsletter Campaign',
+    'Link Contact to Campaign (M:M)' => 'Link Contact to Campaign (M:M)',
+    'Finalize Newsletter Event Status' => 'Finalize Newsletter Event Status',
+    'Campaign Public Names (comma or semicolon separated)' =>
+        'Campaign Public Names (comma or semicolon separated)',
+    'Contact Form Fields (comma or semicolon separated)' =>
+        'Contact Form Fields (comma or semicolon separated)',
+    'Relation: M:M Badges (Read-only + Multi-Filter)' =>
+        'Relation: M:M Badges (Read-only + Multi-Filter)',
 ];

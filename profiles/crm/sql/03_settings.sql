@@ -328,7 +328,13 @@ VALUES
  'newsletter', 'CrmNewsletterUnsubscribeLinkGenerator::buildUnsubscribeBundle()', 1, 1),
 ('shop.newsletter_one_click_ttl_days', '90', 'integer', 0, 0,
  'Validity window in days for RFC 8058 List-Unsubscribe-Post One-Click tokens',
- 'newsletter', 'ShopNewsletterTokenService::createOneClickToken()', 1, 1);
+ 'newsletter', 'ShopNewsletterTokenService::createOneClickToken()', 1, 1),
+('security.routing_origin_isolation_mode', 'warn', 'string', 1, 0,
+ 'Origin isolation mode for shared Shop domains',
+ 'security', 'TierOriginIsolationPolicyEvaluator::evaluate()', 1, 1),
+('security.use_host_cookie_prefix', '1', 'boolean', 1, 0,
+ 'Prefix tier session cookies with __Host- over HTTPS',
+ 'session', 'SecurityAndTemplateConfigurator::initSession()', 1, 1);
 
 
 -- Required baseline UiType catalog;

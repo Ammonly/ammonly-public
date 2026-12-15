@@ -11,14 +11,17 @@ defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 use App\Core\Layout\Domain\Contract\BlockInterface;
 use App\Core\Security\Captcha\PowChallengeService;
 use App\Modules\Shop\Application\Service\StorefrontConfigService;
+use App\Modules\Shop\Newsletter\Domain\Service\CampaignPublicNameListParser;
+use App\Modules\Shop\Newsletter\Domain\Service\NewsletterPluginFieldSpecParser;
 use Twig\Environment as TwigEnvironment;
 use Yiisoft\Translator\TranslatorInterface;
 
 /**
  * Newsletter, Announcement Bar & Support Hotline UI Plugin Block (`{{ plugin:newsletter }}` & `LayoutWidgets`).
  *
- * Supports display variants: `default`, `compact`, `footer_form`, `inline`, `announcement_bar`, `support_hotline`.
- * Always keeps GDPR consent checkbox UNCHECKED by default.
+ * Supports configurable `campaign_names` (comma `,` or semicolon `;` separated public campaign names)
+ * and `form_fields` (safe Contact fields defaulting to required `first_name`, `last_name`, `email`).
+ * Always keeps GDPR consent / campaign checkboxes UNCHECKED by default.
  *
  * @package App\Modules\Shop\Presentation\Block
  */
@@ -37,7 +40,7 @@ final readonly class NewsletterPluginBlock implements BlockInterface
         private ?TwigEnvironment $twig = null,
         private ?StorefrontConfigService $configService = null,
         private ?PowChallengeService $powChallengeService = null,
-        private ?TranslatorInterface $translator = null
+        private ?TranslatorInterface $translator = null,
     ) {
     }
 
@@ -63,10 +66,8 @@ final readonly class NewsletterPluginBlock implements BlockInterface
     {
         $locale = ShopBlockSupport::locale($options);
         $base = ShopBlockSupport::shopBase($options);
-        $rawCat = strtolower(trim((string) ($options['category_code'] ?? $options['category'] ?? '')));
-        $categoryCode = preg_match('/^[a-z0-9_\-]{1,64}$/', $rawCat) === 1
-            ? $rawCat
-            : ($this->configService?->newsletterDefaultCategory() ?? 'shop_news');
+        $campaigns = $this->resolveCampaignNames($options);
+        $primaryCampaign = $campaigns[0];
         $containerId = preg_replace(
             '/[^A-Za-z0-9_\-]/',
             '',
@@ -74,37 +75,150 @@ final readonly class NewsletterPluginBlock implements BlockInterface
         ) ?: 'shop-newsletter-plugin-box';
         $showLastName = $variant !== 'compact'
             && (!array_key_exists('show_last_name', $options) || (bool) $options['show_last_name']);
-        $categoryLabel = (string) ($options['category_label'] ?? $this->translateCategoryLabel($categoryCode, $locale));
+        $formFields = $this->resolveFormFields($options, $variant, $showLastName);
+        $campaignLabels = $this->resolveCampaignLabels($campaigns, $options, $locale);
 
         $twigHtml = ShopBlockSupport::renderTwig($this->twig, 'shop/plugins/_newsletter_form.twig', [
-            'container_id'   => $containerId,
-            'category_code'  => $categoryCode,
-            'category_label' => $categoryLabel,
-            'show_last_name' => $showLastName,
-            'form_variant'   => $variant,
-            'shop_base'      => $base,
-            'current_locale' => $locale,
-            'form_source'    => (string) ($options['source'] ?? 'shop_plugin'),
-            'privacy_href'   => $this->configService?->privacyUrl($locale) ?? ($base . '/privacy-policy'),
-            'pow_challenge'  => $this->powChallengeService?->createChallenge(),
+            'container_id'    => $containerId,
+            'campaigns'       => $campaigns,
+            'campaign_labels' => $campaignLabels,
+            'category_code'   => $primaryCampaign,
+            'category_label'  => $campaignLabels[$primaryCampaign] ?? $primaryCampaign,
+            'form_fields'     => $formFields,
+            'show_last_name'  => $showLastName,
+            'form_variant'    => $variant,
+            'shop_base'       => $base,
+            'current_locale'  => $locale,
+            'form_source'     => (string) ($options['source'] ?? 'shop_plugin'),
+            'privacy_href'    => $this->configService?->privacyUrl($locale) ?? ($base . '/privacy-policy'),
+            'pow_challenge'   => $this->powChallengeService?->createChallenge(),
         ]);
         if ($twigHtml !== null) {
             return $twigHtml;
         }
 
-        return $this->renderFallbackHtmlForm($options, $variant, $containerId, $categoryCode, $categoryLabel, $locale);
+        return $this->renderFallbackHtmlForm(
+            $options,
+            $variant,
+            $containerId,
+            $campaigns,
+            $campaignLabels,
+            $formFields,
+            $locale
+        );
     }
 
     /**
      * @param array<string, mixed> $options
+     * @return list<string>
+     */
+    private function resolveCampaignNames(array $options): array
+    {
+        $raw = $options['campaign_names']
+            ?? $options['campaigns']
+            ?? $options['category_code']
+            ?? $options['category']
+            ?? null;
+        $parsed = CampaignPublicNameListParser::parse($raw);
+        if ($parsed !== []) {
+            return $parsed;
+        }
+
+        $fallback = CampaignPublicNameListParser::parse(
+            $this->configService?->newsletterDefaultCategory() ?? 'Store News'
+        );
+
+        return $fallback !== [] ? $fallback : ['Store News'];
+    }
+
+    /**
+     * @param array<string, mixed> $options
+     * @return list<array{
+     *     field_key: string,
+     *     label: string,
+     *     required: bool,
+     *     input_type: string,
+     *     max_length: int,
+     *     autocomplete: string
+     * }>
+     */
+    private function resolveFormFields(array $options, string $variant, bool $showLastName): array
+    {
+        $rawFields = $options['form_fields'] ?? null;
+        $hasExplicit = (is_string($rawFields) && trim($rawFields) !== '')
+            || (is_array($rawFields) && $rawFields !== []);
+        if ($hasExplicit) {
+            return NewsletterPluginFieldSpecParser::parse($rawFields, $showLastName);
+        }
+        if ($variant === 'compact') {
+            return NewsletterPluginFieldSpecParser::parse('email:Email address:1', false);
+        }
+
+        return NewsletterPluginFieldSpecParser::defaultFields($showLastName);
+    }
+
+    /**
+     * @param list<string>         $campaigns
+     * @param array<string, mixed> $options
+     * @return array<string, string>
+     */
+    private function resolveCampaignLabels(array $campaigns, array $options, string $locale): array
+    {
+        $explicitSingle = trim((string) ($options['category_label'] ?? ''));
+        $labels = [];
+        foreach ($campaigns as $idx => $campaign) {
+            if ($idx === 0 && count($campaigns) === 1 && $explicitSingle !== '') {
+                $labels[$campaign] = $explicitSingle;
+            } else {
+                $labels[$campaign] = $this->translateCampaignLabel($campaign, count($campaigns) === 1, $locale);
+            }
+        }
+
+        return $labels;
+    }
+
+    private function translateCampaignLabel(string $campaign, bool $isSingle, string $locale): string
+    {
+        if (!$isSingle) {
+            return $this->translator?->translate($campaign, [], 'picklist', $locale) ?: $campaign;
+        }
+        if (in_array(strtolower($campaign), ['store news', 'shop_news'], true)) {
+            $defaultConsent = 'Notify me about store news';
+            $tr = $this->translator?->translate($defaultConsent, [], 'picklist', $locale) ?? '';
+
+            return $tr !== '' ? $tr : $defaultConsent;
+        }
+
+        return ShopBlockSupport::t(
+            $this->translator,
+            'newsletter_campaign_single_consent',
+            'I want to subscribe to: {campaign}',
+            ['{campaign}' => $campaign],
+            $locale
+        );
+    }
+
+    /**
+     * @param array<string, mixed>  $options
+     * @param list<string>          $campaigns
+     * @param array<string, string> $campaignLabels
+     * @param list<array{
+     *     field_key: string,
+     *     label: string,
+     *     required: bool,
+     *     input_type: string,
+     *     max_length: int,
+     *     autocomplete: string
+     * }> $formFields
      */
     private function renderFallbackHtmlForm(
         array $options,
         string $variant,
         string $containerId,
-        string $categoryCode,
-        string $categoryLabel,
-        string $locale
+        array $campaigns,
+        array $campaignLabels,
+        array $formFields,
+        string $locale,
     ): string {
         $e = ShopBlockSupport::esc(...);
         $base = ShopBlockSupport::shopBase($options);
@@ -122,21 +236,6 @@ final readonly class NewsletterPluginBlock implements BlockInterface
             [],
             $locale
         )));
-        $fnPlaceholder = $e(ShopBlockSupport::t(
-            $this->translator,
-            'newsletter_first_name_placeholder',
-            'First name',
-            [],
-            $locale
-        ));
-        $lnPlaceholder = $e(ShopBlockSupport::t(
-            $this->translator,
-            'newsletter_last_name_placeholder',
-            'Last name',
-            [],
-            $locale
-        ));
-        $placeholder = $e((string) ($options['placeholder'] ?? 'name@example.com'));
         $buttonLabel = $e((string) ($options['button_label'] ?? ShopBlockSupport::t(
             $this->translator,
             'subscribe_btn',
@@ -155,17 +254,11 @@ final readonly class NewsletterPluginBlock implements BlockInterface
         $safeAction = $e(SafeStorefrontUrlFilter::sanitize($rawAction, $base . '/newsletter/subscribe'));
         $unsubUrl = $e($this->configService?->newsletterUnsubscribeUrl() ?? ($base . '/newsletter/unsubscribe'));
         $csrfToken = trim((string) ($options['csrf_token'] ?? ''));
-        $csrfField = $csrfToken !== ''
-            ? '<input type="hidden" name="_csrf" value="' . $e($csrfToken) . '">'
-            : '';
+        $csrfField = $csrfToken !== '' ? '<input type="hidden" name="_csrf" value="' . $e($csrfToken) . '">' : '';
         $cid = $e($containerId);
-        $nameRow = $variant !== 'compact'
-            ? '<div class="row g-2 mb-2"><div class="col-6"><input type="text" name="first_name" maxlength="64" '
-                . 'class="form-control form-control-sm shop-input" placeholder="' . $fnPlaceholder . '" '
-                . 'aria-label="' . $fnPlaceholder . '"></div><div class="col-6"><input type="text" name="last_name" '
-                . 'maxlength="64" class="form-control form-control-sm shop-input" placeholder="' . $lnPlaceholder
-                . '" aria-label="' . $lnPlaceholder . '"></div></div>'
-            : '';
+        $extraInputs = $this->renderFallbackNonEmailInputs($formFields, $options);
+        $emailPlaceholder = $e((string) ($options['placeholder'] ?? 'name@example.com'));
+        $checksHtml = $this->renderFallbackCampaignCheckboxes($cid, $campaigns, $campaignLabels);
 
         return '<div id="' . $cid . '" class="cms-plugin-newsletter cms-plugin-newsletter--' . $e($variant)
             . '" aria-live="polite">'
@@ -177,37 +270,78 @@ final readonly class NewsletterPluginBlock implements BlockInterface
             . '<input type="hidden" name="language_code" value="' . $e($locale) . '">'
             . '<div class="d-none" aria-hidden="true">'
             . '<input type="text" name="website_url" value="" tabindex="-1" autocomplete="off"></div>'
-            . $nameRow
+            . $extraInputs
             . '<div class="shop-newsletter-input-row mb-2">'
             . '<input type="email" name="email" class="form-control shop-input" '
-            . 'placeholder="' . $placeholder . '" aria-label="' . $title . '" required>'
+            . 'placeholder="' . $emailPlaceholder . '" aria-label="' . $title . '" required>'
             . '<button type="submit" class="shop-btn shop-btn--primary">' . $buttonLabel . '</button></div>'
-            . '<div class="form-check mb-2">'
-            . '<input class="form-check-input" type="checkbox" name="categories[]" id="' . $cid . '-cat" '
-            . 'value="' . $e($categoryCode) . '" required>'
-            . '<label class="form-check-label extra-small shop-text-muted" for="' . $cid . '-cat">'
-            . $e($categoryLabel) . '</label></div>'
+            . $checksHtml
             . '<div class="extra-small"><a href="' . $unsubUrl . '" '
             . 'class="shop-text-muted text-decoration-underline">' . $unsubLabel . '</a></div>'
             . '</form></div>';
     }
 
-    private function translateCategoryLabel(string $code, string $locale): string
+    /**
+     * @param list<array{
+     *     field_key: string,
+     *     label: string,
+     *     required: bool,
+     *     input_type: string,
+     *     max_length: int,
+     *     autocomplete: string
+     * }> $formFields
+     * @param array<string, mixed> $options
+     */
+    private function renderFallbackNonEmailInputs(array $formFields, array $options): string
     {
-        $englishMap = [
-            'shop_news'       => 'Notify me about store news',
-            'shop_promotions' => 'Promotions and discount codes',
-            'product_updates' => 'Product updates and releases',
-            'b2b_partner'     => 'B2B partner communications',
-            'company_blog'    => 'Articles and knowledge base',
-        ];
-        $key = $englishMap[$code] ?? 'Notify me about store news';
-        if ($this->translator === null) {
-            return $key;
+        $e = ShopBlockSupport::esc(...);
+        $nonEmail = array_values(array_filter(
+            $formFields,
+            static fn(array $f): bool => $f['field_key'] !== 'email'
+        ));
+        if ($nonEmail === []) {
+            return '';
         }
-        $translated = $this->translator->translate($key, [], 'picklist', $locale);
+        unset($options);
+        $colClass = count($nonEmail) >= 2 ? 'col-6' : 'col-12';
+        $cols = '';
+        foreach ($nonEmail as $field) {
+            $key = $field['field_key'];
+            $inputName = in_array($key, ['first_name', 'last_name'], true)
+                ? $key
+                : ('contact_payload[' . $key . ']');
+            $reqAttr = $field['required'] ? ' required' : '';
+            $lbl = $e($field['label']);
+            $cols .= '<div class="' . $colClass . '"><input type="' . $e($field['input_type'])
+                . '" name="' . $e($inputName) . '" maxlength="' . $field['max_length']
+                . '" autocomplete="' . $e($field['autocomplete'])
+                . '" class="form-control form-control-sm shop-input" placeholder="' . $lbl
+                . '" aria-label="' . $lbl . '"' . $reqAttr . '></div>';
+        }
 
-        return $translated !== '' ? $translated : $key;
+        return '<div class="row g-2 mb-2">' . $cols . '</div>';
+    }
+
+    /**
+     * @param list<string>          $campaigns
+     * @param array<string, string> $campaignLabels
+     */
+    private function renderFallbackCampaignCheckboxes(string $cid, array $campaigns, array $campaignLabels): string
+    {
+        $e = ShopBlockSupport::esc(...);
+        $reqAttr = count($campaigns) === 1 ? ' required' : '';
+        $html = '';
+        foreach ($campaigns as $idx => $cmp) {
+            $inputId = $cid . '-cmp-' . $idx;
+            $lbl = $campaignLabels[$cmp] ?? $cmp;
+            $html .= '<div class="form-check mb-2">'
+                . '<input class="form-check-input" type="checkbox" name="campaigns[]" id="' . $inputId . '" '
+                . 'value="' . $e($cmp) . '"' . $reqAttr . '>'
+                . '<label class="form-check-label extra-small shop-text-muted" for="' . $inputId . '">'
+                . $e($lbl) . '</label></div>';
+        }
+
+        return $html;
     }
 
     /**

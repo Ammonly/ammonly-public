@@ -102,7 +102,7 @@ final readonly class PhpAndSqlMetricsDetector
     private function evaluatePhpVersion(SystemRequirement $req): RequirementCheckResult
     {
         $actual = $this->phpVersion ?? PHP_VERSION;
-        $minVer = $this->extractVersion($req->minimumValue) ?? '8.4.0';
+        $minVer = $this->extractVersion($req->minimumValue) ?? '8.6.0';
         $recVer = $this->extractVersion($req->recommendedValue) ?? $minVer;
 
         $status = match (true) {

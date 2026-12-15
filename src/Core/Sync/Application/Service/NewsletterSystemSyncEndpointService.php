@@ -39,20 +39,13 @@ final readonly class NewsletterSystemSyncEndpointService
      */
     public function handlePullQuery(AppTier $tier, array $queryParams): array
     {
-        $partyEmail = strtolower(trim((string) ($queryParams['resolve_party_email'] ?? '')));
-        if ($partyEmail !== '' && $tier === AppTier::crm()) {
-            return [
-                'tier'        => $tier->value,
-                'party_match' => $this->repository->resolveCrmPartyByEmail($partyEmail),
-            ];
-        }
-
         $id = isset($queryParams['id']) && is_numeric($queryParams['id']) ? (int) $queryParams['id'] : null;
+        $uuid = isset($queryParams['event_uuid']) ? trim((string) $queryParams['event_uuid']) : null;
         $email = isset($queryParams['email']) ? strtolower(trim((string) $queryParams['email'])) : null;
-        if (($id !== null && $id > 0) || ($email !== null && $email !== '')) {
+        if (($id !== null && $id > 0) || ($uuid !== null && $uuid !== '') || ($email !== null && $email !== '')) {
             return [
                 'tier'   => $tier->value,
-                'record' => $this->repository->findTierSubscription($tier, $id, $email),
+                'record' => $this->repository->findTierSubscription($tier, $id, $email, $uuid),
             ];
         }
 

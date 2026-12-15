@@ -9,17 +9,19 @@ namespace App\Modules\Shop\Newsletter\Domain\Repository;
 defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
 /**
- * Persistence contract for independent Storefront Newsletter subscriptions, tokens,
- * consent audit logs, and local category picklist lookups (`s_*` tables exclusively).
+ * Persistence contract for the Storefront Newsletter CRUD event ledger (`s_mod_newsletter_records`,
+ * per-user `owner` isolated) and decoupled single-use verification tokens (`s_mod_newsletter_tokens`).
  *
  * @package App\Modules\Shop\Newsletter\Domain\Repository
  */
 interface ShopNewsletterRepositoryInterface
 {
     /**
-     * @return array<string, mixed>|null
+     * Appends an immutable newsletter consent event row (or returns existing ID if `event_uuid` already exists).
+     *
+     * @param array<string, mixed> $event
      */
-    public function findByEmail(string $email): ?array;
+    public function appendEvent(array $event): int;
 
     /**
      * @return array<string, mixed>|null
@@ -27,42 +29,55 @@ interface ShopNewsletterRepositoryInterface
     public function findById(int $id): ?array;
 
     /**
-     * Creates a new subscription row and returns its primary key.
-     *
-     * @param array<string, mixed> $data
+     * @return array<string, mixed>|null
      */
-    public function insertSubscription(array $data): int;
+    public function findByEventUuid(string $eventUuid): ?array;
 
     /**
-     * Updates mutable columns of an existing subscription row.
+     * Returns the latest non-error event (`occurred_at DESC, id DESC`) per `campaign_public_name`
+     * for `$email` where `special_access = 1`.
      *
-     * @param array<string, mixed> $fields
+     * When `$strictOwnerUserId > 1`, enforces `(owner = :uid OR owner = 1)` so records owned by
+     * another authenticated user (`owner > 1`) are never exposed across accounts.
+     *
+     * @return array<string, array<string, mixed>>
      */
-    public function updateSubscription(int $id, array $fields): void;
+    public function findLatestEffectiveEventsByEmail(string $email, ?int $strictOwnerUserId = null): array;
 
     /**
-     * Revokes all unused tokens of a given purpose for the subscription.
+     * Returns `true` when any event row for `$email` has been administratively blocked (`special_access = 0`).
      */
-    public function revokeActiveTokens(int $subscriptionId, string $purpose, string $revokedAt): void;
+    public function hasBlockedEventsForEmail(string $email): bool;
 
     /**
-     * Persists a SHA-256 hashed single-use verification token with optional deferred subscriber metadata.
-     *
-     * @param list<string>         $categories
-     * @param array<string, mixed> $metadata
+     * Resolves an active Shop user ID (`s_mod_users_records.id`) matching `$email`, or `null` when unlinked.
      */
-    public function createToken(
-        int $subscriptionId,
-        string $purpose,
-        string $tokenHash,
-        array $categories,
-        string $expiresAt,
-        array $metadata = []
-    ): int;
+    public function resolveVerifiedShopUserIdByEmail(string $email): ?int;
 
     /**
-     * Looks up a token row joined with its subscription email/names/categories.
+     * Assigns `owner = $userId` to unlinked (`owner = 1`) events matching `$email` after verified user action.
+     */
+    public function claimUnlinkedEventsForUser(string $email, int $userId): void;
+
+    /**
+     * Persists a SHA-256 hashed single-use DOI or Unsubscribe verification token.
      *
+     * @param array{
+     *     email: string,
+     *     first_name?: string,
+     *     last_name?: string|null,
+     *     contact_payload?: array<string, mixed>|string|null,
+     *     purpose: string,
+     *     token_hash: string,
+     *     campaigns: list<string>,
+     *     metadata?: array<string, mixed>,
+     *     owner_user_id?: int|null,
+     *     expires_at: string
+     * } $tokenData
+     */
+    public function createToken(array $tokenData): int;
+
+    /**
      * @return array<string, mixed>|null
      */
     public function findTokenByHash(string $tokenHash, string $purpose): ?array;
@@ -73,26 +88,24 @@ interface ShopNewsletterRepositoryInterface
     public function markTokenUsed(int $tokenId, string $usedAt): bool;
 
     /**
-     * Appends an immutable GDPR / PKE consent evidence record.
-     *
-     * @param array{
-     *     subscription_id: int|null,
-     *     email_hash: string,
-     *     category_code: string,
-     *     action: string,
-     *     source: string,
-     *     consent_label_snapshot?: string|null,
-     *     consent_version?: string|null,
-     *     ip_hash?: string|null,
-     *     created_at?: string
-     * } $entry
+     * Revokes all unused tokens of a given purpose for `$email`.
      */
-    public function appendConsentLog(array $entry): void;
+    public function revokeActiveTokensByEmail(string $email, string $purpose, string $revokedAt): void;
 
     /**
-     * Fetches active newsletter category definitions from `s_core_picklist_value_records` (`picklist_id = 221`).
+     * Counts unexpired, unused, non-revoked tokens for `$email` and `$purpose`.
+     */
+    public function countOpenTokensByEmail(string $email, string $purpose, string $now): int;
+
+    /**
+     * Returns the latest `created_at` timestamp of a verification token issued for `$email` (for cooldown checks).
+     */
+    public function findLatestTokenCreatedAt(string $email, ?string $purpose = null): ?string;
+
+    /**
+     * Fetches allowed public campaign names configured across Shop widgets, settings, and recorded events.
      *
      * @return array<string, array{code: string, label: string, is_default: bool, icon_class: string}>
      */
-    public function fetchActiveCategories(): array;
+    public function fetchAllowedCampaignCatalog(): array;
 }

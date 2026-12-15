@@ -70,7 +70,37 @@ VALUES
 (94, 'crud', 'categories', 'Categories', '/categories',
  '/api/v1/engine/categories/list', 'bi bi-diagram-3', '1.0.0', 1, 1, 1, 'list', 2, 'helpdesk',
  'Catalog of content, product, and service categories in the system',
- 'h_mod_categories_records', 'cat', 'id', '[1]', 1, 1)
+ 'h_mod_categories_records', 'cat', 'id', '[1]', 1, 1),
+(6, 'log', 'logs_cron', 'Cron Logs', '/logs/cron',
+ '/api/v1/engine/logs_cron/list', 'bi bi-cpu', '1.0.0', 1, 1, 1, 'list', 2, 'helpdesk',
+ 'Background task runner execution logs', 'h_logs_cron_records', 'lc', 'id', '[1]', 1, 1),
+(7, 'crud', 'automation_cron', 'CRON', '/automation/cron',
+ '/api/v1/engine/automation_cron/list', 'bi bi-clock-history', '1.0.0', 1, 1, 0, 'tree', 2, 'helpdesk',
+ 'Scheduled cron task manager', 'h_mod_cron_records', 'c', 'id', '[1]', 1, 1),
+(20, 'crud', 'automation_queue', 'Task Queue', '/automation/queue',
+ '/api/v1/engine/automation_queue/list', 'bi bi-stack', '1.0.0', 1, 1, 1, 'list', 2, 'helpdesk',
+ 'Background task processing queue monitor', 'h_mod_queue_records', 'q', 'id', '[1]', 1, 1),
+(21, 'crud', 'mail_smtp', 'SMTP Servers', '/mail/smtp',
+ '/api/v1/engine/mail_smtp/list', 'bi bi-server', '1.0.0', 1, 1, 1, 'list', 2, 'helpdesk',
+ 'Outgoing SMTP mail servers configuration', 'h_mod_mail_smtp_records', 'ms', 'id', '[1]', 1, 1),
+(23, 'crud', 'mail_queue', 'Email Queue', '/mail/queue',
+ '/api/v1/engine/mail_queue/list', 'bi bi-envelope-paper', '1.0.0', 1, 1, 1, 'list', 2, 'helpdesk',
+ 'Outgoing email dispatch queue and audit', 'h_mod_mail_queue_records', 'mq', 'id', '[1]', 1, 1),
+(45, 'log', 'logs_api', 'API Logs', '/system/logs-api',
+ '/api/v1/engine/logs_api/list', 'bi bi-activity', '1.0.0', 1, 1, 1, 'list', 2, 'helpdesk',
+ 'REST/HTMX API requests performance registry', 'h_logs_api_requests_records', 'lapi', 'id', '[1]', 1, 1),
+(53, 'crud', 'mail_servers', 'Mail Servers', '/mail/servers',
+ '/api/v1/engine/mail_servers/list', 'bi bi-hdd-network', '1.0.0', 1, 1, 1, 'list', 2, 'helpdesk',
+ 'Mail servers and relay connections', 'h_mod_mail_servers_records', 'msrv', 'id', '[1]', 1, 1),
+(55, 'log', 'user_password_resets', 'Password Reset', '/security/password-resets',
+ '/api/v1/engine/user_password_resets/list', 'bi bi-shield-lock', '1.0.0', 1, 1, 1, 'list', 2, 'helpdesk',
+ 'Password reset token audit registry', 'h_mod_user_password_resets_records', 'upr', 'id', '[1]', 1, 1),
+(65, 'crud', 'workflows', 'Workflows', '/automation/workflows',
+ '/api/v1/engine/workflows/list', 'bi bi-diagram-3-fill', '1.0.0', 1, 1, 1, 'list', 2, 'helpdesk',
+ 'Automation workflow and trigger engine', 'h_mod_workflows_records', 'wf', 'id', '[1]', 1, 1),
+(270, 'crud', 'account_lockouts', 'Account Lockouts', '/security/lockouts',
+ '/api/v1/engine/account_lockouts/list', 'bi bi-shield-slash', '1.1.0', 1, 1, 1, 'list', 2, 'helpdesk',
+ 'User account security lockout registry and incident monitoring', 'h_sys_account_lockouts', 'lck', 'id', '[1]', 1, 1)
 ON DUPLICATE KEY UPDATE
  `type`          = VALUES(`type`),
  `label`         = VALUES(`label`),
@@ -78,6 +108,7 @@ ON DUPLICATE KEY UPDATE
  `has_list`      = VALUES(`has_list`),
  `has_grid`      = VALUES(`has_grid`),
  `default_view`  = VALUES(`default_view`),
+ `description`   = VALUES(`description`),
  `tier_id`       = VALUES(`tier_id`),
  `tier`          = VALUES(`tier`),
  `table_name`    = VALUES(`table_name`),
@@ -85,3 +116,17 @@ ON DUPLICATE KEY UPDATE
  `route_url`     = VALUES(`route_url`),
  `api_endpoint`  = VALUES(`api_endpoint`),
  `is_active`     = 1;
+
+UPDATE `h_core_module_records`
+SET `is_configuration` = 1, `is_panel_managed` = 1
+WHERE `id` IN (6, 7, 20, 21, 23, 45, 53, 55, 65, 270);
+
+UPDATE `h_core_module_records`
+SET `has_grid` = 0, `has_tree` = 1, `default_view` = 'tree'
+WHERE `id` = 7 AND `name` = 'automation_cron';
+
+UPDATE `h_core_module_records`
+SET `assets_json` = JSON_COMPACT(
+    JSON_MERGE_PATCH(COALESCE(NULLIF(`assets_json`, ''), '{}'), '{"disable_engine_create":true}')
+)
+WHERE `name` = 'automation_queue';

@@ -8,6 +8,7 @@ namespace App\Modules\Shop\Presentation\Block;
 
 defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
+use App\Core\Security\Captcha\PowChallengeService;
 use App\Core\Settings\Infrastructure\Service\RuntimeSettingResolver;
 use App\Core\Template\Application\Service\StorefrontPackageTemplateResolver;
 use App\Core\Template\Application\Service\StorefrontPreviewTokenService;
@@ -25,13 +26,28 @@ final class SafeStorefrontUrlTwigExtension extends AbstractAttributeTwigExtensio
 {
     private StorefrontPackageTemplateResolver $packageResolver;
     private StorefrontPreviewTokenService $previewTokenService;
+    private ?PowChallengeService $powChallengeService;
 
     public function __construct(
         ?StorefrontPackageTemplateResolver $packageResolver = null,
-        ?StorefrontPreviewTokenService $previewTokenService = null
+        ?StorefrontPreviewTokenService $previewTokenService = null,
+        ?PowChallengeService $powChallengeService = null
     ) {
         $this->packageResolver = $packageResolver ?? new StorefrontPackageTemplateResolver();
         $this->previewTokenService = $previewTokenService ?? new StorefrontPreviewTokenService();
+        $this->powChallengeService = $powChallengeService;
+    }
+
+    public function setPowChallengeService(?PowChallengeService $powChallengeService): void
+    {
+        $this->powChallengeService = $powChallengeService;
+    }
+
+    /** @return array<string, mixed>|null */
+    #[AsTwigFunction('shop_pow_challenge')]
+    public function createPowChallenge(): ?array
+    {
+        return $this->powChallengeService?->createChallenge();
     }
 
     #[AsTwigFilter('safe_storefront_url')]

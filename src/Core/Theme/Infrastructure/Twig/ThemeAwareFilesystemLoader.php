@@ -47,8 +47,14 @@ class ThemeAwareFilesystemLoader extends FilesystemLoader
         private readonly string $themesBasePath = '',
         private readonly string $importedTemplatesBasePath = '',
         private readonly array $extensionThemesBasePaths = [],
+        private readonly string $coreTemplatesBasePath = '',
     ) {
         parent::__construct($paths, $rootPath);
+        if ($this->coreTemplatesBasePath !== '' && !is_link($this->coreTemplatesBasePath)
+            && is_dir($this->coreTemplatesBasePath)
+        ) {
+            $this->addPath($this->coreTemplatesBasePath, 'core');
+        }
     }
 
     public function getThemeContext(): ThemeContextInterface
@@ -87,14 +93,14 @@ class ThemeAwareFilesystemLoader extends FilesystemLoader
 
             return null;
         }
-        if (str_starts_with($name, '@tier_templates/')) {
-            $direct = $this->resolveDirectImportedNamespace($name);
-            if ($direct !== null) {
-                return $direct;
-            }
+        if (str_starts_with($name, '@core/')) {
+            return parent::findTemplate($name, $throw);
         }
+        $direct = str_starts_with($name, '@tier_templates/')
+            ? $this->resolveDirectImportedNamespace($name)
+            : null;
 
-        return $this->resolveThemeOverridePath($name) ?? parent::findTemplate($name, $throw);
+        return $direct ?? $this->resolveThemeOverridePath($name) ?? parent::findTemplate($name, $throw);
     }
 
     private function resolveDirectImportedNamespace(string $name): ?string
@@ -222,6 +228,9 @@ class ThemeAwareFilesystemLoader extends FilesystemLoader
         $candidates[] = $baseDir . '/' . $theme . '/views/' . $rel;
         $candidates[] = $baseDir . '/' . $theme . '/layouts/' . $rel;
         $candidates[] = $baseDir . '/' . $theme . '/' . $rel;
+        if (str_starts_with($rel, 'shop/')) {
+            $candidates[] = $baseDir . '/' . $theme . '/' . substr($rel, 5);
+        }
 
         return $candidates;
     }

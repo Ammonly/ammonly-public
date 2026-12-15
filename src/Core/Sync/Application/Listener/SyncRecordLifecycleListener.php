@@ -298,7 +298,7 @@ final readonly class SyncRecordLifecycleListener
         ) {
             return;
         }
-        $probeSuffix = $module === 'reviews' ? 'mod_reviews_records' : 'mod_newsletter_subscriptions';
+        $probeSuffix = $module === 'reviews' ? 'mod_reviews_records' : 'mod_newsletter_records';
         if (LocalHostingTierResolver::isLocallyHosted(AppTier::shop(), $this->pdo, $probeSuffix)) {
             return;
         }

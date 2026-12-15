@@ -162,7 +162,8 @@ final readonly class PluginArchetypeCatalogMap
             'bi bi-envelope-paper-heart',
             'GDPR double-opt-in newsletter subscription widget connected to Shop Newsletter.',
             self::ROUTE_SETTINGS_PARAMS, 'Configure Newsletter',
-            ['default', 'compact', 'footer_form', 'inline', 'announcement_bar', 'support_hotline'], ['category_code'],
+            ['default', 'compact', 'footer_form', 'inline', 'announcement_bar', 'support_hotline'],
+            ['campaign_names', 'form_fields'],
         ],
         'checkout_trust' => [
             'bi bi-shield-lock',

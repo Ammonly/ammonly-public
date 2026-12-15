@@ -8,8 +8,8 @@
 # ------------------------------------------------------------------------------
 FROM php:8.6.0-fpm-alpine AS base
 
-ARG APCU_COMMIT=fb2c942552a3f5dab7f4dea4afb5cf0831222c57
-ARG APCU_SHA256=7f9d03dfabaf5961021c529f48a61386b73cd697cbacd410008ec32bc2d038c6
+ARG APCU_COMMIT=5f76aa6322da038885e4eeb2b59f9708a4266206
+ARG APCU_SHA256=e822ea0fc52a9b68b7e0a84b3c984ce00ed9c7db6cbd54fc077299e3f0afb370
 
 RUN php -r 'if (PHP_VERSION_ID < 80600) { \
         fwrite(STDERR, "FATAL: PHP >= 8.6.0 required. Build with --pull.\n"); \
@@ -77,9 +77,12 @@ COPY config/docker/zz-ammonly-fpm.conf /usr/local/etc/php-fpm.d/zz-ammonly-fpm.c
 WORKDIR /var/www/html
 
 # ------------------------------------------------------------------------------
-# 2. Composer Dependency Builder
+# 2. Composer Dependency Builder (runs on PHP 8.6 `base` runtime)
 # ------------------------------------------------------------------------------
-FROM composer:2.11 AS vendor-builder
+FROM base AS vendor-builder
+
+COPY --from=composer:2.11.3 /usr/bin/composer /usr/local/bin/composer
+ENV COMPOSER_ALLOW_SUPERUSER=1
 
 WORKDIR /app
 COPY composer.json composer.lock ./

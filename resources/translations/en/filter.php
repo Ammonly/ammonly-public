@@ -82,4 +82,11 @@ return [
     'All Reputation Events' => 'All Reputation Events',
     'All KSeF Operations' => 'All KSeF Operations',
     'Failed & Retrying' => 'Failed & Retrying',
+    'All Campaigns' => 'All Campaigns',
+    'Active Campaigns' => 'Active Campaigns',
+    'Newsletter Campaigns' => 'Newsletter Campaigns',
+    'All Events' => 'All Events',
+    'Confirmed' => 'Confirmed',
+    'Subscribed (Pending DOI)' => 'Subscribed (Pending DOI)',
+    'Errors' => 'Errors',
 ];

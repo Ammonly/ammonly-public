@@ -239,7 +239,16 @@ final readonly class StorefrontThemeModeResolver
         if ($loader instanceof ThemeAwareFilesystemLoader) {
             $pkg = strtolower((string) ($activeTheme['package_code'] ?? ''));
             $slug = (string) ($activeTheme['theme_slug'] ?? '');
-            $loader->setShellSlugOverride(str_starts_with($pkg, 'imported_') ? $slug : null);
+            $pkgResolver = \App\Core\Template\Application\Service\StorefrontPackageTemplateResolver::class;
+            $resolvedSlug = $pkgResolver::normalizeThemeSlug($pkg, null) ?? $slug;
+            $builtInPackages = [
+                '', 'layout_tabler', 'template_storefront_pro', 'template_storefront_wcag',
+                'template_storefront_atelier', 'template_storefront_bento',
+            ];
+            $shouldOverride = str_starts_with($pkg, 'imported_')
+                || ($pkg !== '' && !in_array($pkg, $builtInPackages, true));
+            $effectiveSlug = $resolvedSlug !== '' ? $resolvedSlug : $slug;
+            $loader->setShellSlugOverride($shouldOverride ? $effectiveSlug : null);
         }
     }
 }

@@ -95,13 +95,7 @@ final readonly class ShopPluginBlockRegistrar
         ?PowChallengeService $powChallengeService = null,
         ?\PDO $pdo = null
     ): array {
-        if (!$twig->hasExtension(SafeStorefrontUrlTwigExtension::class)) {
-            try {
-                $twig->addExtension(new SafeStorefrontUrlTwigExtension());
-            } catch (\LogicException $e) {
-                error_log('[ShopPluginBlockRegistrar] Twig extensions locked: ' . $e->getMessage());
-            }
-        }
+        self::ensureStorefrontTwigExtension($twig, $powChallengeService);
         $policy = new StorefrontViewAccessPolicy();
         $hierarchyRouter = $pdo !== null
             ? new CategoryHierarchyRouter(
@@ -235,6 +229,21 @@ final readonly class ShopPluginBlockRegistrar
             'lookbook_hotspots'        => $lookbookHotspots,
             'home_merchandising_tabs'  => $homeMerchTabs,
         ];
+    }
+
+    private static function ensureStorefrontTwigExtension(
+        TwigEnvironment $twig,
+        ?PowChallengeService $powChallengeService,
+    ): void {
+        if (!$twig->hasExtension(SafeStorefrontUrlTwigExtension::class)) {
+            try {
+                $twig->addExtension(new SafeStorefrontUrlTwigExtension(powChallengeService: $powChallengeService));
+            } catch (\LogicException $e) {
+                error_log('[ShopPluginBlockRegistrar] Twig extensions locked: ' . $e->getMessage());
+            }
+            return;
+        }
+        $twig->getExtension(SafeStorefrontUrlTwigExtension::class)->setPowChallengeService($powChallengeService);
     }
 
     private static function createNotificationBannerBlock(

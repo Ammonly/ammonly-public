@@ -12,6 +12,7 @@ use App\Core\Engine\Domain\Model\FilterMetadata;
 use App\Core\Engine\Domain\Model\ModuleMetadata;
 use App\Core\Engine\Domain\Model\PermissionContext;
 use App\Core\Engine\Domain\Model\WidgetMetadata;
+use App\Core\Engine\Domain\Repository\DefaultModuleFilterMaterializerInterface;
 use App\Core\Engine\Domain\Repository\MetadataCacheInvalidatorInterface;
 use App\Core\Engine\Domain\Repository\MetadataRepositoryInterface;
 use App\Core\Memory\Domain\Contract\RequestMemoryResettableInterface;
@@ -32,6 +33,7 @@ use App\Core\Memory\Domain\Contract\RequestMemoryResettableInterface;
 final class RequestScopedMetadataCache implements
     MetadataRepositoryInterface,
     MetadataCacheInvalidatorInterface,
+    DefaultModuleFilterMaterializerInterface,
     RequestMemoryResettableInterface
 {
     /** @var array<string, ModuleMetadata> */
@@ -346,17 +348,7 @@ final class RequestScopedMetadataCache implements
                 }
             }
         } else {
-            $this->moduleCache = [];
-            $this->fieldCache = [];
-            $this->globalSearchFieldsCache = [];
-            $this->filterCache = [];
-            $this->moduleOptionsCache = null;
-            $this->userOptionsCache = [];
-            $this->structureOptionsCache = [];
-            $this->activeModulesCache = null;
-            $this->facetedCache = [];
-            $this->moduleFiltersCache = [];
-            $this->sectionCache = [];
+            $this->resetLocalArrays();
         }
 
         $this->extendedCache->clearCache($moduleId);
@@ -364,7 +356,25 @@ final class RequestScopedMetadataCache implements
     }
 
     /** {@inheritdoc} */
+    public function ensureDefaultModuleFilterId(int $moduleId, int $actorUserId = 1): int
+    {
+        if (!($this->inner instanceof DefaultModuleFilterMaterializerInterface)) {
+            return $this->findFilter($moduleId, null, $actorUserId)->id;
+        }
+        $resolvedId = $this->inner->ensureDefaultModuleFilterId($moduleId, $actorUserId);
+        $this->clearCache($moduleId);
+
+        return $resolvedId;
+    }
+
+    /** {@inheritdoc} */
     public function resetRequestMemory(): void
+    {
+        $this->resetLocalArrays();
+        $this->extendedCache->clearCache(null);
+    }
+
+    private function resetLocalArrays(): void
     {
         $this->moduleCache = [];
         $this->fieldCache = [];
@@ -377,6 +387,5 @@ final class RequestScopedMetadataCache implements
         $this->facetedCache = [];
         $this->moduleFiltersCache = [];
         $this->sectionCache = [];
-        $this->extendedCache->clearCache(null);
     }
 }

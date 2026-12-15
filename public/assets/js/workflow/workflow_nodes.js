@@ -15,12 +15,7 @@
         .replaceAll('"', "&quot;")
         .replaceAll("'", "&#39;");
 
-    /**
-     * Resolves Bootstrap Icon class for a node category.
-     *
-     * @param {string} category Node category.
-     * @return {string} Icon class.
-     */
+    /** Resolves Bootstrap Icon class for a node category. */
     function getNodeIcon(category) {
         switch (category) {
             case "trigger":
@@ -36,13 +31,7 @@
         }
     }
 
-    /**
-     * Creates and registers a new Drawflow node with Tabler UI card markup.
-     *
-     * @param {object} editor Drawflow instance.
-     * @param {object} config Node configuration options.
-     * @return {string|null} Generated node ID.
-     */
+    /** Creates and registers a new Drawflow node with Tabler UI card markup. */
     function createNode(editor, config) {
         if (!editor || typeof editor.addNode !== "function") {
             return null;
@@ -284,6 +273,27 @@
                 id: "btn-add-node-sub-workflow", name: "action_execute_workflow", posX: 1280, posY: 180,
                 title: "n8n Sub-Workflow", subtitle: "Execute modular workflow", inputs: 1, outputs: 1,
                 category: "action", data: { sub_workflow_id: 1 },
+            },
+            {
+                id: "btn-add-node-nwl-resolve-contact", name: "action_newsletter_resolve_contact",
+                posX: 360, posY: 180, title: __t("Resolve / Create Contact"), subtitle: "Email -> Contacts",
+                inputs: 1, outputs: 1, category: "action", data: {},
+            },
+            {
+                id: "btn-add-node-nwl-eval-campaign", name: "action_newsletter_evaluate_campaign",
+                posX: 620, posY: 180, title: __t("Validate Campaign"), subtitle: "Active / Prior check",
+                inputs: 1, outputs: 1, category: "action", data: {},
+            },
+            {
+                id: "btn-add-node-nwl-link-mm", name: "action_newsletter_link_campaign_mm",
+                posX: 1120, posY: 120, title: __t("Link Campaign (M:M)"), subtitle: "Contacts <-> Campaigns",
+                inputs: 1, outputs: 1, category: "action", data: {},
+            },
+            {
+                id: "btn-add-node-nwl-finalize", name: "action_newsletter_finalize_status",
+                posX: 1380, posY: 180, title: __t("Finalize Consent Status"),
+                subtitle: "Subscribed / Confirmed / Error",
+                inputs: 1, outputs: 1, category: "action", data: {},
             },
         ];
 

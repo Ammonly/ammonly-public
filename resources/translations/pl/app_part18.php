@@ -123,4 +123,14 @@ return [
     'e.g. reopen_record' => 'np. reopen_record',
     'e.g. payment_status, paid_amount, paid_date' => 'np. payment_status, paid_amount, paid_date',
     'Locks Record' => 'Blokuje rekord',
+    'Resolve Newsletter Contact' => 'Powiąż kontakt newslettera',
+    'Evaluate Newsletter Campaign' => 'Zweryfikuj kampanię newslettera',
+    'Link Contact to Campaign (M:M)' => 'Powiąż kontakt z kampanią (M:M)',
+    'Finalize Newsletter Event Status' => 'Zapisz końcowy status zdarzenia newslettera',
+    'Campaign Public Names (comma or semicolon separated)' =>
+        'Publiczne nazwy kampanii (oddzielone przecinkiem lub średnikiem)',
+    'Contact Form Fields (comma or semicolon separated)' =>
+        'Pola kontaktu w formularzu (oddzielone przecinkiem lub średnikiem)',
+    'Relation: M:M Badges (Read-only + Multi-Filter)' =>
+        'Relacja: Odznaki M:M (tylko odczyt + filtr wielokrotny)',
 ];

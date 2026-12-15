@@ -1,0 +1,45 @@
+{# For full copyright and license information, please see the LICENSE.md file. #}
+{#
+  @file resources/templates/uitypes/form/relation_mm_badges.twig
+  @description Read-only M:M Related Entities multi-badge viewer (UIType 7010: relation_mm_badges).
+               Renders clickable entity pills on record detail view when authorized via CBAC.
+  @var FieldMetadata field
+  @var array         record
+#}
+{% set items_key = field.fieldKey ~ '_items' %}
+{% set mm_items = (record[items_key] is defined and record[items_key] is iterable) ? record[items_key] : [] %}
+{% set raw_text = record[field.fieldKey]|default('') %}
+{% set target_mod = field.relationModule|default('') %}
+{% set can_open_target = target_mod != ''
+    and tier_has_module(target_mod)
+    and can_view('module', target_mod) %}
+
+<div class="form-control form-control-sm d-flex flex-wrap align-items-center gap-1 min-h-auto py-1
+            bg-body-tertiary js-detail-display-box"
+     id="field-box-{{ field.fieldKey|e('html_attr') }}"
+     aria-readonly="true">
+    {% if mm_items is not empty %}
+        {% for item in mm_items %}
+            {% set item_id = item.id|default(0) %}
+            {% set item_lbl = item.label|default('') %}
+            {% set item_mod = item.module|default(target_mod) %}
+            {% if can_open_target and (item.linkable|flag(true)) and item_id > 0 and item_mod != '' %}
+                <a href="{{ amm_url('/' ~ item_mod ~ '/' ~ item_id)|e('html_attr') }}"
+                   class="badge bg-azure-subtle text-azure-emphasis border border-azure-subtle
+                          text-decoration-none d-inline-flex align-items-center gap-1">
+                    <i class="bi bi-megaphone small" aria-hidden="true"></i>
+                    <span>{{ item_lbl|e('html') }}</span>
+                </a>
+            {% else %}
+                <span class="badge bg-secondary-subtle text-body-secondary border border-secondary-subtle
+                             d-inline-flex align-items-center gap-1">
+                    <span>{{ item_lbl|e('html') }}</span>
+                </span>
+            {% endif %}
+        {% endfor %}
+    {% elseif raw_text is not empty and not (raw_text is iterable) %}
+        <span class="engine-field-value-text text-body">{{ raw_text|e('html') }}</span>
+    {% else %}
+        <span class="engine-field-value-text text-body-secondary">-</span>
+    {% endif %}
+</div>

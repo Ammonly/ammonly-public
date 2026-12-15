@@ -197,7 +197,7 @@ final readonly class ShopCustomerAuthApiController
                 lastName: $customer->lastName,
                 source: 'shop_api_register'
             );
-            $this->newsletterService->requestSubscription($subDto, $locale, $ip, $host);
+            $this->newsletterService->requestSubscription($subDto, $locale, $ip, $host, $customer->id);
         } catch (Exception $e) {
             error_log('[ShopCustomerAuthApiController] Newsletter opt-in failed: ' . $e->getMessage());
         }

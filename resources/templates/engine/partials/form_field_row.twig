@@ -221,6 +221,8 @@
                 {% include 'engine/partials/form_field_icon_group.twig' %}
             {% elseif field.uitypeName in ['virtual_composite', 'composite_field'] or field.uitypeId == 1010 %}
                 {% include 'uitypes/form/virtual_composite.twig' %}
+            {% elseif field.uitypeName in ['relation_mm_badges', '7010'] or field.uitypeId == 7010 %}
+                {% include 'uitypes/form/relation_mm_badges.twig' %}
             {% elseif field.uitypeName in ['special_access', '6010'] or field.fieldKey == 'special_access' %}
                 {% include 'uitypes/form/special_access.twig' %}
             {% elseif field.uitypeName in [

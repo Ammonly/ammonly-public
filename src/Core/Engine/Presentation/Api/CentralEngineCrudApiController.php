@@ -17,10 +17,8 @@ use App\Core\Engine\Application\Service\{
 use App\Core\Engine\Domain\{Exception\PermissionDeniedException, Model\FieldMetadata, Model\PermissionContext};
 use App\Core\Engine\Presentation\Api\Support\RemoteCrudAccessGuard;
 use App\Core\Grid\GridRequest;
-use App\Core\Instance\{
-    Application\Service\InstanceContextManagerInterface, Application\Service\RemoteInstanceEngineGatewayInterface,
-    Domain\Model\UserInstance,
-};
+use App\Core\Instance\Application\Service\{InstanceContextManagerInterface, RemoteInstanceEngineGatewayInterface};
+use App\Core\Instance\Domain\Model\UserInstance;
 use App\Shared\Infrastructure\{Http\ApiResponseTrait, Validation\RequestValidationService};
 use Nyholm\Psr7\Factory\Psr17Factory;
 use Psr\Http\Message\{ResponseInterface, ServerRequestInterface};
@@ -34,8 +32,7 @@ final readonly class CentralEngineCrudApiController implements EngineCrudApiInte
     private const string CACHE_PRIVATE_NO_STORE = 'private, no-store';
 
     public function __construct(
-        private UniversalCrudService $crudService,
-        private Psr17Factory $psr17,
+        private UniversalCrudService $crudService, private Psr17Factory $psr17,
         private ?InstanceContextManagerInterface $instanceContextManager = null,
         private ?RemoteInstanceEngineGatewayInterface $remoteGateway = null,
         private ?RelationMmManager $relationMmManager = null,
@@ -48,6 +45,7 @@ final readonly class CentralEngineCrudApiController implements EngineCrudApiInte
         try {
             $gridRequest = GridRequest::fromRequest($request);
             $safeLevel = $this->guardModuleAndLevel($module, $gridRequest->level, $context);
+            $gridRequest = $gridRequest->withLevel($safeLevel);
             $params = $request->getQueryParams();
             $filterId = isset($params['filter_id']) ? (int) $params['filter_id'] : null;
             if (($activeInstance = $this->resolveRemoteInstance($safeLevel, $request)) !== null) {
@@ -156,6 +154,7 @@ final readonly class CentralEngineCrudApiController implements EngineCrudApiInte
         try {
             $gridRequest = GridRequest::fromRequest($request);
             $safeLevel = $this->guardModuleAndLevel($module, $gridRequest->level, $context);
+            $gridRequest = $gridRequest->withLevel($safeLevel);
             $params = $request->getQueryParams();
             $filterId = isset($params['filter_id']) ? (int) $params['filter_id'] : null;
             if (($inst = $this->resolveRemoteInstance($safeLevel, $request)) !== null) {
@@ -198,6 +197,7 @@ final readonly class CentralEngineCrudApiController implements EngineCrudApiInte
                 $data = $remoteRes['data'] ?? $remoteRes;
                 $payload = is_array($data) ? $data : ['id' => $data];
             } else {
+                if ($level !== null) { $input['_level'] = $level; }
                 $linkTarget = $this->resolveAndAuthorizeSourceLink($request, $input, $context);
                 $newId = $this->crudService->create($module, $input, $context);
                 if ($linkTarget !== null && $this->relationMmManager !== null) {
@@ -216,13 +216,10 @@ final readonly class CentralEngineCrudApiController implements EngineCrudApiInte
     private function resolveAndAuthorizeSourceLink(
         ServerRequestInterface $request, array $input, PermissionContext $context
     ): ?array {
-        if ($this->relationMmManager === null) {
-            return null;
-        }
         $queryParams = $request->getQueryParams();
         $sourceModule = trim((string) ($input['source_module'] ?? $queryParams['source_module'] ?? ''));
         $sourceId = (int) ($input['source_id'] ?? $queryParams['source_id'] ?? 0);
-        if ($sourceModule === '' || $sourceId <= 0) {
+        if ($this->relationMmManager === null || $sourceModule === '' || $sourceId <= 0) {
             return null;
         }
         CrossTierBoundaryGuard::assertModuleTierBoundary($sourceModule, $context);
@@ -252,6 +249,7 @@ final readonly class CentralEngineCrudApiController implements EngineCrudApiInte
                 $data = $remoteRes['data'] ?? $remoteRes;
                 return $this->jsonSuccess($this->psr17, is_array($data) ? $data : ['id' => $id, 'updated' => true]);
             }
+            if ($level !== null) { $input['_level'] = $level; }
             $this->crudService->update($module, $id, $input, $context);
 
             return $this->jsonSuccess($this->psr17, ['id' => $id, 'updated' => true]);

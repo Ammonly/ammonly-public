@@ -20,11 +20,13 @@
         </option>
         {% endfor %}
     </select>
-    <button type="submit" class="btn wcag-a11y-btn"
-            title="{{ label|e('html_attr') }}"
-            aria-label="{{ label|e('html_attr') }}">
-        <i class="bi bi-check2" aria-hidden="true"></i>
-    </button>
+    <noscript>
+        <button type="submit" class="btn wcag-a11y-btn"
+                title="{{ label|e('html_attr') }}"
+                aria-label="{{ label|e('html_attr') }}">
+            <i class="bi bi-check2" aria-hidden="true"></i>
+        </button>
+    </noscript>
 </form>
 {% elseif is_compact_pill %}
 <div class="ammonly-plugin-template-switcher wcag-dock-select-wrap" title="{{ label|e('html_attr') }}">

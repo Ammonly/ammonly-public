@@ -341,7 +341,7 @@ final readonly class ShopCustomerAccountWebController
             ? $rawLoc
             : ($this->configService?->newsletterDefaultLanguage() ?? 'en');
         $newsletterSnap = ($customer !== null && $this->newsletterPrefService !== null)
-            ? $this->newsletterPrefService->buildCustomerSnapshot($customer->email, $locale)
+            ? $this->newsletterPrefService->buildCustomerSnapshot($customer->email, $locale, $customer->id)
             : null;
         $resolvedTpl = $this->templateResolver?->resolveViewTemplate($viewType);
         $styleCfg = is_array($resolvedTpl['style_config'] ?? null) ? $resolvedTpl['style_config'] : [];

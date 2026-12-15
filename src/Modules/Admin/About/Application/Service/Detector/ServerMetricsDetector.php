@@ -135,14 +135,14 @@ final readonly class ServerMetricsDetector
     public function detectLoadedPhpIni(SystemRequirement $req): RequirementCheckResult
     {
         $file = php_ini_loaded_file();
-        $val = $file !== false ? $file : '/etc/php/8.4/fpm/php.ini';
+        $val = $file !== false ? $file : '/etc/php/8.6/fpm/php.ini';
         return new RequirementCheckResult($req, $val, 'pass', 'Main PHP configuration file.');
     }
 
     public function detectScannedIniDir(SystemRequirement $req): RequirementCheckResult
     {
         $scanned = php_ini_scanned_files();
-        $dir = $scanned !== false && $scanned !== '' ? dirname(explode(',', $scanned)[0]) : '/etc/php/8.4/cli/conf.d';
+        $dir = $scanned !== false && $scanned !== '' ? dirname(explode(',', $scanned)[0]) : '/etc/php/8.6/cli/conf.d';
         return new RequirementCheckResult($req, $dir, 'pass', 'Scanned .ini configuration directory.');
     }
 

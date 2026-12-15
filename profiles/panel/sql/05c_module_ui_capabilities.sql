@@ -171,6 +171,19 @@ WHERE `name` IN (
     'data_mapping', 'system_widgets', 'system_widgets_record', 'layout_widgets', 'system_record_views'
 ) AND `assets_json` IS NULL;
 
+UPDATE `p_core_module_records`
+SET `has_kanban` = 1,
+    `kanban_field_name` = 'campaign_status',
+    `kanban_config_json` = '{"status_col":"campaign_status","name_col":"name","picklist_id":1052}',
+    `calendar_config_json` = '{"title_col":"name","start_col":"start_date","end_col":"end_date"}'
+WHERE `name` = 'campaigns';
+
+UPDATE `p_core_module_records`
+SET `assets_json` = JSON_COMPACT(
+    JSON_MERGE_PATCH(COALESCE(NULLIF(`assets_json`, ''), '{}'), '{"disable_engine_edit":true}')
+)
+WHERE `name` = 'newsletter';
+
 UPDATE `p_core_field_records`
 SET `is_title` = 1
 WHERE `field_key` IN (
@@ -182,5 +195,8 @@ WHERE `field_key` IN (
 
 UPDATE `p_core_field_records`
 SET `is_subtitle` = 1
-WHERE `field_key` IN ('first_name', 'ticket_no', 'contract_no', 'tax_identifier', 'code', 'sku', 'slug', 'vat_id')
+WHERE `field_key` IN (
+    'first_name', 'ticket_no', 'contract_no', 'campaign_no',
+    'tax_identifier', 'code', 'sku', 'slug', 'vat_id'
+)
   AND `is_system` = 0;

@@ -57,6 +57,34 @@ final readonly class NewsletterPeerHttpGateway
     }
 
     /** @return array<string, mixed>|null */
+    public function fetchByEventUuid(string $eventUuid): ?array
+    {
+        $clean = trim($eventUuid);
+        if ($clean === '') {
+            return null;
+        }
+        $res = $this->client->get($this->syncEndpoint, ['event_uuid' => $clean]);
+        if ($res->isSuccess()) {
+            $data = $this->unwrapData($res->data);
+
+            return is_array($data['record'] ?? null) ? $data['record'] : null;
+        }
+
+        $fallback = $this->client->get($this->engineEndpoint, ['search' => $clean, 'limit' => 10]);
+        $matched = null;
+        if ($fallback->isSuccess()) {
+            foreach ($this->extractList($fallback->data) as $row) {
+                if (trim((string) ($row['event_uuid'] ?? '')) === $clean) {
+                    $matched = $row;
+                    break;
+                }
+            }
+        }
+
+        return $matched;
+    }
+
+    /** @return array<string, mixed>|null */
     public function fetchByEmail(string $email): ?array
     {
         $clean = strtolower(trim($email));

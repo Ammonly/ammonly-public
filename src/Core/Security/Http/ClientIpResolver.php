@@ -9,7 +9,6 @@ namespace App\Core\Security\Http;
 defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
 use Psr\Http\Message\ServerRequestInterface;
-use Yiisoft\ProxyMiddleware\TrustedHostsNetworkResolver;
 
 /**
  * Resolves the originating client IP address of a request.
@@ -22,6 +21,8 @@ use Yiisoft\ProxyMiddleware\TrustedHostsNetworkResolver;
  */
 final readonly class ClientIpResolver
 {
+    public const string ATTRIBUTE_REQUEST_CLIENT_IP = 'requestClientIp';
+
     private const string LOCAL_IP = '127.0.0.1';
     private const array DEFAULT_TRUSTED_PROXIES = [self::LOCAL_IP, '::1'];
     private const string ENV_TRUSTED_PROXIES = 'TRUSTED_PROXIES';
@@ -64,7 +65,7 @@ final readonly class ClientIpResolver
      */
     public function resolve(ServerRequestInterface $request): string
     {
-        $proxyAttrIp = $request->getAttribute(TrustedHostsNetworkResolver::ATTRIBUTE_REQUEST_CLIENT_IP);
+        $proxyAttrIp = $request->getAttribute(self::ATTRIBUTE_REQUEST_CLIENT_IP);
         if (is_string($proxyAttrIp) && filter_var($proxyAttrIp, FILTER_VALIDATE_IP) !== false) {
             return $proxyAttrIp;
         }

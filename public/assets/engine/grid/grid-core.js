@@ -167,26 +167,6 @@
         tableBody.setAttribute('aria-busy', 'false');
     }
 
-    function handleQuickSearchEvent(event, state, moduleName, fetchDate, immediate = false) {
-        const input = event.target;
-        if (!(input instanceof HTMLInputElement) || !input.classList.contains('engine-grid-quick-search-input')
-            || input.dataset.module !== moduleName || (immediate && event.key !== 'Enter')) {
-            return;
-        }
-        if (immediate) event.preventDefault();
-        clearTimeout(input._quickSearchTimer);
-        const apply = () => {
-            const nextVal = input.value.trim();
-            if (nextVal === (state.search || '')) return;
-            state.search = nextVal;
-            state.page = 1;
-            syncSearchUrlParam(nextVal);
-            fetchDate();
-        };
-        if (immediate) apply();
-        else input._quickSearchTimer = setTimeout(apply, 250);
-    }
-
     function bindGridDocumentEvents(gridElement, state, moduleName, fetchDate, handleSortClick) {
         if (gridElement.dataset.gridEventsBound === 'true') return;
         const onClick = (fn) => document.addEventListener('click', fn);
@@ -211,20 +191,14 @@
             const clearBtn = e.target?.closest?.('.btn-clear-grid-filters');
             if (clearBtn && (!clearBtn.dataset.module || clearBtn.dataset.module === moduleName)) {
                 state.search = '';
-                const searchEl = document.getElementById(`grid-quick-search-${moduleName}`);
-                if (searchEl instanceof HTMLInputElement) searchEl.value = '';
                 syncSearchUrlParam('');
             }
             Filters()?.handleClearFiltersClick(e, state, moduleName, fetchDate);
         });
         onClick((e) => Filters()?.handleAlphabetLetterClick?.(e, state, moduleName, fetchDate));
-        document.addEventListener('input', (e) => {
-            handleQuickSearchEvent(e, state, moduleName, fetchDate, false);
-            Filters()?.handleFilterInput(e, state, moduleName, fetchDate);
-        });
+        document.addEventListener('input', (e) => Filters()?.handleFilterInput(e, state, moduleName, fetchDate));
         document.addEventListener('change', (e) => Filters()?.handleFilterInput(e, state, moduleName, fetchDate));
         registerScopedKeydown(`grid_core_${moduleName}`, (e) => {
-            handleQuickSearchEvent(e, state, moduleName, fetchDate, true);
             Filters()?.handleFilterKeydown(e, state, moduleName, fetchDate);
         });
         document.addEventListener('change', (e) => Filters()?.handleLimitChange(e, state, moduleName, fetchDate));
@@ -236,11 +210,12 @@
         Tabs()?.initFilterTabPreference(moduleName);
         const levelSelectEl = document.getElementById(`engine-level-select-${moduleName}`);
         if (levelSelectEl instanceof HTMLSelectElement && state.level) levelSelectEl.value = state.level;
-        const quickSearchEl = document.getElementById(`grid-quick-search-${moduleName}`);
-        if (quickSearchEl instanceof HTMLInputElement && state.search) quickSearchEl.value = state.search;
-        if (globalThis.bootstrap?.Tooltip) {
+        const TooltipApi = globalThis.bootstrap?.Tooltip
+            || globalThis.tabler?.bootstrap?.Tooltip
+            || globalThis.tabler?.Tooltip;
+        if (TooltipApi) {
             document.querySelectorAll('[data-bs-toggle="tooltip"]').forEach(el => {
-                globalThis.bootstrap.Tooltip.getOrCreateInstance(el);
+                TooltipApi.getOrCreateInstance(el);
             });
         }
         globalThis.AmmonlyGridViewToggle?.initCoinToggleAndViewMode?.(moduleName);
@@ -367,18 +342,8 @@
         activeFetchDate?.();
     }
 
-    function applyCardsQuickSearch(moduleName, searchField, value) {
-        if (!activeState || !searchField || (moduleName && activeState.module !== moduleName)) return;
-        const trimmed = String(value || '').trim();
-        if (trimmed === '') delete activeState.filters[searchField];
-        else activeState.filters[searchField] = trimmed;
-        activeState.page = 1;
-        Table()?.syncInitialColumnFilterInputs?.(activeState.module, activeState);
-        activeFetchDate?.();
-    }
-
     globalThis.AmmonlyGridCore = {
         initEngineGrid, ensureLoaded, getCurrentState: () => activeState,
-        refreshCurrentGrid: () => activeFetchDate?.(), applyCardsSort, applyCardsQuickSearch,
+        refreshCurrentGrid: () => activeFetchDate?.(), applyCardsSort,
     };
 })();

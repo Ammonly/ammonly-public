@@ -142,6 +142,8 @@ final class DeclarativeSchemaSynchronizer
         [$applied2, $failed2, $res2] = $this->executeDriftBatch($indexItems, $driver, $expectedTables);
         if ($failed1 === 0 && $failed2 === 0) {
             $renameReconciler->dropMigratedLegacyColumns($tableNames, $driver, $expectedTables);
+            (new LegacyNewsletterSchemaReconciler($this->pdo, $this->introspector))
+                ->reconcile($this->introspector->fetchLiveTables($driver), $driver);
         }
         $this->introspector->resetCache();
         \App\Core\Engine\Infrastructure\Schema\SqlTableSchemaHelper::resetCache();

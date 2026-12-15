@@ -29,19 +29,6 @@
                 {{ 'kanban_cards'|trans('app')|default('cards') }}
             </span>
 
-            <div class="input-icon engine-kanban-search-box">
-                <span class="input-icon-addon">
-                    <i class="bi bi-search text-secondary" aria-hidden="true"></i>
-                </span>
-                <input type="text"
-                       class="form-control form-control-sm engine-kanban-search-input"
-                       data-kanban-role="search"
-                       data-module="{{ target_mod|e('html_attr') }}"
-                       placeholder="{{ 'search_cards'|trans('app')|default('Filter cards...') }}"
-                       aria-label="{{ 'search_cards'|trans('app')|default('Filter cards') }}"
-                       autocomplete="off">
-            </div>
-
             <span class="visually-hidden" data-kanban-role="live-announcer" aria-live="polite"></span>
         </div>
 

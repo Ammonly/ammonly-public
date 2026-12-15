@@ -125,6 +125,50 @@ final readonly class SqlFilterMetadataLoader
         }
     }
 
+    public function ensureDefaultModuleFilterId(
+        int $moduleId,
+        MetadataRepositoryInterface $metadataRepo,
+        int $actorUserId = 1,
+    ): int {
+        $existing = $this->fetchFilterRow($moduleId, null);
+        if ($existing !== null && isset($existing['id']) && (int) $existing['id'] > 0) {
+            return (int) $existing['id'];
+        }
+        $filterTable = $this->tablePrefix . self::FILTER_TABLE;
+        SqlIdentifierValidator::assertIdentifier($filterTable);
+        $safeTable = SqlIdentifierValidator::quote($filterTable);
+        $cols = SqlTableSchemaHelper::getTableColumns($this->pdo, $filterTable);
+
+        $anySql = "SELECT `id` FROM {$safeTable} WHERE `module_id` = :m"
+            . (($cols === [] || isset($cols['special_access'])) ? ' AND `special_access` = 1' : '')
+            . (($cols === [] || isset($cols['scope'])) ? " AND `scope` = 'public'" : '')
+            . ' ORDER BY `id` ASC LIMIT 1';
+        $anyStmt = $this->pdo->prepare($anySql);
+        $anyStmt->execute([':m' => $moduleId]);
+        $anyId = $anyStmt->fetchColumn();
+        if ($anyId !== false && (int) $anyId > 0) {
+            return (int) $anyId;
+        }
+
+        $fallback = $this->buildFallbackFilter($moduleId, $metadataRepo);
+        $safeActor = max(1, $actorUserId);
+        $insStmt = $this->pdo->prepare(
+            "INSERT INTO {$safeTable} (`module_id`, `name`, `label`, `icon_class`, `visible_fields`, "
+            . '`default_sort`, `default_order`, `per_page`, `is_default`, `is_system`, `status`, `scope`, '
+            . '`conditions`, `special_access`, `created_by`, `owner`, `is_shared`) VALUES '
+            . "(:m, :n, 'All', 'bi bi-list-ul', :vf, 'id', 'DESC', 15, 1, 1, 'active', 'public', '[]', 1, :u, :o, 1)"
+        );
+        $insStmt->execute([
+            ':m' => $moduleId,
+            ':n' => 'all_default_' . $moduleId,
+            ':vf' => (string) json_encode($fallback->visibleFields, JSON_UNESCAPED_UNICODE),
+            ':u' => $safeActor,
+            ':o' => $safeActor,
+        ]);
+
+        return (int) $this->pdo->lastInsertId();
+    }
+
     private function canViewAllFilters(PermissionContext $context): bool
     {
         return $this->guard !== null && $this->guard->canView($context, 'all_filters', 'engine');

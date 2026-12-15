@@ -90,8 +90,11 @@
         }
 
         const dropdownToggle = group.querySelector('.dropdown-toggle');
-        if (dropdownToggle && globalThis.bootstrap?.Dropdown) {
-            const dd = globalThis.bootstrap.Dropdown.getInstance(dropdownToggle);
+        const DropdownApi = globalThis.bootstrap?.Dropdown
+            || globalThis.tabler?.bootstrap?.Dropdown
+            || globalThis.tabler?.Dropdown;
+        if (dropdownToggle && DropdownApi) {
+            const dd = DropdownApi.getInstance(dropdownToggle);
             if (dd) dd.hide();
         }
     }

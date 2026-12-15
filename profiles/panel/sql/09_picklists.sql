@@ -79,6 +79,5 @@ VALUES
 (206, 118, 'guest_event_category', 'Guest Event Category', 'Unauthenticated visitor navigation category', 1, 1, 1, 1),
 (207, 143, 'ai_policy_outcome', 'AI Policy Outcome', 'Execution outcome of AI Copilot interaction', 1, 1, 1, 1),
 (208, 80,  'ai_protocol_mode', 'AI Protocol Mode', 'Structured tool-calling wire protocol', 1, 1, 1, 1),
-(209, 16,  'ai_visibility_scope', 'AI Bot Visibility Scope', 'Visibility rule for AI system user', 1, 1, 1, 1),
-(221, 1061, 'newsletter_category', 'Newsletter Category', 'Multi-tier newsletter topic categories', 1, 1, 1, 1)
+(209, 16,  'ai_visibility_scope', 'AI Bot Visibility Scope', 'Visibility rule for AI system user', 1, 1, 1, 1)
 ON DUPLICATE KEY UPDATE `label` = VALUES(`label`);

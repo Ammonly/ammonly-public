@@ -20,6 +20,7 @@ use App\Core\Engine\Domain\Model\PermissionContext;
 use App\Core\Engine\Domain\Model\RelationMmMetadata;
 use App\Core\Engine\Domain\Repository\MetadataRepositoryInterface;
 use App\Core\Engine\Infrastructure\Schema\SqlTableSchemaHelper;
+use App\Modules\User\Campaigns\Application\Service\CampaignNewsletterMmLinkSynchronizer;
 use PDO;
 
 /**
@@ -27,8 +28,6 @@ use PDO;
  *
  * Manages Many-to-Many association operations across modules with strict fail-closed CBAC,
  * source/target BOLA verification, Helpdesk company isolation, and safe column projection.
- *
- * @package App\Core\Engine\Application\Service
  */
 final readonly class RelationMmManager
 {
@@ -252,9 +251,18 @@ final readonly class RelationMmManager
 
         /** @var RelationMmMetadata $relation */
         $info = $this->resolveRelationIdentifiers($sourceModule, $targetModule, $relation);
-
-        return (new RelationMmPivotSchemaResolver($this->fieldResolver))
+        $campSync = new CampaignNewsletterMmLinkSynchronizer($this->pdo, $this->metadata);
+        $pair = $campSync->matchCampaignContactPair($sourceModule, $sourceRecordId, $targetModule, $targetRecordId);
+        $nwlCamp = $pair !== null ? $campSync->assertLinkAllowed($pair['campaign_module'], $pair['campaign_id']) : null;
+        $linked = (new RelationMmPivotSchemaResolver($this->fieldResolver))
             ->executeLink($this->pdo, $info, $sourceRecordId, $targetRecordId);
+        if ($linked && $pair !== null && $nwlCamp !== null) {
+            $campSync->recordManualConfirmationIfNeeded(
+                $nwlCamp, $pair['contact_module'], $pair['contact_id'], $context
+            );
+        }
+
+        return $linked;
     }
 
     /** Unlinks a target record from a source record after BOLA verification on both records. */

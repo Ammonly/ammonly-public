@@ -92,4 +92,20 @@ return [
     'Approved Reviews' => 'Approved Reviews',
     'Storefront customer product reviews, star ratings, moderation, and seller replies' =>
         'Storefront customer product reviews, star ratings, moderation, and seller replies',
+    'campaigns' => 'Campaigns',
+    'Campaigns' => 'Campaigns',
+    'Campaign' => 'Campaign',
+    'Marketing Campaigns' => 'Marketing Campaigns',
+    'shop_newsletter' => 'Storefront Newsletter',
+    'Storefront Newsletter' => 'Storefront Newsletter',
+    'Marketing campaigns across channels (Newsletter, LinkedIn, Google Ads, Phone, Email) '
+        . 'with goals, budgets, public names, and M:M contact tracking' =>
+        'Marketing campaigns across channels (Newsletter, LinkedIn, Google Ads, Phone, Email) '
+        . 'with goals, budgets, public names, and M:M contact tracking',
+    'Immutable append-only newsletter event ledger (subscribe, confirm, unsubscribe, error) '
+        . 'linked to Contacts and Campaigns' =>
+        'Immutable append-only newsletter event ledger (subscribe, confirm, unsubscribe, error) '
+        . 'linked to Contacts and Campaigns',
+    'Per-user storefront newsletter event ledger (subscribe, confirm, unsubscribe)' =>
+        'Per-user storefront newsletter event ledger (subscribe, confirm, unsubscribe)',
 ];

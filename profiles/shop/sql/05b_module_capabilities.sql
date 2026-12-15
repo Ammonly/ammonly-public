@@ -59,7 +59,7 @@ SET `is_title` = 1
 WHERE `field_key` IN (
     'name', 'subject', 'title', 'username', 'last_name', 'product_name',
     'service_name', 'category_name', 'company_name', 'order_number',
-    'cart_number', 'inquiry_number'
+    'cart_number', 'inquiry_number', 'login_identifier'
 ) AND `is_system` = 0;
 
 UPDATE `s_core_field_records`

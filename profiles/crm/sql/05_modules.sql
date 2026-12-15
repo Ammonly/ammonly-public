@@ -95,7 +95,8 @@ VALUES
  'Product and service taxonomy and categories catalog','c_mod_categories_records','cat','id','[]',1,1),
 (95,'crud','newsletter',           'Newsletter',      '/newsletter',
  '/api/v1/engine/newsletter/list',        'bi bi-envelope-paper',  '1.0.0',1,1,1,'list', 3, 'crm',
- 'CRM marketing newsletter subscribers and multi-category preferences','c_mod_newsletter_records','nwl','id','[]',1,1),
+ 'CRM marketing newsletter event ledger linked to Contacts and Campaigns',
+ 'c_mod_newsletter_records','nwl','id','[]',1,1),
 (96,'crud','suppliers',            'Suppliers',       '/suppliers',
  '/api/v1/engine/suppliers/list',         'bi bi-truck',           '1.0.0',1,1,1,'list', 3, 'crm',
  'IT hardware and service suppliers, manufacturers, and brands catalog','c_mod_suppliers_records','sup','id','[]',1,1),
@@ -119,6 +120,10 @@ VALUES
  '/api/v1/engine/reviews/list',           'bi bi-star-half',       '1.0.0',1,1,1,'list', 3, 'crm',
  'Storefront customer product reviews, star ratings, moderation, and seller replies',
  'c_mod_reviews_records','crev','id','[]',1,1),
+(105,'crud','campaigns',         'Campaigns',       '/campaigns',
+ '/api/v1/engine/campaigns/list',         'bi bi-megaphone',       '1.0.0',1,1,1,'list', 3, 'crm',
+ 'Multi-channel marketing campaigns, budgets, goals, and audience participation module',
+ 'c_mod_campaigns_records','cmpg','id','[]',1,1),
 (109,'crud','process_targets',   'Process Targets', '/process-targets',
  '/api/v1/engine/process_targets/list',   'bi bi-flag-fill',       '1.0.0',1,1,1,'list', 3, 'crm',
  'Declarative quotas and KPI targets for any process-enabled module',
@@ -138,7 +143,37 @@ VALUES
 (1050,'crud','notifications',    'Notifications',   '/notifications',
  '/api/v1/engine/notifications/list',   'bi bi-bell',            '2.0.0',1,1,1,'list', 3, 'crm',
  'Scheduled notifications, promo banners, and system alerts',
- 'c_mod_notifications_records','ntf','id','[]',1,1)
+ 'c_mod_notifications_records','ntf','id','[]',1,1),
+(6,'log','logs_cron','Cron Logs','/logs/cron',
+ '/api/v1/engine/logs_cron/list','bi bi-cpu','1.0.0',1,1,1,'list', 3, 'crm',
+ 'Background task runner execution logs','c_logs_cron_records','lc','id','[1]',1,1),
+(7,'crud','automation_cron','CRON','/automation/cron',
+ '/api/v1/engine/automation_cron/list','bi bi-clock-history','1.0.0',1,1,0,'tree', 3, 'crm',
+ 'Scheduled cron task manager','c_mod_cron_records','c','id','[1]',1,1),
+(20,'crud','automation_queue','Task Queue','/automation/queue',
+ '/api/v1/engine/automation_queue/list','bi bi-stack','1.0.0',1,1,1,'list', 3, 'crm',
+ 'Background task processing queue monitor','c_mod_queue_records','q','id','[1]',1,1),
+(21,'crud','mail_smtp','SMTP Servers','/mail/smtp',
+ '/api/v1/engine/mail_smtp/list','bi bi-server','1.0.0',1,1,1,'list', 3, 'crm',
+ 'Outgoing SMTP mail servers configuration','c_mod_mail_smtp_records','ms','id','[1]',1,1),
+(23,'crud','mail_queue','Email Queue','/mail/queue',
+ '/api/v1/engine/mail_queue/list','bi bi-envelope-paper','1.0.0',1,1,1,'list', 3, 'crm',
+ 'Outgoing email dispatch queue and audit','c_mod_mail_queue_records','mq','id','[1]',1,1),
+(45,'log','logs_api','API Logs','/system/logs-api',
+ '/api/v1/engine/logs_api/list','bi bi-activity','1.0.0',1,1,1,'list', 3, 'crm',
+ 'REST/HTMX API requests performance registry','c_logs_api_requests_records','lapi','id','[1]',1,1),
+(53,'crud','mail_servers','Mail Servers','/mail/servers',
+ '/api/v1/engine/mail_servers/list','bi bi-hdd-network','1.0.0',1,1,1,'list', 3, 'crm',
+ 'Mail servers and relay connections','c_mod_mail_servers_records','msrv','id','[1]',1,1),
+(55,'log','user_password_resets','Password Reset','/security/password-resets',
+ '/api/v1/engine/user_password_resets/list','bi bi-shield-lock','1.0.0',1,1,1,'list', 3, 'crm',
+ 'Password reset token audit registry','c_mod_user_password_resets_records','upr','id','[1]',1,1),
+(65,'crud','workflows','Workflows','/automation/workflows',
+ '/api/v1/engine/workflows/list','bi bi-diagram-3-fill','1.0.0',1,1,1,'list', 3, 'crm',
+ 'Automation workflow and trigger engine','c_mod_workflows_records','wf','id','[1]',1,1),
+(270,'crud','account_lockouts','Account Lockouts','/security/lockouts',
+ '/api/v1/engine/account_lockouts/list','bi bi-shield-slash','1.1.0',1,1,1,'list', 3, 'crm',
+ 'User account security lockout registry and incident monitoring','c_sys_account_lockouts','lck','id','[1]',1,1)
 ON DUPLICATE KEY UPDATE
  `type` = VALUES(`type`),
  `label` = VALUES(`label`),
@@ -146,6 +181,7 @@ ON DUPLICATE KEY UPDATE
  `has_list` = VALUES(`has_list`),
  `has_grid` = VALUES(`has_grid`),
  `default_view` = VALUES(`default_view`),
+ `description` = VALUES(`description`),
  `tier_id` = VALUES(`tier_id`),
  `tier` = VALUES(`tier`),
  `table_name` = VALUES(`table_name`),
@@ -167,6 +203,10 @@ WHERE `name` = 'inquiries';
 UPDATE `c_core_module_records`
 SET `has_kanban` = 1, `kanban_field_name` = 'review_status'
 WHERE `name` = 'reviews';
+
+UPDATE `c_core_module_records`
+SET `has_kanban` = 1, `kanban_field_name` = 'campaign_status'
+WHERE `name` = 'campaigns';
 
 UPDATE `c_core_module_records`
 SET `has_inventory` = 1, `has_kanban` = 1, `kanban_field_name` = 'cart_status'
@@ -193,8 +233,34 @@ UPDATE `c_core_module_records`
 SET `assets_json` = JSON_COMPACT(
     JSON_MERGE_PATCH(COALESCE(NULLIF(`assets_json`, ''), '{}'), '{"disable_engine_create":true}')
 )
-WHERE `name` IN ('dav', 'inventory');
+WHERE `name` IN ('automation_queue', 'dav', 'inventory');
+
+UPDATE `c_core_module_records`
+SET `assets_json` = JSON_COMPACT(
+    JSON_MERGE_PATCH(COALESCE(NULLIF(`assets_json`, ''), '{}'), '{"disable_engine_edit":true}')
+)
+WHERE `name` = 'newsletter';
+
+UPDATE `c_core_module_records`
+SET `is_configuration` = 1, `is_panel_managed` = 1
+WHERE `id` IN (6, 7, 20, 21, 23, 45, 53, 55, 65, 270);
+
+UPDATE `c_core_module_records`
+SET `is_configuration` = 1
+WHERE `id` = 71 AND `name` = 'ksef_sync_logs';
+
+UPDATE `c_core_module_records`
+SET `has_grid` = 0, `has_tree` = 1, `default_view` = 'tree'
+WHERE `id` = 7 AND `name` = 'automation_cron';
 
 UPDATE `c_core_module_records`
 SET `system_key` = 'crm.reviews'
 WHERE `id` = 104 AND `name` = 'reviews' AND (`system_key` IS NULL OR `system_key` = '');
+
+UPDATE `c_core_module_records`
+SET `system_key` = 'crm.campaigns'
+WHERE `id` = 105 AND `name` = 'campaigns' AND (`system_key` IS NULL OR `system_key` = '');
+
+UPDATE `c_core_module_records`
+SET `system_key` = 'crm.newsletter'
+WHERE `id` = 95 AND `name` = 'newsletter' AND (`system_key` IS NULL OR `system_key` = '');

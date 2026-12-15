@@ -1,0 +1,289 @@
+<?php
+
+declare(strict_types=1);
+
+/** @license For full copyright and license information, please see the LICENSE.md file. */
+
+namespace App\Core\Updater\Service;
+
+defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
+
+use App\Core\Database\Security\SqlIdentifierValidator;
+use App\Core\Engine\Infrastructure\Schema\SqlTableSchemaHelper;
+use App\Core\Tier\Domain\Model\AppTier;
+use Exception;
+use PDO;
+
+/**
+ * Reconciles physical DDL transitions introduced by the append-only Newsletter Event Ledger
+ * and Campaigns architecture (`ADR-0041`) during `v{A} -> v{B}` in-place upgrades:
+ * - Backfills legacy `c_mod_newsletter_records` subscriber columns into `raw_contact_payload_json`
+ *   before dropping obsolete columns, indexes, and foreign keys, and adds `fk_c_newsletter_campaign`.
+ * - Migrates legacy `s_mod_newsletter_subscriptions` / `s_mod_newsletter_consent_logs` rows into
+ *   `s_mod_newsletter_records`, drops obsolete token columns/FKs on `s_mod_newsletter_tokens`,
+ *   drops retired Shop newsletter tables, and revokes their `usr_shop` DML grants.
+ * - Drops redundant `idx_contacts_email` on `c_mod_contacts_records` when `uk_contacts_email` is present.
+ */
+final readonly class LegacyNewsletterSchemaReconciler
+{
+    private const string LOG_PREFIX = '[LegacyNewsletterSchemaReconciler] ';
+
+    /** @var list<string> */
+    private const array CRM_LEGACY_COLUMNS = [
+        'first_name', 'last_name', 'email', 'categories', 'related_party_ref',
+        'company_id', 'partner_id', 'category_states_json',
+        'subscribed_at', 'confirmed_at', 'unsubscribed_at',
+    ];
+
+    /** @var list<string> */
+    private const array CRM_LEGACY_INDEXES = [
+        'uk_c_newsletter_email',
+        'idx_c_newsletter_company',
+        'idx_c_newsletter_contact',
+        'idx_c_newsletter_created_by',
+        'idx_c_newsletter_owner_access',
+        'idx_c_newsletter_partner',
+        'idx_c_newsletter_related_party',
+        'idx_c_newsletter_status_access_created',
+        'idx_srch_1dd881_first_name',
+        'idx_srch_1dd881_last_name',
+    ];
+
+    public function __construct(
+        private PDO $pdo,
+        private SchemaDriverIntrospector $introspector,
+    ) {
+    }
+
+    /**
+     * @param array<string, bool> $liveTables
+     */
+    public function reconcile(array $liveTables, string $driver): int
+    {
+        if ($driver === 'sqlite' || $liveTables === []) {
+            return 0;
+        }
+        $changes = $this->reconcileCrmContactsRedundantEmailIndex($liveTables, $driver)
+            + $this->reconcileCrmNewsletterTable($liveTables, $driver)
+            + $this->reconcileShopNewsletterTables($liveTables, $driver);
+
+        if ($changes > 0) {
+            $this->introspector->resetCache();
+            SqlTableSchemaHelper::resetCache();
+        }
+
+        return $changes;
+    }
+
+    /** @param array<string, bool> $liveTables */
+    private function reconcileCrmContactsRedundantEmailIndex(array $liveTables, string $driver): int
+    {
+        $contactsTable = AppTier::crm()->moduleTable('contacts');
+        if (!isset($liveTables[$contactsTable])) {
+            return 0;
+        }
+        $indexes = $this->introspector->fetchLiveIndexes($contactsTable, $driver);
+        if (!isset($indexes['uk_contacts_email'], $indexes['idx_contacts_email'])) {
+            return 0;
+        }
+        $qTbl = SqlIdentifierValidator::quote($contactsTable);
+
+        return $this->execSafe("ALTER TABLE {$qTbl} DROP INDEX `idx_contacts_email`") ? 1 : 0;
+    }
+
+    /** @param array<string, bool> $liveTables */
+    private function reconcileCrmNewsletterTable(array $liveTables, string $driver): int
+    {
+        $nwlTable = AppTier::crm()->moduleTable('newsletter');
+        if (!isset($liveTables[$nwlTable])) {
+            return 0;
+        }
+        $qTbl = SqlIdentifierValidator::quote($nwlTable);
+        $ddl = $this->fetchCreateTableDdl($nwlTable);
+        $changes = $this->dropNamedForeignKeys($qTbl, $ddl, ['fk_c_newsletter_company', 'fk_c_newsletter_partner']);
+
+        $liveCols = $this->introspector->fetchLiveColumns($nwlTable, $driver);
+        if (isset($liveCols['email'], $liveCols['raw_contact_payload_json'])) {
+            $this->execSafe(
+                "UPDATE {$qTbl} SET `raw_contact_payload_json` = JSON_OBJECT("
+                . "'email', `email`, 'first_name', COALESCE(`first_name`, ''), 'last_name', `last_name`"
+                . ') WHERE `raw_contact_payload_json` IS NULL AND `email` IS NOT NULL'
+            );
+        }
+
+        $changes += $this->dropNamedIndexes($nwlTable, $qTbl, $driver, self::CRM_LEGACY_INDEXES)
+            + $this->dropNamedColumns($qTbl, $liveCols, self::CRM_LEGACY_COLUMNS);
+
+        $campaignsTable = AppTier::crm()->moduleTable('campaigns');
+        $refreshedDdl = $changes > 0 ? $this->fetchCreateTableDdl($nwlTable) : $ddl;
+        if (isset($liveTables[$campaignsTable]) && !str_contains($refreshedDdl, '`fk_c_newsletter_campaign`')) {
+            $qCamp = SqlIdentifierValidator::quote($campaignsTable);
+            $changes += $this->execSafe(
+                "ALTER TABLE {$qTbl} ADD CONSTRAINT `fk_c_newsletter_campaign` "
+                . "FOREIGN KEY (`campaign_id`) REFERENCES {$qCamp} (`id`) ON DELETE SET NULL"
+            ) ? 1 : 0;
+        }
+
+        return $changes;
+    }
+
+    /** @param list<string> $fkNames */
+    private function dropNamedForeignKeys(string $qTbl, string $ddl, array $fkNames): int
+    {
+        $dropped = 0;
+        foreach ($fkNames as $fk) {
+            if (str_contains($ddl, "`{$fk}`") && $this->execSafe("ALTER TABLE {$qTbl} DROP FOREIGN KEY `{$fk}`")) {
+                $dropped++;
+            }
+        }
+
+        return $dropped;
+    }
+
+    /** @param list<string> $indexNames */
+    private function dropNamedIndexes(string $tableName, string $qTbl, string $driver, array $indexNames): int
+    {
+        $liveIndexes = $this->introspector->fetchLiveIndexes($tableName, $driver);
+        $dropped = 0;
+        foreach ($indexNames as $idxName) {
+            if (isset($liveIndexes[$idxName]) && $this->execSafe("ALTER TABLE {$qTbl} DROP INDEX `{$idxName}`")) {
+                $dropped++;
+            }
+        }
+
+        return $dropped;
+    }
+
+    /**
+     * @param array<string, mixed> $liveCols
+     * @param list<string>         $columnNames
+     */
+    private function dropNamedColumns(string $qTbl, array $liveCols, array $columnNames): int
+    {
+        $clauses = [];
+        foreach ($columnNames as $col) {
+            if (isset($liveCols[$col])) {
+                $clauses[] = 'DROP COLUMN ' . SqlIdentifierValidator::quote($col);
+            }
+        }
+
+        return ($clauses !== [] && $this->execSafe("ALTER TABLE {$qTbl} " . implode(', ', $clauses)))
+            ? count($clauses)
+            : 0;
+    }
+
+    /** @param array<string, bool> $liveTables */
+    private function reconcileShopNewsletterTables(array $liveTables, string $driver): int
+    {
+        $shopTier = AppTier::shop();
+        $tokensTable = $shopTier->moduleSubTable('newsletter_tokens');
+        $recordsTable = $shopTier->moduleTable('newsletter');
+        $subsTable = $shopTier->moduleSubTable('newsletter_subscriptions');
+        $logsTable = $shopTier->moduleSubTable('newsletter_consent_logs');
+        $changes = 0;
+
+        if (isset($liveTables[$subsTable], $liveTables[$recordsTable])) {
+            $this->backfillShopSubscriptionsToLedger($subsTable, $recordsTable);
+        }
+        if (isset($liveTables[$tokensTable])) {
+            $changes += $this->reconcileShopNewsletterTokensTable($tokensTable, $driver);
+        }
+        foreach ([$logsTable, $subsTable] as $retiredTable) {
+            if (isset($liveTables[$retiredTable])
+                && $this->execSafe('DROP TABLE ' . SqlIdentifierValidator::quote($retiredTable))
+            ) {
+                $this->revokeShopTableGrants($retiredTable);
+                $changes++;
+            }
+        }
+
+        return $changes;
+    }
+
+    private function backfillShopSubscriptionsToLedger(string $subsTable, string $recordsTable): void
+    {
+        [$qSubs, $qRec] = [SqlIdentifierValidator::quote($subsTable), SqlIdentifierValidator::quote($recordsTable)];
+        $this->execSafe(
+            "INSERT IGNORE INTO {$qRec} ("
+            . '`event_uuid`, `campaign_public_name`, `email`, `first_name`, `last_name`, '
+            . '`newsletter_status`, `requested_action`, `occurred_at`, `source`, `language_code`, '
+            . '`special_access`, `created_by`, `owner`'
+            . ') SELECT UUID(), \'Store News\', s.`email`, COALESCE(s.`first_name`, \'\'), s.`last_name`, '
+            . "CASE WHEN s.`status` = 'unsubscribed' THEN 'unsubscribed' "
+            . "WHEN s.`status` IN ('subscribed', 'active', 'confirmed') THEN 'confirmed' ELSE 'subscribed' END, "
+            . "CASE WHEN s.`status` = 'unsubscribed' THEN 'unsubscribe' ELSE 'subscribe' END, "
+            . "COALESCE(s.`created_at`, CURRENT_TIMESTAMP(6)), 'shop_legacy_migration', 'en', 1, 1, 1 "
+            . "FROM {$qSubs} s WHERE NOT EXISTS (SELECT 1 FROM {$qRec} r WHERE r.`email` = s.`email`)"
+        );
+    }
+
+    private function reconcileShopNewsletterTokensTable(string $tokensTable, string $driver): int
+    {
+        $qTok = SqlIdentifierValidator::quote($tokensTable);
+        $ddl = $this->fetchCreateTableDdl($tokensTable);
+        $changes = 0;
+
+        if (str_contains($ddl, '`fk_s_newsletter_token_sub`')
+            && $this->execSafe("ALTER TABLE {$qTok} DROP FOREIGN KEY `fk_s_newsletter_token_sub`")
+        ) {
+            $changes++;
+        }
+
+        $liveIndexes = $this->introspector->fetchLiveIndexes($tokensTable, $driver);
+        foreach (['idx_s_newsletter_token_exp', 'idx_s_newsletter_token_sub'] as $idxName) {
+            if (isset($liveIndexes[$idxName])
+                && $this->execSafe("ALTER TABLE {$qTok} DROP INDEX `{$idxName}`")
+            ) {
+                $changes++;
+            }
+        }
+
+        $liveCols = $this->introspector->fetchLiveColumns($tokensTable, $driver);
+        $dropCols = [];
+        foreach (['subscription_id', 'categories_json'] as $col) {
+            if (isset($liveCols[$col])) {
+                $dropCols[] = 'DROP COLUMN ' . SqlIdentifierValidator::quote($col);
+            }
+        }
+        if ($dropCols !== [] && $this->execSafe("ALTER TABLE {$qTok} " . implode(', ', $dropCols))) {
+            $changes += count($dropCols);
+        }
+
+        return $changes;
+    }
+
+    private function fetchCreateTableDdl(string $tableName): string
+    {
+        try {
+            $stmt = $this->pdo->query('SHOW CREATE TABLE ' . SqlIdentifierValidator::quote($tableName));
+            $row = $stmt !== false ? $stmt->fetch(PDO::FETCH_NUM) : false;
+
+            return is_array($row) && isset($row[1]) && is_string($row[1]) ? $row[1] : '';
+        } catch (Exception $e) {
+            error_log(self::LOG_PREFIX . $e->getMessage());
+
+            return '';
+        }
+    }
+
+    private function revokeShopTableGrants(string $tableName): void
+    {
+        $qTbl = SqlIdentifierValidator::quote($tableName);
+        foreach (['localhost', '127.0.0.1', '%'] as $host) {
+            $this->execSafe("REVOKE SELECT, INSERT, UPDATE, DELETE ON {$qTbl} FROM 'usr_shop'@'{$host}'");
+        }
+    }
+
+    private function execSafe(string $sql): bool
+    {
+        try {
+            $this->pdo->exec($sql);
+
+            return true;
+        } catch (Exception $e) {
+            error_log(self::LOG_PREFIX . $e->getMessage());
+
+            return false;
+        }
+    }
+}

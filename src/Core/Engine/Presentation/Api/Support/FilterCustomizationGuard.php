@@ -13,6 +13,7 @@ use App\Core\Engine\Application\Security\PermissionGuard;
 use App\Core\Engine\Domain\Exception\PermissionDeniedException;
 use App\Core\Engine\Domain\Model\ModuleMetadata;
 use App\Core\Engine\Domain\Model\PermissionContext;
+use App\Core\Engine\Domain\Repository\DefaultModuleFilterMaterializerInterface;
 use App\Core\Engine\Domain\Repository\MetadataCacheInvalidatorInterface;
 use App\Core\Engine\Domain\Repository\MetadataRepositoryInterface;
 use App\Core\Tier\Domain\Model\AppTier;
@@ -65,6 +66,19 @@ final readonly class FilterCustomizationGuard
         $this->guard->assertReadAccess($module, $ctx);
 
         return $module;
+    }
+
+    public function resolveTargetFilterId(ModuleMetadata $module, int $filterId, PermissionContext $ctx): int
+    {
+        if ($filterId !== 0) {
+            return $filterId;
+        }
+        if ($this->metadataRepo instanceof DefaultModuleFilterMaterializerInterface) {
+            return $this->metadataRepo->ensureDefaultModuleFilterId($module->id, $ctx->actorUserId);
+        }
+        $defaultFilter = $this->metadataRepo->findFilter($module->id, null, $ctx->actorUserId);
+
+        return ($defaultFilter->id > 0 && $defaultFilter->moduleId === $module->id) ? $defaultFilter->id : 0;
     }
 
     public function assertFilterAccessibleForModule(

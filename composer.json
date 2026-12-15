@@ -31,9 +31,9 @@
         }
     },
     "require": {
-        "php": ">=8.4",
+        "php": "^8.6",
         "brick/money": "^0.15.2",
-        "endroid/qr-code": "^6.1",
+        "endroid/qr-code": "^6.3",
         "nyholm/psr7": "^1.8",
         "nyholm/psr7-server": "^1.1",
         "sabre/vobject": "^5.0",
@@ -59,7 +59,6 @@
         "yiisoft/mutex": "^1.1",
         "yiisoft/mutex-file": "^1.1",
         "yiisoft/mutex-pdo-mysql": "^1.1",
-        "yiisoft/proxy-middleware": "^1.0",
         "yiisoft/psr-emitter": "^1.0",
         "yiisoft/rate-limiter": "^3.0",
         "yiisoft/response-download": "^1.1",

@@ -115,7 +115,7 @@ has_valid_host_php() {
     fi
     local ver_id
     ver_id="$(php -r 'echo PHP_VERSION_ID;' 2>/dev/null || echo 0)"
-    [ "$ver_id" -ge 80400 ]
+    [ "$ver_id" -ge 80600 ]
 }
 
 ensure_composer_vendor() {
@@ -142,15 +142,15 @@ ensure_docker_for_clean_host() {
         return 0
     fi
     if [ "$(id -u)" -eq 0 ] && command -v apt-get >/dev/null 2>&1; then
-        echo "[INFO] Clean host detected without PHP 8.4+ or Docker. Installing Docker Engine..."
+        echo "[INFO] Clean host detected without PHP 8.6+ or Docker. Installing Docker Engine..."
         apt-get update -qq
         apt-get install -y -qq docker.io docker-compose-v2 openssh-client sshpass tar openssl
         systemctl enable --now docker >/dev/null 2>&1 || true
         return 0
     fi
-    echo "[ERROR] Neither PHP 8.4+ CLI nor Docker Engine was found on this host." >&2
+    echo "[ERROR] Neither PHP 8.6+ CLI nor Docker Engine was found on this host." >&2
     echo "        Run './install.sh' as root on Ubuntu/Debian to bootstrap Docker automatically," >&2
-    echo "        or install Docker Engine / PHP 8.4+ CLI first." >&2
+    echo "        or install Docker Engine / PHP 8.6+ CLI first." >&2
     exit 1
 }
 

@@ -21,11 +21,6 @@
         if (mainContent) mainContent.scrollLeft = 0;
     }
 
-    function toggleQuickSearchInput(modName, visible) {
-        if (!modName) return;
-        document.getElementById(`grid-quick-search-wrap-${modName}`)?.classList.toggle("d-none", !visible);
-    }
-
     function toggleToolbarActionButtons(els, isGridMode) {
         const gridActions = els.gridActionsContainer || els.addWidgetBtn?.parentElement;
         if (isGridMode) {
@@ -59,7 +54,6 @@
         els.gridContainer?.classList.remove("d-none");
         els.gridFilterTabs?.classList.remove("d-none");
         toggleToolbarActionButtons(els, true);
-        toggleQuickSearchInput(modName, false);
         globalThis.AmmonlyGridCardsConfigModal?.syncConfigureButtonTooltip?.(modName, "grid");
         globalThis.AmmonlyWidgetManager?.loadGridWidgets(modName);
 
@@ -86,7 +80,6 @@
         els.tableWrapper?.classList.remove("d-none");
         els.listContainer?.classList.remove("d-none");
         if (els.modName) {
-            toggleQuickSearchInput(els.modName, true);
             globalThis.AmmonlyGridCardsConfigModal?.syncConfigureButtonTooltip?.(els.modName, "list");
             globalThis.AmmonlyGridCore?.ensureLoaded?.(els.modName);
         }
@@ -103,7 +96,6 @@
 
         els.listFilterTabs?.classList.remove("d-none");
         toggleToolbarActionButtons(els, false);
-        toggleQuickSearchInput(modName, true);
         els.tableWrapper?.classList.add("d-none");
         els.cardsWorkspace?.classList.remove("d-none");
         els.listContainer?.classList.remove("d-none");
@@ -136,7 +128,6 @@
         els.calendarContainer?.classList.remove("d-none");
         els.listFilterTabs?.classList.remove("d-none");
         toggleToolbarActionButtons(els, false);
-        toggleQuickSearchInput(modName, false);
 
         const cal = globalThis.AmmonlyCalendarManager || globalThis.AmmonlyCalendar;
         if (cal && typeof cal.initCalendar === "function") {
@@ -169,7 +160,6 @@
         els.kanbanContainer?.classList.remove("d-none");
         els.listFilterTabs?.classList.remove("d-none");
         toggleToolbarActionButtons(els, false);
-        toggleQuickSearchInput(modName, false);
 
         const kbRoot = els.kanbanContainer || document.getElementById(`view-kanban-container-${modName}`);
         if (kbRoot && globalThis.AmmonlyKanban) {
@@ -206,7 +196,6 @@
         els.ganttContainer?.classList.remove("d-none");
         els.listFilterTabs?.classList.remove("d-none");
         toggleToolbarActionButtons(els, false);
-        toggleQuickSearchInput(modName, false);
 
         const ganttContainer = document.getElementById(`gantt-board-container-${modName}`);
         if (ganttContainer && globalThis.AmmonlyGantt) {
@@ -320,7 +309,6 @@
         els.treeContainer?.classList.remove("d-none");
         els.listFilterTabs?.classList.add("d-none");
         toggleToolbarActionButtons(els, false);
-        toggleQuickSearchInput(modName, false);
         dispatchTreeModuleManager(modName);
 
         globalThis.requestAnimationFrame(() => {

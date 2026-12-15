@@ -73,11 +73,7 @@ final readonly class WorkflowActionExecutor
         $this->ownerResolver = new WorkflowOwnerContextResolver($this->pdo, $this->tablePrefix);
     }
 
-    /**
-     * Executes action node logic with dynamic expression resolution (`{{ $json.field }}`).
-     *
-     * @param array<string, mixed> $node
-     */
+    /** Executes action node logic with dynamic expression resolution (`{{ $json.field }}`). */
     public function executeActionNode(
         string $nodeType,
         array $node,
@@ -109,10 +105,14 @@ final readonly class WorkflowActionExecutor
             'action_create_ticket' => $this->executeActionCreateTicket($execContext),
             'action_send_email_template' => $this->executeActionSendEmailTemplate($execContext, $params),
             'action_send_newsletter' => (new WorkflowNewsletterDispatchActionHandler(
-                $this->pdo,
-                $this->tablePrefix,
-                $this->emailHandler
+                $this->pdo, $this->tablePrefix, $this->emailHandler
             ))->execute($execContext, $params),
+            'action_newsletter_resolve_contact',
+            'action_newsletter_evaluate_campaign',
+            'action_newsletter_link_campaign_mm',
+            'action_newsletter_finalize_status' => (new WorkflowNewsletterLifecycleActionHandler(
+                $this->pdo, $this->tablePrefix
+            ))->executeNode($nodeType, $execContext, $params),
             'action_generate_pdf' => $this->executeActionGeneratePdf($execContext, $params),
             'action_send_email_with_pdf' => $this->executeActionSendEmailWithPdf($execContext, $params),
             'action_archive_to_documents' => $this->executeActionArchiveToDocuments($execContext, $params),
@@ -157,11 +157,7 @@ final readonly class WorkflowActionExecutor
         };
     }
 
-    /**
-     * Executes a cross-tier synchronization script node configured via `script_key`.
-     *
-     * @param array<string, mixed> $node
-     */
+    /** @param array<string, mixed> $node */
     public function executeActionSyncScript(
         array $node,
         WorkflowExecutionContext $execContext

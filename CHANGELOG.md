@@ -7,6 +7,59 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ---
 
+## [0.0.14] - 2026-12-14 (Early Public Preview — Testing Only, Not for Production)
+
+> [!WARNING]
+> **Early Testing & Architecture Review Release (`v0.0.14`):** Intended strictly for sandbox evaluation and community
+> security/architecture feedback — **not for live production use**. Distributed as **strictly ONE self-contained
+> universal archive** (`ammonly-v0.0.14.zip`, zero detached `.sig` / `.sha256` / `.sbom` sidecars) embedding the
+> `AMMONLY-ENVELOPE-v1:` Ed25519 EOCD signature, signed `manifest.json`, and CycloneDX 1.5 `sbom.cdx.json` for both
+> fresh installations and sequential `0.0.13 -> 0.0.14` in-place upgrades.
+
+### Security
+
+- **PHP 8.6 Platform Baseline & Native RFC 7239 `TrustedProxyMiddleware`**: Raised the minimum platform runtime to
+  PHP `^8.6` (`>= 8.6.0`) across Composer, installer, auto-updater, SQL system requirements, SBOM, and Docker builds,
+  and replaced `yiisoft/proxy-middleware` with native RFC 7239 `Forwarded` / `ClientIpResolver` delegation inside
+  `TrustedProxyMiddleware`.
+- **Storefront PoW Challenge Enforcement & Workload Origin Defaults**: Wired `shop_pow_challenge()` across all
+  storefront newsletter forms with async SHA-256 Proof-of-Work solving coordinated via HTMX `htmx:confirm`, hydrated
+  `website_url` honeypot inputs in `ShopNewsletterSubscribeDto`, aligned workload `routing_origin_isolation_mode` and
+  `use_host_cookie_prefix` defaults with Panel so same-domain path topologies avoid spurious `403`/`500` errors, and
+  surfaced `403`/`429`/`5xx` HTMX error notifications in `shop-ui.js`.
+
+### Added
+
+- **Campaigns (`#105`), Append-Only Newsletter Event Ledgers, UIType `#7010` & Workflow DAG Sync (`ADR-0041`)**:
+  Introduced CRM & Shop Campaigns (`#105`), append-only Newsletter consent/subscription event ledgers (`#106`/`#107`),
+  `M:M` relation badge picker/renderer/filter UIType `#7010` (`RelationMmBadgesBatchEnricher` +
+  `SqlRelationMmBadgesQueryRepository` + `SqlCampaignNewsletterMmLinkRepository`), and declarative Workflow DAG
+  synchronization across tiers (`52` `UITypes` total).
+
+### Changed
+
+- **Unified Workspace Search Bar & Dependency Upgrades**: Removed redundant toolbar quick-search inputs above list,
+  card, and Kanban views in favor of the persistent topbar global search and per-column DataGrid filter headers, and
+  upgraded core PHP/JS/Docker dependencies (`yiisoft/router` `4.1.0`, `symfony/*` `8.2.1`, `endroid/qr-code` `6.3.1`,
+  `@tabler/core` `1.8.2`, `@event-calendar/build` `5.23.0`, Nginx `1.30.9-alpine`, Gotenberg `9.13.1`, Certbot
+  `v5.11.0`).
+
+### Fixed
+
+- **Multi-Node Operational Module Tier Scope & Isolated Node Catalog Convergence**: Decoupled Panel-managed per-tier
+  operational modules (`mail_smtp`, `mail_queue`, `mail_servers`, `automation_cron`, `automation_queue`, `workflows`,
+  `password_resets`, system logs) from Panel-only `control_plane_only` modules, propagated `_level` across
+  `CentralEngineCrudApiController`, omitted paired cluster bearer headers on signature-authenticated cross-tier calls,
+  included split `03b`/`05b` SQL catalogs in `MetadataCatalogSyncService`, and used distinct PDO placeholders in
+  `SqlShopSyncOutboxRepository::upsertEvent()` (`HY093` fix on MariaDB native prepared statements).
+- **Tabler `globalThis.bootstrap` Bridge, Storefront `@core` Theme Inheritance & CRM Sidebar Expansion**: Aliased
+  `globalThis.bootstrap` from `globalThis.tabler` so Tabler `v1.8.x` column-customization dropdowns, tooltips, and
+  relation picker modals open reliably (including `filterId=0` lazy default filter materialization), registered the
+  `@core` Twig namespace while keeping sample storefront theme packages inactive by default, and kept the CRM sidebar
+  Dashboard group expanded on login and standalone `base_path` mounts.
+
+---
+
 ## [0.0.13] - 2026-12-14 (Early Public Preview — Testing Only, Not for Production)
 
 > [!WARNING]

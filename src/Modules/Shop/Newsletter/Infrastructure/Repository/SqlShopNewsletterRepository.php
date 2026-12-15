@@ -12,250 +12,209 @@ use App\Core\Database\Security\SqlIdentifierValidator;
 use App\Core\Engine\Infrastructure\Schema\SqlTableSchemaHelper;
 use App\Core\Tier\Domain\Model\AppTier;
 use App\Modules\Shop\Newsletter\Domain\Repository\ShopNewsletterRepositoryInterface;
+use App\Modules\Shop\Newsletter\Domain\Service\CampaignPublicNameListParser;
 use PDO;
-use PDOException;
 
 /**
- * MariaDB / SQLite repository for independent Storefront Newsletter tables (`s_*` only).
- *
- * @package App\Modules\Shop\Newsletter\Infrastructure\Repository
+ * MariaDB / SQLite repository for the Storefront Newsletter CRUD event ledger (`s_mod_newsletter_records`)
+ * and decoupled single-use tokens (`s_mod_newsletter_tokens`).
  */
 final readonly class SqlShopNewsletterRepository implements ShopNewsletterRepositoryInterface
 {
-    public const int NEWSLETTER_CATEGORY_PICKLIST_ID = 221;
+    public const string DEFAULT_CAMPAIGN_NAME = 'Store News';
     private const string TS_FORMAT = 'Y-m-d H:i:s.u';
-
-    private const array ALLOWED_UPDATE_COLUMNS = [
-        'email',
-        'first_name',
-        'last_name',
-        'categories',
-        'pending_categories',
-        'category_states_json',
-        'status',
-        'source',
-        'language_code',
-        'consent_version',
-        'subscribed_at',
-        'confirmed_at',
-        'unsubscribed_at',
-        'last_verification_sent_at',
-        'special_access',
-        'updated_at',
-    ];
-
-    private const array DEFAULT_CATEGORIES = [
-        'shop_news' => [
-            'code'       => 'shop_news',
-            'label'      => 'Notify me about store news',
-            'is_default' => true,
-            'icon_class' => 'bi bi-megaphone',
-        ],
-        'shop_promotions' => [
-            'code'       => 'shop_promotions',
-            'label'      => 'Promotions, special offers and discount codes',
-            'is_default' => false,
-            'icon_class' => 'bi bi-tag',
-        ],
-        'product_updates' => [
-            'code'       => 'product_updates',
-            'label'      => 'Product launches and technical updates',
-            'is_default' => false,
-            'icon_class' => 'bi bi-box-seam',
-        ],
-        'b2b_partner' => [
-            'code'       => 'b2b_partner',
-            'label'      => 'Commercial updates for B2B companies and partners',
-            'is_default' => false,
-            'icon_class' => 'bi bi-building',
-        ],
-        'company_blog' => [
-            'code'       => 'company_blog',
-            'label'      => 'Company newsletter and knowledge base',
-            'is_default' => false,
-            'icon_class' => 'bi bi-journal-richtext',
-        ],
-    ];
 
     private string $prefix;
 
-    public function __construct(
-        private PDO $pdo,
-        ?string $tablePrefix = null
-    ) {
+    public function __construct(private PDO $pdo, ?string $tablePrefix = null)
+    {
         $shopPrefix = AppTier::shop()->prefix();
         $clean = $tablePrefix !== null ? rtrim(trim($tablePrefix), '_') : '';
         $this->prefix = ($clean !== '' && SqlIdentifierValidator::isValid($clean)) ? $clean . '_' : $shopPrefix;
     }
 
-    public function findByEmail(string $email): ?array
+    public function appendEvent(array $event): int
     {
-        $table = $this->prefix . 'mod_newsletter_subscriptions';
-        $cols = $this->subscriptionColumns();
-        $stmt = $this->pdo->prepare("SELECT {$cols} FROM `{$table}` WHERE `email` = :email LIMIT 1");
-        $stmt->execute([':email' => strtolower(trim($email))]);
-        $row = $stmt->fetch(PDO::FETCH_ASSOC);
+        $uuid = trim((string) ($event['event_uuid'] ?? ''));
+        if ($uuid !== '') {
+            $existing = $this->findByEventUuid($uuid);
+            if ($existing !== null) {
+                return (int) $existing['id'];
+            }
+        } else {
+            $uuid = self::generateUuidV4();
+        }
 
-        return is_array($row) ? $row : null;
+        $email = strtolower(trim((string) ($event['email'] ?? '')));
+        $campaign = CampaignPublicNameListParser::parse($event['campaign_public_name'] ?? '')[0]
+            ?? self::DEFAULT_CAMPAIGN_NAME;
+        $status = $this->normalizeStatus((string) ($event['newsletter_status'] ?? 'subscribed'));
+        $action = $this->normalizeAction((string) ($event['requested_action'] ?? ''), $status);
+        $now = gmdate(self::TS_FORMAT);
+        $ownerId = $this->resolveOwnerId($event['owner'] ?? null, $email);
+        $createdBy = isset($event['created_by']) && (int) $event['created_by'] > 0
+            ? (int) $event['created_by'] : $ownerId;
+        $rawPayload = $event['contact_payload_json'] ?? ($event['contact_payload'] ?? null);
+
+        $table = $this->prefix . 'mod_newsletter_records';
+        $sql = "INSERT INTO `{$table}` "
+            . '(`event_uuid`, `campaign_public_name`, `email`, `first_name`, `last_name`, '
+            . '`contact_payload_json`, `newsletter_status`, `requested_action`, `occurred_at`, '
+            . '`ip_address`, `user_agent`, `source`, `language_code`, `consent_version`, '
+            . '`special_access`, `created_at`, `updated_at`, `created_by`, `owner`) '
+            . 'VALUES (:uuid, :cmp, :email, :fn, :ln, :payload, :st, :act, :occ, '
+            . ':ip, :ua, :src, :lang, :ver, :acc, :cat, :uat, :cby, :own)';
+
+        $this->pdo->prepare($sql)->execute([
+            ':uuid' => $uuid, ':cmp' => $campaign, ':email' => $email,
+            ':fn' => mb_substr(trim((string) ($event['first_name'] ?? '')), 0, 64, 'UTF-8'),
+            ':ln' => $this->nullableTrim($event['last_name'] ?? null, 64),
+            ':payload' => $this->encodeOptionalJson($rawPayload),
+            ':st' => $status, ':act' => $action,
+            ':occ' => trim((string) ($event['occurred_at'] ?? '')) ?: $now,
+            ':ip' => $this->nullableTrim($event['ip_address'] ?? null, 45),
+            ':ua' => $this->nullableTrim($event['user_agent'] ?? null, 512),
+            ':src' => trim((string) ($event['source'] ?? '')) ?: 'shop_plugin',
+            ':lang' => trim((string) ($event['language_code'] ?? '')) ?: 'en',
+            ':ver' => $this->nullableTrim($event['consent_version'] ?? null, 32),
+            ':acc' => (int) ($event['special_access'] ?? 1),
+            ':cat' => trim((string) ($event['created_at'] ?? '')) ?: $now,
+            ':uat' => trim((string) ($event['updated_at'] ?? '')) ?: $now,
+            ':cby' => $createdBy, ':own' => $ownerId,
+        ]);
+
+        return (int) $this->pdo->lastInsertId();
     }
 
     public function findById(int $id): ?array
     {
-        if ($id <= 0) {
-            return null;
-        }
-        $table = $this->prefix . 'mod_newsletter_subscriptions';
-        $cols = $this->subscriptionColumns();
-        $stmt = $this->pdo->prepare("SELECT {$cols} FROM `{$table}` WHERE `id` = :id LIMIT 1");
-        $stmt->execute([':id' => $id]);
-        $row = $stmt->fetch(PDO::FETCH_ASSOC);
-
-        return is_array($row) ? $row : null;
+        return $id > 0
+            ? $this->fetchSingleRow($this->prefix . 'mod_newsletter_records', '`id` = :id', [':id' => $id])
+            : null;
     }
 
-    public function insertSubscription(array $data): int
+    public function findByEventUuid(string $eventUuid): ?array
     {
-        $table = $this->prefix . 'mod_newsletter_subscriptions';
-        $now = (string) ($data['created_at'] ?? gmdate(self::TS_FORMAT));
-        $sql = "INSERT INTO `{$table}` "
-            . '(`email`, `first_name`, `last_name`, `categories`, `pending_categories`, `category_states_json`, '
-            . '`status`, `source`, `language_code`, `consent_version`, `subscribed_at`, `confirmed_at`, '
-            . '`unsubscribed_at`, `last_verification_sent_at`, `special_access`, `created_at`, `updated_at`, '
-            . '`created_by`, `owner`) '
-            . 'VALUES (:email, :first_name, :last_name, :categories, :pending_categories, :category_states_json, '
-            . ':status, :source, :language_code, :consent_version, :subscribed_at, :confirmed_at, '
-            . ':unsubscribed_at, :last_verification_sent_at, :special_access, :created_at, :updated_at, 1, 1)';
+        $clean = trim($eventUuid);
 
-        $stmt = $this->pdo->prepare($sql);
-        $stmt->execute([
-            ':email'                     => strtolower(trim((string) ($data['email'] ?? ''))),
-            ':first_name'                => (string) ($data['first_name'] ?? ''),
-            ':last_name'                 => $data['last_name'] ?? null,
-            ':categories'                => $this->encodeJson($data['categories'] ?? []),
-            ':pending_categories'        => $this->encodeJson($data['pending_categories'] ?? []),
-            ':category_states_json'      => $this->encodeJson($data['category_states_json'] ?? []),
-            ':status'                    => (string) ($data['status'] ?? 'pending_confirmation'),
-            ':source'                    => (string) ($data['source'] ?? 'shop_footer'),
-            ':language_code'             => (string) ($data['language_code'] ?? 'en'),
-            ':consent_version'           => $data['consent_version'] ?? null,
-            ':subscribed_at'             => $data['subscribed_at'] ?? $now,
-            ':confirmed_at'              => $data['confirmed_at'] ?? null,
-            ':unsubscribed_at'           => $data['unsubscribed_at'] ?? null,
-            ':last_verification_sent_at' => $data['last_verification_sent_at'] ?? null,
-            ':special_access'            => (int) ($data['special_access'] ?? 1),
-            ':created_at'                => $now,
-            ':updated_at'                => (string) ($data['updated_at'] ?? $now),
-        ]);
-
-        return (int) $this->pdo->lastInsertId();
+        return $clean !== ''
+            ? $this->fetchSingleRow($this->prefix . 'mod_newsletter_records', '`event_uuid` = :u', [':u' => $clean])
+            : null;
     }
 
-    public function updateSubscription(int $id, array $fields): void
+    public function findLatestEffectiveEventsByEmail(string $email, ?int $strictOwnerUserId = null): array
     {
-        if ($id <= 0 || $fields === []) {
-            return;
+        $cleanEmail = strtolower(trim($email));
+        if ($cleanEmail === '') {
+            return [];
         }
-        $fields['updated_at'] ??= gmdate(self::TS_FORMAT);
-        $sets = [];
-        $params = [':id' => $id];
-
-        foreach ($fields as $col => $value) {
-            if (!in_array($col, self::ALLOWED_UPDATE_COLUMNS, true)) {
-                continue;
-            }
-            $sets[] = "`{$col}` = :{$col}";
-            $params[":{$col}"] = is_array($value) ? $this->encodeJson($value) : $value;
-        }
-
-        if ($sets === []) {
-            return;
+        $table = $this->prefix . 'mod_newsletter_records';
+        $ownerClause = ($strictOwnerUserId !== null && $strictOwnerUserId > 1)
+            ? ' AND (`owner` = :uid OR `owner` = 1)' : '';
+        $sql = "SELECT {$this->eventColumns()} FROM `{$table}` "
+            . "WHERE `email` = :email AND `special_access` = 1 AND `newsletter_status` != 'error'{$ownerClause} "
+            . 'ORDER BY `occurred_at` DESC, `id` DESC';
+        $params = [':email' => $cleanEmail];
+        if ($strictOwnerUserId !== null && $strictOwnerUserId > 1) {
+            $params[':uid'] = $strictOwnerUserId;
         }
 
-        $table = $this->prefix . 'mod_newsletter_subscriptions';
-        $sql = "UPDATE `{$table}` SET " . implode(', ', $sets) . ' WHERE `id` = :id';
         $stmt = $this->pdo->prepare($sql);
         $stmt->execute($params);
+        $seenLower = [];
+        $latestByCampaign = [];
+        foreach ($stmt->fetchAll(PDO::FETCH_ASSOC) as $row) {
+            $cmp = trim((string) ($row['campaign_public_name'] ?? ''));
+            $lower = $cmp !== '' ? mb_strtolower($cmp, 'UTF-8') : '';
+            if ($lower !== '' && !isset($seenLower[$lower])) {
+                $seenLower[$lower] = true;
+                $latestByCampaign[$cmp] = $row;
+            }
+        }
+
+        return $latestByCampaign;
     }
 
-    public function revokeActiveTokens(int $subscriptionId, string $purpose, string $revokedAt): void
+    public function hasBlockedEventsForEmail(string $email): bool
+    {
+        $cleanEmail = strtolower(trim($email));
+        if ($cleanEmail === '') {
+            return false;
+        }
+        $table = $this->prefix . 'mod_newsletter_records';
+        $stmt = $this->pdo->prepare(
+            "SELECT 1 FROM `{$table}` WHERE `email` = :email AND `special_access` = 0 LIMIT 1"
+        );
+        $stmt->execute([':email' => $cleanEmail]);
+
+        return $stmt->fetchColumn() !== false;
+    }
+
+    public function resolveVerifiedShopUserIdByEmail(string $email): ?int
+    {
+        $cleanEmail = strtolower(trim($email));
+        $usersTable = $this->prefix . 'mod_users_records';
+        if ($cleanEmail === '' || SqlTableSchemaHelper::getTableColumns($this->pdo, $usersTable) === []) {
+            return null;
+        }
+        $stmt = $this->pdo->prepare(
+            "SELECT `id` FROM `{$usersTable}` "
+            . 'WHERE LOWER(`email`) = :email AND `special_access` = 1 ORDER BY `id` ASC LIMIT 1'
+        );
+        $stmt->execute([':email' => $cleanEmail]);
+        $id = (int) $stmt->fetchColumn();
+
+        return $id > 0 ? $id : null;
+    }
+
+    public function claimUnlinkedEventsForUser(string $email, int $userId): void
+    {
+        $cleanEmail = strtolower(trim($email));
+        if ($cleanEmail === '' || $userId <= 1) {
+            return;
+        }
+        $table = $this->prefix . 'mod_newsletter_records';
+        $this->pdo->prepare(
+            "UPDATE `{$table}` SET `owner` = :uid, `updated_at` = :now "
+            . 'WHERE `email` = :email AND `owner` = 1 AND `special_access` = 1'
+        )->execute([':uid' => $userId, ':now' => gmdate(self::TS_FORMAT), ':email' => $cleanEmail]);
+    }
+
+    public function createToken(array $tokenData): int
     {
         $table = $this->prefix . 'mod_newsletter_tokens';
-        $sql = "UPDATE `{$table}` SET `revoked_at` = :revoked_at "
-            . 'WHERE `subscription_id` = :sub_id AND `purpose` = :purpose '
-            . 'AND `used_at` IS NULL AND `revoked_at` IS NULL';
-        $stmt = $this->pdo->prepare($sql);
-        $stmt->execute([
-            ':revoked_at' => $revokedAt,
-            ':sub_id'     => $subscriptionId,
-            ':purpose'    => $purpose,
-        ]);
-    }
+        $campaigns = CampaignPublicNameListParser::parse($tokenData['campaigns'] ?? []);
+        $campaignsJson = json_encode(array_values($campaigns), JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES) ?: '[]';
+        $metaJson = $this->encodeOptionalJson($tokenData['metadata'] ?? null);
+        $ownerUserId = isset($tokenData['owner_user_id']) && (int) $tokenData['owner_user_id'] > 0
+            ? (int) $tokenData['owner_user_id'] : null;
 
-    public function createToken(
-        int $subscriptionId,
-        string $purpose,
-        string $tokenHash,
-        array $categories,
-        string $expiresAt,
-        array $metadata = []
-    ): int {
-        $table = $this->prefix . 'mod_newsletter_tokens';
-        $cols = SqlTableSchemaHelper::getTableColumns($this->pdo, $table);
-        $hasMeta = isset($cols['metadata_json']);
-        $sql = $hasMeta
-            ? "INSERT INTO `{$table}` (`subscription_id`, `purpose`, `token_hash`, `categories_json`, "
-                . '`metadata_json`, `expires_at`, `created_at`) '
-                . 'VALUES (:sub_id, :purpose, :token_hash, :categories_json, :meta, :expires_at, :created_at)'
-            : "INSERT INTO `{$table}` (`subscription_id`, `purpose`, `token_hash`, `categories_json`, "
-                . '`expires_at`, `created_at`) '
-                . 'VALUES (:sub_id, :purpose, :token_hash, :categories_json, :expires_at, :created_at)';
-        $params = [
-            ':sub_id'          => $subscriptionId,
-            ':purpose'         => $purpose,
-            ':token_hash'      => $tokenHash,
-            ':categories_json' => $this->encodeJson(array_values($categories)),
-            ':expires_at'      => $expiresAt,
-            ':created_at'      => gmdate(self::TS_FORMAT),
-        ];
-        if ($hasMeta) {
-            $params[':meta'] = $metadata !== [] ? $this->encodeJson($metadata) : null;
-        }
-        $this->pdo->prepare($sql)->execute($params);
+        $sql = "INSERT INTO `{$table}` "
+            . '(`email`, `first_name`, `last_name`, `contact_payload_json`, `purpose`, `token_hash`, '
+            . '`campaigns_json`, `metadata_json`, `owner_user_id`, `expires_at`, `created_at`) '
+            . 'VALUES (:email, :fn, :ln, :payload, :purpose, :hash, :cmps, :meta, :uid, :exp, :cat)';
+        $this->pdo->prepare($sql)->execute([
+            ':email' => strtolower(trim((string) ($tokenData['email'] ?? ''))),
+            ':fn' => mb_substr(trim((string) ($tokenData['first_name'] ?? '')), 0, 64, 'UTF-8'),
+            ':ln' => $this->nullableTrim($tokenData['last_name'] ?? null, 64),
+            ':payload' => $this->encodeOptionalJson($tokenData['contact_payload'] ?? null),
+            ':purpose' => (string) $tokenData['purpose'], ':hash' => (string) $tokenData['token_hash'],
+            ':cmps' => $campaignsJson, ':meta' => $metaJson, ':uid' => $ownerUserId,
+            ':exp' => (string) $tokenData['expires_at'], ':cat' => gmdate(self::TS_FORMAT),
+        ]);
 
         return (int) $this->pdo->lastInsertId();
-    }
-
-    public function countOpenTokens(int $subscriptionId, string $purpose, string $now): int
-    {
-        $table = $this->prefix . 'mod_newsletter_tokens';
-        $stmt = $this->pdo->prepare(
-            "SELECT COUNT(*) FROM `{$table}` WHERE `subscription_id` = :sub_id AND `purpose` = :purpose "
-            . 'AND `used_at` IS NULL AND `revoked_at` IS NULL AND `expires_at` > :now'
-        );
-        $stmt->execute([':sub_id' => $subscriptionId, ':purpose' => $purpose, ':now' => $now]);
-
-        return (int) $stmt->fetchColumn();
     }
 
     public function findTokenByHash(string $tokenHash, string $purpose): ?array
     {
-        $tokTable = $this->prefix . 'mod_newsletter_tokens';
-        $subTable = $this->prefix . 'mod_newsletter_subscriptions';
-        $tokCols = SqlTableSchemaHelper::getTableColumns($this->pdo, $tokTable);
-        $metaSel = isset($tokCols['metadata_json']) ? 't.`metadata_json`, ' : 'NULL AS `metadata_json`, ';
-        $sql = 'SELECT t.`id` AS `token_id`, t.`subscription_id`, t.`purpose`, t.`token_hash`, '
-            . 't.`categories_json`, ' . $metaSel . 't.`expires_at`, t.`used_at`, t.`revoked_at`, '
-            . 's.`email`, s.`first_name`, s.`last_name`, s.`categories`, s.`pending_categories`, '
-            . 's.`category_states_json`, s.`status`, s.`language_code`, s.`consent_version` '
-            . "FROM `{$tokTable}` t "
-            . "INNER JOIN `{$subTable}` s ON s.`id` = t.`subscription_id` "
-            . 'WHERE t.`token_hash` = :token_hash AND t.`purpose` = :purpose AND s.`special_access` = 1 '
-            . 'LIMIT 1';
+        $table = $this->prefix . 'mod_newsletter_tokens';
+        $sql = 'SELECT `id` AS `token_id`, `email`, `first_name`, `last_name`, `contact_payload_json`, '
+            . '`purpose`, `token_hash`, `campaigns_json`, `metadata_json`, `owner_user_id`, '
+            . '`expires_at`, `used_at`, `revoked_at`, `created_at` '
+            . "FROM `{$table}` WHERE `token_hash` = :hash AND `purpose` = :purpose LIMIT 1";
         $stmt = $this->pdo->prepare($sql);
-        $stmt->execute([
-            ':token_hash' => $tokenHash,
-            ':purpose'    => $purpose,
-        ]);
+        $stmt->execute([':hash' => $tokenHash, ':purpose' => $purpose]);
         $row = $stmt->fetch(PDO::FETCH_ASSOC);
 
         return is_array($row) ? $row : null;
@@ -264,85 +223,171 @@ final readonly class SqlShopNewsletterRepository implements ShopNewsletterReposi
     public function markTokenUsed(int $tokenId, string $usedAt): bool
     {
         $table = $this->prefix . 'mod_newsletter_tokens';
-        $sql = "UPDATE `{$table}` SET `used_at` = :used_at "
-            . 'WHERE `id` = :id AND `used_at` IS NULL AND `revoked_at` IS NULL';
-        $stmt = $this->pdo->prepare($sql);
-        $stmt->execute([
-            ':used_at' => $usedAt,
-            ':id'      => $tokenId,
-        ]);
+        $stmt = $this->pdo->prepare(
+            "UPDATE `{$table}` SET `used_at` = :used_at "
+            . 'WHERE `id` = :id AND `used_at` IS NULL AND `revoked_at` IS NULL'
+        );
+        $stmt->execute([':used_at' => $usedAt, ':id' => $tokenId]);
 
         return $stmt->rowCount() > 0;
     }
 
-    public function appendConsentLog(array $entry): void
+    public function revokeActiveTokensByEmail(string $email, string $purpose, string $revokedAt): void
     {
-        $table = $this->prefix . 'mod_newsletter_consent_logs';
-        $sql = "INSERT INTO `{$table}` "
-            . '(`subscription_id`, `email_hash`, `category_code`, `action`, `source`, '
-            . '`consent_label_snapshot`, `consent_version`, `ip_hash`, `created_at`) '
-            . 'VALUES (:sub_id, :email_hash, :category_code, :action, :source, '
-            . ':label_snapshot, :consent_version, :ip_hash, :created_at)';
-        $stmt = $this->pdo->prepare($sql);
-        $stmt->execute([
-            ':sub_id'          => $entry['subscription_id'],
-            ':email_hash'      => $entry['email_hash'],
-            ':category_code'   => $entry['category_code'],
-            ':action'          => $entry['action'],
-            ':source'          => $entry['source'],
-            ':label_snapshot'  => $entry['consent_label_snapshot'] ?? null,
-            ':consent_version' => $entry['consent_version'] ?? null,
-            ':ip_hash'         => $entry['ip_hash'] ?? null,
-            ':created_at'      => $entry['created_at'] ?? gmdate(self::TS_FORMAT),
-        ]);
+        $table = $this->prefix . 'mod_newsletter_tokens';
+        $this->pdo->prepare(
+            "UPDATE `{$table}` SET `revoked_at` = :revoked_at "
+            . 'WHERE `email` = :email AND `purpose` = :purpose AND `used_at` IS NULL AND `revoked_at` IS NULL'
+        )->execute([':revoked_at' => $revokedAt, ':email' => strtolower(trim($email)), ':purpose' => $purpose]);
     }
 
-    public function fetchActiveCategories(): array
+    public function countOpenTokensByEmail(string $email, string $purpose, string $now): int
     {
-        $valTable = $this->prefix . 'core_picklist_value_records';
-        try {
-            $sql = 'SELECT `value`, `label`, `is_default`, `icon_class` '
-                . "FROM `{$valTable}` "
-                . 'WHERE `picklist_id` = :pid AND `is_active` = 1 AND `is_pending_delete` = 0 '
-                . 'ORDER BY `sort_order` ASC, `id` ASC';
-            $stmt = $this->pdo->prepare($sql);
-            $stmt->execute([':pid' => self::NEWSLETTER_CATEGORY_PICKLIST_ID]);
-            $rows = $stmt->fetchAll(PDO::FETCH_ASSOC);
-        } catch (PDOException) {
-            return self::DEFAULT_CATEGORIES;
-        }
+        $table = $this->prefix . 'mod_newsletter_tokens';
+        $stmt = $this->pdo->prepare(
+            "SELECT COUNT(*) FROM `{$table}` WHERE `email` = :email AND `purpose` = :purpose "
+            . 'AND `used_at` IS NULL AND `revoked_at` IS NULL AND `expires_at` > :now'
+        );
+        $stmt->execute([':email' => strtolower(trim($email)), ':purpose' => $purpose, ':now' => $now]);
 
-        $catalog = [];
-        foreach ($rows as $row) {
-            $code = strtolower(trim((string) ($row['value'] ?? '')));
-            if ($code === '') {
-                continue;
+        return (int) $stmt->fetchColumn();
+    }
+
+    public function findLatestTokenCreatedAt(string $email, ?string $purpose = null): ?string
+    {
+        $table = $this->prefix . 'mod_newsletter_tokens';
+        $purposeSql = $purpose !== null ? ' AND `purpose` = :purpose' : '';
+        $stmt = $this->pdo->prepare(
+            "SELECT `created_at` FROM `{$table}` WHERE `email` = :email{$purposeSql} "
+            . 'ORDER BY `created_at` DESC, `id` DESC LIMIT 1'
+        );
+        $params = [':email' => strtolower(trim($email))];
+        if ($purpose !== null) {
+            $params[':purpose'] = $purpose;
+        }
+        $stmt->execute($params);
+        $val = $stmt->fetchColumn();
+
+        return is_string($val) && trim($val) !== '' ? trim($val) : null;
+    }
+
+    public function fetchAllowedCampaignCatalog(): array
+    {
+        $widgetRows = $this->fetchRawColumnList(
+            $this->prefix . 'core_layout_widgets',
+            "SELECT `config_json` FROM `%s` WHERE `widget_type` = 'newsletter' AND `special_access` = 1 "
+            . 'ORDER BY `sort_order` ASC, `id` ASC'
+        );
+        $rawCandidates = [];
+        foreach ($widgetRows as $json) {
+            $cfg = is_string($json) && $json !== '' ? json_decode($json, true) : null;
+            if (is_array($cfg)) {
+                $rawCandidates[] = $cfg['campaign_names'] ?? ($cfg['campaigns'] ?? ($cfg['category_code'] ?? null));
             }
-            $catalog[$code] = [
-                'code'       => $code,
-                'label'      => (string) ($row['label'] ?? $code),
-                'is_default' => ((int) ($row['is_default'] ?? 0)) === 1,
-                'icon_class' => (string) ($row['icon_class'] ?? 'bi bi-envelope'),
+        }
+        array_push(
+            $rawCandidates,
+            ...$this->fetchRawColumnList(
+                $this->prefix . 'core_settings_records',
+                "SELECT `setting_value` FROM `%s` "
+                . "WHERE `setting_key` IN ('shop.newsletter_campaigns', 'shop.newsletter_default_category') "
+                . 'AND `special_access` = 1 ORDER BY `id` ASC'
+            ),
+            ...$this->fetchRawColumnList(
+                $this->prefix . 'mod_newsletter_records',
+                'SELECT DISTINCT `campaign_public_name` FROM `%s` WHERE `special_access` = 1 ORDER BY `id` ASC LIMIT 50'
+            )
+        );
+        $names = CampaignPublicNameListParser::parse($rawCandidates) ?: [self::DEFAULT_CAMPAIGN_NAME];
+        $catalog = [];
+        foreach ($names as $idx => $name) {
+            $catalog[$name] = [
+                'code' => $name, 'label' => $name, 'is_default' => $idx === 0,
+                'icon_class' => $idx === 0 ? 'bi bi-megaphone' : 'bi bi-envelope-paper',
             ];
         }
 
-        return $catalog !== [] ? $catalog : self::DEFAULT_CATEGORIES;
+        return $catalog;
     }
 
-    private function subscriptionColumns(): string
+    public static function generateUuidV4(): string
     {
-        return '`id`, `email`, `first_name`, `last_name`, `categories`, `pending_categories`, '
-            . '`category_states_json`, `status`, `source`, `language_code`, `consent_version`, '
-            . '`subscribed_at`, `confirmed_at`, `unsubscribed_at`, `last_verification_sent_at`, '
-            . '`special_access`, `created_at`, `updated_at`';
+        $bytes = random_bytes(16);
+        $bytes[6] = chr((ord($bytes[6]) & 0x0f) | 0x40);
+        $bytes[8] = chr((ord($bytes[8]) & 0x3f) | 0x80);
+
+        return vsprintf('%s%s-%s-%s-%s-%s%s%s', str_split(bin2hex($bytes), 4));
     }
 
-    private function encodeJson(mixed $value): string
+    /**
+     * @param array<string, mixed> $params
+     * @return array<string, mixed>|null
+     */
+    private function fetchSingleRow(string $table, string $where, array $params): ?array
     {
-        if (is_string($value) && trim($value) !== '') {
-            return $value;
+        $stmt = $this->pdo->prepare("SELECT {$this->eventColumns()} FROM `{$table}` WHERE {$where} LIMIT 1");
+        $stmt->execute($params);
+        $row = $stmt->fetch(PDO::FETCH_ASSOC);
+        return is_array($row) ? $row : null;
+    }
+
+    /** @return list<mixed> */
+    private function fetchRawColumnList(string $table, string $sqlFormat): array
+    {
+        if (SqlTableSchemaHelper::getTableColumns($this->pdo, $table) === []) {
+            return [];
         }
+        $stmt = $this->pdo->query(sprintf($sqlFormat, $table));
+        return $stmt !== false ? $stmt->fetchAll(PDO::FETCH_COLUMN) : [];
+    }
 
-        return json_encode($value, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES) ?: '[]';
+    private function resolveOwnerId(mixed $explicitOwner, string $email): int
+    {
+        return (is_numeric($explicitOwner) && (int) $explicitOwner > 1)
+            ? (int) $explicitOwner : ($this->resolveVerifiedShopUserIdByEmail($email) ?? 1);
+    }
+
+    private function normalizeStatus(string $raw): string
+    {
+        $clean = strtolower(trim($raw));
+        return in_array($clean, ['subscribed', 'confirmed', 'unsubscribed', 'error'], true) ? $clean : 'subscribed';
+    }
+
+    private function normalizeAction(string $rawAction, string $status): string
+    {
+        $clean = strtolower(trim($rawAction));
+        return in_array($clean, ['subscribe', 'confirm', 'unsubscribe'], true)
+            ? $clean
+            : match ($status) {
+                'confirmed' => 'confirm', 'unsubscribed' => 'unsubscribe', default => 'subscribe',
+            };
+    }
+
+    private function nullableTrim(mixed $val, int $maxLength): ?string
+    {
+        $clean = is_scalar($val) ? trim((string) $val) : '';
+        return $clean !== '' ? mb_substr($clean, 0, $maxLength, 'UTF-8') : null;
+    }
+
+    private function encodeOptionalJson(mixed $raw): ?string
+    {
+        if (is_string($raw)) {
+            $trimmed = trim($raw);
+            return ($trimmed !== '' && $trimmed !== '{}' && $trimmed !== '[]') ? $trimmed : null;
+        }
+        if (!is_array($raw) || $raw === []) {
+            return null;
+        }
+        $encoded = json_encode($raw, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
+
+        return $encoded !== false ? $encoded : null;
+    }
+
+    private function eventColumns(): string
+    {
+        return '`id`, `event_uuid`, `campaign_public_name`, `email`, `first_name`, `last_name`, '
+            . '`contact_payload_json`, `newsletter_status`, `requested_action`, `occurred_at`, '
+            . '`ip_address`, `user_agent`, `source`, `language_code`, `consent_version`, '
+            . '`special_access`, `created_at`, `updated_at`, `created_by`, `owner`';
     }
 }

@@ -30,19 +30,33 @@ VALUES
  '{"quantity_format":"decimal_3","decimal_places":3,"allow_decimal":true}', 0, 1, 1, 1)
 ON DUPLICATE KEY UPDATE `meta_json` = VALUES(`meta_json`);
 
--- Storefront Newsletter Categories (#221) & Order Status Semantics (#104)
-UPDATE `s_core_picklist_value_records`
-SET `stage_category` = 'open',
-    `meta_json` = CASE `value`
-        WHEN 'shop_news' THEN '{"hex_color":"#206bc4","channel":"storefront"}'
-        WHEN 'shop_promotions' THEN '{"hex_color":"#2fb344","channel":"storefront"}'
-        WHEN 'product_updates' THEN '{"hex_color":"#17a2b8","channel":"storefront"}'
-        WHEN 'b2b_partner' THEN '{"hex_color":"#ae3ec9","channel":"b2b"}'
-        WHEN 'company_blog' THEN '{"hex_color":"#4263eb","channel":"cms"}'
-        ELSE `meta_json`
-    END
-WHERE `picklist_id` = 221
-  AND `value` IN ('shop_news', 'shop_promotions', 'product_updates', 'b2b_partner', 'company_blog');
+-- Storefront Newsletter Status & Requested Action (#220, #952) & Order Status Semantics (#104)
+INSERT INTO `s_core_picklist_records`
+(`id`, `module_id`, `name`, `label`, `description`, `is_active`, `is_system`, `created_by`, `owner`)
+VALUES
+(220, 130, 'newsletter_status', 'Newsletter Status',
+ 'Newsletter consent event status dictionary (subscribed, confirmed, unsubscribed, error)', 1, 1, 1, 1),
+(952, 130, 'newsletter_requested_action', 'Newsletter Requested Action',
+ 'Storefront newsletter requested action dictionary', 1, 1, 1, 1)
+ON DUPLICATE KEY UPDATE `label` = VALUES(`label`), `description` = VALUES(`description`);
+
+INSERT INTO `s_core_picklist_value_records`
+(`id`, `picklist_id`, `value`, `label`, `sort_order`, `color`, `icon_class`,
+ `is_default`, `is_active`, `created_by`, `owner`)
+VALUES
+(22001, 220, 'subscribed', 'Subscribed', 10, 'azure', 'bi bi-envelope-plus', 1, 1, 1, 1),
+(22002, 220, 'confirmed', 'Confirmed', 20, 'success', 'bi bi-check-circle', 0, 1, 1, 1),
+(22003, 220, 'unsubscribed', 'Cancelled', 30, 'secondary', 'bi bi-slash-circle', 0, 1, 1, 1),
+(22004, 220, 'error', 'Error', 40, 'danger', 'bi bi-exclamation-octagon', 0, 1, 1, 1),
+(95201, 952, 'subscribe', 'Subscribe', 10, 'azure', 'bi bi-envelope-plus', 1, 1, 1, 1),
+(95202, 952, 'confirm', 'Confirm', 20, 'success', 'bi bi-check2-circle', 0, 1, 1, 1),
+(95203, 952, 'unsubscribe', 'Unsubscribe', 30, 'secondary', 'bi bi-box-arrow-right', 0, 1, 1, 1)
+ON DUPLICATE KEY UPDATE
+    `label` = VALUES(`label`),
+    `sort_order` = VALUES(`sort_order`),
+    `color` = VALUES(`color`),
+    `icon_class` = VALUES(`icon_class`),
+    `is_default` = VALUES(`is_default`);
 
 UPDATE `s_core_picklist_value_records`
 SET `stage_category` = CASE `value`

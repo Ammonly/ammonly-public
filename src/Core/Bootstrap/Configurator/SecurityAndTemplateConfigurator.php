@@ -214,11 +214,9 @@ final class SecurityAndTemplateConfigurator implements ResettableCacheInterface
         $this->twig->addGlobal('app_debug', $appDebug);
         $this->twig->addGlobal('app_profile', $appProfile);
         $this->twig->addGlobal('app_name', $settings['appName']);
-        $isRootShop = $activeTier->isStorefront() && (
-            (defined('AMMONLY_APP_PROFILE')
-                && AppTier::tryFromProfile((string) constant('AMMONLY_APP_PROFILE'))?->isStorefront() === true)
-            || AppTier::tryFromProfile((string) ($_SERVER['AMMONLY_APP_PROFILE'] ?? ''))?->isStorefront() === true
-        );
+        $ep = $_SERVER['AMMONLY_APP_PROFILE'] ?? ($_ENV['AMMONLY_APP_PROFILE'] ?? getenv('AMMONLY_APP_PROFILE'));
+        $configuredProf = defined('AMMONLY_APP_PROFILE') ? (string) constant('AMMONLY_APP_PROFILE') : (string) $ep;
+        $isStandaloneNode = AppTier::tryFromProfile($configuredProf) === $activeTier;
         foreach ([
             'active_tier' => $activeTier->value, 'active_tier_capabilities' => $activeTier->capabilities(),
             'active_tier_display_name' => $activeTier->displayName(), 'active_tier_icon' => $activeTier->iconClass(),
@@ -229,7 +227,7 @@ final class SecurityAndTemplateConfigurator implements ResettableCacheInterface
         }
         $this->twig->addGlobal(
             'base_path',
-            \App\Core\Tier\Application\Service\TierMountPrefixResolver::resolve($activeTier, $reqUri, $isRootShop)
+            \App\Core\Tier\Application\Service\TierMountPrefixResolver::resolve($activeTier, $reqUri, $isStandaloneNode)
         );
         $isTierIndexable = !$isJsonApiUri && $indexingPolicy->isTierIndexable($activeTier);
         $this->twig->addGlobal('tier_search_indexable', $isTierIndexable);

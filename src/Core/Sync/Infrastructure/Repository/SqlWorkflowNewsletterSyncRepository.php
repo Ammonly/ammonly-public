@@ -10,57 +10,37 @@ defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
 use App\Core\Sync\Domain\Repository\WorkflowNewsletterSyncRepositoryInterface;
 use App\Core\Tier\Domain\Model\AppTier;
-use App\Modules\User\Newsletter\Infrastructure\Repository\SqlCrmNewsletterPartnerLookupRepository;
+use App\Modules\Automation\Application\Service\Dag\WorkflowNewsletterLifecycleActionHandler;
+use App\Modules\Automation\Domain\Model\WorkflowExecutionContext;
 use PDO;
 
 /**
- * MariaDB and SQLite implementation of WorkflowNewsletterSyncRepositoryInterface.
+ * MariaDB and SQLite implementation of WorkflowNewsletterSyncRepositoryInterface for `event_uuid` ledgers.
  */
 final class SqlWorkflowNewsletterSyncRepository implements WorkflowNewsletterSyncRepositoryInterface
 {
-    public const int CATEGORY_PICKLIST_ID = 221;
-    private const array SHOP_PICKLIST_MODULE_NAMES = ['shop_newsletter', 'newsletter', 'users', 'shop_customers'];
-
-    private const array CRM_COLUMNS = [
-        'id', 'first_name', 'last_name', 'email', 'categories', 'newsletter_status',
-        'related_party_ref', 'company_id', 'partner_id', 'contact_id', 'source',
-        'language_code', 'consent_version', 'category_states_json', 'subscribed_at',
-        'confirmed_at', 'unsubscribed_at', 'special_access', 'updated_at', 'created_by', 'owner',
-    ];
-
-    private const array SHOP_COLUMNS = [
-        'id', 'email', 'first_name', 'last_name', 'categories', 'pending_categories',
-        'category_states_json', 'status', 'source', 'language_code', 'consent_version',
-        'subscribed_at', 'confirmed_at', 'unsubscribed_at', 'special_access', 'updated_at', 'created_by', 'owner',
-    ];
+    public const int STATUS_PICKLIST_ID = 220;
 
     /** @var array<string, bool> */
     private array $tableExistsCache = [];
 
     private readonly PanelNewsletterTierConnectionPool $pool;
-    private readonly SqlCrmNewsletterPartnerLookupRepository $partnerLookup;
 
-    public function __construct(
-        PDO $pdo,
-        ?SqlCrmNewsletterPartnerLookupRepository $partnerLookup = null,
-        ?PanelNewsletterTierConnectionPool $pool = null
-    ) {
+    public function __construct(PDO $pdo, ?PanelNewsletterTierConnectionPool $pool = null)
+    {
         $this->pool = $pool ?? new PanelNewsletterTierConnectionPool($pdo, $pdo, $pdo);
-        $this->partnerLookup = $partnerLookup ?? new SqlCrmNewsletterPartnerLookupRepository($this->pool->crm());
     }
 
     public static function fromPanelEnvironment(PDO $panelPdo): self
     {
-        $pool = PanelNewsletterTierConnectionPool::fromEnvironment($panelPdo);
-
-        return new self($panelPdo, new SqlCrmNewsletterPartnerLookupRepository($pool->crm()), $pool);
+        return new self($panelPdo, PanelNewsletterTierConnectionPool::fromEnvironment($panelPdo));
     }
 
     public function canAccessTier(string $tier): bool
     {
         return match ($tier) {
             'crm'   => $this->tableExists(self::crmNewsletterTable()),
-            'shop'  => $this->tableExists(self::shopSubscriptionsTable()),
+            'shop'  => $this->tableExists(self::shopNewsletterTable()),
             default => false,
         };
     }
@@ -74,93 +54,95 @@ final class SqlWorkflowNewsletterSyncRepository implements WorkflowNewsletterSyn
         ) {
             return 0;
         }
-        $srcPrefix = $this->resolvePicklistSourcePrefix();
-        if ($srcPrefix === null) {
+        $srcTier = $this->resolvePicklistSourceTier();
+        if ($srcTier === null) {
             return 0;
         }
-        $this->upsertShopPicklistHeader($srcPrefix);
+        $srcPdo = $this->pool->pdoForTable($srcTier->coreTable('picklist_records'));
+        $snap = (new SqlNewsletterSharedConfigRepository($srcPdo))->readPanelPicklistSnapshot($srcTier);
 
-        return $this->upsertShopPicklistValues($srcPrefix);
+        return $snap['values'] === []
+            ? 0
+            : (new SqlNewsletterSharedConfigRepository($this->pool->shop()))
+                ->applyShopPicklistSync($snap['header'], $snap['values']);
     }
 
-    public function findShopSubscriptionById(int $shopSubId): ?array
+    public function findShopEventById(int $shopEventId): ?array
     {
-        return $shopSubId > 0
-            ? $this->fetchSingleRow(self::shopSubscriptionsTable(), self::SHOP_COLUMNS, 'id', $shopSubId)
-            : null;
+        $cols = SqlNewsletterSystemSyncRepository::SHOP_COLUMNS;
+        return $shopEventId > 0 ? $this->fetchSingleRow(self::shopNewsletterTable(), $cols, 'id', $shopEventId) : null;
     }
 
-    public function findShopSubscriptionByEmail(string $email): ?array
+    public function findShopEventByUuid(string $eventUuid): ?array
     {
-        $clean = strtolower(trim($email));
-        return $clean !== ''
-            ? $this->fetchSingleRow(self::shopSubscriptionsTable(), self::SHOP_COLUMNS, 'email', $clean) : null;
+        $clean = trim($eventUuid);
+        $cols = SqlNewsletterSystemSyncRepository::SHOP_COLUMNS;
+        return $clean !== '' ? $this->fetchSingleRow(self::shopNewsletterTable(), $cols, 'event_uuid', $clean) : null;
     }
 
-    public function findCrmNewsletterById(int $crmRecordId): ?array
+    public function findCrmEventById(int $crmEventId): ?array
     {
-        return $crmRecordId > 0
-            ? $this->fetchSingleRow(self::crmNewsletterTable(), self::CRM_COLUMNS, 'id', $crmRecordId) : null;
+        $cols = SqlNewsletterSystemSyncRepository::CRM_COLUMNS;
+        $row = $crmEventId > 0 ? $this->fetchSingleRow(self::crmNewsletterTable(), $cols, 'id', $crmEventId) : null;
+        return $row !== null ? $this->enrichCrmRow($row) : null;
     }
 
-    public function findCrmNewsletterByEmail(string $email): ?array
+    public function findCrmEventByUuid(string $eventUuid): ?array
     {
-        $clean = strtolower(trim($email));
-        return $clean !== ''
-            ? $this->fetchSingleRow(self::crmNewsletterTable(), self::CRM_COLUMNS, 'email', $clean) : null;
+        $clean = trim($eventUuid);
+        $cols = SqlNewsletterSystemSyncRepository::CRM_COLUMNS;
+        $row = $clean !== '' ? $this->fetchSingleRow(self::crmNewsletterTable(), $cols, 'event_uuid', $clean) : null;
+        return $row !== null ? $this->enrichCrmRow($row) : null;
     }
 
-    /** @param list<string> $columns @return array<string, mixed>|null */
-    private function fetchSingleRow(string $table, array $columns, string $whereCol, int|string $val): ?array
+    public function upsertCrmEvent(array $payload, ?int $existingCrmId = null): int
     {
+        $table = self::crmNewsletterTable();
         if (!$this->tableExists($table)) {
-            return null;
-        }
-        $cols = '`' . implode('`, `', $columns) . '`';
-        $stmt = $this->pool->pdoForTable($table)->prepare(
-            "SELECT {$cols} FROM `{$table}` WHERE `{$whereCol}` = :v LIMIT 1"
-        );
-        $stmt->execute([':v' => $val]);
-        $row = $stmt->fetch(PDO::FETCH_ASSOC);
-
-        return is_array($row) ? $row : null;
-    }
-
-    public function resolveCrmPartnerAndContactByEmail(string $email): ?array
-    {
-        return $this->partnerLookup->findContactAndOrganizationByEmail($email);
-    }
-    public function upsertCrmNewsletterRecord(array $payload, ?int $existingCrmId = null): int
-    {
-        return $this->upsertRecord(self::crmNewsletterTable(), self::CRM_COLUMNS, $payload, $existingCrmId);
-    }
-    public function upsertShopSubscriptionRecord(array $payload, ?int $existingShopId = null): int
-    {
-        return $this->upsertRecord(self::shopSubscriptionsTable(), self::SHOP_COLUMNS, $payload, $existingShopId);
-    }
-
-    /**
-     * @param list<string>         $columns
-     * @param array<string, mixed> $payload
-     */
-    private function upsertRecord(string $table, array $columns, array $payload, ?int $existingId): int
-    {
-        $writable = array_diff($columns, ['id']);
-        $filtered = $this->tableExists($table) ? array_intersect_key($payload, array_flip($writable)) : [];
-        if ($filtered === []) {
             return 0;
         }
-
-        if ($existingId !== null && $existingId > 0) {
-            unset($filtered['created_by'], $filtered['owner']);
-            $this->executeUpdate($table, $existingId, $filtered);
-            return $existingId;
+        $uuid = trim((string) ($payload['event_uuid'] ?? ''));
+        if (($existingCrmId === null || $existingCrmId <= 0) && $uuid !== '') {
+            $existing = $this->findCrmEventByUuid($uuid);
+            if ($existing !== null) {
+                $existingCrmId = (int) $existing['id'];
+            }
         }
 
-        $filtered['created_by'] = (int) ($filtered['created_by'] ?? 1);
-        $filtered['owner'] = (int) ($filtered['owner'] ?? 1);
+        $id = $this->upsertRecord($table, SqlNewsletterSystemSyncRepository::CRM_COLUMNS, $payload, $existingCrmId);
+        if ($id > 0 && ($existingCrmId === null || $existingCrmId <= 0) && empty($payload['contact_id'])) {
+            $ctx = new WorkflowExecutionContext('sync-' . $id, 4, 'after_create', 'newsletter', $id, $payload);
+            (new WorkflowNewsletterLifecycleActionHandler($this->pool->crm(), AppTier::crm()->prefix()))
+                ->executeFullPipeline($ctx);
+        }
 
-        return $this->executeInsert($table, $filtered);
+        return $id;
+    }
+
+    public function upsertShopEvent(array $payload, ?int $existingShopId = null): int
+    {
+        $table = self::shopNewsletterTable();
+        if (!$this->tableExists($table)) {
+            return 0;
+        }
+        if (strtolower(trim((string) ($payload['newsletter_status'] ?? ''))) === 'error') {
+            return 0;
+        }
+        $uuid = trim((string) ($payload['event_uuid'] ?? ''));
+        if (($existingShopId === null || $existingShopId <= 0) && $uuid !== '') {
+            $existing = $this->findShopEventByUuid($uuid);
+            if ($existing !== null) {
+                $existingShopId = (int) $existing['id'];
+            }
+        }
+        $isInsert = $existingShopId === null || $existingShopId <= 0;
+        if ($isInsert && empty($payload['owner']) && !empty($payload['email'])) {
+            $ownerId = $this->resolveShopOwnerByEmail((string) $payload['email']);
+            $payload['owner'] = $ownerId;
+            $payload['created_by'] = $ownerId;
+        }
+
+        return $this->upsertRecord($table, SqlNewsletterSystemSyncRepository::SHOP_COLUMNS, $payload, $existingShopId);
     }
 
     public function findShopSubscriptionIdsForReconciliation(int $limit = 100): array
@@ -176,136 +158,155 @@ final class SqlWorkflowNewsletterSyncRepository implements WorkflowNewsletterSyn
     }
 
     public function enqueueRetryJob(
-        string $sourceTier, string $targetTier, string $moduleName,
-        int $sourceRecordId, string $operation, string $errorMessage
+        string $sourceTier,
+        string $targetTier,
+        string $moduleName,
+        int $sourceRecordId,
+        string $operation,
+        string $errorMessage,
     ): void {
         $queueTable = AppTier::panel()->coreTable('sync_queue_records');
         if (!$this->tableExists($queueTable)) {
             return;
         }
-        $stmt = $this->pool->panel()->prepare(
+        $this->pool->panel()->prepare(
             "INSERT INTO `{$queueTable}` (`profile_id`, `trace_id`, `source_tier`, `target_tier`, "
             . '`module_name`, `source_record_id`, `operation`, `status`, `error_message`) '
-            . 'VALUES (2, :tid, :st, :tt, :mod, :srid, :op, \'pending\', :err)'
-        );
-        $stmt->execute([
+            . "VALUES (2, :tid, :st, :tt, :mod, :srid, :op, 'pending', :err)"
+        )->execute([
             ':tid' => bin2hex(random_bytes(16)), ':st' => $sourceTier, ':tt' => $targetTier,
             ':mod' => $moduleName, ':srid' => $sourceRecordId, ':op' => $operation,
             ':err' => substr($errorMessage, 0, 1000),
         ]);
     }
 
-    private function resolvePicklistSourcePrefix(): ?string
+    /**
+     * @param list<string> $columns
+     * @return array<string, mixed>|null
+     */
+    private function fetchSingleRow(string $table, array $columns, string $whereCol, int|string $val): ?array
     {
-        foreach ([AppTier::panel()->prefix(), AppTier::crm()->prefix()] as $prefix) {
-            if ($this->tableExists($prefix . 'core_picklist_records')
-                && $this->tableExists($prefix . 'core_picklist_value_records')) {
-                return $prefix;
+        if (!$this->tableExists($table)) {
+            return null;
+        }
+        $cols = '`' . implode('`, `', $columns) . '`';
+        $stmt = $this->pool->pdoForTable($table)->prepare(
+            "SELECT {$cols} FROM `{$table}` WHERE `{$whereCol}` = :v LIMIT 1"
+        );
+        $stmt->execute([':v' => $val]);
+        $row = $stmt->fetch(PDO::FETCH_ASSOC);
+
+        return is_array($row) ? $row : null;
+    }
+
+    /**
+     * @param array<string, mixed> $row
+     * @return array<string, mixed>
+     */
+    private function enrichCrmRow(array $row): array
+    {
+        $crmPdo = $this->pool->crm();
+        $contactId = (int) ($row['contact_id'] ?? 0);
+        $contactsTable = AppTier::crm()->moduleTable('contacts');
+        if ($contactId > 0 && $this->tableExists($contactsTable)) {
+            $stmt = $crmPdo->prepare(
+                "SELECT `email`, `first_name`, `last_name` FROM `{$contactsTable}` WHERE `id` = :id LIMIT 1"
+            );
+            $stmt->execute([':id' => $contactId]);
+            $ct = $stmt->fetch(PDO::FETCH_ASSOC);
+            if (is_array($ct)) {
+                $row['email'] = (string) ($ct['email'] ?? '');
+                $row['first_name'] = (string) ($ct['first_name'] ?? '');
+                $row['last_name'] = $ct['last_name'] ?? null;
+            }
+        }
+
+        $campaignId = (int) ($row['campaign_id'] ?? 0);
+        $campaignsTable = AppTier::crm()->moduleTable('campaigns');
+        if ($campaignId > 0 && $this->tableExists($campaignsTable)) {
+            $stmt = $crmPdo->prepare(
+                "SELECT COALESCE(NULLIF(`public_name`, ''), `name`) FROM `{$campaignsTable}` WHERE `id` = :id LIMIT 1"
+            );
+            $stmt->execute([':id' => $campaignId]);
+            $pub = trim((string) ($stmt->fetchColumn() ?: ''));
+            if ($pub !== '') {
+                $row['campaign_public_name'] = $pub;
+            }
+        }
+
+        return $row;
+    }
+
+    private function resolveShopOwnerByEmail(string $email): int
+    {
+        $usersTable = AppTier::shop()->moduleTable('users');
+        $clean = strtolower(trim($email));
+        if ($clean === '' || !$this->tableExists($usersTable)) {
+            return 1;
+        }
+        $stmt = $this->pool->shop()->prepare(
+            "SELECT `id` FROM `{$usersTable}` WHERE LOWER(`email`) = :em AND `special_access` = 1 LIMIT 1"
+        );
+        $stmt->execute([':em' => $clean]);
+        $id = (int) $stmt->fetchColumn();
+
+        return $id > 0 ? $id : 1;
+    }
+
+    /**
+     * @param list<string>         $columns
+     * @param array<string, mixed> $payload
+     */
+    private function upsertRecord(string $table, array $columns, array $payload, ?int $existingId): int
+    {
+        $writable = array_diff($columns, ['id']);
+        $filtered = [];
+        foreach ($writable as $col) {
+            if (array_key_exists($col, $payload)) {
+                $val = $payload[$col];
+                if (is_array($val)) {
+                    $encoded = json_encode($val, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
+                    $filtered[$col] = $encoded !== false ? $encoded : '{}';
+                } else {
+                    $filtered[$col] = $val;
+                }
+            }
+        }
+        if ($filtered === []) {
+            return 0;
+        }
+
+        if ($existingId !== null && $existingId > 0) {
+            unset($filtered['created_by'], $filtered['owner'], $filtered['event_uuid']);
+            $this->executeUpdate($table, $existingId, $filtered);
+
+            return $existingId;
+        }
+
+        if (trim((string) ($filtered['event_uuid'] ?? '')) === '') {
+            $bytes = random_bytes(16);
+            $bytes[6] = chr((ord($bytes[6]) & 0x0f) | 0x40);
+            $bytes[8] = chr((ord($bytes[8]) & 0x3f) | 0x80);
+            $filtered['event_uuid'] = vsprintf('%s%s-%s-%s-%s-%s%s%s', str_split(bin2hex($bytes), 4));
+        }
+        $filtered['created_by'] = (int) ($filtered['created_by'] ?? 1);
+        $filtered['owner'] = (int) ($filtered['owner'] ?? 1);
+
+        return $this->executeInsert($table, $filtered);
+    }
+
+    private function resolvePicklistSourceTier(): ?AppTier
+    {
+        foreach ([AppTier::panel(), AppTier::crm()] as $tier) {
+            if (
+                $this->tableExists($tier->coreTable('picklist_records'))
+                && $this->tableExists($tier->coreTable('picklist_value_records'))
+            ) {
+                return $tier;
             }
         }
 
         return null;
-    }
-
-    private function upsertShopPicklistHeader(string $srcPrefix): void
-    {
-        $srcTable = $srcPrefix . 'core_picklist_records';
-        $srcPdo = $this->pool->pdoForTable($srcTable);
-        $stmt = $srcPdo->prepare(
-            "SELECT `name`, `label`, `description`, `is_active` FROM `{$srcTable}` WHERE `id` = :id LIMIT 1"
-        );
-        $stmt->execute([':id' => self::CATEGORY_PICKLIST_ID]);
-        $header = $stmt->fetch(PDO::FETCH_ASSOC);
-        if (!is_array($header)) {
-            return;
-        }
-        $shopPk = AppTier::shop()->coreTable('picklist_records');
-        $shopPdo = $this->pool->shop();
-        $existsStmt = $shopPdo->prepare("SELECT 1 FROM `{$shopPk}` WHERE `id` = :id LIMIT 1");
-        $existsStmt->execute([':id' => self::CATEGORY_PICKLIST_ID]);
-        if ($existsStmt->fetchColumn() !== false) {
-            $sql = "UPDATE `{$shopPk}` SET `label` = :lbl, `description` = :dsc, `is_active` = :act WHERE `id` = :id";
-            $shopPdo->prepare($sql)->execute([
-                ':lbl' => (string) $header['label'], ':dsc' => $header['description'],
-                ':act' => (int) $header['is_active'], ':id' => self::CATEGORY_PICKLIST_ID,
-            ]);
-            return;
-        }
-        $sql = "INSERT INTO `{$shopPk}` "
-            . '(`id`, `module_id`, `name`, `label`, `description`, `is_active`, `is_system`, `status`, '
-            . '`special_access`, `created_by`, `owner`) '
-            . 'VALUES (:id, :mid, :nm, :lbl, :dsc, :act, 1, \'active\', 1, 1, 1)';
-        $shopPdo->prepare($sql)->execute([
-            ':id' => self::CATEGORY_PICKLIST_ID, ':mid' => $this->resolveShopPicklistModuleId(),
-            ':nm' => (string) $header['name'], ':lbl' => (string) $header['label'],
-            ':dsc' => $header['description'], ':act' => (int) $header['is_active'],
-        ]);
-    }
-
-    private function resolveShopPicklistModuleId(): int
-    {
-        $shopMod = AppTier::shop()->coreTable('module_records');
-        if (!$this->tableExists($shopMod)) {
-            return 0;
-        }
-        $shopPdo = $this->pool->shop();
-        foreach (self::SHOP_PICKLIST_MODULE_NAMES as $moduleName) {
-            $stmt = $shopPdo->prepare("SELECT `id` FROM `{$shopMod}` WHERE `name` = :name LIMIT 1");
-            $stmt->execute([':name' => $moduleName]);
-            $id = $stmt->fetchColumn();
-            if ($id !== false && (int) $id > 0) {
-                return (int) $id;
-            }
-        }
-
-        return 0;
-    }
-
-    private function upsertShopPicklistValues(string $srcPrefix): int
-    {
-        $srcTable = $srcPrefix . 'core_picklist_value_records';
-        $srcPdo = $this->pool->pdoForTable($srcTable);
-        $stmt = $srcPdo->prepare(
-            'SELECT `id`, `value`, `short_code`, `label`, `sort_order`, `color`, `icon_class`, '
-            . '`is_default`, `is_editable`, `is_active` '
-            . "FROM `{$srcTable}` WHERE `picklist_id` = :pid ORDER BY `sort_order`, `id`"
-        );
-        $stmt->execute([':pid' => self::CATEGORY_PICKLIST_ID]);
-        $rows = $stmt->fetchAll(PDO::FETCH_ASSOC);
-        foreach ($rows as $row) {
-            $this->upsertSingleShopPicklistValue($row);
-        }
-
-        return count($rows);
-    }
-
-    /** @param array<string, mixed> $row */
-    private function upsertSingleShopPicklistValue(array $row): void
-    {
-        $shopPkv = AppTier::shop()->coreTable('picklist_value_records');
-        $shopPdo = $this->pool->shop();
-        $valId = (int) $row['id'];
-        $check = $shopPdo->prepare("SELECT 1 FROM `{$shopPkv}` WHERE `id` = :id LIMIT 1");
-        $check->execute([':id' => $valId]);
-        $params = [
-            ':id' => $valId, ':lbl' => (string) $row['label'], ':srt' => (int) $row['sort_order'],
-            ':clr' => $row['color'], ':ico' => $row['icon_class'],
-            ':def' => (int) $row['is_default'], ':act' => (int) $row['is_active'],
-        ];
-        if ($check->fetchColumn() !== false) {
-            $sql = "UPDATE `{$shopPkv}` SET `label` = :lbl, `sort_order` = :srt, "
-                . '`color` = :clr, `icon_class` = :ico, `is_default` = :def, `is_active` = :act WHERE `id` = :id';
-            $shopPdo->prepare($sql)->execute($params);
-            return;
-        }
-        $sql = "INSERT INTO `{$shopPkv}` "
-            . '(`id`, `picklist_id`, `value`, `short_code`, `label`, `sort_order`, `color`, `icon_class`, '
-            . '`is_default`, `is_editable`, `is_active`, `created_by`, `owner`) '
-            . 'VALUES (:id, :pid, :val, :sc, :lbl, :srt, :clr, :ico, :def, :edt, :act, 1, 1)';
-        $shopPdo->prepare($sql)->execute($params + [
-            ':pid' => self::CATEGORY_PICKLIST_ID, ':val' => (string) $row['value'],
-            ':sc' => $row['short_code'], ':edt' => (int) ($row['is_editable'] ?? 1),
-        ]);
     }
 
     /** @param array<string, mixed> $fields */
@@ -345,9 +346,9 @@ final class SqlWorkflowNewsletterSyncRepository implements WorkflowNewsletterSyn
         return AppTier::crm()->moduleTable('newsletter');
     }
 
-    private static function shopSubscriptionsTable(): string
+    private static function shopNewsletterTable(): string
     {
-        return AppTier::shop()->moduleSubTable('newsletter_subscriptions');
+        return AppTier::shop()->moduleTable('newsletter');
     }
 
     /** @return list<string> */
@@ -356,7 +357,8 @@ final class SqlWorkflowNewsletterSyncRepository implements WorkflowNewsletterSyn
         [$p, $c, $s] = [AppTier::panel(), AppTier::crm(), AppTier::shop()];
 
         return [
-            self::crmNewsletterTable(), self::shopSubscriptionsTable(),
+            self::crmNewsletterTable(), self::shopNewsletterTable(),
+            $c->moduleTable('contacts'), $c->moduleTable('campaigns'), $s->moduleTable('users'),
             $p->coreTable('picklist_records'), $p->coreTable('picklist_value_records'),
             $c->coreTable('picklist_records'), $c->coreTable('picklist_value_records'),
             $s->coreTable('picklist_records'), $s->coreTable('picklist_value_records'),

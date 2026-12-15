@@ -26,7 +26,7 @@ return [
     ],
     'modules_dir'    => '',
     'modules'        => [
-        'calendar', 'carts', 'categories', 'comments', 'companies', 'contacts', 'contracts',
+        'calendar', 'campaigns', 'carts', 'categories', 'comments', 'companies', 'contacts', 'contracts',
         'cost_invoices', 'dashboard', 'dav', 'digitals', 'documents', 'emails', 'inquiries',
         'inventory', 'invoices', 'knowledge_base', 'ksef_sync_logs', 'mail_reputation',
         'mail_reputation_events', 'maps', 'newsletter', 'notifications', 'opportunities',

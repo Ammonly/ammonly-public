@@ -103,8 +103,10 @@ final class NewsletterSystemSyncDto
         }
 
         $email = strtolower(trim((string) ($this->record['email'] ?? '')));
+        $uuid = trim((string) ($this->record['event_uuid'] ?? ''));
 
         return ($this->recordId !== null && $this->recordId > 0 && $this->record !== [])
+            || $uuid !== ''
             || ($email !== '' && filter_var($email, FILTER_VALIDATE_EMAIL) !== false);
     }
 }

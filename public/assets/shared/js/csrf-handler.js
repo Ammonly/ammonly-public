@@ -300,7 +300,7 @@
 
         document.body.addEventListener('change', function (event) {
             if (event && event.isTrusted === false) return;
-            const autoSubmitInput = event.target?.closest?.('[data-auto-submit="true"]');
+            const autoSubmitInput = event.target?.closest?.('[data-auto-submit="true"], [data-auto-submit="change"]');
             const form = autoSubmitInput?.form;
             if (!form || form.tagName !== 'FORM') return;
             const rawAction = typeof form.getAttribute === 'function' ? form.getAttribute('action') : form.action;

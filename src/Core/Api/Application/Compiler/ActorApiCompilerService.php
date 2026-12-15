@@ -130,7 +130,7 @@ final class ActorApiCompilerService
                 chmod($safePath, 0600);
             }
 
-            return $next;
+            return $next + SqlProfilePermissionRepository::getInProcessMutationEpoch();
         } finally {
             flock($handle, LOCK_UN);
             fclose($handle);

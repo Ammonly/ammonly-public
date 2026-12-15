@@ -192,6 +192,27 @@ final readonly class GridRequest
     }
 
     /**
+     * Returns a copy of this request with a normalized operational tier level.
+     */
+    public function withLevel(?string $level): self
+    {
+        return new self(
+            $this->page,
+            $this->limit,
+            $this->sortColumn,
+            $this->sortDirection,
+            $this->filters,
+            $this->hasExplicitSort,
+            $this->hasExplicitDirection,
+            $this->recordStatus,
+            $this->specialAccess,
+            $level,
+            $this->search,
+            $this->reuseFacets
+        );
+    }
+
+    /**
      * Returns a copy of this request with an additional or overridden column filter.
      */
     public function withFilter(string $key, string $value): self

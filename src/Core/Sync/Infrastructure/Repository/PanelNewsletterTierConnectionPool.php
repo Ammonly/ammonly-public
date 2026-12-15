@@ -10,20 +10,13 @@ defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
 use App\Core\Database\MultiDbRouter;
 use App\Core\Exception\DatabaseConnectionException;
-use App\Core\Sync\Domain\Service\NewsletterCategoryMergeEngine;
 use App\Core\Tier\Domain\Model\AppTier;
 use App\Shared\Infrastructure\Config\InstallerConfigLoader;
 use PDO;
 use PDOException;
 
 /**
- * Tier-scoped PDO connection switcher and zero-join reconciliation comparator for Panel Newsletter sync.
- *
- * On the Panel Control Plane (`ammonly_panel`), `usr_panel` only holds DML grants on `p_*` tables while
- * `db.tiers.crm` (`usr_crm`) and `db.tiers.shop` (`usr_shop`) hold isolated grants on `c_*` and `s_*`.
- * Non-Panel tiers (`Shop`, `CRM`) have empty `db.tiers`, guaranteeing Shop never connects to CRM.
- *
- * @package App\Core\Sync\Infrastructure\Repository
+ * Tier-scoped PDO connection switcher and zero-join `event_uuid` reconciliation comparator for Panel Newsletter sync.
  */
 final readonly class PanelNewsletterTierConnectionPool
 {
@@ -33,17 +26,13 @@ final readonly class PanelNewsletterTierConnectionPool
     public function __construct(
         private PDO $panelPdo,
         ?PDO $crmPdo = null,
-        ?PDO $shopPdo = null
+        ?PDO $shopPdo = null,
     ) {
         $this->crmPdo = $crmPdo ?? $panelPdo;
         $this->shopPdo = $shopPdo ?? $panelPdo;
     }
 
-    /**
-     * Resolves isolated Panel (`p_`), CRM (`c_`), and Shop (`s_`) PDO connections when running on Panel.
-     *
-     * @param array<string, mixed>|null $config Optional configuration override for deterministic unit testing.
-     */
+    /** @param array<string, mixed>|null $config */
     public static function fromEnvironment(PDO $primaryPdo, ?array $config = null): self
     {
         if ((string) $primaryPdo->getAttribute(PDO::ATTR_DRIVER_NAME) === 'sqlite' && $config === null) {
@@ -91,16 +80,18 @@ final readonly class PanelNewsletterTierConnectionPool
     }
 
     /**
-     * Compares Shop subscriptions against CRM records in memory without cross-tier SQL JOINs.
+     * Finds Shop `s_mod_newsletter_records` IDs (`special_access = 1`, non-`error`) whose `event_uuid`
+     * does not yet exist in CRM `c_mod_newsletter_records`, without cross-tier SQL JOINs.
      *
      * @return list<int>
      */
     public function findShopReconciliationIds(int $limit = 100): array
     {
-        $shopPrefix = AppTier::shop()->prefix();
+        $shopTable = AppTier::shop()->moduleTable('newsletter');
         $shopStmt = $this->shopPdo->prepare(
-            'SELECT `id`, `email`, `status`, `category_states_json` '
-            . "FROM `{$shopPrefix}mod_newsletter_subscriptions` ORDER BY `updated_at` DESC, `id` DESC LIMIT :lim"
+            "SELECT `id`, `event_uuid` FROM `{$shopTable}` "
+            . "WHERE `special_access` = 1 AND `newsletter_status` != 'error' "
+            . 'ORDER BY `id` DESC LIMIT :lim'
         );
         $shopStmt->bindValue(':lim', max(1, $limit), PDO::PARAM_INT);
         $shopStmt->execute();
@@ -109,17 +100,15 @@ final readonly class PanelNewsletterTierConnectionPool
             return [];
         }
 
-        $crmByEmail = $this->indexCrmByEmails(array_column($shopRows, 'email'));
+        $crmByUuid = $this->indexAccessByEventUuids(
+            $this->crmPdo,
+            AppTier::crm()->moduleTable('newsletter'),
+            array_column($shopRows, 'event_uuid')
+        );
         $ids = [];
         foreach ($shopRows as $s) {
-            $email = strtolower(trim((string) ($s['email'] ?? '')));
-            $c = $crmByEmail[$email] ?? null;
-            $statesDiffer = $this->statesDiffer(
-                (string) ($s['category_states_json'] ?? ''),
-                (string) ($c['category_states_json'] ?? '')
-            );
-            $statusDiffers = (string) ($s['status'] ?? '') !== (string) ($c['newsletter_status'] ?? '');
-            if ($c === null || $statesDiffer || $statusDiffers) {
+            $uuid = trim((string) ($s['event_uuid'] ?? ''));
+            if ($uuid !== '' && !isset($crmByUuid[$uuid])) {
                 $ids[] = (int) $s['id'];
             }
         }
@@ -128,16 +117,17 @@ final readonly class PanelNewsletterTierConnectionPool
     }
 
     /**
-     * Compares CRM newsletter records against Shop subscriptions in memory without cross-tier SQL JOINs.
+     * Finds valid CRM `c_mod_newsletter_records` IDs (`newsletter_status != 'error'`) missing in Shop
+     * or soft-deleted in CRM while still active in Shop, without cross-tier SQL JOINs.
      *
      * @return list<int>
      */
     public function findCrmReconciliationIds(int $limit = 100): array
     {
-        $crmPrefix = AppTier::crm()->prefix();
+        $crmTable = AppTier::crm()->moduleTable('newsletter');
         $crmStmt = $this->crmPdo->prepare(
-            'SELECT `id`, `email`, `newsletter_status`, `category_states_json`, `special_access` '
-            . "FROM `{$crmPrefix}mod_newsletter_records` ORDER BY `updated_at` DESC, `id` DESC LIMIT :lim"
+            "SELECT `id`, `event_uuid`, `newsletter_status`, `special_access` FROM `{$crmTable}` "
+            . "WHERE `newsletter_status` != 'error' ORDER BY `id` DESC LIMIT :lim"
         );
         $crmStmt->bindValue(':lim', max(1, $limit), PDO::PARAM_INT);
         $crmStmt->execute();
@@ -146,12 +136,20 @@ final readonly class PanelNewsletterTierConnectionPool
             return [];
         }
 
-        $shopByEmail = $this->indexShopByEmails(array_column($crmRows, 'email'));
+        $shopAccessByUuid = $this->indexAccessByEventUuids(
+            $this->shopPdo,
+            AppTier::shop()->moduleTable('newsletter'),
+            array_column($crmRows, 'event_uuid')
+        );
         $ids = [];
         foreach ($crmRows as $c) {
-            $email = strtolower(trim((string) ($c['email'] ?? '')));
-            $s = $shopByEmail[$email] ?? null;
-            if ($this->crmRowNeedsShopSync($c, $s)) {
+            $uuid = trim((string) ($c['event_uuid'] ?? ''));
+            if ($uuid === '') {
+                continue;
+            }
+            $crmAccess = (int) ($c['special_access'] ?? 1);
+            $shopAccess = $shopAccessByUuid[$uuid] ?? null;
+            if (($crmAccess === 1 && $shopAccess === null) || ($crmAccess !== 1 && $shopAccess === 1)) {
                 $ids[] = (int) $c['id'];
             }
         }
@@ -160,90 +158,38 @@ final readonly class PanelNewsletterTierConnectionPool
     }
 
     /**
-     * @param array<string, mixed>      $crmRow
-     * @param array<string, mixed>|null $shopRow
+     * @param list<mixed> $rawUuids
+     * @return array<string, int>
      */
-    private function crmRowNeedsShopSync(array $crmRow, ?array $shopRow): bool
+    private function indexAccessByEventUuids(PDO $pdo, string $table, array $rawUuids): array
     {
-        $specialAccess = (int) ($crmRow['special_access'] ?? 1);
-        if ($shopRow === null) {
-            return $specialAccess === 1;
-        }
-        $statesDiffer = $this->statesDiffer(
-            (string) ($crmRow['category_states_json'] ?? ''),
-            (string) ($shopRow['category_states_json'] ?? '')
-        );
-        $statusDiffers = (string) ($crmRow['newsletter_status'] ?? '') !== (string) ($shopRow['status'] ?? '');
-        $revokedInCrm = $specialAccess !== 1 && (string) ($shopRow['status'] ?? '') !== 'unsubscribed';
-
-        return $statesDiffer || $statusDiffers || $revokedInCrm;
-    }
-
-    private function statesDiffer(string $leftJson, string $rightJson): bool
-    {
-        if ($leftJson === $rightJson) {
-            return false;
-        }
-        $engine = new NewsletterCategoryMergeEngine();
-
-        return $engine->parseCategoryStates($leftJson) != $engine->parseCategoryStates($rightJson);
-    }
-
-    /**
-     * @param list<mixed> $rawEmails
-     * @return array<string, array<string, mixed>>
-     */
-    private function indexCrmByEmails(array $rawEmails): array
-    {
-        return $this->indexRowsByEmail(
-            $this->crmPdo,
-            AppTier::crm()->moduleTable('newsletter'),
-            '`email`, `newsletter_status`, `category_states_json`',
-            $rawEmails
-        );
-    }
-
-    /**
-     * @param list<mixed> $rawEmails
-     * @return array<string, array<string, mixed>>
-     */
-    private function indexShopByEmails(array $rawEmails): array
-    {
-        return $this->indexRowsByEmail(
-            $this->shopPdo,
-            AppTier::shop()->prefix() . 'mod_newsletter_subscriptions',
-            '`email`, `status`, `category_states_json`',
-            $rawEmails
-        );
-    }
-
-    /**
-     * @param list<mixed> $rawEmails
-     * @return array<string, array<string, mixed>>
-     */
-    private function indexRowsByEmail(PDO $pdo, string $table, string $cols, array $rawEmails): array
-    {
-        $emails = array_values(array_unique(array_filter(
-            array_map(static fn(mixed $e): string => strtolower(trim((string) $e)), $rawEmails),
-            static fn(string $e): bool => $e !== ''
+        $uuids = array_values(array_unique(array_filter(
+            array_map(static fn(mixed $u): string => trim((string) $u), $rawUuids),
+            static fn(string $u): bool => $u !== ''
         )));
-        if ($emails === []) {
+        if ($uuids === []) {
             return [];
         }
 
         $placeholders = [];
         $params = [];
-        foreach ($emails as $idx => $email) {
-            $key = ":e{$idx}";
+        foreach ($uuids as $idx => $uuid) {
+            $key = ":u{$idx}";
             $placeholders[] = $key;
-            $params[$key] = $email;
+            $params[$key] = $uuid;
         }
 
-        $stmt = $pdo->prepare("SELECT {$cols} FROM `{$table}` WHERE `email` IN (" . implode(', ', $placeholders) . ')');
+        $stmt = $pdo->prepare(
+            "SELECT `event_uuid`, `special_access` FROM `{$table}` "
+            . 'WHERE `event_uuid` IN (' . implode(', ', $placeholders) . ')'
+        );
         $stmt->execute($params);
         $indexed = [];
         foreach ($stmt->fetchAll(PDO::FETCH_ASSOC) as $row) {
-            $indexed[strtolower(trim((string) ($row['email'] ?? '')))] = $row;
+            $u = trim((string) ($row['event_uuid'] ?? ''));
+            if ($u !== '') {
+                $indexed[$u] = (int) ($row['special_access'] ?? 1);
+            }
         }
 
         return $indexed;
@@ -254,11 +200,13 @@ final readonly class PanelNewsletterTierConnectionPool
     {
         try {
             $tierDb = InstallerConfigLoader::resolveTierDbConfig($tier, $rootConfig);
+
             return (new MultiDbRouter(['default' => $tierDb]))->getConnection('default');
         } catch (DatabaseConnectionException | PDOException $e) {
             error_log(
                 '[PanelNewsletterTierConnectionPool] Tier DB fallback (' . $tier->value . '): ' . $e->getMessage()
             );
+
             return $fallback;
         }
     }

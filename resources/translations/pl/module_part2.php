@@ -92,4 +92,20 @@ return [
     'Approved Reviews' => 'Zatwierdzone opinie',
     'Storefront customer product reviews, star ratings, moderation, and seller replies' =>
         'Opinie klientów ze sklepu, oceny gwiazdkowe, moderacja oraz odpowiedzi sprzedawcy',
+    'campaigns' => 'Kampanie',
+    'Campaigns' => 'Kampanie',
+    'Campaign' => 'Kampania',
+    'Marketing Campaigns' => 'Kampanie marketingowe',
+    'shop_newsletter' => 'Newsletter sklepu',
+    'Storefront Newsletter' => 'Newsletter sklepu',
+    'Marketing campaigns across channels (Newsletter, LinkedIn, Google Ads, Phone, Email) '
+        . 'with goals, budgets, public names, and M:M contact tracking' =>
+        'Kampanie marketingowe w kanałach (Newsletter, LinkedIn, Google Ads, Telefon, E-mail) '
+        . 'z celami, budżetami, nazwami publicznymi i powiązaniami M:M kontaktów',
+    'Immutable append-only newsletter event ledger (subscribe, confirm, unsubscribe, error) '
+        . 'linked to Contacts and Campaigns' =>
+        'Niezmienny rejestr zdarzeń newslettera (zapis, potwierdzenie, wypisanie, błąd) '
+        . 'powiązany z Kontaktami i Kampaniami',
+    'Per-user storefront newsletter event ledger (subscribe, confirm, unsubscribe)' =>
+        'Izolowany per użytkownik rejestr zdarzeń newslettera w sklepie (zapis, potwierdzenie, wypisanie)',
 ];

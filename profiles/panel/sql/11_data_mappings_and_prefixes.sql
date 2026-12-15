@@ -224,6 +224,7 @@ SELECT
         WHEN 'inquiries' THEN 'INQ'
         WHEN 'carts' THEN 'CRT'
         WHEN 'reviews' THEN 'REV'
+        WHEN 'campaigns' THEN 'CMP'
         WHEN 'products' THEN 'PR'
         WHEN 'services' THEN 'US'
         WHEN 'digitals' THEN 'CY'

@@ -30,6 +30,15 @@
         return { modStr: String(targetModule || "").trim(), idStr: String(targetId ?? "").trim(), text };
     }
 
+    function buildSafeEntityHref(modStr, idStr) {
+        if (!/^[a-z0-9_-]+$/i.test(modStr) || !/^\d+$/.test(idStr)) return "#";
+        const rawHref = `/${modStr}/${idStr}`;
+        const base = document.body?.dataset?.basePath || "";
+        const prefixed = globalThis.AmmonlyUtils?.prefixPath?.(rawHref)
+            ?? (base && !rawHref.startsWith(`${base}/`) ? `${base}${rawHref}` : rawHref);
+        return sanitizeRelationHref(prefixed);
+    }
+
     function sanitizeRelationHref(prefixedHref) {
         if (typeof globalThis.AmmonlySafeRedirector?.sanitizeUrl === "function") {
             return globalThis.AmmonlySafeRedirector.sanitizeUrl(prefixedHref, "#");
@@ -55,7 +64,25 @@
         return (Array.isArray(parts) ? parts : []).map((p) => String(p ?? "").trim())
             .filter(Boolean).map((label) => ({ label, color: "primary", icon: "" }));
     }
-
+    function buildMultiSelectBadgeEl(badge, relModule, canViewRel) {
+        const color = SAFE_COLORS.has(String(badge?.color || "")) ? badge.color : "primary";
+        const canLink = canViewRel !== false && canViewRel !== 0 && badge?.linkable !== false && badge?.id;
+        const mod = String(badge?.module || relModule || "").trim();
+        const href = canLink ? buildSafeEntityHref(mod, `${badge.id}`) : "#";
+        const pill = Object.assign(document.createElement(href !== "#" ? "a" : "span"), {
+            className: `badge bg-${color}-subtle text-${color} border border-${color}-subtle ` +
+                "text-decoration-none d-inline-flex align-items-center gap-1",
+        });
+        if (href !== "#") pill.href = href;
+        const iconStr = String(badge?.icon || "").trim();
+        if (/^bi[\w -]{1,48}$/.test(iconStr)) {
+            const iconEl = Object.assign(document.createElement("i"), { className: `${iconStr} small` });
+            iconEl.setAttribute("aria-hidden", "true");
+            pill.appendChild(iconEl);
+        }
+        pill.appendChild(document.createTextNode(__t(String(badge?.label || badge?.raw || ""))));
+        return pill;
+    }
     const specialized = {
         text_area: function (val, key) {
             const str = formatValue(val);
@@ -102,7 +129,6 @@
             a.style.maxWidth = "220px";
             return a;
         },
-
         datetime_picker: function (val) {
             const str = formatValue(val).trim();
             if (str === "") return document.createTextNode("-");
@@ -238,7 +264,7 @@
             return container;
         },
 
-        multi_select: function (val, key, record) {
+        multi_select: function (val, key, record, relModule, _moduleName, canViewRel) {
             const items = parseMultiSelectBadges(val, key, record);
             if (items.length === 0) return document.createTextNode("-");
             const allLabels = items.map((b) => __t(String(b?.label || b?.raw || ""))).filter(Boolean);
@@ -246,19 +272,7 @@
                 className: "d-inline-flex flex-wrap align-items-center gap-1", title: allLabels.join(", "),
             });
             for (const badge of items.slice(0, 3)) {
-                const color = SAFE_COLORS.has(String(badge?.color || "")) ? badge.color : "primary";
-                const pill = Object.assign(document.createElement("span"), {
-                    className: `badge bg-${color}-subtle text-${color} border border-${color}-subtle ` +
-                        "d-inline-flex align-items-center gap-1",
-                });
-                const iconStr = String(badge?.icon || "").trim();
-                if (/^bi[\w -]{1,48}$/.test(iconStr)) {
-                    const iconEl = Object.assign(document.createElement("i"), { className: `${iconStr} small` });
-                    iconEl.setAttribute("aria-hidden", "true");
-                    pill.appendChild(iconEl);
-                }
-                pill.appendChild(document.createTextNode(__t(String(badge?.label || badge?.raw || ""))));
-                wrap.appendChild(pill);
+                wrap.appendChild(buildMultiSelectBadgeEl(badge, relModule, canViewRel));
             }
             if (items.length > 3) {
                 wrap.appendChild(Object.assign(document.createElement("span"), {
@@ -291,12 +305,7 @@
             if (canViewRel === false || canViewRel === 0 || isUnlinked) {
                 return Object.assign(document.createElement("span"), { textContent: text });
             }
-            if (!/^[a-z0-9_-]+$/i.test(modStr) || !/^\d+$/.test(idStr)) return document.createTextNode(text);
-            const rawHref = `/${modStr}/${idStr}`;
-            const base = document.body?.dataset?.basePath || "";
-            const prefixedHref = globalThis.AmmonlyUtils?.prefixPath?.(rawHref)
-                ?? (base && !rawHref.startsWith(`${base}/`) ? `${base}${rawHref}` : rawHref);
-            const safeHref = sanitizeRelationHref(prefixedHref);
+            const safeHref = buildSafeEntityHref(modStr, idStr);
             if (safeHref === "#") return document.createTextNode(text);
             const a = Object.assign(document.createElement("a"), {
                 href: safeHref, title: text, textContent: text,
@@ -306,7 +315,6 @@
             Object.assign(a.style, { maxWidth: "260px", verticalAlign: "middle" });
             return a;
         },
-
         virtual_composite: function (val, key) {
             const str = formatValue(val).trim();
             if (str === "" || str === "-") return document.createTextNode("-");
@@ -319,7 +327,6 @@
             } else { span.textContent = str; }
             return span;
         },
-
         qrcode: function (val) {
             const str = formatValue(val).trim();
             if (str === "") return document.createTextNode("-");
@@ -334,19 +341,16 @@
             span.appendChild(document.createTextNode("QR"));
             return span;
         },
-
         editor_fullscreen: function (val) {
             const str = formatValue(val).trim();
             if (str === "") return document.createTextNode("-");
             const plain = new DOMParser().parseFromString(str, "text/html").body.textContent || "";
             const truncated = plain.length > 70 ? plain.slice(0, 67) + "..." : plain;
             return Object.assign(document.createElement("span"), {
-                className: "d-inline-flex align-items-center gap-1 text-truncate",
-                title: plain,
+                className: "d-inline-flex align-items-center gap-1 text-truncate", title: plain,
                 innerHTML: `<i class="bi bi-file-earmark-richtext text-secondary small"></i> ${escapeHtml(truncated)}`,
             });
         },
-
         sla_countdown_badge: function (val, _key, record) {
             const str = formatValue(val).trim().replace(/\.\d{1,6}$/, "");
             if (str === "") return document.createTextNode("-");
@@ -386,7 +390,8 @@
         "1019": specialized.editor_fullscreen, rich_editor: specialized.editor_fullscreen,
         wysiwyg: specialized.editor_fullscreen, "8004": specialized.sla_countdown_badge,
         "6014": specialized.color_picker, business_hours_schedule: specialized.color_picker,
-        "6015": specialized.multi_select,
+        "6015": specialized.multi_select, relation_mm_badges: specialized.multi_select,
+        "7010": specialized.multi_select,
     });
 
     globalThis.AmmonlyGridSpecializedRenderers = { renderers: specialized };

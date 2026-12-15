@@ -19,13 +19,13 @@ use PDOException;
 
 /**
  * Tier-scoped persistence for shared Newsletter configuration (`newsletter.shared_signing_secret` encrypted
- * at rest via AES-256-GCM, `newsletter.storefront_base_url`, `newsletter.default_language`, and Picklist `#221`).
+ * at rest via AES-256-GCM, `newsletter.storefront_base_url`, `newsletter.default_language`, and Picklist `#220`).
  *
  * @package App\Core\Sync\Infrastructure\Repository
  */
 final readonly class SqlNewsletterSharedConfigRepository
 {
-    public const int CATEGORY_PICKLIST_ID = 221;
+    public const int CATEGORY_PICKLIST_ID = 220;
     public const string SETTING_SIGNING_SECRET = 'newsletter.shared_signing_secret';
     public const string SETTING_STOREFRONT_URL = 'newsletter.storefront_base_url';
     public const string SETTING_UNSUB_TTL_DAYS = 'newsletter.unsubscribe_link_ttl_days';
@@ -157,11 +157,11 @@ final readonly class SqlNewsletterSharedConfigRepository
     }
 
     /** @return array{header: ?array<string, mixed>, values: list<array<string, mixed>>} */
-    public function readPanelPicklistSnapshot(): array
+    public function readPanelPicklistSnapshot(?AppTier $sourceTier = null): array
     {
-        $panel = AppTier::panel();
-        $pkTable = $panel->coreTable('picklist_records');
-        $valTable = $panel->coreTable('picklist_value_records');
+        $tier = $sourceTier ?? AppTier::panel();
+        $pkTable = $tier->coreTable('picklist_records');
+        $valTable = $tier->coreTable('picklist_value_records');
         if (!$this->hasTable($pkTable) || !$this->hasTable($valTable)) {
             return ['header' => null, 'values' => []];
         }

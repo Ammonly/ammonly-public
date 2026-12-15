@@ -181,9 +181,13 @@ final readonly class WorkflowOwnerContextResolver
             'action_evaluate_ticket_sla'    => ['tickets', 'edit'],
             'action_lookup_contact'         => ['contacts', 'view'],
             'action_create_comment'         => ['comments', 'create'],
-            'action_archive_to_documents'   => ['documents', 'create'],
-            'action_send_newsletter'        => ['newsletter', 'view'],
-            'cadence_step'                  => ['calendar', 'create'],
+            'action_archive_to_documents'         => ['documents', 'create'],
+            'action_send_newsletter'              => ['newsletter', 'view'],
+            'action_newsletter_resolve_contact'   => ['contacts', 'create'],
+            'action_newsletter_evaluate_campaign' => ['campaigns', 'view'],
+            'action_newsletter_link_campaign_mm'  => ['campaigns', 'edit'],
+            'action_newsletter_finalize_status'   => ['newsletter', 'edit'],
+            'cadence_step'                        => ['calendar', 'create'],
             'action_cadence_step'           => ['calendar', 'create'],
         ];
         if (isset($crossMap[$nodeType])) {

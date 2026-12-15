@@ -45,6 +45,12 @@ VALUES
  0, 1, 0, 0, 0, 0, 54, 3801, NULL, NULL,
  NULL, NULL, NULL, NULL, NULL, NULL, NULL, 'Select or type a new tag...',
  1, 1, 1),
+(38, 'campaigns', 'cnt.id', 'Campaigns', 7010,
+ 0, 1, 0, 0, 0, 1, 54, 3801, NULL, 'campaigns',
+ 'c_mod_campaigns_records', 'id', 'name', NULL,
+ '{"pivot_table":"c_rel_campaigns_contacts_records","source_fk":"contact_id","target_fk":"campaign_id"}',
+ NULL, NULL, NULL,
+ 1, 1, 1),
 (38, 'parent_id', 'cnt.parent_id', 'Parent', 7001,
  1, 1, 0, 0, 0, 0, 55, 3801, NULL, 'contacts',
  'c_mod_contacts_records', 'id', 'first_name,last_name', NULL, NULL, NULL, NULL, NULL,
@@ -68,8 +74,8 @@ VALUES
  NULL, NULL, NULL, NULL, NULL, NULL, NULL, '+48 987 654 321',
  1, 1, 1),
 (38, 'email', 'cnt.email', 'Email', 1003,
- 1, 1, 0, 0, 0, 0, 130, 3802, NULL, NULL,
- NULL, NULL, NULL, NULL, NULL, NULL, NULL, 'john.doe@example.com',
+ 1, 1, 0, 1, 0, 0, 130, 3802, NULL, NULL,
+ NULL, NULL, NULL, NULL, '{"max_length":191}', NULL, NULL, 'john.doe@example.com',
  1, 1, 1),
 (38, 'secondary_email', 'cnt.secondary_email', 'Secondary Email', 1003,
  1, 1, 0, 0, 0, 0, 140, 3802, NULL, NULL,
@@ -211,6 +217,11 @@ WHERE `module_id` = 38
       'address_street', 'address_building_number', 'address_apartment_number',
       'address_postal_code', 'address_city', 'address_country'
   );
+
+UPDATE `p_core_field_records`
+SET `hidden_views` = 'create,edit'
+WHERE `module_id` = 38
+  AND `field_key` = 'campaigns';
 
 UPDATE `p_core_field_records`
 SET `is_global_search` = 1

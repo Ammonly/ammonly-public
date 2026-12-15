@@ -167,10 +167,11 @@ final readonly class SystemLevelResolver implements SystemLevelResolverInterface
         );
     }
 
-    private static function resolvePairedCrossTierInstance(AppTier $targetTier): ?UserInstance
-    {
-        $peerStore = new ClusterPeerKeyStore();
-        $peer = $peerStore->getPeer($targetTier);
+    private static function resolvePairedCrossTierInstance(
+        AppTier $targetTier,
+        ?ClusterPeerKeyStore $peerStore = null,
+    ): ?UserInstance {
+        $peer = ($peerStore ?? new ClusterPeerKeyStore())->getPeer($targetTier);
         $peerUrl = is_array($peer) ? rtrim(trim((string) ($peer['api_base_url'] ?? '')), '/') : '';
         if ($peerUrl === '') {
             return null;
@@ -179,14 +180,11 @@ final readonly class SystemLevelResolver implements SystemLevelResolverInterface
 
         return new UserInstance(
             id: $targetTier->tierId(), name: $targetTier->displayName(), environment: 'production',
-            apiBaseUrl: $sysUrl, apiBearerToken: (string) ($peerStore->resolvePairedBearerToken($targetTier) ?? ''),
-            isActive: true, useInterTierSignatureAuth: true,
+            apiBaseUrl: $sysUrl, apiBearerToken: '', isActive: true, useInterTierSignatureAuth: true,
         );
     }
 
-    /**
-     * Builds the canonical System-plane endpoint (`/api/v1/{tier}/system/...`), including `Panel -> Panel`.
-     */
+    /** Builds the canonical System-plane endpoint (`/api/v1/{tier}/system/...`), including `Panel -> Panel`. */
     public static function resolveSystemPlaneEndpoint(AppTier $targetTier, string $subPath = ''): string
     {
         $clean = ltrim(trim($subPath), '/');

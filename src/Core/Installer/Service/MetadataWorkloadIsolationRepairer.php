@@ -46,17 +46,15 @@ final readonly class MetadataWorkloadIsolationRepairer
         $modTable = $safePrefix . 'core_module_records';
         if ($cfgSql !== '' && isset($existingTables[$modTable])) {
             $qMod = SqlIdentifierValidator::quote($modTable);
-            if ($safePrefix === $panelPrefix && $this->hasColumn($modTable, 'is_configuration', $driver)) {
+            if ($this->hasColumn($modTable, 'is_configuration', $driver)) {
                 $repairs += $this->execAffected(
                     "UPDATE {$qMod} SET `is_configuration` = 1 "
                     . "WHERE `name` IN ({$cfgSql}) AND `is_configuration` = 0"
                 );
             }
-            if ($safePrefix === AppTier::panel()->prefix()) {
-                $repairs += $this->seedPanelModulesConfigurationField($driver, $existingTables);
-            } else {
-                $repairs += $this->pruneWorkloadConfigurationModules($safePrefix, $qMod, $cfgSql, $existingTables);
-            }
+            $repairs += $safePrefix === $panelPrefix
+                ? $this->seedPanelModulesConfigurationField($driver, $existingTables)
+                : $this->pruneWorkloadConfigurationModules($safePrefix, $qMod, $cfgSql, $existingTables);
         }
         $repairs += $this->normalizeLockoutActionsAndTicketPicklists($safePrefix, $existingTables);
 
@@ -84,10 +82,10 @@ final readonly class MetadataWorkloadIsolationRepairer
         $tierId = $tierDesc !== null ? $tierDesc->id : 0;
         if (isset($existingTables[AppTier::panel()->coreTable('module_records')])) {
             $extraAllowed = $prefix === $shopPrefix ? ['shop_shipping_methods', 'shop_payment_methods'] : [];
+            $sysWorkload = BootstrapModuleCatalogConfig::getStringList('workload_system_modules');
             $allowedNames = array_values(array_unique(array_filter(
-                ['users', ...$extraAllowed, ...\App\Core\Tier\Application\Policy\TierDescriptorCompatHelper::modules(
-                    $tierDesc
-                )],
+                ['users', ...$extraAllowed, ...$sysWorkload,
+                    ...\App\Core\Tier\Application\Policy\TierDescriptorCompatHelper::modules($tierDesc)],
                 static fn(string $n): bool => preg_match('/^[a-z0-9_]+$/', $n) === 1
                     && !in_array($n, MetadataCatalogRepairer::PANEL_ONLY_MODULES, true)
             )));

@@ -8,12 +8,12 @@ namespace App\Modules\User\Presentation\Api;
 
 defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
+use App\Core\Security\Http\ClientIpResolver;
 use App\Core\Security\Http\IpRangeMatcher;
 use App\Core\Tier\Application\Service\TierPrefixResolver;
 use App\Core\Tier\Domain\Model\AppTier;
 use App\Shared\Infrastructure\Security\TrustedDomainService;
 use Psr\Http\Message\ServerRequestInterface;
-use Yiisoft\ProxyMiddleware\TrustedHostsNetworkResolver;
 
 /**
  * Resolves verified client IP address and HTTP protocol version from PSR-7 request and proxy headers.
@@ -30,7 +30,7 @@ final readonly class AuthUserContextResolver
      */
     public function resolveClientIp(ServerRequestInterface $request): string
     {
-        $proxyAttrIp = $request->getAttribute(TrustedHostsNetworkResolver::ATTRIBUTE_REQUEST_CLIENT_IP);
+        $proxyAttrIp = $request->getAttribute(ClientIpResolver::ATTRIBUTE_REQUEST_CLIENT_IP);
         if (is_string($proxyAttrIp) && filter_var($proxyAttrIp, FILTER_VALIDATE_IP) !== false) {
             return $proxyAttrIp;
         }

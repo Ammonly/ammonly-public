@@ -41,7 +41,7 @@ final class SystemRequirementsChecker implements SystemRequirementsCheckerInterf
     ];
 
     /** @var string Minimum supported PHP version. */
-    private const string MIN_PHP_VERSION = '8.4.0';
+    private const string MIN_PHP_VERSION = '8.6.0';
 
     /** @var int Minimum required PHP memory limit in bytes (128 MiB). */
     private const int MIN_MEMORY_BYTES = 134_217_728;

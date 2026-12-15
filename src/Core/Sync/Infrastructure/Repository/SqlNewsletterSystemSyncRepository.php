@@ -9,17 +9,16 @@ namespace App\Core\Sync\Infrastructure\Repository;
 defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
 use App\Core\Database\Security\SqlIdentifierValidator;
-use App\Core\Engine\Application\Transformer\PolymorphicRelationTransformer;
 use App\Core\Engine\Infrastructure\Schema\SqlTableSchemaHelper;
 use App\Core\Security\Encryption\EncryptionServiceInterface;
 use App\Core\Tier\Domain\Model\AppTier;
+use App\Modules\Automation\Application\Service\Dag\WorkflowNewsletterLifecycleActionHandler;
+use App\Modules\Automation\Domain\Model\WorkflowExecutionContext;
 use PDO;
 
 /**
- * Tier-scoped subscription persistence helper for System-Plane Newsletter synchronization
+ * Tier-scoped event ledger persistence helper for System-Plane Newsletter synchronization
  * (`/api/v1/system/sync/newsletter`), composing `SqlNewsletterSharedConfigRepository` for shared secrets & picklists.
- *
- * @package App\Core\Sync\Infrastructure\Repository
  */
 final readonly class SqlNewsletterSystemSyncRepository
 {
@@ -28,17 +27,18 @@ final readonly class SqlNewsletterSystemSyncRepository
     public const string SETTING_STOREFRONT_URL = SqlNewsletterSharedConfigRepository::SETTING_STOREFRONT_URL;
     public const string SETTING_UNSUB_TTL_DAYS = SqlNewsletterSharedConfigRepository::SETTING_UNSUB_TTL_DAYS;
 
-    private const array CRM_COLUMNS = [
-        'id', 'first_name', 'last_name', 'email', 'categories', 'newsletter_status',
-        'related_party_ref', 'company_id', 'partner_id', 'contact_id', 'source',
-        'language_code', 'consent_version', 'category_states_json', 'subscribed_at',
-        'confirmed_at', 'unsubscribed_at', 'special_access', 'updated_at', 'created_by', 'owner',
+    public const array CRM_COLUMNS = [
+        'id', 'event_uuid', 'contact_id', 'campaign_id', 'campaign_public_name',
+        'newsletter_status', 'requested_action', 'error_reason', 'occurred_at',
+        'ip_address', 'user_agent', 'source', 'language_code', 'consent_version',
+        'raw_contact_payload_json', 'special_access', 'updated_at', 'created_by', 'owner',
     ];
 
-    private const array SHOP_COLUMNS = [
-        'id', 'email', 'first_name', 'last_name', 'categories', 'pending_categories',
-        'category_states_json', 'status', 'source', 'language_code', 'consent_version',
-        'subscribed_at', 'confirmed_at', 'unsubscribed_at', 'special_access', 'updated_at', 'created_by', 'owner',
+    public const array SHOP_COLUMNS = [
+        'id', 'event_uuid', 'campaign_public_name', 'email', 'first_name', 'last_name',
+        'contact_payload_json', 'newsletter_status', 'requested_action', 'occurred_at',
+        'ip_address', 'user_agent', 'source', 'language_code', 'consent_version',
+        'special_access', 'updated_at', 'created_by', 'owner',
     ];
 
     private SqlNewsletterSharedConfigRepository $configRepo;
@@ -57,23 +57,32 @@ final readonly class SqlNewsletterSystemSyncRepository
     }
 
     /** @return array<string, mixed>|null */
-    public function findTierSubscription(AppTier $tier, ?int $id, ?string $email): ?array
-    {
+    public function findTierSubscription(
+        AppTier $tier,
+        ?int $id,
+        ?string $email = null,
+        ?string $eventUuid = null,
+    ): ?array {
         [$table, $cols] = $this->resolveTierTableAndColumns($tier);
-        $cleanEmail = strtolower(trim((string) $email));
-        $hasCriteria = ($id !== null && $id > 0) || $cleanEmail !== '';
-        if ($table === null || !$hasCriteria || !$this->hasTable($table)) {
+        if ($table === null || !$this->hasTable($table)) {
             return null;
         }
-        $selectCols = '`' . implode('`, `', $cols) . '`';
-        $whereSql = ($id !== null && $id > 0) ? '`id` = :val' : '`email` = :val';
-        $paramVal = ($id !== null && $id > 0) ? $id : $cleanEmail;
+        $cleanUuid = trim((string) $eventUuid);
+        $cleanEmail = strtolower(trim((string) $email));
 
-        $stmt = $this->pdo->prepare("SELECT {$selectCols} FROM `{$table}` WHERE {$whereSql} LIMIT 1");
-        $stmt->execute([':val' => $paramVal]);
-        $row = $stmt->fetch(PDO::FETCH_ASSOC);
+        if ($id !== null && $id > 0) {
+            $row = $this->selectOne($table, $cols, '`id` = :val', $id);
+        } elseif ($cleanUuid !== '') {
+            $row = $this->selectOne($table, $cols, '`event_uuid` = :val', $cleanUuid);
+        } elseif ($cleanEmail !== '' && $tier->isStorefront()) {
+            $row = $this->selectOne($table, $cols, '`email` = :val', $cleanEmail);
+        } elseif ($cleanEmail !== '' && $tier === AppTier::crm()) {
+            $row = $this->findLatestCrmEventByContactEmail($table, $cols, $cleanEmail);
+        } else {
+            return null;
+        }
 
-        return is_array($row) ? $row : null;
+        return ($row !== null && $tier === AppTier::crm()) ? $this->enrichCrmRow($row) : $row;
     }
 
     /** @return list<array<string, mixed>> */
@@ -86,46 +95,242 @@ final readonly class SqlNewsletterSystemSyncRepository
         $safeLimit = max(1, min(250, $limit));
         $selectCols = '`' . implode('`, `', $cols) . '`';
         $stmt = $this->pdo->query(
-            "SELECT {$selectCols} FROM `{$table}` ORDER BY `updated_at` DESC, `id` DESC LIMIT {$safeLimit}"
+            "SELECT {$selectCols} FROM `{$table}` ORDER BY `id` DESC LIMIT {$safeLimit}"
         );
-        if ($stmt === false) {
-            return [];
+        $rows = $stmt !== false ? $stmt->fetchAll(PDO::FETCH_ASSOC) : [];
+        if ($tier !== AppTier::crm()) {
+            return $rows;
         }
 
-        return $stmt->fetchAll(PDO::FETCH_ASSOC);
+        $enriched = [];
+        foreach ($rows as $row) {
+            $enriched[] = $this->enrichCrmRow($row);
+        }
+
+        return $enriched;
     }
 
     /** @param array<string, mixed> $payload */
     public function upsertTierSubscription(AppTier $tier, array $payload, ?int $recordId = null): int
     {
         [$table, $cols] = $this->resolveTierTableAndColumns($tier);
-        $filtered = ($table !== null && $this->hasTable($table))
-            ? $this->filterPayloadForTier($tier, $cols, $payload)
-            : [];
-        if ($table === null || $filtered === []) {
+        $isBlocked = $table === null
+            || !$this->hasTable($table)
+            || ($tier->isStorefront() && strtolower(trim((string) ($payload['newsletter_status'] ?? ''))) === 'error');
+        if ($isBlocked) {
             return 0;
         }
 
-        $targetId = $recordId;
-        if (($targetId === null || $targetId <= 0) && !empty($filtered['email'])) {
-            $existing = $this->findTierSubscription($tier, null, (string) $filtered['email']);
-            $targetId = $existing !== null ? (int) $existing['id'] : null;
+        $targetId = $this->resolveExistingTierTargetId($table, $cols, $payload, $recordId);
+        $filtered = $this->filterPayloadForTier($tier, $cols, $payload, $targetId === null);
+        if ($filtered === []) {
+            return 0;
         }
-
-        if ($targetId !== null && $targetId > 0) {
-            unset($filtered['created_by'], $filtered['owner']);
-            $sets = [];
-            $params = [':id' => $targetId];
-            foreach ($filtered as $col => $val) {
-                $sets[] = "`{$col}` = :u_{$col}";
-                $params[":u_{$col}"] = $val;
+        if ($targetId !== null) {
+            unset($filtered['created_by'], $filtered['owner'], $filtered['event_uuid']);
+            if ($filtered !== []) {
+                $this->executeUpdate($table, $targetId, $filtered);
             }
-            $this->pdo->prepare("UPDATE `{$table}` SET " . implode(', ', $sets) . ' WHERE `id` = :id')
-                ->execute($params);
-
-            return $targetId;
         }
 
+        return $targetId ?? $this->insertAndRunCrmLifecycle($tier, $table, $payload, $filtered);
+    }
+
+    /**
+     * @param list<string>         $cols
+     * @param array<string, mixed> $payload
+     */
+    private function resolveExistingTierTargetId(string $table, array $cols, array $payload, ?int $recordId): ?int
+    {
+        if ($recordId !== null && $recordId > 0) {
+            return $recordId;
+        }
+        $uuid = trim((string) ($payload['event_uuid'] ?? ''));
+        if ($uuid === '') {
+            return null;
+        }
+        $existing = $this->selectOne($table, $cols, '`event_uuid` = :val', $uuid);
+
+        return $existing !== null ? (int) $existing['id'] : null;
+    }
+
+    /**
+     * @param array<string, mixed> $payload
+     * @param array<string, mixed> $filtered
+     */
+    private function insertAndRunCrmLifecycle(AppTier $tier, string $table, array $payload, array $filtered): int
+    {
+        $insertedId = $this->executeInsert($table, $filtered);
+        if ($insertedId > 0 && $tier === AppTier::crm() && empty($filtered['contact_id'])) {
+            $ctx = new WorkflowExecutionContext(
+                'sync-' . $insertedId, 4, 'after_create', 'newsletter', $insertedId, array_merge($payload, $filtered)
+            );
+            (new WorkflowNewsletterLifecycleActionHandler($this->pdo, AppTier::crm()->prefix()))
+                ->executeFullPipeline($ctx);
+        }
+
+        return $insertedId;
+    }
+
+    /**
+     * @param list<string> $cols
+     * @return array<string, mixed>|null
+     */
+    private function selectOne(string $table, array $cols, string $whereSql, int|string $val): ?array
+    {
+        $selectCols = '`' . implode('`, `', $cols) . '`';
+        $stmt = $this->pdo->prepare(
+            "SELECT {$selectCols} FROM `{$table}` WHERE {$whereSql} ORDER BY `id` DESC LIMIT 1"
+        );
+        $stmt->execute([':val' => $val]);
+        $row = $stmt->fetch(PDO::FETCH_ASSOC);
+
+        return is_array($row) ? $row : null;
+    }
+
+    /**
+     * @param list<string> $cols
+     * @return array<string, mixed>|null
+     */
+    private function findLatestCrmEventByContactEmail(string $table, array $cols, string $email): ?array
+    {
+        $contactsTable = AppTier::crm()->moduleTable('contacts');
+        if (!$this->hasTable($contactsTable)) {
+            return null;
+        }
+        $cStmt = $this->pdo->prepare(
+            "SELECT `id` FROM `{$contactsTable}` WHERE LOWER(`email`) = :em AND `special_access` = 1 LIMIT 1"
+        );
+        $cStmt->execute([':em' => $email]);
+        $cid = (int) $cStmt->fetchColumn();
+
+        return $cid > 0 ? $this->selectOne($table, $cols, '`contact_id` = :val', $cid) : null;
+    }
+
+    /**
+     * @param array<string, mixed> $row
+     * @return array<string, mixed>
+     */
+    private function enrichCrmRow(array $row): array
+    {
+        $contactId = (int) ($row['contact_id'] ?? 0);
+        $contactsTable = AppTier::crm()->moduleTable('contacts');
+        if ($contactId > 0 && $this->hasTable($contactsTable)) {
+            $stmt = $this->pdo->prepare(
+                "SELECT `email`, `first_name`, `last_name` FROM `{$contactsTable}` WHERE `id` = :id LIMIT 1"
+            );
+            $stmt->execute([':id' => $contactId]);
+            $contact = $stmt->fetch(PDO::FETCH_ASSOC);
+            if (is_array($contact)) {
+                $row['email'] = (string) ($contact['email'] ?? '');
+                $row['first_name'] = (string) ($contact['first_name'] ?? '');
+                $row['last_name'] = $contact['last_name'] ?? null;
+            }
+        }
+
+        $campaignId = (int) ($row['campaign_id'] ?? 0);
+        $campaignsTable = AppTier::crm()->moduleTable('campaigns');
+        if ($campaignId > 0 && $this->hasTable($campaignsTable)) {
+            $stmt = $this->pdo->prepare(
+                "SELECT COALESCE(NULLIF(`public_name`, ''), `name`) FROM `{$campaignsTable}` WHERE `id` = :id LIMIT 1"
+            );
+            $stmt->execute([':id' => $campaignId]);
+            $pub = trim((string) ($stmt->fetchColumn() ?: ''));
+            if ($pub !== '') {
+                $row['campaign_public_name'] = $pub;
+            }
+        }
+
+        return $row;
+    }
+
+    /**
+     * @param list<string>         $cols
+     * @param array<string, mixed> $payload
+     * @return array<string, mixed>
+     */
+    private function filterPayloadForTier(AppTier $tier, array $cols, array $payload, bool $isInsert): array
+    {
+        $normalized = $payload;
+        if (!isset($normalized['newsletter_status']) && isset($normalized['status'])) {
+            $normalized['newsletter_status'] = $normalized['status'];
+        }
+        if ($isInsert) {
+            $normalized = $this->populateInsertDefaults($tier, $normalized);
+        }
+
+        $filtered = [];
+        foreach (array_diff($cols, ['id']) as $col) {
+            if (array_key_exists($col, $normalized)) {
+                $filtered[$col] = $this->encodeColumnValue($normalized[$col]);
+            }
+        }
+
+        return $filtered;
+    }
+
+    /**
+     * @param array<string, mixed> $normalized
+     * @return array<string, mixed>
+     */
+    private function populateInsertDefaults(AppTier $tier, array $normalized): array
+    {
+        $normalized['event_uuid'] = trim((string) ($normalized['event_uuid'] ?? '')) ?: self::generateUuidV4();
+        $normalized['occurred_at'] = trim((string) ($normalized['occurred_at'] ?? '')) ?: gmdate('Y-m-d H:i:s.u');
+        if (trim((string) ($normalized['requested_action'] ?? '')) === '') {
+            $st = strtolower(trim((string) ($normalized['newsletter_status'] ?? 'subscribed')));
+            $normalized['requested_action'] = match ($st) {
+                'confirmed' => 'confirm', 'unsubscribed' => 'unsubscribe', default => 'subscribe',
+            };
+        }
+        $needsRaw = $tier === AppTier::crm()
+            && !isset($normalized['raw_contact_payload_json'])
+            && !empty($normalized['email']);
+        if ($needsRaw) {
+            $normalized['raw_contact_payload_json'] = json_encode([
+                'email'      => strtolower(trim((string) $normalized['email'])),
+                'first_name' => trim((string) ($normalized['first_name'] ?? '')),
+                'last_name'  => trim((string) ($normalized['last_name'] ?? '')),
+            ], JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
+        }
+        if ($tier->isStorefront() && empty($normalized['owner']) && !empty($normalized['email'])) {
+            $ownerId = $this->resolveShopOwnerByEmail((string) $normalized['email']);
+            $normalized['owner'] = $ownerId;
+            $normalized['created_by'] = $ownerId;
+        }
+
+        return $normalized;
+    }
+
+    private function encodeColumnValue(mixed $val): mixed
+    {
+        if (!is_array($val)) {
+            return $val;
+        }
+        $encoded = json_encode($val, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
+
+        return $encoded !== false ? $encoded : '{}';
+    }
+
+    private function resolveShopOwnerByEmail(string $email): int
+    {
+        $usersTable = AppTier::shop()->moduleTable('users');
+        $clean = strtolower(trim($email));
+        if ($clean === '' || !$this->hasTable($usersTable)) {
+            return 1;
+        }
+        $stmt = $this->pdo->prepare(
+            "SELECT `id` FROM `{$usersTable}` WHERE LOWER(`email`) = :em AND `special_access` = 1 LIMIT 1"
+        );
+        $stmt->execute([':em' => $clean]);
+        $id = (int) $stmt->fetchColumn();
+
+        return $id > 0 ? $id : 1;
+    }
+
+    /** @param array<string, mixed> $filtered */
+    private function executeInsert(string $table, array $filtered): int
+    {
         $filtered['created_by'] = (int) ($filtered['created_by'] ?? 1);
         $filtered['owner'] = (int) ($filtered['owner'] ?? 1);
         $insertCols = array_keys($filtered);
@@ -140,130 +345,23 @@ final readonly class SqlNewsletterSystemSyncRepository
         return (int) $this->pdo->lastInsertId();
     }
 
-    /**
-     * @return array{
-     *     contact_id: ?int,
-     *     company_id: ?int,
-     *     partner_id: ?int,
-     *     related_party_ref: ?string,
-     *     first_name: string,
-     *     last_name: string
-     * }|null
-     */
-    public function resolveCrmPartyByEmail(string $email): ?array
+    /** @param array<string, mixed> $filtered */
+    private function executeUpdate(string $table, int $targetId, array $filtered): void
     {
-        $clean = strtolower(trim($email));
-        $contactsTable = AppTier::crm()->moduleTable('contacts');
-        if ($clean === '' || !$this->hasTable($contactsTable)) {
-            return null;
+        $sets = [];
+        $params = [':id' => $targetId];
+        foreach ($filtered as $col => $val) {
+            $sets[] = "`{$col}` = :u_{$col}";
+            $params[":u_{$col}"] = $val;
         }
-        $cols = SqlTableSchemaHelper::getTableColumns($this->pdo, $contactsTable);
-        $select = ['`id`', '`first_name`', '`last_name`'];
-        foreach (['company_id', 'partner_id', 'organizations'] as $optCol) {
-            if (isset($cols[$optCol])) {
-                $select[] = "`{$optCol}`";
-            }
-        }
-        $secEmailSql = isset($cols['secondary_email']) ? ' OR LOWER(`secondary_email`) = :e2' : '';
-        $params = $secEmailSql !== '' ? [':e1' => $clean, ':e2' => $clean] : [':e1' => $clean];
-        $stmt = $this->pdo->prepare(
-            'SELECT ' . implode(', ', $select) . " FROM `{$contactsTable}` "
-            . "WHERE `special_access` = 1 AND (LOWER(`email`) = :e1{$secEmailSql}) ORDER BY `id` ASC LIMIT 1"
-        );
-        $stmt->execute($params);
-        $row = $stmt->fetch(PDO::FETCH_ASSOC);
-        if (!is_array($row) || (int) ($row['id'] ?? 0) <= 0) {
-            return null;
-        }
-
-        [$compId, $partId, $ref] = $this->extractContactOrganizationLinks($row);
-
-        return [
-            'contact_id'        => (int) $row['id'],
-            'company_id'        => $compId,
-            'partner_id'        => $partId,
-            'related_party_ref' => $ref,
-            'first_name'        => trim((string) ($row['first_name'] ?? '')),
-            'last_name'         => trim((string) ($row['last_name'] ?? '')),
-        ];
-    }
-
-    /**
-     * @param array<string, mixed> $row
-     * @return array{0: ?int, 1: ?int, 2: ?string}
-     */
-    private function extractContactOrganizationLinks(array $row): array
-    {
-        $compId = !empty($row['company_id']) ? (int) $row['company_id'] : null;
-        $partId = !empty($row['partner_id']) ? (int) $row['partner_id'] : null;
-        if ($compId === null && $partId === null && !empty($row['organizations'])) {
-            $parsed = PolymorphicRelationTransformer::parse((string) $row['organizations']);
-            $parsedId = (int) ($parsed['id'] ?? 0);
-            if (($parsed['module'] ?? null) === 'companies' && $parsedId > 0) {
-                $compId = $parsedId;
-            } elseif (($parsed['module'] ?? null) === 'partners' && $parsedId > 0) {
-                $partId = $parsedId;
-            }
-        }
-        $ref = null;
-        if ($compId !== null) {
-            $ref = 'companies:' . $compId;
-        } elseif ($partId !== null) {
-            $ref = 'partners:' . $partId;
-        }
-
-        return [$compId, $partId, $ref];
-    }
-
-    /**
-     * @param list<string>         $cols
-     * @param array<string, mixed> $payload
-     * @return array<string, mixed>
-     */
-    private function filterPayloadForTier(AppTier $tier, array $cols, array $payload): array
-    {
-        $normalized = $this->mirrorStatusAliases($tier, $payload);
-        $filtered = [];
-        foreach (array_diff($cols, ['id']) as $col) {
-            if (array_key_exists($col, $normalized)) {
-                $filtered[$col] = $this->encodeColumnValue($normalized[$col]);
-            }
-        }
-
-        return $filtered;
-    }
-
-    /**
-     * @param array<string, mixed> $payload
-     * @return array<string, mixed>
-     */
-    private function mirrorStatusAliases(AppTier $tier, array $payload): array
-    {
-        if ($tier->isStorefront() && !isset($payload['status']) && isset($payload['newsletter_status'])) {
-            $payload['status'] = $payload['newsletter_status'];
-        }
-        if ($tier === AppTier::crm() && !isset($payload['newsletter_status']) && isset($payload['status'])) {
-            $payload['newsletter_status'] = $payload['status'];
-        }
-
-        return $payload;
-    }
-
-    private function encodeColumnValue(mixed $val): mixed
-    {
-        if (!is_array($val)) {
-            return $val;
-        }
-        $encoded = json_encode($val, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
-
-        return $encoded !== false ? $encoded : '[]';
+        $this->pdo->prepare("UPDATE `{$table}` SET " . implode(', ', $sets) . ' WHERE `id` = :id')->execute($params);
     }
 
     /** @return array{0: ?string, 1: list<string>} */
     private function resolveTierTableAndColumns(AppTier $tier): array
     {
         if ($tier->isStorefront()) {
-            return [AppTier::shop()->moduleSubTable('newsletter_subscriptions'), self::SHOP_COLUMNS];
+            return [AppTier::shop()->moduleTable('newsletter'), self::SHOP_COLUMNS];
         }
         if ($tier === AppTier::crm()) {
             return [AppTier::crm()->moduleTable('newsletter'), self::CRM_COLUMNS];
@@ -276,5 +374,14 @@ final readonly class SqlNewsletterSystemSyncRepository
     {
         return SqlIdentifierValidator::isValid($table)
             && SqlTableSchemaHelper::getTableColumns($this->pdo, $table) !== [];
+    }
+
+    private static function generateUuidV4(): string
+    {
+        $bytes = random_bytes(16);
+        $bytes[6] = chr((ord($bytes[6]) & 0x0f) | 0x40);
+        $bytes[8] = chr((ord($bytes[8]) & 0x3f) | 0x80);
+
+        return vsprintf('%s%s-%s-%s-%s-%s%s%s', str_split(bin2hex($bytes), 4));
     }
 }

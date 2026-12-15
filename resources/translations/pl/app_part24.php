@@ -244,5 +244,5 @@ return [
     'diag_fs_transport_title' => 'Zapis drzewa kodu i transport paczek',
     'diag_fs_ok' => 'Aktualizacja Web w miejscu aktywna (automatyczny podział paczek na części po 4 MB).',
     'diag_fs_ro_container' => 'Kontener z kodem tylko do odczytu — nakładaj paczki komendą CLI na hoście.',
-    'diag_fs_fail' => 'Wymagane PHP >= 8.4 oraz prawo zapisu do katalogów storage/{updates,backups,cache}.',
+    'diag_fs_fail' => 'Wymagane PHP >= 8.6 oraz prawo zapisu do katalogów storage/{updates,backups,cache}.',
 ];

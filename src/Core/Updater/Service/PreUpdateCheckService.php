@@ -45,7 +45,7 @@ final class PreUpdateCheckService
 
     public function __construct(
         private readonly string $projectRoot,
-        private readonly string $minPhpVersion = '8.4.0',
+        private readonly string $minPhpVersion = '8.6.0',
         private readonly array $requiredExtensions = self::DEFAULT_REQUIRED_EXTENSIONS,
         private readonly int $minFreeDiskBytes = 52428800,
         private readonly ?PDO $pdo = null,

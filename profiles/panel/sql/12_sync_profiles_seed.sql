@@ -6,7 +6,7 @@ SET NAMES utf8mb4;
 -- Declarative Cross-Tier Synchronization Profiles (#1061) [Panel Control Plane]
 -- ============================================================================
 
-INSERT IGNORE INTO `p_core_module_records`
+INSERT INTO `p_core_module_records`
 (`id`, `type`, `name`, `label`, `route_url`, `api_endpoint`, `icon_class`,
  `version`, `is_active`, `has_list`, `has_grid`, `default_view`, `tier_id`, `tier`,
  `description`, `table_name`, `table_alias`, `primary_key`, `allowed_hosts`, `created_by`, `owner`)
@@ -32,16 +32,25 @@ VALUES
 (127, 'crud', 'shop_contacts', 'Contacts (B2C)', '/shop/contacts',
  '/api/v1/engine/shop_contacts/list', 'bi bi-person-vcard', '1.0.0', 1, 1, 1, 'list', 4, 'shop',
  'B2C private customers synchronized with CRM', 's_mod_contacts_records', 'scnt', 'id', '[]', 1, 1),
-(130, 'dynamic', 'shop_newsletter', 'Storefront Newsletter', '/shop/newsletter/unsubscribe',
- '/api/v1/shop/newsletter/subscribe', 'bi bi-envelope-paper', '1.0.0', 1, 0, 0, 'list', 4, 'shop',
- 'Independent storefront newsletter plugin, DOI tokens, and GDPR consent logs',
- 's_mod_newsletter_subscriptions', 'snwl', 'id', '[]', 1, 1),
+(130, 'crud', 'shop_newsletter', 'Storefront Newsletter', '/shop/newsletter/unsubscribe',
+ '/api/v1/engine/shop_newsletter/list', 'bi bi-envelope-paper', '2.0.0', 1, 0, 0, 'list', 4, 'shop',
+ 'Storefront newsletter consent event ledger scoped per user owner and DOI tokens',
+ 's_mod_newsletter_records', 'snwl', 'id', '[]', 1, 1),
 (131, 'dynamic', 'shop_reviews', 'Reviews', '/shop/reviews',
  '/api/v1/shop/reviews', 'bi bi-star', '1.0.0', 1, 0, 0, 'list', 4, 'shop',
  'Storefront customer reviews and ratings management', 's_mod_reviews_records', 'rev', 'id', '[]', 1, 1),
 (134, 'dynamic', 'shop_checkout', 'Shop Checkout', '/checkout',
  '/api/v1/shop/checkout', 'bi bi-credit-card', '1.0.0', 1, 0, 0, 'list', 4, 'shop',
- 'Storefront checkout, B2B/B2C order placement and confirmations', 's_mod_orders_records', 'ord', 'id', '[]', 1, 1);
+ 'Storefront checkout, B2B/B2C order placement and confirmations', 's_mod_orders_records', 'ord', 'id', '[]', 1, 1)
+ON DUPLICATE KEY UPDATE
+    `type` = VALUES(`type`),
+    `api_endpoint` = VALUES(`api_endpoint`),
+    `version` = VALUES(`version`),
+    `has_list` = VALUES(`has_list`),
+    `has_grid` = VALUES(`has_grid`),
+    `description` = VALUES(`description`),
+    `table_name` = VALUES(`table_name`),
+    `table_alias` = VALUES(`table_alias`);
 
 UPDATE `p_core_module_records`
 SET `has_cards` = 1,
@@ -57,7 +66,13 @@ UPDATE `p_core_module_records`
 SET `assets_json` = JSON_COMPACT(
     JSON_MERGE_PATCH(COALESCE(NULLIF(`assets_json`, ''), '{}'), '{"disable_engine_create":true}')
 )
-WHERE `name` IN ('shop_companies', 'shop_contacts', 'shop_orders');
+WHERE `name` IN ('shop_companies', 'shop_contacts', 'shop_orders', 'shop_newsletter');
+
+UPDATE `p_core_module_records`
+SET `assets_json` = JSON_COMPACT(
+    JSON_MERGE_PATCH(COALESCE(NULLIF(`assets_json`, ''), '{}'), '{"disable_engine_edit":true}')
+)
+WHERE `name` IN ('newsletter', 'shop_newsletter');
 
 INSERT INTO `p_mod_sync_profiles_records`
 (`id`, `name`, `source_tier`, `target_tier`, `direction`, `conflict_resolution`, `is_active`,
@@ -276,11 +291,11 @@ VALUES
 (231, 14, 'image_url', 'image_url', 'source_to_target', 'direct', NULL, 0),
 (232, 14, 'sort_order', 'sort_order', 'source_to_target', 'direct', NULL, 0),
 (233, 14, 'is_active', 'is_active', 'source_to_target', 'direct', NULL, 0),
-(234, 15, 'email', 'email', 'bidirectional', 'direct', NULL, 1),
-(235, 15, 'first_name', 'first_name', 'bidirectional', 'direct', NULL, 1),
-(236, 15, 'last_name', 'last_name', 'bidirectional', 'direct', NULL, 1),
-(237, 15, 'categories', 'categories', 'bidirectional', 'direct', NULL, 1),
-(238, 15, 'newsletter_status', 'status', 'bidirectional', 'direct', NULL, 1),
+(234, 15, 'event_uuid', 'event_uuid', 'bidirectional', 'direct', NULL, 1),
+(235, 15, 'campaign_public_name', 'campaign_public_name', 'bidirectional', 'direct', NULL, 1),
+(236, 15, 'newsletter_status', 'newsletter_status', 'bidirectional', 'direct', NULL, 1),
+(237, 15, 'requested_action', 'requested_action', 'bidirectional', 'direct', NULL, 1),
+(238, 15, 'occurred_at', 'occurred_at', 'bidirectional', 'direct', NULL, 1),
 (239, 15, 'source', 'source', 'bidirectional', 'direct', NULL, 1),
 (240, 15, 'language_code', 'language_code', 'bidirectional', 'direct', NULL, 1),
 (241, 16, 'service_name', 'service_name', 'source_to_target', 'direct', NULL, 0),

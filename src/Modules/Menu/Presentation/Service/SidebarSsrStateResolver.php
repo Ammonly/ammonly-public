@@ -72,8 +72,13 @@ final readonly class SidebarSsrStateResolver
         if (isset($context['currentPath']) && is_string($context['currentPath']) && $context['currentPath'] !== '') {
             return $this->normalizeWorkspaceRootPath($context['currentPath'], $context);
         }
-        if (isset($context['current_path']) && is_string($context['current_path']) && $context['current_path'] !== '') {
-            return $this->normalizeWorkspaceRootPath($context['current_path'], $context);
+        $tier = $this->resolveContextTier($context);
+        $ctxPath = isset($context['current_path']) && is_string($context['current_path'])
+            ? $context['current_path']
+            : '';
+        $isStaleShopDefault = $ctxPath === '/shop' && $tier !== null && !$tier->isStorefront();
+        if ($ctxPath !== '' && !$isStaleShopDefault) {
+            return $this->normalizeWorkspaceRootPath($ctxPath, $context);
         }
         $fallbackUri = is_string($_SERVER['REQUEST_URI'] ?? null) ? $_SERVER['REQUEST_URI'] : '/';
         $rawUri = $request !== null ? $request->getUri()->getPath() : $fallbackUri;
@@ -136,12 +141,9 @@ final readonly class SidebarSsrStateResolver
     }
 
     /** @param array<string, mixed> $context */
-    private function normalizeWorkspaceRootPath(string $path, array $context): string
+    private function resolveContextTier(array $context): ?AppTier
     {
-        if ($path !== '/') {
-            return $path;
-        }
-        $tier = (isset($context['active_tier']) && is_string($context['active_tier'])
+        return (isset($context['active_tier']) && is_string($context['active_tier'])
             ? AppTier::tryFromProfile($context['active_tier'])
             : null)
             ?? (isset($context['app_profile']) && is_string($context['app_profile'])
@@ -150,6 +152,15 @@ final readonly class SidebarSsrStateResolver
             ?? (defined('AMMONLY_APP_PROFILE')
                 ? AppTier::tryFromProfile((string) constant('AMMONLY_APP_PROFILE'))
                 : null);
+    }
+
+    /** @param array<string, mixed> $context */
+    private function normalizeWorkspaceRootPath(string $path, array $context): string
+    {
+        if ($path !== '/') {
+            return $path;
+        }
+        $tier = $this->resolveContextTier($context);
 
         return ($tier !== null && !$tier->isStorefront()) ? self::DASHBOARD_PATH : '/';
     }

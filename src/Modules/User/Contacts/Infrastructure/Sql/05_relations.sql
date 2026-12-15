@@ -27,6 +27,8 @@ INSERT INTO `p_core_relation_mm_records`
 VALUES
 ('contacts_companies', 'Companies', '[38]', '[39]', 'c_rel_companies_contacts_records',
  'M:M', 'detail', 20, '["create","select","refresh"]', 1, 10, 1, 1),
+('contacts_campaigns', 'Campaigns', '[38]', '[105]', 'c_rel_campaigns_contacts_records',
+ 'M:M', 'detail', 20, '["create","select","refresh"]', 1, 12, 1, 1),
 ('contacts_opportunities', 'Sales Opportunities', '[38]', '[86]', 'c_rel_opportunities_contacts_records',
  'M:M', 'detail', 20, '["create","select","refresh"]', 1, 15, 1, 1),
 ('contacts_partners', 'Partners', '[38]', '[40]', 'c_rel_partners_contacts_records',

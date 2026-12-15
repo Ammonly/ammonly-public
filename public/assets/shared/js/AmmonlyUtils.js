@@ -10,6 +10,10 @@
  */
 
 (function () {
+    if (typeof globalThis.bootstrap === 'undefined' && globalThis.tabler) {
+        globalThis.bootstrap = globalThis.tabler.bootstrap || globalThis.tabler;
+    }
+
     /** Safely escapes untrusted strings for insertion into HTML markup. */
     function escapeHtml(value) {
         if (value === null || value === undefined) return '';

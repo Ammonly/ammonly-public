@@ -275,12 +275,19 @@
         write: writeStrictStorageAndCookie
     });
 
-    function syncSingleSidebarTooltip(el, isCollapsed) {
+    function resolveBootstrapRuntime() {
+        if (typeof globalThis.bootstrap === "undefined" && globalThis.tabler) {
+            globalThis.bootstrap = globalThis.tabler.bootstrap || globalThis.tabler;
+        }
+        return globalThis.bootstrap || globalThis.tabler?.bootstrap || globalThis.tabler || null;
+    }
+
+    function syncSingleSidebarTooltip(el, isCollapsed, TooltipCtor) {
         const titleText = el.getAttribute("data-sidebar-title") || "";
-        const tip = globalThis.bootstrap.Tooltip.getInstance(el);
+        const tip = TooltipCtor.getInstance(el);
         if (isCollapsed && titleText !== "") {
             if (!tip) {
-                el._ammonlyTooltip = new globalThis.bootstrap.Tooltip(el, {
+                el._ammonlyTooltip = new TooltipCtor(el, {
                     title: titleText, placement: "right", trigger: "hover", boundary: "clippingParents"
                 });
             } else {
@@ -297,13 +304,14 @@
     }
 
     function updateSidebarTooltips() {
-        if (!globalThis.bootstrap?.Tooltip) {
+        const TooltipCtor = resolveBootstrapRuntime()?.Tooltip;
+        if (!TooltipCtor) {
             return;
         }
         const isCollapsed = root.classList.contains("sidebar-collapsed")
             || Boolean(document.body?.classList.contains("sidebar-collapsed"));
         document.querySelectorAll("#sidebar-menu [data-sidebar-title]").forEach((el) => {
-            syncSingleSidebarTooltip(el, isCollapsed);
+            syncSingleSidebarTooltip(el, isCollapsed, TooltipCtor);
         });
     }
 

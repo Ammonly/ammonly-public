@@ -102,7 +102,7 @@ final readonly class PhysicalFieldColumnSynchronizer implements PhysicalFieldCol
     ): bool {
         $this->assertAuthorized($context);
 
-        if ($uitypeId === 1010) {
+        if (in_array($uitypeId, [1010, 7010], true)) {
             return true;
         }
 

@@ -16,6 +16,8 @@
         else n.textContent = "";
     }
     const __t = (s) => (globalThis.AmmonlyUtils?.t || globalThis.t)?.(s) ?? s;
+    const resolveModalApi = () =>
+        globalThis.bootstrap?.Modal || globalThis.tabler?.bootstrap?.Modal || globalThis.tabler?.Modal || null;
     let activePickerContext = null;
     let activeSearchAbortController = null;
 
@@ -73,8 +75,9 @@
         applyRelationSelection(activePickerContext, item);
 
         const modalEl = document.getElementById('modal-entity-relation-picker');
-        if (modalEl && globalThis.bootstrap?.Modal) {
-            const modal = globalThis.bootstrap.Modal.getInstance(modalEl);
+        const ModalApi = resolveModalApi();
+        if (modalEl && ModalApi) {
+            const modal = ModalApi.getInstance(modalEl);
             if (modal) modal.hide();
         }
     }
@@ -220,9 +223,63 @@
         };
     }
 
+    function createEl(tag, className = '', id = '') {
+        const el = document.createElement(tag);
+        if (className) el.className = className;
+        if (id) el.id = id;
+        return el;
+    }
+
+    function ensureModalElement() {
+        const existing = document.getElementById('modal-entity-relation-picker');
+        if (existing || !document.body || typeof document.createElement !== 'function') {
+            return existing;
+        }
+        const wrapper = createEl('div', 'modal fade', 'modal-entity-relation-picker');
+        wrapper.tabIndex = -1;
+        wrapper.setAttribute?.('aria-hidden', 'true');
+        const dialog = createEl('div', 'modal-dialog modal-dialog-centered modal-lg modal-dialog-scrollable');
+        const content = createEl('div', 'modal-content border-0 shadow-lg');
+        const header = createEl('div', 'modal-header border-bottom bg-body-tertiary py-3 px-4');
+        const titleWrap = createEl('div');
+        titleWrap.appendChild(createEl('h5', 'modal-title fw-semibold m-0', 'modal-entity-relation-picker-title'));
+        titleWrap.appendChild(createEl('small', 'text-secondary', 'modal-entity-relation-picker-subtitle'));
+        const closeBtn = createEl('button', 'btn-close');
+        closeBtn.type = 'button';
+        closeBtn.setAttribute?.('data-bs-dismiss', 'modal');
+        header.appendChild(titleWrap);
+        header.appendChild(closeBtn);
+        const body = createEl('div', 'modal-body p-0');
+        const searchWrap = createEl('div', 'p-3 border-bottom bg-body-tertiary');
+        const searchInp = createEl('input', 'form-control py-2', 'modal-entity-relation-search-input');
+        searchInp.type = 'text';
+        searchInp.autocomplete = 'off';
+        searchWrap.appendChild(searchInp);
+        const tableWrap = createEl('div', 'table-responsive m-0 engine-max-h-420 engine-min-h-220');
+        tableWrap.appendChild(
+            createEl('div', 'd-flex justify-content-center align-items-center py-5', 'modal-entity-relation-loader')
+        );
+        const table = createEl('table', 'table table-hover table-vcenter card-table m-0 d-none',
+            'modal-entity-relation-table');
+        table.appendChild(createEl('tbody', '', 'modal-entity-relation-tbody'));
+        const empty = createEl('div', 'p-5 text-center text-secondary d-none', 'modal-entity-relation-empty');
+        empty.textContent = __t('No matching records found.');
+        tableWrap.appendChild(table);
+        tableWrap.appendChild(empty);
+        body.appendChild(searchWrap);
+        body.appendChild(tableWrap);
+        content.appendChild(header);
+        content.appendChild(body);
+        dialog.appendChild(content);
+        wrapper.appendChild(dialog);
+        document.body.appendChild(wrapper);
+        return wrapper;
+    }
+
     function openEntityPickerModal(btnOrOpts) {
-        const modalEl = document.getElementById('modal-entity-relation-picker');
-        if (!btnOrOpts || !modalEl || !globalThis.bootstrap?.Modal) return;
+        const modalEl = ensureModalElement();
+        const ModalApi = resolveModalApi();
+        if (!btnOrOpts || !modalEl || !ModalApi) return;
 
         const resolved = resolvePickerInvocation(btnOrOpts);
         if (!resolved) return;
@@ -232,12 +289,14 @@
         const titleEl = document.getElementById('modal-entity-relation-picker-title');
         const subtitleEl = document.getElementById('modal-entity-relation-picker-subtitle');
         const searchInput = document.getElementById('modal-entity-relation-search-input');
+        const clearBtn = document.getElementById('modal-entity-relation-search-clear');
 
         if (titleEl) titleEl.textContent = resolved.modalTitle;
         if (subtitleEl) subtitleEl.textContent = `${__t("Module:")} ${resolved.targetModule}`;
         if (searchInput) searchInput.value = '';
+        if (clearBtn) clearBtn.classList?.add('d-none');
 
-        globalThis.bootstrap.Modal.getOrCreateInstance(modalEl).show();
+        ModalApi.getOrCreateInstance(modalEl).show();
         loadModalRecords('');
     }
 
@@ -246,11 +305,21 @@
         document.addEventListener('input', function (e) {
             if (e.target && e.target.id === 'modal-entity-relation-search-input') {
                 const query = e.target.value.trim();
+                document.getElementById('modal-entity-relation-search-clear')?.classList?.toggle('d-none', !query);
                 clearTimeout(debounceTimer);
                 debounceTimer = setTimeout(() => {
                     loadModalRecords(query);
                 }, 250);
             }
+        });
+        document.addEventListener('click', function (e) {
+            const clearBtn = e.target?.closest?.('#modal-entity-relation-search-clear');
+            if (!clearBtn) return;
+            const searchInput = document.getElementById('modal-entity-relation-search-input');
+            if (searchInput) searchInput.value = '';
+            clearBtn.classList?.add('d-none');
+            clearTimeout(debounceTimer);
+            loadModalRecords('');
         });
     }
 

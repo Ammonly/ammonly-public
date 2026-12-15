@@ -274,19 +274,9 @@ final readonly class RemoteInstanceApiClient implements RemoteInstanceApiClientI
             );
     }
 
-    /**
-     * Executes request via cURL preserving SsrfGuard pinned CURLOPT_RESOLVE options.
-     *
-     * @param list<string>      $headers       HTTP headers.
-     * @param array<int, mixed> $pinnedOptions SsrfGuard pinned cURL options.
-     * @return array<string, mixed> Decoded JSON response.
-     */
+    /** @param list<string> $headers @param array<int, mixed> $pinnedOptions @return array<string, mixed> */
     private function executeCurl(
-        string $method,
-        string $url,
-        array $headers,
-        ?string $bodyJson,
-        array $pinnedOptions = [],
+        string $method, string $url, array $headers, ?string $bodyJson, array $pinnedOptions = [],
     ): array {
         $curlOptions = $pinnedOptions + [
             CURLOPT_URL             => $url,

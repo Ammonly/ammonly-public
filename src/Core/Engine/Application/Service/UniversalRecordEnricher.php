@@ -34,6 +34,7 @@ final class UniversalRecordEnricher implements ResettableCacheInterface
 
     private readonly PolymorphicRelationLabelResolver $polyResolver;
     private readonly StandardRelationBatchEnricher $standardRelationEnricher;
+    private readonly RelationMmBadgesBatchEnricher $mmBadgesEnricher;
 
     public function __construct(
         private readonly ?MetadataRepositoryInterface $metadata = null,
@@ -45,6 +46,7 @@ final class UniversalRecordEnricher implements ResettableCacheInterface
         $loader = $labelBatchLoader ?? new ScopedRecordLabelBatchLoader($this->guard);
         $this->standardRelationEnricher = new StandardRelationBatchEnricher($loader);
         $this->polyResolver = $polyResolver ?? new PolymorphicRelationLabelResolver($this->guard, $loader);
+        $this->mmBadgesEnricher = new RelationMmBadgesBatchEnricher($this->guard);
     }
 
     public static function clearRelationLabelCache(): void
@@ -53,10 +55,7 @@ final class UniversalRecordEnricher implements ResettableCacheInterface
         PolymorphicRelationLabelResolver::clearCache();
     }
 
-    public static function resetMemoryState(): void
-    {
-        self::clearRelationLabelCache();
-    }
+    public static function resetMemoryState(): void { self::clearRelationLabelCache(); }
 
     /** @param array<int, FieldMetadata> $fields */
     public function transformRecords(
@@ -65,10 +64,10 @@ final class UniversalRecordEnricher implements ResettableCacheInterface
         ?PDO $pdo = null,
         ?PermissionContext $context = null,
     ): GridResult {
-        [$fieldMap, $polyFields, $relationFields] = $this->partitionFields($fields);
+        [$fieldMap, $polyFields, $relationFields, $mmFields] = $this->partitionFields($fields);
         $rows = $result->rows;
         if ($pdo !== null && $rows !== []) {
-            $rows = $this->hydrateBatchLabels($pdo, $rows, $polyFields, $relationFields, $context);
+            $rows = $this->hydrateBatchLabels($pdo, $rows, $polyFields, $relationFields, $mmFields, $context);
             $rows = (new AuditLogRecordEnricher($this->metadata, $this->polyResolver, $this->guard))
                 ->enrichRows($rows, $pdo, $context);
         }
@@ -89,24 +88,17 @@ final class UniversalRecordEnricher implements ResettableCacheInterface
         );
     }
 
-    /**
-     * @param array<string, mixed>      $record
-     * @param array<int, FieldMetadata> $fields
-     * @return array<string, mixed>
-     */
+    /** @param array<string, mixed> $record @param array<int, FieldMetadata> $fields @return array<string, mixed> */
     public function enrichSingleRecord(
-        array $record,
-        array $fields,
-        ?PDO $pdo = null,
-        ?PermissionContext $context = null,
+        array $record, array $fields, ?PDO $pdo = null, ?PermissionContext $context = null,
     ): array {
         $enriched = $record;
-        [$fieldMap, $polyFields, $relationFields] = $this->partitionFields($fields);
+        [$fieldMap, $polyFields, $relationFields, $mmFields] = $this->partitionFields($fields);
 
         if ($pdo !== null) {
             (new AuditLogRecordEnricher($this->metadata, $this->polyResolver, $this->guard))
                 ->enrichSingleRow($enriched, $pdo, $context);
-            $hydrated = $this->hydrateBatchLabels($pdo, [$enriched], $polyFields, $relationFields, $context);
+            $hydrated = $this->hydrateBatchLabels($pdo, [$enriched], $polyFields, $relationFields, $mmFields, $context);
             $enriched = $hydrated[0];
         }
         $treeHydrated = $this->hydrateTreeSelectLabels($pdo, [$enriched], $fields, false);
@@ -121,29 +113,14 @@ final class UniversalRecordEnricher implements ResettableCacheInterface
         return $enriched;
     }
 
-    /** Resolves display label for a polymorphic relation value. */
-    public function resolvePolymorphicRelationLabel(
-        PDO $pdo,
-        mixed $val,
-        ?PermissionContext $context = null,
-    ): ?string {
-        if ($this->metadata === null) {
-            return null;
-        }
-
-        return $this->polyResolver->resolve($pdo, $val, $this->metadata, $context);
-    }
-
-    public function getMetadataRepository(): ?MetadataRepositoryInterface
+    public function resolvePolymorphicRelationLabel(PDO $pdo, mixed $val, ?PermissionContext $context = null): ?string
     {
-        return $this->metadata;
+        return $this->metadata !== null ? $this->polyResolver->resolve($pdo, $val, $this->metadata, $context) : null;
     }
 
-    /**
-     * Auto-derives missing technical and relational attributes for system_fields records.
-     *
-     * @param array<string, mixed> $data Field input data modified in-place.
-     */
+    public function getMetadataRepository(): ?MetadataRepositoryInterface { return $this->metadata; }
+
+    /** @param array<string, mixed> $data */
     public function enrichFieldRecordData(array &$data): void
     {
         if (isset($data['module_id'], $data['field_key']) && empty($data['column_expression'])) {
@@ -172,16 +149,24 @@ final class UniversalRecordEnricher implements ResettableCacheInterface
 
     /**
      * @param array<int, FieldMetadata> $fields
-     * @return array{0: array<string, FieldMetadata>, 1: list<FieldMetadata>, 2: list<FieldMetadata>}
+     * @return array{
+     *     0: array<string, FieldMetadata>,
+     *     1: list<FieldMetadata>,
+     *     2: list<FieldMetadata>,
+     *     3: list<FieldMetadata>
+     * }
      */
     private function partitionFields(array $fields): array
     {
         $fieldMap = [];
         $polyFields = [];
         $relationFields = [];
+        $mmFields = [];
         foreach ($fields as $field) {
             $fieldMap[$field->fieldKey] = $field;
-            if ($field->uitypeName === self::UITYPE_RELATION_POLYMORPHIC) {
+            if ($field->isRelationMmBadges()) {
+                $mmFields[] = $field;
+            } elseif ($field->uitypeName === self::UITYPE_RELATION_POLYMORPHIC) {
                 $polyFields[] = $field;
             } elseif (
                 $field->hasRelation()
@@ -192,23 +177,27 @@ final class UniversalRecordEnricher implements ResettableCacheInterface
             }
         }
 
-        return [$fieldMap, $polyFields, $relationFields];
+        return [$fieldMap, $polyFields, $relationFields, $mmFields];
     }
 
     /**
      * @param list<array<string, mixed>> $rows
      * @param list<FieldMetadata>        $polyFields
      * @param list<FieldMetadata>        $relationFields
+     * @param list<FieldMetadata>        $mmFields
      * @return list<array<string, mixed>>
      */
     private function hydrateBatchLabels(
-        PDO $pdo, array $rows, array $polyFields, array $relationFields, ?PermissionContext $context,
+        PDO $pdo, array $rows, array $polyFields, array $relationFields, array $mmFields, ?PermissionContext $context,
     ): array {
         if ($polyFields !== [] && $this->metadata !== null) {
             $rows = $this->polyResolver->batchEnrich($pdo, $rows, $polyFields, $this->metadata, $context);
         }
         if ($relationFields !== []) {
             $rows = $this->standardRelationEnricher->batchEnrich($pdo, $rows, $relationFields, $context);
+        }
+        if ($mmFields !== []) {
+            $rows = $this->mmBadgesEnricher->batchEnrich($pdo, $rows, $mmFields, $context);
         }
 
         return $rows;
@@ -254,11 +243,7 @@ final class UniversalRecordEnricher implements ResettableCacheInterface
         return $rows;
     }
 
-    /**
-     * @param array<string, mixed>         $row
-     * @param array<string, FieldMetadata> $fieldMap
-     * @return array<string, mixed>
-     */
+    /** @param array<string, mixed> $row @param array<string, FieldMetadata> $fieldMap @return array<string, mixed> */
     private function transformRow(array $row, array $fieldMap): array
     {
         $newRow = [];
@@ -274,13 +259,14 @@ final class UniversalRecordEnricher implements ResettableCacheInterface
         return $newRow;
     }
 
-    /**
-     * @param array<string, mixed> $newRow
-     * @param array<string, mixed> $row
-     */
+    /** @param array<string, mixed> $newRow @param array<string, mixed> $row */
     private function transformFieldEntry(
         array &$newRow, array $row, string $key, mixed $value, FieldMetadata $field,
     ): void {
+        if ($field->isRelationMmBadges()) {
+            $newRow[$key] = is_scalar($value) ? (string) $value : '';
+            return;
+        }
         if ($field->isVirtual()) {
             $composed = VirtualCompositeTransformer::formatCompositeRecord($row, $field);
             $newRow[$key] = $composed !== ''
@@ -295,15 +281,7 @@ final class UniversalRecordEnricher implements ResettableCacheInterface
         PicklistBadgeMetadataResolver::attachBadge($newRow, $row, $key, $value, $field);
 
         if ($field->hasRelation() && !empty($field->relationModule)) {
-            $newRow[$key . '_id'] = $value;
-            $newRow[$key . '_module'] = $field->relationModule;
-            $newRow[$labelKey] = $displayValue;
-            if (isset($row[$key . '_avatar'])) {
-                $newRow[$key . '_avatar'] = (string) $row[$key . '_avatar'];
-            }
-            if (!empty($row[$key . '_unlinked'])) {
-                $newRow[$key . '_unlinked'] = true;
-            }
+            $this->appendDirectRelationMetadata($newRow, $row, $key, $value, $labelKey, $displayValue, $field);
             return;
         }
         if ($field->uitypeName === self::UITYPE_RELATION_POLYMORPHIC) {
@@ -311,10 +289,28 @@ final class UniversalRecordEnricher implements ResettableCacheInterface
         }
     }
 
-    /**
-     * @param array<string, mixed> $newRow
-     * @param array<string, mixed> $row
-     */
+    /** @param array<string, mixed> $newRow @param array<string, mixed> $row */
+    private function appendDirectRelationMetadata(
+        array &$newRow,
+        array $row,
+        string $key,
+        mixed $value,
+        string $labelKey,
+        string $displayValue,
+        FieldMetadata $field,
+    ): void {
+        $newRow[$key . '_id'] = $value;
+        $newRow[$key . '_module'] = $field->relationModule;
+        $newRow[$labelKey] = $displayValue;
+        if (isset($row[$key . '_avatar'])) {
+            $newRow[$key . '_avatar'] = (string) $row[$key . '_avatar'];
+        }
+        if (!empty($row[$key . '_unlinked'])) {
+            $newRow[$key . '_unlinked'] = true;
+        }
+    }
+
+    /** @param array<string, mixed> $newRow @param array<string, mixed> $row */
     private function appendPolymorphicRelationMetadata(
         array &$newRow, array $row, string $key, mixed $value, string $labelKey,
     ): void {
@@ -335,6 +331,9 @@ final class UniversalRecordEnricher implements ResettableCacheInterface
     private function applySingleRecordFieldFormatting(array &$enriched, FieldMetadata $field): void
     {
         $key = $field->fieldKey;
+        if ($field->isRelationMmBadges()) {
+            return;
+        }
         if ($field->isVirtual()) {
             $enriched[$key] = VirtualCompositeTransformer::formatCompositeRecord($enriched, $field);
             return;

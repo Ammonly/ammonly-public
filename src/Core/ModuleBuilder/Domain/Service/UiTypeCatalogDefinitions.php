@@ -304,6 +304,12 @@ final class UiTypeCatalogDefinitions
                 'External person email access list (first name, last name, email)',
                 'user@example.com'
             ),
+            'relation_mm_badges' => self::entry(
+                ['id' => 7010, 'cat' => 'relational', 'icon' => 'bi bi-collection', 'sql' => self::V255],
+                'relation_mm_badges',
+                'M:M Related Entities (Read-Only & Filter)',
+                'Read-only multi-entity badges derived from M:M relations with DataGrid multi-select filter'
+            ),
             'json_display' => self::entry(
                 ['id' => 8002, 'cat' => 'display', 'icon' => 'bi bi-filetype-json', 'sql' => 'JSON'],
                 'json_display', 'JSON Viewer', 'Read-only formatted JSON content viewer'

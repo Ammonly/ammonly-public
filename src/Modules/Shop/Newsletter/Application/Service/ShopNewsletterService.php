@@ -10,20 +10,19 @@ defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
 use App\Core\Settings\Infrastructure\Service\RuntimeSettingResolver;
 use App\Core\Sync\Application\Service\ShopSyncOutboxService;
-use App\Core\Sync\Domain\Service\NewsletterCategoryMergeEngine;
 use App\Modules\Shop\Application\Service\StorefrontConfigService;
 use App\Modules\Shop\Newsletter\Application\DTO\ShopNewsletterSubscribeDto;
 use App\Modules\Shop\Newsletter\Domain\Repository\ShopNewsletterRepositoryInterface;
-use App\Modules\Shop\Newsletter\Infrastructure\Repository\SqlShopNewsletterRepository;
+use App\Modules\Shop\Newsletter\Domain\Service\CampaignPublicNameListParser;
 
 /**
- * Independent Storefront Newsletter subscription & 24h Double Opt-In confirmation service.
- * @package App\Modules\Shop\Newsletter\Application\Service
+ * Storefront Newsletter subscription & 24h Double Opt-In confirmation service backed by
+ * the per-user owned `s_mod_newsletter_records` CRUD event ledger and `s_mod_newsletter_tokens`.
  */
 final readonly class ShopNewsletterService
 {
     public const string PURPOSE_DOI = 'doi_confirm';
-    public const string CONSENT_VERSION = '2026.1';
+    public const string CONSENT_VERSION = '2026.2';
     private const string TS_FORMAT = 'Y-m-d H:i:s.u';
 
     public function __construct(
@@ -31,8 +30,7 @@ final readonly class ShopNewsletterService
         private ShopNewsletterTokenService $tokenService,
         private ShopNewsletterMailerService $mailerService,
         private StorefrontConfigService $configService,
-        private NewsletterCategoryMergeEngine $mergeEngine = new NewsletterCategoryMergeEngine(),
-        private ?ShopSyncOutboxService $outboxService = null
+        private ?ShopSyncOutboxService $outboxService = null,
     ) {
     }
 
@@ -41,13 +39,11 @@ final readonly class ShopNewsletterService
     {
         $effectiveLocale = $this->resolveEffectiveLocale('', $locale);
         $out = [];
-        foreach ($this->repository->fetchActiveCategories() as $code => $item) {
+        foreach ($this->repository->fetchAllowedCampaignCatalog() as $code => $item) {
             $out[] = [
-                'code'       => $code,
-                'raw_label'  => $item['label'],
-                'label'      => $this->mailerService->translateCategoryLabel($item['label'], $effectiveLocale),
-                'is_default' => $item['is_default'],
-                'icon_class' => $item['icon_class'],
+                'code' => $code, 'raw_label' => $item['label'],
+                'label' => $this->mailerService->translateCategoryLabel($item['label'], $effectiveLocale),
+                'is_default' => $item['is_default'], 'icon_class' => $item['icon_class'],
             ];
         }
 
@@ -59,66 +55,55 @@ final readonly class ShopNewsletterService
         ShopNewsletterSubscribeDto $dto,
         string $locale = '',
         ?string $clientIp = null,
-        ?string $requestHost = null
+        ?string $requestHost = null,
+        ?int $authenticatedUserId = null,
+        ?string $userAgent = null,
     ): array {
         $effectiveLocale = $this->resolveEffectiveLocale($dto->languageCode, $locale);
-        $catalog = $this->repository->fetchActiveCategories();
-        $requested = $this->resolveValidCategories($dto->categories, $catalog);
-        $existing = $dto->honeypot === '' ? $this->repository->findByEmail($dto->email) : null;
+        $catalog = $this->repository->fetchAllowedCampaignCatalog();
+        $requested = $this->resolveValidCampaigns($dto, $catalog);
         $now = gmdate(self::TS_FORMAT);
-
-        $activeCats = $existing !== null ? $this->decodeList($existing['categories'] ?? '[]') : [];
-        $newToConfirm = array_values(array_diff($requested, $activeCats));
-        if (!$this->isRequestDispatchable($dto, $existing, $newToConfirm, $now)) {
+        if (!$this->isRequestDispatchable($dto, $requested, $now)) {
             return ['accepted' => true, 'status_code' => 'accepted'];
         }
 
-        $subId = $this->persistPendingSubscription($existing, $dto, $newToConfirm, $effectiveLocale, $now);
-        $token = $this->issueDoiToken($subId, $newToConfirm, [
-            'language_code' => $effectiveLocale, 'source' => $dto->source, 'consent_version' => self::CONSENT_VERSION,
-        ]);
-        $this->logCategoriesAction(
-            $subId, $dto->email, $newToConfirm, 'doi_requested', $dto->source, $catalog, $clientIp
-        );
-
-        $labels = $this->mapCategoryLabels($newToConfirm, $catalog, $effectiveLocale);
-        $scope = count($newToConfirm) === 1 ? $newToConfirm[0] : '*';
-        $greetingName = $existing !== null ? (string) ($existing['first_name'] ?? '') : $dto->firstName;
-        $this->mailerService->sendDoiConfirmationEmail(
-            $dto->email, $greetingName, $token['raw'], $labels, $effectiveLocale, $requestHost, $scope
-        );
-        if ($existing === null) { $this->outboxService?->enqueueImmediateSync('shop_newsletter', $subId, 'create'); }
-
-        return ['accepted' => true, 'status_code' => 'accepted'];
-    }
-
-    /**
-     * @param array<string, mixed>|null $existing
-     * @param list<string>              $newToConfirm
-     */
-    private function isRequestDispatchable(
-        ShopNewsletterSubscribeDto $dto,
-        ?array $existing,
-        array $newToConfirm,
-        string $now
-    ): bool {
-        if ($dto->honeypot !== '') {
-            $this->tokenService->performDummyAntiEnumerationWork($dto->email);
-            return false;
-        }
-        if ($existing === null) {
-            return true;
-        }
-        $allowed = $this->canProceedWithVerification($existing, $dto->email);
-        if ($allowed) {
-            $isBlocked = (int) ($existing['special_access'] ?? 1) !== 1;
-            $allowed = !$isBlocked && $newToConfirm !== [] && $this->hasOpenTokenBudget((int) $existing['id'], $now);
-            if (!$allowed) {
-                $this->tokenService->performDummyAntiEnumerationWork($dto->email);
+        $latestEvents = $this->repository->findLatestEffectiveEventsByEmail($dto->email);
+        $alreadyConfirmed = [];
+        foreach ($latestEvents as $cmpName => $evRow) {
+            if (($evRow['newsletter_status'] ?? '') === 'confirmed') {
+                $alreadyConfirmed[] = $cmpName;
             }
         }
+        $newToConfirm = CampaignPublicNameListParser::exclude($requested, $alreadyConfirmed);
+        if ($newToConfirm === []) {
+            $this->tokenService->performDummyAntiEnumerationWork($dto->email);
 
-        return $allowed;
+            return ['accepted' => true, 'status_code' => 'accepted'];
+        }
+
+        $ownerId = ($authenticatedUserId !== null && $authenticatedUserId > 1)
+            ? $authenticatedUserId : ($this->repository->resolveVerifiedShopUserIdByEmail($dto->email) ?? 1);
+        $this->appendSubscribedEvents(
+            $dto,
+            $newToConfirm,
+            $latestEvents,
+            ['locale' => $effectiveLocale, 'owner_id' => $ownerId, 'ip' => $clientIp, 'ua' => $userAgent, 'now' => $now]
+        );
+
+        $token = $this->issueDoiToken($dto, $newToConfirm, $effectiveLocale, $ownerId, $userAgent);
+        $labels = $this->mapCampaignLabels($newToConfirm, $catalog, $effectiveLocale);
+        $scope = count($newToConfirm) === 1 ? $newToConfirm[0] : '*';
+        $this->mailerService->sendDoiConfirmationEmail(
+            $dto->email,
+            $this->resolveGreetingName($latestEvents, $dto->firstName),
+            $token['raw'],
+            $labels,
+            $effectiveLocale,
+            $requestHost,
+            $scope
+        );
+
+        return ['accepted' => true, 'status_code' => 'accepted'];
     }
 
     /** @return array{valid: bool, reason: string, masked_email: string, categories: list<string>} */
@@ -130,162 +115,216 @@ final readonly class ShopNewsletterService
             return ['valid' => false, 'reason' => 'invalid_or_expired', 'masked_email' => '', 'categories' => []];
         }
 
-        $catalog = $this->repository->fetchActiveCategories();
-        $codes = $this->decodeList($row['categories_json'] ?? '[]');
+        $catalog = $this->repository->fetchAllowedCampaignCatalog();
+        $campaigns = CampaignPublicNameListParser::parse($row['campaigns_json'] ?? '[]');
 
         return [
-            'valid'        => true,
-            'reason'       => 'ok',
+            'valid' => true, 'reason' => 'ok',
             'masked_email' => $this->maskEmail((string) $row['email']),
-            'categories'   => $this->mapCategoryLabels($codes, $catalog, $effectiveLocale),
+            'categories' => $this->mapCampaignLabels($campaigns, $catalog, $effectiveLocale),
         ];
     }
 
     /** @return array{confirmed: bool, categories: list<string>} */
-    public function confirmDoiToken(string $rawToken, ?string $clientIp = null): array
-    {
+    public function confirmDoiToken(
+        string $rawToken,
+        ?string $clientIp = null,
+        ?int $authenticatedUserId = null,
+        ?string $userAgent = null,
+    ): array {
         $row = $this->loadValidTokenRow($rawToken);
         $now = gmdate(self::TS_FORMAT);
         if ($row === null || !$this->repository->markTokenUsed((int) $row['token_id'], $now)) {
             return ['confirmed' => false, 'categories' => []];
         }
 
-        $subId = (int) $row['subscription_id'];
-        $tokenCats = $this->decodeList($row['categories_json'] ?? '[]');
-        $existingActive = $this->decodeList($row['categories'] ?? '[]');
-        $existingPending = $this->decodeList($row['pending_categories'] ?? '[]');
-        $existingStates = $this->mergeEngine->parseCategoryStates($row['category_states_json'] ?? null);
+        $email = strtolower(trim((string) $row['email']));
+        $tokenCampaigns = CampaignPublicNameListParser::parse($row['campaigns_json'] ?? '[]');
+        $meta = $this->decodeMetadata($row['metadata_json'] ?? null);
+        $ownerId = $this->resolveConfirmationOwnerId($email, $row, $authenticatedUserId);
+        if ($ownerId > 1) {
+            $this->repository->claimUnlinkedEventsForUser($email, $ownerId);
+        }
 
-        $mergedStates = $this->mergeEngine->applyExplicitSelection(
-            $existingStates, $tokenCats, $now, 'shop_doi', false
-        );
-        $mergedActive = array_values(array_unique(array_merge(
-            $existingActive,
-            $this->mergeEngine->extractActiveCategories($mergedStates)
-        )));
-        $updates = array_merge([
-            'categories' => $mergedActive,
-            'pending_categories' => array_values(array_diff($existingPending, $tokenCats)),
-            'category_states_json' => $mergedStates, 'status' => NewsletterCategoryMergeEngine::STATUS_SUBSCRIBED,
-            'confirmed_at' => $now, 'unsubscribed_at' => null, 'updated_at' => $now,
-        ], array_filter($this->decodeMetadata($row['metadata_json'] ?? null), static fn(string $v): bool => $v !== ''));
-        $this->repository->updateSubscription($subId, $updates);
+        $lang = $meta['language_code'] ?: $this->configService->newsletterDefaultLanguage();
+        foreach ($tokenCampaigns as $campaignName) {
+            $eventId = $this->repository->appendEvent([
+                'campaign_public_name' => $campaignName, 'email' => $email,
+                'first_name' => (string) ($row['first_name'] ?? ''), 'last_name' => $row['last_name'] ?? null,
+                'contact_payload_json' => $row['contact_payload_json'] ?? null,
+                'newsletter_status' => 'confirmed', 'requested_action' => 'confirm', 'occurred_at' => $now,
+                'ip_address' => $clientIp, 'user_agent' => $userAgent ?? ($meta['user_agent'] ?: null),
+                'source' => $meta['source'] ?: 'shop_doi', 'language_code' => $lang,
+                'consent_version' => $meta['consent_version'] ?: self::CONSENT_VERSION,
+                'created_by' => $ownerId, 'owner' => $ownerId,
+            ]);
+            $this->outboxService?->enqueueImmediateSync('shop_newsletter', $eventId, 'create');
+        }
 
-        $catalog = $this->repository->fetchActiveCategories();
-        $this->logCategoriesAction(
-            $subId, (string) $row['email'], $tokenCats, 'doi_confirmed', 'shop_doi', $catalog, $clientIp
-        );
-        $this->outboxService?->enqueueImmediateSync('shop_newsletter', $subId, 'update');
+        $activeConfirmed = [];
+        foreach ($this->repository->findLatestEffectiveEventsByEmail($email) as $cmp => $ev) {
+            if (($ev['newsletter_status'] ?? '') === 'confirmed') {
+                $activeConfirmed[] = $cmp;
+            }
+        }
 
-        return ['confirmed' => true, 'categories' => $mergedActive];
+        return ['confirmed' => true, 'categories' => $activeConfirmed];
     }
 
     /**
-     * @param array<int, string>                                 $requested
      * @param array<string, array{code: string, label: string}> $catalog
      * @return list<string>
      */
-    private function resolveValidCategories(array $requested, array $catalog): array
+    private function resolveValidCampaigns(ShopNewsletterSubscribeDto $dto, array $catalog): array
     {
-        $valid = [];
-        foreach ($requested as $code) {
-            if (isset($catalog[$code]) && !in_array($code, $valid, true)) {
-                $valid[] = $code;
-            }
+        $explicit = $dto->sanitizedCampaigns();
+        $allowed = array_keys($catalog);
+        if ($explicit !== []) {
+            return CampaignPublicNameListParser::intersectAllowed($explicit, $allowed);
         }
-        if ($valid !== []) {
-            return $valid;
-        }
+        $matched = CampaignPublicNameListParser::intersectAllowed(
+            [$this->configService->newsletterDefaultCategory()],
+            $allowed
+        );
 
-        $defaultCode = $this->configService->newsletterDefaultCategory();
-
-        return isset($catalog[$defaultCode]) ? [$defaultCode] : [array_key_first($catalog) ?? 'shop_news'];
+        return $matched !== [] ? $matched : [$allowed[0] ?? 'Store News'];
     }
 
-    /** @param array<string, mixed> $existing */
-    private function canProceedWithVerification(array $existing, string $email): bool
+    /** @param list<string> $requested */
+    private function isRequestDispatchable(ShopNewsletterSubscribeDto $dto, array $requested, string $now): bool
     {
-        if (((string) ($existing['status'] ?? '')) === NewsletterCategoryMergeEngine::STATUS_BOUNCED) {
-            $this->tokenService->performDummyAntiEnumerationWork($email);
-            return false;
-        }
+        if (
+            $dto->honeypot !== ''
+            || $requested === []
+            || $this->repository->hasBlockedEventsForEmail($dto->email)
+            || !$this->isOutsideCooldown($dto->email)
+            || !$this->hasOpenTokenBudget($dto->email, $now)
+        ) {
+            $this->tokenService->performDummyAntiEnumerationWork($dto->email);
 
-        $lastSent = trim((string) ($existing['last_verification_sent_at'] ?? ''));
-        $cooldown = $this->configService->newsletterResendCooldownSeconds();
-        if ($lastSent !== '' && $cooldown > 0) {
-            $lastTs = strtotime($lastSent . ' UTC');
-            if ($lastTs !== false && (time() - $lastTs) < $cooldown) {
-                $this->tokenService->performDummyAntiEnumerationWork($email);
-                return false;
-            }
+            return false;
         }
 
         return true;
     }
 
-    /**
-     * @param array<string, mixed>|null $existing
-     * @param list<string>              $newToConfirm
-     */
-    private function persistPendingSubscription(
-        ?array $existing, ShopNewsletterSubscribeDto $dto, array $newToConfirm, string $locale, string $now
-    ): int {
-        if ($existing === null) {
-            return $this->repository->insertSubscription([
-                'email' => $dto->email, 'first_name' => $dto->firstName, 'last_name' => $dto->lastName,
-                'categories' => [], 'pending_categories' => $newToConfirm, 'category_states_json' => [],
-                'status' => NewsletterCategoryMergeEngine::STATUS_PENDING, 'source' => $dto->source,
-                'language_code' => $locale, 'consent_version' => self::CONSENT_VERSION,
-                'subscribed_at' => $now, 'last_verification_sent_at' => $now,
-                'created_at' => $now, 'updated_at' => $now,
-            ]);
-        }
-        $subId = (int) $existing['id'];
-        // Security invariant (#229): never overwrite subscriber preferences before DOI link confirmation.
-        $this->repository->updateSubscription($subId, ['last_verification_sent_at' => $now, 'updated_at' => $now]);
+    private function isOutsideCooldown(string $email): bool
+    {
+        $lastSent = $this->repository->findLatestTokenCreatedAt($email, self::PURPOSE_DOI);
+        $cooldown = $this->configService->newsletterResendCooldownSeconds();
+        $lastTs = ($lastSent !== null && $cooldown > 0) ? strtotime($lastSent . ' UTC') : false;
 
-        return $subId;
+        return $lastTs === false || (time() - $lastTs) >= $cooldown;
     }
 
-    private function hasOpenTokenBudget(int $subscriptionId, string $now): bool
+    private function hasOpenTokenBudget(string $email, string $now): bool
     {
-        if (!$this->repository instanceof SqlShopNewsletterRepository) {
-            return true;
-        }
         $maxOpen = max(1, min(10, (int) RuntimeSettingResolver::getFloat(
             'shop.newsletter_max_open_doi_tokens',
             default: 3.0
         )));
 
-        return $this->repository->countOpenTokens($subscriptionId, self::PURPOSE_DOI, $now) < $maxOpen;
+        return $this->repository->countOpenTokensByEmail($email, self::PURPOSE_DOI, $now) < $maxOpen;
     }
 
     /**
-     * @param list<string>         $categories
-     * @param array<string, mixed> $metadata
+     * @param list<string>                        $newToConfirm
+     * @param array<string, array<string, mixed>> $latestEvents
+     * @param array{locale: string, owner_id: int, ip: ?string, ua: ?string, now: string} $meta
+     */
+    private function appendSubscribedEvents(
+        ShopNewsletterSubscribeDto $dto,
+        array $newToConfirm,
+        array $latestEvents,
+        array $meta,
+    ): void {
+        $existingStatuses = [];
+        foreach ($latestEvents as $cmp => $ev) {
+            $existingStatuses[mb_strtolower($cmp, 'UTF-8')] = (string) ($ev['newsletter_status'] ?? '');
+        }
+        if (in_array('confirmed', $existingStatuses, true)) {
+            return;
+        }
+
+        foreach ($newToConfirm as $campaignName) {
+            if (($existingStatuses[mb_strtolower($campaignName, 'UTF-8')] ?? '') === 'subscribed') {
+                continue;
+            }
+            $eventId = $this->repository->appendEvent([
+                'campaign_public_name' => $campaignName, 'email' => $dto->email,
+                'first_name' => $dto->firstName, 'last_name' => $dto->lastName,
+                'contact_payload' => $dto->sanitizedContactPayload(),
+                'newsletter_status' => 'subscribed', 'requested_action' => 'subscribe', 'occurred_at' => $meta['now'],
+                'ip_address' => $meta['ip'], 'user_agent' => $meta['ua'], 'source' => $dto->source,
+                'language_code' => $meta['locale'], 'consent_version' => self::CONSENT_VERSION,
+                'created_by' => $meta['owner_id'], 'owner' => $meta['owner_id'],
+            ]);
+            $this->outboxService?->enqueueImmediateSync('shop_newsletter', $eventId, 'create');
+        }
+    }
+
+    /**
+     * @param list<string> $campaigns
      * @return array{raw: string, hash: string}
      */
-    private function issueDoiToken(int $subscriptionId, array $categories, array $metadata): array
-    {
+    private function issueDoiToken(
+        ShopNewsletterSubscribeDto $dto,
+        array $campaigns,
+        string $locale,
+        int $ownerId,
+        ?string $userAgent,
+    ): array {
         $token = $this->tokenService->generateSingleUseToken();
-        $expiresAt = gmdate(self::TS_FORMAT, time() + max(1, $this->configService->newsletterDoiTtlHours()) * 3600);
-        $this->repository->createToken(
-            $subscriptionId, self::PURPOSE_DOI, $token['hash'], $categories, $expiresAt, $metadata
-        );
+        $ttl = max(1, $this->configService->newsletterDoiTtlHours()) * 3600;
+        $this->repository->createToken([
+            'email' => $dto->email, 'first_name' => $dto->firstName, 'last_name' => $dto->lastName,
+            'contact_payload' => $dto->sanitizedContactPayload(), 'purpose' => self::PURPOSE_DOI,
+            'token_hash' => $token['hash'], 'campaigns' => $campaigns,
+            'owner_user_id' => $ownerId > 1 ? $ownerId : null, 'expires_at' => gmdate(self::TS_FORMAT, time() + $ttl),
+            'metadata' => [
+                'language_code' => $locale, 'source' => $dto->source,
+                'consent_version' => self::CONSENT_VERSION, 'user_agent' => $userAgent ?? '',
+            ],
+        ]);
 
         return $token;
     }
 
-    /** @return array{language_code: string, source: string, consent_version: string} */
+    /** @param array<string, mixed> $tokenRow */
+    private function resolveConfirmationOwnerId(string $email, array $tokenRow, ?int $authenticatedUserId): int
+    {
+        if ($authenticatedUserId !== null && $authenticatedUserId > 1) {
+            return $authenticatedUserId;
+        }
+        $tokOwner = (int) ($tokenRow['owner_user_id'] ?? 0);
+
+        return $tokOwner > 1 ? $tokOwner : ($this->repository->resolveVerifiedShopUserIdByEmail($email) ?? 1);
+    }
+
+    /** @param array<string, array<string, mixed>> $latestEvents */
+    private function resolveGreetingName(array $latestEvents, string $fallbackFirstName): string
+    {
+        foreach ($latestEvents as $ev) {
+            $fn = trim((string) ($ev['first_name'] ?? ''));
+            if (($ev['newsletter_status'] ?? '') === 'confirmed' && $fn !== '') {
+                return $fn;
+            }
+        }
+
+        return $fallbackFirstName;
+    }
+
+    /** @return array{language_code: string, source: string, consent_version: string, user_agent: string} */
     private function decodeMetadata(mixed $raw): array
     {
         $arr = is_string($raw) && $raw !== '' ? json_decode($raw, true) : null;
         $map = is_array($arr) ? $arr : [];
 
         return [
-            'language_code'   => trim((string) ($map['language_code'] ?? '')),
-            'source'          => trim((string) ($map['source'] ?? '')),
+            'language_code' => trim((string) ($map['language_code'] ?? '')),
+            'source' => trim((string) ($map['source'] ?? '')),
             'consent_version' => trim((string) ($map['consent_version'] ?? '')),
+            'user_agent' => trim((string) ($map['user_agent'] ?? '')),
         ];
     }
 
@@ -294,76 +333,44 @@ final readonly class ShopNewsletterService
     {
         if (!$this->tokenService->isWellFormedRawToken($rawToken)) {
             $this->tokenService->performDummyAntiEnumerationWork($rawToken);
+
             return null;
         }
 
         $row = $this->repository->findTokenByHash($this->tokenService->hashToken($rawToken), self::PURPOSE_DOI);
-        if ($row === null || $row['used_at'] !== null || $row['revoked_at'] !== null) {
-            return null;
-        }
+        $expTs = $row !== null ? strtotime((string) $row['expires_at'] . ' UTC') : false;
 
-        $expTs = strtotime((string) $row['expires_at'] . ' UTC');
-
-        return ($expTs !== false && $expTs > time()) ? $row : null;
+        return (
+            $row !== null
+            && $row['used_at'] === null
+            && $row['revoked_at'] === null
+            && $expTs !== false
+            && $expTs > time()
+            && !$this->repository->hasBlockedEventsForEmail((string) ($row['email'] ?? ''))
+        ) ? $row : null;
     }
 
     /**
-     * @param list<string>                                       $codes
+     * @param list<string>                                       $campaigns
      * @param array<string, array{code: string, label: string}> $catalog
      * @return list<string>
      */
-    private function mapCategoryLabels(array $codes, array $catalog, string $locale): array
+    private function mapCampaignLabels(array $campaigns, array $catalog, string $locale): array
     {
         $labels = [];
-        foreach ($codes as $code) {
-            $labels[] = $this->mailerService->translateCategoryLabel($catalog[$code]['label'] ?? $code, $locale);
+        foreach ($campaigns as $name) {
+            $labels[] = $this->mailerService->translateCategoryLabel($catalog[$name]['label'] ?? $name, $locale);
         }
 
         return $labels;
     }
 
-    /**
-     * @param list<string>                                       $codes
-     * @param array<string, array{code: string, label: string}> $catalog
-     */
-    private function logCategoriesAction(
-        int $subId, string $email, array $codes, string $action, string $source, array $catalog, ?string $clientIp
-    ): void {
-        $emailHash = $this->tokenService->hashIdentifierForAudit($email);
-        $ipHash = ($clientIp !== null && trim($clientIp) !== '')
-            ? $this->tokenService->hashIdentifierForAudit($clientIp) : null;
-        foreach ($codes as $code) {
-            $this->repository->appendConsentLog([
-                'subscription_id' => $subId, 'email_hash' => $emailHash, 'category_code' => $code,
-                'action' => $action, 'source' => $source, 'consent_label_snapshot' => $catalog[$code]['label'] ?? null,
-                'consent_version' => self::CONSENT_VERSION, 'ip_hash' => $ipHash,
-            ]);
-        }
-    }
-
-    /** @return list<string> */
-    private function decodeList(mixed $raw): array
-    {
-        $arr = [];
-        if (is_array($raw)) {
-            $arr = $raw;
-        } elseif (is_string($raw) && $raw !== '') {
-            $decoded = json_decode($raw, true);
-            $arr = is_array($decoded) ? $decoded : [];
-        }
-
-        return $this->mergeEngine->sanitizeCategoryList(array_values($arr));
-    }
-
     private function maskEmail(string $email): string
     {
         $parts = explode('@', strtolower(trim($email)), 2);
-        if (count($parts) !== 2) {
-            return '***';
-        }
-        $visible = substr($parts[0], 0, min(2, strlen($parts[0])));
 
-        return $visible . '***@' . $parts[1];
+        return count($parts) === 2
+            ? substr($parts[0], 0, min(2, strlen($parts[0]))) . '***@' . $parts[1] : '***';
     }
 
     private function resolveEffectiveLocale(string $dtoLanguageCode, string $callerLocale): string

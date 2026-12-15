@@ -307,7 +307,7 @@ final readonly class ShopCustomerAuthWebController
             $sub = new ShopNewsletterSubscribeDto(
                 $customer->email, $customer->firstName ?? '', $customer->lastName, null, 'shop_register'
             );
-            $this->newsletterService->requestSubscription($sub, $locale, $ip, $host);
+            $this->newsletterService->requestSubscription($sub, $locale, $ip, $host, $customer->id);
         } catch (Exception $e) {
             error_log('[ShopCustomerAuthWebController] Newsletter opt-in failed: ' . $e->getMessage());
         }

@@ -83,7 +83,13 @@ final readonly class FieldMetadata implements \JsonSerializable
     /** Checks whether this field is a relational type with a JOIN target. */
     public function hasRelation(): bool
     {
-        return $this->relationTable !== null && $this->relationKey !== null;
+        return !$this->isRelationMmBadges() && $this->relationTable !== null && $this->relationKey !== null;
+    }
+
+    /** Checks whether this field is a read-only M:M related entities badge & multi-filter field (`7010`). */
+    public function isRelationMmBadges(): bool
+    {
+        return in_array($this->uitypeName, ['relation_mm_badges', '7010'], true);
     }
 
     /** Checks whether this field is a numeric or currency type. */
@@ -352,11 +358,15 @@ final readonly class FieldMetadata implements \JsonSerializable
     }
 
     /**
-     * Checks whether this field is a virtual composite field.
+     * Checks whether this field is a virtual composite or virtual M:M badge field.
      */
     public function isVirtual(): bool
     {
-        return in_array($this->uitypeName, ['virtual_composite', 'composite_field', '1010'], true);
+        return in_array(
+            $this->uitypeName,
+            ['virtual_composite', 'composite_field', '1010', 'relation_mm_badges', '7010'],
+            true
+        );
     }
 
     /**

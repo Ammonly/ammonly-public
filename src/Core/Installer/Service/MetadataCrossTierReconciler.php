@@ -10,6 +10,8 @@ defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
 use App\Core\Api\Application\Compiler\TierApiCompilerService;
 use App\Core\Api\Application\Service\EngineModuleTierGuard;
+use App\Core\Database\Security\SqlIdentifierValidator;
+use App\Core\Engine\Infrastructure\Metadata\BootstrapModuleCatalogConfig;
 use App\Core\Installer\PostInstall\TierApiMethodsPostInstallHook;
 use App\Core\Module\Application\Service\{ModuleAutoRegistrar, ModuleRegistrar};
 use App\Core\Sync\Domain\Policy\SharedRecordPolicy;
@@ -57,6 +59,9 @@ final readonly class MetadataCrossTierReconciler
         $repairs += (new RecordScopeIndexProvisioner($this->pdo))
             ->synchronize(TierCatalogTableSyncHelper::loadTableColumnsMap($this->pdo, $driver));
         $repairs += $this->normalizeCatalogSharedFlagsAndPicklists($existingTables);
+        MetadataNewsletterAndOperationalReconciler::pruneLogModuleOwnershipFields(
+            $this->pdo, $this->projectRoot, $existingTables
+        );
 
         return $repairs;
     }
@@ -93,15 +98,13 @@ final readonly class MetadataCrossTierReconciler
         }
         $hdMod = AppTier::helpdesk()->coreTable('module_records');
         if (isset($existingTables[$hdMod])) {
-            $this->execAffected(
-                "UPDATE `{$hdMod}` SET `has_grid` = 1 WHERE `id` = 2109 AND `name` = 'process_targets'"
-            );
+            $sql = "UPDATE `{$hdMod}` SET `has_grid` = 1 WHERE `id` = 2109 AND `name` = 'process_targets'";
+            $this->execAffected($sql);
         }
         $shopMod = AppTier::shop()->coreTable('module_records');
         if (isset($existingTables[$shopMod])) {
-            $this->execAffected(
-                "UPDATE `{$shopMod}` SET `has_nested_set` = 1 WHERE `id` = 122 AND `name` = 'shop_categories'"
-            );
+            $sql = "UPDATE `{$shopMod}` SET `has_nested_set` = 1 WHERE `id` = 122 AND `name` = 'shop_categories'";
+            $this->execAffected($sql);
         }
         $hook = new TierApiMethodsPostInstallHook();
         foreach ($targets as $tierConfig) {
@@ -110,6 +113,9 @@ final readonly class MetadataCrossTierReconciler
             }
         }
         TierPhysicalTableSynchronizer::synchronize($this->pdo);
+        MetadataNewsletterAndOperationalReconciler::pruneLogModuleOwnershipFields(
+            $this->pdo, $this->projectRoot, $existingTables
+        );
         foreach ($targets as $profile => $tierConfig) {
             $tier = AppTier::tryFromProfile($profile);
             if ($tier !== null && isset($existingTables[$tierConfig['prefix'] . 'core_api_methods'])) {
@@ -148,70 +154,64 @@ final readonly class MetadataCrossTierReconciler
         $repairs = 0;
         foreach (TierRegistry::prefixes($this->projectRoot) as $pfx) {
             foreach (['core_module_records', 'core_field_records'] as $sfx) {
-                $tbl = $pfx . $sfx;
-                if (isset($existingTables[$tbl])) {
-                    $repairs += $this->execAffected("UPDATE `{$tbl}` SET `is_shared` = 0 WHERE `is_shared` != 0");
+                if (isset($existingTables[$pfx . $sfx])) {
+                    $repairs += $this->execAffected("UPDATE `{$pfx}{$sfx}` SET `is_shared` = 0 WHERE `is_shared` != 0");
                 }
             }
-            $fld = $pfx . 'core_field_records';
-            if (isset($existingTables[$fld])) {
+            if (isset($existingTables[$pfx . 'core_field_records'])) {
                 $def = SharedRecordPolicy::resolveDefaultForTier($pfx);
                 $repairs += $this->execAffected(
-                    "UPDATE `{$fld}` SET `default_value` = '{$def}' "
+                    "UPDATE `{$pfx}core_field_records` SET `default_value` = '{$def}' "
                     . "WHERE `field_key` = 'is_shared' AND (`default_value` IS NULL OR `default_value` != '{$def}')"
                 );
             }
         }
         $panelPkv = AppTier::panel()->coreTable('picklist_value_records');
         if (isset($existingTables[$panelPkv])) {
-            $repairs += $this->execAffected(
-                "UPDATE `{$panelPkv}` SET `stage_category` = 'won' WHERE `id` IN (270, 271) AND `picklist_id` = 67"
-            );
-            $repairs += $this->syncNonCrmWorkloadPicklists($existingTables);
+            $sql = "UPDATE `{$panelPkv}` SET `stage_category` = 'won' WHERE `id` IN (270, 271) AND `picklist_id` = 67";
+            $repairs += $this->execAffected($sql) + $this->syncNonCrmWorkloadPicklists($existingTables);
         }
-
         return $repairs;
     }
 
     /** @param array<string, bool> $existingTables */
     private function syncNonCrmWorkloadPicklists(array $existingTables): int
     {
-        $repairs = 0;
-        $panelPk = AppTier::panel()->coreTable('picklist_records');
-        $panelPkv = AppTier::panel()->coreTable('picklist_value_records');
-        $crmPfx = AppTier::crm()->prefix();
+        [$repairs, $crmPfx] = [0, AppTier::crm()->prefix()];
+        [$panelPk, $panelPkv] = [
+            AppTier::panel()->coreTable('picklist_records'),
+            AppTier::panel()->coreTable('picklist_value_records'),
+        ];
         foreach (TierRegistry::workloadPrefixes($this->projectRoot) as $pfx) {
-            $pkDst = $pfx . 'core_picklist_records';
-            if (isset($existingTables[$panelPk], $existingTables[$pkDst])) {
-                $pkCols = TierCatalogTableSyncHelper::resolveSharedColumnList($this->pdo, $panelPk, $pkDst);
+            if (isset($existingTables[$panelPk], $existingTables[$pfx . 'core_picklist_records'])) {
+                $pkCols = TierCatalogTableSyncHelper::resolveSharedColumnList(
+                    $this->pdo, $panelPk, $pfx . 'core_picklist_records'
+                );
                 if ($pkCols !== '') {
                     $repairs += $this->execAffected(
-                        "REPLACE INTO `{$pkDst}` ({$pkCols}) SELECT {$pkCols} FROM `{$panelPk}` WHERE `id` >= 1280"
+                        "REPLACE INTO `{$pfx}core_picklist_records` ({$pkCols}) "
+                        . "SELECT {$pkCols} FROM `{$panelPk}` WHERE `id` >= 1280"
                     );
                 }
             }
             $dst = $pfx . 'core_picklist_value_records';
-            if (!isset($existingTables[$dst])) {
+            $cols = isset($existingTables[$dst])
+                ? TierCatalogTableSyncHelper::resolveSharedColumnList($this->pdo, $panelPkv, $dst) : '';
+            if ($cols === '') {
                 continue;
             }
-            $cols = TierCatalogTableSyncHelper::resolveSharedColumnList($this->pdo, $panelPkv, $dst);
-            if ($cols !== '') {
-                $repairs += $this->execAffected(
-                    "REPLACE INTO `{$dst}` ({$cols}) SELECT {$cols} FROM `{$panelPkv}` "
-                    . 'WHERE `picklist_id` IN (182, 1280, 1281, 1285, 1295, 1300, 1305)'
-                );
-            }
-            if ($pfx !== $crmPfx && $cols !== '') {
-                $repairs += $this->execAffected(
-                    "DELETE FROM `{$dst}` WHERE `id` BETWEEN 255 AND 259 AND `picklist_id` = 90"
-                );
-                $repairs += $this->execAffected(
+            $repairs += $this->execAffected(
+                "REPLACE INTO `{$dst}` ({$cols}) SELECT {$cols} FROM `{$panelPkv}` "
+                . 'WHERE `picklist_id` IN (182, 1280, 1281, 1285, 1295, 1300, 1305)'
+            );
+            if ($pfx !== $crmPfx) {
+                $delSql = "DELETE FROM `{$dst}` WHERE `id` BETWEEN 255 AND 259 AND `picklist_id` = 90";
+                $repairs += $this->execAffected($delSql) + $this->execAffected(
                     "REPLACE INTO `{$dst}` ({$cols}) SELECT {$cols} FROM `{$panelPkv}` "
                     . 'WHERE `id` BETWEEN 250 AND 275 OR `id` BETWEEN 390 AND 405 OR `id` IN (1190, 1191)'
                 );
             }
         }
-
         $hdPk = AppTier::helpdesk()->coreTable('picklist_records');
         if (isset($existingTables[$panelPk], $existingTables[$hdPk])) {
             $repairs += $this->execAffected(
@@ -220,21 +220,26 @@ final readonly class MetadataCrossTierReconciler
                 . "AND (d.`label` != s.`label` OR COALESCE(d.`description`, '') != COALESCE(s.`description`, ''))"
             );
         }
-
         return $repairs;
     }
 
     private function registerMissingWorkloadManifestModules(string $prefix, string $profile, mixed $desc): int
     {
+        $existingMap = $this->loadExistingModuleNameMap(SqlIdentifierValidator::quote($prefix . 'core_module_records'));
         $registrar = new ModuleRegistrar($this->pdo, $prefix);
+        $sysWorkload = BootstrapModuleCatalogConfig::getStringList('workload_system_modules');
         $synced = 0;
         foreach (ModuleAutoRegistrar::discoverModulePackages($this->projectRoot, $profile) as $pkg) {
-            if (!TierDescriptorCompatHelper::allowsModule($desc, $pkg['manifest']->getName(), $this->projectRoot)) {
+            $modName = $pkg['manifest']->getName();
+            $isPanelOwned = $pkg['manifest']->getTier() === 'panel';
+            if (($isPanelOwned && isset($existingMap[$modName])) || (!in_array($modName, $sysWorkload, true)
+                && !TierDescriptorCompatHelper::allowsModule($desc, $modName, $this->projectRoot))
+            ) {
                 continue;
             }
             try {
                 $registrar->upsertModuleRecord($pkg['manifest'], 1);
-                $synced++;
+                [$existingMap[$modName], $synced] = [true, $synced + 1];
             } catch (Exception $e) {
                 error_log('MetadataCrossTierReconciler registerModule notice: ' . $e->getMessage());
             }
@@ -242,49 +247,56 @@ final readonly class MetadataCrossTierReconciler
         return $synced;
     }
 
+    /** @return array<string, bool> */
+    private function loadExistingModuleNameMap(string $qMod): array
+    {
+        try {
+            $stmt = $this->pdo->query("SELECT `name` FROM {$qMod}");
+            $rows = $stmt !== false ? $stmt->fetchAll(PDO::FETCH_COLUMN) : [];
+            return array_fill_keys(array_filter($rows, static fn($v): bool => is_string($v) && $v !== ''), true);
+        } catch (PDOException $e) {
+            error_log('MetadataCrossTierReconciler existing module lookup notice: ' . $e->getMessage());
+            return [];
+        }
+    }
+
     /** @param array<string, bool> $existingTables */
     private function syncPanelManagedModulesToWorkload(string $prefix, int $tierId, array $existingTables): int
     {
-        $panelMod = AppTier::panel()->coreTable('module_records');
-        $targetMod = $prefix . 'core_module_records';
+        [$panelMod, $targetMod] = [AppTier::panel()->coreTable('module_records'), $prefix . 'core_module_records'];
         $cols = TierCatalogTableSyncHelper::resolveSharedColumnList($this->pdo, $panelMod, $targetMod);
         if ($cols === '') {
             return 0;
         }
         $desc = TierRegistry::findById($tierId, $this->projectRoot);
-        $resolvedTier = AppTier::tryFromTierId($tierId);
-        $tierName = $desc->name ?? $resolvedTier->value ?? 'panel';
-        $allowsWorkflows = TierDescriptorCompatHelper::allowsModule($desc, 'workflows', $this->projectRoot);
+        $tierName = $desc->name ?? AppTier::tryFromTierId($tierId)->value ?? 'panel';
+        $sysWorkload = BootstrapModuleCatalogConfig::getStringList('workload_system_modules');
+        $allowsWf = TierDescriptorCompatHelper::allowsModule($desc, 'workflows', $this->projectRoot);
+        $rawExcl = ['users', 'system_users', ...MetadataCatalogRepairer::PANEL_ONLY_MODULES,
+            ...EngineModuleTierGuard::getControlPlaneOnlyModules($this->pdo),
+            ...EngineModuleTierGuard::getConfigurationModules($this->pdo)];
         $excluded = array_values(array_unique(array_filter(
-            array_merge(
-                ['users', 'system_users'],
-                MetadataCatalogRepairer::PANEL_ONLY_MODULES,
-                EngineModuleTierGuard::getControlPlaneOnlyModules($this->pdo),
-                EngineModuleTierGuard::getConfigurationModules($this->pdo)
-            ),
+            $rawExcl,
             static fn(string $n): bool => preg_match('/^[a-z0-9_]+$/', $n) === 1
-                && !($allowsWorkflows && $n === 'workflows')
+                && !in_array($n, $sysWorkload, true) && !($allowsWf && $n === 'workflows')
         )));
         $exclSql = implode(', ', array_map(static fn(string $n): string => "'{$n}'", $excluded));
-        $allowedNames = array_values(array_filter(
-            TierDescriptorCompatHelper::modules($desc, $this->projectRoot),
+        $allowedNames = array_values(array_unique(array_filter(
+            [...$sysWorkload, ...TierDescriptorCompatHelper::modules($desc, $this->projectRoot)],
             static fn(string $n): bool => preg_match('/^[a-z0-9_]+$/', $n) === 1 && !in_array($n, $excluded, true)
-        ));
+        )));
         $inSql = implode(', ', array_map(static fn(string $n): string => "'{$n}'", $allowedNames));
         $allowedClause = $allowedNames !== [] ? " OR `name` IN ({$inSql})" : '';
-
         $repairs = $this->execAffected(
             "INSERT IGNORE INTO `{$targetMod}` ({$cols}) SELECT {$cols} FROM `{$panelMod}` "
             . "WHERE (`tier_id` = {$tierId}{$allowedClause}) AND `name` NOT IN ({$exclSql}) "
             . "AND `name` NOT IN (SELECT `name` FROM (SELECT `name` FROM `{$targetMod}`) AS `en`) "
             . "AND `route_url` NOT IN (SELECT `route_url` FROM (SELECT `route_url` FROM `{$targetMod}`) AS `er`)"
         );
-        $allPrefixes = TierRegistry::prefixes($this->projectRoot);
-        $repairs += $this->rewriteModuleTableAndTierOwnership(
-            $targetMod, $prefix, $tierId, $tierName, $allPrefixes, true
-        );
+        $allPfx = TierRegistry::prefixes($this->projectRoot);
+        $repairs += $this->rewriteModuleTableAndTierOwnership($targetMod, $prefix, $tierId, $tierName, $allPfx, true);
 
-        return $repairs + $this->syncAndPruneModuleScopedChildren($prefix, $targetMod, $allPrefixes, $existingTables);
+        return $repairs + $this->syncAndPruneModuleScopedChildren($prefix, $targetMod, $allPfx, $existingTables);
     }
 
     /** @param list<string> $allPrefixes */
@@ -320,27 +332,23 @@ final readonly class MetadataCrossTierReconciler
     ): int {
         $targetMod = $prefix . 'core_module_records';
         $tierName = $profile !== '' ? $profile : (AppTier::tryFromTierId($tierId)->value ?? 'panel');
-        $allPrefixes = TierRegistry::prefixes($this->projectRoot);
-        $repairs = $this->rewriteModuleTableAndTierOwnership(
-            $targetMod, $prefix, $tierId, $tierName, $allPrefixes, false
-        ) + $this->execAffected(
-            "UPDATE `{$targetMod}` SET `is_configuration` = 0, `is_panel_managed` = 1, "
-            . "`system_key` = 'panel.categories', `allowed_hosts` = '[1]' WHERE `id` = 94 AND `name` = 'categories'"
-        );
-
-        return $repairs + $this->rewriteWorkloadRelationPrefixes($prefix, $allPrefixes, $existingTables);
+        $allPfx = TierRegistry::prefixes($this->projectRoot);
+        $repairs = $this->rewriteModuleTableAndTierOwnership($targetMod, $prefix, $tierId, $tierName, $allPfx, false)
+            + $this->execAffected(
+                "UPDATE `{$targetMod}` SET `is_configuration` = 0, `is_panel_managed` = 1, "
+                . "`system_key` = 'panel.categories', `allowed_hosts` = '[1]' WHERE `id` = 94 AND `name` = 'categories'"
+            );
+        return $repairs + $this->rewriteWorkloadRelationPrefixes($prefix, $allPfx, $existingTables);
     }
 
     /** @param list<string> $allPrefixes */
     private function rewriteModuleTableAndTierOwnership(
         string $targetMod, string $prefix, int $tierId, string $tierName, array $allPrefixes, bool $dedupeByTier,
     ): int {
-        $repairs = 0;
-        foreach (TierCatalogTableSyncHelper::buildDynamicPrefixRewriteQueries(
+        $queries = TierCatalogTableSyncHelper::buildDynamicPrefixRewriteQueries(
             $targetMod, 'table_name', $prefix, $allPrefixes, "`tier_id` != {$tierId}"
-        ) as $rewriteSql) {
-            $repairs += $this->execAffected($rewriteSql);
-        }
+        );
+        $repairs = array_sum(array_map($this->execAffected(...), $queries));
         if ($dedupeByTier) {
             $repairs += $this->execAffected(
                 "DELETE FROM `{$targetMod}` WHERE `tier_id` != {$tierId} AND (`name` IN "
@@ -349,7 +357,6 @@ final readonly class MetadataCrossTierReconciler
                 . "(SELECT `route_url` FROM `{$targetMod}` WHERE `tier_id` = {$tierId}) AS `dr`))"
             );
         }
-
         return $repairs + $this->execAffected(
             "UPDATE IGNORE `{$targetMod}` SET `tier_id` = {$tierId}, `tier` = '{$tierName}' "
             . "WHERE `tier_id` != {$tierId}"
@@ -360,15 +367,12 @@ final readonly class MetadataCrossTierReconciler
     private function rewriteWorkloadRelationPrefixes(string $prefix, array $allPrefixes, array $existingTables): int
     {
         $repairs = 0;
-        foreach ([
-            ['core_field_records', 'relation_table'], ['core_relation_mm_records', 'intermediate_table'],
-        ] as [$sfx, $col]) {
-            if (isset($existingTables[$prefix . $sfx])) {
-                foreach (TierCatalogTableSyncHelper::buildDynamicPrefixRewriteQueries(
-                    $prefix . $sfx, $col, $prefix, $allPrefixes
-                ) as $sql) {
-                    $repairs += $this->execAffected($sql);
-                }
+        foreach ([['core_field_records', 'relation_table'], ['core_relation_mm_records', 'intermediate_table']] as $p) {
+            if (isset($existingTables[$prefix . $p[0]])) {
+                $queries = TierCatalogTableSyncHelper::buildDynamicPrefixRewriteQueries(
+                    $prefix . $p[0], $p[1], $prefix, $allPrefixes
+                );
+                $repairs += array_sum(array_map($this->execAffected(...), $queries));
             }
         }
         return $repairs;

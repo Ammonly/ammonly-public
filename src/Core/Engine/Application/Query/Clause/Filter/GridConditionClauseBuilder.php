@@ -51,6 +51,7 @@ final readonly class GridConditionClauseBuilder
     ];
 
     private CoOwnerFilterConditionBuilder $coOwnerFilterBuilder;
+    private RelationMmBadgesFilterClauseBuilder $mmBadgesFilterBuilder;
 
     public function __construct(
         private RelationalFilterClauseBuilder $relationalBuilder = new RelationalFilterClauseBuilder(),
@@ -58,8 +59,10 @@ final readonly class GridConditionClauseBuilder
         private RelativeDateFilterClauseBuilder $relativeDateBuilder = new RelativeDateFilterClauseBuilder(),
         ?PDO $pdo = null,
         ?CoOwnerFilterConditionBuilder $coOwnerFilterBuilder = null,
+        ?RelationMmBadgesFilterClauseBuilder $mmBadgesFilterBuilder = null,
     ) {
         $this->coOwnerFilterBuilder = $coOwnerFilterBuilder ?? new CoOwnerFilterConditionBuilder($pdo);
+        $this->mmBadgesFilterBuilder = $mmBadgesFilterBuilder ?? new RelationMmBadgesFilterClauseBuilder();
     }
 
     /**
@@ -84,27 +87,29 @@ final readonly class GridConditionClauseBuilder
             $this->coOwnerFilterBuilder->applyAdvanced(
                 $condRule, $index, $field, $module, $context, $conditions, $params
             );
-            return;
-        }
-        if ($fieldKey === 'is_favorite' || $field->uitypeName === 'favorite') {
+        } elseif ($fieldKey === 'is_favorite' || $field->uitypeName === 'favorite') {
             $favSpec = [
                 'value' => $value, 'alias' => '_fav_c' . $index,
                 'mod' => ':actor_fav_mod', 'usr' => ':actor_fav_user',
             ];
             $this->appendFavoriteCondition($favSpec, $conditions, $params, $context, $module);
-            return;
-        }
-
-        $operand = [
-            'operator' => $operator,
-            'col'      => SqlIdentifierValidator::assertValidColumnExpression($field->columnExpression),
-            'pKey'     => ":cond_{$index}_" . preg_replace(self::PARAM_SANITIZE_PATTERN, '', $fieldKey),
-            'value'    => $value,
-        ];
-        if (in_array($field->uitypeName, ['multi_select', '6015'], true)) {
-            $this->multiSelectBuilder->applyAdvanced($operand, $conditions, $params);
+        } elseif ($field->isRelationMmBadges()) {
+            $pKey = ":cond_{$index}_" . preg_replace(self::PARAM_SANITIZE_PATTERN, '', $fieldKey);
+            $this->mmBadgesFilterBuilder->applyAdvanced(
+                ['operator' => $operator, 'pKey' => $pKey, 'value' => $value], $field, $module, $conditions, $params
+            );
         } else {
-            $this->dispatchOperatorCondition($operand, $field, $context, $conditions, $params);
+            $operand = [
+                'operator' => $operator,
+                'col'      => SqlIdentifierValidator::assertValidColumnExpression($field->columnExpression),
+                'pKey'     => ":cond_{$index}_" . preg_replace(self::PARAM_SANITIZE_PATTERN, '', $fieldKey),
+                'value'    => $value,
+            ];
+            if (in_array($field->uitypeName, ['multi_select', '6015'], true)) {
+                $this->multiSelectBuilder->applyAdvanced($operand, $conditions, $params);
+            } else {
+                $this->dispatchOperatorCondition($operand, $field, $context, $conditions, $params);
+            }
         }
     }
 
@@ -260,9 +265,14 @@ final readonly class GridConditionClauseBuilder
             return true;
         }
         $paramKey = ':filter_' . preg_replace(self::PARAM_SANITIZE_PATTERN, '_', $columnKey);
-        if ($this->relativeDateBuilder->applyColumnToken(
-            $cleanVal, $matchedField, $paramKey, $context, $conditions, $params
-        )) {
+        if (
+            $this->relativeDateBuilder->applyColumnToken(
+                $cleanVal, $matchedField, $paramKey, $context, $conditions, $params
+            )
+            || $this->mmBadgesFilterBuilder->applyColumn(
+                $matchedField, $cleanVal, $paramKey, $module, $conditions, $params
+            )
+        ) {
             return true;
         }
         $handled = false;

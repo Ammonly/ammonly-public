@@ -1,23 +1,17 @@
 /** @license For full copyright and license information, please see the LICENSE.md file. */
 
-/*
- * Ammonly Tier 4 Storefront — Global UI Interactions:
- * 1. Instant Dark/Light Theme Mode Switcher (persisted in ammonly_shop_theme_mode cookie)
- * 2. "/" Quick Command Search Focus Shortcut
- * 3. HTMX Cart-Updated Pulse & Accessible Toast Feedback
- * 4. Print Receipt Trigger ([data-shop-print])
- */
-
+/* Ammonly Tier 4 Storefront — Global UI Interactions (Theme, Search, HTMX, Toasts & Print). */
 "use strict";
 
 (() => {
     function readCsrfToken() {
-        const shared = globalThis.AmmonlyUtils?.getCsrfToken?.();
-        if (typeof shared === "string" && shared.trim() !== "") return shared.trim();
-        const privTok = globalThis.AmmonlyShopPrivacy?.readCsrfToken?.();
-        if (typeof privTok === "string" && privTok !== "") return privTok;
-        const meta = document.querySelector?.('meta[name="csrf-token"]')?.getAttribute?.("content") || "";
-        if (meta.trim() !== "") return meta.trim();
+        for (const cand of [
+            globalThis.AmmonlyUtils?.getCsrfToken?.(),
+            globalThis.AmmonlyShopPrivacy?.readCsrfToken?.(),
+            document.querySelector?.('meta[name="csrf-token"]')?.getAttribute?.("content"),
+        ]) {
+            if (typeof cand === "string" && cand.trim() !== "") return cand.trim();
+        }
         const hxRaw = document.body?.getAttribute?.("hx-headers") || "";
         if (!hxRaw.startsWith("{")) return "";
         try { return String(JSON.parse(hxRaw)?.["X-CSRF-Token"] || ""); } catch (err) {
@@ -69,10 +63,10 @@
     }
 
     function resolveSelectedCookieConsent() {
+        const chk = (id) => Boolean(document.getElementById(id)?.checked);
         return {
-            functional: Boolean(document.getElementById("cookieOptFunctional")?.checked),
-            analytics: Boolean(document.getElementById("cookieOptAnalytics")?.checked),
-            marketing: Boolean(document.getElementById("cookieOptMarketing")?.checked),
+            functional: chk("cookieOptFunctional"), analytics: chk("cookieOptAnalytics"),
+            marketing: chk("cookieOptMarketing"),
         };
     }
 
@@ -83,26 +77,16 @@
             || document.body?.dataset?.shopPrivacyModal || "";
         if (modalEl && bsModal) {
             bsModal.getOrCreateInstance(modalEl).show();
-            if (modalUrl && typeof globalThis.AmmonlyShopPrivacy?.loadModalContent === "function") {
-                globalThis.AmmonlyShopPrivacy.loadModalContent(modalUrl);
-            }
-        } else if (banner) {
-            banner.hidden = false;
-        }
+            if (modalUrl) globalThis.AmmonlyShopPrivacy?.loadModalContent?.(modalUrl);
+        } else if (banner) banner.hidden = false;
     }
 
     function handleCookieBannerClick(e, banner) {
         const target = e.target instanceof Element ? e.target : null;
         if (!target) return;
         const acceptBtn = target.closest("[data-shop-cookie-accept]");
-        if (acceptBtn instanceof HTMLElement) {
-            saveCookieConsent(acceptBtn.dataset.shopCookieAccept || "essential");
-            return;
-        }
-        if (target.closest("[data-shop-cookie-save]")) {
-            saveCookieConsent(resolveSelectedCookieConsent());
-            return;
-        }
+        if (acceptBtn instanceof HTMLElement) return saveCookieConsent(acceptBtn.dataset.shopCookieAccept);
+        if (target.closest("[data-shop-cookie-save]")) return saveCookieConsent(resolveSelectedCookieConsent());
         const openTrigger = target.closest("[data-shop-cookie-open]");
         if (openTrigger) openCookiePreferencesModal(banner, openTrigger);
     }
@@ -113,10 +97,45 @@
         document.addEventListener("click", (e) => handleCookieBannerClick(e, banner));
     }
 
+    function resolveHtmxErrorText(status) {
+        const dict = globalThis.__AMMONLY_I18N__ || {};
+        if (status === 403 || status === 419) {
+            return dict["shop.htmx_csrf_expired"]
+                || "Session expired or invalid security token. Please refresh the page and retry.";
+        }
+        if (status === 429) {
+            return dict["shop.htmx_rate_limited"] || "Too many requests. Please wait a moment and try again.";
+        }
+        return dict["shop.htmx_server_error"] || "Service is temporarily unavailable. Please try again in a moment.";
+    }
+
+    function renderHtmxErrorFeedback(detail, status) {
+        const msg = resolveHtmxErrorText(status);
+        showStoreToast(status >= 500 ? "danger" : "warning", msg);
+        const target = detail?.target instanceof HTMLElement ? detail.target : null;
+        if (!target) return;
+        let alertEl = target.children?.find?.((el) => el.dataset?.shopHtmxError === "1")
+            || target.querySelector?.('[data-shop-htmx-error="1"]');
+        if (!alertEl) {
+            alertEl = Object.assign(document.createElement("div"), {
+                className: "alert alert-warning py-2 px-3 mb-2 small rounded-3",
+            });
+            alertEl.dataset.shopHtmxError = "1";
+            alertEl.setAttribute("role", "alert");
+            target.appendChild(alertEl);
+        }
+        alertEl.textContent = String(msg);
+    }
+
     function initHtmxValidationSwap() {
         document.body?.addEventListener("htmx:beforeSwap", (e) => {
             if (e.detail?.xhr?.status === 422) { e.detail.shouldSwap = true; e.detail.isError = false; }
         });
+        document.body?.addEventListener("htmx:responseError", (e) => {
+            const st = Number(e.detail?.xhr?.status || 0);
+            if (st === 403 || st === 419 || st === 429 || st >= 500) renderHtmxErrorFeedback(e.detail, st);
+        });
+        document.body?.addEventListener("htmx:sendError", (e) => renderHtmxErrorFeedback(e.detail, 503));
     }
 
     function syncThemeButtons(cleanMode) {
@@ -192,10 +211,8 @@
         const dismiss = () => { clear(); toast.remove(); };
         const arm = () => { clear(); if (timeoutMs > 0) timerId = setTimeout(dismiss, timeoutMs); };
         toast.querySelector("[data-store-toast-dismiss]")?.addEventListener("click", dismiss);
-        toast.addEventListener("mouseenter", clear);
-        toast.addEventListener("mouseleave", arm);
-        toast.addEventListener("focusin", clear);
-        toast.addEventListener("focusout", arm);
+        ["mouseenter", "focusin"].forEach((ev) => toast.addEventListener(ev, clear));
+        ["mouseleave", "focusout"].forEach((ev) => toast.addEventListener(ev, arm));
         arm();
     }
 
@@ -205,8 +222,7 @@
         });
         const icon = Object.assign(document.createElement("i"), { className: `bi ${iconClass} fs-5 flex-shrink-0` });
         icon.setAttribute("aria-hidden", "true");
-        const span = Object.assign(document.createElement("span"), { textContent: String(message) });
-        left.append(icon, span);
+        left.append(icon, Object.assign(document.createElement("span"), { textContent: String(message) }));
         return left;
     }
 
@@ -247,8 +263,8 @@
             href: container.dataset.cartUrl || "/shop/cart", className: "shop-btn shop-btn--primary shop-btn--sm",
             textContent: container.dataset.viewCartLabel || "Cart",
         });
-        const addedMsg = container.dataset.addedLabel || "Added to cart!";
-        toast.append(createToastBody("bi-check-circle-fill text-success", addedMsg), link);
+        const msg = container.dataset.addedLabel || "Added to cart!";
+        toast.append(createToastBody("bi-check-circle-fill text-success", msg), link);
         container.appendChild(toast);
         bindToastLifecycle(toast, 3800);
     }
@@ -270,16 +286,16 @@
                 const b = document.getElementById(id);
                 if (b) { b.classList.remove("cart-pulse"); b.getBoundingClientRect?.(); b.classList.add("cart-pulse"); }
             });
-            const hasDrawer = Boolean(document.getElementById("shopMiniCartOffcanvas"));
             const container = document.getElementById("store-toast-container");
-            if (!hasDrawer && container && !container.querySelector(".store-toast")) showCartToast();
+            const hasToast = container?.querySelector(".store-toast");
+            if (!document.getElementById("shopMiniCartOffcanvas") && container && !hasToast) showCartToast();
         });
     }
 
     function initPrintButtons() {
-        document.querySelectorAll("[data-shop-print]").forEach((btn) => btn.addEventListener("click", () => {
-            globalThis.print?.();
-        }));
+        document.querySelectorAll("[data-shop-print]").forEach((btn) => {
+            btn.addEventListener("click", () => globalThis.print?.());
+        });
     }
 
     const PRESET_DEFAULT_PRIMARY = {

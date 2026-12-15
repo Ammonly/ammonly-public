@@ -292,4 +292,10 @@ VALUES
  'mail', 'UnconfirmedRecipientMailGuard::tryAcquire()', 1, 1),
 ('mail.unconfirmed_recipient_max_per_hour', '3', 'integer', 0, 0,
  'Maximum unconfirmed verification e-mails sent to the same recipient address within 1 hour',
- 'mail', 'UnconfirmedRecipientMailGuard::tryAcquire()', 1, 1);
+ 'mail', 'UnconfirmedRecipientMailGuard::tryAcquire()', 1, 1),
+('security.routing_origin_isolation_mode', 'warn', 'string', 1, 0,
+ 'Origin isolation mode for shared Shop domains',
+ 'security', 'TierOriginIsolationPolicyEvaluator::evaluate()', 1, 1),
+('security.use_host_cookie_prefix', '1', 'boolean', 1, 0,
+ 'Prefix tier session cookies with __Host- over HTTPS',
+ 'session', 'SecurityAndTemplateConfigurator::initSession()', 1, 1);

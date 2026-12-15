@@ -92,7 +92,7 @@ return [
             'description' => 'High-conversion modular Bento storefront with floating island pill navbar, 1:1 inset '
                 . 'product tiles, asymmetric category mosaic, crisp studio mint/emerald accents, and dark mode.',
             'is_default' => 0,
-            'is_active' => 1,
+            'is_active' => 0,
         ],
     ],
 ];

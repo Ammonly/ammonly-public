@@ -191,8 +191,8 @@ VALUES
 ('shop.newsletter_retention_days', '1095',               'integer', 0, 0,
  'Retention period in days for unsubscribed or unconfirmed newsletter records and consent evidence',
  'legal',      'StorefrontRetentionPolicy::newsletterRetentionDays()', 1, 1),
-('shop.newsletter_default_category', 'shop_news',        'string',  0, 0,
- 'Default newsletter dictionary category key assigned by storefront subscription widgets',
+('shop.newsletter_default_category', 'Store News',       'string',  0, 0,
+ 'Default public campaign name assigned by storefront newsletter subscription widgets',
  'storefront', 'StorefrontConfigService::newsletterDefaultCategory()', 1, 1),
 ('shop.theme_preset',             'clean-retail',        'string',  0, 0,
  'Fallback storefront preset when no active storefront_theme view template is configured',
@@ -338,7 +338,11 @@ VALUES
 ('shop.b2b_vat_link_mode', 'manual_crm_approval', 'string', 0, 0, 'B2B VAT linking policy (manual_crm_approval)',
  'sync', 'SqlShopCustomerIdentitySyncRepository::syncShopCustomerToCrm()', 1, 1),
 ('shop.b2b_quote_reprice_on_quantity_change', '1', 'boolean', 0, 0, 'Reprice locked B2B quotes on quantity change',
- 'storefront', 'ShopCartService::updateQuantity()', 1, 1)
+ 'storefront', 'ShopCartService::updateQuantity()', 1, 1),
+('security.routing_origin_isolation_mode', 'warn', 'string', 1, 0, 'Origin isolation mode for shared Shop domains',
+ 'security', 'TierOriginIsolationPolicyEvaluator::evaluate()', 1, 1),
+('security.use_host_cookie_prefix', '1', 'boolean', 1, 0, 'Prefix tier session cookies with __Host- over HTTPS',
+ 'session', 'SecurityAndTemplateConfigurator::initSession()', 1, 1)
 ON DUPLICATE KEY UPDATE
   `value_type` = VALUES(`value_type`), `description` = VALUES(`description`);
 
@@ -376,10 +380,6 @@ VALUES
  'Validity window in minutes for pending AI mutation proposals', 'ai_assistant', 'AiRuntimeLimitsConfig', 1, 1),
 ('ai.log_retention_days', '180', 'integer', 1, 0,
  'Retention window in days for chronological AI chat audit logs', 'ai_assistant', 'PruneAiChatLogsTask::run()', 1, 1)
-ON DUPLICATE KEY UPDATE
-  `value_type`  = VALUES(`value_type`),
-  `description` = VALUES(`description`),
-  `category`    = VALUES(`category`),
-  `used_by`     = VALUES(`used_by`),
-  `is_system`   = VALUES(`is_system`),
-  `is_readonly` = VALUES(`is_readonly`);
+ON DUPLICATE KEY UPDATE `value_type` = VALUES(`value_type`), `description` = VALUES(`description`),
+  `category` = VALUES(`category`), `used_by` = VALUES(`used_by`),
+  `is_system` = VALUES(`is_system`), `is_readonly` = VALUES(`is_readonly`);

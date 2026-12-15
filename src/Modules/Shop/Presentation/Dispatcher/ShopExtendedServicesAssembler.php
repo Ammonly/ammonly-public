@@ -324,7 +324,7 @@ final readonly class ShopExtendedServicesAssembler
         );
         $defaultShopPath = '/shop';
         $syncDefaults = [
-            'current_path' => $defaultShopPath, 'shop_theme_mode' => 'light',
+            'current_path' => $isShopContext ? $defaultShopPath : '', 'shop_theme_mode' => 'light',
             'active_menu_id' => 0, 'menu_route' => null, 'shop_ui_theme' => 'tabler',
             'shop_preset' => $isShopContext ? $configService->themePreset() : 'clean-retail',
             'price_display_mode' => $priceCtx['setting'], 'price_display_default' => $priceCtx['default_mode'],

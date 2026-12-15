@@ -133,6 +133,7 @@ final readonly class UniversalJoinClauseBuilder
             if (
                 $field->fieldKey === 'is_favorite'
                 || $field->uitypeName === 'favorite'
+                || $field->isRelationMmBadges()
                 || $field->fieldKey === CoOwnerSnapshotColumn::COLUMN
             ) {
                 continue;
@@ -170,7 +171,7 @@ final readonly class UniversalJoinClauseBuilder
                 && $field->isSortable
                 && !\App\Core\Engine\Domain\Policy\SecretUiTypePolicy::isSecretField($field)
             ) {
-                if ($field->fieldKey === CoOwnerSnapshotColumn::COLUMN) {
+                if ($field->fieldKey === CoOwnerSnapshotColumn::COLUMN || $field->isRelationMmBadges()) {
                     break;
                 }
                 if ($field->fieldKey === 'is_favorite' || $field->uitypeName === 'favorite') {

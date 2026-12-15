@@ -20,6 +20,7 @@ final class MetadataCatalogRepairer
 {
     public const array PANEL_ONLY_MODULES = [
         'settings_parameters', 'system_clusters', 'system_api', 'server_instances', 'system_record_views',
+        'sso_providers', 'sync_monitor', 'sync_profiles', 'system_debugging', 'system_sharing', 'system_updates',
     ];
     private const string OPPORTUNITIES_PROCESS_CONFIG =
         '{"stage_field":"opportunity_status","pipeline_type_field":"opportunity_type","amount_field":"value",'
@@ -261,11 +262,7 @@ final class MetadataCatalogRepairer
             $repairs += $this->updateColumns($modulesTable, $cols,
                 ['label' => 'KSeF Logs'], "(`name` = 'ksef_sync_logs' AND `label` = 'KSeF Sync Logs')");
         } else {
-            $prune = self::PANEL_ONLY_MODULES;
-            if (!\App\Core\Tier\Application\Policy\TierDescriptorCompatHelper::allowsModule($desc, 'workflows')) {
-                $prune[] = 'workflows';
-            }
-            $pruneSql = implode(', ', array_map(static fn(string $n): string => "'{$n}'", $prune));
+            $pruneSql = implode(', ', array_map(static fn(string $n): string => "'{$n}'", self::PANEL_ONLY_MODULES));
             $repairs += $this->execAffected("DELETE FROM {$qModules} WHERE `name` IN ({$pruneSql})");
         }
         if ($prefix === AppTier::crm()->prefix() || $prefix === AppTier::panel()->prefix()) {

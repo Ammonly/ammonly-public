@@ -72,10 +72,15 @@ final readonly class FilterColumnsApiController
         }
         try {
             $module = $this->accessGuard->authorizeModuleRead($moduleName, $ctx);
+            $resolvedId = $this->accessGuard->resolveTargetFilterId($module, $filterId, $ctx);
             $allFields = $this->metadataRepo->findFields($module->id);
             $permittedFields = $this->securityPolicy !== null
                 ? $this->securityPolicy->filterVisibleFieldsByProfile($moduleName, $allFields, $ctx) : $allFields;
-            $filter = $this->metadataRepo->findFilter($module->id, $filterId, $ctx->actorUserId);
+            $filter = $this->metadataRepo->findFilter(
+                $module->id,
+                $resolvedId > 0 ? $resolvedId : null,
+                $ctx->actorUserId
+            );
             $activeLetter = $this->alphabetProvider->resolveActiveLetterField($filter, $permittedFields);
             $html = $this->twig->render('engine/partials/modal_customize_columns.twig', [
                 'module' => $module, 'filter' => $filter,
@@ -140,12 +145,13 @@ final readonly class FilterColumnsApiController
         }
         try {
             $module = $this->accessGuard->authorizeModuleRead($moduleName, $ctx);
-            $err = $this->accessGuard->assertFilterAccessibleForModule($module, $filterId, $ctx);
+            $resolvedId = $this->accessGuard->resolveTargetFilterId($module, $filterId, $ctx);
+            $err = $this->accessGuard->assertFilterAccessibleForModule($module, $resolvedId, $ctx);
             $parsedOrError = $err ?? $this->parseAndValidatePayload($request, $module, $moduleName, $ctx);
 
             return $parsedOrError instanceof ResponseInterface
                 ? $parsedOrError
-                : $this->persistValidatedPayload($module, $filterId, $ctx, $parsedOrError);
+                : $this->persistValidatedPayload($module, $resolvedId, $ctx, $parsedOrError);
         } catch (Exception $e) {
             return $this->handleApiException($this->psr17, $e);
         }
@@ -351,12 +357,13 @@ final readonly class FilterColumnsApiController
         }
         try {
             $module = $this->accessGuard->authorizeModuleRead($moduleName, $ctx);
-            $err = $this->accessGuard->assertFilterAccessibleForModule($module, $filterId, $ctx);
+            $resolvedId = $this->accessGuard->resolveTargetFilterId($module, $filterId, $ctx);
+            $err = $this->accessGuard->assertFilterAccessibleForModule($module, $resolvedId, $ctx);
             if ($err === null) {
-                $this->userColumnsRepo->resetUserColumns($filterId, $ctx->actorUserId);
-                $this->accessGuard->invalidateFilterMetadata($module->id, $filterId, $ctx->actorUserId);
+                $this->userColumnsRepo->resetUserColumns($resolvedId, $ctx->actorUserId);
+                $this->accessGuard->invalidateFilterMetadata($module->id, $resolvedId, $ctx->actorUserId);
                 $err = $this->jsonSuccess($this->psr17, [
-                    'filter_id' => $filterId, 'reset' => true, 'method' => $request->getMethod(),
+                    'filter_id' => $resolvedId, 'reset' => true, 'method' => $request->getMethod(),
                 ]);
             }
 

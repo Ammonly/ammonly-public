@@ -283,19 +283,19 @@ final readonly class TierAccessPolicy
     }
 
     public static function isManifestCompatibleWithProfile(
-        CrudModuleManifestInterface $manifest,
-        string $moduleDir,
-        string $projectRoot,
-        string $profile,
+        CrudModuleManifestInterface $manifest, string $moduleDir, string $projectRoot, string $profile,
     ): bool {
         $targetTier = AppTier::fromProfile($profile);
-        if (!self::canManageSystemMetadata($targetTier) && $manifest->isConfiguration()) {
+        $modSlug = self::resolveCanonicalModuleSlug($targetTier, $manifest->getName());
+        $sysList = BootstrapModuleCatalogConfig::getStringList('workload_system_modules');
+        $isWorkloadSys = in_array($targetTier->value, ['helpdesk', 'crm', 'shop'], true)
+            && in_array($modSlug, $sysList, true);
+        if (!self::canManageSystemMetadata($targetTier) && $manifest->isConfiguration() && !$isWorkloadSys) {
             return false;
         }
         $normRoot = rtrim(str_replace('\\', '/', $projectRoot), '/');
         $normDir = str_replace('\\', '/', $moduleDir);
         $rel = ltrim(str_starts_with($normDir, $normRoot) ? substr($normDir, strlen($normRoot)) : $normDir, '/');
-        $modSlug = self::resolveCanonicalModuleSlug($targetTier, $manifest->getName());
 
         return match (true) {
             preg_match('#^(?:extensions/[^/]+/tiers|profiles)/([^/]+)/Modules/#i', $rel, $tm) === 1 =>
@@ -308,7 +308,7 @@ final readonly class TierAccessPolicy
                 $manifest->isConfiguration()
                 || self::allowsModule($targetTier, $modSlug)
                 || self::matchesExplicitAllowedProfile($manifest->getAllowedProfiles(), $targetTier, true),
-            default => self::isCoreWorkloadManifestCompatible($manifest, $rel, $targetTier, $modSlug),
+            default => $isWorkloadSys || self::isCoreWorkloadManifestCompatible($manifest, $rel, $targetTier, $modSlug),
         };
     }
 

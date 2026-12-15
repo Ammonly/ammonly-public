@@ -15,36 +15,22 @@
      */
     function getActiveGroupId(accordion) {
         const activeLink = accordion.querySelector(
-            ".sidebar-subitem-link.active, .nav-link.active"
+            ".sidebar-subitem-link.active, .nav-link.active:not(.sidebar-pinned-link)"
         );
-        if (activeLink) {
-            const parentCollapse = activeLink.closest(".dropdown-menu.collapse");
-            if (parentCollapse && parentCollapse.id) {
-                return parentCollapse.id;
-            }
-        }
-        return null;
+        const parentCollapse = activeLink?.closest(".dropdown-menu.collapse");
+        return parentCollapse?.id || null;
     }
 
-    /**
-     * Closes any previously opened non-active explorer groups when a new module group is shown.
-     */
+    /** Closes previously opened non-active explorer groups when a new module group is shown. */
     function collapseOtherExplorerGroups(accordion, newlyOpenedId) {
         const newlyOpenedEl = document.getElementById(newlyOpenedId);
-        if (!newlyOpenedEl || !newlyOpenedEl.classList.contains("dropdown-menu")) {
-            return;
-        }
-
+        if (!newlyOpenedEl || !newlyOpenedEl.classList.contains("dropdown-menu")) return;
         const activeGroupId = getActiveGroupId(accordion);
-        const openCollapses = accordion.querySelectorAll(".dropdown-menu.collapse.show");
-
-        openCollapses.forEach((collapseEl) => {
+        accordion.querySelectorAll(".dropdown-menu.collapse.show").forEach((collapseEl) => {
             const elId = collapseEl.id;
             if (elId !== activeGroupId && elId !== newlyOpenedId) {
                 collapseEl.classList.remove("show");
-                const toggleBtn = accordion.querySelector(
-                    `button[data-bs-target="#${elId}"]`
-                );
+                const toggleBtn = accordion.querySelector(`button[data-bs-target="#${elId}"]`);
                 if (toggleBtn) {
                     toggleBtn.classList.add("collapsed");
                     toggleBtn.setAttribute("aria-expanded", "false");
@@ -160,12 +146,29 @@
         return knownSlugs;
     }
 
+    function normalizeSidebarCurrentPath(rawPath) {
+        const path = String(rawPath || "/");
+        const activeTier = String(
+            document.getElementById("sidebar-menu-accordion")?.dataset?.appTier
+            || document.body?.dataset?.appTier
+            || document.documentElement?.getAttribute("data-tier")
+            || ""
+        ).trim().toLowerCase();
+        if (activeTier === "shop") return path;
+        if (path === "/") return "/dashboard";
+        const slugs = Array.from(collectKnownSidebarTierSlugs());
+        const rootTier = new RegExp(`^\\/(${slugs.join("|")})\\/?$`).exec(path)?.[1];
+        return rootTier && rootTier !== "shop" ? `/${rootTier}/dashboard` : path;
+    }
+
     function matchesNormalizedTierRoute(href, currentPath) {
         const tierRe = new RegExp(`^\\/(${Array.from(collectKnownSidebarTierSlugs()).join("|")})\\/`);
         const normHref = href.replace(tierRe, "/");
         const normCurrent = currentPath.replace(tierRe, "/");
-        if (normHref === "/" || normHref === "/dashboard") return false;
-        if (normCurrent !== normHref && !normCurrent.startsWith(normHref + "/")) return false;
+        if (normHref === "/") return false;
+        const isExact = normCurrent === normHref;
+        const isPrefix = normHref !== "/dashboard" && normCurrent.startsWith(normHref + "/");
+        if (!isExact && !isPrefix) return false;
         const currentTier = (tierRe.exec(currentPath) || [])[1] || "";
         const hrefTier = (tierRe.exec(href) || [])[1] || "";
         return !(currentTier && hrefTier && currentTier !== hrefTier);
@@ -323,14 +326,10 @@
      */
     function syncSidebarState() {
         const accordion = document.getElementById("sidebar-menu-accordion");
-        if (!accordion) {
-            return;
-        }
-        const navLinks = accordion.querySelectorAll(".nav-link, .sidebar-subitem-link");
-        const activeLink = findMatchingSidebarLink(navLinks, globalThis.location.pathname);
-        if (activeLink) {
-            syncExpandedGroupsForActiveLink(accordion, activeLink);
-        }
+        if (!accordion) return;
+        const navLinks = accordion.querySelectorAll(".nav-link:not(.sidebar-pinned-link), .sidebar-subitem-link");
+        const activeLink = findMatchingSidebarLink(navLinks, normalizeSidebarCurrentPath(globalThis.location.pathname));
+        if (activeLink) syncExpandedGroupsForActiveLink(accordion, activeLink);
         syncCategoryStates(accordion);
     }
 

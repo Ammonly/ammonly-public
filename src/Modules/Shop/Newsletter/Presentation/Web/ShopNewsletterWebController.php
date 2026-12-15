@@ -48,10 +48,10 @@ final readonly class ShopNewsletterWebController
     {
         $validation = $this->validator->validateRequest($request, ShopNewsletterSubscribeDto::class);
         $dto = $validation->isValid && $validation->dto instanceof ShopNewsletterSubscribeDto ? $validation->dto : null;
-        $cleanCategories = $dto?->sanitizedCategories() ?? [];
+        $cleanCampaigns = $dto?->sanitizedCampaigns() ?? [];
         $errorKey = match (true) {
             $dto === null                         => 'newsletter_invalid_email_msg',
-            $cleanCategories === []               => 'newsletter_consent_required_msg',
+            $cleanCampaigns === []                => 'newsletter_consent_required_msg',
             !$this->verifyOptionalPow($dto->powPayload) => 'newsletter_pow_failed_msg',
             default                               => null,
         };
@@ -59,14 +59,18 @@ final readonly class ShopNewsletterWebController
             return $this->renderSubscribeFeedback($request, false, $errorKey, 422);
         }
 
-        // GDPR Art. 7: never fall back to a default category without an explicit opt-in from the public form.
-        $dto->categories = $cleanCategories;
+        // GDPR Art. 7: never fall back to a default campaign without an explicit opt-in from the public form.
+        $dto->campaigns = $cleanCampaigns;
+        $dto->categories = $cleanCampaigns;
         $locale = $this->resolveLocale($request, $dto->languageCode);
+        $ua = trim($request->getHeaderLine('User-Agent')) ?: null;
         $this->newsletterService->requestSubscription(
             $dto,
             $locale,
             $this->resolveClientIp($request),
-            $request->getUri()->getHost()
+            $request->getUri()->getHost(),
+            $this->responder->resolveCustomerId($request),
+            $ua
         );
 
         return $this->renderSubscribeFeedback($request, true, 'newsletter_doi_sent_anti_enum_msg', 200);
@@ -102,7 +106,12 @@ final readonly class ShopNewsletterWebController
 
         /** @var ShopNewsletterTokenActionDto $dto */
         $dto = $validation->dto;
-        $result = $this->newsletterService->confirmDoiToken($dto->token, $this->resolveClientIp($request));
+        $result = $this->newsletterService->confirmDoiToken(
+            $dto->token,
+            $this->resolveClientIp($request),
+            $this->responder->resolveCustomerId($request),
+            trim($request->getHeaderLine('User-Agent')) ?: null
+        );
 
         return $this->responder->renderHtml($request, self::TPL_CONFIRM, [
             'token'       => '',
@@ -190,7 +199,11 @@ final readonly class ShopNewsletterWebController
 
         /** @var ShopNewsletterTokenActionDto $dto */
         $dto = $validation->dto;
-        $result = $this->unsubscribeService->confirmUnsubscribeToken($dto, $this->resolveClientIp($request));
+        $result = $this->unsubscribeService->confirmUnsubscribeToken(
+            $dto,
+            $this->resolveClientIp($request),
+            trim($request->getHeaderLine('User-Agent')) ?: null
+        );
 
         return $this->responder->renderHtml($request, self::TPL_PREFERENCES, [
             'token'       => '',
@@ -213,7 +226,8 @@ final readonly class ShopNewsletterWebController
         $ok = $this->unsubscribeService->handleOneClickUnsubscribe(
             $signedToken,
             $flag,
-            $this->resolveClientIp($request)
+            $this->resolveClientIp($request),
+            trim($request->getHeaderLine('User-Agent')) ?: null
         );
 
         return $this->responder->json(

@@ -50,7 +50,8 @@ final class NodeClusterIdentityService
         $this->stateStore = new NodeClusterStateStore($this->basePath . self::CLUSTER_SUBDIR);
         $this->crypto = $crypto ?? new NativeClusterCryptoProvider();
         $this->peerKeyStore = $peerKeyStore ?? new ClusterPeerKeyStore($this->basePath);
-        $this->registryRepo = $registryRepo ?? SqlClusterTierRegistryRepository::createDefault($this->basePath);
+        $this->registryRepo = $registryRepo
+            ?? SqlClusterTierRegistryRepository::createDefault($this->basePath, $this->resolveDetectedLocalTier());
     }
 
     /** @return array{node_uuid: string, algorithm: string, public_key: string, fingerprint: string, created_at: int} */

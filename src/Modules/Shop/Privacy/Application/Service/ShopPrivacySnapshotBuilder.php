@@ -104,7 +104,11 @@ final readonly class ShopPrivacySnapshotBuilder
         if ($isCustomer && $customer !== null && $this->newsletterPrefService !== null) {
             $defaultLocale = $this->configService?->newsletterDefaultLanguage() ?? 'en';
             $locale = (string) ($base['preferences']['locale'] ?? $defaultLocale);
-            $base['newsletter'] = $this->newsletterPrefService->buildCustomerSnapshot($customer->email, $locale);
+            $base['newsletter'] = $this->newsletterPrefService->buildCustomerSnapshot(
+                $customer->email,
+                $locale,
+                $customer->id
+            );
         }
 
         return $base;

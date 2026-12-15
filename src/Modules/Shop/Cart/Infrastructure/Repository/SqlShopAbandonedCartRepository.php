@@ -16,7 +16,7 @@ use PDO;
  * PDO repository for Tier 4 Shop abandoned cart eligibility queries and recovery token persistence.
  *
  * Queries exclusively canonical Shop tables (`s_mod_cart_records`, `s_mod_users_records`,
- * `s_mod_contacts_records`, `s_mod_newsletter_subscriptions`, and `s_mod_orders_records`).
+ * `s_mod_contacts_records`, `s_mod_newsletter_records`, and `s_mod_orders_records`).
  */
 final readonly class SqlShopAbandonedCartRepository
 {
@@ -224,16 +224,28 @@ final readonly class SqlShopAbandonedCartRepository
         array &$nameParts,
         array &$localeParts
     ): void {
-        $shopPrefix = AppTier::shop()->prefix();
-        $newsCols = SqlTableSchemaHelper::getTableColumns($this->pdo, AppTier::shop()->prefix()
-            . 'mod_newsletter_subscriptions');
-        if (!isset($newsCols['email'], $newsCols['status'], $cartCols['customer_email'])) {
+        $newsTable = AppTier::shop()->moduleTable('newsletter');
+        $newsCols = SqlTableSchemaHelper::getTableColumns($this->pdo, $newsTable);
+        $statusCol = isset($newsCols['newsletter_status']) ? 'newsletter_status' : 'status';
+        if (!isset($newsCols['email'], $newsCols[$statusCol], $cartCols['customer_email'])) {
             return;
         }
-        $nsSa = isset($newsCols['special_access']) ? ' AND ns.`special_access` = 1' : '';
-        $joins[] = "LEFT JOIN `{$shopPrefix}mod_newsletter_subscriptions` ns "
-            . 'ON LOWER(ns.`email`) = LOWER(c.`customer_email`) '
-            . "AND ns.`status` IN ('subscribed', 'confirmed', 'active'){$nsSa}";
+        $sa = isset($newsCols['special_access']) ? ' AND ns1.`special_access` = 1' : '';
+        $fnExpr = isset($newsCols['first_name']) ? ', MAX(ns1.`first_name`) AS `first_name`' : '';
+        $langExpr = isset($newsCols['language_code']) ? ', MAX(ns1.`language_code`) AS `language_code`' : '';
+        $sa2 = isset($newsCols['special_access']) ? 'AND ns2.`special_access` = 1 ' : '';
+        $unsubGuard = isset($newsCols['occurred_at'], $newsCols['campaign_public_name'])
+            ? " AND NOT EXISTS (SELECT 1 FROM `{$newsTable}` ns2 "
+                . 'WHERE LOWER(ns2.`email`) = LOWER(ns1.`email`) '
+                . 'AND ns2.`campaign_public_name` = ns1.`campaign_public_name` '
+                . "AND ns2.`{$statusCol}` = 'unsubscribed' {$sa2}"
+                . 'AND (ns2.`occurred_at` > ns1.`occurred_at` '
+                . 'OR (ns2.`occurred_at` = ns1.`occurred_at` AND ns2.`id` > ns1.`id`)))'
+            : '';
+        $joins[] = "LEFT JOIN (SELECT MIN(ns1.`email`) AS `email`{$fnExpr}{$langExpr} "
+            . "FROM `{$newsTable}` ns1 "
+            . "WHERE ns1.`{$statusCol}` = 'confirmed'{$sa}{$unsubGuard} "
+            . 'GROUP BY LOWER(ns1.`email`)) ns ON LOWER(ns.`email`) = LOWER(c.`customer_email`)';
         $emailParts[] = 'ns.`email`';
         if (isset($newsCols['first_name'])) {
             $nameParts[] = 'ns.`first_name`';

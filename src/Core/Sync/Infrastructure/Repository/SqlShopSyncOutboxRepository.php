@@ -71,7 +71,7 @@ final class SqlShopSyncOutboxRepository implements ShopSyncOutboxRepositoryInter
                     . ' (`event_uuid`, `module_name`, `record_id`, `entity_type`, `entity_id`, `operation`,'
                     . ' `payload_hash`, `debounce_until`, `available_at`, `status`, `attempts`,'
                     . ' `locked_at`, `claimed_at`, `acked_at`, `last_error`, `special_access`)'
-                    . " VALUES (:uuid, :et, :eid, :et, :eid, :op, :hash, :due, :avail, 'pending', 0,"
+                    . " VALUES (:uuid, :mod_name, :rec_id, :et, :eid, :op, :hash, :due, :avail, 'pending', 0,"
                     . ' NULL, NULL, NULL, NULL, 1)'
                     . ' ON CONFLICT(`entity_type`, `entity_id`, `operation`) DO UPDATE SET'
                     . ' `event_uuid` = excluded.`event_uuid`, `module_name` = excluded.`module_name`,'
@@ -83,7 +83,7 @@ final class SqlShopSyncOutboxRepository implements ShopSyncOutboxRepositoryInter
                     . ' (`event_uuid`, `module_name`, `record_id`, `entity_type`, `entity_id`, `operation`,'
                     . ' `payload_hash`, `debounce_until`, `available_at`, `status`, `attempts`,'
                     . ' `locked_at`, `claimed_at`, `acked_at`, `last_error`, `special_access`)'
-                    . " VALUES (:uuid, :et, :eid, :et, :eid, :op, :hash, :due, :avail, 'pending', 0,"
+                    . " VALUES (:uuid, :mod_name, :rec_id, :et, :eid, :op, :hash, :due, :avail, 'pending', 0,"
                     . ' NULL, NULL, NULL, NULL, 1)'
                     . ' ON DUPLICATE KEY UPDATE'
                     . ' `event_uuid` = VALUES(`event_uuid`), `module_name` = VALUES(`module_name`),'
@@ -93,13 +93,15 @@ final class SqlShopSyncOutboxRepository implements ShopSyncOutboxRepositoryInter
                     . ' `claimed_at` = NULL, `acked_at` = NULL, `last_error` = NULL, `special_access` = 1';
             $stmt = $this->pdo->prepare($sql);
             $stmt->execute([
-                ':uuid'  => $this->generateUuidV4(),
-                ':et'    => $cleanType,
-                ':eid'   => $entityId,
-                ':op'    => $cleanOp,
-                ':hash'  => $payloadHash,
-                ':due'   => $dueAt,
-                ':avail' => $availAt,
+                ':uuid'     => $this->generateUuidV4(),
+                ':mod_name' => $cleanType,
+                ':rec_id'   => $entityId,
+                ':et'       => $cleanType,
+                ':eid'      => $entityId,
+                ':op'       => $cleanOp,
+                ':hash'     => $payloadHash,
+                ':due'      => $dueAt,
+                ':avail'    => $availAt,
             ]);
 
             return;

@@ -17,42 +17,36 @@
 
     const getCsrfToken = () => globalThis.AmmonlyApiClient?.getCsrfToken?.()
         || globalThis.AmmonlyUtils?.getCsrfToken?.()
-        || (typeof document !== "undefined"
-            ? (document.querySelector?.('meta[name="csrf-token"]')?.getAttribute?.("content")
-                || document.querySelector?.('meta[name="csrf-token"]')?.content || "")
-            : "");
-
-    function prefixUrl(rawPath) {
-        return typeof globalThis.AmmonlyUtils?.prefixPath === 'function'
-            ? globalThis.AmmonlyUtils.prefixPath(rawPath)
-            : rawPath;
-    }
+        || (typeof document === "undefined" ? "" : (
+            document.querySelector?.('meta[name="csrf-token"]')?.getAttribute?.("content")
+            || document.querySelector?.('meta[name="csrf-token"]')?.content || ""
+        ));
+    const prefixUrl = (rawPath) => typeof globalThis.AmmonlyUtils?.prefixPath === 'function'
+        ? globalThis.AmmonlyUtils.prefixPath(rawPath)
+        : rawPath;
+    const resolveModalApi = () =>
+        globalThis.bootstrap?.Modal || globalThis.tabler?.bootstrap?.Modal || globalThis.tabler?.Modal || null;
 
     function getActiveFilterId(moduleName) {
         const urlParams = new URLSearchParams(globalThis.location.search);
-        const fromUrl = urlParams.get('filter') || urlParams.get('filter_id');
-        if (fromUrl) {
-            return Number.parseInt(fromUrl, 10);
-        }
+        const fromUrl = urlParams.get('filter') ?? urlParams.get('filter_id');
+        if (fromUrl !== null && fromUrl !== '') return Number.parseInt(fromUrl, 10);
         const activeTab = document.querySelector(
-            `#filter-tabs-${moduleName} .engine-filter-tab-link.active, ` +
-            `#filter-tabs-${moduleName} .engine-filter-tab-link[data-is-active="1"]`
+            `#filter-tabs-${moduleName} .engine-filter-tab-link.active, `
+            + `#filter-tabs-${moduleName} .engine-filter-tab-link[data-is-active="1"]`
         );
-        if (activeTab?.dataset.filterId) {
-            return Number.parseInt(activeTab.dataset.filterId, 10);
-        }
-        return null;
+        const scriptSel = `script[src*="/assets/engine/grid.js"][data-module="${moduleName}"]`;
+        const raw = activeTab?.dataset?.filterId !== undefined && activeTab.dataset.filterId !== ''
+            ? activeTab.dataset.filterId
+            : document.querySelector(scriptSel)?.dataset?.filterId;
+        return raw !== undefined && raw !== '' ? Number.parseInt(raw, 10) : null;
     }
 
     function syncFilterRowPosition(filterRow, oldIndex, newIndex) {
-        if (!filterRow || oldIndex === newIndex) {
-            return;
-        }
+        if (!filterRow || oldIndex === newIndex) return;
         const filterCells = Array.from(filterRow.children);
         const movedCell = filterCells[oldIndex];
-        if (!movedCell) {
-            return;
-        }
+        if (!movedCell) return;
         if (newIndex >= filterCells.length - 1) {
             filterRow.appendChild(movedCell);
         } else {
@@ -62,18 +56,12 @@
     }
 
     function initHorizontalColumnReorder(moduleName, state) {
-        if (typeof globalThis.Sortable !== 'function') {
-            return;
-        }
+        if (typeof globalThis.Sortable !== 'function') return;
         const table = document.getElementById(`grid-table-${moduleName}`);
-        if (!table) {
-            return;
-        }
+        if (!table) return;
         const headerRow = table.querySelector('thead tr:first-child');
         const filterRow = table.querySelector('thead tr:nth-child(2)');
-        if (!headerRow || headerRow._sortableInit) {
-            return;
-        }
+        if (!headerRow || headerRow._sortableInit) return;
         headerRow._sortableInit = true;
 
         headerRow._ammonlySortable = new globalThis.Sortable(headerRow, {
@@ -95,7 +83,7 @@
                 }
 
                 const filterId = getActiveFilterId(moduleName);
-                if (!filterId) {
+                if (filterId === null || Number.isNaN(filterId) || filterId < 0) {
                     return;
                 }
                 const newColumns = Array.from(headerRow.querySelectorAll('th[data-field]'))
@@ -144,17 +132,20 @@
                 throw new Error(`HTTP ${res.status}`);
             }
             const modalHtml = await res.text();
+            const ModalApi = resolveModalApi();
             const prevModalEl = document.getElementById('modal-customize-columns');
-            if (prevModalEl && globalThis.bootstrap?.Modal) {
-                globalThis.bootstrap.Modal.getInstance(prevModalEl)?.dispose();
+            if (prevModalEl && ModalApi) {
+                ModalApi.getInstance(prevModalEl)?.dispose();
             }
             container.innerHTML = globalThis.trustedTypes?.defaultPolicy
                 ? globalThis.trustedTypes.defaultPolicy.createHTML(modalHtml)
                 : modalHtml;
             const modalEl = document.getElementById('modal-customize-columns');
-            if (!modalEl || !globalThis.bootstrap?.Modal) return;
-            const modalInstance = globalThis.bootstrap.Modal.getOrCreateInstance(modalEl);
-            initModalEvents(modalEl, moduleName, filterId, modalInstance);
+            if (!modalEl || !ModalApi) return;
+            const domFilterId = Number.parseInt(modalEl.dataset?.filterId ?? '', 10);
+            const effectiveFilterId = !Number.isNaN(domFilterId) && domFilterId > 0 ? domFilterId : filterId;
+            const modalInstance = ModalApi.getOrCreateInstance(modalEl);
+            initModalEvents(modalEl, moduleName, effectiveFilterId, modalInstance);
             modalInstance.show();
         } catch (err) {
             console.error('Failed to open customize columns modal:', err);

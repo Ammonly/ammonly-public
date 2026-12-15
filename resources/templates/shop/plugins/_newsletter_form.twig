@@ -1,12 +1,15 @@
 {# For full copyright and license information, please see the LICENSE.md file. #}
 {#
   @file resources/templates/shop/plugins/_newsletter_form.twig
-  @description Independent Storefront Newsletter Plugin form (`footer_form`|`inline`|`compact`|`default`),
-               always keeping GDPR consent checkbox UNCHECKED by default.
+  @description Independent Storefront Newsletter Plugin form (`footer_form`|`inline`|`compact`|`default`)
+               supporting configurable `campaigns` / `campaign_names` and Contact `form_fields`,
+               always keeping GDPR consent / campaign checkboxes UNCHECKED by default.
   @var string container_id Unique DOM container ID for HTMX swap.
-  @var string category_code Target newsletter_category dictionary key (default: shop_news).
-  @var string category_label Localized dictionary category consent label.
-  @var bool show_last_name Whether to display the optional Last Name field.
+  @var array<int, string>|null campaigns Target public campaign names.
+  @var string|null campaign_names Optional comma/semicolon public campaign names fallback.
+  @var array<string, string>|null campaign_labels Localized consent labels keyed by campaign name.
+  @var array<int, array<string, mixed>>|null form_fields Configured Contact input field specs.
+  @var bool show_last_name Whether to display the Last Name field in default field layout.
   @var string form_variant Layout density (`default`|`compact`|`inline`|`footer_form`).
   @var string shop_base Storefront base path (`/shop`).
   @var string privacy_href Storefront Privacy Policy URL.
@@ -14,16 +17,22 @@
 #}
 {% set base = shop_base|default('/shop') %}
 {% set cid = container_id|default('shop-newsletter-plugin-box') %}
-{% set cat_code = category_code|default('shop_news') %}
-{% set cat_lbl = category_label|default(
-    'Notify me about store news'|trans('picklist')|default('Notify me about store news')
-) %}
 {% set var_cls = form_variant|default('default') %}
 {% set is_compact = var_cls == 'compact' %}
 {% set show_last = (show_last_name is defined ? show_last_name : true) and not is_compact %}
+{% set fallback_cmp = campaign_names|default(category_code|default('Store News')) %}
+{% set cmp_list = (campaigns is defined and campaigns is iterable and campaigns|length > 0)
+    ? campaigns
+    : [fallback_cmp] %}
+{% set cmp_labels = (campaign_labels is defined and campaign_labels is iterable) ? campaign_labels : {} %}
+{% set default_cat_lbl = category_label|default(
+    'Notify me about store news'|trans('picklist')|default('Notify me about store news')
+) %}
 {% set priv_url = privacy_href|default(storefront_config.privacy_url|default(base ~ '/privacy-policy')) %}
 {% set unsub_url = storefront_config.newsletter_unsubscribe_url|default(base ~ '/newsletter/unsubscribe') %}
 {% set action_url = (base ~ '/newsletter/subscribe')|safe_storefront_url('/shop/newsletter/subscribe') %}
+{% set eff_pow = (pow_challenge is defined and pow_challenge is iterable) ? pow_challenge : shop_pow_challenge() %}
+{% set has_custom_fields = form_fields is defined and form_fields is iterable and form_fields|length > 0 %}
 
 <div id="{{ cid|e('html_attr') }}"
      class="cms-plugin-newsletter cms-plugin-newsletter--{{ var_cls|e('html_attr') }}"
@@ -31,8 +40,8 @@
     <form action="{{ action_url|e('html_attr') }}" method="POST"
           hx-post="{{ action_url|e('html_attr') }}"
           hx-target="#{{ cid|e('html_attr') }}" hx-swap="innerHTML"
-          {% if pow_challenge is defined and pow_challenge is iterable %}
-          data-pow-challenge="{{ pow_challenge|json_encode(15)|e('html_attr') }}"
+          {% if eff_pow is iterable %}
+          data-pow-challenge="{{ eff_pow|json_encode(15)|e('html_attr') }}"
           {% endif %}>
         {{ csrf_field() }}
         <input type="hidden" name="source" value="{{ form_source|default('shop_plugin')|e('html_attr') }}">
@@ -44,13 +53,43 @@
                    value="" tabindex="-1" autocomplete="off">
         </div>
 
-        {% if not is_compact %}
+        {% if has_custom_fields %}
+            {% set non_email_fields = form_fields|filter(f => f.field_key != 'email') %}
+            {% if non_email_fields|length > 0 %}
+                {% set col_cls = non_email_fields|length >= 2 ? 'col-6' : 'col-12' %}
+                <div class="row g-2 mb-2">
+                    {% for fld in non_email_fields %}
+                        {% set fkey = fld.field_key %}
+                        {% set fname = (fkey in ['first_name', 'last_name'])
+                            ? fkey
+                            : ('contact_payload[' ~ fkey ~ ']') %}
+                        {% set fval = fkey == 'first_name'
+                            ? (customer.firstName|default(''))
+                            : (fkey == 'last_name' ? (customer.lastName|default('')) : '') %}
+                        <div class="{{ col_cls }}">
+                            <label class="visually-hidden" for="{{ cid|e('html_attr') }}-{{ fkey|e('html_attr') }}">
+                                {{- fld.label|e('html') -}}
+                            </label>
+                            <input type="{{ fld.input_type|default('text')|e('html_attr') }}"
+                                   id="{{ cid|e('html_attr') }}-{{ fkey|e('html_attr') }}"
+                                   name="{{ fname|e('html_attr') }}"
+                                   maxlength="{{ fld.max_length|default(128) }}"
+                                   value="{{ fval|e('html_attr') }}"
+                                   autocomplete="{{ fld.autocomplete|default('off')|e('html_attr') }}"
+                                   class="form-control form-control-sm shop-input"
+                                   placeholder="{{ fld.label|e('html_attr') }}"
+                                   {% if fld.required|default(false) %}required{% endif %}>
+                        </div>
+                    {% endfor %}
+                </div>
+            {% endif %}
+        {% elseif not is_compact %}
             <div class="row g-2 mb-2">
                 <div class="{{ show_last ? 'col-6' : 'col-12' }}">
                     <label class="visually-hidden" for="{{ cid|e('html_attr') }}-fn">
                         {{- 'newsletter_first_name_label'|trans('shop')|default('First name') -}}
                     </label>
-                    <input type="text" id="{{ cid|e('html_attr') }}-fn" name="first_name" maxlength="64"
+                    <input type="text" id="{{ cid|e('html_attr') }}-fn" name="first_name" required maxlength="64"
                            value="{{ (customer.firstName|default(''))|e('html_attr') }}"
                            autocomplete="given-name" class="form-control form-control-sm shop-input"
                            placeholder="{{ 'newsletter_first_name_placeholder'|trans('shop')|default('First name') }}">
@@ -61,7 +100,7 @@
                             {{- 'newsletter_last_name_label'|trans('shop')|default('Last name') -}}
                         </label>
                         {% set ln_ph = 'newsletter_last_name_placeholder'|trans('shop')|default('Last name') %}
-                        <input type="text" id="{{ cid|e('html_attr') }}-ln" name="last_name" maxlength="64"
+                        <input type="text" id="{{ cid|e('html_attr') }}-ln" name="last_name" required maxlength="64"
                                value="{{ (customer.lastName|default(''))|e('html_attr') }}"
                                autocomplete="family-name" class="form-control form-control-sm shop-input"
                                placeholder="{{ ln_ph|e('html_attr') }}">
@@ -84,14 +123,19 @@
             </button>
         </div>
 
-        <div class="form-check mb-2">
-            <input class="form-check-input" type="checkbox" name="categories[]"
-                   id="{{ cid|e('html_attr') }}-cat" value="{{ cat_code|e('html_attr') }}" required>
-            <label class="form-check-label extra-small shop-text-muted lh-sm"
-                   for="{{ cid|e('html_attr') }}-cat">
-                {{- cat_lbl -}}
-            </label>
-        </div>
+        {% for cmp in cmp_list %}
+            {% set cmp_id = cmp_list|length == 1 ? (cid ~ '-cat') : (cid ~ '-cmp-' ~ loop.index0) %}
+            {% set cmp_lbl = cmp_labels[cmp]|default(cmp_list|length == 1 ? default_cat_lbl : cmp) %}
+            <div class="form-check mb-2">
+                <input class="form-check-input" type="checkbox" name="campaigns[]"
+                       id="{{ cmp_id|e('html_attr') }}" value="{{ cmp|e('html_attr') }}"
+                       {% if cmp_list|length == 1 %}required{% endif %}>
+                <label class="form-check-label extra-small shop-text-muted lh-sm"
+                       for="{{ cmp_id|e('html_attr') }}">
+                    {{- cmp_lbl -}}
+                </label>
+            </div>
+        {% endfor %}
 
         <div class="shop-newsletter-legal">
             <span>

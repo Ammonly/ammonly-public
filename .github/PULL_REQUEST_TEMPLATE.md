@@ -27,8 +27,8 @@
       zero sequential migration files.
 - [ ] **Validation, CBAC & BOLA**: Inputs hydrated via DTOs (`RequestValidationService`); endpoints enforce
       `PermissionGuard` (`canView`/`canAction`/`canRecord`), CSRF protection, and `SsrfGuard` where applicable.
-- [ ] **OpenAPI & UI Themes**: Any `/api/v1/*` change matches `resources/openapi/openapi.json` 1:1; UI changes work in
-      Light, Dark, and High-Contrast (`wcag`) themes.
+- [ ] **OpenAPI & UI Themes**: Any `/api/v1/*` change matches `ApiMethodCatalog` (`OpenApiCatalogSpecBuilder`) 1:1; UI
+      changes work in Light, Dark, and High-Contrast (`wcag`) themes.
 - [ ] **Zero Secrets**: Confirmed zero credentials, tokens, private keys, or live domain/IP leaks in the diff.
 
 ## Verification Evidence

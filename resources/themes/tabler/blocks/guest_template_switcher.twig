@@ -28,11 +28,13 @@
             {% endfor %}
         </select>
     </div>
-    <button type="submit" class="btn btn-sm btn-ghost-secondary"
-            title="{{ label|e('html_attr') }}"
-            aria-label="{{ label|e('html_attr') }}">
-        <i class="bi bi-check2" aria-hidden="true"></i>
-    </button>
+    <noscript>
+        <button type="submit" class="btn btn-sm btn-ghost-secondary"
+                title="{{ label|e('html_attr') }}"
+                aria-label="{{ label|e('html_attr') }}">
+            <i class="bi bi-check2" aria-hidden="true"></i>
+        </button>
+    </noscript>
 </form>
 {% elseif is_compact_pill %}
 <div class="ammonly-plugin-template-switcher ammonly-dock-select-pill" title="{{ label|e('html_attr') }}">

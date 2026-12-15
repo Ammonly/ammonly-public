@@ -15,7 +15,7 @@ defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
  */
 final readonly class FieldVisibilityPolicy
 {
-    private const array EXCLUDED_CREATE_UITYPES = ['favorite', 'pin', 'pinned', 'autonumber'];
+    private const array EXCLUDED_CREATE_UITYPES = ['favorite', 'pin', 'pinned', 'autonumber', 'relation_mm_badges'];
 
     private const array EXCLUDED_CREATE_KEYS = [
         'id',
@@ -51,6 +51,7 @@ final readonly class FieldVisibilityPolicy
         'prefix_number',
         'filter_conditions',
         'json_display',
+        'relation_mm_badges',
     ];
 
     /**
@@ -159,7 +160,7 @@ final readonly class FieldVisibilityPolicy
     ): bool {
         if (
             $this->isHiddenInView($hiddenViews, 'edit')
-            || in_array($uitypeName, ['favorite', 'pin', 'pinned'], true)
+            || in_array($uitypeName, ['favorite', 'pin', 'pinned', 'relation_mm_badges'], true)
             || in_array($fieldKey, ['is_favorite', 'is_pinned'], true)
         ) {
             return false;

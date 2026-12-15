@@ -60,6 +60,7 @@ final class DefaultTransformersFactory
             new SharedEmailsTransformer(),
             new EventRecurrenceTransformer(),
             new Relation1mTransformer(),
+            new RelationMmBadgesTransformer(),
             new PolymorphicRelationTransformer(),
             new MultiImageTransformer(),
             new TreeSelectTransformer(),

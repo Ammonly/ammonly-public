@@ -16,7 +16,9 @@
         <div>
             <div>{{ message_key|trans('shop')|default(msg_default) }}</div>
             {% if not accepted %}
-            <a href="/shop" class="extra-small text-decoration-underline mt-1 d-inline-block">
+            {% set retry_href = (current_path|default(shop_base|default('/shop')))|safe_storefront_url('/shop') %}
+            <a href="{{ retry_href|e('html_attr') }}"
+               class="extra-small text-decoration-underline mt-1 d-inline-block">
                 {{- 'newsletter_try_again_link'|trans('shop')|default('Reload form') -}}
             </a>
             {% endif %}

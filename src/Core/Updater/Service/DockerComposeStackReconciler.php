@@ -20,10 +20,10 @@ use App\Shared\Infrastructure\Filesystem\SafeDirectory;
 final readonly class DockerComposeStackReconciler
 {
     public const string RELATIVE_COMPOSE_PATH = '/docker-compose.generated.yml';
-    public const string INGRESS_IMAGE = 'nginx:1.30.8-alpine';
+    public const string INGRESS_IMAGE = 'nginx:1.30.9-alpine';
     public const string MARIADB_IMAGE = 'mariadb:12.3.4';
-    public const string GOTENBERG_IMAGE = 'gotenberg/gotenberg:9.12.0';
-    public const string CERTBOT_IMAGE = 'certbot/certbot:v3.3.0';
+    public const string GOTENBERG_IMAGE = 'gotenberg/gotenberg:9.13.1';
+    public const string CERTBOT_IMAGE = 'certbot/certbot:v5.11.0';
     public const string APP_TMP_TMPFS = '/tmp:rw,noexec,nosuid,size=128m';
     public const string GOTENBERG_ALLOW_LIST_FLAG =
         '--chromium-allow-list=^file:///tmp/.*|^data:image/(?:png|jpeg|jpg|gif|webp);base64,';

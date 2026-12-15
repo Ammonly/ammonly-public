@@ -8,11 +8,12 @@ namespace App\Modules\Shop\Newsletter\Application\DTO;
 
 defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
+use App\Modules\Shop\Newsletter\Domain\Service\CampaignPublicNameListParser;
 use Yiisoft\Validator\Rule\Length;
 use Yiisoft\Validator\Rule\Required;
 
 /**
- * Validated DTO for token-authenticated Double Opt-In confirmation or granular category unsubscribe.
+ * Validated DTO for token-authenticated Double Opt-In confirmation or granular campaign unsubscribe.
  *
  * @package App\Modules\Shop\Newsletter\Application\DTO
  */
@@ -23,53 +24,57 @@ final class ShopNewsletterTokenActionDto
     public string $token = '';
 
     /** @var list<string> */
+    public array $campaigns = [];
+
+    /** @var list<string> */
     public array $categories = [];
 
     public bool $unsubscribeAll = false;
 
     /**
      * @param array<int, mixed>|null $categories
+     * @param array<int, mixed>|null $campaigns
      */
     public function __construct(
         string $token = '',
         ?array $categories = null,
-        mixed $unsubscribeAll = false
+        mixed $unsubscribeAll = false,
+        ?array $campaigns = null,
     ) {
         $this->token = trim($token);
-        $this->categories = self::parseCategories($categories ?? []);
+        $parsed = CampaignPublicNameListParser::parse(array_merge($campaigns ?? [], $categories ?? []));
+        $this->campaigns = $parsed;
+        $this->categories = $parsed;
         $this->unsubscribeAll = self::parseBool($unsubscribeAll);
     }
 
     public function __set(string $name, mixed $value): void
     {
         match ($name) {
-            'token'           => $this->token = is_scalar($value) ? trim((string) $value) : '',
-            'categories'      => $this->categories = self::parseCategories($value),
+            'token' => $this->token = is_scalar($value) ? trim((string) $value) : '',
+            'campaigns', 'campaign_names', 'categories' => $this->setCampaignList($value),
             'unsubscribe_all', 'unsubscribeAll' => $this->unsubscribeAll = self::parseBool($value),
-            default           => null,
+            default => null,
         };
     }
 
     /**
      * @return list<string>
      */
-    private static function parseCategories(mixed $raw): array
+    public function sanitizedCampaigns(): array
     {
-        if (!is_array($raw)) {
-            return [];
-        }
-        $out = [];
-        foreach ($raw as $item) {
-            if (!is_scalar($item)) {
-                continue;
-            }
-            $code = strtolower(trim((string) $item));
-            if ($code !== '' && preg_match('/^[a-z0-9_\-]{1,64}$/', $code) === 1 && !in_array($code, $out, true)) {
-                $out[] = $code;
-            }
-        }
+        $parsed = CampaignPublicNameListParser::parse(array_merge($this->campaigns, $this->categories));
+        $this->campaigns = $parsed;
+        $this->categories = $parsed;
 
-        return $out;
+        return $parsed;
+    }
+
+    private function setCampaignList(mixed $raw): void
+    {
+        $parsed = is_array($raw) ? CampaignPublicNameListParser::parse($raw) : [];
+        $this->campaigns = $parsed;
+        $this->categories = $parsed;
     }
 
     private static function parseBool(mixed $value): bool

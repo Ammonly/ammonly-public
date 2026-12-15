@@ -3,7 +3,8 @@
 -- ============================================================================
 -- Domain Module: User/Newsletter - Picklists (Module 95)
 -- Picklist 220: newsletter_status
--- Picklist 221: newsletter_category (replicated across Panel, CRM & Shop nodes)
+-- Picklist 951: newsletter_error_reason
+-- Picklist 952: newsletter_requested_action
 -- ============================================================================
 
 INSERT INTO `p_core_picklist_records`
@@ -11,9 +12,11 @@ INSERT INTO `p_core_picklist_records`
  `created_by`, `owner`)
 VALUES
 (220, 95, 'newsletter_status', 'Newsletter Status',
- 'Double opt-in lifecycle and category-driven subscription status', 1, 1, 1, 1),
-(221, 95, 'newsletter_category', 'Newsletter Category',
- 'Multi-channel newsletter topic and consent categories dictionary', 1, 1, 1, 1)
+ 'Newsletter consent event status dictionary (subscribed, confirmed, unsubscribed, error)', 1, 1, 1, 1),
+(951, 95, 'newsletter_error_reason', 'Newsletter Error Reason',
+ 'Diagnostic reason code when a newsletter event fails campaign validation', 1, 1, 1, 1),
+(952, 95, 'newsletter_requested_action', 'Newsletter Requested Action',
+ 'Original action requested by subscriber or operator prior to validation', 1, 1, 1, 1)
 ON DUPLICATE KEY UPDATE
     `label` = VALUES(`label`),
     `description` = VALUES(`description`),
@@ -24,21 +27,22 @@ INSERT INTO `p_core_picklist_value_records`
  `is_default`, `is_active`, `created_by`, `owner`)
 VALUES
 -- Picklist 220: newsletter_status
-(22001, 220, 'pending_confirmation', 'Pending Confirmation', 10, 'warning', 'bi bi-hourglass-split', 0, 1, 1, 1),
-(22002, 220, 'subscribed', 'Subscribed', 20, 'success', 'bi bi-check-circle', 1, 1, 1, 1),
-(22003, 220, 'unsubscribed', 'Unsubscribed', 30, 'secondary', 'bi bi-slash-circle', 0, 1, 1, 1),
-(22004, 220, 'bounced', 'Bounced / Blocked', 40, 'danger', 'bi bi-exclamation-octagon', 0, 1, 1, 1),
+(22001, 220, 'subscribed', 'Subscribed', 10, 'azure', 'bi bi-envelope-plus', 1, 1, 1, 1),
+(22002, 220, 'confirmed', 'Confirmed', 20, 'success', 'bi bi-check-circle', 0, 1, 1, 1),
+(22003, 220, 'unsubscribed', 'Cancelled', 30, 'secondary', 'bi bi-slash-circle', 0, 1, 1, 1),
+(22004, 220, 'error', 'Error', 40, 'danger', 'bi bi-exclamation-octagon', 0, 1, 1, 1),
 
--- Picklist 221: newsletter_category
-(22101, 221, 'shop_news', 'Notify me about store news', 10, 'primary', 'bi bi-megaphone', 1, 1, 1, 1),
-(22102, 221, 'shop_promotions', 'Promotions, special offers and discount codes',
- 20, 'success', 'bi bi-tag', 0, 1, 1, 1),
-(22103, 221, 'product_updates', 'Product launches and technical updates',
- 30, 'info', 'bi bi-box-seam', 0, 1, 1, 1),
-(22104, 221, 'b2b_partner', 'Commercial updates for B2B companies and partners',
- 40, 'indigo', 'bi bi-building', 0, 1, 1, 1),
-(22105, 221, 'company_blog', 'Company newsletter and knowledge base',
- 50, 'teal', 'bi bi-journal-richtext', 0, 1, 1, 1)
+-- Picklist 951: newsletter_error_reason
+(95101, 951, 'campaign_not_found', 'Campaign Not Found', 10, 'danger', 'bi bi-question-octagon', 0, 1, 1, 1),
+(95102, 951, 'campaign_inactive', 'Campaign Inactive or Closed', 20, 'warning', 'bi bi-lock', 0, 1, 1, 1),
+(95103, 951, 'no_prior_subscription', 'No Prior Subscription', 30, 'warning', 'bi bi-slash-square', 0, 1, 1, 1),
+(95104, 951, 'invalid_contact_payload', 'Missing or Invalid Contact Email',
+ 40, 'danger', 'bi bi-person-x', 0, 1, 1, 1),
+
+-- Picklist 952: newsletter_requested_action
+(95201, 952, 'subscribe', 'Subscribe', 10, 'azure', 'bi bi-envelope-plus', 1, 1, 1, 1),
+(95202, 952, 'confirm', 'Confirm', 20, 'success', 'bi bi-check2-circle', 0, 1, 1, 1),
+(95203, 952, 'unsubscribe', 'Unsubscribe', 30, 'secondary', 'bi bi-box-arrow-right', 0, 1, 1, 1)
 ON DUPLICATE KEY UPDATE
     `label` = VALUES(`label`),
     `sort_order` = VALUES(`sort_order`),

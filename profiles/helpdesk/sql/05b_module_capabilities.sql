@@ -70,7 +70,8 @@ WHERE `name` = 'categories';
 UPDATE `h_core_field_records`
 SET `is_title` = 1
 WHERE `field_key` IN (
-    'name', 'subject', 'title', 'username', 'last_name', 'contract_name', 'sold_item_name', 'category_name'
+    'name', 'subject', 'title', 'username', 'last_name', 'contract_name',
+    'sold_item_name', 'category_name', 'login_identifier'
 ) AND `is_system` = 0;
 
 UPDATE `h_core_field_records`

@@ -10,23 +10,20 @@ defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
 use App\Core\Database\Security\SqlIdentifierValidator;
 use App\Core\Engine\Infrastructure\Schema\SqlTableSchemaHelper;
-use App\Core\Engine\Application\Transformer\MultiSelectTransformer;
 use App\Core\Tier\Application\Service\TierPrefixResolver;
+use App\Core\Tier\Domain\Model\AppTier;
 use PDO;
 
 /**
  * SQL repository for `#65 Workflows` newsletter campaign dispatch and RFC 8058 header-aware mail queueing.
  *
- * @package App\Modules\Automation\Infrastructure\Repository
+ * Evaluates effective consent state by selecting Contacts (`special_access = 1`) whose latest non-`error`
+ * event `(occurred_at DESC, id DESC)` in `#95 Newsletter` for a given `#105 Campaign` is `confirmed`.
  */
 final readonly class SqlWorkflowNewsletterDispatchRepository
 {
-    private const array SUBSCRIBER_COLUMNS = [
-        'id', 'first_name', 'last_name', 'email', 'categories',
-        'newsletter_status', 'language_code', 'special_access', 'owner',
-    ];
-
     private string $tablePrefix;
+    private string $crmPrefix;
     private SqlWorkflowDomainActionRepository $domainRepo;
 
     public function __construct(
@@ -35,65 +32,153 @@ final readonly class SqlWorkflowNewsletterDispatchRepository
         ?SqlWorkflowDomainActionRepository $domainRepo = null,
     ) {
         $this->tablePrefix = $tablePrefix ?? (new TierPrefixResolver())->resolvePrefix();
+        $this->crmPrefix = $this->tablePrefix === AppTier::panel()->prefix()
+            ? AppTier::crm()->prefix()
+            : $this->tablePrefix;
         $this->domainRepo = $domainRepo ?? new SqlWorkflowDomainActionRepository($this->pdo, $this->tablePrefix);
     }
 
     /** @return array<string, mixed>|null */
     public function findSubscriberById(int $recordId): ?array
     {
-        $table = $this->resolveNewsletterTable();
-        if ($this->pdo === null || $recordId <= 0 || $table === null) {
+        $tables = $this->resolveCrmTables();
+        if ($this->pdo === null || $recordId <= 0 || $tables === null) {
             return null;
         }
-        $cols = '`' . implode('`, `', self::SUBSCRIBER_COLUMNS) . '`';
-        $stmt = $this->pdo->prepare("SELECT {$cols} FROM `{$table}` WHERE `id` = :id LIMIT 1");
+        [$qNwl, $qCnt, $qCmp] = $tables;
+        $stmt = $this->pdo->prepare(
+            "SELECT nwl.`id`, nwl.`contact_id`, nwl.`campaign_id`,
+                    COALESCE(NULLIF(cmp.`public_name`, ''), cmp.`name`, nwl.`campaign_public_name`)
+                        AS `campaign_public_name`,
+                    cnt.`first_name`, cnt.`last_name`, cnt.`email`,
+                    nwl.`newsletter_status`,
+                    COALESCE(NULLIF(nwl.`language_code`, ''), cnt.`locale`) AS `language_code`,
+                    nwl.`special_access`, nwl.`owner`,
+                    cnt.`special_access` AS `contact_special_access`
+             FROM {$qNwl} nwl
+             LEFT JOIN {$qCnt} cnt ON cnt.`id` = nwl.`contact_id`
+             LEFT JOIN {$qCmp} cmp ON cmp.`id` = nwl.`campaign_id`
+             WHERE nwl.`id` = :id
+             LIMIT 1"
+        );
         $stmt->execute([':id' => $recordId]);
         $row = $stmt->fetch(PDO::FETCH_ASSOC);
+        if (!is_array($row)) {
+            return null;
+        }
+        $contactId = (int) ($row['contact_id'] ?? 0);
+        $campaignId = (int) ($row['campaign_id'] ?? 0);
+        $hasActiveLinks = (int) ($row['contact_special_access'] ?? 0) === 1 && $contactId > 0 && $campaignId > 0;
+        $row['newsletter_status'] = $hasActiveLinks
+            ? $this->resolveLatestEffectiveStatus($qNwl, $contactId, $campaignId)
+            : 'unsubscribed';
 
-        return is_array($row) ? $row : null;
+        return $row;
     }
 
-    /** @return list<array<string, mixed>> */
-    public function findActiveSubscribers(?string $requiredCategory = null, int $limit = 500): array
-    {
-        $table = $this->resolveNewsletterTable();
-        if ($this->pdo === null || $table === null) {
+    /**
+     * Finds unique confirmed subscribers whose latest non-`error` event for the target campaign is `confirmed`.
+     *
+     * @return list<array<string, mixed>>
+     */
+    public function findActiveSubscribers(
+        ?string $requiredCampaign = null,
+        int $limit = 500,
+        ?int $campaignId = null,
+    ): array {
+        $tables = $this->resolveCrmTables();
+        if ($this->pdo === null || $tables === null) {
             return [];
         }
+        [$qNwl, $qCnt, $qCmp] = $tables;
         $safeLimit = max(1, min(2000, $limit));
-        $cols = '`' . implode('`, `', self::SUBSCRIBER_COLUMNS) . '`';
-        $stmt = $this->pdo->prepare(
-            "SELECT {$cols} FROM `{$table}` "
-            . "WHERE `newsletter_status` = 'subscribed' AND `special_access` = 1 "
-            . "ORDER BY `id` ASC LIMIT {$safeLimit}"
-        );
-        $stmt->execute();
-        /** @var list<array<string, mixed>> $rows */
-        $rows = $stmt->fetchAll(PDO::FETCH_ASSOC) ?: [];
-        $cat = strtolower(trim((string) $requiredCategory));
-        if ($cat === '') {
-            return $rows;
+
+        $where = [
+            'nwl.`special_access` = 1',
+            "nwl.`newsletter_status` != 'error'",
+            'nwl.`contact_id` IS NOT NULL',
+            'nwl.`campaign_id` IS NOT NULL',
+            'cnt.`special_access` = 1',
+            "cnt.`email` IS NOT NULL AND cnt.`email` != ''",
+            'cmp.`special_access` = 1',
+            "cmp.`campaign_category` = 'newsletter'",
+        ];
+        $params = [];
+        if ($campaignId !== null && $campaignId > 0) {
+            $where[] = 'nwl.`campaign_id` = :cmp_id';
+            $params[':cmp_id'] = $campaignId;
+        } elseif ($requiredCampaign !== null && trim($requiredCampaign) !== '' && trim($requiredCampaign) !== '*') {
+            $where[] = '(LOWER(cmp.`public_name`) = LOWER(:cmp_pub) OR LOWER(cmp.`name`) = LOWER(:cmp_title))';
+            $params[':cmp_pub'] = trim($requiredCampaign);
+            $params[':cmp_title'] = trim($requiredCampaign);
         }
 
-        return array_values(array_filter(
-            $rows,
-            fn(array $r): bool => $this->subscriberMatchesCategory($r, $cat)
-        ));
+        $sql = "SELECT nwl.`id`, nwl.`contact_id`, nwl.`campaign_id`,
+                       COALESCE(NULLIF(cmp.`public_name`, ''), cmp.`name`, nwl.`campaign_public_name`)
+                           AS `campaign_public_name`,
+                       cnt.`first_name`, cnt.`last_name`, cnt.`email`,
+                       nwl.`newsletter_status`,
+                       COALESCE(NULLIF(nwl.`language_code`, ''), cnt.`locale`) AS `language_code`,
+                       nwl.`special_access`, nwl.`owner`
+                FROM {$qNwl} nwl
+                INNER JOIN {$qCnt} cnt ON cnt.`id` = nwl.`contact_id`
+                INNER JOIN {$qCmp} cmp ON cmp.`id` = nwl.`campaign_id`
+                WHERE " . implode(' AND ', $where) . '
+                ORDER BY nwl.`occurred_at` DESC, nwl.`id` DESC';
+
+        $stmt = $this->pdo->prepare($sql);
+        $stmt->execute($params);
+        /** @var list<array<string, mixed>> $events */
+        $events = $stmt->fetchAll(PDO::FETCH_ASSOC) ?: [];
+
+        return $this->deduplicateConfirmedSubscribers($events, $safeLimit);
+    }
+
+    /**
+     * @param list<array<string, mixed>> $events
+     * @return list<array<string, mixed>>
+     */
+    private function deduplicateConfirmedSubscribers(array $events, int $safeLimit): array
+    {
+        $latestByPair = [];
+        $dedupedByContact = [];
+        foreach ($events as $ev) {
+            $pairKey = ((int) $ev['contact_id']) . ':' . ((int) $ev['campaign_id']);
+            if (isset($latestByPair[$pairKey])) {
+                continue;
+            }
+            $latestByPair[$pairKey] = true;
+            $contactKey = (int) $ev['contact_id'];
+            if (
+                strtolower((string) ($ev['newsletter_status'] ?? '')) === 'confirmed'
+                && !isset($dedupedByContact[$contactKey])
+            ) {
+                $dedupedByContact[$contactKey] = $ev;
+                if (count($dedupedByContact) >= $safeLimit) {
+                    break;
+                }
+            }
+        }
+        ksort($dedupedByContact);
+
+        return array_values($dedupedByContact);
     }
 
     /** @param array<string, mixed> $row */
-    public function subscriberMatchesCategory(array $row, string $requiredCategory): bool
-    {
-        $clean = strtolower(trim($requiredCategory));
+    public function subscriberMatchesCampaign(
+        array $row,
+        ?string $requiredCampaign = null,
+        ?int $requiredCampaignId = null,
+    ): bool {
+        if ($requiredCampaignId !== null && $requiredCampaignId > 0) {
+            return (int) ($row['campaign_id'] ?? 0) === $requiredCampaignId;
+        }
+        $clean = strtolower(trim((string) $requiredCampaign));
         if ($clean === '' || $clean === '*') {
             return true;
         }
-        $parsed = array_map(
-            'strtolower',
-            MultiSelectTransformer::parseKeys($row['categories'] ?? null)
-        );
 
-        return in_array($clean, $parsed, true);
+        return strtolower(trim((string) ($row['campaign_public_name'] ?? ''))) === $clean;
     }
 
     /** @param array<string, mixed> $payload */
@@ -143,16 +228,47 @@ final readonly class SqlWorkflowNewsletterDispatchRepository
         return (int) $this->pdo->lastInsertId();
     }
 
-    private function resolveNewsletterTable(): ?string
+    private function resolveLatestEffectiveStatus(string $qNwl, int $contactId, int $campaignId): string
+    {
+        assert($this->pdo !== null);
+        $stmt = $this->pdo->prepare(
+            "SELECT `newsletter_status`
+             FROM {$qNwl}
+             WHERE `contact_id` = :cnt
+               AND `campaign_id` = :cmp
+               AND `special_access` = 1
+               AND `newsletter_status` != 'error'
+             ORDER BY `occurred_at` DESC, `id` DESC
+             LIMIT 1"
+        );
+        $stmt->execute([':cnt' => $contactId, ':cmp' => $campaignId]);
+        $status = strtolower(trim((string) ($stmt->fetchColumn() ?: '')));
+
+        return $status !== '' ? $status : 'unsubscribed';
+    }
+
+    /** @return array{0: string, 1: string, 2: string}|null */
+    private function resolveCrmTables(): ?array
     {
         if ($this->pdo === null) {
             return null;
         }
-        $table = $this->tablePrefix . 'mod_newsletter_records';
-        if (!SqlIdentifierValidator::isValid($table)) {
-            return null;
+        $nwl = $this->crmPrefix . 'mod_newsletter_records';
+        $cnt = $this->crmPrefix . 'mod_contacts_records';
+        $cmp = $this->crmPrefix . 'mod_campaigns_records';
+        foreach ([$nwl, $cnt, $cmp] as $tbl) {
+            $cols = SqlIdentifierValidator::isValid($tbl)
+                ? SqlTableSchemaHelper::getTableColumns($this->pdo, $tbl)
+                : [];
+            if ($cols === []) {
+                return null;
+            }
         }
 
-        return SqlTableSchemaHelper::getTableColumns($this->pdo, $table) !== [] ? $table : null;
+        return [
+            SqlIdentifierValidator::quote($nwl),
+            SqlIdentifierValidator::quote($cnt),
+            SqlIdentifierValidator::quote($cmp),
+        ];
     }
 }

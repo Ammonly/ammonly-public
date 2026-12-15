@@ -47,7 +47,7 @@ final readonly class UpdateReadinessDiagnosticsService
         private ?PDO $pdo = null,
         private ?KeyRingInterface $keyRing = null,
         private bool $requireSignature = true,
-        private string $minPhpVersion = '8.4.0',
+        private string $minPhpVersion = '8.6.0',
     ) {
     }
 

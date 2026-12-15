@@ -9,21 +9,14 @@ namespace App\Core\Sync\Infrastructure\Repository;
 defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
 use App\Core\Sync\Domain\Repository\WorkflowNewsletterSyncRepositoryInterface;
-use App\Core\Sync\Domain\Service\NewsletterCategoryMergeEngine;
 use App\Core\Sync\Infrastructure\Client\NewsletterPeerHttpGateway;
 use App\Core\Sync\Infrastructure\Client\TierRestApiClientInterface;
 use App\Core\Tier\Domain\Model\AppTier;
 
 /**
  * Topology-aware decorator for WorkflowNewsletterSyncRepositoryInterface:
- * delegates to zero-overhead local SQL (`SqlWorkflowNewsletterSyncRepository`) when `crm` / `shop`
- * reside on the Panel database (`single-db`), and transparently bridges remote nodes via signed
- * System-Plane REST API (`/api/v1/{tier}/system/sync/newsletter`) in multi-server `standalone-node` clusters.
- *
- * Also distributes `newsletter.shared_signing_secret` and `newsletter.storefront_base_url` from Panel
- * to both `crm` and `shop` so stateless signed unsubscribe links generated in CRM verify cleanly on Shop.
- *
- * @package App\Core\Sync\Infrastructure\Repository
+ * delegates to local SQL (`SqlWorkflowNewsletterSyncRepository`) in `single-db`, and bridges remote nodes
+ * via signed System-Plane REST API (`/api/v1/{tier}/system/sync/newsletter`) in `standalone-node` clusters.
  */
 final readonly class HttpWorkflowNewsletterSyncRepository implements WorkflowNewsletterSyncRepositoryInterface
 {
@@ -34,14 +27,12 @@ final readonly class HttpWorkflowNewsletterSyncRepository implements WorkflowNew
 
     private ?NewsletterPeerHttpGateway $crmGateway;
     private ?NewsletterPeerHttpGateway $shopGateway;
-    private NewsletterCategoryMergeEngine $mergeEngine;
 
     public function __construct(
         private WorkflowNewsletterSyncRepositoryInterface $localRepository,
         ?TierRestApiClientInterface $crmApiClient = null,
         ?TierRestApiClientInterface $shopApiClient = null,
         private ?SqlNewsletterSystemSyncRepository $systemSyncRepo = null,
-        ?NewsletterCategoryMergeEngine $mergeEngine = null,
     ) {
         $this->crmGateway = $crmApiClient !== null
             ? new NewsletterPeerHttpGateway($crmApiClient, self::ENDPOINT_CRM_SYNC, self::ENDPOINT_CRM_ENGINE)
@@ -49,7 +40,6 @@ final readonly class HttpWorkflowNewsletterSyncRepository implements WorkflowNew
         $this->shopGateway = $shopApiClient !== null
             ? new NewsletterPeerHttpGateway($shopApiClient, self::ENDPOINT_SHOP_SYNC, self::ENDPOINT_SHOP_ENGINE)
             : null;
-        $this->mergeEngine = $mergeEngine ?? new NewsletterCategoryMergeEngine();
     }
 
     public function canAccessTier(string $tier): bool
@@ -97,75 +87,63 @@ final readonly class HttpWorkflowNewsletterSyncRepository implements WorkflowNew
         return $data !== [] ? (int) ($data['dictionary_values'] ?? count($snap['values'])) : 0;
     }
 
-    public function findShopSubscriptionById(int $shopSubId): ?array
+    public function findShopEventById(int $shopEventId): ?array
     {
-        if ($shopSubId <= 0) {
+        if ($shopEventId <= 0) {
             return null;
         }
 
         return ($this->localRepository->canAccessTier('shop') || $this->shopGateway === null)
-            ? $this->localRepository->findShopSubscriptionById($shopSubId)
-            : $this->shopGateway->fetchById($shopSubId);
+            ? $this->localRepository->findShopEventById($shopEventId)
+            : $this->shopGateway->fetchById($shopEventId);
     }
 
-    public function findShopSubscriptionByEmail(string $email): ?array
+    public function findShopEventByUuid(string $eventUuid): ?array
     {
-        $clean = strtolower(trim($email));
+        $clean = trim($eventUuid);
         if ($clean === '') {
             return null;
         }
 
         return ($this->localRepository->canAccessTier('shop') || $this->shopGateway === null)
-            ? $this->localRepository->findShopSubscriptionByEmail($clean)
-            : $this->shopGateway->fetchByEmail($clean);
+            ? $this->localRepository->findShopEventByUuid($clean)
+            : $this->shopGateway->fetchByEventUuid($clean);
     }
 
-    public function findCrmNewsletterById(int $crmRecordId): ?array
+    public function findCrmEventById(int $crmEventId): ?array
     {
-        if ($crmRecordId <= 0) {
+        if ($crmEventId <= 0) {
             return null;
         }
 
         return ($this->localRepository->canAccessTier('crm') || $this->crmGateway === null)
-            ? $this->localRepository->findCrmNewsletterById($crmRecordId)
-            : $this->crmGateway->fetchById($crmRecordId);
+            ? $this->localRepository->findCrmEventById($crmEventId)
+            : $this->crmGateway->fetchById($crmEventId);
     }
 
-    public function findCrmNewsletterByEmail(string $email): ?array
+    public function findCrmEventByUuid(string $eventUuid): ?array
     {
-        $clean = strtolower(trim($email));
+        $clean = trim($eventUuid);
         if ($clean === '') {
             return null;
         }
 
         return ($this->localRepository->canAccessTier('crm') || $this->crmGateway === null)
-            ? $this->localRepository->findCrmNewsletterByEmail($clean)
-            : $this->crmGateway->fetchByEmail($clean);
+            ? $this->localRepository->findCrmEventByUuid($clean)
+            : $this->crmGateway->fetchByEventUuid($clean);
     }
 
-    public function resolveCrmPartnerAndContactByEmail(string $email): ?array
-    {
-        $clean = strtolower(trim($email));
-        if ($clean === '') {
-            return null;
-        }
-
-        return ($this->localRepository->canAccessTier('crm') || $this->crmGateway === null)
-            ? $this->localRepository->resolveCrmPartnerAndContactByEmail($clean)
-            : $this->crmGateway->resolveCrmPartyByEmail($clean);
-    }
-
-    public function upsertCrmNewsletterRecord(array $payload, ?int $existingCrmId = null): int
+    public function upsertCrmEvent(array $payload, ?int $existingCrmId = null): int
     {
         return ($this->localRepository->canAccessTier('crm') || $this->crmGateway === null)
-            ? $this->localRepository->upsertCrmNewsletterRecord($payload, $existingCrmId)
+            ? $this->localRepository->upsertCrmEvent($payload, $existingCrmId)
             : $this->crmGateway->upsertRecord($payload, $existingCrmId);
     }
 
-    public function upsertShopSubscriptionRecord(array $payload, ?int $existingShopId = null): int
+    public function upsertShopEvent(array $payload, ?int $existingShopId = null): int
     {
         return ($this->localRepository->canAccessTier('shop') || $this->shopGateway === null)
-            ? $this->localRepository->upsertShopSubscriptionRecord($payload, $existingShopId)
+            ? $this->localRepository->upsertShopEvent($payload, $existingShopId)
             : $this->shopGateway->upsertRecord($payload, $existingShopId);
     }
 
@@ -178,16 +156,14 @@ final readonly class HttpWorkflowNewsletterSyncRepository implements WorkflowNew
             return [];
         }
 
-        [$shopRows, $crmByEmail] = $this->loadReconciliationSnapshots($limit);
+        [$shopRows, $crmByUuid] = $this->loadReconciliationSnapshots($limit);
         $ids = [];
         foreach ($shopRows as $sRow) {
             $id = (int) ($sRow['id'] ?? 0);
-            $email = strtolower(trim((string) ($sRow['email'] ?? '')));
-            if ($id <= 0 || $email === '' || (int) ($sRow['special_access'] ?? 1) !== 1) {
-                continue;
-            }
-            $cRow = $crmByEmail[$email] ?? null;
-            if ($cRow === null || $this->hasRowDrift($sRow, $cRow)) {
+            $uuid = trim((string) ($sRow['event_uuid'] ?? ''));
+            $status = strtolower(trim((string) ($sRow['newsletter_status'] ?? '')));
+            $isEligible = $id > 0 && $uuid !== '' && $status !== 'error' && (int) ($sRow['special_access'] ?? 1) === 1;
+            if ($isEligible && !isset($crmByUuid[$uuid])) {
                 $ids[] = $id;
             }
         }
@@ -204,14 +180,12 @@ final readonly class HttpWorkflowNewsletterSyncRepository implements WorkflowNew
             return [];
         }
 
-        [$shopRows, $crmByEmail] = $this->loadReconciliationSnapshots($limit);
-        $shopByEmail = $this->indexRowsByEmail($shopRows);
-
+        [$shopRows, $crmByUuid] = $this->loadReconciliationSnapshots($limit);
+        $shopByUuid = $this->indexRowsByEventUuid($shopRows);
         $ids = [];
-        foreach ($crmByEmail as $email => $cRow) {
-            $id = (int) ($cRow['id'] ?? 0);
-            if ($id > 0 && $this->crmRowNeedsReconciliation($cRow, $shopByEmail[$email] ?? null)) {
-                $ids[] = $id;
+        foreach ($crmByUuid as $uuid => $cRow) {
+            if ($this->crmRowNeedsShopReconciliation($cRow, $shopByUuid[$uuid] ?? null)) {
+                $ids[] = (int) $cRow['id'];
             }
         }
 
@@ -222,13 +196,13 @@ final readonly class HttpWorkflowNewsletterSyncRepository implements WorkflowNew
      * @param list<array<string, mixed>> $rows
      * @return array<string, array<string, mixed>>
      */
-    private function indexRowsByEmail(array $rows): array
+    private function indexRowsByEventUuid(array $rows): array
     {
         $indexed = [];
         foreach ($rows as $row) {
-            $em = strtolower(trim((string) ($row['email'] ?? '')));
-            if ($em !== '') {
-                $indexed[$em] = $row;
+            $uuid = trim((string) ($row['event_uuid'] ?? ''));
+            if ($uuid !== '') {
+                $indexed[$uuid] = $row;
             }
         }
 
@@ -239,14 +213,17 @@ final readonly class HttpWorkflowNewsletterSyncRepository implements WorkflowNew
      * @param array<string, mixed>      $crmRow
      * @param array<string, mixed>|null $shopRow
      */
-    private function crmRowNeedsReconciliation(array $crmRow, ?array $shopRow): bool
+    private function crmRowNeedsShopReconciliation(array $crmRow, ?array $shopRow): bool
     {
-        $crmActive = (int) ($crmRow['special_access'] ?? 1) === 1;
-        if (!$crmActive) {
-            return $shopRow !== null;
+        $id = (int) ($crmRow['id'] ?? 0);
+        $status = strtolower(trim((string) ($crmRow['newsletter_status'] ?? '')));
+        if ($id <= 0 || $status === 'error') {
+            return false;
         }
+        $crmActive = (int) ($crmRow['special_access'] ?? 1) === 1;
+        $shopActive = $shopRow !== null && (int) ($shopRow['special_access'] ?? 1) === 1;
 
-        return $shopRow === null || $this->hasRowDrift($shopRow, $crmRow);
+        return ($crmActive && $shopRow === null) || (!$crmActive && $shopActive);
     }
 
     public function enqueueRetryJob(
@@ -255,7 +232,7 @@ final readonly class HttpWorkflowNewsletterSyncRepository implements WorkflowNew
         string $moduleName,
         int $sourceRecordId,
         string $operation,
-        string $errorMessage
+        string $errorMessage,
     ): void {
         $this->localRepository->enqueueRetryJob(
             $sourceTier,
@@ -302,15 +279,15 @@ final readonly class HttpWorkflowNewsletterSyncRepository implements WorkflowNew
         $safeLimit = max(1, min(250, $limit));
         $shopRows = $this->fetchTierBatch('shop', $safeLimit);
         $crmRows = $this->fetchTierBatch('crm', $safeLimit);
-        $crmByEmail = [];
+        $crmByUuid = [];
         foreach ($crmRows as $row) {
-            $email = strtolower(trim((string) ($row['email'] ?? '')));
-            if ($email !== '') {
-                $crmByEmail[$email] = $row;
+            $uuid = trim((string) ($row['event_uuid'] ?? ''));
+            if ($uuid !== '') {
+                $crmByUuid[$uuid] = $row;
             }
         }
 
-        return [$shopRows, $crmByEmail];
+        return [$shopRows, $crmByUuid];
     }
 
     /** @return list<array<string, mixed>> */
@@ -325,24 +302,5 @@ final readonly class HttpWorkflowNewsletterSyncRepository implements WorkflowNew
         return ($this->localRepository->canAccessTier('crm') && $this->systemSyncRepo !== null)
             ? $this->systemSyncRepo->listRecentTierSubscriptions(AppTier::crm(), $limit)
             : ($this->crmGateway?->fetchRecentBatch($limit) ?? []);
-    }
-
-    /**
-     * @param array<string, mixed> $shopRow
-     * @param array<string, mixed> $crmRow
-     */
-    private function hasRowDrift(array $shopRow, array $crmRow): bool
-    {
-        if ((string) ($shopRow['status'] ?? '') !== (string) ($crmRow['newsletter_status'] ?? '')) {
-            return true;
-        }
-        $shopStates = $this->mergeEngine->encodeStates(
-            $this->mergeEngine->parseCategoryStates($shopRow['category_states_json'] ?? null)
-        );
-        $crmStates = $this->mergeEngine->encodeStates(
-            $this->mergeEngine->parseCategoryStates($crmRow['category_states_json'] ?? null)
-        );
-
-        return $shopStates !== $crmStates;
     }
 }

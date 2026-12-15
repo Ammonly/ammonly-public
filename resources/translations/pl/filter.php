@@ -82,4 +82,11 @@ return [
     'All Reputation Events' => 'Wszystkie zdarzenia reputacji',
     'All KSeF Operations' => 'Wszystkie operacje KSeF',
     'Failed & Retrying' => 'Błędne i ponawiane',
+    'All Campaigns' => 'Wszystkie kampanie',
+    'Active Campaigns' => 'Aktywne kampanie',
+    'Newsletter Campaigns' => 'Kampanie newsletterowe',
+    'All Events' => 'Wszystkie zdarzenia',
+    'Confirmed' => 'Potwierdzone',
+    'Subscribed (Pending DOI)' => 'Zapisane (oczekujące DOI)',
+    'Errors' => 'Błędy',
 ];

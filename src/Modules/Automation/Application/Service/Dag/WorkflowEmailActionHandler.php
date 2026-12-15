@@ -249,7 +249,7 @@ final readonly class WorkflowEmailActionHandler
 
         $status = strtolower(trim((string) ($execContext->currentData['newsletter_status'] ?? '')));
 
-        return $status === 'subscribed' ? $bundle['headers'] : [];
+        return in_array($status, ['confirmed', 'subscribed'], true) ? $bundle['headers'] : [];
     }
 
     /** @param array<string, string> $vars */

@@ -209,17 +209,20 @@ final readonly class ModuleWidgetAutoInstaller
     ): bool {
         $table = $prefix . 'core_module_records';
         try {
+            $cols = \App\Core\Engine\Infrastructure\Schema\SqlTableSchemaHelper::getTableColumns($pdo, $table);
+            $pmSelect = isset($cols['is_panel_managed']) ? ', `is_panel_managed`' : '';
             $stmt = $pdo->prepare(
-                "SELECT `id`, `is_active`, `allowed_hosts` FROM `{$table}` WHERE `name` = :name LIMIT 1"
+                "SELECT `id`, `is_active`, `allowed_hosts`{$pmSelect} FROM `{$table}` WHERE `name` = :name LIMIT 1"
             );
             $stmt->execute([':name' => $sourceModule]);
-            /** @var array{id: int|string, is_active: int|string, allowed_hosts: string|null}|false $row */
+            /** @var array<string, mixed>|false $row */
             $row = $stmt->fetch(PDO::FETCH_ASSOC);
             if (!$row || (int) $row['is_active'] !== 1) {
                 return false;
             }
 
-            return self::isHostAllowed((string) ($row['allowed_hosts'] ?? ''), $profile);
+            return (int) ($row['is_panel_managed'] ?? 0) === 1
+                || self::isHostAllowed((string) ($row['allowed_hosts'] ?? ''), $profile);
         } catch (Exception) {
             return self::isSourceModuleRecordPresent($pdo, $sourceModule, $prefix);
         }

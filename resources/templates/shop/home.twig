@@ -299,8 +299,9 @@
                         'form_source': 'shop_home',
                         'form_variant': 'inline',
                         'shop_base': base,
-                        'category_code': home_sf_cfg.newsletter_default_category|default('shop_news'),
-                        'privacy_href': home_sf_cfg.privacy_url|default(base ~ '/privacy-policy')
+                        'campaign_names': home_sf_cfg.newsletter_default_category|default('Store News'),
+                        'privacy_href': home_sf_cfg.privacy_url|default(base ~ '/privacy-policy'),
+                        'pow_challenge': shop_pow_challenge()
                     } %}
                 </div>
             </div>

@@ -62,7 +62,9 @@ final readonly class ShopNewsletterApiController extends AbstractTierApiControll
             $validation->dto,
             $this->resolveLocale($request, $validation->dto->languageCode),
             $this->resolveClientIp($request),
-            $request->getUri()->getHost()
+            $request->getUri()->getHost(),
+            null,
+            trim($request->getHeaderLine('User-Agent')) ?: null
         );
 
         return $this->jsonSuccess($this->responseFactory, $result);
@@ -82,7 +84,9 @@ final readonly class ShopNewsletterApiController extends AbstractTierApiControll
 
         $result = $this->newsletterService->confirmDoiToken(
             $validation->dto->token,
-            $this->resolveClientIp($request)
+            $this->resolveClientIp($request),
+            null,
+            trim($request->getHeaderLine('User-Agent')) ?: null
         );
         if (!$result['confirmed']) {
             return $this->jsonError($this->responseFactory, 'Confirmation token is invalid or expired.', 410);
@@ -135,7 +139,8 @@ final readonly class ShopNewsletterApiController extends AbstractTierApiControll
 
         $result = $this->unsubscribeService->confirmUnsubscribeToken(
             $validation->dto,
-            $this->resolveClientIp($request)
+            $this->resolveClientIp($request),
+            trim($request->getHeaderLine('User-Agent')) ?: null
         );
         if (!$result['updated']) {
             return $this->jsonError($this->responseFactory, 'Unsubscribe token is invalid or expired.', 410);

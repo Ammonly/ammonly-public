@@ -10,7 +10,7 @@
 {% if ui_theme|default('tabler') == 'wcag' or eff_foot_v == 'wcag_structured' %}
     {% include 'shop/themes/storefront_wcag/partials/footer.twig' %}
 {% elseif force_footer_variant|default('') == '' and eff_foot_v == 'columns_card' %}
-    {% include 'shop/partials/footer.twig' with { force_footer_variant: 'columns_card' } %}
+    {% include '@core/shop/partials/footer.twig' with { force_footer_variant: 'columns_card' } %}
 {% elseif force_footer_variant|default('') == '' and eff_foot_v == 'bento_grid' %}
     {% include 'shop/themes/storefront_bento/partials/footer.twig' with { force_footer_variant: 'bento_grid' } %}
 {% else %}

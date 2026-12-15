@@ -112,6 +112,10 @@ final class SystemSelfTestConsoleCommand extends Command
                 }
             }
 
+            if ($effectivePdo !== null) {
+                $this->warnIfCronQueueWorkerStale($effectivePdo, $tier, $output);
+            }
+
             $output->writeln(sprintf('[SELF-TEST OK] Tier "%s" booted and passed all synthetic probes.', $tier->value));
 
             return Command::SUCCESS;
@@ -128,6 +132,34 @@ final class SystemSelfTestConsoleCommand extends Command
             );
             $this->restoreProfileEnvironment($prevServerProfile, $prevEnvProfile, $prevProcessEnv);
             CentralErrorHandler::unregister();
+        }
+    }
+
+    private function warnIfCronQueueWorkerStale(PDO $pdo, AppTier $tier, OutputInterface $output): void
+    {
+        $table = $tier->prefix() . 'mod_cron_records';
+        try {
+            $stmt = $pdo->prepare(
+                "SELECT last_run_at FROM `{$table}` WHERE name = :name AND is_active = 1 LIMIT 1"
+            );
+            $stmt->execute([':name' => 'queue_worker']);
+            $row = $stmt->fetch(PDO::FETCH_ASSOC);
+        } catch (Exception) {
+            return;
+        }
+        if (!is_array($row)) {
+            return;
+        }
+        $lastRun = trim((string) ($row['last_run_at'] ?? ''));
+        $lastTs = $lastRun !== '' ? strtotime($lastRun) : false;
+        if ($lastTs === false || (time() - $lastTs) > 300) {
+            $output->writeln(sprintf(
+                '[SELF-TEST WARN] Cron task "queue_worker" on tier "%s" has not completed within the last 5 minutes '
+                . '(last_run_at=%s). Verify bin/cron or ammonly_cron_%s is running.',
+                $tier->value,
+                $lastRun !== '' ? $lastRun : 'never',
+                $tier->value
+            ));
         }
     }
 

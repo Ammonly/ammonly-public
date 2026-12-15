@@ -50,10 +50,12 @@ final readonly class WorkflowCrudLifecycleHook implements RecordLifecycleHookInt
     public function handle(RecordLifecycleHookContext $context): array
     {
         $tier = $this->resolveTargetTier($context);
+        $issuerTier = AppTier::tryFromTierId($context->actorContext->actorTierId);
         $isAllowed = TierAccessPolicy::isModuleOperationalOnTier(
             $tier,
             WorkflowGraphDefinitionGuard::WORKFLOWS_MODULE,
-            $this->pdo
+            $this->pdo,
+            $issuerTier
         );
         if (!$isAllowed) {
             throw new PermissionDeniedException(

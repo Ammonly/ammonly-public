@@ -76,6 +76,43 @@ final readonly class DockerComposeStackReconciler
         ];
     }
 
+    /**
+     * Builds a Zero-Trust `cron_<tier>` sidecar service executing `bin/cron --tier=<tier>` every 60s.
+     *
+     * @param list<string> $volumeLines
+     * @param list<string> $envLines
+     * @param list<string> $networkLines
+     * @return list<string>
+     */
+    public static function buildCronSidecarServiceYamlLines(
+        string $safeTier,
+        array $volumeLines,
+        array $envLines,
+        array $networkLines,
+    ): array {
+        $loopCmd = sprintf(
+            "trap 'exit 0' TERM INT; while true; do php /var/www/html/bin/cron --tier=%s || true; "
+            . 'sleep 60 & wait $!; done',
+            $safeTier
+        );
+
+        return [
+            "  cron_{$safeTier}:",
+            '    image: ammonly/app:' . $safeTier,
+            "    container_name: ammonly_cron_{$safeTier}",
+            '    restart: unless-stopped',
+            '    read_only: true',
+            "    cap_drop:\n      - ALL",
+            "    security_opt:\n      - no-new-privileges:true",
+            "    tmpfs:\n      - " . self::APP_TMP_TMPFS . "\n      - /var/run:rw,noexec,nosuid,size=16m",
+            "    command:\n      - sh\n      - -c\n      - \"" . $loopCmd . '"',
+            ...$volumeLines,
+            ...$envLines,
+            ...$networkLines,
+            "    depends_on:\n      db_mysql:\n        condition: service_healthy",
+        ];
+    }
+
     public static function reconcile(string $projectRoot): bool
     {
         $root = rtrim(str_replace('\\', '/', $projectRoot), '/');

@@ -86,6 +86,23 @@ final class ErrorResponseRenderer
     }
 
     /**
+     * Safely applies an HTTP status code without triggering PHP 8.6+ E_WARNING promotion
+     * when the SAPI has already queued an HTTP status header prior to shutdown.
+     */
+    public static function emitStatusCode(int $code = 500): void
+    {
+        if (headers_sent() || http_response_code() === $code) {
+            return;
+        }
+        set_error_handler(static fn(): bool => true);
+        try {
+            http_response_code($code);
+        } finally {
+            restore_error_handler();
+        }
+    }
+
+    /**
      * Responds with appropriately formatted 500 error payload based on client request type.
      */
     public static function respondWithError(
@@ -98,7 +115,7 @@ final class ErrorResponseRenderer
         ?string $errorId = null
     ): void {
         // @codeCoverageIgnoreStart
-        http_response_code(500);
+        self::emitStatusCode(500);
 
         if (self::isJsonRequest()) {
             self::renderJsonResponse($errorClass, $message, $file, $line, $trace, $isDebug, $errorId);

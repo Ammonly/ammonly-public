@@ -85,7 +85,11 @@ final class TwigLoaderPathRegistrar implements ResettableCacheInterface
             $basePath . self::PATH_RESOURCES_THEMES,
             $importedTemplatesDir,
             $extThemesRoots,
-            $basePath . self::PATH_RESOURCES_TEMPLATES
+            [
+                $basePath . self::PATH_RESOURCES_TEMPLATES,
+                $basePath . self::PATH_THEMES_TABLER . self::SUBPATH_VIEWS,
+                $basePath . self::PATH_THEMES_TABLER,
+            ]
         );
         if ($activeProfile->hasViews()) {
             $loader->addPath($activeProfile->viewsPath, 'profile');

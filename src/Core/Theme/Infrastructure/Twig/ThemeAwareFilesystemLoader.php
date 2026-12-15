@@ -39,6 +39,7 @@ class ThemeAwareFilesystemLoader extends FilesystemLoader
      * @param string $themesBasePath Absolute path to resources/themes directory.
      * @param string $importedTemplatesBasePath Absolute path to imported tier templates directory.
      * @param list<string> $extensionThemesBasePaths Ordered extension theme roots (`custom` -> `<slug>` -> `release`).
+     * @param string|list<string> $coreTemplatesBasePath Core-only directory or ordered directories for `@core`.
      */
     public function __construct(
         string|array $paths = [],
@@ -47,13 +48,19 @@ class ThemeAwareFilesystemLoader extends FilesystemLoader
         private readonly string $themesBasePath = '',
         private readonly string $importedTemplatesBasePath = '',
         private readonly array $extensionThemesBasePaths = [],
-        private readonly string $coreTemplatesBasePath = '',
+        private readonly string|array $coreTemplatesBasePath = '',
     ) {
         parent::__construct($paths, $rootPath);
-        if ($this->coreTemplatesBasePath !== '' && !is_link($this->coreTemplatesBasePath)
-            && is_dir($this->coreTemplatesBasePath)
-        ) {
-            $this->addPath($this->coreTemplatesBasePath, 'core');
+        $corePaths = [];
+        if (is_array($this->coreTemplatesBasePath)) {
+            $corePaths = $this->coreTemplatesBasePath;
+        } elseif ($this->coreTemplatesBasePath !== '') {
+            $corePaths = [$this->coreTemplatesBasePath];
+        }
+        foreach ($corePaths as $corePath) {
+            if ($corePath !== '' && !is_link($corePath) && is_dir($corePath)) {
+                $this->addPath($corePath, 'core');
+            }
         }
     }
 

@@ -8,6 +8,7 @@ namespace App\Core\Sync\Infrastructure\Repository;
 
 defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
+use App\Core\Api\Client\TierApiClientInterface;
 use App\Core\Sync\Domain\Repository\WorkflowNewsletterSyncRepositoryInterface;
 use App\Core\Sync\Infrastructure\Client\NewsletterPeerHttpGateway;
 use App\Core\Sync\Infrastructure\Client\TierRestApiClientInterface;
@@ -16,12 +17,11 @@ use App\Core\Tier\Domain\Model\AppTier;
 /**
  * Topology-aware decorator for WorkflowNewsletterSyncRepositoryInterface:
  * delegates to local SQL (`SqlWorkflowNewsletterSyncRepository`) in `single-db`, and bridges remote nodes
- * via signed System-Plane REST API (`/api/v1/{tier}/system/sync/newsletter`) in `standalone-node` clusters.
+ * via signed System-Plane REST API (`/api/v1/system/sync/newsletter`) in `standalone-node` clusters.
  */
 final readonly class HttpWorkflowNewsletterSyncRepository implements WorkflowNewsletterSyncRepositoryInterface
 {
-    private const string ENDPOINT_SHOP_SYNC = '/api/v1/shop/system/sync/newsletter';
-    private const string ENDPOINT_CRM_SYNC = '/api/v1/crm/system/sync/newsletter';
+    private const string ENDPOINT_SYSTEM_SYNC = NewsletterPeerHttpGateway::CANONICAL_SYNC_ENDPOINT;
     private const string ENDPOINT_CRM_ENGINE = '/api/v1/crm/engine/newsletter';
     private const string ENDPOINT_SHOP_ENGINE = '/api/v1/shop/engine/shop_newsletter';
 
@@ -30,16 +30,38 @@ final readonly class HttpWorkflowNewsletterSyncRepository implements WorkflowNew
 
     public function __construct(
         private WorkflowNewsletterSyncRepositoryInterface $localRepository,
-        ?TierRestApiClientInterface $crmApiClient = null,
-        ?TierRestApiClientInterface $shopApiClient = null,
+        TierRestApiClientInterface|TierApiClientInterface|null $crmApiClient = null,
+        TierRestApiClientInterface|TierApiClientInterface|null $shopApiClient = null,
         private ?SqlNewsletterSystemSyncRepository $systemSyncRepo = null,
     ) {
         $this->crmGateway = $crmApiClient !== null
-            ? new NewsletterPeerHttpGateway($crmApiClient, self::ENDPOINT_CRM_SYNC, self::ENDPOINT_CRM_ENGINE)
+            ? new NewsletterPeerHttpGateway(
+                $crmApiClient,
+                self::ENDPOINT_SYSTEM_SYNC,
+                self::ENDPOINT_CRM_ENGINE,
+                AppTier::crm()
+            )
             : null;
         $this->shopGateway = $shopApiClient !== null
-            ? new NewsletterPeerHttpGateway($shopApiClient, self::ENDPOINT_SHOP_SYNC, self::ENDPOINT_SHOP_ENGINE)
+            ? new NewsletterPeerHttpGateway(
+                $shopApiClient,
+                self::ENDPOINT_SYSTEM_SYNC,
+                self::ENDPOINT_SHOP_ENGINE,
+                AppTier::shop()
+            )
             : null;
+    }
+
+    public function consumeLastError(): ?string
+    {
+        $crmErr = $this->crmGateway?->consumeLastError();
+        $shopErr = $this->shopGateway?->consumeLastError();
+        $parts = array_values(array_filter([
+            $shopErr !== null ? 'shop(' . $shopErr . ')' : null,
+            $crmErr !== null ? 'crm(' . $crmErr . ')' : null,
+        ]));
+
+        return $parts !== [] ? implode('; ', $parts) : null;
     }
 
     public function canAccessTier(string $tier): bool

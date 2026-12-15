@@ -55,6 +55,17 @@ final readonly class ReconcileShopNewsletterTask implements CronTaskInterface
                 $s2c = $hub->drainTierOutbox(AppTier::from('shop'), AppTier::from('crm'), null, 50);
                 $c2s = $hub->drainTierOutbox(AppTier::from('crm'), AppTier::from('shop'), null, 50);
                 $reconciled = WorkflowNewsletterSyncService::createFromPdo($pdo)->reconcileNewsletterBatch(100);
+                $failedOutbox = $s2c['failed'] + $c2s['failed'];
+                $syncedTotal = $s2c['acked'] + $c2s['acked'] + $reconciled['shop_to_crm'] + $reconciled['crm_to_shop'];
+                if ($failedOutbox > 0 && $syncedTotal === 0) {
+                    throw new \UnexpectedValueException(sprintf(
+                        'ReconcileShopNewsletterTask failed: %d outbox item(s) failed '
+                        . '(shop_to_crm_failed=%d, crm_to_shop_failed=%d).',
+                        $failedOutbox,
+                        $s2c['failed'],
+                        $c2s['failed']
+                    ));
+                }
                 $stats = [
                     'dictionary_values' => $reconciled['dictionary_values'],
                     'shop_to_crm'       => $s2c['acked'] + $reconciled['shop_to_crm'],

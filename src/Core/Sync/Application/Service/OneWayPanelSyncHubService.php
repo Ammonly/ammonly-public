@@ -66,7 +66,7 @@ final readonly class OneWayPanelSyncHubService
             $identityMap,
             new SyncPayloadTransformer($identityMap),
             $panel,
-            WorkflowNewsletterSyncService::createFromPdo($panelPdo)
+            WorkflowNewsletterSyncService::createFromPdo($panelPdo, $client, $root)
         );
     }
 
@@ -274,10 +274,20 @@ final readonly class OneWayPanelSyncHubService
         $err = null;
         if ($sourceTier->isStorefront()) {
             $crmId = $this->newsletterSync->syncShopSubscriptionToCrm($sourceRecordId);
-            $err = ($crmId !== null || $operation === 'delete') ? null : 'Shop -> CRM newsletter sync deferred.';
+            if ($crmId === null && $operation !== 'delete') {
+                $detail = $this->newsletterSync->consumeLastSyncError();
+                $err = $detail !== null
+                    ? 'Shop -> CRM newsletter sync failed: ' . $detail
+                    : 'Shop -> CRM newsletter sync deferred.';
+            }
         } elseif ($sourceTier === AppTier::crm()) {
             $synced = $this->newsletterSync->syncCrmRecordToShop($sourceRecordId, $operation);
-            $err = ($synced || $operation === 'delete') ? null : 'CRM -> Shop newsletter sync deferred.';
+            if (!$synced && $operation !== 'delete') {
+                $detail = $this->newsletterSync->consumeLastSyncError();
+                $err = $detail !== null
+                    ? 'CRM -> Shop newsletter sync failed: ' . $detail
+                    : 'CRM -> Shop newsletter sync deferred.';
+            }
         }
 
         return $err;

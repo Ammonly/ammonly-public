@@ -7,6 +7,46 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ---
 
+## [0.0.15] - 2026-12-15 (Early Public Preview — Testing Only, Not for Production)
+
+> [!WARNING]
+> **Early Testing & Architecture Review Release (`v0.0.15`):** Intended strictly for sandbox evaluation and community
+> security/architecture feedback — **not for live production use**. Distributed as **strictly ONE self-contained
+> universal archive** (`ammonly-v0.0.15.zip`, zero detached `.sig` / `.sha256` / `.sbom` sidecars) embedding the
+> `AMMONLY-ENVELOPE-v1:` Ed25519 EOCD signature, signed `manifest.json`, and CycloneDX 1.5 `sbom.cdx.json` for both
+> fresh installations and sequential `0.0.14 -> 0.0.15` in-place upgrades.
+
+### Fixed
+
+- **Cross-Tier Newsletter Synchronization on Signed System-Plane Transport**: Switched `NewsletterPeerHttpGateway`,
+  `HttpWorkflowNewsletterSyncRepository`, `WorkflowNewsletterSyncService`, and `SyncModuleServiceProvider` to the
+  canonical `/api/v1/system/sync/newsletter` endpoint over signed `ClusterAwareTierApiClient` (`ApiPlane::System`),
+  disabled invalid `/engine/*` fallback on `401`/`403` authentication errors, and propagated real HTTP error diagnostics
+  into `s_core_sync_outbox.last_error` and `ReconcileShopNewsletterTask` exit status.
+- **Control-Plane Workflow Mutations on Workload Tiers (`crm`)**: Forwarded verified `actorTierId` as `issuerTier` in
+  `WorkflowCrudLifecycleHook` to `TierAccessPolicy::isModuleOperationalOnTier()`, enabling signed Panel Control Plane
+  `PUT /api/v1/crm/system/engine/workflows/{id}` updates while preserving fail-close `403` isolation for non-control-plane
+  actors.
+- **Zero-Trust `cron_<tier>` Sidecar & Self-Test Freshness Check**: Provisioned a hardened `cron_<tier>` sidecar
+  container (`read_only: true`, `cap_drop: [ALL]`, `no-new-privileges:true`) running `bin/cron --tier=<tier>` every 60s
+  in `DockerStackTemplateGenerator` / `DockerComposeStackReconciler`, and added a non-fatal `queue_worker` freshness
+  warning to `system:self-test`.
+- **Storefront `@core` Twig Inheritance & Core Tabler Paths**: Updated built-in storefront theme partials
+  (`storefront_pro`, `storefront_atelier`, `storefront_bento`, `storefront_wcag`) to include `@core/shop/partials/...`
+  to prevent child-theme self-recursion, and registered core `resources/themes/tabler/views` and `resources/themes/tabler`
+  paths under `@core`.
+- **PHP 8.6 Fatal Shutdown Error Handling**: Guarded `ErrorResponseRenderer::emitStatusCode(500)` against PHP 8.6
+  warnings when an HTTP status header was already queued by the SAPI, and added a re-entrancy guard + `try/catch`
+  fallback in `CentralErrorHandler`.
+
+### Changed
+
+- **Descriptive Single-File Hotfix Packaging**: Updated `build_hotfix.js` to require `--title`, support optional
+  `--slug`, default output archives to `dist/ammonly-hotfix-v<base_version>-<slug>.zip`, and embed the
+  `AMMONLY-ENVELOPE-v1:` EOCD Ed25519 signature without detached `.sig` sidecars by default.
+
+---
+
 ## [0.0.14] - 2026-12-14 (Early Public Preview — Testing Only, Not for Production)
 
 > [!WARNING]

@@ -8,6 +8,9 @@ namespace App\Core\Sync\Application\Service;
 
 defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
+use App\Core\Api\Client\ClusterAwareTierApiClient;
+use App\Core\Api\Client\TierApiClientInterface;
+use App\Core\Security\Cryptography\TierCryptographicSigner;
 use App\Core\Sync\Domain\DTO\SyncIdentityMapPayloadDto;
 use App\Core\Sync\Domain\Repository\SyncAuditRepositoryInterface;
 use App\Core\Sync\Domain\Repository\SyncIdentityMapRepositoryInterface;
@@ -18,6 +21,8 @@ use App\Core\Sync\Infrastructure\Repository\SqlNewsletterSystemSyncRepository;
 use App\Core\Sync\Infrastructure\Repository\SqlSyncAuditRepository;
 use App\Core\Sync\Infrastructure\Repository\SqlSyncIdentityMapRepository;
 use App\Core\Sync\Infrastructure\Repository\SqlWorkflowNewsletterSyncRepository;
+use App\Core\Tier\Application\Service\ClusterPeerKeyStore;
+use App\Core\Tier\Application\Service\TierTopologyService;
 use App\Core\Tier\Domain\Model\AppTier;
 use Exception;
 use PDO;
@@ -38,13 +43,28 @@ final readonly class WorkflowNewsletterSyncService
     ) {
     }
 
-    public static function createFromPdo(PDO $pdo): self
-    {
-        $peerFactory = new ClusterSyncPeerClientFactory();
+    public static function createFromPdo(
+        PDO $pdo,
+        ?TierApiClientInterface $systemApiClient = null,
+        ?string $basePath = null,
+    ): self {
+        $root = $basePath ?? dirname(__DIR__, 5);
+        $peerStore = new ClusterPeerKeyStore($root);
+        $peerFactory = new ClusterSyncPeerClientFactory($peerStore);
+        $signedClient = $systemApiClient ?? new ClusterAwareTierApiClient(
+            AppTier::panel(),
+            null,
+            new TierTopologyService($pdo),
+            $peerStore,
+            new TierCryptographicSigner(),
+            $root
+        );
+        [$crmUrl] = $peerFactory->resolveEndpointAndToken(AppTier::crm());
+        [$shopUrl] = $peerFactory->resolveEndpointAndToken(AppTier::shop());
         $repo = new HttpWorkflowNewsletterSyncRepository(
             SqlWorkflowNewsletterSyncRepository::fromPanelEnvironment($pdo),
-            $peerFactory->createOptionalForTier(AppTier::crm()),
-            $peerFactory->createOptionalForTier(AppTier::shop()),
+            $crmUrl !== '' ? $signedClient : null,
+            $shopUrl !== '' ? $signedClient : null,
             new SqlNewsletterSystemSyncRepository($pdo)
         );
 
@@ -53,6 +73,13 @@ final readonly class WorkflowNewsletterSyncService
             new SqlSyncIdentityMapRepository($pdo),
             new SqlSyncAuditRepository($pdo)
         );
+    }
+
+    public function consumeLastSyncError(): ?string
+    {
+        return $this->repository instanceof HttpWorkflowNewsletterSyncRepository
+            ? $this->repository->consumeLastError()
+            : null;
     }
 
     public function syncDictionaryToShop(): int

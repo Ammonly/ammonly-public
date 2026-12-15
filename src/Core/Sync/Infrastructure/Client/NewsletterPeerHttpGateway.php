@@ -8,21 +8,41 @@ namespace App\Core\Sync\Infrastructure\Client;
 
 defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
+use App\Core\Api\Client\TierApiClientInterface;
+use App\Core\Api\Client\TierApiResponse as PlaneApiResponse;
+use App\Core\Api\Domain\Model\ApiPlane;
+use App\Core\Sync\Infrastructure\Client\Dto\TierApiResponse;
+use App\Core\Tier\Domain\Model\AppTier;
+
 /**
- * Remote System-Plane HTTP gateway for cross-tier Newsletter synchronization (`/api/v1/{tier}/system/sync/newsletter`)
- * with automatic Central Engine REST fallback (`/api/v1/{tier}/engine/{module}`).
+ * Remote System-Plane HTTP gateway for cross-tier Newsletter synchronization (`/api/v1/system/sync/newsletter`)
+ * with signed Panel Ed25519/Tier transport (`TierApiClientInterface`) and legacy 404-only fallback.
  *
- * Encapsulates JSON response envelope unwrapping, record/list extraction, and party lookup normalization.
+ * Encapsulates JSON response envelope unwrapping, record/list extraction, error propagation, and party normalization.
  *
  * @package App\Core\Sync\Infrastructure\Client
  */
-final readonly class NewsletterPeerHttpGateway
+final class NewsletterPeerHttpGateway
 {
+    public const string CANONICAL_SYNC_ENDPOINT = '/api/v1/system/sync/newsletter';
+    public const string SYSTEM_PLANE_SYNC_PATH = '/sync/newsletter';
+
+    private ?string $lastError = null;
+
     public function __construct(
-        private TierRestApiClientInterface $client,
-        private string $syncEndpoint,
-        private string $engineEndpoint,
+        private readonly TierRestApiClientInterface|TierApiClientInterface $client,
+        private readonly string $syncEndpoint = self::CANONICAL_SYNC_ENDPOINT,
+        private readonly string $engineEndpoint = '',
+        private readonly ?AppTier $targetTier = null,
     ) {
+    }
+
+    public function consumeLastError(): ?string
+    {
+        $err = $this->lastError;
+        $this->lastError = null;
+
+        return $err;
     }
 
     /**
@@ -31,9 +51,9 @@ final readonly class NewsletterPeerHttpGateway
      */
     public function pushConfig(array $payload): array
     {
-        $res = $this->client->put($this->syncEndpoint, ['operation' => 'sync_config'] + $payload);
+        $res = $this->callSystemPut(['operation' => 'sync_config'] + $payload);
 
-        return $res->isSuccess() ? $this->unwrapData($res->data) : [];
+        return $res['ok'] ? $this->unwrapData($res['data']) : [];
     }
 
     /** @return array<string, mixed>|null */
@@ -42,18 +62,22 @@ final readonly class NewsletterPeerHttpGateway
         if ($id <= 0) {
             return null;
         }
-        $res = $this->client->get($this->syncEndpoint, ['id' => $id]);
-        if ($res->isSuccess()) {
-            $data = $this->unwrapData($res->data);
+        $res = $this->callSystemGet(['id' => $id]);
+        if ($res['ok']) {
+            $data = $this->unwrapData($res['data']);
 
             return is_array($data['record'] ?? null) ? $data['record'] : null;
         }
 
-        $fallback = $this->client->get($this->engineEndpoint . '/' . $id);
-        $data = $fallback->isSuccess() ? $this->unwrapData($fallback->data) : [];
-        $record = isset($data['id']) ? $data : ($data['record'] ?? null);
+        $record = null;
+        if ($this->canUseLegacyEngineFallback($res['status'])) {
+            $fallback = $this->legacyRestClient()->get($this->engineEndpoint . '/' . $id);
+            $data = $fallback->isSuccess() ? $this->unwrapData($fallback->data) : [];
+            $candidate = isset($data['id']) ? $data : ($data['record'] ?? null);
+            $record = is_array($candidate) ? $candidate : null;
+        }
 
-        return is_array($record) ? $record : null;
+        return $record;
     }
 
     /** @return array<string, mixed>|null */
@@ -63,20 +87,22 @@ final readonly class NewsletterPeerHttpGateway
         if ($clean === '') {
             return null;
         }
-        $res = $this->client->get($this->syncEndpoint, ['event_uuid' => $clean]);
-        if ($res->isSuccess()) {
-            $data = $this->unwrapData($res->data);
+        $res = $this->callSystemGet(['event_uuid' => $clean]);
+        if ($res['ok']) {
+            $data = $this->unwrapData($res['data']);
 
             return is_array($data['record'] ?? null) ? $data['record'] : null;
         }
 
-        $fallback = $this->client->get($this->engineEndpoint, ['search' => $clean, 'limit' => 10]);
         $matched = null;
-        if ($fallback->isSuccess()) {
-            foreach ($this->extractList($fallback->data) as $row) {
-                if (trim((string) ($row['event_uuid'] ?? '')) === $clean) {
-                    $matched = $row;
-                    break;
+        if ($this->canUseLegacyEngineFallback($res['status'])) {
+            $fallback = $this->legacyRestClient()->get($this->engineEndpoint, ['search' => $clean, 'limit' => 10]);
+            if ($fallback->isSuccess()) {
+                foreach ($this->extractList($fallback->data) as $row) {
+                    if (trim((string) ($row['event_uuid'] ?? '')) === $clean) {
+                        $matched = $row;
+                        break;
+                    }
                 }
             }
         }
@@ -91,20 +117,22 @@ final readonly class NewsletterPeerHttpGateway
         if ($clean === '') {
             return null;
         }
-        $res = $this->client->get($this->syncEndpoint, ['email' => $clean]);
-        if ($res->isSuccess()) {
-            $data = $this->unwrapData($res->data);
+        $res = $this->callSystemGet(['email' => $clean]);
+        if ($res['ok']) {
+            $data = $this->unwrapData($res['data']);
 
             return is_array($data['record'] ?? null) ? $data['record'] : null;
         }
 
-        $fallback = $this->client->get($this->engineEndpoint, ['search' => $clean, 'limit' => 20]);
         $matched = null;
-        if ($fallback->isSuccess()) {
-            foreach ($this->extractList($fallback->data) as $row) {
-                if (strtolower(trim((string) ($row['email'] ?? ''))) === $clean) {
-                    $matched = $row;
-                    break;
+        if ($this->canUseLegacyEngineFallback($res['status'])) {
+            $fallback = $this->legacyRestClient()->get($this->engineEndpoint, ['search' => $clean, 'limit' => 20]);
+            if ($fallback->isSuccess()) {
+                foreach ($this->extractList($fallback->data) as $row) {
+                    if (strtolower(trim((string) ($row['email'] ?? ''))) === $clean) {
+                        $matched = $row;
+                        break;
+                    }
                 }
             }
         }
@@ -115,12 +143,15 @@ final readonly class NewsletterPeerHttpGateway
     /** @return list<array<string, mixed>> */
     public function fetchRecentBatch(int $limit): array
     {
-        $res = $this->client->get($this->syncEndpoint, ['limit' => $limit]);
-        if ($res->isSuccess()) {
-            return $this->extractList($res->data);
+        $res = $this->callSystemGet(['limit' => $limit]);
+        if ($res['ok']) {
+            return $this->extractList($res['data']);
+        }
+        if (!$this->canUseLegacyEngineFallback($res['status'])) {
+            return [];
         }
 
-        $fallback = $this->client->get($this->engineEndpoint, ['limit' => $limit]);
+        $fallback = $this->legacyRestClient()->get($this->engineEndpoint, ['limit' => $limit]);
 
         return $fallback->isSuccess() ? $this->extractList($fallback->data) : [];
     }
@@ -128,26 +159,31 @@ final readonly class NewsletterPeerHttpGateway
     /** @param array<string, mixed> $payload */
     public function upsertRecord(array $payload, ?int $existingId = null): int
     {
-        $res = $this->client->put($this->syncEndpoint, [
+        $res = $this->callSystemPut([
             'operation' => 'upsert',
             'record_id' => $existingId,
             'record'    => $payload,
         ]);
-        if ($res->isSuccess()) {
-            $data = $this->unwrapData($res->data);
+        if ($res['ok']) {
+            $data = $this->unwrapData($res['data']);
 
             return (int) ($data['record_id'] ?? $data['id'] ?? $existingId ?? 0);
         }
-
-        if ($existingId !== null && $existingId > 0) {
-            $putRes = $this->client->put($this->engineEndpoint . '/' . $existingId, $payload);
-
-            return $putRes->isSuccess() ? $existingId : 0;
+        if (!$this->canUseLegacyEngineFallback($res['status'])) {
+            return 0;
         }
-        $postRes = $this->client->post($this->engineEndpoint, $payload);
-        $data = $this->unwrapData($postRes->data);
 
-        return $postRes->isSuccess() ? (int) ($data['id'] ?? $data['record_id'] ?? 0) : 0;
+        $rest = $this->legacyRestClient();
+        $resultId = 0;
+        if ($existingId !== null && $existingId > 0) {
+            $resultId = $rest->put($this->engineEndpoint . '/' . $existingId, $payload)->isSuccess() ? $existingId : 0;
+        } else {
+            $postRes = $rest->post($this->engineEndpoint, $payload);
+            $data = $this->unwrapData($postRes->data);
+            $resultId = $postRes->isSuccess() ? (int) ($data['id'] ?? $data['record_id'] ?? 0) : 0;
+        }
+
+        return $resultId;
     }
 
     /**
@@ -166,13 +202,85 @@ final readonly class NewsletterPeerHttpGateway
         if ($clean === '') {
             return null;
         }
-        $res = $this->client->get($this->syncEndpoint, ['resolve_party_email' => $clean]);
-        $match = $res->isSuccess() ? ($this->unwrapData($res->data)['party_match'] ?? null) : null;
+        $res = $this->callSystemGet(['resolve_party_email' => $clean]);
+        $match = $res['ok'] ? ($this->unwrapData($res['data'])['party_match'] ?? null) : null;
         if (is_array($match)) {
             return $this->normalizePartyMatch($match);
         }
 
-        return $this->fallbackContactSearch($clean);
+        return $this->canUseLegacyEngineFallback($res['status'])
+            ? $this->fallbackContactSearch($clean)
+            : null;
+    }
+
+    /**
+     * @param array<string, mixed> $query
+     * @return array{ok: bool, status: int, data: array<string, mixed>}
+     */
+    private function callSystemGet(array $query): array
+    {
+        if ($this->client instanceof TierApiClientInterface && $this->targetTier !== null) {
+            return $this->normalizePlaneResponse(
+                $this->client->get($this->targetTier, self::SYSTEM_PLANE_SYNC_PATH, $query, ApiPlane::System)
+            );
+        }
+
+        return $this->normalizeRestResponse($this->legacyRestClient()->get($this->syncEndpoint, $query));
+    }
+
+    /**
+     * @param array<string, mixed> $payload
+     * @return array{ok: bool, status: int, data: array<string, mixed>}
+     */
+    private function callSystemPut(array $payload): array
+    {
+        if ($this->client instanceof TierApiClientInterface && $this->targetTier !== null) {
+            return $this->normalizePlaneResponse(
+                $this->client->put($this->targetTier, self::SYSTEM_PLANE_SYNC_PATH, $payload, ApiPlane::System)
+            );
+        }
+
+        return $this->normalizeRestResponse($this->legacyRestClient()->put($this->syncEndpoint, $payload));
+    }
+
+    /** @return array{ok: bool, status: int, data: array<string, mixed>} */
+    private function normalizePlaneResponse(PlaneApiResponse $res): array
+    {
+        if (!$res->isSuccessful()) {
+            $detail = trim((string) ($res->error ?? $res->data['error'] ?? $res->data['error_code'] ?? ''));
+            $this->lastError = sprintf('HTTP %d%s', $res->statusCode, $detail !== '' ? ': ' . $detail : '');
+        }
+
+        return ['ok' => $res->isSuccessful(), 'status' => $res->statusCode, 'data' => $res->data];
+    }
+
+    /** @return array{ok: bool, status: int, data: array<string, mixed>} */
+    private function normalizeRestResponse(TierApiResponse $res): array
+    {
+        if (!$res->isSuccess()) {
+            $detail = trim((string) (
+                $res->data['error_code'] ?? $res->data['error'] ?? $res->data['message'] ?? ''
+            ));
+            $this->lastError = sprintf('HTTP %d%s', $res->statusCode, $detail !== '' ? ': ' . $detail : '');
+        }
+
+        return ['ok' => $res->isSuccess(), 'status' => $res->statusCode, 'data' => $res->data];
+    }
+
+    private function canUseLegacyEngineFallback(int $status): bool
+    {
+        return $status === 404
+            && $this->engineEndpoint !== ''
+            && $this->client instanceof TierRestApiClientInterface;
+    }
+
+    private function legacyRestClient(): TierRestApiClientInterface
+    {
+        if (!$this->client instanceof TierRestApiClientInterface) {
+            throw new \LogicException('Legacy REST client required when targetTier is not configured.');
+        }
+
+        return $this->client;
     }
 
     /**
@@ -210,7 +318,7 @@ final readonly class NewsletterPeerHttpGateway
      */
     private function fallbackContactSearch(string $email): ?array
     {
-        $res = $this->client->get('/api/v1/crm/engine/contacts', ['search' => $email, 'limit' => 10]);
+        $res = $this->legacyRestClient()->get('/api/v1/crm/engine/contacts', ['search' => $email, 'limit' => 10]);
         if (!$res->isSuccess()) {
             return null;
         }

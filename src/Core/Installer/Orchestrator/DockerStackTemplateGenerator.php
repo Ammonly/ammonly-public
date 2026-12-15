@@ -235,17 +235,7 @@ final readonly class DockerStackTemplateGenerator
                 . "      args:\n        AMMONLY_APP_PROFILE: " . $this->yamlQuote($safeTier)
             : "    build:\n      context: .\n      target: {$safeTier}";
 
-        return [
-            "  app_{$safeTier}:",
-            $buildSpec,
-            '    image: ammonly/app:' . $safeTier,
-            "    container_name: ammonly_{$safeTier}",
-            self::YAML_RESTART_UNLESS_STOPPED,
-            '    read_only: true',
-            "    cap_drop:\n      - ALL",
-            "    security_opt:\n      - no-new-privileges:true",
-            "    tmpfs:\n      - " . self::APP_TMP_TMPFS . "\n      - /var/run:rw,noexec,nosuid,size=16m",
-            ...$this->buildAppTierVolumes($desc, $envVars, $blueprint->dockerPanelWritableCode),
+        $envLines = [
             '    environment:',
             '      AMMONLY_APP_PROFILE: ' . $this->yamlQuote($safeTier),
             '      APP_URL: ' . $this->yamlQuote($appUrl),
@@ -257,9 +247,31 @@ final readonly class DockerStackTemplateGenerator
             "      {$passVar}: \${{$passVar}}",
             '      PDF_RENDERER_URL: http://gotenberg:3000',
             ...$this->buildAppTierExtraEnvLines($desc, $allEnabledTiers, $envVars),
-            ...$this->buildAppTierNetworkLines($desc, $envVars),
+        ];
+        $networkLines = $this->buildAppTierNetworkLines($desc, $envVars);
+        $cronVolumes = $this->buildAppTierVolumes($desc, $envVars, false);
+
+        return [
+            "  app_{$safeTier}:",
+            $buildSpec,
+            '    image: ammonly/app:' . $safeTier,
+            "    container_name: ammonly_{$safeTier}",
+            self::YAML_RESTART_UNLESS_STOPPED,
+            '    read_only: true',
+            "    cap_drop:\n      - ALL",
+            "    security_opt:\n      - no-new-privileges:true",
+            "    tmpfs:\n      - " . self::APP_TMP_TMPFS . "\n      - /var/run:rw,noexec,nosuid,size=16m",
+            ...$this->buildAppTierVolumes($desc, $envVars, $blueprint->dockerPanelWritableCode),
+            ...$envLines,
+            ...$networkLines,
             "    depends_on:\n      db_mysql:\n        condition: service_healthy\n"
                 . "      gotenberg:\n        condition: service_healthy",
+            ...DockerComposeStackReconciler::buildCronSidecarServiceYamlLines(
+                $safeTier,
+                $cronVolumes,
+                $envLines,
+                $networkLines
+            ),
         ];
     }
 

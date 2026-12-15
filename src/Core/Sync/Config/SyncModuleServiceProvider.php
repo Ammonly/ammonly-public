@@ -196,16 +196,32 @@ final class SyncModuleServiceProvider implements ServiceProviderInterface
             SqlNewsletterSystemSyncRepository::class => static fn(PDO $pdo): SqlNewsletterSystemSyncRepository
                 => new SqlNewsletterSystemSyncRepository($pdo),
             WorkflowNewsletterSyncRepositoryInterface::class =>
-                static function (ContainerInterface $c): WorkflowNewsletterSyncRepositoryInterface {
-                    $peerFactory = $c->get(ClusterSyncPeerClientFactory::class);
-                    return new HttpWorkflowNewsletterSyncRepository(
-                        $c->get(SqlWorkflowNewsletterSyncRepository::class),
-                        $peerFactory->createOptionalForTier(AppTier::from('crm')),
-                        $peerFactory->createOptionalForTier(AppTier::from('shop')),
-                        $c->has(PDO::class) ? $c->get(SqlNewsletterSystemSyncRepository::class) : null
-                    );
-                },
+                fn(ContainerInterface $c): WorkflowNewsletterSyncRepositoryInterface
+                    => $this->buildWorkflowNewsletterRepository($c),
         ];
+    }
+
+    private function buildWorkflowNewsletterRepository(ContainerInterface $c): WorkflowNewsletterSyncRepositoryInterface
+    {
+        $peerFactory = $c->get(ClusterSyncPeerClientFactory::class);
+        $sysClient = $c->has(\App\Core\Api\Client\TierApiClientInterface::class)
+            ? $c->get(\App\Core\Api\Client\TierApiClientInterface::class)
+            : null;
+        [$crmUrl] = $peerFactory->resolveEndpointAndToken(AppTier::from('crm'));
+        [$shopUrl] = $peerFactory->resolveEndpointAndToken(AppTier::from('shop'));
+        $crmClient = $sysClient !== null && $crmUrl !== ''
+            ? $sysClient
+            : $peerFactory->createOptionalForTier(AppTier::from('crm'));
+        $shopClient = $sysClient !== null && $shopUrl !== ''
+            ? $sysClient
+            : $peerFactory->createOptionalForTier(AppTier::from('shop'));
+
+        return new HttpWorkflowNewsletterSyncRepository(
+            $c->get(SqlWorkflowNewsletterSyncRepository::class),
+            $crmClient,
+            $shopClient,
+            $c->has(PDO::class) ? $c->get(SqlNewsletterSystemSyncRepository::class) : null
+        );
     }
 
     /** @return array<string, mixed> */

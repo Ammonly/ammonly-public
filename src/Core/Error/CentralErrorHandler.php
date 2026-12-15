@@ -39,6 +39,7 @@ final class CentralErrorHandler
     private static ?TierStoragePathResolverInterface $pathResolver = null;
     private static ?ClientIpResolver $ipResolver = null;
     private static bool $registered = false;
+    private static bool $inErrorRendering = false;
 
     /** Registers global PHP error, exception, and shutdown handlers. */
     public static function register(string $logDirectory): void
@@ -88,6 +89,7 @@ final class CentralErrorHandler
         restore_error_handler();
         restore_exception_handler();
         self::$registered = false;
+        self::$inErrorRendering = false;
         self::$tierDebugResolver = null;
         self::$pathResolver = null;
         self::$ipResolver = null;
@@ -165,7 +167,7 @@ final class CentralErrorHandler
      */
     public static function handleError(int $severity, string $message, string $file, int $line): bool
     {
-        if (!(error_reporting() & $severity)) {
+        if (self::$inErrorRendering || !(error_reporting() & $severity)) {
             return false;
         }
 
@@ -176,26 +178,24 @@ final class CentralErrorHandler
     public static function handleException(Throwable $exception): void
     {
         $errorId = bin2hex(random_bytes(6));
+        $trace = $exception->getTraceAsString();
         self::writeLog(
             'PHP_EXCEPTION',
             $exception->getMessage(),
             $exception->getFile(),
             $exception->getLine(),
-            $exception->getTraceAsString(),
+            $trace,
             $errorId
         );
         // @codeCoverageIgnoreStart
-        if (PHP_SAPI !== 'cli' && !headers_sent()) {
-            ErrorResponseRenderer::respondWithError(
-                get_class($exception),
-                $exception->getMessage(),
-                $exception->getFile(),
-                $exception->getLine(),
-                $exception->getTraceAsString(),
-                self::isDebugMode(),
-                $errorId
-            );
-        }
+        self::renderWebErrorSafely(
+            get_class($exception),
+            $exception->getMessage(),
+            $exception->getFile(),
+            $exception->getLine(),
+            $trace,
+            $errorId
+        );
         // @codeCoverageIgnoreEnd
     }
 
@@ -204,28 +204,37 @@ final class CentralErrorHandler
     {
         // @codeCoverageIgnoreStart
         $error = error_get_last();
-        if (
-            $error !== null && in_array(
-                $error['type'],
-                [E_ERROR, E_PARSE, E_CORE_ERROR, E_COMPILE_ERROR, E_USER_ERROR],
-                true
-            )
-        ) {
+        $fatalTypes = [E_ERROR, E_PARSE, E_CORE_ERROR, E_COMPILE_ERROR, E_USER_ERROR];
+        if ($error !== null && in_array($error['type'], $fatalTypes, true)) {
             $errorId = bin2hex(random_bytes(6));
             self::writeLog('PHP_FATAL_ERROR', $error['message'], $error['file'], $error['line'], '', $errorId);
-            if (PHP_SAPI !== 'cli' && !headers_sent()) {
-                ErrorResponseRenderer::respondWithError(
-                    'PHP Fatal Error',
-                    $error['message'],
-                    $error['file'],
-                    $error['line'],
-                    '',
-                    self::isDebugMode(),
-                    $errorId
-                );
-            }
+            self::renderWebErrorSafely(
+                'PHP Fatal Error',
+                $error['message'],
+                $error['file'],
+                $error['line'],
+                '',
+                $errorId
+            );
         }
         // @codeCoverageIgnoreEnd
+    }
+
+    /** @codeCoverageIgnore */
+    private static function renderWebErrorSafely(
+        string $class, string $msg, string $file, int $line, string $trace, string $errorId
+    ): void {
+        if (PHP_SAPI === 'cli' || headers_sent() || self::$inErrorRendering) {
+            return;
+        }
+        self::$inErrorRendering = true;
+        try {
+            ErrorResponseRenderer::respondWithError($class, $msg, $file, $line, $trace, self::isDebugMode(), $errorId);
+        } catch (Throwable $renderError) {
+            error_log('[Ammonly CentralErrorHandler RenderFallback] ' . $renderError->getMessage());
+        } finally {
+            self::$inErrorRendering = false;
+        }
     }
 
     /** Builds structured markdown error report for one-click clipboard copying. */

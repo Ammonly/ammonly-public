@@ -1,11 +1,11 @@
 {
   "name": "ammonly/release-package",
-  "version": "0.0.15",
-  "from_version": "0.0.14",
-  "epoch": 1797317439,
+  "version": "0.0.16",
+  "from_version": "0.0.15",
+  "epoch": 1797344965,
   "release_date": "2026-12-15",
-  "signed_at": "2026-12-15T06:50:39.979Z",
-  "valid_until": "2027-12-15T06:50:39.979Z",
+  "signed_at": "2026-12-15T14:29:25.003Z",
+  "valid_until": "2027-12-15T14:29:25.003Z",
   "requirements": {
     "php_min": "8.6.0",
     "extensions": [
@@ -135,7 +135,7 @@
       },
       {
         "target_path": "CHANGELOG.md",
-        "sha256": "7d581bd0852c7375f17eeb67df9e4b3a983a893e76a9db42ae46aff90b21d6af",
+        "sha256": "9bc1d7d34dcdac41fe4cf06ec1fbb33dd2c52adca33e6b1ed1a51e2008e62367",
         "permissions": "0644"
       },
       {
@@ -485,7 +485,7 @@
       },
       {
         "target_path": "profiles/crm/sql/05b_module_capabilities.sql",
-        "sha256": "28bce60fa6fce5134d8f01fdcd1cef4d39720f7694903b3c4b74bb285c6f7468",
+        "sha256": "dd335b9af97ee90882793b349fa6a3e16aeeded9d899760d0ff1860e827436f2",
         "permissions": "0644"
       },
       {
@@ -2970,7 +2970,7 @@
       },
       {
         "target_path": "public/assets/images/badges/status-preview.svg",
-        "sha256": "efbd2645a50845cf6c678c2bc68c84a71fc36251670c54a4adf731faeaafcc1a",
+        "sha256": "c05177708b3d54a2a0b29f96290a5ba7b28d7f80611406d2c32f807cb048bc37",
         "permissions": "0644"
       },
       {
@@ -3285,7 +3285,7 @@
       },
       {
         "target_path": "public/assets/js/trusted-types-policy.js",
-        "sha256": "65ac4296b5a58e1f2ddc5cbf45fd5242d353a6af91b3deed0471b4c8db0956d3",
+        "sha256": "d662086a802c7843a69b1b7248334c821edc5e87038a3015574f70c30341b83a",
         "permissions": "0644"
       },
       {
@@ -4400,7 +4400,7 @@
       },
       {
         "target_path": "README.md",
-        "sha256": "12cb4105540c921950b9e6b155716d8c8a8b718312de54e3b87fb22494599517",
+        "sha256": "51712f7ad16ab9d5fc7856627a4c2b91d3316dc9971ebf103ef85c7924ebf759",
         "permissions": "0644"
       },
       {
@@ -4880,7 +4880,7 @@
       },
       {
         "target_path": "resources/templates/engine/partials/email_viewer_detail_preview.twig",
-        "sha256": "304f9754d345941cbc40ad7d306380cc486b365d41b15dfa72e1fd293f77ad1f",
+        "sha256": "f53dca9bb7c68de635385fa1cfa0c5b875287718d66bbf46731af7dfd4d8f2e9",
         "permissions": "0644"
       },
       {
@@ -5515,7 +5515,7 @@
       },
       {
         "target_path": "resources/templates/layouts/partials/_admin_engine_scripts.twig",
-        "sha256": "7137a384b61dd701629d2fd803d80c1a8760d7ef74b150724b9295bffbf3a9c2",
+        "sha256": "9a401ad45dd431add84faa220105492b3f9cabbfa520aa62a64e342ec4dbf6bb",
         "permissions": "0644"
       },
       {
@@ -5670,7 +5670,7 @@
       },
       {
         "target_path": "resources/templates/mail/webmail/partials/message_preview.twig",
-        "sha256": "97c1b7926224e974949d08314fff55f0e0f3aa950b90910c91a84e7ff3071635",
+        "sha256": "30da16195af71a788d83d739493161db9f0763bd3dba48395a6f7c8ff0a99358",
         "permissions": "0644"
       },
       {
@@ -7265,7 +7265,7 @@
       },
       {
         "target_path": "resources/themes/tabler/layouts/admin_main.twig",
-        "sha256": "fc07d5d0bd2098d0c3b268c0bb7d5b04f54ee71f69ce9e2a54df3a6bce631cc3",
+        "sha256": "f4e1a7d6b4d791436338d101fe82865dfc513b08e073a523df6a316ecb53db05",
         "permissions": "0644"
       },
       {
@@ -7720,7 +7720,7 @@
       },
       {
         "target_path": "resources/themes/wcag/layouts/admin_main.twig",
-        "sha256": "1cb913efa03c24d0ae12fa20623e48e42af10a22ce3f3fb65c9581b40917ef20",
+        "sha256": "6a19533ab203e855c78a77c1abde392118687e102692a02789624ee2882f97e3",
         "permissions": "0644"
       },
       {
@@ -8540,7 +8540,7 @@
       },
       {
         "target_path": "sbom.cdx.json",
-        "sha256": "2dcc3e3b6e666f5de42a07649de09b6ce846560cea398f23366198e54d06153c",
+        "sha256": "3d907b7762e51cc9ef78c4857880e085267e01859864b291d84dc279999129bd",
         "permissions": "0644"
       },
       {
@@ -9455,12 +9455,12 @@
       },
       {
         "target_path": "src/Core/Asset/TwigViewAssetExtension.php",
-        "sha256": "2160bc96cd4ccfb185ab34afe7f710e852064e58aac19e9a3f8d2d8c62455e9a",
+        "sha256": "e5e223a107233a12c4b222e4c341c894a57643842b3bfa90c6184456e6cc96cb",
         "permissions": "0644"
       },
       {
         "target_path": "src/Core/Asset/ViewAssetCapabilities.php",
-        "sha256": "e9d348df3e9c1ff5470fd832dd05551b543e103578f4d78c74b4e93ac903d934",
+        "sha256": "c83d3510908663de3ad88bb55a79f10381ca0fa21819e317c61c5ec71a27ca3c",
         "permissions": "0644"
       },
       {
@@ -11595,7 +11595,7 @@
       },
       {
         "target_path": "src/Core/Engine/Application/Service/Support/MarketingRecordPayloadNormalizer.php",
-        "sha256": "e09c6fd4fb91b472d534c36a7e1867ffd7f9b05e513f23c5cb617f544057a452",
+        "sha256": "b0f7b059ca522d2ea77c5e1cc902bf18cbe803ce6f14dbdfdf36829a38a9720c",
         "permissions": "0644"
       },
       {
@@ -13844,13 +13844,18 @@
         "permissions": "0644"
       },
       {
+        "target_path": "src/Core/Installer/Service/MetadataCrmNewsletterCatalogReconciler.php",
+        "sha256": "a21e8d6cd2afd08b86d989e74c6bc7da2cdd25826180bf016b23531d6b826001",
+        "permissions": "0644"
+      },
+      {
         "target_path": "src/Core/Installer/Service/MetadataCrossTierReconciler.php",
         "sha256": "b798f0c6b3c52dea32bdc9e15c11861bdf335dd2c26a5deefba70b41e543e8d5",
         "permissions": "0644"
       },
       {
         "target_path": "src/Core/Installer/Service/MetadataNewsletterAndOperationalReconciler.php",
-        "sha256": "32025e37203acf1c751ffdb3140d420bfba87e7dffaf264fa69492003aa072f9",
+        "sha256": "134b768bd8af109ea690cc1821f8a69a34b20c9dc14a2d49928e54c000d108f2",
         "permissions": "0644"
       },
       {
@@ -16140,7 +16145,7 @@
       },
       {
         "target_path": "src/Core/Sync/Application/Service/WorkflowNewsletterSyncService.php",
-        "sha256": "ea30888f174db3a3a3a3b0f2058bbfc40273e0e53e53120a35bb44da5a8c35a0",
+        "sha256": "0915c0cd22c1e720ff56eb6588c8a699fbc9bec9a092e2dd302c164583e7948e",
         "permissions": "0644"
       },
       {
@@ -16480,7 +16485,7 @@
       },
       {
         "target_path": "src/Core/Sync/Infrastructure/Repository/SqlNewsletterSystemSyncRepository.php",
-        "sha256": "ea6bf1ddade99df82420bb9860006420ba82a1df8d0e41e0d0e14d7dd57ae8b4",
+        "sha256": "3fd025827e98379b492e60fc4de5bc73407c33dd3ed232f1da1cd1540962cc78",
         "permissions": "0644"
       },
       {
@@ -16670,7 +16675,7 @@
       },
       {
         "target_path": "src/Core/Sync/Infrastructure/Repository/SqlWorkflowNewsletterSyncRepository.php",
-        "sha256": "30c7be8f084028f80c3211fcc4b24226783648ab6b94cf1acfee2f6fe696f4ba",
+        "sha256": "dcb4cde5ba2649f268a5e0e617ca49f705e23e21624b03bc6cc1212066b396de",
         "permissions": "0644"
       },
       {
@@ -17690,7 +17695,7 @@
       },
       {
         "target_path": "src/Core/Updater/Service/LegacyNewsletterSchemaReconciler.php",
-        "sha256": "848e8ff14f19a0e9fe74dcb35f654ca6fd19a027522fbee816bce106e9fa7c1b",
+        "sha256": "6a0794c0e506e0ec0de8aa1675792012d451b5785398e8584f268845944d61ac",
         "permissions": "0644"
       },
       {
@@ -19340,7 +19345,7 @@
       },
       {
         "target_path": "src/Modules/Automation/Application/Service/Dag/WorkflowNewsletterLifecycleActionHandler.php",
-        "sha256": "c4695f4b504cd28cd9b50d3ca9342957aefe34938767be4dfe6bd39a201f7ba6",
+        "sha256": "1d70ef98970cd75be524380e9e11d890e9dc09b95bf9fbf26c15ad5a295bc00b",
         "permissions": "0644"
       },
       {
@@ -19580,7 +19585,7 @@
       },
       {
         "target_path": "src/Modules/Automation/Infrastructure/Repository/SqlWorkflowNewsletterLifecycleRepository.php",
-        "sha256": "ed5e83cb795e6125b865e071ae6f31137d641834fb512f5eab0c37e7cfe153ff",
+        "sha256": "5afba5fefcbd41b0b590a0e67c8ba5904982a9c5c579d7845dd1bac8b3e7601c",
         "permissions": "0644"
       },
       {
@@ -23935,7 +23940,7 @@
       },
       {
         "target_path": "src/Modules/User/Campaigns/Infrastructure/Repository/SqlCampaignNewsletterMmLinkRepository.php",
-        "sha256": "75ed135c45f682ebe346e3a03374b912b64f1ae3e9a704fd2e237ca19c8dbfc5",
+        "sha256": "67bb69a7773de2b8002bda11ad7da48de1a6a2ec7b659a59d52132fb2569507f",
         "permissions": "0644"
       },
       {
@@ -24375,7 +24380,7 @@
       },
       {
         "target_path": "src/Modules/User/Contacts/Infrastructure/Sql/03_fields.sql",
-        "sha256": "0b95cb195ac4c57749d24a7efad3df4a10eb40f49ddc927bafa2b27b0aab37a3",
+        "sha256": "2c5bac06cf0a14f2925453c71214b9ebf7defdf62ff5fc54ebae3e41d9e05eb7",
         "permissions": "0644"
       },
       {
@@ -25450,12 +25455,12 @@
       },
       {
         "target_path": "src/Modules/User/Mail/Application/Service/Folder/WebmailFolderCacheManager.php",
-        "sha256": "7ed6feae2b2a54d2c97afbe986182376165017eb5e552f7377fb7652fc13dc76",
+        "sha256": "a7949b7044980417daddd68b8da49879c9f4ce834cad4b1c446d3b17a468f1f8",
         "permissions": "0644"
       },
       {
         "target_path": "src/Modules/User/Mail/Application/Service/Folder/WebmailFolderCacheManagerInterface.php",
-        "sha256": "e48b14a4eee815898a892b34061681753a1499ff059d98ca2e7d543568f6efd8",
+        "sha256": "3f582fa797bbc4cf68b3f4c9bcb0eb34489a88d39411fed57d74a522ed55ec39",
         "permissions": "0644"
       },
       {
@@ -25525,12 +25530,12 @@
       },
       {
         "target_path": "src/Modules/User/Mail/Application/Service/Message/WebmailMessageDetailReader.php",
-        "sha256": "08fb8619379f87c4dcfb3646729c7bea7fc65db3fb25ee1c21d394ee7182decf",
+        "sha256": "2c029599d168b18e57e7eb96011d4eeedbf673ad12ce5a67d7c438fa0509e2a3",
         "permissions": "0644"
       },
       {
         "target_path": "src/Modules/User/Mail/Application/Service/Message/WebmailMessageMutationService.php",
-        "sha256": "9da3f325ca1ccfe281635ff3f8d31947d6f16a0e92665de84bc47cfccbeaa8b7",
+        "sha256": "f967d3e9808b07c7bd652d7eeeadb5675504b0446519baa764ff985a87e32f6b",
         "permissions": "0644"
       },
       {
@@ -25540,7 +25545,7 @@
       },
       {
         "target_path": "src/Modules/User/Mail/Application/Service/Message/WebmailRichContentInspector.php",
-        "sha256": "2e7629174617c652408fd6a667bb1a8c91bb554a5c4ac041938dd7690c983f1c",
+        "sha256": "9010f088db88d3e8e8abd1645c8531eaa853dd7839d5af12f04d17b7a4cb5291",
         "permissions": "0644"
       },
       {
@@ -25885,7 +25890,7 @@
       },
       {
         "target_path": "src/Modules/User/Mail/Infrastructure/Protocol/Imap/Client/ImapEnvelopeParser.php",
-        "sha256": "b945a437080d2df3704eb95c88c14a5de408c46081d4064bba812d11a2fc42e9",
+        "sha256": "4cfbdaf97c7f0b0bd66c0a0f8ab5692f615be36e742e2b65459070173e01e82d",
         "permissions": "0644"
       },
       {
@@ -25900,7 +25905,7 @@
       },
       {
         "target_path": "src/Modules/User/Mail/Infrastructure/Protocol/Imap/Client/ImapMimeParser.php",
-        "sha256": "6cb2ff32df7e91a032d953b209d7d68bd95cab8477518ef6cb0fdb000772a87b",
+        "sha256": "fec2abf18b7f0bcd6dd398b7651fb2f944502ecdfb81c1e534efe4d2ed5c5e02",
         "permissions": "0644"
       },
       {
@@ -26110,12 +26115,12 @@
       },
       {
         "target_path": "src/Modules/User/Mail/Presentation/Htmx/WebmailFoldersHtmxController.php",
-        "sha256": "a3889dd94068a55ff67103c79970538ead661fab126c02e82e19c3b8f7ae657b",
+        "sha256": "44006de52bbe4a08182458e0678f980b057ec34224eeef1949748c08a15375ac",
         "permissions": "0644"
       },
       {
         "target_path": "src/Modules/User/Mail/Presentation/Htmx/WebmailHtmxController.php",
-        "sha256": "002d37174d0d884516f689a49d4a78e37d23488746987ffb8b7cad7f47e4cb9a",
+        "sha256": "9d9d1601dc53f174f0139b85d4f1830f002c8853be4a113fa84d9d9648a1e55f",
         "permissions": "0644"
       },
       {
@@ -26130,7 +26135,7 @@
       },
       {
         "target_path": "src/Modules/User/Mail/Presentation/Htmx/WebmailMessageDetailHtmxController.php",
-        "sha256": "7299df86a23720179e93334a019674db6b2c00673701793c531f04ecc6cd0005",
+        "sha256": "efe44064b06e48d6e8260d84ff6b930a74c440c27decb155ada10a23293ac249",
         "permissions": "0644"
       },
       {
@@ -26140,7 +26145,7 @@
       },
       {
         "target_path": "src/Modules/User/Mail/Presentation/Htmx/WebmailMessageRelationsHtmxController.php",
-        "sha256": "03a7d1a16dfc9b99b471dfb415c6765656a1a8faa25e9c8778835e8e15a23f3d",
+        "sha256": "11233cf56c4544738966465cbcee96c0541bd5ad4a4fa02fd32b2b2fe8e91c30",
         "permissions": "0644"
       },
       {
@@ -26175,7 +26180,7 @@
       },
       {
         "target_path": "src/Modules/User/Mail/Presentation/Web/WebmailWebController.php",
-        "sha256": "f063b5a26e9d4db64f85cac279466a132c928d540a5cd3e5fa365d07cfa1b2ff",
+        "sha256": "26c5b719a1c65d776264d848c93d3994832df176186caa9ed28b0c679aeee046",
         "permissions": "0644"
       },
       {
@@ -26370,7 +26375,7 @@
       },
       {
         "target_path": "src/Modules/User/Newsletter/Infrastructure/Sql/01_schema.sql",
-        "sha256": "ce48730e959a037bf110e7300f7a1d35fed0b4eea804f850e0f90f62ddbfb030",
+        "sha256": "f537d6c16de49f8941736af7ef39b6d48aa7ff3d575ce8cc9deb798146f5c499",
         "permissions": "0644"
       },
       {
@@ -26380,7 +26385,7 @@
       },
       {
         "target_path": "src/Modules/User/Newsletter/Infrastructure/Sql/03_fields.sql",
-        "sha256": "9ea0944a1d84f23c3518057f931f238a0967fdec5056247cedf3929afcd9865d",
+        "sha256": "af76fe1f71bc7107dae8fad76701db3beb6ea22683f865a3b67fa57f8adcd394",
         "permissions": "0644"
       },
       {
@@ -26395,7 +26400,7 @@
       },
       {
         "target_path": "src/Modules/User/Newsletter/Infrastructure/Sql/06_filters.sql",
-        "sha256": "e98245016c2541b03297d066617fa28b8b42dc045b56cbea22e8ef0f3edacbe2",
+        "sha256": "01260b7cc844f8c7d020dd93bfd32074d00c656fd3fe902413e71089b9391a1c",
         "permissions": "0644"
       },
       {
@@ -28099,8 +28104,18 @@
         "permissions": "0644"
       },
       {
+        "target_path": "vendor/bin/generate_vcards.bat",
+        "sha256": "6a77907737d527dc90fe7622978b8937058155896f5e0f50c1e635f0f9fdf5e4",
+        "permissions": "0644"
+      },
+      {
         "target_path": "vendor/bin/vobject",
         "sha256": "fc1d477c544a1a96afe2d29651468f106a6e69278e86386b8235724513e0a278",
+        "permissions": "0644"
+      },
+      {
+        "target_path": "vendor/bin/vobject.bat",
+        "sha256": "7f1bd1ccb3398b98b77451db0f22d5b91811b8114bad6290aba20153620da684",
         "permissions": "0644"
       },
       {
@@ -28570,7 +28585,7 @@
       },
       {
         "target_path": "vendor/composer/autoload_classmap.php",
-        "sha256": "952b80bd5335003392097676c80bb3e61a537905203698170294facc73954ee1",
+        "sha256": "5389147d65cd351c7b8eadd97d426e9b6345f154a8b1cd8d97d338f4448b1352",
         "permissions": "0644"
       },
       {
@@ -28590,12 +28605,12 @@
       },
       {
         "target_path": "vendor/composer/autoload_real.php",
-        "sha256": "a1bbf43cb4c97b81bb8bd06086d92543180a96f77845b7131711c96f945f91b1",
+        "sha256": "f6dcad2b81c580e4d9cd7cb0a3a527ff68eefef401fd189408cf46a6aa424986",
         "permissions": "0644"
       },
       {
         "target_path": "vendor/composer/autoload_static.php",
-        "sha256": "7eaa2d4afa965aa6c014ced222ae914f432c5df4c83ac415e7d94771b7e44111",
+        "sha256": "3fdf550a630ecae61dc785b4039a08ed22789ac1d8265043e8c9f0f61cd4116e",
         "permissions": "0644"
       },
       {
@@ -28605,12 +28620,12 @@
       },
       {
         "target_path": "vendor/composer/installed.json",
-        "sha256": "1aba6560d203cebe9928e06e6826257e60368f918b86b2ed900131efec2ad5e5",
+        "sha256": "2ef1ee669d2aea374b2c6bf47309064445007e1fc6eaa68a2bf94feff80962dc",
         "permissions": "0644"
       },
       {
         "target_path": "vendor/composer/installed.php",
-        "sha256": "284e0356d760d2fe076cbcc99a4dcc26bd3bc56244d4127bc73f4ba3f3fe5e46",
+        "sha256": "65318a154c380e2e577ce45cc1afadcd88322049ac51904997a02640cec60a0a",
         "permissions": "0644"
       },
       {
@@ -28621,6 +28636,11 @@
       {
         "target_path": "vendor/composer/LICENSE",
         "sha256": "c8cce4b6b9729f264ffdf9296d505d63432497feeed1f586d1902b942197e024",
+        "permissions": "0644"
+      },
+      {
+        "target_path": "vendor/composer/platform_check.php",
+        "sha256": "bda82a6c40c037772ad6e4744519e27500ec245a8435192ddb3399d5db121858",
         "permissions": "0644"
       },
       {
@@ -41149,18 +41169,14 @@
         "permissions": "0644"
       }
     ],
-    "delete": [
-      "vendor/bin/generate_vcards.bat",
-      "vendor/bin/vobject.bat",
-      "vendor/composer/platform_check.php"
-    ]
+    "delete": []
   },
-  "signature": "EgSHoglq3EGdOiVKeQ5UT4SudH07Y7OnpYJFkHJZf3+E4GDtXdf4oLwI0xht4IHrRAaYvci2Py/BCXfnKsPoDw==",
+  "signature": "IcHoY5XegeRm85rlSXhccybA6E+QLaxRhQpxBJ7qaaQx4At13TyJYV+wHV1lnajlhBzZ+ltXyioPEVlsv9PhAg==",
   "signatures": [
     {
       "key_id": "release-primary-v1",
       "algorithm": "ed25519",
-      "signature": "EgSHoglq3EGdOiVKeQ5UT4SudH07Y7OnpYJFkHJZf3+E4GDtXdf4oLwI0xht4IHrRAaYvci2Py/BCXfnKsPoDw=="
+      "signature": "IcHoY5XegeRm85rlSXhccybA6E+QLaxRhQpxBJ7qaaQx4At13TyJYV+wHV1lnajlhBzZ+ltXyioPEVlsv9PhAg=="
     }
   ]
 }

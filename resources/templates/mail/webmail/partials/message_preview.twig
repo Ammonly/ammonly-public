@@ -76,26 +76,32 @@
             </div>
         </div>
 
-        {# 1B. Contextual CRM Association Strip #}
+        {# 1B. Contextual CRM Association Strip (rendered inline when initial_relations is preloaded) #}
         {% set relCheckUrl = '/htmx/mail/message/relations?mailbox_id=' ~ mailbox_id
             ~ '&folder=' ~ folder|e('url') ~ '&uid=' ~ uid|e('url') %}
+        {% set hasInlineRelations = initial_relations is defined and initial_relations is not null %}
         <div id="webmail-relations-container-{{ uid }}"
              class="webmail-relations-container"
              hx-get="{{ relCheckUrl }}"
-             hx-trigger="load, relationsUpdated from:body"
+             hx-trigger="{{ hasInlineRelations ? 'relationsUpdated from:body' : 'load, relationsUpdated from:body' }}"
              hx-swap="innerHTML">
-            <div class="webmail-relations-bar hstack gap-2 p-1.5 rounded-2 border">
-                <span class="webmail-strip-tag webmail-strip-tag--crm flex-shrink-0">
-                    <i class="bi bi-diagram-3-fill" aria-hidden="true"></i>
-                    <span>{{ 'CRM links'|trans }}</span>
-                </span>
-                <div class="text-body-secondary extra-small hstack gap-1.5">
-                    <output class="spinner-border spinner-border-sm text-secondary flex-shrink-0" aria-live="polite">
-                        <span class="visually-hidden">{{ 'Loading CRM integration...'|trans }}</span>
-                    </output>
-                    <span>{{ 'Loading CRM integration...'|trans }}</span>
+            {% if hasInlineRelations %}
+                {% include 'mail/webmail/partials/message_relations_bar.twig' with initial_relations %}
+            {% else %}
+                <div class="webmail-relations-bar hstack gap-2 p-1.5 rounded-2 border">
+                    <span class="webmail-strip-tag webmail-strip-tag--crm flex-shrink-0">
+                        <i class="bi bi-diagram-3-fill" aria-hidden="true"></i>
+                        <span>{{ 'CRM links'|trans }}</span>
+                    </span>
+                    <div class="text-body-secondary extra-small hstack gap-1.5">
+                        <output class="spinner-border spinner-border-sm text-secondary flex-shrink-0"
+                                aria-live="polite">
+                            <span class="visually-hidden">{{ 'Loading CRM integration...'|trans }}</span>
+                        </output>
+                        <span>{{ 'Loading CRM integration...'|trans }}</span>
+                    </div>
                 </div>
-            </div>
+            {% endif %}
         </div>
     </section>
 
@@ -341,9 +347,6 @@
             {% else %}
                 {% set allowRemoteImages = allow_images|default(false) %}
                 {% set iframeCssB64 = rich_content.iframe_css_b64|default('') %}
-                {% set iframeCssHref = iframeCssB64 != ''
-                    ? ('data:text/css;base64,' ~ iframeCssB64)
-                    : ((base_path|default('')) ~ '/assets/css/webmail-iframe.css') %}
                 {% set iframeSrcdoc %}
                     <!DOCTYPE html>
                     <html lang="en" dir="{{ activeDir|e('html_attr') }}" data-theme="{{ resolvedIframeTheme }}">
@@ -353,20 +356,20 @@
                         <title>Email Body</title>
                         {% if allowRemoteImages %}
                         <meta http-equiv="Content-Security-Policy"
-                              content="default-src 'none'; style-src 'self' 'unsafe-inline' data:;{{- ' ' -}}
+                              content="default-src 'none'; style-src 'self' 'unsafe-inline';{{- ' ' -}}
                                        font-src 'self' data:; img-src https: http: data: cid:;{{- ' ' -}}
                                        media-src https: http: data:; script-src 'none'; object-src 'none';{{- ' ' -}}
                                        frame-src 'none'; base-uri 'none'; form-action 'none';">
                         {% else %}
                         <meta http-equiv="Content-Security-Policy"
-                              content="default-src 'none'; style-src 'self' 'unsafe-inline' data:;{{- ' ' -}}
+                              content="default-src 'none'; style-src 'self' 'unsafe-inline';{{- ' ' -}}
                                        font-src 'self' data:; img-src data: cid:; media-src 'none';{{- ' ' -}}
                                        script-src 'none'; object-src 'none'; frame-src 'none';{{- ' ' -}}
                                        base-uri 'none'; form-action 'none';">
                         {% endif %}
                         <base target="_blank" rel="noopener noreferrer">
                         <meta name="referrer" content="no-referrer">
-                        <link rel="stylesheet" href="{{ iframeCssHref }}">
+                        {{ rich_content.iframe_style_tag|raw }}
                     </head>
                     <body>{{ detail.htmlBody|raw }}</body>
                     </html>

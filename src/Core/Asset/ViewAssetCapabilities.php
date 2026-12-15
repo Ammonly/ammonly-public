@@ -33,6 +33,19 @@ final class ViewAssetCapabilities
         '/assets/engine/record/entity-relation-picker.js',
     ];
 
+    private const array WEBMAIL_EXCLUDED_CORE_VENDORS = [
+        '/assets/vendor/driverjs/driver.js.iife.js',
+        '/assets/vendor/canvas-confetti/confetti.browser.min.js',
+    ];
+
+    private const array WEBMAIL_USER_PROFILE_SCRIPTS = [
+        '/assets/js/user-password-change.js',
+        '/assets/js/user-avatar-selector.js',
+        '/assets/js/user-profile.js',
+        '/assets/js/user-mfa-enroll.js',
+        '/assets/js/user-mfa.js',
+    ];
+
     private const array CMS_AND_TEMPLATE_SCRIPTS = [
         '/assets/engine/record/cms-form-helper.js',
         '/assets/engine/record/template-style-helper.js',
@@ -141,13 +154,39 @@ final class ViewAssetCapabilities
         string $appProfile = '',
         bool $browserExtensionAllowed = false,
         bool $isMobileOrTablet = false,
+        string $surfaceProfile = '',
     ): array {
         $isWorkloadShell = $this->isWorkloadShell($tier, $appProfile);
+        $isWebmail = strtolower(trim($surfaceProfile)) === 'webmail';
         $themeBundle = $themeCode === 'wcag'
             ? '/assets/vendor/bootstrap/bootstrap.bundle.min.js'
             : '/assets/vendor/tabler/tabler.min.js';
 
-        $scripts = [$themeBundle, ...self::VENDOR_AND_CORE_SCRIPTS];
+        $coreScripts = $isWebmail
+            ? array_values(array_diff(self::VENDOR_AND_CORE_SCRIPTS, self::WEBMAIL_EXCLUDED_CORE_VENDORS))
+            : self::VENDOR_AND_CORE_SCRIPTS;
+        $scripts = [$themeBundle, ...$coreScripts];
+        if ($isWebmail) {
+            array_push(
+                $scripts,
+                ...self::WEBMAIL_USER_PROFILE_SCRIPTS,
+                ...self::EDITOR_AND_SEARCH_SCRIPTS,
+                ...self::GLOBAL_SEARCH_SCRIPTS,
+                ...self::GRID_AND_AI_SCRIPTS,
+            );
+            if ($tier->allowsOperationalModule('integrations') || $tier->allowsOperationalModule('logs_ai_chat')) {
+                $scripts[] = '/assets/engine/ai/ai-copilot-admin.js';
+            }
+            if ($themeCode === 'wcag') {
+                $scripts[] = '/assets/themes/wcag/wcag-tools.js';
+            }
+            if ($isMobileOrTablet) {
+                $scripts[] = '/assets/shared/js/mobile-app.js';
+            }
+
+            return array_values(array_unique($scripts));
+        }
+
         $this->appendAuthoringAndProfileScripts($scripts, $tier, $isWorkloadShell, $browserExtensionAllowed);
         $this->appendSearchAndWorkloadScripts($scripts, $tier, $isWorkloadShell);
         $this->appendTailShellScripts($scripts, $tier, $themeCode, $isMobileOrTablet);

@@ -154,14 +154,14 @@ final readonly class WebmailMessageDetailReader
             if ($this->cacheManager !== null && $charsetOverride === null) {
                 if ($markAsSeen) {
                     $this->cacheManager->invalidateMailboxMessagesCache($mailboxId);
-                    $this->mutationService->invalidateFolderCache($mailboxId);
+                    $this->mutationService->adjustFolderUnseenDelta($mailboxId, $folder, -1);
                     $cacheKey = $this->cacheManager->buildMessageDetailCacheKey($mailboxId, $folder, $messageUid);
                 }
                 if ($cacheKey !== null) {
                     $this->cacheManager->saveCachedMessageDetail($cacheKey, $rawDetail);
                 }
             } elseif ($markAsSeen) {
-                $this->mutationService->invalidateFolderCache($mailboxId);
+                $this->mutationService->adjustFolderUnseenDelta($mailboxId, $folder, -1);
             }
 
             return $rawDetail;
@@ -207,19 +207,9 @@ final readonly class WebmailMessageDetailReader
         }
 
         return new MailMessageDetailDto(
-            $detail->summary,
-            $detail->htmlBody,
-            $detail->textBody,
-            $detail->attachments,
-            $detail->headers,
-            $detail->replyTo,
-            $detail->bcc,
-            $detail->spfStatus,
-            $detail->dkimStatus,
-            $detail->dmarcStatus,
-            $detail->hasBlockedImages,
-            $smimeStatus,
-            $ver['label'],
+            $detail->summary, $detail->htmlBody, $detail->textBody, $detail->attachments,
+            $detail->headers, $detail->replyTo, $detail->bcc, $detail->spfStatus,
+            $detail->dkimStatus, $detail->dmarcStatus, $detail->hasBlockedImages, $smimeStatus, $ver['label']
         );
     }
 

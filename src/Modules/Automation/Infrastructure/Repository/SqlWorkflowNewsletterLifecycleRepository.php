@@ -40,12 +40,21 @@ final readonly class SqlWorkflowNewsletterLifecycleRepository
         if ($this->pdo === null || $recordId <= 0) {
             return null;
         }
-        $qNwl = SqlIdentifierValidator::quote($this->crmPrefix . 'mod_newsletter_records');
+        $tableName = $this->crmPrefix . 'mod_newsletter_records';
+        $qNwl = SqlIdentifierValidator::quote($tableName);
+        $nwlCols = SqlTableSchemaHelper::getTableColumns($this->pdo, $tableName);
+        $selectList = [
+            '`id`', '`contact_id`', '`campaign_id`', '`campaign_public_name`', '`newsletter_status`',
+            '`requested_action`', '`error_reason`', '`language_code`', '`source`',
+            '`raw_contact_payload_json`', '`created_by`', '`owner`',
+        ];
+        foreach (['email', 'first_name', 'last_name'] as $identityCol) {
+            if (isset($nwlCols[$identityCol])) {
+                $selectList[] = "`{$identityCol}`";
+            }
+        }
         $stmt = $this->pdo->prepare(
-            "SELECT `id`, `contact_id`, `campaign_id`, `campaign_public_name`, `newsletter_status`,
-                    `requested_action`, `error_reason`, `language_code`, `source`,
-                    `raw_contact_payload_json`, `created_by`, `owner`
-             FROM {$qNwl} WHERE `id` = :id LIMIT 1"
+            'SELECT ' . implode(', ', $selectList) . " FROM {$qNwl} WHERE `id` = :id LIMIT 1"
         );
         $stmt->execute([':id' => $recordId]);
         $row = $stmt->fetch(PDO::FETCH_ASSOC);
@@ -55,16 +64,36 @@ final readonly class SqlWorkflowNewsletterLifecycleRepository
 
     public function activeContactExists(int $contactId): bool
     {
+        return $this->findActiveContactIdentity($contactId) !== null;
+    }
+
+    /**
+     * @return array{email: string, first_name: string, last_name: ?string}|null
+     */
+    public function findActiveContactIdentity(int $contactId): ?array
+    {
         if ($this->pdo === null || $contactId <= 0) {
-            return false;
+            return null;
         }
         $qContacts = SqlIdentifierValidator::quote($this->crmPrefix . 'mod_contacts_records');
         $stmt = $this->pdo->prepare(
-            "SELECT 1 FROM {$qContacts} WHERE `id` = :id AND `special_access` = 1 LIMIT 1"
+            "SELECT `email`, `first_name`, `last_name`
+             FROM {$qContacts}
+             WHERE `id` = :id AND `special_access` = 1
+             LIMIT 1"
         );
         $stmt->execute([':id' => $contactId]);
+        $row = $stmt->fetch(PDO::FETCH_ASSOC);
+        if (!is_array($row)) {
+            return null;
+        }
+        $last = substr(trim((string) ($row['last_name'] ?? '')), 0, 64);
 
-        return $stmt->fetchColumn() !== false;
+        return [
+            'email'      => strtolower(trim((string) ($row['email'] ?? ''))),
+            'first_name' => substr(trim((string) ($row['first_name'] ?? '')), 0, 64),
+            'last_name'  => $last !== '' ? $last : null,
+        ];
     }
 
     /**
@@ -174,14 +203,21 @@ final readonly class SqlWorkflowNewsletterLifecycleRepository
         if ($this->pdo === null || $recordId <= 0 || $columns === []) {
             return;
         }
-        $qNwl = SqlIdentifierValidator::quote($this->crmPrefix . 'mod_newsletter_records');
+        $tableName = $this->crmPrefix . 'mod_newsletter_records';
+        $liveCols = SqlTableSchemaHelper::getTableColumns($this->pdo, $tableName);
+        $qNwl = SqlIdentifierValidator::quote($tableName);
         $sets = [];
         $params = [':id' => $recordId];
         foreach ($columns as $col => $val) {
+            if ($liveCols !== [] && !isset($liveCols[$col])) {
+                continue;
+            }
             $sets[] = SqlIdentifierValidator::quote($col) . ' = :' . $col;
             $params[':' . $col] = $val;
         }
-        $this->pdo->prepare("UPDATE {$qNwl} SET " . implode(', ', $sets) . ' WHERE `id` = :id')->execute($params);
+        if ($sets !== []) {
+            $this->pdo->prepare("UPDATE {$qNwl} SET " . implode(', ', $sets) . ' WHERE `id` = :id')->execute($params);
+        }
     }
 
     /**

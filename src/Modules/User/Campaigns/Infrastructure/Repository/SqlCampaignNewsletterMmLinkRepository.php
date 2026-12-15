@@ -9,6 +9,7 @@ namespace App\Modules\User\Campaigns\Infrastructure\Repository;
 defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
 use App\Core\Database\Security\SqlIdentifierValidator;
+use App\Core\Engine\Infrastructure\Schema\SqlTableSchemaHelper;
 use App\Modules\User\Campaigns\Domain\Repository\CampaignNewsletterMmLinkRepositoryInterface;
 use PDO;
 use PDOException;
@@ -88,6 +89,41 @@ final readonly class SqlCampaignNewsletterMmLinkRepository implements CampaignNe
     public function insertConfirmedNewsletterEvent(string $newsletterTable, array $event): void
     {
         $qNwl = SqlIdentifierValidator::quote($newsletterTable);
+        $nwlCols = SqlTableSchemaHelper::getTableColumns($this->pdo, $newsletterTable);
+        $hasIdentityCols = isset($nwlCols['email'], $nwlCols['first_name'], $nwlCols['last_name']);
+        $identity = $hasIdentityCols
+            ? $this->resolveSiblingContactIdentity($newsletterTable, (int) $event['contact_id'])
+            : null;
+
+        if ($hasIdentityCols) {
+            $stmt = $this->pdo->prepare(
+                "INSERT INTO {$qNwl}
+                 (`event_uuid`, `contact_id`, `campaign_id`, `campaign_public_name`,
+                  `email`, `first_name`, `last_name`, `newsletter_status`,
+                  `requested_action`, `occurred_at`, `ip_address`, `source`, `language_code`,
+                  `special_access`, `created_by`, `owner`)
+                 VALUES
+                 (:uuid, :cnt, :cmp, :pub, :email, :first_name, :last_name, 'confirmed',
+                  'confirm', :occ, :ip, 'crm_manual', :lang, 1, :created_by, :owner)"
+            );
+            $stmt->execute([
+                ':uuid'       => $event['event_uuid'],
+                ':cnt'        => $event['contact_id'],
+                ':cmp'        => $event['campaign_id'],
+                ':pub'        => $event['campaign_public_name'],
+                ':email'      => $identity['email'] ?? null,
+                ':first_name' => $identity['first_name'] ?? '',
+                ':last_name'  => $identity['last_name'] ?? null,
+                ':occ'        => $event['occurred_at'],
+                ':ip'         => $event['ip_address'],
+                ':lang'       => $event['language_code'],
+                ':created_by' => $event['actor_id'],
+                ':owner'      => $event['actor_id'],
+            ]);
+
+            return;
+        }
+
         $stmt = $this->pdo->prepare(
             "INSERT INTO {$qNwl}
              (`event_uuid`, `contact_id`, `campaign_id`, `campaign_public_name`, `newsletter_status`,
@@ -109,5 +145,38 @@ final readonly class SqlCampaignNewsletterMmLinkRepository implements CampaignNe
             ':created_by' => $event['actor_id'],
             ':owner'      => $event['actor_id'],
         ]);
+    }
+
+    /** @return array{email: ?string, first_name: string, last_name: ?string}|null */
+    private function resolveSiblingContactIdentity(string $newsletterTable, int $contactId): ?array
+    {
+        $contactsTable = str_ends_with($newsletterTable, 'mod_newsletter_records')
+            ? substr($newsletterTable, 0, -strlen('mod_newsletter_records')) . 'mod_contacts_records'
+            : '';
+        if ($contactId <= 0 || $contactsTable === '' || !SqlIdentifierValidator::isValid($contactsTable)) {
+            return null;
+        }
+        $identity = null;
+        try {
+            $qCnt = SqlIdentifierValidator::quote($contactsTable);
+            $stmt = $this->pdo->prepare(
+                "SELECT `email`, `first_name`, `last_name` FROM {$qCnt} WHERE `id` = :id LIMIT 1"
+            );
+            $stmt->execute([':id' => $contactId]);
+            $row = $stmt->fetch(PDO::FETCH_ASSOC);
+            if (is_array($row)) {
+                $email = strtolower(trim((string) ($row['email'] ?? '')));
+                $last = substr(trim((string) ($row['last_name'] ?? '')), 0, 64);
+                $identity = [
+                    'email'      => $email !== '' ? $email : null,
+                    'first_name' => substr(trim((string) ($row['first_name'] ?? '')), 0, 64),
+                    'last_name'  => $last !== '' ? $last : null,
+                ];
+            }
+        } catch (PDOException $e) {
+            error_log('[SqlCampaignNewsletterMmLinkRepository] Contact identity lookup failed: ' . $e->getMessage());
+        }
+
+        return $identity;
     }
 }

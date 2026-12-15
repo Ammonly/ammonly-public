@@ -30,7 +30,7 @@ final readonly class LegacyNewsletterSchemaReconciler
 
     /** @var list<string> */
     private const array CRM_LEGACY_COLUMNS = [
-        'first_name', 'last_name', 'email', 'categories', 'related_party_ref',
+        'categories', 'related_party_ref',
         'company_id', 'partner_id', 'category_states_json',
         'subscribed_at', 'confirmed_at', 'unsubscribed_at',
     ];
@@ -45,8 +45,6 @@ final readonly class LegacyNewsletterSchemaReconciler
         'idx_c_newsletter_partner',
         'idx_c_newsletter_related_party',
         'idx_c_newsletter_status_access_created',
-        'idx_srch_1dd881_first_name',
-        'idx_srch_1dd881_last_name',
     ];
 
     public function __construct(
@@ -103,13 +101,7 @@ final readonly class LegacyNewsletterSchemaReconciler
         $changes = $this->dropNamedForeignKeys($qTbl, $ddl, ['fk_c_newsletter_company', 'fk_c_newsletter_partner']);
 
         $liveCols = $this->introspector->fetchLiveColumns($nwlTable, $driver);
-        if (isset($liveCols['email'], $liveCols['raw_contact_payload_json'])) {
-            $this->execSafe(
-                "UPDATE {$qTbl} SET `raw_contact_payload_json` = JSON_OBJECT("
-                . "'email', `email`, 'first_name', COALESCE(`first_name`, ''), 'last_name', `last_name`"
-                . ') WHERE `raw_contact_payload_json` IS NULL AND `email` IS NOT NULL'
-            );
-        }
+        $this->backfillCrmNewsletterSubscriberIdentity($qTbl, $liveCols, $liveTables);
 
         $changes += $this->dropNamedIndexes($nwlTable, $qTbl, $driver, self::CRM_LEGACY_INDEXES)
             + $this->dropNamedColumns($qTbl, $liveCols, self::CRM_LEGACY_COLUMNS);
@@ -125,6 +117,46 @@ final readonly class LegacyNewsletterSchemaReconciler
         }
 
         return $changes;
+    }
+
+    /**
+     * @param array<string, mixed> $liveCols
+     * @param array<string, bool>  $liveTables
+     */
+    private function backfillCrmNewsletterSubscriberIdentity(string $qTbl, array $liveCols, array $liveTables): void
+    {
+        if (!isset($liveCols['email'], $liveCols['first_name'], $liveCols['last_name'])) {
+            return;
+        }
+        if (isset($liveCols['raw_contact_payload_json'])) {
+            $this->execSafe(
+                "UPDATE {$qTbl} SET `raw_contact_payload_json` = JSON_OBJECT("
+                . "'email', `email`, 'first_name', COALESCE(`first_name`, ''), 'last_name', `last_name`"
+                . ') WHERE `raw_contact_payload_json` IS NULL AND `email` IS NOT NULL AND `email` != \'\''
+            );
+            $rawEmailExpr = "NULLIF(JSON_UNQUOTE(JSON_EXTRACT(`raw_contact_payload_json`, '$.email')), 'null')";
+            $rawFirstExpr = "NULLIF(JSON_UNQUOTE(JSON_EXTRACT(`raw_contact_payload_json`, '$.first_name')), 'null')";
+            $rawLastExpr = "NULLIF(JSON_UNQUOTE(JSON_EXTRACT(`raw_contact_payload_json`, '$.last_name')), 'null')";
+            $this->execSafe(
+                "UPDATE {$qTbl} SET "
+                . "`email` = NULLIF(LOWER(TRIM(COALESCE({$rawEmailExpr}, ''))), ''), "
+                . "`first_name` = SUBSTRING(TRIM(COALESCE(NULLIF(`first_name`, ''), {$rawFirstExpr}, '')), 1, 64), "
+                . "`last_name` = NULLIF(SUBSTRING(TRIM(COALESCE(`last_name`, {$rawLastExpr}, '')), 1, 64), '') "
+                . "WHERE (`email` IS NULL OR `email` = '') AND `raw_contact_payload_json` IS NOT NULL"
+            );
+        }
+        $contactsTable = AppTier::crm()->moduleTable('contacts');
+        if (isset($liveTables[$contactsTable], $liveCols['contact_id'])) {
+            $qCnt = SqlIdentifierValidator::quote($contactsTable);
+            $this->execSafe(
+                "UPDATE {$qTbl} nwl INNER JOIN {$qCnt} cnt ON cnt.`id` = nwl.`contact_id` SET "
+                . "nwl.`email` = COALESCE(NULLIF(nwl.`email`, ''), NULLIF(LOWER(TRIM(cnt.`email`)), '')), "
+                . "nwl.`first_name` = SUBSTRING(COALESCE(NULLIF(nwl.`first_name`, ''), cnt.`first_name`, ''), 1, 64), "
+                . "nwl.`last_name` = COALESCE("
+                . "NULLIF(nwl.`last_name`, ''), NULLIF(SUBSTRING(cnt.`last_name`, 1, 64), '')) "
+                . "WHERE nwl.`contact_id` IS NOT NULL AND (nwl.`email` IS NULL OR nwl.`email` = '')"
+            );
+        }
     }
 
     /** @param list<string> $fkNames */

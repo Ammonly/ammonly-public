@@ -46,6 +46,11 @@ final readonly class WebmailMessageMutationService
         $this->folderCache?->setFolderUnseenCount($mailboxId, $folder, $unseenCount);
     }
 
+    public function adjustFolderUnseenDelta(int $mailboxId, string $folder, int $delta): void
+    {
+        $this->folderCache?->adjustFolderUnseenDelta($mailboxId, $folder, $delta);
+    }
+
     public function invalidateFolderCache(int $mailboxId): void
     {
         $this->folderCache?->invalidateCachedAccountFolders($mailboxId);
@@ -75,8 +80,8 @@ final readonly class WebmailMessageMutationService
         try {
             $driver->setFlags($folder, $uids, $flags, $add);
             $this->cacheManager->invalidateMailboxMessagesCache($mailboxId);
-            if (in_array(self::FLAG_SEEN, $flags, true)) {
-                $this->invalidateFolderCache($mailboxId);
+            if (in_array(self::FLAG_SEEN, $flags, true) && $uids !== []) {
+                $this->adjustFolderUnseenDelta($mailboxId, $folder, $add ? -count($uids) : count($uids));
             }
         } finally {
             $driver->disconnect();

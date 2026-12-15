@@ -48,6 +48,34 @@ final readonly class WebmailMessageRelationsHtmxController
         return $this->renderDetectedRelations($request, self::TEMPLATE_RELATIONS_BAR, false, false);
     }
 
+    /**
+     * Resolves initial CRM relation context inline for message preview (eliminating a separate HTMX load round-trip).
+     *
+     * @return array<string, mixed>|null
+     */
+    public function resolveInlineRelationsContext(
+        ?ServerRequestInterface $request,
+        int $mailboxId,
+        string $folder,
+        string $uid,
+        int $userId,
+    ): ?array {
+        if ($this->associationService === null || $mailboxId <= 0 || $uid === '') {
+            return null;
+        }
+        try {
+            $ctx = $request !== null ? $this->resolvePermissionContext($request) : null;
+            $assoc = $this->associationService->detectAndAssociate($mailboxId, $folder, $uid, $userId, false, $ctx);
+
+            return array_merge($assoc, [
+                'mailbox_id' => $mailboxId, 'folder' => $folder, 'uid' => $uid, 'rechecked' => false,
+            ]);
+        } catch (Exception $e) {
+            error_log('[WebmailMessageRelationsHtmxController] inline detectAndAssociate failed: ' . $e->getMessage());
+            return null;
+        }
+    }
+
     /** Renders dedicated CRM relations offcanvas drawer partial. */
     public function messageRelationsDrawer(ServerRequestInterface $request): ResponseInterface
     {

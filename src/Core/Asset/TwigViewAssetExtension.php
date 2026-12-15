@@ -32,6 +32,7 @@ final class TwigViewAssetExtension extends AbstractAttributeTwigExtension
         ?string $appProfile = null,
         bool $browserExtensionAllowed = false,
         bool $isMobileOrTablet = false,
+        string $surfaceProfile = '',
     ): array {
         return $this->capabilities->resolveAdminShellScripts(
             $tier,
@@ -39,6 +40,7 @@ final class TwigViewAssetExtension extends AbstractAttributeTwigExtension
             (string) ($appProfile ?? ''),
             $browserExtensionAllowed,
             $isMobileOrTablet,
+            $surfaceProfile,
         );
     }
 }

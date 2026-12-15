@@ -101,7 +101,7 @@ final readonly class WebmailHtmxController
         );
     }
 
-    public function foldersTree(ServerRequestInterface $request, bool $preferCache = false): ResponseInterface
+    public function foldersTree(ServerRequestInterface $request, ?bool $preferCache = null): ResponseInterface
     {
         return $this->guardView($request) ?? $this->foldersController->foldersTree($request, $preferCache);
     }

@@ -81,7 +81,7 @@ final readonly class WebmailMessageDetailHtmxController
             'paper_theme'      => strtolower((string) ($params['paper_theme'] ?? 'auto')),
             'charset_override' => $charsetOverride,
             'reader_dir'       => $this->normalizeReaderDir((string) ($params['reader_dir'] ?? 'auto')),
-        ]);
+        ], $request);
     }
 
     /** Explicitly trusts remote images for a message sender via POST and refreshes preview. */
@@ -110,28 +110,22 @@ final readonly class WebmailMessageDetailHtmxController
 
         return $this->renderPreviewForUid($mailboxId, $userId, $folder, $uid, [
             'allow_images' => true, 'persist_trust' => true,
-        ]);
+        ], $request);
     }
 
-    /**
-     * @param array<string, mixed> $options
-     */
+    /** @param array<string, mixed> $options */
     private function renderPreviewForUid(
-        int $mailboxId,
-        int $userId,
-        string $folder,
-        string $uid,
-        array $options = []
+        int $mailboxId, int $userId, string $folder, string $uid,
+        array $options = [], ?ServerRequestInterface $request = null,
     ): ResponseInterface {
         $allowImages = (bool) ($options['allow_images'] ?? false);
         $persistTrust = (bool) ($options['persist_trust'] ?? false);
-        $charsetOverride = isset($options['charset_override']) && is_string($options['charset_override'])
-            ? $options['charset_override']
-            : null;
+        $charset = isset($options['charset_override']) && is_string($options['charset_override'])
+            ? $options['charset_override'] : null;
         try {
-            $detail = $charsetOverride !== null
+            $detail = $charset !== null
                 ? $this->messageService->getMessageDetail(
-                    $mailboxId, $userId, $folder, $uid, false, $allowImages, $charsetOverride
+                    $mailboxId, $userId, $folder, $uid, false, $allowImages, $charset
                 )
                 : $this->messageService->getMessageDetail($mailboxId, $userId, $folder, $uid, false, $allowImages);
             $fromEmail = $detail->summary->fromEmail;
@@ -144,25 +138,21 @@ final readonly class WebmailMessageDetailHtmxController
             }
             $isTrusted = $cleanFrom !== ''
                 && $this->messageService->isSenderImagesTrusted($userId, $cleanFrom, $senderIp);
-            $senderClassification = $this->crmResolver?->classifySender($fromEmail) ?? [
-                'is_internal' => false, 'is_known' => false, 'type' => 'unknown',
-                'type_label' => 'Unknown', 'name' => null,
-            ];
 
             return $this->htmlResponse($this->twig->render(self::TEMPLATE_PREVIEW, [
-                'detail'                => $detail,
-                'mailbox_id'            => $mailboxId,
-                'folder'                => $folder,
-                'uid'                   => $uid,
-                'allow_images'          => $allowImages || $isTrusted,
-                'sender_classification' => $senderClassification,
-                'rich_content'          => (new WebmailRichContentInspector())->inspect($detail),
-                'view_format'           => $options['view_format'] ?? 'html',
-                'paper_theme'           => $options['paper_theme'] ?? 'auto',
-                'charset_override'      => $charsetOverride,
-                'supported_charsets'    => MailCharsetConverter::SUPPORTED_OVERRIDE_CHARSETS,
-                'reader_dir'            => $options['reader_dir'] ?? 'auto',
-                'target_folders'        => $this->resolveMailboxFlatFolders($userId, $mailboxId),
+                'detail' => $detail, 'mailbox_id' => $mailboxId, 'folder' => $folder, 'uid' => $uid,
+                'allow_images' => $allowImages || $isTrusted,
+                'sender_classification' => $this->classifySenderOrFallback($fromEmail),
+                'rich_content' => (new WebmailRichContentInspector())->inspect($detail),
+                'view_format' => $options['view_format'] ?? 'html',
+                'paper_theme' => $options['paper_theme'] ?? 'auto',
+                'charset_override' => $charset,
+                'supported_charsets' => MailCharsetConverter::SUPPORTED_OVERRIDE_CHARSETS,
+                'reader_dir' => $options['reader_dir'] ?? 'auto',
+                'target_folders' => $this->resolveMailboxFlatFolders($userId, $mailboxId),
+                'initial_relations' => $this->relationsController->resolveInlineRelationsContext(
+                    $request, $mailboxId, $folder, $uid, $userId
+                ),
             ]));
         } catch (Exception $e) {
             error_log('[WebmailMessageDetailHtmxController] messagePreview failed: ' . $e->getMessage());
@@ -170,6 +160,14 @@ final readonly class WebmailMessageDetailHtmxController
                 'type' => 'danger', 'class' => 'm-3', 'message' => 'Failed to fetch message.',
             ]));
         }
+    }
+
+    /** @return array<string, mixed> */
+    private function classifySenderOrFallback(string $email): array
+    {
+        return $this->crmResolver?->classifySender($email) ?? [
+            'is_internal' => false, 'is_known' => false, 'type' => 'unknown', 'type_label' => 'Unknown', 'name' => null,
+        ];
     }
 
     private function normalizeReaderDir(string $dir): string
@@ -184,19 +182,12 @@ final readonly class WebmailMessageDetailHtmxController
         if ($this->folderService === null) {
             return [];
         }
-        $flattened = [];
         try {
-            foreach ($this->folderService->buildMultiAccountFolderTree($userId, true) as $node) {
-                if ($node['mailbox']->id === $mailboxId && is_array($node['folders'])) {
-                    $flattened = $this->flattenFolderNodes($node['folders']);
-                    break;
-                }
-            }
+            return $this->flattenFolderNodes($this->folderService->getMailboxFolders($mailboxId, $userId, true));
         } catch (Exception $e) {
             error_log('[WebmailMessageDetailHtmxController] Folder lookup failed: ' . $e->getMessage());
+            return [];
         }
-
-        return $flattened;
     }
 
     /**
@@ -244,18 +235,12 @@ final readonly class WebmailMessageDetailHtmxController
             $this->messageService->promoteScanThreatsToReputation(
                 $security, $cleanFrom, $senderIp, $userId, $mailboxId, $uid
             );
-            $senderClassification = $this->crmResolver?->classifySender($detail->summary->fromEmail) ?? [
-                'is_internal' => false, 'is_known' => false, 'type' => 'unknown',
-                'type_label' => 'Unknown', 'name' => null,
-            ];
 
             return $this->htmlResponse($this->twig->render(
                 'mail/webmail/partials/security_banner.twig',
                 array_merge($security, [
-                    'mailbox_id'            => $mailboxId,
-                    'folder'                => $folder,
-                    'uid'                   => $uid,
-                    'sender_classification' => $senderClassification,
+                    'mailbox_id' => $mailboxId, 'folder' => $folder, 'uid' => $uid,
+                    'sender_classification' => $this->classifySenderOrFallback($detail->summary->fromEmail),
                 ])
             ));
         } catch (Exception $e) {
@@ -328,9 +313,7 @@ final readonly class WebmailMessageDetailHtmxController
         string $uid
     ): ResponseInterface {
         $rx = '#^/(' . implode('|', TierRegistry::names()) . ')(?=/|$)#';
-        $base = preg_match($rx, $req->getUri()->getPath(), $m) === 1
-            ? '/' . $m[1]
-            : '';
+        $base = preg_match($rx, $req->getUri()->getPath(), $m) === 1 ? '/' . $m[1] : '';
         $dlUrl = $base . '/htmx/mail/message/source?mailbox_id=' . $mboxId
             . '&folder=' . rawurlencode($folder) . '&uid=' . rawurlencode($uid) . '&download=1';
         return $this->htmlResponse($this->twig->render('mail/webmail/partials/modal_message_source.twig', [

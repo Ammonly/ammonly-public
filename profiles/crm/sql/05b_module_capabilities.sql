@@ -143,5 +143,8 @@ WHERE `field_key` IN (
 
 UPDATE `c_core_field_records`
 SET `is_subtitle` = 1
-WHERE `field_key` IN ('first_name', 'ticket_no', 'contract_no', 'tax_identifier', 'code', 'sku', 'slug')
+WHERE `field_key` IN (
+    'first_name', 'ticket_no', 'contract_no', 'campaign_no',
+    'tax_identifier', 'code', 'sku', 'slug'
+)
   AND `is_system` = 0;

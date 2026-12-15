@@ -17,6 +17,18 @@ VALUES
  1, 1, 0, 0, 0, 0, 10, 9501, NULL, 'contacts',
  'c_mod_contacts_records', 'id', 'first_name,last_name', NULL, NULL, NULL, NULL, 'Select contact...',
  1, 1, 1),
+(95, 'first_name', 'nwl.first_name', 'First Name', 1001,
+ 1, 1, 0, 0, 0, 0, 12, 9501, NULL, NULL,
+ NULL, NULL, NULL, NULL, '{"max_length":64}', NULL, NULL, NULL,
+ 1, 1, 1),
+(95, 'last_name', 'nwl.last_name', 'Last Name', 1001,
+ 1, 1, 0, 0, 0, 0, 14, 9501, NULL, NULL,
+ NULL, NULL, NULL, NULL, '{"max_length":64}', NULL, NULL, NULL,
+ 1, 1, 1),
+(95, 'email', 'nwl.email', 'Email', 1003,
+ 1, 1, 0, 0, 0, 0, 16, 9501, NULL, NULL,
+ NULL, NULL, NULL, NULL, '{"max_length":191}', NULL, NULL, NULL,
+ 1, 1, 1),
 (95, 'campaign_id', 'nwl.campaign_id', 'Campaign', 7001,
  1, 1, 0, 0, 0, 0, 20, 9501, NULL, 'campaigns',
  'c_mod_campaigns_records', 'id', 'name', NULL, NULL, NULL, NULL, 'Select campaign...',
@@ -61,7 +73,7 @@ VALUES
  1, 1, 1),
 (95, 'consent_version', 'nwl.consent_version', 'Consent Clause Version', 1001,
  1, 1, 0, 0, 0, 1, 140, 9502, NULL, NULL,
- NULL, NULL, NULL, NULL, '{"max_length":32}', NULL, 'v1', NULL,
+ NULL, NULL, NULL, NULL, '{"max_length":32}', NULL, '2026.1', NULL,
  1, 1, 1),
 (95, 'event_uuid', 'nwl.event_uuid', 'Event UUID', 1001,
  1, 1, 0, 1, 1, 1, 150, 9502, NULL, NULL,
@@ -115,6 +127,8 @@ ON DUPLICATE KEY UPDATE
     `relation_module` = VALUES(`relation_module`),
     `section_id` = VALUES(`section_id`),
     `sort_order` = VALUES(`sort_order`),
+    `is_unique` = VALUES(`is_unique`),
+    `default_value` = VALUES(`default_value`),
     `validation_rules` = VALUES(`validation_rules`);
 
 UPDATE `p_core_field_records`
@@ -125,4 +139,4 @@ WHERE `module_id` = 95
 UPDATE `p_core_field_records`
 SET `is_global_search` = 1
 WHERE `module_id` = 95
-  AND `field_key` IN ('campaign_public_name', 'source', 'event_uuid');
+  AND `field_key` IN ('first_name', 'last_name', 'email', 'campaign_public_name', 'source', 'event_uuid');

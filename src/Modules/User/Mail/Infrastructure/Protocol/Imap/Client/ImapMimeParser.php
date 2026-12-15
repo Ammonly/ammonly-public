@@ -77,7 +77,6 @@ final readonly class ImapMimeParser
         $dkimStatus  = $this->securityResolver->resolveDkimStatus($headers);
         $dmarcStatus = $this->securityResolver->resolveDmarcStatus($headers);
         $contentType = (string) ($headers['content-type'] ?? self::MIME_TEXT_PLAIN);
-        $encoding    = (string) ($headers['content-transfer-encoding'] ?? '7bit');
 
         /** @var MimeParseBuffers $buffers */
         $buffers = ['html' => '', 'text' => '', 'attachments' => [], 'cidMap' => []];
@@ -86,9 +85,7 @@ final readonly class ImapMimeParser
         if ($isMultipart && $boundary !== null && $boundary !== '') {
             $this->parseMultipart($bodyBlock, $boundary, $buffers, '', $charsetOverride, $initialDepth, $budget);
         } else {
-            $this->processTextPart(
-                $bodyBlock, $encoding, $contentType, $buffers, $charsetOverride, $initialDepth, $budget
-            );
+            $this->routeLeafPart('1', $headers, $bodyBlock, $buffers, $charsetOverride, $initialDepth, $budget);
         }
 
         foreach ($buffers['cidMap'] as $cid => $dataUri) {
@@ -173,40 +170,41 @@ final readonly class ImapMimeParser
             }
             $partId = $partPrefix === '' ? (string) $partIndex : sprintf('%s.%d', $partPrefix, $partIndex);
             $partIndex++;
-            $this->processMultipartSection($trimmed, $partId, $buffers, $charsetOverride, $baseDepth, $depth, $budget);
+            [$partHeadersRaw, $partBodyRaw] = $this->splitHeaderAndBody($trimmed);
+            $partHeaders = $this->parseHeaders($partHeadersRaw);
+            $ct = (string) ($partHeaders['content-type'] ?? self::MIME_TEXT_PLAIN);
+            $nested = $this->tryParseNestedMultipart(
+                $ct, $partBodyRaw, $partId, $buffers, $charsetOverride, $baseDepth, $budget
+            );
+            if (!$nested) {
+                $this->routeLeafPart($partId, $partHeaders, $partBodyRaw, $buffers, $charsetOverride, $depth, $budget);
+            }
         }
     }
 
     /**
-     * @param MimeParseBuffers $buffers @param-out MimeParseBuffers $buffers
-     * @param MimeBudget       $budget  @param-out MimeBudget       $budget
+     * @param array<string, string> $headers
+     * @param MimeParseBuffers      $buffers @param-out MimeParseBuffers $buffers
+     * @param MimeBudget            $budget  @param-out MimeBudget       $budget
      */
-    private function processMultipartSection(
-        string $trimmed, string $partId, array &$buffers, ?string $charsetOverride,
-        int $baseDepth, int $currentDepth, array &$budget,
+    private function routeLeafPart(
+        string $partId, array $headers, string $bodyRaw, array &$buffers,
+        ?string $charsetOverride, int $currentDepth, array &$budget,
     ): void {
-        [$partHeadersRaw, $partBodyRaw] = $this->splitHeaderAndBody($trimmed);
-        $partHeaders = $this->parseHeaders($partHeadersRaw);
-        $contentType = (string) ($partHeaders['content-type'] ?? self::MIME_TEXT_PLAIN);
-        $encoding    = (string) ($partHeaders['content-transfer-encoding'] ?? '7bit');
-        $disposition = (string) ($partHeaders['content-disposition'] ?? '');
-        if ($this->tryParseNestedMultipart(
-            $contentType, $partBodyRaw, $partId, $buffers, $charsetOverride, $baseDepth, $budget
-        )) {
-            return;
-        }
-        $filename = $this->paramDecoder->extractFilename($disposition, $contentType);
-        $contentId = isset($partHeaders['content-id']) ? trim($partHeaders['content-id'], '<>') : null;
-        if ($this->isAttachmentPart($disposition, $filename, $contentId)) {
-            $meta = [
+        $contentType = (string) ($headers['content-type'] ?? self::MIME_TEXT_PLAIN);
+        $encoding    = (string) ($headers['content-transfer-encoding'] ?? '7bit');
+        $disposition = (string) ($headers['content-disposition'] ?? '');
+        $filename    = $this->paramDecoder->extractFilename($disposition, $contentType);
+        $contentId   = isset($headers['content-id']) ? trim($headers['content-id'], '<>') : null;
+        if ($this->isAttachmentPart($disposition, $filename, $contentId, $contentType)) {
+            $this->processAttachmentPart([
                 'partId' => $partId, 'encoding' => $encoding, 'contentType' => $contentType,
                 'disposition' => $disposition, 'filename' => $filename, 'contentId' => $contentId,
                 'charsetOverride' => $charsetOverride,
-            ];
-            $this->processAttachmentPart($meta, $partBodyRaw, $buffers, $currentDepth, $budget);
+            ], $bodyRaw, $buffers, $currentDepth, $budget);
         } else {
             $this->processTextPart(
-                $partBodyRaw, $encoding, $contentType, $buffers, $charsetOverride, $currentDepth, $budget
+                $bodyRaw, $encoding, $contentType, $buffers, $charsetOverride, $currentDepth, $budget
             );
         }
     }
@@ -228,19 +226,24 @@ final readonly class ImapMimeParser
         return false;
     }
 
-    private function isAttachmentPart(string $disposition, ?string $filename, ?string $contentId): bool
-    {
-        $hasFilename = $filename !== null && $filename !== '';
+    private function isAttachmentPart(
+        string $disposition, ?string $filename, ?string $contentId, string $contentType,
+    ): bool {
         $isExplicitAttachment = str_contains(strtolower($disposition), 'attachment');
-        return $isExplicitAttachment || $hasFilename || ($contentId !== null);
+        $mimeOnly = strtolower(trim(explode(';', $contentType)[0] ?? self::MIME_TEXT_PLAIN));
+        $isNonTextBinary = !str_starts_with($mimeOnly, 'text/')
+            && $mimeOnly !== self::MIME_RFC822
+            && $mimeOnly !== 'message/delivery-status';
+
+        $hasFilename = $filename !== null && $filename !== '';
+
+        return $isExplicitAttachment || $hasFilename || ($contentId !== null) || $isNonTextBinary;
     }
 
     /**
      * @param array<string, string|null> $meta
-     * @param MimeParseBuffers           $buffers
-     * @param-out MimeParseBuffers       $buffers
-     * @param MimeBudget                 $budget
-     * @param-out MimeBudget             $budget
+     * @param MimeParseBuffers           $buffers @param-out MimeParseBuffers $buffers
+     * @param MimeBudget                 $budget  @param-out MimeBudget       $budget
      */
     private function processAttachmentPart(
         array $meta, string $partBodyRaw, array &$buffers, int $currentDepth, array &$budget,
@@ -250,20 +253,18 @@ final readonly class ImapMimeParser
         }
         $budget['parts']++;
         $partId = (string) ($meta['partId'] ?? '');
-        $encoding = (string) ($meta['encoding'] ?? '7bit');
         $contentType = (string) ($meta['contentType'] ?? self::MIME_OCTET_STREAM);
         $disposition = (string) ($meta['disposition'] ?? '');
-        $filename = isset($meta['filename']) ? (string) $meta['filename'] : null;
         $contentId = isset($meta['contentId']) ? (string) $meta['contentId'] : null;
-        $content = $this->decoder->decodeTransferEncoding($partBodyRaw, $encoding);
+        $content = $this->decoder->decodeTransferEncoding($partBodyRaw, (string) ($meta['encoding'] ?? '7bit'));
         $mimeOnly = strtolower(trim(explode(';', $contentType)[0] ?? self::MIME_OCTET_STREAM));
-        $isExplicitAttachment = str_contains(strtolower($disposition), 'attachment');
-        $isInlineDisp = str_contains(strtolower($disposition), 'inline') && !$isExplicitAttachment;
+        $lowerDisp = strtolower($disposition);
+        $isInlineDisp = str_contains($lowerDisp, 'inline') && !str_contains($lowerDisp, 'attachment');
         $isInline = ($contentId !== null) || $isInlineDisp;
         $defaultName = $mimeOnly === self::MIME_RFC822 ? 'message_' . $partId . '.eml' : 'attachment_' . $partId;
         $buffers['attachments'][] = new MailAttachmentDto(
-            $partId, $filename ?? $defaultName, $mimeOnly, strlen($content),
-            $contentId, $isInline, $disposition, $content
+            $partId, isset($meta['filename']) ? (string) $meta['filename'] : $defaultName,
+            $mimeOnly, strlen($content), $contentId, $isInline, $disposition, $content
         );
         if ($contentId !== null && str_starts_with($mimeOnly, 'image/')) {
             $buffers['cidMap'][$contentId] = sprintf('data:%s;base64,%s', $mimeOnly, base64_encode($content));

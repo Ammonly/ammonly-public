@@ -270,9 +270,27 @@ final class WebmailFolderCacheManager implements WebmailFolderCacheManagerInterf
         if ($cached === null || $cached === []) {
             return;
         }
-        $normalizedUnseen = max(0, $unseenCount);
         $changed = false;
-        $updated = $this->updateNodesUnseenRecursive($cached, $folderPath, $normalizedUnseen, $changed);
+        $updated = $this->updateNodesUnseenRecursive($cached, $folderPath, max(0, $unseenCount), $changed, false);
+        if ($changed) {
+            $this->saveCachedAccountFolders($mailboxId, $updated);
+        }
+    }
+
+    /**
+     * Adjusts the cached unseen message counter by a signed delta without wiping `cached_folders`.
+     */
+    public function adjustFolderUnseenDelta(int $mailboxId, string $folderPath, int $delta): void
+    {
+        if ($delta === 0) {
+            return;
+        }
+        $cached = $this->getCachedAccountFolders($mailboxId);
+        if ($cached === null || $cached === []) {
+            return;
+        }
+        $changed = false;
+        $updated = $this->updateNodesUnseenRecursive($cached, $folderPath, $delta, $changed, true);
         if ($changed) {
             $this->saveCachedAccountFolders($mailboxId, $updated);
         }
@@ -311,33 +329,26 @@ final class WebmailFolderCacheManager implements WebmailFolderCacheManagerInterf
     private function updateNodesUnseenRecursive(
         array $nodes,
         string $targetPath,
-        int $unseenCount,
-        bool &$changed
+        int $valueOrDelta,
+        bool &$changed,
+        bool $isDelta = false,
     ): array {
         $result = [];
         foreach ($nodes as $node) {
             $children = $node->hasChildren()
-                ? $this->updateNodesUnseenRecursive($node->children, $targetPath, $unseenCount, $changed)
+                ? $this->updateNodesUnseenRecursive($node->children, $targetPath, $valueOrDelta, $changed, $isDelta)
                 : $node->children;
             $isMatch = strcasecmp($node->path, $targetPath) === 0;
-            if ($isMatch && $node->unseenMessages !== $unseenCount) {
+            $targetUnseen = $isDelta ? ($node->unseenMessages + $valueOrDelta) : $valueOrDelta;
+            $nextUnseen = $isMatch ? max(0, $targetUnseen) : $node->unseenMessages;
+            if ($isMatch && $node->unseenMessages !== $nextUnseen) {
                 $changed = true;
             }
-            $nextUnseen = $isMatch ? $unseenCount : $node->unseenMessages;
             $result[] = ($isMatch || $children !== $node->children)
                 ? new MailFolderDto(
-                    id: $node->id,
-                    name: $node->name,
-                    path: $node->path,
-                    delimiter: $node->delimiter,
-                    attributes: $node->attributes,
-                    specialUse: $node->specialUse,
-                    totalMessages: $node->totalMessages,
-                    unseenMessages: $nextUnseen,
-                    uidNext: $node->uidNext,
-                    uidValidity: $node->uidValidity,
-                    highestModseq: $node->highestModseq,
-                    children: $children
+                    $node->id, $node->name, $node->path, $node->delimiter, $node->attributes,
+                    $node->specialUse, $node->totalMessages, $nextUnseen, $node->uidNext,
+                    $node->uidValidity, $node->highestModseq, $children
                 )
                 : $node;
         }

@@ -55,6 +55,11 @@ interface WebmailFolderCacheManagerInterface
     public function setFolderUnseenCount(int $mailboxId, string $folderPath, int $unseenCount): void;
 
     /**
+     * Increments or decrements the cached unseen message counter for a folder path (clamped to `>= 0`).
+     */
+    public function adjustFolderUnseenDelta(int $mailboxId, string $folderPath, int $delta): void;
+
+    /**
      * Invalidates cached folder hierarchy for a mailbox in memory and database.
      */
     public function invalidateCachedAccountFolders(int $mailboxId): void;

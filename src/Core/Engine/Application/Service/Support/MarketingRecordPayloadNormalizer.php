@@ -117,27 +117,14 @@ final class MarketingRecordPayloadNormalizer
         array $input,
         ?PermissionContext $context,
     ): void {
-        if (trim((string) ($data['event_uuid'] ?? '')) === '') {
-            $data['event_uuid'] = self::generateUuidV4();
-        }
-        if (trim((string) ($data['occurred_at'] ?? '')) === '') {
-            $data['occurred_at'] = gmdate('Y-m-d H:i:s.u');
-        }
+        $data['event_uuid'] = trim((string) ($data['event_uuid'] ?? '')) ?: self::generateUuidV4();
+        $data['occurred_at'] = trim((string) ($data['occurred_at'] ?? '')) ?: gmdate('Y-m-d H:i:s.u');
         $status = strtolower(trim((string) ($data['newsletter_status'] ?? '')));
         if (!in_array($status, ['subscribed', 'confirmed', 'unsubscribed', 'error'], true)) {
             $status = 'subscribed';
         }
         $data['newsletter_status'] = $status;
-
-        $requested = strtolower(trim((string) ($data['requested_action'] ?? $input['requested_action'] ?? '')));
-        if (!in_array($requested, ['subscribe', 'confirm', 'unsubscribe'], true)) {
-            $requested = match ($status) {
-                'confirmed'    => 'confirm',
-                'unsubscribed' => 'unsubscribe',
-                default        => 'subscribe',
-            };
-        }
-        $data['requested_action'] = $requested;
+        $data['requested_action'] = self::resolveNewsletterRequestedAction($data, $input, $status);
 
         if (trim((string) ($data['ip_address'] ?? '')) === '' && $context !== null && $context->actorIp !== '') {
             $data['ip_address'] = substr($context->actorIp, 0, 45);
@@ -146,12 +133,66 @@ final class MarketingRecordPayloadNormalizer
         if (trim((string) ($data['source'] ?? '')) === '') {
             $data['source'] = $isStorefront ? 'shop_plugin' : 'crm_manual';
         }
-        if (trim((string) ($data['language_code'] ?? '')) === '') {
-            $data['language_code'] = 'en';
+        $data['language_code'] = trim((string) ($data['language_code'] ?? '')) ?: 'en';
+        self::normalizeNewsletterIdentityFields($data, $isStorefront);
+    }
+
+    /**
+     * @param array<string, mixed> $data
+     * @param array<string, mixed> $input
+     */
+    private static function resolveNewsletterRequestedAction(array $data, array $input, string $status): string
+    {
+        $requested = strtolower(trim((string) ($data['requested_action'] ?? $input['requested_action'] ?? '')));
+        if (in_array($requested, ['subscribe', 'confirm', 'unsubscribe'], true)) {
+            return $requested;
         }
-        if (!$isStorefront && array_key_exists('campaign_public_name', $data)) {
+
+        return match ($status) {
+            'confirmed'    => 'confirm',
+            'unsubscribed' => 'unsubscribe',
+            default        => 'subscribe',
+        };
+    }
+
+    /**
+     * @param array<string, mixed> $data
+     */
+    private static function normalizeNewsletterIdentityFields(array &$data, bool $isStorefront): void
+    {
+        if (array_key_exists('email', $data)) {
+            $cleanEmail = strtolower(trim((string) ($data['email'] ?? '')));
+            $fallback = $isStorefront ? '' : null;
+            $data['email'] = $cleanEmail !== '' ? $cleanEmail : $fallback;
+        }
+        if (array_key_exists('first_name', $data)) {
+            $data['first_name'] = substr(trim((string) ($data['first_name'] ?? '')), 0, 64);
+        }
+        if (array_key_exists('last_name', $data)) {
+            $cleanLast = substr(trim((string) ($data['last_name'] ?? '')), 0, 64);
+            $data['last_name'] = $cleanLast !== '' ? $cleanLast : null;
+        }
+        if (!$isStorefront) {
+            self::normalizeCrmNewsletterPayloadExtras($data);
+        }
+    }
+
+    /**
+     * @param array<string, mixed> $data
+     */
+    private static function normalizeCrmNewsletterPayloadExtras(array &$data): void
+    {
+        if (array_key_exists('campaign_public_name', $data)) {
             $pub = trim((string) ($data['campaign_public_name'] ?? ''));
             $data['campaign_public_name'] = $pub !== '' ? $pub : null;
+        }
+        if (!isset($data['raw_contact_payload_json']) && !empty($data['email'])) {
+            $encoded = json_encode([
+                'email'      => (string) $data['email'],
+                'first_name' => (string) ($data['first_name'] ?? ''),
+                'last_name'  => (string) ($data['last_name'] ?? ''),
+            ], JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
+            $data['raw_contact_payload_json'] = $encoded !== false ? $encoded : '{}';
         }
     }
 }

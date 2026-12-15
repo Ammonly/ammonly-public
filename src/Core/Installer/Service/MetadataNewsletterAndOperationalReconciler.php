@@ -29,22 +29,6 @@ final readonly class MetadataNewsletterAndOperationalReconciler
     private const string CANONICAL_CRM_NWL_DESC =
         'CRM marketing newsletter event ledger linked to Contacts and Campaigns';
 
-    /** @var list<string> */
-    private const array RETIRED_NWL_95_FIELDS = [
-        'first_name', 'last_name', 'email', 'categories', 'related_party_ref',
-        'subscribed_at', 'confirmed_at', 'unsubscribed_at', 'category_states_json',
-        'company_id', 'partner_id',
-    ];
-
-    /** @var array<int, array{0: string, 1: string}> */
-    private const array NWL_95_SECTIONS = [
-        10 => ['basic', 'Event & Links'], 20 => ['consent_system', 'Audit & System Information'],
-    ];
-    /** @var array<string, array{int, int, string}> */
-    private const array NWL_95_FIELD_ATTRS = [
-        'contact_id' => [10, 0, ''], 'newsletter_status' => [30, 0, 'subscribed'],
-        'language_code' => [70, 0, 'en'], 'source' => [80, 0, 'crm_manual'], 'consent_version' => [140, 1, 'v1'],
-    ];
     /** @var array<int, array{0: string, 1: string, 2: string, 3: string}> */
     private const array WORKLOAD_OPERATIONAL_MODULES = [
         7   => ['automation_cron', 'crud', 'bi bi-clock-history', 'Scheduled cron task manager'],
@@ -65,7 +49,7 @@ final readonly class MetadataNewsletterAndOperationalReconciler
         $safePrefix = SqlIdentifierValidator::assertIdentifier($prefix, 'table_prefix');
 
         return $this->reconcileNewsletterPicklists($safePrefix, $existingTables)
-            + $this->reconcileNewsletterSectionsAndFields($safePrefix, $existingTables)
+            + (new MetadataCrmNewsletterCatalogReconciler($this->pdo))->repairTier($safePrefix, $existingTables)
             + $this->reconcileOperationalAndContactsFields($safePrefix, $existingTables)
             + $this->reconcileShopAndWorkloadModules($safePrefix, $existingTables);
     }
@@ -121,69 +105,6 @@ final readonly class MetadataNewsletterAndOperationalReconciler
             . "(22002, 220, 'confirmed', 'Confirmed', 20, 'success', 'bi bi-check-circle', 0, 1, 1, 1), "
             . "(22004, 220, 'error', 'Error', 40, 'danger', 'bi bi-exclamation-octagon', 0, 1, 1, 1)"
         );
-    }
-
-    /** @param array<string, bool> $existingTables */
-    private function reconcileNewsletterSectionsAndFields(string $prefix, array $existingTables): int
-    {
-        $repairs = 0;
-        $secTable = $prefix . 'core_section_records';
-        $sCols = isset($existingTables[$secTable]) ? SqlTableSchemaHelper::getTableColumns($this->pdo, $secTable) : [];
-        if (isset($sCols['module_id'], $sCols['name'], $sCols['label'])) {
-            $qSec = SqlIdentifierValidator::quote($secTable);
-            foreach (self::NWL_95_SECTIONS as [$name, $label]) {
-                $stmt = $this->pdo->prepare(
-                    "UPDATE {$qSec} SET `label` = :l WHERE `module_id` = 95 AND `name` = :n AND `label` != :l2"
-                );
-                $stmt->execute([':l' => $label, ':n' => $name, ':l2' => $label]);
-                $repairs += $stmt->rowCount();
-            }
-        }
-
-        $fldTable = $prefix . 'core_field_records';
-        if (!isset($existingTables[$fldTable])) {
-            return $repairs;
-        }
-        $qFld = SqlIdentifierValidator::quote($fldTable);
-        $retiredSql = implode(', ', array_map(static fn(string $k): string => "'{$k}'", self::RETIRED_NWL_95_FIELDS));
-        $repairs += $this->execAffected(
-            "DELETE FROM {$qFld} WHERE `module_id` = 95 AND `field_key` IN ({$retiredSql})"
-        );
-
-        $fCols = SqlTableSchemaHelper::getTableColumns($this->pdo, $fldTable);
-        if (!isset($fCols['sort_order'], $fCols['is_readonly'], $fCols['default_value'])) {
-            return $repairs;
-        }
-        foreach (self::NWL_95_FIELD_ATTRS as $fieldKey => [$sortOrder, $isReadonly, $defVal]) {
-            $defParam = $defVal === '' ? null : $defVal;
-            $stmt = $this->pdo->prepare(
-                "UPDATE {$qFld} SET `sort_order` = :s, `is_readonly` = :ro, `default_value` = :dv "
-                . 'WHERE `module_id` = 95 AND `field_key` = :fk'
-            );
-            $stmt->execute([':s' => $sortOrder, ':ro' => $isReadonly, ':dv' => $defParam, ':fk' => $fieldKey]);
-            $repairs += $stmt->rowCount();
-        }
-        if (isset($fCols['label'])) {
-            $s1 = "UPDATE {$qFld} SET `label` = 'Status' WHERE `module_id` = 95 AND `field_key` = 'newsletter_status'";
-            $s2 = "UPDATE {$qFld} SET `label` = 'Event Source' WHERE `module_id` = 95 AND `field_key` = 'source'";
-            $repairs += $this->execAffected("{$s1} AND `label` != 'Status'")
-                + $this->execAffected("{$s2} AND `label` != 'Event Source'");
-        }
-        if (isset($fCols['placeholder'])) {
-            $ph = 'crm_manual, shop_plugin...';
-            $repairs += $this->execAffected(
-                "UPDATE {$qFld} SET `placeholder` = '{$ph}' WHERE `module_id` = 95 AND `field_key` = 'source' "
-                . "AND COALESCE(`placeholder`, '') != '{$ph}'"
-            );
-        }
-        if (isset($fCols['validation_rules'])) {
-            $vr = '{"max_length":32}';
-            $repairs += $this->execAffected(
-                "UPDATE {$qFld} SET `validation_rules` = '{$vr}' WHERE `module_id` = 95 "
-                . "AND `field_key` = 'consent_version' AND COALESCE(`validation_rules`, '') != '{$vr}'"
-            );
-        }
-        return $repairs;
     }
 
     /** @param array<string, bool> $existingTables */

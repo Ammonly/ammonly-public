@@ -78,15 +78,18 @@ final readonly class WorkflowNewsletterLifecycleActionHandler
         $recordId = (int) ($execContext->recordId ?? ($data['id'] ?? 0));
         $existingContactId = (int) ($data['contact_id'] ?? 0);
 
-        if ($existingContactId > 0 && $this->repository->activeContactExists($existingContactId)) {
-            $data['contact_id'] = $existingContactId;
-            $data['is_contact_valid'] = 1;
-
-            return $execContext->withCurrentData($data)->withNodeOutput($nodeId, [
-                'contact_id'       => $existingContactId,
-                'is_contact_valid' => 1,
-                'resolution'       => 'existing_id',
-            ]);
+        $existingContact = $existingContactId > 0
+            ? $this->repository->findActiveContactIdentity($existingContactId)
+            : null;
+        if ($existingContact !== null) {
+            return $this->completeExistingContactResolution(
+                $nodeId,
+                $execContext,
+                $data,
+                $recordId,
+                $existingContactId,
+                $existingContact,
+            );
         }
 
         $payload = $this->extractContactPayload($data);
@@ -109,12 +112,58 @@ final readonly class WorkflowNewsletterLifecycleActionHandler
         if (($data['error_reason'] ?? null) === 'invalid_contact_payload') {
             $data['error_reason'] = null;
         }
-        $this->repository->updateNewsletterColumns($recordId, ['contact_id' => $contactId]);
+        $firstSrc = trim((string) ($data['first_name'] ?? '')) ?: trim((string) ($payload['first_name'] ?? ''));
+        $lastSrc = trim((string) ($data['last_name'] ?? '')) ?: trim((string) ($payload['last_name'] ?? ''));
+        $first = substr($firstSrc, 0, 64);
+        $lastRaw = substr($lastSrc, 0, 64);
+        $last = $lastRaw !== '' ? $lastRaw : null;
+        $data['email'] = $email;
+        $data['first_name'] = $first;
+        $data['last_name'] = $last;
+        $this->repository->updateNewsletterColumns($recordId, [
+            'contact_id' => $contactId,
+            'email'      => $email,
+            'first_name' => $first,
+            'last_name'  => $last,
+        ]);
 
         return $execContext->withCurrentData($data)->withNodeOutput($nodeId, [
             'contact_id'       => $contactId,
             'is_contact_valid' => 1,
             'resolution'       => $mode,
+        ]);
+    }
+
+    /**
+     * @param array<string, mixed>                                          $data
+     * @param array{email: string, first_name: string, last_name: ?string} $existingContact
+     */
+    private function completeExistingContactResolution(
+        string $nodeId,
+        WorkflowExecutionContext $execContext,
+        array $data,
+        int $recordId,
+        int $existingContactId,
+        array $existingContact,
+    ): WorkflowExecutionContext {
+        $data['contact_id'] = $existingContactId;
+        $data['is_contact_valid'] = 1;
+        $identityPatch = [];
+        foreach (['email', 'first_name', 'last_name'] as $field) {
+            $fallback = $existingContact[$field] ?? null;
+            if (trim((string) ($data[$field] ?? '')) === '' && $fallback !== null && $fallback !== '') {
+                $data[$field] = $fallback;
+                $identityPatch[$field] = $fallback;
+            }
+        }
+        if ($identityPatch !== []) {
+            $this->repository->updateNewsletterColumns($recordId, $identityPatch);
+        }
+
+        return $execContext->withCurrentData($data)->withNodeOutput($nodeId, [
+            'contact_id'       => $existingContactId,
+            'is_contact_valid' => 1,
+            'resolution'       => 'existing_id',
         ]);
     }
 
@@ -274,7 +323,11 @@ final readonly class WorkflowNewsletterLifecycleActionHandler
     {
         $rawJson = $data['raw_contact_payload_json'] ?? null;
         $decoded = (is_string($rawJson) && trim($rawJson) !== '') ? json_decode($rawJson, true) : null;
-        $merged = is_array($decoded) ? array_merge($decoded, $data) : $data;
+        $nonEmptyData = array_filter(
+            $data,
+            static fn(mixed $val): bool => $val !== null && (!is_string($val) || trim($val) !== '')
+        );
+        $merged = is_array($decoded) ? array_merge($decoded, $nonEmptyData) : $nonEmptyData;
         $out = ['email' => trim((string) ($merged['email'] ?? ''))];
         foreach (SqlWorkflowNewsletterLifecycleRepository::ALLOWED_CONTACT_FILL_COLUMNS as $col) {
             $val = trim((string) ($merged[$col] ?? ''));

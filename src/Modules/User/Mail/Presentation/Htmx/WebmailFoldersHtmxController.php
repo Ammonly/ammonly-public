@@ -57,40 +57,21 @@ final readonly class WebmailFoldersHtmxController
     }
 
     /**
-     * Renders multi-account folder tree partial.
+     * Renders multi-account folder tree partial (defaults to cache-first on GET unless sync/refresh is requested).
      */
-    public function foldersTree(ServerRequestInterface $request, bool $preferCache = false): ResponseInterface
+    public function foldersTree(ServerRequestInterface $request, ?bool $preferCache = null): ResponseInterface
     {
         $userId = (int) $this->currentUser->getId();
         $this->unlockSession();
-        $folderTree = $this->folderService->buildMultiAccountFolderTree($userId, $preferCache);
-
         $params = $request->getQueryParams();
-        $activeMailboxId = isset($params['mailbox_id']) ? (int) $params['mailbox_id'] : null;
-        if ($activeMailboxId === null && isset($params['active_mailbox_id'])) {
-            $activeMailboxId = (int) $params['active_mailbox_id'];
-        }
-        if ($activeMailboxId === null && $folderTree !== []) {
-            $activeMailboxId = $folderTree[0]['mailbox']->id;
-        }
-        $activeFolder = trim((string) ($params['folder'] ?? ''));
-        if ($activeFolder === '') {
-            $activeFolder = 'INBOX';
-        }
-
-        $expandedMailboxIds = [];
-        if (!empty($params['expanded_ids'])) {
-            $rawIds = explode(',', (string) $params['expanded_ids']);
-            foreach ($rawIds as $rawId) {
-                $id = (int) trim($rawId);
-                if ($id > 0) {
-                    $expandedMailboxIds[] = $id;
-                }
-            }
-        }
-        if ($activeMailboxId !== null && !in_array($activeMailboxId, $expandedMailboxIds, true)) {
-            $expandedMailboxIds[] = $activeMailboxId;
-        }
+        $useCache = $preferCache ?? $this->resolveDefaultPreferCache($request->getMethod(), $params);
+        $folderTree = $this->folderService->buildMultiAccountFolderTree($userId, $useCache);
+        $activeMailboxId = $this->resolveActiveMailboxId($params, $folderTree);
+        $activeFolder = trim((string) ($params['folder'] ?? '')) ?: 'INBOX';
+        $expandedMailboxIds = $this->resolveExpandedMailboxIds(
+            (string) ($params['expanded_ids'] ?? ''),
+            $activeMailboxId
+        );
 
         $html = $this->twig->render('mail/webmail/partials/folders_tree.twig', [
             'folder_tree'          => $folderTree,
@@ -100,6 +81,41 @@ final readonly class WebmailFoldersHtmxController
         ]);
 
         return $this->htmlResponse($html);
+    }
+
+    /** @param array<string, mixed> $params */
+    private function resolveDefaultPreferCache(string $method, array $params): bool
+    {
+        $sync = strtolower(trim((string) ($params['sync'] ?? $params['refresh'] ?? '')));
+        $forceLive = $sync === '1' || $sync === 'true' || (($params['prefer_cache'] ?? null) === '0');
+
+        return !$forceLive && (strtoupper($method) === 'GET' || (($params['prefer_cache'] ?? null) === '1'));
+    }
+
+    /**
+     * @param array<string, mixed> $params
+     * @param array<int, array<string, mixed>> $folderTree
+     */
+    private function resolveActiveMailboxId(array $params, array $folderTree): ?int
+    {
+        $raw = $params['mailbox_id'] ?? $params['active_mailbox_id'] ?? null;
+        if ($raw !== null) {
+            return (int) $raw;
+        }
+
+        return $folderTree !== [] ? $folderTree[0]['mailbox']->id : null;
+    }
+
+    /** @return list<int> */
+    private function resolveExpandedMailboxIds(string $rawExpandedIds, ?int $activeMailboxId): array
+    {
+        $mapped = array_map('intval', explode(',', $rawExpandedIds));
+        $ids = array_values(array_filter($mapped, static fn(int $id): bool => $id > 0));
+        if ($activeMailboxId !== null && !in_array($activeMailboxId, $ids, true)) {
+            $ids[] = $activeMailboxId;
+        }
+
+        return $ids;
     }
 
     /**

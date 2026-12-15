@@ -7,6 +7,41 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ---
 
+## [0.0.16] - 2026-12-15 (Early Public Preview — Testing Only, Not for Production)
+
+> [!WARNING]
+> **Early Testing & Architecture Review Release (`v0.0.16`):** Intended strictly for sandbox evaluation and community
+> security/architecture feedback — **not for live production use**. Distributed as **strictly ONE self-contained
+> universal archive** (`ammonly-v0.0.16.zip`, zero detached `.sig` / `.sha256` / `.sbom` sidecars) embedding the
+> `AMMONLY-ENVELOPE-v1:` Ed25519 EOCD signature, signed `manifest.json`, and CycloneDX 1.5 `sbom.cdx.json` for both
+> fresh installations and sequential `0.0.15 -> 0.0.16` in-place upgrades.
+
+### Added
+
+- **CRM Newsletter Subscriber Identity Fields, Filter Pruning & `1:1` Upgrade Backfill**: Restored `first_name`,
+  `last_name`, and `email` columns and fields (with an ESR composite index and global search support) on CRM Newsletter
+  (`#95`), aligned Contacts `first_name`/`last_name` `max_length` to `64`, pruned retired status system filters in
+  favor of the 8-column `All Events` default filter, aligned `campaign_no` `is_subtitle` flags across Panel and CRM
+  profile capability catalogs, and reconciled existing installations `1:1` via `MetadataCrmNewsletterCatalogReconciler`
+  and `LegacyNewsletterSchemaReconciler`.
+
+### Changed
+
+- **Cache-First Webmail Folders, Delta Unseen Counters & Surface-Scoped Scripts**: Defaulted `GET /htmx/mail/folders`
+  to cached folder trees unless explicit sync/refresh is requested, updated unseen message counters in place instead of
+  invalidating `cached_folders`, preloaded single-mailbox target folders and inline CRM relations in message preview,
+  and scoped `/mail` shell scripts via `ViewAssetCapabilities` surface profiles.
+
+### Fixed
+
+- **Webmail Trusted Types `<bdi>`, Sandboxed `srcdoc` Reader CSS & Single-Part MIME Attachments**: Allowed
+  `<bdi>`/`<bdo>` bidirectional isolation tags in the Trusted Types content policy, inlined reader stylesheets inside
+  sandboxed `srcdoc` previews without `data:` `style-src` CSP violations, sliced balanced IMAP `ENVELOPE` expressions
+  cleanly in `ImapEnvelopeParser`, and parsed single-part non-text MIME bodies (such as DMARC `.zip` reports) as part
+  `1` attachments in `ImapMimeParser`.
+
+---
+
 ## [0.0.15] - 2026-12-15 (Early Public Preview — Testing Only, Not for Production)
 
 > [!WARNING]

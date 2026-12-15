@@ -312,15 +312,20 @@ final readonly class WorkflowNewsletterSyncService
     ): array {
         $extraJson = $shopRow['contact_payload_json'] ?? null;
         $extra = (is_string($extraJson) && trim($extraJson) !== '') ? json_decode($extraJson, true) : null;
+        $firstName = substr(trim((string) ($shopRow['first_name'] ?? '')), 0, 64);
+        $lastName = substr(trim((string) ($shopRow['last_name'] ?? '')), 0, 64);
         $contactMap = array_merge(is_array($extra) ? $extra : [], [
             'email'      => $email,
-            'first_name' => trim((string) ($shopRow['first_name'] ?? '')),
-            'last_name'  => trim((string) ($shopRow['last_name'] ?? '')),
+            'first_name' => $firstName,
+            'last_name'  => $lastName,
         ]);
 
         return [
             'event_uuid'               => $uuid,
             'campaign_public_name'     => trim((string) ($shopRow['campaign_public_name'] ?? '')),
+            'email'                    => $email,
+            'first_name'               => $firstName,
+            'last_name'                => $lastName !== '' ? $lastName : null,
             'newsletter_status'        => $status,
             'requested_action'         => (string) (($shopRow['requested_action'] ?? '') ?: match ($status) {
                 'confirmed' => 'confirm', 'unsubscribed' => 'unsubscribe', default => 'subscribe',

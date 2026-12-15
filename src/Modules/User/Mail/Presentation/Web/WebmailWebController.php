@@ -77,8 +77,9 @@ final readonly class WebmailWebController
                 'public_servers'    => $publicServers,
                 'has_mailboxes'     => false,
                 'view_mode'         => 'connect_first',
-                'layout_mode'       => $layoutMode,
-                'current_user_id'   => $userId,
+                'layout_mode'           => $layoutMode,
+                'current_user_id'       => $userId,
+                'asset_surface_profile' => 'webmail',
             ]);
 
             return $this->htmlResponse($html);
@@ -120,6 +121,7 @@ final readonly class WebmailWebController
             'default_failed_message' => $this->circuitBreaker->getLastError($activeMailbox->id),
             'layout_mode'            => $layoutMode,
             'current_user_id'        => $userId,
+            'asset_surface_profile'  => 'webmail',
         ]);
 
         return $this->htmlResponse($html);

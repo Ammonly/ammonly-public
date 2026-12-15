@@ -8,6 +8,7 @@ namespace App\Core\Sync\Infrastructure\Repository;
 
 defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
+use App\Core\Engine\Infrastructure\Schema\SqlTableSchemaHelper;
 use App\Core\Sync\Domain\Repository\WorkflowNewsletterSyncRepositoryInterface;
 use App\Core\Tier\Domain\Model\AppTier;
 use App\Modules\Automation\Application\Service\Dag\WorkflowNewsletterLifecycleActionHandler;
@@ -182,6 +183,17 @@ final class SqlWorkflowNewsletterSyncRepository implements WorkflowNewsletterSyn
 
     /**
      * @param list<string> $columns
+     * @return list<string>
+     */
+    private function resolveSafeColumns(PDO $pdo, string $table, array $columns): array
+    {
+        $actual = array_keys(SqlTableSchemaHelper::getTableColumns($pdo, $table));
+
+        return $actual !== [] ? array_values(array_intersect($columns, $actual)) : $columns;
+    }
+
+    /**
+     * @param list<string> $columns
      * @return array<string, mixed>|null
      */
     private function fetchSingleRow(string $table, array $columns, string $whereCol, int|string $val): ?array
@@ -189,8 +201,9 @@ final class SqlWorkflowNewsletterSyncRepository implements WorkflowNewsletterSyn
         if (!$this->tableExists($table)) {
             return null;
         }
-        $cols = '`' . implode('`, `', $columns) . '`';
-        $stmt = $this->pool->pdoForTable($table)->prepare(
+        $pdo = $this->pool->pdoForTable($table);
+        $cols = '`' . implode('`, `', $this->resolveSafeColumns($pdo, $table, $columns)) . '`';
+        $stmt = $pdo->prepare(
             "SELECT {$cols} FROM `{$table}` WHERE `{$whereCol}` = :v LIMIT 1"
         );
         $stmt->execute([':v' => $val]);
@@ -259,18 +272,14 @@ final class SqlWorkflowNewsletterSyncRepository implements WorkflowNewsletterSyn
      */
     private function upsertRecord(string $table, array $columns, array $payload, ?int $existingId): int
     {
-        $writable = array_diff($columns, ['id']);
+        $writable = array_diff($this->resolveSafeColumns($this->pool->pdoForTable($table), $table, $columns), ['id']);
         $filtered = [];
-        foreach ($writable as $col) {
-            if (array_key_exists($col, $payload)) {
-                $val = $payload[$col];
-                if (is_array($val)) {
-                    $encoded = json_encode($val, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
-                    $filtered[$col] = $encoded !== false ? $encoded : '{}';
-                } else {
-                    $filtered[$col] = $val;
-                }
+        foreach (array_intersect_key($payload, array_flip($writable)) as $col => $val) {
+            if (is_array($val)) {
+                $encoded = json_encode($val, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
+                $val = $encoded !== false ? $encoded : '{}';
             }
+            $filtered[$col] = $val;
         }
         if ($filtered === []) {
             return 0;

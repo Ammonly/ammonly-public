@@ -9,7 +9,8 @@
     theme_code: 'string',
     app_profile?: 'string|null',
     i18n_js_asset_path?: 'string|null',
-    i18n_js_dictionary?: 'array|null'
+    i18n_js_dictionary?: 'array|null',
+    surface_profile?: 'string|null'
 } %}
 {% if i18n_js_asset_path is defined and i18n_js_asset_path %}
 <script {{ csp_script_attr() }} src="{{ asset(i18n_js_asset_path) }}" defer></script>
@@ -35,7 +36,8 @@
     theme_code,
     app_profile|default(''),
     bext_scripts_allowed,
-    is_mobile_mode() or is_tablet_mode()
+    is_mobile_mode() or is_tablet_mode(),
+    surface_profile|default('')
 ) %}
 {% for script_path in shell_script_paths %}
 <script {{ csp_script_attr() }} src="{{ asset(script_path) }}" defer></script>

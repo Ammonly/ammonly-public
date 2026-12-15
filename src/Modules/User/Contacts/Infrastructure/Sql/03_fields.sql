@@ -15,11 +15,11 @@ VALUES
 -- Section 3801: Basic Information
 (38, 'first_name', 'cnt.first_name', 'First Name', 1001,
  1, 1, 1, 0, 0, 0, 20, 3801, NULL, NULL,
- NULL, NULL, NULL, NULL, NULL, NULL, NULL, 'John',
+ NULL, NULL, NULL, NULL, '{"max_length":64}', NULL, NULL, 'John',
  1, 1, 1),
 (38, 'last_name', 'cnt.last_name', 'Last Name', 1001,
  1, 1, 1, 0, 0, 0, 30, 3801, NULL, NULL,
- NULL, NULL, NULL, NULL, NULL, NULL, NULL, 'Doe',
+ NULL, NULL, NULL, NULL, '{"max_length":64}', NULL, NULL, 'Doe',
  1, 1, 1),
 (38, 'organizations', 'cnt.organizations', 'Related Organizations', 7008,
  1, 1, 0, 0, 0, 0, 35, 3801, NULL, '["companies","partners"]',

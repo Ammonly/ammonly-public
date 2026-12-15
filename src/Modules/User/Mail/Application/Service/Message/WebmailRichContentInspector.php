@@ -31,13 +31,15 @@ final readonly class WebmailRichContentInspector
      *     calendar_invites: list<array<string, string>>,
      *     vcard_contacts: list<array<string, string>>,
      *     previewable_parts: array<string, string>,
-     *     iframe_css_b64: string
+     *     iframe_css_b64: string,
+     *     iframe_style_tag: string
      * }
      */
     public function inspect(MailMessageDetailDto $detail): array
     {
         $mdnSent = in_array('$MDNSent', $detail->summary->keywords, true)
             || in_array('MDNSent', $detail->summary->keywords, true);
+        $rawCss = self::loadRawIframeCss();
 
         return [
             'mdn_address'       => $mdnSent ? null : $this->extractMdnAddress($detail->headers),
@@ -46,11 +48,22 @@ final readonly class WebmailRichContentInspector
             'calendar_invites'  => $this->extractCalendarInvites($detail->attachments),
             'vcard_contacts'    => $this->extractVcardContacts($detail->attachments),
             'previewable_parts' => $this->classifyPreviewableParts($detail->attachments),
-            'iframe_css_b64'    => self::resolveIframeCssBase64(),
+            'iframe_css_b64'    => base64_encode($rawCss),
+            'iframe_style_tag'  => self::buildSafeIframeStyleTag($rawCss),
         ];
     }
 
     public static function resolveIframeCssBase64(): string
+    {
+        return base64_encode(self::loadRawIframeCss());
+    }
+
+    public static function resolveIframeStyleTag(): string
+    {
+        return self::buildSafeIframeStyleTag(self::loadRawIframeCss());
+    }
+
+    private static function loadRawIframeCss(): string
     {
         $cssPath = dirname(__DIR__, 7) . '/public/assets/css/webmail-iframe.css';
         $rawCss = is_file($cssPath) ? (string) file_get_contents($cssPath) : '';
@@ -60,7 +73,14 @@ final readonly class WebmailRichContentInspector
                 . '[data-collapse-quotes="1"] blockquote{max-height:28px;overflow:hidden}';
         }
 
-        return base64_encode($rawCss);
+        return $rawCss;
+    }
+
+    private static function buildSafeIframeStyleTag(string $rawCss): string
+    {
+        $safeCss = (string) preg_replace('/<\s*\/?\s*style\b/i', '', $rawCss);
+
+        return '<style id="ammonly-reader-styles">' . $safeCss . '</style>';
     }
 
     /** @return array<string, string>|null */
@@ -167,34 +187,24 @@ final readonly class WebmailRichContentInspector
 
         return match ($status) {
             'verified' => [
-                'type'  => 'smime_verified',
+                'type' => 'smime_verified', 'badge' => 'success', 'icon' => 'bi-shield-fill-check',
                 'label' => $customLabel !== '' ? $customLabel : 'S/MIME Verified Digital Signature',
-                'badge' => 'success',
-                'icon'  => 'bi-shield-fill-check',
             ],
             'valid_untrusted' => [
-                'type'  => 'smime_signed',
+                'type' => 'smime_signed', 'badge' => 'info', 'icon' => 'bi-shield-check',
                 'label' => $customLabel !== '' ? $customLabel : 'S/MIME Valid Signature (Untrusted / Corporate CA)',
-                'badge' => 'info',
-                'icon'  => 'bi-shield-check',
             ],
             'email_mismatch' => [
-                'type'  => 'smime_mismatch',
+                'type' => 'smime_mismatch', 'badge' => 'warning', 'icon' => 'bi-shield-exclamation',
                 'label' => $customLabel !== '' ? $customLabel : 'S/MIME Signer Address Mismatch',
-                'badge' => 'warning',
-                'icon'  => 'bi-shield-exclamation',
             ],
             'decrypted_ok' => [
-                'type'  => 'smime_decrypted',
+                'type' => 'smime_decrypted', 'badge' => 'success', 'icon' => 'bi-shield-lock-fill',
                 'label' => $customLabel !== '' ? $customLabel : 'S/MIME Decrypted Message',
-                'badge' => 'success',
-                'icon'  => 'bi-shield-lock-fill',
             ],
             'invalid', 'decrypt_failed' => [
-                'type'  => 'smime_invalid',
+                'type' => 'smime_invalid', 'badge' => 'danger', 'icon' => 'bi-shield-fill-exclamation',
                 'label' => $customLabel !== '' ? $customLabel : 'S/MIME Invalid or Tampered Digital Signature',
-                'badge' => 'danger',
-                'icon'  => 'bi-shield-fill-exclamation',
             ],
             default => null,
         };
@@ -205,18 +215,14 @@ final readonly class WebmailRichContentInspector
     {
         if (str_contains($ct, 'pgp-encrypted') || str_contains($bodySample, '-----BEGIN PGP MESSAGE-----')) {
             return [
-                'type'  => 'pgp_encrypted',
-                'label' => 'OpenPGP Encrypted Message',
-                'badge' => 'warning',
-                'icon'  => 'bi-file-earmark-lock2-fill',
+                'type' => 'pgp_encrypted', 'label' => 'OpenPGP Encrypted Message',
+                'badge' => 'warning', 'icon' => 'bi-file-earmark-lock2-fill',
             ];
         }
         if (str_contains($ct, 'pgp-signature') || str_contains($bodySample, '-----BEGIN PGP SIGNED MESSAGE-----')) {
             return [
-                'type'  => 'pgp_signed',
-                'label' => 'OpenPGP Digitally Signed Message',
-                'badge' => 'info',
-                'icon'  => 'bi-patch-check-fill',
+                'type' => 'pgp_signed', 'label' => 'OpenPGP Digitally Signed Message',
+                'badge' => 'info', 'icon' => 'bi-patch-check-fill',
             ];
         }
 
@@ -237,10 +243,8 @@ final readonly class WebmailRichContentInspector
         }
         if (str_contains($ct, 'pkcs7-signature') || str_contains($ct, 'x-pkcs7-signature')) {
             return [
-                'type'  => 'smime_signed',
-                'label' => 'S/MIME Digitally Signed Message',
-                'badge' => 'info',
-                'icon'  => 'bi-shield-check',
+                'type' => 'smime_signed', 'label' => 'S/MIME Digitally Signed Message',
+                'badge' => 'info', 'icon' => 'bi-shield-check',
             ];
         }
 
@@ -257,10 +261,8 @@ final readonly class WebmailRichContentInspector
             $ext = strtolower(pathinfo($att->filename, PATHINFO_EXTENSION));
             if (strtolower($att->mimeType) === 'application/pgp-keys' || $ext === 'asc') {
                 return [
-                    'type'  => 'pgp_key',
-                    'label' => 'OpenPGP Public Key Attached',
-                    'badge' => 'secondary',
-                    'icon'  => 'bi-key-fill',
+                    'type' => 'pgp_key', 'label' => 'OpenPGP Public Key Attached',
+                    'badge' => 'secondary', 'icon' => 'bi-key-fill',
                 ];
             }
         }

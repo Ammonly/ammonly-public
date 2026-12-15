@@ -281,7 +281,8 @@
         theme_code: 'tabler',
         app_profile: app_profile|default(''),
         i18n_js_asset_path: i18n_js_asset_path|default(null),
-        i18n_js_dictionary: i18n_js_dictionary|default({})
+        i18n_js_dictionary: i18n_js_dictionary|default({}),
+        surface_profile: asset_surface_profile|default('')
     } only %}
     {% block scripts %}{% endblock %}
     {{ render_extension_js() }}

@@ -141,6 +141,9 @@ body.is-dragging-compose {
 .webmail-editable-content {
     min-height: 220px;
     line-height: 1.6;
+    background-color: var(--tblr-bg-surface, var(--tblr-card-bg, #ffffff));
+    color: var(--tblr-body-color);
+    cursor: text;
 }
 
 .webmail-editable-content table {
@@ -201,7 +204,7 @@ body.is-dragging-compose {
 }
 
 .webmail-message-meta {
-    min-width: 72px;
+    min-width: 90px;
 }
 
 .webmail-row-checkbox,
@@ -259,20 +262,31 @@ body.is-dragging-compose {
     min-height: 22px;
     display: inline-flex;
     align-items: center;
-    gap: 4px;
+    justify-content: flex-end;
+    gap: 2px;
 }
 
 .webmail-row-actions .btn-icon {
-    width: 1.35rem;
-    height: 1.35rem;
+    width: 1.325rem;
+    height: 1.325rem;
+    min-width: 1.325rem;
+    min-height: 1.325rem;
     padding: 0;
+    border-radius: 4px;
     font-size: 0.8125rem;
+    line-height: 1;
     display: inline-flex;
     align-items: center;
     justify-content: center;
+    flex-shrink: 0;
+}
+
+.webmail-row-actions .webmail-row-checkbox {
+    margin-inline-start: 0.24rem;
 }
 
 /* Default state for normal read unstarred messages: quick action buttons hidden */
+.webmail-row-actions .webmail-quick-archive-btn,
 .webmail-row-actions .webmail-quick-seen-btn:not(.is-unread),
 .webmail-row-actions .webmail-quick-flag-btn:not(.is-flagged) {
     opacity: 0;
@@ -302,15 +316,25 @@ body.is-dragging-compose {
     visibility: visible;
 }
 
-/* On hover or when row is active or selected, reveal all action controls */
-.webmail-message-row:hover .webmail-row-actions .webmail-quick-seen-btn,
-.webmail-message-row:hover .webmail-row-actions .webmail-quick-flag-btn,
+/* On hover, keyboard focus, or when row is active/selected, reveal all action controls */
+.webmail-message-row:hover .webmail-row-actions .btn-icon,
 .webmail-message-row:hover .webmail-row-actions .webmail-row-checkbox,
-.webmail-message-row.active .webmail-row-actions .webmail-quick-seen-btn,
-.webmail-message-row.active .webmail-row-actions .webmail-quick-flag-btn,
+.webmail-message-row.active .webmail-row-actions .btn-icon,
 .webmail-message-row.active .webmail-row-actions .webmail-row-checkbox,
-.webmail-message-row.selected .webmail-row-actions .webmail-quick-seen-btn,
-.webmail-message-row.selected .webmail-row-actions .webmail-quick-flag-btn {
+.webmail-message-row.selected .webmail-row-actions .btn-icon,
+.webmail-row-actions:focus-within .btn-icon,
+.webmail-row-actions:focus-within .webmail-row-checkbox {
     opacity: 1;
     pointer-events: auto;
+}
+
+@media (pointer: coarse) {
+    .webmail-row-actions .btn-icon {
+        width: 1.65rem;
+        height: 1.65rem;
+        min-width: 1.65rem;
+        min-height: 1.65rem;
+        opacity: 0.9;
+        pointer-events: auto;
+    }
 }

@@ -231,26 +231,28 @@ final readonly class WebmailComposeHtmxController
         $userId = (int) $this->currentUser->getId();
         $body = RequestValidationService::extractBody($request);
         $mailboxId = (int) ($body['mailbox_id'] ?? 0);
-
-        $mailboxes = $this->authService->getUserMailboxes($userId);
-        $activeMbox = $this->findActiveMailbox($mailboxes, $mailboxId);
-
+        $activeMbox = $this->findActiveMailbox($this->authService->getUserMailboxes($userId), $mailboxId);
         if ($activeMbox === null) {
             return $this->renderAlertResponse('danger', 'No valid sender mailbox selected.', 400);
         }
-
         try {
             $msg = $this->buildOutgoingMessage($mailboxId, $activeMbox, $body, $request, true);
         } catch (InvalidArgumentException $e) {
             error_log('[WebmailComposeHtmxController] sendMessage validation failed: ' . $e->getMessage());
-            return $this->renderAlertResponse('danger', 'Invalid outgoing email parameters or attachment.', 422);
+            $msg = null;
+        }
+        if ($msg === null || ($msg->to === [] && $msg->cc === [] && $msg->bcc === [])) {
+            $errMsg = $msg !== null
+                ? 'Specify at least one message recipient.'
+                : 'Invalid outgoing email parameters or attachment.';
+            return $this->renderAlertResponse($msg !== null ? 'warning' : 'danger', $errMsg, 422);
         }
 
         $result = $this->senderService->sendMessage($userId, $msg);
         if ($result->isSuccess) {
             $this->stagingService->purgePreloadedAttachments($body, $userId);
             $this->stagingService->saveOutboundEmailRecord(
-                $userId, $mailboxId, $activeMbox, $body, $result->messageId
+                $userId, $mailboxId, $activeMbox, ['to' => implode(', ', $msg->to)] + $body, $result->messageId
             );
         } else {
             error_log('[WebmailComposeHtmxController] sendMessage failed: ' . $result->message);

@@ -23,22 +23,16 @@
 
     function setSanitizedHtml(targetEl, rawHtml) {
         if (!targetEl) return;
-        if (!rawHtml || typeof rawHtml !== "string") {
-            targetEl.replaceChildren();
-            return;
-        }
+        if (!rawHtml || typeof rawHtml !== "string") { targetEl.replaceChildren(); return; }
         if (globalThis.AmmonlyHtmlSanitizer?.setSanitizedHtml) {
             globalThis.AmmonlyHtmlSanitizer.setSanitizedHtml(targetEl, rawHtml);
-        } else {
-            targetEl.textContent = rawHtml;
-        }
+        } else targetEl.textContent = rawHtml;
     }
 
-    function sanitizeRichHtml(rawHtml) {
-        return globalThis.AmmonlyHtmlSanitizer?.sanitizeRichHtml
-            ? globalThis.AmmonlyHtmlSanitizer.sanitizeRichHtml(rawHtml)
-            : escapeHtml(rawHtml);
-    }
+    const sanitizeRichHtml = (rawHtml) => (
+        globalThis.AmmonlyHtmlSanitizer?.sanitizeRichHtml
+            ? globalThis.AmmonlyHtmlSanitizer.sanitizeRichHtml(rawHtml) : escapeHtml(rawHtml)
+    );
 
     function syncComposeEditorInputs() {
         const editor = document.getElementById("compose-editor-body");
@@ -68,9 +62,7 @@
             try {
                 const p = new URL(trimmed).protocol;
                 return p === "https:" || p === "http:" ? trimmed : "";
-            } catch {
-                return "";
-            }
+            } catch { return ""; }
         }
         return "";
     }
@@ -85,10 +77,7 @@
         }
         document.getElementById("compose-editor-body")?.focus?.();
         const sel = savedRange && typeof globalThis.getSelection === "function" ? globalThis.getSelection() : null;
-        if (sel && savedRange) {
-            sel.removeAllRanges?.();
-            sel.addRange?.(savedRange);
-        }
+        if (sel && savedRange) { sel.removeAllRanges?.(); sel.addRange?.(savedRange); }
         document.execCommand("createLink", false, safeUrl);
         syncComposeEditorInputs();
         return true;
@@ -98,28 +87,25 @@
         document.querySelectorAll?.(".js-compose-link-popover").forEach((el) => el.remove());
         const sel = globalThis.getSelection?.();
         const savedRange = sel && sel.rangeCount > 0 ? sel.getRangeAt(0).cloneRange() : null;
-        const popover = document.createElement("div");
-        popover.className = "js-compose-link-popover card shadow-sm border p-2 position-fixed";
+        const popover = Object.assign(document.createElement("div"), {
+            className: "js-compose-link-popover card shadow-sm border p-2 position-fixed",
+        });
         const rect = triggerBtn?.getBoundingClientRect?.() || { bottom: 72, left: 72 };
         Object.assign(popover.style, {
-            zIndex: "1085", width: "280px",
-            top: `${Math.round(rect.bottom + 6)}px`, left: `${Math.round(rect.left)}px`,
+            zIndex: "1085", width: "280px", top: `${Math.round(rect.bottom + 6)}px`, left: `${Math.round(rect.left)}px`,
         });
         const input = Object.assign(document.createElement("input"), {
             type: "url", className: "form-control form-control-sm mb-2 js-link-url-input", value: "https://",
         });
         input.setAttribute("aria-label", __t("Enter URL address:"));
         const actions = Object.assign(document.createElement("div"), { className: "d-flex justify-content-end gap-1" });
-        const cancelBtn = Object.assign(document.createElement("button"), {
-            type: "button", className: "btn btn-sm btn-ghost-secondary js-link-cancel-btn", textContent: __t("Cancel"),
+        const mkBtn = (cls, txt) => Object.assign(document.createElement("button"), {
+            type: "button", className: cls, textContent: txt,
         });
-        const applyBtn = Object.assign(document.createElement("button"), {
-            type: "button", className: "btn btn-sm btn-primary js-link-apply-btn", textContent: __t("Insert"),
-        });
+        const cancelBtn = mkBtn("btn btn-sm btn-ghost-secondary js-link-cancel-btn", __t("Cancel"));
+        const applyBtn = mkBtn("btn btn-sm btn-primary js-link-apply-btn", __t("Insert"));
         cancelBtn.addEventListener("click", () => popover.remove());
-        applyBtn.addEventListener("click", () => {
-            if (applyComposeLink(input.value, savedRange)) popover.remove();
-        });
+        applyBtn.addEventListener("click", () => { if (applyComposeLink(input.value, savedRange)) popover.remove(); });
         actions.append(cancelBtn, applyBtn);
         popover.append(input, actions);
         document.body?.appendChild(popover);
@@ -132,8 +118,7 @@
         if (!addLinkBtn) return;
         e.preventDefault();
         const presetUrl = addLinkBtn.getAttribute("data-link-url");
-        if (presetUrl) applyComposeLink(presetUrl);
-        else openComposeLinkPopover(addLinkBtn);
+        if (presetUrl) applyComposeLink(presetUrl); else openComposeLinkPopover(addLinkBtn);
     }
 
     function handleComposeInsertTable(e) {
@@ -143,9 +128,8 @@
         const rows = Number.parseInt(tableBtn.getAttribute("data-rows") || "2", 10);
         const cols = Number.parseInt(tableBtn.getAttribute("data-cols") || "2", 10);
         const cell = '<td style="border: 1px solid #ced4da; padding: 6px;">&nbsp;</td>'.repeat(cols);
-        const rowHtml = ("<tr>" + cell + "</tr>").repeat(rows);
-        const tableHtml = '<table class="table table-bordered my-2" '
-            + 'style="width: 100%; border-collapse: collapse;"><tbody>' + rowHtml + "</tbody></table><p><br></p>";
+        const tableHtml = '<table class="table table-bordered my-2" style="width: 100%; border-collapse: collapse;">'
+            + "<tbody>" + ("<tr>" + cell + "</tr>").repeat(rows) + "</tbody></table><p><br></p>";
         document.getElementById("compose-editor-body")?.focus();
         document.execCommand("insertHTML", false, tableHtml);
         syncComposeEditorInputs();
@@ -154,12 +138,11 @@
     function handleComposeInsertEmoji(e) {
         const emojiBtn = e.target instanceof Element ? e.target.closest("[data-action='insert-emoji']") : null;
         const emoji = emojiBtn?.getAttribute("data-emoji");
-        if (emojiBtn && emoji) {
-            e.preventDefault();
-            document.getElementById("compose-editor-body")?.focus();
-            document.execCommand("insertText", false, emoji);
-            syncComposeEditorInputs();
-        }
+        if (!emojiBtn || !emoji) return;
+        e.preventDefault();
+        document.getElementById("compose-editor-body")?.focus();
+        document.execCommand("insertText", false, emoji);
+        syncComposeEditorInputs();
     }
 
     function insertTemplateHtmlAtCursorOrAboveSignature(editor, cleanHtml) {
@@ -167,7 +150,6 @@
         setSanitizedHtml(holder, cleanHtml);
         const frag = document.createDocumentFragment();
         while (holder.firstChild) frag.appendChild(holder.firstChild);
-
         if (lastEditorRange && editor.contains(lastEditorRange.commonAncestorContainer)) {
             lastEditorRange.deleteContents();
             lastEditorRange.insertNode(frag);
@@ -175,11 +157,7 @@
             return;
         }
         const anchor = editor.querySelector("#compose-active-signature, blockquote");
-        if (anchor?.parentNode === editor) {
-            editor.insertBefore(frag, anchor);
-        } else {
-            editor.appendChild(frag);
-        }
+        if (anchor?.parentNode === editor) editor.insertBefore(frag, anchor); else editor.appendChild(frag);
     }
 
     function insertEmailTemplate(tplHtml, customSubj = "") {
@@ -211,26 +189,23 @@
         const tplBtn = e.target instanceof Element ? e.target.closest(".btn-insert-email-template") : null;
         if (!tplBtn) return;
         e.preventDefault();
-        const customHtml = tplBtn.getAttribute("data-template-html");
-        const customSubj = tplBtn.getAttribute("data-template-subject") || "";
         const code = tplBtn.getAttribute("data-template-code");
-        const fallbackTemplates = {
-            TICKET_REPLY_CANNER:
-                `<p>${__t("Dear Sir or Madam,")}</p><p>${__t("Thank you for contacting technical support.")}</p>`
-                + `<div style='background-color:#f8fafc;border-left:4px solid #3b82f6;padding:12px;'>`
-                + `${__t("[Enter solution details here]")}</div>`
-                + `<p>${__t("If you have any questions, please reply to this message.")}</p>`,
-            ONBOARDING_WELCOME:
-                `<p>${__t("Hello,")}</p><p>${
-                    __t("Welcome to our partner network! We look forward to working together.")
-                }</p><p>${__t("Please let us know if you have any questions.")}</p>`,
-            USER_WELCOME:
-                `<p>${__t("Hello,")}</p><p>${__t("Your system account has been successfully activated.")}</p>`,
+        const fallback = {
+            TICKET_REPLY_CANNER: `<p>${__t("Dear Sir or Madam,")}</p><p>${
+                __t("Thank you for contacting technical support.")
+            }</p><div style='background-color:#f8fafc;border-left:4px solid #3b82f6;padding:12px;'>${
+                __t("[Enter solution details here]")
+            }</div><p>${__t("If you have any questions, please reply to this message.")}</p>`,
+            ONBOARDING_WELCOME: `<p>${__t("Hello,")}</p><p>${
+                __t("Welcome to our partner network! We look forward to working together.")
+            }</p><p>${__t("Please let us know if you have any questions.")}</p>`,
+            USER_WELCOME: `<p>${__t("Hello,")}</p><p>${
+                __t("Your system account has been successfully activated.")
+            }</p>`,
         };
-        const tplHtml = customHtml
-            || fallbackTemplates[code]
+        const tplHtml = tplBtn.getAttribute("data-template-html") || fallback[code]
             || `<p>${escapeHtml(__t("Selected template:"))} ${escapeHtml(code || "")}</p>`;
-        insertEmailTemplate(tplHtml, customSubj);
+        insertEmailTemplate(tplHtml, tplBtn.getAttribute("data-template-subject") || "");
     }
 
     function handleComposeToggleSource(e) {
@@ -240,8 +215,7 @@
         if (!toggleBtn || !editor || !source) return;
         e.preventDefault();
         const showEditor = editor.classList.contains("d-none");
-        if (showEditor) setSanitizedHtml(editor, source.value);
-        else source.value = editor.innerHTML;
+        if (showEditor) setSanitizedHtml(editor, source.value); else source.value = editor.innerHTML;
         source.classList.toggle("d-none", showEditor);
         editor.classList.toggle("d-none", !showEditor);
         toggleBtn.classList.toggle("btn-primary", !showEditor);
@@ -250,45 +224,73 @@
         syncComposeEditorInputs();
     }
 
+    function resetCollapsedRecipientRow(rowId) {
+        if (rowId === "compose-cc-row" || rowId === "compose-bcc-row") {
+            const prefix = rowId === "compose-cc-row" ? "compose-cc" : "compose-bcc";
+            document.getElementById(prefix + "-chips-wrapper")?.replaceChildren?.();
+            [prefix, prefix + "-typeahead"].forEach((id) => {
+                const el = /** @type {HTMLInputElement|null} */ (document.getElementById(id));
+                if (el) el.value = "";
+            });
+        } else if (rowId === "compose-reply-to-row") {
+            const replyIn = /** @type {HTMLInputElement|null} */ (document.getElementById("compose-reply-to-input"));
+            if (replyIn) replyIn.value = "";
+        }
+    }
+
     function handleComposeToggleCcBcc(e) {
         const target = e.target instanceof Element ? e.target : null;
         if (!target) return;
         const map = [
-            ["[data-action='toggle-cc']", "compose-cc-row", "compose-cc-typeahead", "compose-cc"],
-            ["[data-action='toggle-bcc']", "compose-bcc-row", "compose-bcc-typeahead", "compose-bcc"],
-            [
-                "[data-action='toggle-reply-to']",
-                "compose-reply-to-row",
-                "compose-reply-to-input",
-                "compose-reply-to-input",
-            ],
+            ["[data-action='toggle-cc']", "compose-cc-row", "btn-toggle-compose-cc", "compose-cc-typeahead"],
+            ["[data-action='toggle-bcc']", "compose-bcc-row", "btn-toggle-compose-bcc", "compose-bcc-typeahead"],
+            ["[data-action='toggle-reply-to']", "compose-reply-to-row", "btn-toggle-compose-reply-to",
+                "compose-reply-to-input"],
         ];
-        for (const [sel, rowId, typeId, fbId] of map) {
+        for (const [sel, rowId, btnId, focusId] of map) {
             if (target.closest(sel)) {
                 e.preventDefault();
                 const row = document.getElementById(rowId);
-                if (row && !row.classList.toggle("d-none")) {
-                    (document.getElementById(typeId) || document.getElementById(fbId))?.focus();
-                }
+                if (!row) return;
+                const isHidden = row.classList.toggle("d-none");
+                document.getElementById(btnId)?.classList?.toggle?.("d-none", !isHidden);
+                if (!isHidden) document.getElementById(focusId)?.focus?.(); else resetCollapsedRecipientRow(rowId);
                 return;
             }
         }
     }
 
+    function removeUploadedFileAtIndex(idx) {
+        const fileInput = /** @type {HTMLInputElement|null} */ (document.getElementById("compose-file-input"));
+        if (!fileInput?.files) return;
+        if (typeof DataTransfer === "function") {
+            const dt = new DataTransfer();
+            Array.from(fileInput.files).forEach((f, i) => { if (i !== idx) dt.items.add(f); });
+            fileInput.files = dt.files;
+        } else fileInput.value = "";
+        renderComposeAttachmentChips(fileInput);
+    }
+
     function handleComposeClearAttachments(e) {
         const target = e.target instanceof Element ? e.target : null;
-        const removePreloadedBtn = target ? target.closest("[data-action='remove-preloaded-chip']") : null;
+        if (!target) return;
+        const removeUploadedBtn = target.closest("[data-action='remove-uploaded-chip']");
+        if (removeUploadedBtn) {
+            e.preventDefault();
+            removeUploadedFileAtIndex(Number.parseInt(removeUploadedBtn.getAttribute("data-file-index") || "-1", 10));
+            return;
+        }
+        const removePreloadedBtn = target.closest("[data-action='remove-preloaded-chip']");
         if (removePreloadedBtn) {
             e.preventDefault();
             removePreloadedBtn.closest(".js-preloaded-att-chip")?.remove();
-            const list = document.getElementById("compose-attachments-list");
+            const remaining = document.getElementById("compose-attachments-list")?.children.length ?? 0;
             const countEl = document.getElementById("compose-att-count");
-            const remaining = list ? list.children.length : 0;
             if (countEl) countEl.textContent = String(remaining);
             if (remaining === 0) document.getElementById("compose-attachments-shelf")?.classList.add("d-none");
             return;
         }
-        if (target?.closest("#btn-clear-attachments")) {
+        if (target.closest("#btn-clear-attachments")) {
             e.preventDefault();
             const fileInput = /** @type {HTMLInputElement|null} */ (document.getElementById("compose-file-input"));
             if (fileInput) fileInput.value = "";
@@ -299,6 +301,7 @@
 
     function hydrateComposeInitialBody() {
         const editor = document.getElementById("compose-editor-body");
+        if (editor?.getAttribute?.("data-readonly") !== "1") editor?.setAttribute?.("contenteditable", "true");
         const initialBodyEl = document.getElementById("compose-initial-body");
         if (editor && initialBodyEl && editor.dataset.hydrated !== "1") {
             editor.dataset.hydrated = "1";
@@ -308,30 +311,28 @@
         }
     }
 
-    function applyComposeSelectCommand(selectCmd) {
-        const cmd = selectCmd.getAttribute("data-select-command");
-        const val = selectCmd.value;
-        const editor = cmd && val ? document.getElementById("compose-editor-body") : null;
-        if (!editor) return;
-        editor.focus();
-        document.execCommand(cmd, false, cmd === "formatBlock" ? "<" + val + ">" : val);
-        syncComposeEditorInputs();
-    }
-
-    function buildAttachmentChip(file) {
-        const chip = Object.assign(document.createElement("div"), {
+    function buildAttachmentChip(file, idx) {
+        const mk = (tag, props) => Object.assign(document.createElement(tag), props);
+        const chip = mk("div", {
             className: "badge bg-body text-body border d-inline-flex align-items-center "
-                + "gap-1.5 p-1.5 px-2 shadow-xs js-uploaded-att-chip",
+                + "gap-1 p-1 px-2 shadow-xs js-uploaded-att-chip",
         });
-        const fileIcon = Object.assign(document.createElement("i"), { className: "bi bi-file-earmark text-primary" });
-        const nameSpan = Object.assign(document.createElement("span"), {
-            className: "text-truncate", textContent: file.name,
-        });
+        const fileIcon = mk("i", { className: "bi bi-file-earmark text-primary" });
+        const nameSpan = mk("span", { className: "text-truncate", textContent: file.name });
         nameSpan.style.maxWidth = "160px";
-        const sizeSpan = Object.assign(document.createElement("span"), {
-            className: "text-muted extra-small", textContent: ` (${(file.size / (1024 * 1024)).toFixed(2)} MB)`,
+        const sizeSpan = mk("span", {
+            className: "text-body-secondary extra-small", textContent: ` (${(file.size / 1048576).toFixed(2)} MB)`,
         });
-        chip.append(fileIcon, nameSpan, sizeSpan);
+        const rmBtn = mk("button", {
+            type: "button", className: "btn btn-link btn-sm p-0 ms-1 text-danger text-decoration-none",
+        });
+        const rmLabel = __t("Remove attachment");
+        [["data-action", "remove-uploaded-chip"], ["data-file-index", String(idx)],
+            ["title", rmLabel], ["aria-label", rmLabel]].forEach(([k, v]) => rmBtn.setAttribute?.(k, v));
+        const rmIcon = mk("i", { className: "bi bi-x-lg extra-small" });
+        rmIcon.setAttribute?.("aria-hidden", "true");
+        rmBtn.append?.(rmIcon);
+        chip.append(fileIcon, nameSpan, sizeSpan, rmBtn);
         return chip;
     }
 
@@ -345,25 +346,27 @@
         const countEl = document.getElementById("compose-att-count");
         if (countEl) countEl.textContent = String(total);
         shelf.classList.toggle("d-none", total === 0);
-        files.forEach((f) => list.appendChild(buildAttachmentChip(f)));
+        files.forEach((f, idx) => list.appendChild(buildAttachmentChip(f, idx)));
     }
 
     function initComposeDrawerControls() {
         hydrateComposeInitialBody();
         ["htmx:afterSwap", "htmx:load"].forEach((ev) => document.addEventListener(ev, hydrateComposeInitialBody));
         ["keyup", "mouseup"].forEach((ev) => document.addEventListener(ev, rememberEditorRange));
-        document.addEventListener("click", (e) => {
-            [
-                handleComposeAddLink, handleComposeInsertTable, handleComposeInsertEmoji,
-                handleComposeInsertTemplate, handleComposeToggleSource, handleComposeToggleCcBcc,
-                handleComposeClearAttachments,
-            ].forEach((fn) => fn(e));
-        });
+        document.addEventListener("click", (e) => [
+            handleComposeAddLink, handleComposeInsertTable, handleComposeInsertEmoji, handleComposeInsertTemplate,
+            handleComposeToggleSource, handleComposeToggleCcBcc, handleComposeClearAttachments,
+        ].forEach((fn) => fn(e)));
         document.addEventListener("change", (e) => {
             const target = e.target instanceof Element ? e.target : null;
             const selectCmd = target?.closest("[data-select-command]");
             if (selectCmd) {
-                applyComposeSelectCommand(selectCmd);
+                const cmd = selectCmd.getAttribute("data-select-command");
+                const editor = cmd && selectCmd.value ? document.getElementById("compose-editor-body") : null;
+                if (!editor) return;
+                editor.focus();
+                document.execCommand(cmd, false, cmd === "formatBlock" ? `<${selectCmd.value}>` : selectCmd.value);
+                syncComposeEditorInputs();
                 return;
             }
             const fileInput = target?.closest("#compose-file-input");
@@ -375,11 +378,10 @@
             if (colorInput) {
                 const cmd = colorInput.getAttribute("data-color-command");
                 const editor = cmd && colorInput.value ? document.getElementById("compose-editor-body") : null;
-                if (editor) {
-                    editor.focus();
-                    document.execCommand(cmd, false, colorInput.value);
-                    syncComposeEditorInputs();
-                }
+                if (!editor) return;
+                editor.focus();
+                document.execCommand(cmd, false, colorInput.value);
+                syncComposeEditorInputs();
                 return;
             }
             if (target?.id === "compose-editor-body" || target?.id === "compose-source-body") syncComposeEditorInputs();

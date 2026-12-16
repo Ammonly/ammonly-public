@@ -2,43 +2,58 @@
 
 {#
   @file resources/templates/mail/webmail/partials/compose_attachments_shelf.twig
-  @description Attachment shelf and file upload input for webmail composer, supporting async PDF staging.
+  @description Interactive Drag & Drop attachment zone, file chips shelf, and async PDF staging for email composer.
 #}
-
-{# Attachment Shelf with Chips #}
 {% set has_preloaded = preloaded_attachments is defined and preloaded_attachments is not empty %}
 {% set stage_pdf_url = deferred_pdf_stage_url|default('') %}
 {% set has_deferred_pdf = stage_pdf_url != '' %}
 {% set initial_att_count = (has_preloaded ? preloaded_attachments|length : 0) + (has_deferred_pdf ? 1 : 0) %}
-<div id="compose-attachments-shelf"
-     class="{{ (has_preloaded or has_deferred_pdf) ? '' : 'd-none ' }}border rounded p-2 bg-body-tertiary">
-    <div class="d-flex align-items-center justify-content-between mb-1">
-        <small class="text-body-secondary fw-semibold">
-            <i class="bi bi-paperclip me-1"></i>{{ 'Attached files ('|trans }}<span id="compose-att-count">{{
-                initial_att_count }}</span>):
-        </small>
-        <button type="button"
-                class="btn btn-link btn-sm text-danger p-0 text-decoration-none extra-small"
-                id="btn-clear-attachments">
-            {{ 'Clear attachments'|trans }}
-        </button>
-    </div>
-    <div id="compose-attachments-list" class="d-flex flex-wrap gap-2">
-        {% if has_preloaded %}
-            {% for att in preloaded_attachments %}
-                {% include '@app/mail/webmail/partials/compose_preloaded_chip.twig' with { 'att': att } only %}
-            {% endfor %}
-        {% endif %}
-        {% if has_deferred_pdf %}
-            <div class="badge bg-body-secondary text-body border d-inline-flex
-                        align-items-center gap-2 py-1 px-2 js-preloaded-att-chip"
-                 hx-get="{{ (base_path|default('') ~ stage_pdf_url)|e('html_attr') }}"
-                 hx-trigger="load"
-                 hx-swap="outerHTML">
-                <span class="spinner-border spinner-border-sm text-danger" role="status" aria-hidden="true"></span>
-                <span class="fw-normal">{{ 'Generating PDF attachment...'|trans }}</span>
-            </div>
-        {% endif %}
+
+<div class="webmail-compose-attachments-zone d-flex flex-column">
+    <button type="button"
+            class="webmail-compose-dropbar"
+            id="compose-dropzone-bar"
+            data-action="trigger-file-upload"
+            title="{{ 'Drag & drop files here or click to attach'|trans }}"
+            aria-label="{{ 'Drag & drop files here or click to attach'|trans }}">
+        <i class="bi bi-cloud-arrow-up webmail-compose-dropbar__icon" aria-hidden="true"></i>
+        <span class="webmail-compose-dropbar__text">
+            {{ 'Drag & drop files here or click to attach'|trans }}
+        </span>
+    </button>
+
+    <div id="compose-attachments-shelf"
+         class="{{ (has_preloaded or has_deferred_pdf) ? '' : 'd-none ' }}border rounded p-2 bg-body-tertiary">
+        <div class="d-flex align-items-center justify-content-between mb-1">
+            <small class="text-body-secondary fw-semibold">
+                <i class="bi bi-paperclip me-1" aria-hidden="true"></i>{{- 'Attached files ('|trans -}}
+                <span id="compose-att-count">{{ initial_att_count }}</span>):
+            </small>
+            <button type="button"
+                    class="btn btn-link btn-sm text-danger p-0 text-decoration-none extra-small"
+                    id="btn-clear-attachments">
+                {{ 'Clear attachments'|trans }}
+            </button>
+        </div>
+        <div id="compose-attachments-list" class="d-flex flex-wrap gap-2">
+            {% if has_preloaded %}
+                {% for att in preloaded_attachments %}
+                    {% include '@app/mail/webmail/partials/compose_preloaded_chip.twig' with { 'att': att } only %}
+                {% endfor %}
+            {% endif %}
+            {% if has_deferred_pdf %}
+                <div class="badge bg-body-secondary text-body border d-inline-flex
+                            align-items-center gap-2 py-1 px-2 js-preloaded-att-chip"
+                     hx-get="{{ (base_path|default('') ~ stage_pdf_url)|e('html_attr') }}"
+                     hx-trigger="load"
+                     hx-swap="outerHTML">
+                    <output class="spinner-border spinner-border-sm text-danger" aria-live="polite">
+                        <span class="visually-hidden">{{ 'Generating PDF attachment...'|trans }}</span>
+                    </output>
+                    <span class="fw-normal">{{ 'Generating PDF attachment...'|trans }}</span>
+                </div>
+            {% endif %}
+        </div>
     </div>
 </div>
 

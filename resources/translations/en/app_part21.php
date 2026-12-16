@@ -118,4 +118,23 @@ return [
     'Preview attachment' => 'Preview attachment',
     'Ignore' => 'Ignore',
     'The sender requested a read receipt confirmation' => 'The sender requested a read receipt confirmation',
+    'Forward all' => 'Forward all',
+    'Forward to all participants' => 'Forward to all participants',
+    'Re-link all' => 'Re-link all',
+    'Re-detect and link all CRM relations' => 'Re-detect and link all CRM relations',
+    'Unlink all' => 'Unlink all',
+    'Unlink all CRM relations from this email' => 'Unlink all CRM relations from this email',
+    'Search CRM to link (contact, company, project, ticket)...' =>
+        'Search CRM to link (contact, company, project, ticket)...',
+    'Move to folder' => 'Move to folder',
+    'Folder operation' => 'Folder operation',
+    'Target folder' => 'Target folder',
+    'Select character encoding if message text displays garbled characters.' =>
+        'Select character encoding if message text displays garbled characters.',
+    'Attachments' => 'Attachments',
+    'Reading view options' => 'Reading view options',
+    'Bcc short' => 'Bcc',
+    'Drop files here to attach' => 'Drop files here to attach',
+    'Drag & drop files here or click to attach' => 'Drag & drop files here or click to attach',
+    'Remove attachment' => 'Remove attachment',
 ];

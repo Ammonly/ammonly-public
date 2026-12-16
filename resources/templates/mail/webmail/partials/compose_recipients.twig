@@ -5,6 +5,7 @@
   @description From, To, CC, BCC recipients and subject fields.
 #}
 
+{% set prefillReplyTo = reply_to_email|default('') %}
             {# From Account Selector #}
             <div class="row align-items-center g-2">
                 <label for="compose-from-mailbox"
@@ -62,38 +63,12 @@
                 </div>
             </div>
 
-            {# To Recipients with inline CC/BCC toggles and Address Book picker #}
+            {# To Recipients with inline disappearing CC/BCC/Reply-To pills and Address Book picker #}
             <div class="row align-items-center g-2">
-                <div class="col-sm-2 d-flex align-items-center justify-content-between pe-1">
-                    <label for="compose-to-typeahead" class="col-form-label col-form-label-sm text-body-secondary mb-0">
-                        {{ 'To:'|trans }}
-                    </label>
-                    <div class="d-inline-flex align-items-center gap-1">
-                        <button type="button"
-                                class="btn btn-link btn-sm p-0 text-decoration-none text-body-secondary small fw-medium"
-                                data-action="toggle-cc"
-                                title="{{ 'Add Cc'|trans }}"
-                                aria-label="{{ 'Enable Cc'|trans }}">
-                            {{ 'Cc'|trans }}
-                        </button>
-                        <span class="text-body-secondary opacity-50 small" aria-hidden="true">|</span>
-                        <button type="button"
-                                class="btn btn-link btn-sm p-0 text-decoration-none text-body-secondary small fw-medium"
-                                data-action="toggle-bcc"
-                                title="{{ 'Add Bcc'|trans }}"
-                                aria-label="{{ 'Enable Bcc'|trans }}">
-                            {{ 'Bcc'|trans }}
-                        </button>
-                        <span class="text-body-secondary opacity-50 small" aria-hidden="true">|</span>
-                        <button type="button"
-                                class="btn btn-link btn-sm p-0 text-decoration-none text-body-secondary small fw-medium"
-                                data-action="toggle-reply-to"
-                                title="{{ 'Custom Reply-To address'|trans }}"
-                                aria-label="{{ 'Custom Reply-To address'|trans }}">
-                            {{ 'Reply-To'|trans }}
-                        </button>
-                    </div>
-                </div>
+                <label for="compose-to-typeahead"
+                       class="col-sm-2 col-form-label col-form-label-sm text-body-secondary mb-0">
+                    {{ 'To:'|trans }}
+                </label>
                 <div class="col-sm-10">
                     <div class="position-relative">
                         <div class="input-group input-group-sm flex-nowrap webmail-recipient-input-group">
@@ -104,6 +79,7 @@
                                      id="compose-to-chips-wrapper"></div>
                                 <input type="text"
                                        id="compose-to-typeahead"
+                                       name="to_typeahead"
                                        class="webmail-recipient-typeahead js-webmail-recipient-input"
                                        data-target-wrapper="compose-to-chips-wrapper"
                                        data-hidden-target="compose-to"
@@ -115,6 +91,32 @@
                                    id="compose-to"
                                    name="to"
                                    value="{{ to|e('html_attr') }}">
+                            <button type="button"
+                                    class="btn webmail-recipient-toggle-btn {{ cc is not empty ? 'd-none' : '' }}"
+                                    id="btn-toggle-compose-cc"
+                                    data-action="toggle-cc"
+                                    title="{{ 'Add Cc'|trans }}"
+                                    aria-label="{{ 'Enable Cc'|trans }}">
+                                {{ 'Cc'|trans }}
+                            </button>
+                            <button type="button"
+                                    class="btn webmail-recipient-toggle-btn {{ bcc is not empty ? 'd-none' : '' }}"
+                                    id="btn-toggle-compose-bcc"
+                                    data-action="toggle-bcc"
+                                    title="{{ 'Add Bcc'|trans }}"
+                                    aria-label="{{ 'Enable Bcc'|trans }}">
+                                {{ 'Bcc short'|trans }}
+                            </button>
+                            <button type="button"
+                                    class="btn webmail-recipient-toggle-btn {{
+                                        prefillReplyTo is not empty ? 'd-none' : ''
+                                    }}"
+                                    id="btn-toggle-compose-reply-to"
+                                    data-action="toggle-reply-to"
+                                    title="{{ 'Custom Reply-To address'|trans }}"
+                                    aria-label="{{ 'Custom Reply-To address'|trans }}">
+                                {{ 'Reply-To'|trans }}
+                            </button>
                             <button type="button"
                                     class="btn webmail-recipient-btn js-compose-address-book-btn"
                                     data-target-input="compose-to"
@@ -145,6 +147,7 @@
                                      id="compose-cc-chips-wrapper"></div>
                                 <input type="text"
                                        id="compose-cc-typeahead"
+                                       name="cc_typeahead"
                                        class="webmail-recipient-typeahead js-webmail-recipient-input"
                                        data-target-wrapper="compose-cc-chips-wrapper"
                                        data-hidden-target="compose-cc"
@@ -194,6 +197,7 @@
                                      id="compose-bcc-chips-wrapper"></div>
                                 <input type="text"
                                        id="compose-bcc-typeahead"
+                                       name="bcc_typeahead"
                                        class="webmail-recipient-typeahead js-webmail-recipient-input"
                                        data-target-wrapper="compose-bcc-chips-wrapper"
                                        data-hidden-target="compose-bcc"
@@ -238,7 +242,6 @@
             </div>
 
             {# Subject, Priority & MDN Read Receipt #}
-            {% set prefillReplyTo = reply_to_email|default('') %}
             {% set prefillPriority = priority|default(3) %}
             {% set prefillReceipt = request_read_receipt|default(false) %}
             <div class="row align-items-center g-2 {{ prefillReplyTo is empty ? 'd-none' : '' }}"

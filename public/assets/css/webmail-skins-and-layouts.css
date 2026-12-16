@@ -38,19 +38,7 @@
     .webmail-workspace[data-layout="bottom"] {
         display: grid;
         grid-template-columns: auto auto minmax(0, 1fr);
-        grid-template-rows: var(--webmail-list-height, 44%) 6px minmax(200px, 1fr);
-    }
-
-    .webmail-workspace[data-layout="bottom"] .webmail-folders-pane {
-        grid-column: 1;
-        grid-row: 1 / 4;
-        height: 100%;
-    }
-
-    .webmail-workspace[data-layout="bottom"] #resizer-folders-list {
-        grid-column: 2;
-        grid-row: 1 / 4;
-        height: 100%;
+        grid-template-rows: var(--webmail-list-height, 44%) 6px minmax(0, 1fr);
     }
 
     .webmail-workspace[data-layout="bottom"] .webmail-list-pane {
@@ -58,6 +46,7 @@
         grid-row: 1;
         width: 100%;
         min-width: 0;
+        min-height: 0;
         max-width: none;
         overflow: hidden;
         border-bottom: 1px solid var(--tblr-border-color, rgba(0, 0, 0, 0.12));
@@ -89,6 +78,8 @@
         grid-row: 3;
         width: 100%;
         min-width: 0;
+        min-height: 0;
+        overflow: hidden;
     }
 
     /* Layout C: List-Only (Folders Left | Full-Width List <-> Drill-Down Reader) */
@@ -114,6 +105,25 @@
     .webmail-workspace[data-layout="list"].is-viewing-message .webmail-preview-pane {
         display: flex;
         flex: 1 1 auto;
+    }
+}
+
+@media (min-width: 1280px) {
+    .webmail-workspace[data-layout="bottom"] .webmail-folders-pane {
+        grid-column: 1;
+        grid-row: 1 / 4;
+        height: 100%;
+        min-height: 0;
+    }
+
+    .webmail-workspace[data-layout="bottom"] .webmail-folders-pane:not(.is-collapsed) {
+        width: clamp(184px, var(--webmail-folders-width, 224px), 380px);
+    }
+
+    .webmail-workspace[data-layout="bottom"] #resizer-folders-list {
+        grid-column: 2;
+        grid-row: 1 / 4;
+        height: 100%;
     }
 }
 

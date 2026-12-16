@@ -46,13 +46,6 @@
                     aria-label="{{ 'Close'|trans }}">
                 <i class="bi bi-x-lg" aria-hidden="true"></i>
             </button>
-            <button type="button"
-                    class="btn btn-icon btn-sm btn-ghost-primary"
-                    data-action="submit-compose"
-                    title="{{ 'Send message (Ctrl+Enter)'|trans }}"
-                    aria-label="{{ 'Send message'|trans }}">
-                <i class="bi bi-send-fill" aria-hidden="true"></i>
-            </button>
         </div>
     </div>
 
@@ -77,6 +70,12 @@
 
         <div class="offcanvas-body p-3 d-flex flex-column gap-2 flex-grow-1 overflow-y-auto position-relative"
              id="webmail-compose-dropzone">
+            <div class="webmail-compose-drop-overlay" aria-hidden="true">
+                <div class="webmail-compose-drop-overlay__box">
+                    <i class="bi bi-cloud-arrow-up-fill" aria-hidden="true"></i>
+                    <span>{{ 'Drop files here to attach'|trans }}</span>
+                </div>
+            </div>
             <div id="webmail-compose-status"></div>
 
             {# Recipients (From, To, CC, BCC, Reply-To), Subject, Priority & MDN #}
@@ -92,8 +91,9 @@
             </div>
 
             {# ContentEditable Rich HTML Body Area #}
-            <div class="webmail-editable-content p-3 border rounded flex-grow-1 bg-body overflow-y-auto"
+            <div class="webmail-editable-content p-3 border rounded flex-grow-1 overflow-y-auto"
                  contenteditable="true"
+                 spellcheck="true"
                  id="compose-editor-body"
                  aria-label="{{ 'Email message body'|trans }}"></div>
             <textarea id="compose-initial-body"

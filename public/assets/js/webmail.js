@@ -21,6 +21,7 @@
         root.AmmonlyWebmailShortcuts?.init?.();
         root.AmmonlyWebmailAppearance?.init?.();
         root.AmmonlyWebmailUI?.init?.();
+        root.AmmonlyWebmailPreviewToolbar?.init?.();
         root.AmmonlyWebmailActions?.init?.();
 
         const syncOffset = function () {

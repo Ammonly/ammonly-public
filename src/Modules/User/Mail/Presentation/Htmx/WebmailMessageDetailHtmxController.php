@@ -140,6 +140,7 @@ final readonly class WebmailMessageDetailHtmxController
                 && $this->messageService->isSenderImagesTrusted($userId, $cleanFrom, $senderIp);
 
             return $this->htmlResponse($this->twig->render(self::TEMPLATE_PREVIEW, [
+                'base_path' => $this->resolveBasePath($request),
                 'detail' => $detail, 'mailbox_id' => $mailboxId, 'folder' => $folder, 'uid' => $uid,
                 'allow_images' => $allowImages || $isTrusted,
                 'sender_classification' => $this->classifySenderOrFallback($fromEmail),
@@ -239,6 +240,7 @@ final readonly class WebmailMessageDetailHtmxController
             return $this->htmlResponse($this->twig->render(
                 'mail/webmail/partials/security_banner.twig',
                 array_merge($security, [
+                    'base_path' => $this->resolveBasePath($request),
                     'mailbox_id' => $mailboxId, 'folder' => $folder, 'uid' => $uid,
                     'sender_classification' => $this->classifySenderOrFallback($detail->summary->fromEmail),
                 ])
@@ -246,16 +248,17 @@ final readonly class WebmailMessageDetailHtmxController
         } catch (Exception $e) {
             error_log('[WebmailMessageDetailHtmxController] messageSecurityCheck failed: ' . $e->getMessage());
             return $this->htmlResponse(
-                '<div class="alert alert-secondary py-1 px-2 mb-2 small text-muted">'
-                . '<i class="bi bi-shield me-1"></i>Verification skipped: message unavailable.</div>'
+                '<div class="alert alert-secondary-subtle webmail-security-alert webmail-outlook-callout mb-0">'
+                . '<div class="webmail-callout-summary d-flex align-items-center gap-2">'
+                . '<span class="webmail-callout-icon webmail-callout-icon--secondary flex-shrink-0">'
+                . '<i class="bi bi-shield" aria-hidden="true"></i></span>'
+                . '<div class="webmail-callout-text">Verification skipped: message unavailable.</div></div></div>'
             );
         }
     }
 
     public function messageRelations(ServerRequestInterface $req): ResponseInterface
     { return $this->relationsController->messageRelations($req); }
-    public function messageRelationsDrawer(ServerRequestInterface $req): ResponseInterface
-    { return $this->relationsController->messageRelationsDrawer($req); }
     public function messageRelationsLink(ServerRequestInterface $req): ResponseInterface
     { return $this->relationsController->messageRelationsLink($req); }
     public function messageRelationsDetect(ServerRequestInterface $req): ResponseInterface
@@ -306,15 +309,9 @@ final readonly class WebmailMessageDetailHtmxController
     }
 
     private function renderMessageSourceModalResponse(
-        ServerRequestInterface $req,
-        string $source,
-        int $mboxId,
-        string $folder,
-        string $uid
+        ServerRequestInterface $req, string $source, int $mboxId, string $folder, string $uid
     ): ResponseInterface {
-        $rx = '#^/(' . implode('|', TierRegistry::names()) . ')(?=/|$)#';
-        $base = preg_match($rx, $req->getUri()->getPath(), $m) === 1 ? '/' . $m[1] : '';
-        $dlUrl = $base . '/htmx/mail/message/source?mailbox_id=' . $mboxId
+        $dlUrl = $this->resolveBasePath($req) . '/htmx/mail/message/source?mailbox_id=' . $mboxId
             . '&folder=' . rawurlencode($folder) . '&uid=' . rawurlencode($uid) . '&download=1';
         return $this->htmlResponse($this->twig->render('mail/webmail/partials/modal_message_source.twig', [
             'mailbox_id' => $mboxId, 'folder' => $folder, 'uid' => $uid,
@@ -353,6 +350,23 @@ final readonly class WebmailMessageDetailHtmxController
             }
         }
         return array_keys($urls);
+    }
+
+    private function resolveBasePath(?ServerRequestInterface $request): string
+    {
+        if ($request !== null && is_string($attr = $request->getAttribute('base_path'))) {
+            return rtrim($attr, '/');
+        }
+        $rx = '#^/(' . implode('|', TierRegistry::names()) . ')(?=/|$)#i';
+        $hxPath = $request !== null ? (string) parse_url($request->getHeaderLine('HX-Current-URL'), PHP_URL_PATH) : '';
+        foreach ($request !== null ? [$request->getUri()->getPath(), $hxPath] : [] as $p) {
+            if (preg_match($rx, $p, $m) === 1) {
+                return '/' . strtolower($m[1]);
+            }
+        }
+        $global = $this->twig->getGlobals()['base_path'] ?? '';
+
+        return is_string($global) ? rtrim($global, '/') : '';
     }
 
     private function htmlResponse(string $html, int $status = 200): ResponseInterface

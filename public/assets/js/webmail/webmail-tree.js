@@ -172,13 +172,11 @@
         }
         const activeHeader = document.querySelector(".webmail-account-header.is-active");
         const activeMboxId = activeHeader ? activeHeader.getAttribute("data-mailbox-id") : "";
+        const storedFolder = "sessionStorage" in root ? root.sessionStorage.getItem("webmail_active_folder") : "";
         const qParams = [];
-        if (activeMboxId) {
-            qParams.push("active_mailbox_id=" + encodeURIComponent(activeMboxId));
-        }
-        if (expandedIds.length > 0) {
-            qParams.push("expanded_ids=" + encodeURIComponent(expandedIds.join(",")));
-        }
+        if (activeMboxId) qParams.push("active_mailbox_id=" + encodeURIComponent(activeMboxId));
+        if (storedFolder) qParams.push("folder=" + encodeURIComponent(storedFolder));
+        if (expandedIds.length > 0) qParams.push("expanded_ids=" + encodeURIComponent(expandedIds.join(",")));
         const rawUrl = "/htmx/mail/folders" + (qParams.length > 0 ? "?" + qParams.join("&") : "");
         const url = globalThis.AmmonlyUtils?.prefixPath?.(rawUrl) || rawUrl;
         root.htmx.ajax("GET", url, { target: "#webmail-folders-container", swap: "innerHTML" });
@@ -330,21 +328,44 @@
         });
     }
 
-    function restoreActiveFolderSelection() {
-        let activeMbox = "sessionStorage" in root ? root.sessionStorage.getItem("webmail_active_mailbox") : null;
-        let activeFolder = "sessionStorage" in root ? root.sessionStorage.getItem("webmail_active_folder") : null;
-        if (!activeMbox) {
-            activeMbox = document.querySelector(".webmail-account-header.is-active")?.getAttribute("data-mailbox-id");
-        }
-        if (!activeMbox) {
-            return;
-        }
-        activeFolder = activeFolder || "INBOX";
-        document.querySelectorAll(".webmail-folder-row.active").forEach((el) => el.classList.remove("active"));
-        document.querySelectorAll(".webmail-folder-link.active").forEach((el) => el.classList.remove("active"));
-        const matchingLink = document.querySelector(
+    function syncInitialActiveSelectionFromDom() {
+        if (!("sessionStorage" in root)) return;
+        const domActiveLink = document.querySelector(".webmail-folder-link.active");
+        const domActiveHeader = document.querySelector(".webmail-account-header.is-active");
+        const domMbox = domActiveLink?.getAttribute("data-mailbox-id")
+            || domActiveHeader?.getAttribute("data-mailbox-id") || "";
+        if (!domMbox) return;
+        const domFolder = domActiveLink?.getAttribute("data-folder-path") || "INBOX";
+        root.sessionStorage.setItem("webmail_active_mailbox", domMbox);
+        root.sessionStorage.setItem("webmail_active_folder", domFolder);
+    }
+
+    function findMatchingFolderLink(activeMbox, activeFolder) {
+        const exact = document.querySelector(
             '.webmail-folder-link[data-mailbox-id="' + activeMbox + '"][data-folder-path="' + activeFolder + '"]'
         );
+        if (exact) return exact;
+        const targetLower = String(activeFolder).toLowerCase();
+        const links = document.querySelectorAll('.webmail-folder-link[data-mailbox-id="' + activeMbox + '"]');
+        for (const link of links) {
+            if (String(link.getAttribute("data-folder-path") || "").toLowerCase() === targetLower) return link;
+        }
+        return null;
+    }
+
+    function restoreActiveFolderSelection() {
+        const activeHeaderMbox = document.querySelector(".webmail-account-header.is-active")
+            ?.getAttribute("data-mailbox-id") || "";
+        const storedMbox = "sessionStorage" in root ? root.sessionStorage.getItem("webmail_active_mailbox") : null;
+        const storedFolder = "sessionStorage" in root ? root.sessionStorage.getItem("webmail_active_folder") : null;
+        const activeMbox = activeHeaderMbox || storedMbox;
+        if (!activeMbox) return;
+        if (!activeHeaderMbox) updateActiveAccountHeader(activeMbox);
+        const activeFolder = (!storedMbox || storedMbox === String(activeMbox)) && storedFolder
+            ? storedFolder : "INBOX";
+        document.querySelectorAll(".webmail-folder-row.active").forEach((el) => el.classList.remove("active"));
+        document.querySelectorAll(".webmail-folder-link.active").forEach((el) => el.classList.remove("active"));
+        const matchingLink = findMatchingFolderLink(activeMbox, activeFolder);
         if (matchingLink) {
             matchingLink.closest(".webmail-folder-row")?.classList.add("active");
             matchingLink.classList.add("active");
@@ -364,6 +385,7 @@
             initSseListener();
             initFolderTreeToggle();
             initFolderSelection();
+            syncInitialActiveSelectionFromDom();
             restoreFolderTreeState();
             restoreActiveFolderSelection();
         }

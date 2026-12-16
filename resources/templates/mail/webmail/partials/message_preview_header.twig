@@ -1,0 +1,225 @@
+{# For full copyright and license information, please see the LICENSE.md file. #}
+
+{#
+  @file resources/templates/mail/webmail/partials/message_preview_header.twig
+  @description Modern email envelope metadata header: icon-left -> content-right rows + unified 5-icon reader switches.
+#}
+{% set isPlainActive = activeFormat|default('html') == 'text' %}
+{% set curDir = activeDir|default('auto') %}
+{% set curTheme = resolvedIframeTheme|default('light') %}
+{% set fmtLabel = isPlainActive ? ('Show HTML view'|trans) : ('Show plain text'|trans) %}
+{% set dirIcon = curDir == 'rtl'
+    ? 'bi-text-right'
+    : (curDir == 'ltr' ? 'bi-text-left' : 'bi-arrow-left-right') %}
+{% set displayDate = detail.summary.dateFull|default(detail.summary.date) %}
+
+<div class="webmail-preview-meta px-3 py-2 border-bottom">
+    <div class="webmail-meta-top d-flex align-items-start justify-content-between gap-2">
+        <div class="webmail-meta-row webmail-meta-row--subject min-w-0 flex-grow-1">
+            <span class="webmail-meta-icon webmail-meta-icon--subject"
+                  title="{{ 'Subject'|trans }}">
+                <i class="bi bi-envelope-open" aria-hidden="true"></i>
+            </span>
+            <div class="d-flex align-items-center flex-wrap gap-1.5 min-w-0">
+                <h3 class="webmail-meta-subject mb-0 text-break"
+                    dir="auto"
+                    data-mail-meta="subject"><bdi>{{ detail.summary.subject|e('html') }}</bdi></h3>
+                {% if detail.summary.priority is defined and detail.summary.priority <= 2 %}
+                    <span class="badge bg-danger-subtle text-danger-emphasis border border-danger-subtle">
+                        <i class="bi bi-exclamation-circle-fill me-1" aria-hidden="true"></i>
+                        {{- 'High priority'|trans -}}
+                    </span>
+                {% elseif detail.summary.priority is defined and detail.summary.priority >= 4 %}
+                    <span class="badge bg-info-subtle text-info-emphasis border border-info-subtle">
+                        <i class="bi bi-arrow-down-circle me-1" aria-hidden="true"></i>
+                        {{- 'Low priority'|trans -}}
+                    </span>
+                {% endif %}
+                {% if detail.summary.isFlagged %}
+                    <span class="badge bg-warning-subtle text-warning-emphasis border border-warning-subtle"
+                          title="{{ 'Starred'|trans }}">
+                        <i class="bi bi-star-fill me-1" aria-hidden="true"></i>{{ 'Starred'|trans }}
+                    </span>
+                {% endif %}
+                {% for kw in detail.summary.keywords|default([]) %}
+                    {% if kw == '$Important' or kw == 'Important' %}
+                        <span class="badge bg-danger-subtle text-danger-emphasis border border-danger-subtle">
+                            <span class="status-dot status-dot-red me-1"></span>{{ 'Important'|trans }}
+                        </span>
+                    {% elseif kw == '$Work' or kw == 'Work' %}
+                        <span class="badge bg-info-subtle text-info-emphasis border border-info-subtle">
+                            <span class="status-dot status-dot-blue me-1"></span>{{ 'Work'|trans }}
+                        </span>
+                    {% elseif kw == '$Personal' or kw == 'Personal' %}
+                        <span class="badge bg-success-subtle text-success-emphasis border border-success-subtle">
+                            <span class="status-dot status-dot-green me-1"></span>{{ 'Personal'|trans }}
+                        </span>
+                    {% elseif kw == '$Todo' or kw == 'Todo' %}
+                        <span class="badge bg-warning-subtle text-warning-emphasis border border-warning-subtle">
+                            <span class="status-dot status-dot-yellow me-1"></span>{{ 'To do'|trans }}
+                        </span>
+                    {% elseif kw != '$MDNSent' and kw != 'MDNSent' %}
+                        <span class="badge bg-secondary-subtle text-secondary-emphasis border border-secondary-subtle">
+                            {{- kw|e('html') -}}
+                        </span>
+                    {% endif %}
+                {% endfor %}
+            </div>
+        </div>
+
+        <div class="webmail-reader-controls flex-shrink-0"
+             role="group"
+             aria-label="{{ 'Reading view options'|trans }}">
+            <button type="button"
+                    class="webmail-reader-btn {{ isPlainActive ? 'is-active' : '' }}"
+                    data-action="toggle-reader-format"
+                    data-label-text="{{ 'Show plain text'|trans|e('html_attr') }}"
+                    data-label-html="{{ 'Show HTML view'|trans|e('html_attr') }}"
+                    aria-pressed="{{ isPlainActive ? 'true' : 'false' }}"
+                    title="{{ fmtLabel|e('html_attr') }}"
+                    aria-label="{{ fmtLabel|e('html_attr') }}">
+                <i class="bi bi-file-text" aria-hidden="true"></i>
+            </button>
+
+            <button type="button"
+                    class="webmail-reader-btn {{ curTheme == 'dark' ? 'is-active' : '' }}"
+                    data-action="toggle-reader-theme"
+                    aria-pressed="{{ curTheme == 'dark' ? 'true' : 'false' }}"
+                    title="{{ 'Toggle light/dark reading pane background'|trans }}"
+                    aria-label="{{ 'Toggle light/dark reading pane background'|trans }}">
+                <i class="bi bi-circle-half" aria-hidden="true"></i>
+            </button>
+
+            <button type="button"
+                    class="webmail-reader-btn {{ curDir != 'auto' ? 'is-active' : '' }}"
+                    data-action="toggle-reader-dir"
+                    data-reader-dir="{{ curDir|e('html_attr') }}"
+                    aria-pressed="{{ curDir != 'auto' ? 'true' : 'false' }}"
+                    title="{{ 'Cycle reading direction (Auto / LTR / RTL)'|trans }}"
+                    aria-label="{{ 'Cycle reading direction (Auto / LTR / RTL)'|trans }}">
+                <i class="bi {{ dirIcon }}" data-reader-dir-icon="1" aria-hidden="true"></i>
+                <span id="webmail-reader-dir-badge"
+                      data-reader-dir="{{ curDir|e('html_attr') }}"
+                      class="visually-hidden">{{ curDir == 'auto' ? 'Auto' : curDir|upper }}</span>
+            </button>
+
+            <button type="button"
+                    class="webmail-reader-btn"
+                    data-action="toggle-reader-quotes"
+                    aria-pressed="false"
+                    title="{{ 'Collapse/expand quoted replies'|trans }}"
+                    aria-label="{{ 'Collapse/expand quoted replies'|trans }}">
+                <i class="bi bi-chat-quote" aria-hidden="true"></i>
+            </button>
+
+            <button type="button"
+                    class="webmail-reader-btn"
+                    data-action="toggle-reader-headers"
+                    data-headers-target="message-full-headers-{{ uid|e('html_attr') }}"
+                    aria-expanded="false"
+                    aria-controls="message-full-headers-{{ uid|e('html_attr') }}"
+                    title="{{ 'Toggle full message headers'|trans }}"
+                    aria-label="{{ 'Toggle full message headers'|trans }}">
+                <i class="bi bi-card-list" aria-hidden="true"></i>
+            </button>
+        </div>
+    </div>
+
+    <div class="webmail-meta-grid mt-1">
+        <div class="webmail-meta-row">
+            <span class="webmail-meta-icon" title="{{ 'Date'|trans }}">
+                <i class="bi bi-clock" aria-hidden="true"></i>
+            </span>
+            <div class="webmail-meta-value text-body-secondary extra-small"
+                 data-mail-meta="date"
+                 title="{{ displayDate|e('html_attr') }}">
+                <span class="text-nowrap">{{ displayDate|e('html') }}</span>
+                {% if detail.summary.dateRelative %}
+                    <span class="text-body-tertiary text-nowrap">({{ detail.summary.dateRelative|e('html') }})</span>
+                {% endif %}
+            </div>
+        </div>
+
+        <div class="webmail-meta-row">
+            <span class="webmail-meta-icon" title="{{ 'From'|trans }}">
+                <i class="bi bi-person" aria-hidden="true"></i>
+            </span>
+            <div class="webmail-meta-value extra-small text-break" data-mail-meta="from">
+                <span class="webmail-meta-label">{{ 'From:'|trans }}</span>
+                <span class="fw-semibold small text-body">
+                    <bdi>{{ detail.summary.fromName|default(detail.summary.fromEmail)|e('html') }}</bdi>
+                </span>
+                {% if detail.summary.fromEmail and detail.summary.fromName != detail.summary.fromEmail %}
+                    <span class="text-body-secondary" dir="ltr">
+                        &lt;<bdi>{{ detail.summary.fromEmail|e('html') }}</bdi>&gt;
+                    </span>
+                {% endif %}
+            </div>
+        </div>
+
+        {% if detail.summary.to is not empty %}
+            <div class="webmail-meta-row">
+                <span class="webmail-meta-icon" title="{{ 'To'|trans }}">
+                    <i class="bi bi-people" aria-hidden="true"></i>
+                </span>
+                <div class="webmail-meta-value extra-small text-body-secondary text-break" data-mail-meta="to">
+                    <span class="webmail-meta-label">{{ 'To:'|trans }}</span>
+                    <bdi>{{ detail.summary.to|join(', ')|e('html') }}</bdi>
+                </div>
+            </div>
+        {% endif %}
+
+        {% if detail.summary.cc is not empty %}
+            <div class="webmail-meta-row">
+                <span class="webmail-meta-icon" title="{{ 'Cc'|trans }}">
+                    <i class="bi bi-person-plus" aria-hidden="true"></i>
+                </span>
+                <div class="webmail-meta-value extra-small text-body-secondary text-break" data-mail-meta="cc">
+                    <span class="webmail-meta-label">{{ 'Cc:'|trans }}</span>
+                    <bdi>{{ detail.summary.cc|join(', ')|e('html') }}</bdi>
+                </div>
+            </div>
+        {% endif %}
+
+        {% if detail.bcc|default([]) is not empty %}
+            <div class="webmail-meta-row">
+                <span class="webmail-meta-icon" title="{{ 'Bcc'|trans }}">
+                    <i class="bi bi-eye-slash" aria-hidden="true"></i>
+                </span>
+                <div class="webmail-meta-value extra-small text-body-secondary text-break" data-mail-meta="bcc">
+                    <span class="webmail-meta-label">{{ 'Bcc:'|trans }}</span>
+                    <bdi>{{ detail.bcc|join(', ')|e('html') }}</bdi>
+                </div>
+            </div>
+        {% endif %}
+
+        {% set replyToJoined = detail.replyTo|default([])|join(', ') %}
+        {% if detail.replyTo|default([]) is not empty and replyToJoined != detail.summary.fromEmail %}
+            <div class="webmail-meta-row">
+                <span class="webmail-meta-icon" title="{{ 'Reply-To'|trans }}">
+                    <i class="bi bi-reply" aria-hidden="true"></i>
+                </span>
+                <div class="webmail-meta-value extra-small text-body-secondary text-break">
+                    <span class="webmail-meta-label">{{ 'Reply-To:'|trans }}</span>
+                    <bdi>{{ replyToJoined|e('html') }}</bdi>
+                </div>
+            </div>
+        {% endif %}
+
+        {% include 'mail/webmail/partials/message_preview_attachments.twig' %}
+    </div>
+
+    <div class="collapse mt-2" id="message-full-headers-{{ uid }}">
+        <div class="p-2 bg-body-tertiary border rounded extra-small font-monospace overflow-auto
+                    webmail-headers-inspector">
+            {% for hKey, hVal in detail.headers %}
+                <div class="text-break mb-0.5">
+                    <strong class="text-body-secondary">{{ hKey|upper|e('html') }}:</strong>
+                    <span>{{ (hVal is iterable ? hVal|join('; ') : hVal)|e('html') }}</span>
+                </div>
+            {% endfor %}
+        </div>
+    </div>
+
+    {% include 'mail/webmail/partials/message_preview_cards.twig' %}
+</div>

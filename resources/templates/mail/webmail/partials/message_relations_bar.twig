@@ -2,148 +2,196 @@
 
 {#
   @file resources/templates/mail/webmail/partials/message_relations_bar.twig
-  @description Modern contextual CRM integration bar with polymorphic search, unlink, and drawer controls.
+  @description Streamlined bottom CRM integration bar: linked chips + single omnibox search + icon-only actions.
 #}
-{% set party_linked = company ? company : (partner ? partner : (contact ? contact : null)) %}
-{% set party_type = company ? 'company' : (partner ? 'partner' : (contact ? 'contact' : 'company')) %}
-{% set party_meta = {
-    company: { icon: 'bi-building', color: 'primary', label: 'Company'|trans },
-    partner: { icon: 'bi-people', color: 'azure', label: 'Partner'|trans },
-    contact: { icon: 'bi-person-vcard', color: 'info', label: 'Contact'|trans }
-}[party_type] %}
-{% set proc_type = process ? (process.type|default('project')) : 'project' %}
-{% set proc_meta = {
-    project: { icon: 'bi-kanban', color: 'success', label: 'Project'|trans },
-    contract: { icon: 'bi-file-earmark-check', color: 'success', label: 'Contract'|trans },
-    opportunity: { icon: 'bi-graph-up-arrow', color: 'success', label: 'Opportunity'|trans }
-}[proc_type]|default({ icon: 'bi-kanban', color: 'success', label: 'Project'|trans }) %}
-{% set sub_type = subprocess ? (subprocess.type|default('task')) : 'task' %}
-{% set sub_meta = sub_type == 'ticket'
-    ? { icon: 'bi-ticket-detailed', color: 'warning', label: 'Ticket'|trans }
-    : { icon: 'bi-check2-square', color: 'warning', label: 'Task'|trans } %}
+{% set linked_items = [] %}
+{% if contact %}
+    {% set linked_items = linked_items|merge([{
+        unlink_type: 'contact',
+        name: contact.name,
+        url: contact.url|default('#'),
+        icon: 'bi-person-vcard',
+        color: 'info',
+        label: 'Contact'|trans
+    }]) %}
+{% endif %}
+{% if company %}
+    {% set linked_items = linked_items|merge([{
+        unlink_type: 'company',
+        name: company.name,
+        url: company.url|default('#'),
+        icon: 'bi-building',
+        color: 'primary',
+        label: 'Company'|trans
+    }]) %}
+{% endif %}
+{% if partner %}
+    {% set linked_items = linked_items|merge([{
+        unlink_type: 'partner',
+        name: partner.name,
+        url: partner.url|default('#'),
+        icon: 'bi-people',
+        color: 'azure',
+        label: 'Partner'|trans
+    }]) %}
+{% endif %}
+{% if process %}
+    {% set proc_type = process.type|default('project') %}
+    {% set proc_meta = {
+        project: { icon: 'bi-kanban', color: 'success', label: 'Project'|trans },
+        contract: { icon: 'bi-file-earmark-check', color: 'success', label: 'Contract'|trans },
+        opportunity: { icon: 'bi-graph-up-arrow', color: 'success', label: 'Opportunity'|trans }
+    }[proc_type]|default({ icon: 'bi-kanban', color: 'success', label: 'Project'|trans }) %}
+    {% set linked_items = linked_items|merge([{
+        unlink_type: 'process',
+        name: process.name,
+        url: process.url|default('#'),
+        icon: proc_meta.icon,
+        color: proc_meta.color,
+        label: proc_meta.label
+    }]) %}
+{% endif %}
+{% if subprocess %}
+    {% set sub_type = subprocess.type|default('task') %}
+    {% set sub_meta = sub_type == 'ticket'
+        ? { icon: 'bi-ticket-detailed', color: 'warning', label: 'Ticket'|trans }
+        : { icon: 'bi-check2-square', color: 'warning', label: 'Task'|trans } %}
+    {% set linked_items = linked_items|merge([{
+        unlink_type: 'subprocess',
+        name: subprocess.name,
+        url: subprocess.url|default('#'),
+        icon: sub_meta.icon,
+        color: sub_meta.color,
+        label: sub_meta.label
+    }]) %}
+{% endif %}
 
-<div class="webmail-relations-bar d-flex flex-column flex-lg-row align-items-stretch align-items-lg-center
-            justify-content-between p-1.5 rounded-2 border gap-2"
+{% set raw_base = base_path|default('')|trim('/') %}
+{% set base = raw_base != '' ? ('/' ~ raw_base) : '' %}
+{% set search_url = base ~ '/htmx/mail/message/relations/search?type=all'
+    ~ '&mailbox_id=' ~ (mailbox_id|e('url')) ~ '&folder=' ~ (folder|e('url'))
+    ~ '&uid=' ~ (uid|e('url')) ~ '&view=bar' %}
+
+<div class="webmail-relations-bar webmail-dock-strip d-flex align-items-center justify-content-between
+            flex-wrap flex-md-nowrap gap-2"
      id="webmail-relations-bar-{{ uid }}">
-    <span class="webmail-strip-tag webmail-strip-tag--crm flex-shrink-0 align-self-start align-self-lg-center">
+    <span class="webmail-strip-tag webmail-strip-tag--crm flex-shrink-0">
         <i class="bi bi-diagram-3-fill" aria-hidden="true"></i>
         <span>{{ 'CRM links'|trans }}</span>
     </span>
-    <div class="row g-1.5 align-items-center flex-grow-1 min-w-0 m-0">
-        {% include 'mail/webmail/partials/_relation_slot_group.twig' with {
-            slot_key: 'party',
-            col_class: 'col-12 col-md-4 p-0 pe-md-1',
-            mailbox_id: mailbox_id,
-            folder: folder,
-            uid: uid,
-            linked: party_linked,
-            linked_icon: party_meta.icon,
-            linked_color: party_meta.color,
-            linked_label: party_meta.label,
-            toggle_title: 'Select relation module'|trans,
-            search_aria: 'Search company or partner relation'|trans,
-            options: [
-                { type: 'company', label: 'Company'|trans, icon: 'bi-building', color: 'primary',
-                  placeholder: 'Search company...'|trans },
-                { type: 'partner', label: 'Partner'|trans, icon: 'bi-people', color: 'azure',
-                  placeholder: 'Search partner...'|trans },
-                { type: 'contact', label: 'Contact'|trans, icon: 'bi-person-vcard', color: 'info',
-                  placeholder: 'Search contact...'|trans }
-            ]
-        } only %}
 
-        {% include 'mail/webmail/partials/_relation_slot_group.twig' with {
-            slot_key: 'process',
-            col_class: 'col-12 col-md-4 p-0 px-md-1',
-            mailbox_id: mailbox_id,
-            folder: folder,
-            uid: uid,
-            linked: process,
-            linked_icon: proc_meta.icon,
-            linked_color: proc_meta.color,
-            linked_label: proc_meta.label,
-            toggle_title: 'Select process module'|trans,
-            search_aria: 'Search process'|trans,
-            options: [
-                { type: 'project', label: 'Project'|trans, icon: 'bi-kanban', color: 'success',
-                  placeholder: 'Search project...'|trans },
-                { type: 'contract', label: 'Contract'|trans, icon: 'bi-file-earmark-check', color: 'success',
-                  placeholder: 'Search contract...'|trans },
-                { type: 'opportunity', label: 'Opportunity'|trans, icon: 'bi-graph-up-arrow', color: 'success',
-                  placeholder: 'Search opportunity...'|trans }
-            ]
-        } only %}
+    {# Center Zone: Linked Entity Chips + Unified Omnibox Search Across All CRM Modules #}
+    <div class="webmail-relations-center d-flex align-items-center flex-wrap gap-1.5 flex-grow-1 min-w-0">
+        {% for item in linked_items %}
+            {% set unlink_vals = {
+                mailbox_id: mailbox_id,
+                folder: folder,
+                uid: uid,
+                type: item.unlink_type,
+                view: 'bar'
+            }|json_encode(15) %}
+            {% set raw_url = item.url|default('#') %}
+            {% set item_href = (
+                base != ''
+                and (raw_url starts with '/')
+                and not (raw_url starts with (base ~ '/'))
+                and raw_url != base
+            ) ? (base ~ raw_url) : raw_url %}
+            <span class="webmail-rel-chip webmail-rel-chip--{{ item.color|e('html_attr') }}">
+                <i class="bi {{ item.icon|e('html_attr') }} flex-shrink-0" aria-hidden="true"></i>
+                <span class="webmail-rel-chip__label">{{ item.label }}:</span>
+                <a href="{{ item_href|e('html_attr') }}"
+                   target="_blank"
+                   rel="noopener noreferrer"
+                   class="webmail-rel-chip__link text-truncate"
+                   title="{{ item.name|e('html_attr') }}">
+                    {{ item.name|e('html') }}
+                </a>
+                <button type="button"
+                        class="webmail-rel-chip__unlink"
+                        hx-post="{{ base ~ '/htmx/mail/message/relations/unlink' }}"
+                        hx-vals='{{ unlink_vals|e('html_attr') }}'
+                        hx-target="#webmail-relations-bar-{{ uid|e('html_attr') }}"
+                        hx-swap="outerHTML"
+                        title="{{ ('Unlink'|trans) ~ ': ' ~ item.name }}"
+                        aria-label="{{ ('Unlink'|trans) ~ ': ' ~ item.name }}">
+                    <i class="bi bi-x-lg" aria-hidden="true"></i>
+                </button>
+            </span>
+        {% endfor %}
 
-        {% include 'mail/webmail/partials/_relation_slot_group.twig' with {
-            slot_key: 'subprocess',
-            col_class: 'col-12 col-md-4 p-0 ps-md-1',
-            mailbox_id: mailbox_id,
-            folder: folder,
-            uid: uid,
-            linked: subprocess,
-            linked_icon: sub_meta.icon,
-            linked_color: sub_meta.color,
-            linked_label: sub_meta.label,
-            toggle_title: 'Select subprocess module'|trans,
-            search_aria: 'Search subprocess'|trans,
-            options: [
-                { type: 'task', label: 'Task'|trans, icon: 'bi-check2-square', color: 'warning',
-                  placeholder: 'Search task...'|trans },
-                { type: 'ticket', label: 'Ticket'|trans, icon: 'bi-ticket-detailed', color: 'warning',
-                  placeholder: 'Search ticket...'|trans }
-            ]
-        } only %}
+        <div class="webmail-rel-omnibox webmail-rel-group flex-grow-1">
+            <i class="bi bi-search webmail-rel-omnibox__icon" aria-hidden="true"></i>
+            <input type="text"
+                   class="form-control form-control-sm webmail-rel-search-input webmail-rel-omnibox__input"
+                   name="q"
+                   placeholder="{{ 'Search CRM to link (contact, company, project, ticket)...'|trans|e('html_attr') }}"
+                   hx-get="{{ search_url|e('html_attr') }}"
+                   hx-trigger="keyup changed delay:250ms"
+                   hx-target="#search-results-all-{{ uid|e('html_attr') }}"
+                   hx-swap="innerHTML"
+                   autocomplete="off"
+                   aria-label="{{ 'Search CRM to link (contact, company, project, ticket)...'|trans|e('html_attr') }}">
+            <div id="search-results-all-{{ uid|e('html_attr') }}"
+                 class="webmail-rel-results-dropdown position-absolute start-0 w-100 rounded-top"></div>
+        </div>
     </div>
 
-    <div class="hstack gap-2 flex-shrink-0">
+    {# Right Zone: Compact Icon-Only Action Buttons with Tooltips #}
+    <div class="webmail-relations-actions hstack gap-1 flex-shrink-0">
+        {% set detect_vals = {
+            mailbox_id: mailbox_id,
+            folder: folder,
+            uid: uid
+        }|json_encode(15) %}
+        <button type="button"
+                class="btn btn-sm btn-icon webmail-rel-icon-btn webmail-rel-icon-btn--primary"
+                hx-post="{{ base ~ '/htmx/mail/message/relations/detect' }}"
+                hx-vals='{{ detect_vals|e('html_attr') }}'
+                hx-target="#webmail-relations-bar-{{ uid|e('html_attr') }}"
+                hx-swap="outerHTML"
+                data-bs-toggle="tooltip"
+                data-bs-placement="top"
+                title="{{ 'Re-detect and link all CRM relations'|trans }}"
+                aria-label="{{ 'Re-link all'|trans }}">
+            <i class="bi bi-arrow-repeat" aria-hidden="true"></i>
+        </button>
+
+        {% set unlink_all_vals = {
+            mailbox_id: mailbox_id,
+            folder: folder,
+            uid: uid,
+            type: 'all',
+            view: 'bar'
+        }|json_encode(15) %}
+        <button type="button"
+                class="btn btn-sm btn-icon webmail-rel-icon-btn webmail-rel-icon-btn--danger"
+                hx-post="{{ base ~ '/htmx/mail/message/relations/unlink' }}"
+                hx-vals='{{ unlink_all_vals|e('html_attr') }}'
+                hx-target="#webmail-relations-bar-{{ uid|e('html_attr') }}"
+                hx-swap="outerHTML"
+                {% if not has_associations %}disabled{% endif %}
+                data-bs-toggle="tooltip"
+                data-bs-placement="top"
+                title="{{ 'Unlink all CRM relations from this email'|trans }}"
+                aria-label="{{ 'Unlink all'|trans }}">
+            <i class="bi bi-x-circle" aria-hidden="true"></i>
+        </button>
+
         {% if can_action('webmail_create_record', 'webmail') %}
             <button type="button"
-                    class="btn btn-sm btn-outline-success hstack gap-1 px-2 py-1"
+                    class="btn btn-sm btn-icon webmail-rel-icon-btn webmail-rel-icon-btn--success"
                     data-action="open-webmail-smart-create"
                     data-email-id="{{ email_record_id|default(0) }}"
                     data-mailbox-id="{{ mailbox_id|default(0) }}"
                     data-folder="{{ folder|default('INBOX')|e('html_attr') }}"
                     data-uid="{{ uid|default('')|e('html_attr') }}"
+                    data-bs-toggle="tooltip"
+                    data-bs-placement="top"
                     title="{{ 'Create CRM record from email'|trans }}"
-                    aria-label="{{ 'Create CRM record from email'|trans }}">
-                <i class="bi bi-plus-circle-dotted" aria-hidden="true"></i>
-                <span class="extra-small fw-semibold">{{ 'Create record'|trans }}</span>
+                    aria-label="{{ 'Create record'|trans }}">
+                <i class="bi bi-plus-lg" aria-hidden="true"></i>
             </button>
         {% endif %}
-        <button type="button"
-                class="btn btn-sm btn-ghost-secondary hstack gap-2 px-2 py-1"
-                data-bs-toggle="offcanvas"
-                data-bs-target="#webmail-relations-offcanvas-{{ uid }}"
-                aria-controls="webmail-relations-offcanvas-{{ uid }}"
-                aria-label="{{ 'More CRM integration options'|trans }}"
-                title="{{ 'More CRM integration options'|trans }}">
-            <i class="bi bi-sliders text-body-secondary" aria-hidden="true"></i>
-            {% if has_associations %}
-                <span class="badge bg-primary-subtle text-primary-emphasis border border-primary-subtle
-                             rounded-pill extra-small tabular-nums">
-                    {{ associations_count }}
-                </span>
-            {% endif %}
-        </button>
-    </div>
-
-    <div class="offcanvas offcanvas-end webmail-relations-offcanvas shadow-lg"
-         tabindex="-1"
-         id="webmail-relations-offcanvas-{{ uid }}"
-         aria-labelledby="offcanvasRelationsLabel">
-        {% include 'mail/webmail/partials/message_relations_drawer.twig' with {
-            mailbox_id: mailbox_id,
-            folder: folder,
-            uid: uid,
-            company: company,
-            partner: partner,
-            contact: contact,
-            process: process,
-            subprocess: subprocess,
-            email_record_id: email_record_id,
-            associations_count: associations_count,
-            has_associations: has_associations,
-            rechecked: rechecked|default(false)
-        } only %}
     </div>
 </div>

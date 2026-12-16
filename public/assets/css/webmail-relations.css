@@ -2,149 +2,49 @@
 
 /**
  * @file webmail-relations.css
- * @description Modern contextual CRM relations bar with polymorphic search fields for Webmail.
+ * @description Outlook-style separated body security callout & slim bottom CRM integration bar (chips + omnibox).
  * @module WebmailStyles/Relations
  */
 
 /* ==========================================================================
-   Separated Reading Pane Architecture: System Context vs Email Message Sheet
+   Reading Pane Architecture: Email Sheet + Separated Callout + Slim CRM Dock
    ========================================================================== */
 
-.webmail-preview-wrapper {
-    background-color: var(--tblr-body-bg, #f6f8fb);
-}
+.webmail-preview-wrapper { background-color: var(--tblr-body-bg, #f6f8fb); }
+.webmail-dock-strip { padding: 0.35rem 0.75rem; margin: 0; }
+.webmail-workspace.is-viewing-message ~ .webmail-fab-compose { display: none; }
 
-.webmail-system-context {
+.webmail-bottom-dock {
     display: flex;
     flex-direction: column;
-    gap: 0.375rem;
-    padding: 0.5rem 0.75rem;
-    background-color: var(--tblr-bg-surface-secondary, #f1f5f9);
+    padding: 0.375rem calc(0.625rem + 1px + 0.75rem) calc(0.375rem + env(safe-area-inset-bottom, 0px));
+    background-color: var(--tblr-card-bg, #ffffff);
     flex-shrink: 0;
     position: relative;
-    z-index: 12;
+    z-index: 16;
+    box-shadow: 0 -3px 12px rgba(15, 23, 42, 0.05);
 }
 
-[data-bs-theme="dark"] .webmail-system-context,
-.theme-dark .webmail-system-context {
-    background-color: #0f172a;
+.webmail-bottom-dock:has(.webmail-rel-results-dropdown:not(:empty), .dropdown-menu.show) {
+    z-index: 1064;
 }
 
-.webmail-system-context .webmail-security-alert {
-    border-inline-start-width: 3px;
+[data-bs-theme="dark"] .webmail-bottom-dock,
+.theme-dark .webmail-bottom-dock {
+    background-color: #111a2e;
+    box-shadow: 0 -4px 16px rgba(0, 0, 0, 0.35);
 }
 
-/* Explicit Zone Badges (Security / CRM Links / Email Message) */
-.webmail-strip-tag {
-    display: inline-flex;
-    align-items: center;
-    gap: 0.28rem;
-    padding: 0.14rem 0.48rem;
-    border-radius: 999px;
-    font-size: 0.6875rem;
-    font-weight: 700;
-    line-height: 1.2;
-    letter-spacing: 0.02em;
-    text-transform: uppercase;
-    white-space: nowrap;
-    border: 1px solid currentColor;
-}
-
-.webmail-strip-tag--warning {
-    background-color: #fef3c7;
-    color: #78350f;
-    border-color: #f59e0b;
-}
-
-.webmail-strip-tag--danger {
-    background-color: #fee2e2;
-    color: #7f1d1d;
-    border-color: #ef4444;
-}
-
-.webmail-strip-tag--success {
-    background-color: #dcfce7;
-    color: #14532d;
-    border-color: #22c55e;
-}
-
-.webmail-strip-tag--info {
-    background-color: #e0f2fe;
-    color: #0c4a6e;
-    border-color: #38bdf8;
-}
-
-.webmail-strip-tag--secondary {
-    background-color: #e2e8f0;
-    color: #1e293b;
-    border-color: #94a3b8;
-}
-
-.webmail-strip-tag--crm {
-    background-color: #dbeafe;
-    color: #1e3a8a;
-    border-color: #60a5fa;
-}
-
-.webmail-strip-tag--mail {
-    background-color: #f1f5f9;
-    color: #1e293b;
-    border-color: #cbd5e1;
-}
-
-[data-bs-theme="dark"] .webmail-strip-tag--warning,
-.theme-dark .webmail-strip-tag--warning {
-    background-color: #451a03;
-    color: #fde68a;
-    border-color: #d97706;
-}
-
-[data-bs-theme="dark"] .webmail-strip-tag--danger,
-.theme-dark .webmail-strip-tag--danger {
-    background-color: #450a0a;
-    color: #fecaca;
-    border-color: #dc2626;
-}
-
-[data-bs-theme="dark"] .webmail-strip-tag--success,
-.theme-dark .webmail-strip-tag--success {
-    background-color: #052e16;
-    color: #bbf7d0;
-    border-color: #16a34a;
-}
-
-[data-bs-theme="dark"] .webmail-strip-tag--info,
-.theme-dark .webmail-strip-tag--info {
-    background-color: #082f49;
-    color: #bae6fd;
-    border-color: #0284c7;
-}
-
-[data-bs-theme="dark"] .webmail-strip-tag--secondary,
-.theme-dark .webmail-strip-tag--secondary,
-[data-bs-theme="dark"] .webmail-strip-tag--mail,
-.theme-dark .webmail-strip-tag--mail {
-    background-color: #1e293b;
-    color: #f1f5f9;
-    border-color: #475569;
-}
-
-[data-bs-theme="dark"] .webmail-strip-tag--crm,
-.theme-dark .webmail-strip-tag--crm {
-    background-color: #172554;
-    color: #bfdbfe;
-    border-color: #3b82f6;
-}
-
-/* Isolated Email Message Sheet (Card Envelope + Reading Paper) */
+/* Isolated Email Message Sheet (Card Envelope + Security Callout Zone + Reading Paper) */
 .webmail-message-sheet {
-    margin: 0.625rem 0.75rem;
+    margin: 0.5rem 0.625rem;
     min-height: 0;
     border: 1px solid var(--tblr-border-color, #dbe3ec);
     border-radius: 0.5rem;
     background-color: var(--tblr-card-bg, #ffffff);
-    box-shadow: 0 1px 3px rgba(15, 23, 42, 0.06);
-    overflow: hidden;
+    box-shadow: 0 1px 3px rgba(15, 23, 42, 0.05);
+    overflow-x: hidden;
+    overflow-y: auto;
 }
 
 [data-bs-theme="dark"] .webmail-message-sheet,
@@ -154,132 +54,318 @@
     box-shadow: 0 2px 8px rgba(0, 0, 0, 0.35);
 }
 
-@media (max-width: 767.98px) {
-    .webmail-system-context {
-        padding: 0.4rem 0.5rem;
-    }
+/* Separated Outlook-Style Security Callout Zone Above Email Body */
+.webmail-body-callout-zone {
+    padding: 0.5rem 0.75rem;
+    background-color: var(--tblr-bg-surface-tertiary, #f8fafc);
+}
+[data-bs-theme="dark"] .webmail-body-callout-zone,
+.theme-dark .webmail-body-callout-zone { background-color: #131d31; }
+.webmail-callout-summary { flex-wrap: nowrap; min-width: 0; }
+.webmail-security-details-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(185px, 1fr));
+    gap: 0.5rem;
+}
+.webmail-security-details-col { min-width: 0; }
 
-    .webmail-message-sheet {
-        margin: 0.375rem 0.375rem;
-    }
+.webmail-outlook-callout {
+    border-radius: 0.375rem;
+    border-width: 1px;
+    border-style: solid;
+    border-inline-start-width: 4px;
+    border-inline-start-color: currentColor;
+    padding: 0.38rem 0.75rem;
+    box-shadow: 0 1px 2px rgba(15, 23, 42, 0.04);
 }
 
+.webmail-callout-text {
+    flex: 1 1 0%;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.webmail-callout-icon {
+    width: 24px;
+    height: 24px;
+    border-radius: 0.375rem;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 0.875rem;
+    background-color: rgba(15, 23, 42, 0.07);
+    color: currentColor;
+}
+
+[data-bs-theme="dark"] .webmail-callout-icon,
+.theme-dark .webmail-callout-icon { background-color: rgba(255, 255, 255, 0.12); }
+
+/* Explicit Zone Badges (CRM Links / Email Message) */
+.webmail-strip-tag {
+    --tag-bg: #e2e8f0;
+    --tag-fg: #1e293b;
+    --tag-bd: #94a3b8;
+    display: inline-flex;
+    align-items: center;
+    gap: 0.28rem;
+    padding: 0.16rem 0.52rem;
+    border-radius: 999px;
+    font-size: 0.6875rem;
+    font-weight: 700;
+    line-height: 1.2;
+    letter-spacing: 0.02em;
+    text-transform: uppercase;
+    white-space: nowrap;
+    background-color: var(--tag-bg);
+    color: var(--tag-fg);
+    border: 1px solid var(--tag-bd);
+}
+
+.webmail-strip-tag--crm { --tag-bg: #dbeafe; --tag-fg: #1e3a8a; --tag-bd: #60a5fa; }
+.webmail-strip-tag--mail { --tag-bg: #f1f5f9; --tag-fg: #1e293b; --tag-bd: #cbd5e1; }
+
+[data-bs-theme="dark"] .webmail-strip-tag--mail,
+.theme-dark .webmail-strip-tag--mail { --tag-bg: #1e293b; --tag-fg: #f1f5f9; --tag-bd: #475569; }
+[data-bs-theme="dark"] .webmail-strip-tag--crm,
+.theme-dark .webmail-strip-tag--crm { --tag-bg: #172554; --tag-fg: #bfdbfe; --tag-bd: #3b82f6; }
+
+@media (max-width: 767.98px) {
+    .webmail-bottom-dock {
+        padding: 0.32rem calc(0.375rem + 1px + 0.75rem) calc(0.32rem + env(safe-area-inset-bottom, 0px));
+    }
+    .webmail-dock-strip { padding: 0.32rem 0.5rem; }
+    .webmail-message-sheet { margin: 0.375rem; }
+}
+
+/* ==========================================================================
+   Streamlined Bottom CRM Integration Bar: Linked Chips + Omnibox + Icon Actions
+   ========================================================================== */
+
 .webmail-relations-bar {
-    background-color: var(--tblr-card-bg, #ffffff);
-    border-color: var(--tblr-border-color, #cbd5e1);
-    border-inline-start: 3px solid var(--tblr-primary, #206bc4);
-    transition: background-color 0.2s ease, border-color 0.2s ease;
+    background-color: var(--tblr-bg-surface-tertiary, #f8fafc);
+    border: 1px solid var(--tblr-border-color, #dbe3ec);
+    border-inline-start: 4px solid var(--tblr-primary, #206bc4);
+    border-radius: 0.375rem;
 }
 
 [data-bs-theme="dark"] .webmail-relations-bar,
 .theme-dark .webmail-relations-bar {
-    background-color: #182433;
+    background-color: #141e33;
     border-color: rgba(255, 255, 255, 0.14);
     border-inline-start-color: #60a5fa;
 }
 
-/* WCAG 2.2 AAA High-Readability Overrides */
-:root[data-theme="wcag"] .webmail-system-context,
-body.theme-wcag .webmail-system-context {
-    background-color: var(--wcag-bg, #ffffff);
-    border-bottom: 2px solid var(--wcag-border, #000000);
+/* Linked CRM Entity Chips with Inline Unlink (×) */
+.webmail-rel-chip {
+    --chip-bg: #eff6ff;
+    --chip-bd: #93c5fd;
+    --chip-fg: #1e3a8a;
+    display: inline-flex;
+    align-items: center;
+    gap: 0.3rem;
+    min-height: 28px;
+    max-width: 260px;
+    padding: 0.14rem 0.24rem 0.14rem 0.52rem;
+    border-radius: 999px;
+    font-size: 0.78125rem;
+    line-height: 1.2;
+    background-color: var(--chip-bg);
+    border: 1px solid var(--chip-bd);
+    color: var(--chip-fg);
 }
 
-:root[data-theme="wcag"] .webmail-message-sheet,
-body.theme-wcag .webmail-message-sheet,
-:root[data-theme="wcag"] .webmail-relations-bar,
-body.theme-wcag .webmail-relations-bar {
-    background-color: var(--wcag-bg, #ffffff);
-    border: 2px solid var(--wcag-border, #000000);
-    box-shadow: none;
+.webmail-rel-chip--info { --chip-bg: #e0f2fe; --chip-bd: #7dd3fc; --chip-fg: #0c4a6e; }
+.webmail-rel-chip--primary { --chip-bg: #dbeafe; --chip-bd: #93c5fd; --chip-fg: #1e3a8a; }
+.webmail-rel-chip--azure { --chip-bg: #e0f2fe; --chip-bd: #38bdf8; --chip-fg: #075985; }
+.webmail-rel-chip--success { --chip-bg: #dcfce7; --chip-bd: #86efac; --chip-fg: #14532d; }
+.webmail-rel-chip--warning { --chip-bg: #fef3c7; --chip-bd: #fcd34d; --chip-fg: #78350f; }
+
+[data-bs-theme="dark"] .webmail-rel-chip--info,
+.theme-dark .webmail-rel-chip--info,
+[data-bs-theme="dark"] .webmail-rel-chip--azure,
+.theme-dark .webmail-rel-chip--azure { --chip-bg: #082f49; --chip-bd: #0284c7; --chip-fg: #e0f2fe; }
+[data-bs-theme="dark"] .webmail-rel-chip--primary,
+.theme-dark .webmail-rel-chip--primary { --chip-bg: #172554; --chip-bd: #3b82f6; --chip-fg: #dbeafe; }
+[data-bs-theme="dark"] .webmail-rel-chip--success,
+.theme-dark .webmail-rel-chip--success { --chip-bg: #052e16; --chip-bd: #16a34a; --chip-fg: #dcfce7; }
+[data-bs-theme="dark"] .webmail-rel-chip--warning,
+.theme-dark .webmail-rel-chip--warning { --chip-bg: #451a03; --chip-bd: #d97706; --chip-fg: #fef3c7; }
+
+.webmail-rel-chip__label {
+    font-weight: 600;
+    opacity: 0.85;
+    white-space: nowrap;
 }
 
-:root[data-theme="wcag"] .webmail-strip-tag,
-body.theme-wcag .webmail-strip-tag {
-    background-color: var(--wcag-bg, #ffffff);
-    color: var(--wcag-text, #000000);
-    border: 2px solid var(--wcag-border, #000000);
+.webmail-rel-chip__link {
+    font-weight: 700;
+    color: inherit;
+    text-decoration: none;
+    max-width: 155px;
 }
 
-.webmail-rel-group {
+.webmail-rel-chip__link:hover,
+.webmail-rel-chip__link:focus-visible {
+    text-decoration: underline;
+    color: inherit;
+}
+
+.webmail-rel-chip__unlink {
+    width: 20px;
+    height: 20px;
+    padding: 0;
+    margin-inline-start: 0.1rem;
+    border-radius: 999px;
+    border: none;
+    background-color: rgba(15, 23, 42, 0.08);
+    color: inherit;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 0.65rem;
+    flex-shrink: 0;
+    transition: background-color 0.14s ease, color 0.14s ease;
+}
+
+[data-bs-theme="dark"] .webmail-rel-chip__unlink,
+.theme-dark .webmail-rel-chip__unlink {
+    background-color: rgba(255, 255, 255, 0.14);
+}
+
+.webmail-rel-chip__unlink:hover,
+.webmail-rel-chip__unlink:focus-visible {
+    background-color: #dc2626;
+    color: #ffffff;
+}
+
+/* Single Unified Omnibox Search Input Across All CRM Entities */
+.webmail-rel-omnibox {
     position: relative;
+    min-width: 210px;
+    max-width: 420px;
+}
+
+.webmail-rel-omnibox__icon {
+    position: absolute;
+    inset-inline-start: 0.6rem;
+    top: 50%;
+    transform: translateY(-50%);
+    color: var(--tblr-secondary, #64748b);
+    font-size: 0.82rem;
+    cursor: pointer;
+    z-index: 2;
+}
+
+.webmail-rel-omnibox__input {
+    min-height: 30px;
+    padding-block: 0.2rem;
+    padding-inline-start: 1.85rem;
     border-radius: 0.375rem;
-}
-
-.webmail-rel-group .input-group-text,
-.webmail-rel-group .btn-outline-secondary {
-    border-color: var(--tblr-border-color, #cbd5e1);
-    color: var(--tblr-body-color, #1e293b);
-}
-
-[data-bs-theme="dark"] .webmail-rel-group .btn-outline-secondary,
-.theme-dark .webmail-rel-group .btn-outline-secondary {
-    border-color: rgba(255, 255, 255, 0.15);
-    color: #e2e8f0;
-    background-color: #1e293b;
-}
-
-.webmail-rel-group .form-control:focus {
-    border-color: var(--tblr-primary, #206bc4);
-    box-shadow: 0 0 0 0.2rem rgba(32, 107, 196, 0.15);
-}
-
-.webmail-rel-linked-box {
-    background-color: var(--tblr-bg-surface, #ffffff);
-    border: 1px solid var(--tblr-border-color, #cbd5e1);
     font-size: 0.8125rem;
-    min-height: 31px;
 }
 
-[data-bs-theme="dark"] .webmail-rel-linked-box,
-.theme-dark .webmail-rel-linked-box {
-    background-color: #0f172a;
-    border-color: rgba(255, 255, 255, 0.15);
-    color: #f1f5f9;
+.webmail-rel-omnibox__input:focus {
+    border-color: var(--tblr-primary, #206bc4);
+    box-shadow: 0 0 0 0.18rem rgba(32, 107, 196, 0.15);
 }
 
-.webmail-rel-linked-box a {
-    color: var(--tblr-primary, #206bc4);
-    transition: color 0.15s ease;
-}
-
-[data-bs-theme="dark"] .webmail-rel-linked-box a,
-.theme-dark .webmail-rel-linked-box a {
-    color: #70a6ff;
-}
-
-.webmail-rel-unlink-btn {
-    border-top-left-radius: 0;
-    border-bottom-left-radius: 0;
-    padding-left: 0.5rem;
-    padding-right: 0.5rem;
-}
-
-.webmail-rel-picker-btn {
-    border-top-left-radius: 0;
-    border-bottom-left-radius: 0;
-    padding-left: 0.5rem;
-    padding-right: 0.5rem;
-}
-
+/* Upward-opening candidate search dropdown anchored above bottom dock */
 .webmail-rel-results-dropdown {
-    top: calc(100% + 2px);
+    bottom: calc(100% + 6px);
+    top: auto;
     left: 0;
-    right: 0;
-    z-index: 1060;
-    max-height: 250px;
+    min-width: min(440px, 88vw);
+    max-height: 260px;
+    z-index: 1065;
     overflow-y: auto;
     background-color: var(--tblr-bg-surface, #ffffff);
-    box-shadow: 0 10px 25px -5px rgba(0, 0, 0, 0.15), 0 8px 10px -6px rgba(0, 0, 0, 0.1);
+    box-shadow: 0 -10px 25px -5px rgba(0, 0, 0, 0.18), 0 -4px 10px -4px rgba(0, 0, 0, 0.08);
 }
 
 [data-bs-theme="dark"] .webmail-rel-results-dropdown,
 .theme-dark .webmail-rel-results-dropdown {
     background-color: #1e293b;
-    border-color: rgba(255, 255, 255, 0.15);
+    border-color: rgba(255, 255, 255, 0.16);
 }
 
-.webmail-rel-type-menu {
-    min-width: 150px;
-    z-index: 1065;
+/* Right-end Compact Icon-Only CRM Action Buttons (Re-link / Unlink All / Create) */
+.webmail-relations-bar .webmail-rel-icon-btn {
+    --rel-bg: #eff6ff;
+    --rel-bd: #bfdbfe;
+    --rel-fg: #1e40af;
+    --rel-hbg: #dbeafe;
+    --rel-hbd: #3b82f6;
+    --rel-hfg: #1e3a8a;
+    width: 32px;
+    height: 32px;
+    min-width: 32px;
+    min-height: 32px;
+    padding: 0;
+    border-radius: 0.375rem;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    background-color: var(--rel-bg);
+    border: 1px solid var(--rel-bd);
+    color: var(--rel-fg);
+    transition: background-color 0.15s ease, color 0.15s ease, border-color 0.15s ease;
+}
+
+.webmail-relations-bar .webmail-rel-icon-btn i { font-size: 0.95rem; line-height: 1; }
+.webmail-relations-bar .webmail-rel-icon-btn:disabled { opacity: 0.42; cursor: not-allowed; }
+
+.webmail-relations-bar .webmail-rel-icon-btn:hover:not(:disabled),
+.webmail-relations-bar .webmail-rel-icon-btn:focus-visible:not(:disabled) {
+    background-color: var(--rel-hbg);
+    border-color: var(--rel-hbd);
+    color: var(--rel-hfg);
+    transform: none;
+}
+
+.webmail-relations-bar .webmail-rel-icon-btn--primary {
+    --rel-bg: #eff6ff; --rel-bd: #bfdbfe; --rel-fg: #1e40af;
+    --rel-hbg: #dbeafe; --rel-hbd: #3b82f6; --rel-hfg: #1e3a8a;
+}
+.webmail-relations-bar .webmail-rel-icon-btn--danger {
+    --rel-bg: #fef2f2; --rel-bd: #fecaca; --rel-fg: #991b1b;
+    --rel-hbg: #fee2e2; --rel-hbd: #ef4444; --rel-hfg: #7f1d1d;
+}
+.webmail-relations-bar .webmail-rel-icon-btn--success {
+    --rel-bg: #f0fdf4; --rel-bd: #bbf7d0; --rel-fg: #166534;
+    --rel-hbg: #dcfce7; --rel-hbd: #22c55e; --rel-hfg: #14532d;
+}
+
+[data-bs-theme="dark"] .webmail-relations-bar .webmail-rel-icon-btn--primary {
+    --rel-bg: #172554; --rel-bd: #2563eb; --rel-fg: #bfdbfe;
+    --rel-hbg: #1e3a8a; --rel-hbd: #60a5fa; --rel-hfg: #ffffff;
+}
+[data-bs-theme="dark"] .webmail-relations-bar .webmail-rel-icon-btn--danger {
+    --rel-bg: #450a0a; --rel-bd: #dc2626; --rel-fg: #fecaca;
+    --rel-hbg: #7f1d1d; --rel-hbd: #f87171; --rel-hfg: #ffffff;
+}
+[data-bs-theme="dark"] .webmail-relations-bar .webmail-rel-icon-btn--success {
+    --rel-bg: #052e16; --rel-bd: #16a34a; --rel-fg: #bbf7d0;
+    --rel-hbg: #14532d; --rel-hbd: #4ade80; --rel-hfg: #ffffff;
+}
+
+/* WCAG 2.2 AAA High-Readability Overrides */
+:root[data-theme="wcag"] .webmail-bottom-dock,
+body.theme-wcag .webmail-bottom-dock {
+    background-color: var(--wcag-bg, #ffffff);
+    border-top: 2px solid var(--wcag-border, #000000);
+    box-shadow: none;
+}
+
+:root[data-theme="wcag"] .webmail-message-sheet,
+:root[data-theme="wcag"] .webmail-outlook-callout,
+:root[data-theme="wcag"] .webmail-relations-bar,
+:root[data-theme="wcag"] .webmail-strip-tag,
+:root[data-theme="wcag"] .webmail-rel-chip,
+:root[data-theme="wcag"] .webmail-relations-bar .webmail-rel-icon-btn {
+    background-color: var(--wcag-bg, #ffffff);
+    color: var(--wcag-text, #000000);
+    border: 2px solid var(--wcag-border, #000000);
+    box-shadow: none;
 }

@@ -1,0 +1,104 @@
+{# For full copyright and license information, please see the LICENSE.md file. #}
+
+{#
+  @file resources/templates/mail/webmail/partials/message_preview_modals.twig
+  @description Modal dialogs for email preview actions requiring selection: Move/Copy to folder & Character encoding.
+#}
+{% set availableTargetFolders = (target_folders|default([]))|filter(tf => tf.path != folder) %}
+{% set hasTargetFolders = availableTargetFolders is not empty %}
+{% set hasCharsetSelector = (supported_charsets|default([])) is not empty %}
+{% set autoCharsetUrl = (base_path|default('')) ~ '/htmx/mail/preview?mailbox_id=' ~ mailbox_id
+    ~ '&folder=' ~ folder|e('url') ~ '&uid=' ~ uid|e('url')
+    ~ (allow_images|default(false) ? '&allow_images=1' : '')
+    ~ (active_format|default('html') == 'text' ? '&view_format=text' : '')
+    ~ (active_dir|default('auto') != 'auto' ? '&reader_dir=' ~ active_dir|e('url') : '') %}
+
+{% if hasTargetFolders %}
+    {% set folderActionUrl = (base_path|default('')) ~ '/htmx/mail/messages/action' %}
+    {% embed 'shared/components/modal.twig' with {
+        id: 'webmail-move-folder-modal',
+        title: 'Move to folder'|trans,
+        icon: 'bi-folder-symlink',
+        centered: true,
+        form_id: 'webmail-move-folder-form',
+        save_id: 'btn-webmail-confirm-folder-move',
+        save_label: 'Apply'|trans,
+        save_icon: 'bi-folder-check',
+        cancel_label: 'Cancel'|trans
+    } only %}
+        {% block body %}
+            <form id="webmail-move-folder-form"
+                  method="post"
+                  action="{{ folderActionUrl|e('html_attr') }}"
+                  data-action-url="{{ folderActionUrl|e('html_attr') }}"
+                  data-mailbox-id="{{ mailbox_id|e('html_attr') }}"
+                  data-folder="{{ folder|e('html_attr') }}"
+                  data-uid="{{ uid|e('html_attr') }}">
+                <div class="mb-3">
+                    <label class="form-label" for="webmail-folder-op-select">
+                        {{ 'Folder operation'|trans }}
+                    </label>
+                    <select id="webmail-folder-op-select" name="action" class="form-select">
+                        <option value="move" selected>{{ 'Move to folder'|trans }}</option>
+                        <option value="copy">{{ 'Copy to folder'|trans }}</option>
+                    </select>
+                </div>
+                <div class="mb-1">
+                    <label class="form-label required" for="webmail-target-folder-select">
+                        {{ 'Target folder'|trans }}
+                    </label>
+                    <select id="webmail-target-folder-select"
+                            name="target_folder"
+                            class="form-select"
+                            required>
+                        {% for tf in availableTargetFolders %}
+                            <option value="{{ tf.path|e('html_attr') }}">{{ tf.name|e('html') }}</option>
+                        {% endfor %}
+                    </select>
+                </div>
+            </form>
+        {% endblock %}
+    {% endembed %}
+{% endif %}
+
+{% if hasCharsetSelector %}
+    {% embed 'shared/components/modal.twig' with {
+        id: 'webmail-charset-modal',
+        title: 'Character encoding'|trans,
+        icon: 'bi-translate',
+        centered: true,
+        form_id: 'webmail-charset-form',
+        save_id: 'btn-webmail-confirm-charset',
+        save_label: 'Apply'|trans,
+        save_icon: 'bi-check2',
+        cancel_label: 'Cancel'|trans
+    } only %}
+        {% block body %}
+            <form id="webmail-charset-form"
+                  method="get"
+                  action="{{ autoCharsetUrl|e('html_attr') }}"
+                  data-preview-base-url="{{ autoCharsetUrl|e('html_attr') }}">
+                <p class="text-body-secondary small mb-3">
+                    {{ 'Select character encoding if message text displays garbled characters.'|trans }}
+                </p>
+                <div class="mb-1">
+                    <label class="form-label" for="webmail-charset-select">
+                        {{ 'Character encoding'|trans }}
+                    </label>
+                    <select id="webmail-charset-select" name="charset_override" class="form-select">
+                        <option value=""
+                                {{ not (active_charset|default('')) ? 'selected' : '' }}>
+                            {{ 'Auto-detect (default)'|trans }}
+                        </option>
+                        {% for cs in supported_charsets %}
+                            <option value="{{ cs|e('html_attr') }}"
+                                    {{ (active_charset|default('')) == cs ? 'selected' : '' }}>
+                                {{ cs|e('html') }}
+                            </option>
+                        {% endfor %}
+                    </select>
+                </div>
+            </form>
+        {% endblock %}
+    {% endembed %}
+{% endif %}

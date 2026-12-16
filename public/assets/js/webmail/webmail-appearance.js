@@ -159,24 +159,32 @@
             if (workspace.getAttribute("data-layout") !== "bottom") {
                 return;
             }
-            e.preventDefault();
+            if (e.cancelable !== false) {
+                e.preventDefault();
+            }
             e.stopPropagation();
             dragging = true;
             workspace.classList.add("is-resizing-vertical");
             resizer.classList.add("is-resizing");
             document.addEventListener("mousemove", onMove);
+            document.addEventListener("touchmove", onMove, { passive: false });
             document.addEventListener("mouseup", onUp);
+            document.addEventListener("touchend", onUp);
         }
 
         function onMove(e) {
             if (!dragging) {
                 return;
             }
+            if (e.cancelable) {
+                e.preventDefault();
+            }
             const rect = workspace.getBoundingClientRect();
             if (rect.height <= 0) {
                 return;
             }
-            const relY = e.clientY - rect.top;
+            const clientY = e.touches?.[0] ? e.touches[0].clientY : e.clientY;
+            const relY = clientY - rect.top;
             lastPct = Math.max(22, Math.min(72, Math.round((relY / rect.height) * 100)));
             document.documentElement.style.setProperty("--webmail-list-height", lastPct + "%");
         }
@@ -189,11 +197,14 @@
             workspace.classList.remove("is-resizing-vertical");
             resizer.classList.remove("is-resizing");
             document.removeEventListener("mousemove", onMove);
+            document.removeEventListener("touchmove", onMove);
             document.removeEventListener("mouseup", onUp);
+            document.removeEventListener("touchend", onUp);
             savePref("webmail_list_h", KEY_LIST_H, String(lastPct));
         }
 
         resizer.addEventListener("mousedown", onDown, true);
+        resizer.addEventListener("touchstart", onDown, { passive: false });
     }
 
     function bindDelegatedControls() {

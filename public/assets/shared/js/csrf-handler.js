@@ -16,9 +16,8 @@
             return;
         }
         document.querySelector('meta[name="csrf-token"]')?.setAttribute('content', newToken);
-        document.querySelectorAll('input[name="_csrf"], input[name="csrf_token"]').forEach((i) => {
-            i.value = newToken;
-        });
+        const sel = 'input[name="_csrf"], input[name="csrf_token"]';
+        document.querySelectorAll(sel).forEach((i) => { i.value = newToken; });
     };
     globalThis.AmmonlyCsrf = { updateToken: updateAllTokens, getToken: getMetaToken };
 
@@ -269,16 +268,22 @@
             if (refreshedToken) updateAllTokens(refreshedToken);
         });
 
+        onHtmxEvent(document.body, 'htmx:beforeSwap', 'htmx:before:swap', function (event) {
+            const detail = event?.detail;
+            const body = String(detail?.xhr?.responseText || '').trim();
+            if (detail?.xhr?.status === 422 && body.startsWith('<')) {
+                detail.shouldSwap = true;
+                detail.isError = false;
+            }
+        });
+
         onHtmxEvent(document.body, 'htmx:responseError', 'htmx:error', handleHtmxResponseError);
 
         document.body.addEventListener('triggerConfetti', function (event) {
             if (typeof globalThis.confetti === 'function') {
-                globalThis.confetti({
-                    particleCount: (event.detail && event.detail.particleCount) || 80,
-                    spread: 70,
-                    origin: { y: 0.6 },
-                    disableForReducedMotion: true,
-                });
+                const count = (event.detail && event.detail.particleCount) || 80;
+                const opts = { particleCount: count, spread: 70, origin: { y: 0.6 }, disableForReducedMotion: true };
+                globalThis.confetti(opts);
             }
         });
 
@@ -374,11 +379,8 @@
 
     installTierAwareFetchInterceptor();
 
-    if (document.readyState === 'loading') {
-        document.addEventListener('DOMContentLoaded', initHtmxCsrfHandlers);
-    } else {
-        initHtmxCsrfHandlers();
-    }
+    if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', initHtmxCsrfHandlers);
+    else initHtmxCsrfHandlers();
 
     if (typeof globalThis.addEventListener === 'function') {
         globalThis.addEventListener('pageshow', function (event) {

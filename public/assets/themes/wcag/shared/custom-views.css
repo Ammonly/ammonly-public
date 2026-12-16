@@ -57,6 +57,11 @@ html body#wcag-app .webmail-resizer {
 html body#wcag-app .webmail-resizer:is(:hover, .is-resizing) {
   background-color: var(--w-accent); width: 3px;
 }
+@media (min-width: 768px) {
+  html body#wcag-app .webmail-workspace[data-layout="bottom"] #resizer-list-preview {
+    width: 100%; height: 6px;
+  }
+}
 html body#wcag-app .webmail-folder-item :is(.nav-link, .webmail-folder-link) {
   color: var(--w-text); border-radius: 4px; min-height: 38px; display: flex; align-items: center;
 }

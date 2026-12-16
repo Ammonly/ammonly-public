@@ -82,6 +82,12 @@
         if (!mailboxId || !folder || !uid) {
             return;
         }
+        if (actionName === "archive" || actionName === "trash") {
+            const nextUid = root.AmmonlyWebmailMessages?.prepareAutoAdvance?.(activeRow);
+            if (!nextUid) {
+                root.AmmonlyWebmailMessages?.renderEmptyPreviewPlaceholder?.();
+            }
+        }
 
         const csrf = root.AmmonlyWebmailTree ? root.AmmonlyWebmailTree.getCsrfToken() : "";
         const fd = new FormData();

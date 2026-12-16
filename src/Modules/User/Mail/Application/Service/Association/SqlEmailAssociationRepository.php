@@ -69,7 +69,8 @@ final readonly class SqlEmailAssociationRepository
             }
         }
 
-        $fallbackParams = [':mbx' => $mailboxId, ':frm' => $fromEmail, ':sub' => $subject];
+        $normalizedSubject = mb_substr($subject !== '' ? $subject : '(No Subject)', 0, 255);
+        $fallbackParams = [':mbx' => $mailboxId, ':frm' => $fromEmail, ':sub' => $normalizedSubject];
         if ($ownerId !== null && $ownerId > 0) {
             $fallbackParams[':own'] = $ownerId;
         }

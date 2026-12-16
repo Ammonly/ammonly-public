@@ -7,11 +7,36 @@
 {% set currentFolder = folder|default('INBOX') %}
 {% set basePrefix = base_path|default('') %}
 {% set baseUrl = basePrefix ~ '/htmx/mail/messages?mailbox_id=' ~ mailbox_id ~ '&folder=' ~ currentFolder|e('url') %}
+{% set crit = criteria ?? null %}
+{% set sortField = crit ? crit.sortField : 'date' %}
+{% set sortDir = crit ? crit.sortDirection : 'desc' %}
+{% set listMode = crit ? crit.listMode : 'list' %}
+{% set advQuery = crit
+    ? (crit.from ? '&from=' ~ crit.from|e('url') : '')
+        ~ (crit.to ? '&to=' ~ crit.to|e('url') : '')
+        ~ (crit.cc ? '&cc=' ~ crit.cc|e('url') : '')
+        ~ (crit.subject ? '&subject=' ~ crit.subject|e('url') : '')
+        ~ (crit.body ? '&body=' ~ crit.body|e('url') : '')
+        ~ (crit.sinceDate ? '&date_from=' ~ crit.sinceDate|e('url') : '')
+        ~ (crit.beforeDate ? '&date_to=' ~ crit.beforeDate|e('url') : '')
+        ~ (crit.minSizeKb ? '&min_size=' ~ crit.minSizeKb : '')
+        ~ (crit.maxSizeKb ? '&max_size=' ~ crit.maxSizeKb : '')
+        ~ (crit.isAnsweredOnly ? '&answered=1' : '')
+    : '' %}
+{% set currentListUrl = baseUrl
+    ~ '&page=' ~ (page|default(1))
+    ~ '&filter=' ~ (filter|default('all')|e('url'))
+    ~ (search|default('') != '' ? '&q=' ~ search|e('url') : '')
+    ~ '&sort_field=' ~ sortField|e('url')
+    ~ '&sort_dir=' ~ sortDir|e('url')
+    ~ '&list_mode=' ~ listMode|e('url')
+    ~ advQuery %}
 
 <div class="webmail-messages-list-wrapper d-flex flex-column h-100"
      id="webmail-messages-list-wrapper"
      data-mailbox-id="{{ mailbox_id }}"
      data-folder="{{ currentFolder|e('html_attr') }}"
+     data-current-list-url="{{ currentListUrl|e('html_attr') }}"
      {% if folder_unseen is defined and folder_unseen is not null %}data-folder-unseen="{{ folder_unseen }}"{% endif %}>
     {% include 'mail/webmail/partials/messages_list_toolbar.twig' %}
 
@@ -66,7 +91,8 @@
                         msg: msg,
                         is_thread_child: false,
                         mailbox_id: mailbox_id,
-                        currentFolder: currentFolder
+                        currentFolder: currentFolder,
+                        is_archive_folder: is_archive_folder|default(false)
                     } %}
                     {% if msg.threadCount is defined and msg.threadCount > 1 and msg.threadMessages is not empty %}
                         <div class="webmail-thread-children d-none bg-body-tertiary"
@@ -77,7 +103,8 @@
                                         msg: childMsg,
                                         is_thread_child: true,
                                         mailbox_id: mailbox_id,
-                                        currentFolder: currentFolder
+                                        currentFolder: currentFolder,
+                                        is_archive_folder: is_archive_folder|default(false)
                                     } %}
                                 {% endif %}
                             {% endfor %}

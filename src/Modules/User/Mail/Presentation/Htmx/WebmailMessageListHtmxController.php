@@ -12,6 +12,8 @@ use App\Modules\Mail\Application\Service\WebmailAuthService;
 use App\Modules\Mail\Application\Service\WebmailMessageService;
 use App\Modules\Mail\Domain\Exception\WebmailAuthException;
 use App\Modules\Mail\Domain\Model\MailSearchCriteriaDto;
+use App\Modules\Mail\Domain\Model\UserMailbox;
+use App\Modules\Mail\Domain\Service\SpecialFolderPathResolver;
 use Exception;
 use Psr\Http\Message\ResponseFactoryInterface;
 use Psr\Http\Message\ResponseInterface;
@@ -70,6 +72,9 @@ final readonly class WebmailMessageListHtmxController
             return $resolvedMailbox;
         }
         $mailboxId = $resolvedMailbox;
+        $activeMailbox = $this->findMailboxById($mailboxes, $mailboxId);
+        $archiveFolder = (new SpecialFolderPathResolver())->resolveArchive($activeMailbox);
+        $isArchiveFolder = strcasecmp($folder, $archiveFolder) === 0;
         $this->unlockSession();
 
         $criteria = $this->buildSearchCriteria($params, $folder, $filter, $search);
@@ -84,12 +89,13 @@ final readonly class WebmailMessageListHtmxController
             : $this->renderLoadedMessagesList(
                 $fetched,
                 [
-                    'page'       => $page,
-                    'mailbox_id' => $mailboxId,
-                    'folder'     => $folder,
-                    'filter'     => $filter,
-                    'search'     => $search,
-                    'criteria'   => $criteria,
+                    'page'              => $page,
+                    'mailbox_id'        => $mailboxId,
+                    'folder'            => $folder,
+                    'is_archive_folder' => $isArchiveFolder,
+                    'filter'            => $filter,
+                    'search'            => $search,
+                    'criteria'          => $criteria,
                 ],
                 $isExplicitRefresh,
                 $prevTotal
@@ -158,17 +164,18 @@ final readonly class WebmailMessageListHtmxController
         ?int $prevTotal
     ): ResponseInterface {
         $html = $this->twig->render('mail/webmail/partials/messages_list.twig', [
-            'messages'      => $fetched['messages'],
-            'total'         => $fetched['total'],
-            'page'          => $viewVars['page'],
-            'mailbox_id'    => $viewVars['mailbox_id'],
-            'folder'        => $viewVars['folder'],
-            'filter'        => $viewVars['filter'],
-            'search'        => $viewVars['search'],
-            'criteria'      => $viewVars['criteria'],
-            'error'         => $fetched['error'],
-            'is_cached'     => $fetched['is_cached'],
-            'folder_unseen' => $fetched['folder_unseen'] ?? null,
+            'messages'          => $fetched['messages'],
+            'total'             => $fetched['total'],
+            'page'              => $viewVars['page'],
+            'mailbox_id'        => $viewVars['mailbox_id'],
+            'folder'            => $viewVars['folder'],
+            'is_archive_folder' => (bool) ($viewVars['is_archive_folder'] ?? false),
+            'filter'            => $viewVars['filter'],
+            'search'            => $viewVars['search'],
+            'criteria'          => $viewVars['criteria'],
+            'error'             => $fetched['error'],
+            'is_cached'         => $fetched['is_cached'],
+            'folder_unseen'     => $fetched['folder_unseen'] ?? null,
         ]);
 
         $response = $this->htmlResponse($html);
@@ -240,6 +247,20 @@ final readonly class WebmailMessageListHtmxController
                 'error'     => $handled['error'],
             ];
         }
+    }
+
+    /**
+     * @param array<UserMailbox> $mailboxes
+     */
+    private function findMailboxById(array $mailboxes, int $mailboxId): ?UserMailbox
+    {
+        foreach ($mailboxes as $mailbox) {
+            if ($mailbox->id === $mailboxId) {
+                return $mailbox;
+            }
+        }
+
+        return null;
     }
 
     /**

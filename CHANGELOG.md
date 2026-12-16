@@ -7,6 +7,45 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ---
 
+## [0.0.17] - 2026-12-16 (Early Public Preview — Testing Only, Not for Production)
+
+> [!WARNING]
+> **Early Testing & Architecture Review Release (`v0.0.17`):** Intended strictly for sandbox evaluation and community
+> security/architecture feedback — **not for live production use**. Distributed as **strictly ONE self-contained
+> universal archive** (`ammonly-v0.0.17.zip`, zero detached `.sig` / `.sha256` / `.sbom` sidecars) embedding the
+> `AMMONLY-ENVELOPE-v1:` Ed25519 EOCD signature, signed `manifest.json`, and CycloneDX 1.5 `sbom.cdx.json` for both
+> fresh installations and sequential `0.0.16 -> 0.0.17` in-place upgrades.
+
+### Added
+
+- **Webmail Preview Envelope Header, Reader Controls & Compose Attachment UX**: Extracted dedicated
+  `message_preview_header`, `message_preview_attachments`, `message_preview_overflow_menu`, and
+  `message_preview_modals` partials with compact icon-aligned envelope metadata, unified 5-icon reader switches,
+  Outlook-style security callouts, responsive preview toolbar overflow handling, quick row/bulk archive actions, and a
+  drag-and-drop compose attachment shelf.
+
+### Changed
+
+- **Streamlined Webmail CRM Relations Bar**: Consolidated message CRM relation cards and drawer partials into an inline
+  `message_relations_bar` with direct candidate lookup and faster association workflows.
+
+### Fixed
+
+- **Webmail Bottom-Preview CSS Grid Layout & Vertical Splitter**: Removed the overriding `.d-flex` utility from
+  `#webmail-workspace` in `index.twig` so `[data-layout="bottom"]` transitions cleanly to CSS Grid without collapsing
+  list and reading panes, constrained row sizing with scrollable `.webmail-message-sheet`, preserved full horizontal
+  splitter width under `:root[data-theme="wcag"]`, and added touch splitter resizing.
+- **Trusted Types Compose Editor, HTMX Swap Chip Binding & 422 Alert Swaps**: Allowed validated `contenteditable` and
+  `spellcheck` attributes strictly in `UI_ALLOWED_ATTRS`, bound `composerBound` to the inner compose drawer across HTMX
+  View Transitions, flushed pending typeahead recipient inputs with HTTP `422` validation, and enabled HTMX `422` alert
+  swapping in `csrf-handler.js`.
+- **Post-Settle Message Auto-Advance & Unified Archive/Trash Shortcuts**: Deferred auto-advance row activation to
+  `htmx:afterSettle` so `hx-get` preview listeners remain attached, unified archive and trash keyboard shortcuts with
+  `prepareAutoAdvance`, preserved active filter and pagination parameters via `data-current-list-url`, and exited
+  drilldown view cleanly when archiving the last message in a folder.
+
+---
+
 ## [0.0.16] - 2026-12-15 (Early Public Preview — Testing Only, Not for Production)
 
 > [!WARNING]

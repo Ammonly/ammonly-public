@@ -119,4 +119,23 @@ return [
     'Ignore' => 'Ignoruj',
     'The sender requested a read receipt confirmation' =>
         'Nadawca poprosił o potwierdzenie przeczytania wiadomości',
+    'Forward all' => 'Przekaż wszystkim',
+    'Forward to all participants' => 'Przekaż wszystkim uczestnikom wątku',
+    'Re-link all' => 'Przypnij ponownie',
+    'Re-detect and link all CRM relations' => 'Wykryj i przypnij ponownie wszystkie powiązania CRM',
+    'Unlink all' => 'Odepnij wszystko',
+    'Unlink all CRM relations from this email' => 'Odepnij wszystkie powiązania CRM od tej wiadomości',
+    'Search CRM to link (contact, company, project, ticket)...' =>
+        'Szukaj w CRM, aby powiązać (kontakt, firma, projekt, zgłoszenie)...',
+    'Move to folder' => 'Przenieś do folderu',
+    'Folder operation' => 'Operacja na folderze',
+    'Target folder' => 'Folder docelowy',
+    'Select character encoding if message text displays garbled characters.' =>
+        'Wybierz kodowanie znaków, jeśli treść wiadomości wyświetla niepoprawne znaki.',
+    'Attachments' => 'Załączniki',
+    'Reading view options' => 'Opcje widoku czytnika',
+    'Bcc short' => 'UDW',
+    'Drop files here to attach' => 'Upuść pliki tutaj, aby dodać załączniki',
+    'Drag & drop files here or click to attach' => 'Przeciągnij i upuść pliki tutaj lub kliknij, aby dodać załączniki',
+    'Remove attachment' => 'Usuń załącznik',
 ];

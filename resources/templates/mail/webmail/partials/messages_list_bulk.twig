@@ -57,6 +57,17 @@
                     aria-label="{{ 'Add star'|trans }}">
                 <i class="bi bi-star text-warning" aria-hidden="true"></i>
             </button>
+            {% if not (is_archive_folder|default(false)) %}
+                <button type="button"
+                        class="btn btn-icon btn-sm btn-ghost-secondary webmail-bulk-action-btn"
+                        data-action="archive"
+                        data-bs-toggle="tooltip"
+                        data-bs-placement="top"
+                        title="{{ 'Move to archive'|trans }}"
+                        aria-label="{{ 'Move to archive'|trans }}">
+                    <i class="bi bi-archive text-success" aria-hidden="true"></i>
+                </button>
+            {% endif %}
             <button type="button"
                     class="btn btn-icon btn-sm btn-ghost-danger webmail-bulk-action-btn"
                     data-action="trash"

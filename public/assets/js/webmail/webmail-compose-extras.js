@@ -12,6 +12,8 @@
     const __t = (s) => (globalThis.AmmonlyUtils?.t || globalThis.t)?.(s) ?? s;
     const AUTOSAVE_INTERVAL_MS = 60000;
     const BASE_ATTACHMENT_KEYWORDS = ["attachment", "attached", "enclosed", "find attached"];
+    let isDirtyDraft = false;
+    let autosaveTimer = null;
 
     function resolveAttachmentKeywords() {
         const csvRaw = __t("mail_attachment_keywords_csv");
@@ -24,9 +26,6 @@
         return Array.from(new Set([...BASE_ATTACHMENT_KEYWORDS, ...localized]));
     }
 
-    let isDirtyDraft = false;
-    let autosaveTimer = null;
-
     function mergeFilesIntoComposeInput(newFiles) {
         const fileInput = /** @type {HTMLInputElement|null} */ (document.getElementById("compose-file-input"));
         if (!fileInput || !newFiles?.length || typeof DataTransfer === "undefined") return;
@@ -37,29 +36,39 @@
         fileInput.dispatchEvent(new Event("change", { bubbles: true }));
     }
 
+    function hasDraggedFiles(dt) {
+        if (!dt) return false;
+        return Array.from(dt.types || []).includes("Files") || Boolean(dt.files?.length);
+    }
+
     function initDragDropAndClipboardAttachments() {
-        document.addEventListener("dragover", function (e) {
+        document.addEventListener("dragover", (e) => {
             const dz = e.target instanceof Element ? e.target.closest("#webmail-compose-dropzone") : null;
-            if (dz && e.dataTransfer?.types?.includes("Files")) {
+            if (dz && hasDraggedFiles(e.dataTransfer)) {
                 e.preventDefault();
-                dz.classList.add("border", "border-primary");
+                if (e.dataTransfer) e.dataTransfer.dropEffect = "copy";
+                dz.classList.add("is-dragover");
             }
         });
-        document.addEventListener("dragleave", function (e) {
+        document.addEventListener("dragleave", (e) => {
             const dz = e.target instanceof Element ? e.target.closest("#webmail-compose-dropzone") : null;
-            dz?.classList.remove("border", "border-primary");
+            const rel = e.relatedTarget instanceof Node ? e.relatedTarget : null;
+            if (dz && (!rel || !dz.contains?.(rel))) dz.classList.remove("is-dragover");
         });
-        document.addEventListener("drop", function (e) {
+        document.addEventListener("drop", (e) => {
             const dz = e.target instanceof Element ? e.target.closest("#webmail-compose-dropzone") : null;
-            if (dz && e.dataTransfer?.files?.length) {
+            if (!dz) return;
+            dz.classList.remove("is-dragover");
+            if (!e._ammonlyComposeDropHandled && e.dataTransfer?.files?.length) {
+                e._ammonlyComposeDropHandled = true;
                 e.preventDefault();
-                dz.classList.remove("border", "border-primary");
                 mergeFilesIntoComposeInput(e.dataTransfer.files);
             }
         });
-        document.addEventListener("paste", function (e) {
+        document.addEventListener("paste", (e) => {
             const editor = e.target instanceof Element ? e.target.closest("#compose-editor-body") : null;
-            if (editor && e.clipboardData?.files?.length) {
+            if (editor && !e._ammonlyComposePasteHandled && e.clipboardData?.files?.length) {
+                e._ammonlyComposePasteHandled = true;
                 e.preventDefault();
                 mergeFilesIntoComposeInput(e.clipboardData.files);
             }
@@ -82,32 +91,24 @@
     }
 
     function shouldWarnMissingAttachment(form) {
-        if (countActiveAttachments(form) > 0) {
-            return false;
-        }
+        if (countActiveAttachments(form) > 0) return false;
         const fmtInput = /** @type {HTMLInputElement|null} */ (form.querySelector("#compose-editor-format"));
-        const isPlain = fmtInput?.value === "text";
         const plainArea = /** @type {HTMLTextAreaElement|null} */ (form.querySelector("#compose-plaintext-body"));
         const editor = form.querySelector("#compose-editor-body");
-        const authoredText = isPlain
+        const authoredText = fmtInput?.value === "text"
             ? (plainArea?.value || "").toLowerCase()
             : stripQuotedTextFromHtml(editor?.innerHTML || "");
-
         return resolveAttachmentKeywords().some((kw) => authoredText.includes(kw));
     }
 
     function initAttachmentReminder() {
-        document.addEventListener("htmx:beforeRequest", function (evt) {
+        document.addEventListener("htmx:beforeRequest", (evt) => {
             const elt = evt.detail?.elt;
-            if (!elt || elt.id !== "webmail-compose-form") {
-                return;
-            }
+            if (!elt || elt.id !== "webmail-compose-form") return;
             root.AmmonlyWebmailCompose?.syncInputs?.();
             if (elt.dataset?.skipAttWarn !== "1" && shouldWarnMissingAttachment(elt)) {
                 evt.preventDefault();
-                if (elt.dataset) {
-                    elt.dataset.skipAttWarn = "1";
-                }
+                if (elt.dataset) elt.dataset.skipAttWarn = "1";
                 (root.AmmonlyUtils?.showToast || root.showToast)?.(
                     "warning",
                     __t("No file attached. Attach a file or click Send again to send without attachments.")
@@ -127,10 +128,7 @@
         const toggleBtn = document.getElementById("btn-compose-toggle-format");
         const textHidden = /** @type {HTMLInputElement|null} */ (document.getElementById("compose-body-text"));
         const htmlHidden = /** @type {HTMLInputElement|null} */ (document.getElementById("compose-body-html"));
-
-        if (!fmtInput || !editor || !plainArea) {
-            return;
-        }
+        if (!fmtInput || !editor || !plainArea) return;
 
         const richControlsSel = "[data-command], [data-select-command], [data-color-command], "
             + "[data-action='toggle-source-mode'], #btn-compose-add-link, [data-action='insert-table'], "
@@ -143,9 +141,7 @@
             sourceArea?.classList.add("d-none");
             plainArea.classList.remove("d-none");
             toggleBtn?.classList.replace("btn-ghost-secondary", "btn-primary");
-            toolbar?.querySelectorAll(richControlsSel).forEach((b) => {
-                b.setAttribute("disabled", "disabled");
-            });
+            toolbar?.querySelectorAll(richControlsSel).forEach((b) => b.setAttribute("disabled", "disabled"));
             root.AmmonlyWebmailCompose?.syncInputs?.();
             plainArea.focus();
         } else {
@@ -155,12 +151,8 @@
             plainArea.classList.add("d-none");
             editor.classList.remove("d-none");
             toggleBtn?.classList.replace("btn-primary", "btn-ghost-secondary");
-            toolbar?.querySelectorAll(richControlsSel).forEach((b) => {
-                b.removeAttribute("disabled");
-            });
-            if (htmlHidden) {
-                htmlHidden.value = editor.innerHTML;
-            }
+            toolbar?.querySelectorAll(richControlsSel).forEach((b) => b.removeAttribute("disabled"));
+            if (htmlHidden) htmlHidden.value = editor.innerHTML;
             editor.focus();
         }
     }
@@ -185,44 +177,32 @@
         const rawBody = fmtInput?.value === "text"
             ? (root.AmmonlyUtils?.escapeHtml || String)(plainArea?.value || "").replaceAll("\n", "<br>")
             : extractAuthoredHtmlForTemplate(htmlHidden?.value || "");
-        if (!rawBody.trim()) {
-            return;
-        }
+        if (!rawBody.trim()) return;
 
         const subjInput = /** @type {HTMLInputElement|null} */ (document.getElementById("compose-subject"));
         const rawTitle = (subjInput?.value?.trim() || __t("Canned response")).slice(0, 120);
         const csrf = root.AmmonlyWebmailTree?.getCsrfToken?.()
-            || document.querySelector("input[name='_csrf']")?.getAttribute("value")
-            || "";
+            || document.querySelector("input[name='_csrf']")?.getAttribute("value") || "";
         const url = globalThis.AmmonlyUtils?.prefixPath?.("/htmx/mail/templates/quick-save")
             || "/htmx/mail/templates/quick-save";
-
         const fd = new FormData();
         fd.append("name", rawTitle);
         fd.append("subject", subjInput?.value?.trim() || rawTitle);
         fd.append("body_html", rawBody);
 
         globalThis.AmmonlyApiClient.raw(url, {
-            method: "POST",
-            headers: { "X-CSRF-Token": csrf },
-            body: fd,
+            method: "POST", headers: { "X-CSRF-Token": csrf }, body: fd,
         }).then((resp) => {
-            if (!resp.ok) {
-                throw new Error("quick_save_denied");
-            }
+            if (!resp.ok) throw new Error("quick_save_denied");
             return resp.text();
         }).then((btnHtml) => {
             const list = document.getElementById("webmail-compose-templates-list")
                 || document.getElementById("webmail-canned-responses-list");
             if (list && btnHtml.trim()) {
                 const holder = document.createElement("div");
-                if (globalThis.AmmonlyHtmlSanitizer?.setSanitizedHtml) {
-                    globalThis.AmmonlyHtmlSanitizer.setSanitizedHtml(holder, btnHtml);
-                }
+                globalThis.AmmonlyHtmlSanitizer?.setSanitizedHtml?.(holder, btnHtml);
                 const firstBtn = holder.querySelector(".btn-insert-email-template");
-                if (firstBtn) {
-                    list.prepend(firstBtn);
-                }
+                if (firstBtn) list.prepend(firstBtn);
             }
             (root.AmmonlyUtils?.showToast || root.showToast)?.("success", __t("Canned response saved."));
         }).catch((err) => {
@@ -232,7 +212,7 @@
     }
 
     function initDraftAutosave() {
-        document.addEventListener("input", function (e) {
+        document.addEventListener("input", (e) => {
             const t = e.target;
             if (t instanceof HTMLElement && t.closest("#webmail-compose-form")) {
                 isDirtyDraft = true;
@@ -245,7 +225,7 @@
             }
         });
         if (autosaveTimer) clearInterval(autosaveTimer);
-        autosaveTimer = setInterval(function () {
+        autosaveTimer = setInterval(() => {
             const draftBtn = document.getElementById("webmail-compose-save-draft-btn");
             if (!draftBtn || !isDirtyDraft || !root.htmx) return;
             isDirtyDraft = false;
@@ -263,9 +243,9 @@
             return;
         }
         if (!sigBox) {
-            sigBox = document.createElement("div");
-            sigBox.id = "compose-active-signature";
-            sigBox.className = "webmail-signature-container";
+            sigBox = Object.assign(document.createElement("div"), {
+                id: "compose-active-signature", className: "webmail-signature-container",
+            });
             const quoteAnchor = editor.querySelector?.("blockquote, .gmail_quote, details.mail-quote-details");
             if (quoteAnchor?.parentNode === editor && typeof editor.insertBefore === "function") {
                 editor.insertBefore(sigBox, quoteAnchor);
@@ -288,8 +268,7 @@
 
     function openComposeSignatureSettings() {
         const { mailboxId } = resolveSelectedComposeSignature();
-        const fallbackId = document.querySelector("input[name='mailbox_id']")?.getAttribute("value") || "";
-        const id = mailboxId || fallbackId;
+        const id = mailboxId || document.querySelector("input[name='mailbox_id']")?.getAttribute("value") || "";
         if (!id || !root.htmx?.ajax) return;
         const rawUrl = "/htmx/mail/settings?mailbox_id=" + encodeURIComponent(id) + "&tab=signature";
         const url = globalThis.AmmonlyUtils?.prefixPath?.(rawUrl) || rawUrl;
@@ -306,11 +285,8 @@
             return;
         }
         const { rawSig } = resolveSelectedComposeSignature();
-        if (!rawSig.trim()) {
-            openComposeSignatureSettings();
-            return;
-        }
-        applySignatureHtmlToEditor(editor, rawSig);
+        if (!rawSig.trim()) openComposeSignatureSettings();
+        else applySignatureHtmlToEditor(editor, rawSig);
     }
 
     function syncMailboxSignatureOnSelect(selectEl) {
@@ -333,11 +309,9 @@
         const detail = evt?.detail || {};
         const mboxId = detail.mailbox_id ? String(detail.mailbox_id) : "";
         const newSig = typeof detail.signature_html === "string" ? detail.signature_html : "";
-        if (!mboxId) return;
-        const selectEl = document.getElementById("compose-from-mailbox");
+        const selectEl = mboxId ? document.getElementById("compose-from-mailbox") : null;
         if (selectEl instanceof HTMLSelectElement) {
-            const matchingOpt = selectEl.querySelector?.('option[value="' + mboxId + '"]');
-            matchingOpt?.setAttribute?.("data-signature", newSig);
+            selectEl.querySelector?.('option[value="' + mboxId + '"]')?.setAttribute?.("data-signature", newSig);
             if (String(selectEl.value) === mboxId) {
                 applySignatureHtmlToEditor(document.getElementById("compose-editor-body"), newSig);
             }
@@ -349,20 +323,19 @@
         initAttachmentReminder();
         initDraftAutosave();
         document.body?.addEventListener("mailSettingsSaved", handleMailSettingsSaved);
-
-        document.addEventListener("htmx:afterRequest", function (e) {
+        document.addEventListener("htmx:afterRequest", (e) => {
             const elt = e.detail?.elt;
             if (elt instanceof Element && elt.getAttribute("hx-post")?.endsWith("/htmx/mail/messages/import")) {
                 const fileIn = /** @type {HTMLInputElement|null} */ (elt.querySelector("input[name='eml_files[]']"));
                 if (fileIn) fileIn.value = "";
             }
         });
-        document.addEventListener("change", function (e) {
+        document.addEventListener("change", (e) => {
             if (e.target instanceof Element && e.target.id === "compose-from-mailbox") {
                 syncMailboxSignatureOnSelect(/** @type {HTMLSelectElement} */ (e.target));
             }
         });
-        document.addEventListener("click", function (e) {
+        document.addEventListener("click", (e) => {
             const target = e.target instanceof Element ? e.target : null;
             if (!target) return;
             const actions = [
@@ -382,12 +355,8 @@
     }
 
     root.AmmonlyWebmailComposeExtras = {
-        init,
-        shouldWarnMissingAttachment,
-        toggleComposeFormat,
-        toggleComposeSignature,
-        openComposeSignatureSettings,
-        extractAuthoredHtmlForTemplate,
-        saveCurrentAsCannedResponse,
+        init, shouldWarnMissingAttachment, toggleComposeFormat,
+        toggleComposeSignature, openComposeSignatureSettings,
+        extractAuthoredHtmlForTemplate, saveCurrentAsCannedResponse,
     };
 })(globalThis);

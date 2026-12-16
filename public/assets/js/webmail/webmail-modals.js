@@ -1,5 +1,4 @@
 /** @license For full copyright and license information, please see the LICENSE.md file. */
-
 "use strict";
 
 /**
@@ -9,6 +8,7 @@
 
 (function (root) {
     const DIR_ORDER = ["auto", "ltr", "rtl"];
+    const DIR_ICONS = { auto: "bi-arrow-left-right", ltr: "bi-text-left", rtl: "bi-text-right" };
     const BAD_STYLE_RE = /<\s*\/?\s*style|@import|expression\s*\(|javascript\s*:/i;
     const escapeHtml = (str) => (globalThis.AmmonlyUtils?.escapeHtml
         ? globalThis.AmmonlyUtils.escapeHtml(str)
@@ -30,10 +30,7 @@
         try {
             const css = root.atob(cssB64);
             return BAD_STYLE_RE.test(css) ? "" : '<style id="ammonly-reader-styles">' + css + "</style>";
-        } catch (err) {
-            root.AmmonlyDebug?.(err);
-            return "";
-        }
+        } catch (err) { root.AmmonlyDebug?.(err); return ""; }
     }
 
     function readIframeSrcdoc(iframe) {
@@ -52,6 +49,9 @@
         if (!key) return;
         try { localStorage.setItem(key, val); } catch (err) { root.AmmonlyDebug?.(err); }
     }
+    function pickText(primarySel, fallbackSel) {
+        return (document.querySelector(primarySel) || document.querySelector(fallbackSel))?.textContent?.trim() || "";
+    }
 
     function buildPrintDocumentHtml(iframe, plainEl) {
         const srcdoc = readIframeSrcdoc(iframe);
@@ -59,15 +59,14 @@
         const imagesUnlocked = /\bimg-src(?:\s|&#x20;)+https(?::|&#x3a;)/i.test(srcdoc);
         const mailStyleMatch = srcdoc.match(/<style\s+id="ammonly-mail-styles">([\s\S]*?)<\/style>/i);
         const mailCssTag = (!mailStyleMatch || BAD_STYLE_RE.test(mailStyleMatch[1]))
-            ? ""
-            : '<style id="ammonly-mail-styles">' + mailStyleMatch[1] + "</style>";
+            ? "" : '<style id="ammonly-mail-styles">' + mailStyleMatch[1] + "</style>";
         const iframeCssHref = globalThis.AmmonlyUtils?.prefixPath?.("/assets/css/webmail-iframe.css")
             || "/assets/css/webmail-iframe.css";
-        const subject = document.querySelector(".webmail-preview-meta h3")?.textContent?.trim()
+        const subject = pickText("[data-mail-meta='subject']", ".webmail-preview-meta h3")
             || translate("mail.no_subject", "(No subject)");
-        const sender = document.querySelector(".webmail-preview-meta .fw-semibold.small")?.textContent?.trim() || "";
-        const date = document.querySelector(".webmail-preview-meta .text-nowrap")?.textContent?.trim() || "";
-        const to = document.querySelector(".webmail-preview-meta .extra-small")?.textContent?.trim() || "";
+        const sender = pickText("[data-mail-meta='from'] .fw-semibold", ".webmail-preview-meta .fw-semibold.small");
+        const date = pickText("[data-mail-meta='date'] .text-nowrap", ".webmail-preview-meta .text-nowrap");
+        const to = pickText("[data-mail-meta='to']", ".webmail-preview-meta .extra-small");
         const toLine = to ? "<div><strong>" + escapeHtml(to) + "</strong></div>" : "";
         const headerHtml = '<div style="border-bottom: 2px solid #ccc; padding-bottom: 12px; margin-bottom: 20px;">'
             + '<h2 style="margin: 0 0 8px 0; font-size: 20px;">' + escapeHtml(subject) + "</h2>"
@@ -79,9 +78,11 @@
         const rawPlain = plainEl?.getAttribute?.("data-raw-text") || plainEl?.textContent || "";
         const bodyMatch = /<body[^>]*>([\s\S]*?)<\/body>/i.exec(srcdoc);
         const rawHtmlSource = bodyMatch ? bodyMatch[1] : srcdoc;
-        const cleanBody = iframe
-            ? sanitizePrintHtml(rawHtmlSource, imagesUnlocked)
-            : "<pre>" + escapeHtml(rawPlain) + "</pre>";
+        const bodyBox = document.querySelector?.(".webmail-preview-body-container");
+        const isPlainMode = !iframe || Boolean(iframe.classList?.contains?.("d-none"))
+            || bodyBox?.getAttribute?.("data-reader-format") === "text";
+        const cleanBody = !isPlainMode
+            ? sanitizePrintHtml(rawHtmlSource, imagesUnlocked) : "<pre>" + escapeHtml(rawPlain) + "</pre>";
         const imgSrcPolicy = imagesUnlocked ? "https: http: data: cid:" : "data: cid:";
         const cspMeta = '<meta http-equiv="Content-Security-Policy" '
             + "content=\"default-src 'none'; style-src 'self' 'unsafe-inline'; img-src " + imgSrcPolicy + ";\">"
@@ -103,12 +104,8 @@
             const runPrint = () => {
                 if (printed) return;
                 printed = true;
-                try {
-                    printFrame.contentWindow?.focus?.();
-                    printFrame.contentWindow?.print?.();
-                } finally {
-                    setTimeout(() => printFrame.remove(), 1000);
-                }
+                try { printFrame.contentWindow?.focus?.(); printFrame.contentWindow?.print?.(); }
+                finally { setTimeout(() => printFrame.remove(), 1000); }
             };
             printFrame.addEventListener?.("load", runPrint, { once: true });
             printFrame.srcdoc = buildPrintDocumentHtml(iframe, plainEl);
@@ -144,19 +141,18 @@
     };
 
     function syncQuoteDetailsState(srcdoc, collapsed) {
-        return collapsed
-            ? srcdoc.replace(
-                /<details\s+open(?:\s*="")?\s+class="mail-quote-details"/gi,
-                '<details class="mail-quote-details"'
-            )
-            : srcdoc.replace(/<details\s+class="mail-quote-details"/gi, '<details open class="mail-quote-details"');
+        return String(srcdoc || "").replace(/<details\b([^>]*)>/gi, function (full, attrs) {
+            if (!/\bmail-quote-details\b/i.test(attrs)) return full;
+            const stripped = attrs.replace(/\s+\bopen(?:\s*=\s*(?:"[^"]*"|'[^']*'|[^\s>]+))?/gi, "");
+            return collapsed ? "<details" + stripped + ">" : "<details open" + stripped + ">";
+        });
     }
 
     function setToggleButtonActiveState(selector, isActive) {
         const btn = document.querySelector?.(selector);
         if (!btn) return;
-        btn.classList?.toggle("btn-primary", isActive);
-        btn.classList?.toggle("btn-ghost-secondary", !isActive);
+        btn.classList?.toggle("is-active", isActive);
+        btn.classList?.remove?.("btn-primary", "btn-ghost-secondary");
         btn.setAttribute?.("aria-pressed", isActive ? "true" : "false");
     }
 
@@ -175,22 +171,15 @@
         const out = [];
         let inQuote = false;
         for (const line of String(rawText).split(/\r?\n/)) {
-            if (/^\s*>/.test(line)) {
-                if (!inQuote) out.push("[...]");
-                inQuote = true;
-            } else {
-                inQuote = false;
-                out.push(line);
-            }
+            if (/^\s*>/.test(line)) { if (!inQuote) out.push("[...]"); inQuote = true; }
+            else { inQuote = false; out.push(line); }
         }
         plainReader.textContent = out.join("\n");
         plainReader.setAttribute?.("data-collapse-quotes", "1");
     }
-
     function applyPlainTextThemeState(nextTheme) {
         document.querySelector?.(".webmail-preview-body-container")?.setAttribute?.("data-reader-theme", nextTheme);
     }
-
     function applyReaderIframeAttr(iframe, attrName, value) {
         const srcdoc = readIframeSrcdoc(iframe);
         const htmlTagMatch = srcdoc.match(/<html[^>]*>/i);
@@ -204,7 +193,6 @@
         if (attrName === "data-collapse-quotes") nextSrcdoc = syncQuoteDetailsState(nextSrcdoc, value === "1");
         if (nextSrcdoc !== srcdoc) writeIframeSrcdoc(iframe, nextSrcdoc);
     }
-
     function readCurrentReaderAttrState(attrName, iframe, plainReader, storageKey) {
         if (iframe) {
             const m = readIframeSrcdoc(iframe).match(/<html[^>]*>/i);
@@ -222,6 +210,37 @@
         }
         return readStorageSafe(storageKey);
     }
+
+    root.webmailToggleReaderFormat = function () {
+        const box = document.querySelector?.(".webmail-preview-body-container") || null;
+        const iframe = document.getElementById("webmail-message-body-iframe");
+        const plainPane = document.getElementById("webmail-plain-text-pane");
+        const btn = document.querySelector?.("[data-action='toggle-reader-format']") || null;
+        const curFmt = box?.getAttribute?.("data-reader-format")
+            || (plainPane && !plainPane.classList?.contains?.("d-none") ? "text" : "html");
+        const isPlain = curFmt !== "text";
+        box?.setAttribute?.("data-reader-format", isPlain ? "text" : "html");
+        plainPane?.classList?.toggle?.("d-none", !isPlain);
+        iframe?.classList?.toggle?.("d-none", isPlain);
+        setToggleButtonActiveState("[data-action='toggle-reader-format']", isPlain);
+        const nextLbl = btn?.getAttribute?.(isPlain ? "data-label-html" : "data-label-text") || "";
+        if (nextLbl && btn) {
+            btn.setAttribute?.("title", nextLbl);
+            btn.setAttribute?.("aria-label", nextLbl);
+        }
+    };
+
+    root.webmailToggleReaderHeaders = function (actionEl) {
+        const btn = actionEl || document.querySelector?.("[data-action='toggle-reader-headers']") || null;
+        const targetId = btn?.getAttribute?.("data-headers-target") || btn?.getAttribute?.("aria-controls") || "";
+        const panel = (targetId && document.getElementById(targetId))
+            || document.querySelector?.(".webmail-preview-meta .collapse") || null;
+        if (!panel) return;
+        const nextOpen = !panel.classList?.contains?.("show");
+        panel.classList?.toggle?.("show", nextOpen);
+        btn?.classList?.toggle?.("is-active", nextOpen);
+        btn?.setAttribute?.("aria-expanded", nextOpen ? "true" : "false");
+    };
 
     root.webmailToggleReaderAttr = function (attrName, toggleValue, storageKey) {
         const iframe = document.getElementById("webmail-message-body-iframe");
@@ -250,10 +269,7 @@
             const orig = label.textContent;
             label.textContent = globalThis.__t ? globalThis.__t("common.copied", "Copied!") : "Copied!";
             btn.classList.add("text-success");
-            setTimeout(function () {
-                label.textContent = orig;
-                btn.classList.remove("text-success");
-            }, 2000);
+            setTimeout(() => { label.textContent = orig; btn.classList.remove("text-success"); }, 2000);
         });
     };
 
@@ -270,11 +286,11 @@
     root.webmailCloseMailboxUnassignModal = () => closeModalById("webmail-mailbox-unassign-modal");
 
     function resolveCurrentReaderDirection(iframe, plainReader, dirBadge) {
+        const dirBtn = document.querySelector?.("[data-action='toggle-reader-dir']");
         const candidates = [
-            dirBadge?.getAttribute?.("data-reader-dir"),
+            dirBtn?.getAttribute?.("data-reader-dir"), dirBadge?.getAttribute?.("data-reader-dir"),
             iframe ? readIframeSrcdoc(iframe).match(/<html[^>]*\bdir="([^"]*)"/i)?.[1] : "",
-            plainReader?.getAttribute?.("dir"),
-            dirBadge?.textContent?.trim(),
+            plainReader?.getAttribute?.("dir"), dirBadge?.textContent?.trim(),
             readStorageSafe("ammonly_webmail_reader_dir"),
         ];
         for (const raw of candidates) {
@@ -283,15 +299,17 @@
         }
         return "auto";
     }
-
     function syncDirectionBadgeAndButton(dirBadge, dir) {
         if (dirBadge) {
             dirBadge.setAttribute?.("data-reader-dir", dir);
             dirBadge.textContent = dir === "auto" ? "Auto" : dir.toUpperCase();
         }
+        const dirBtn = document.querySelector?.("[data-action='toggle-reader-dir']");
+        dirBtn?.setAttribute?.("data-reader-dir", dir);
+        const iconEl = dirBtn?.querySelector?.("[data-reader-dir-icon]");
+        if (iconEl) iconEl.className = "bi " + (DIR_ICONS[dir] || DIR_ICONS.auto);
         setToggleButtonActiveState("[data-action='toggle-reader-dir']", dir !== "auto");
     }
-
     root.webmailCycleReaderDirection = function () {
         const plainReader = document.querySelector?.(".webmail-plain-text-reader") || null;
         const iframe = document.getElementById("webmail-message-body-iframe");
@@ -303,7 +321,6 @@
         syncDirectionBadgeAndButton(dirBadge, nextDir);
         writeStorageSafe("ammonly_webmail_reader_dir", nextDir);
     };
-
     function syncSavedReaderPreferences() {
         const iframe = document.getElementById("webmail-message-body-iframe");
         const plainReader = document.querySelector?.(".webmail-plain-text-reader") || null;
@@ -312,7 +329,6 @@
         let savedTheme = readStorageSafe("ammonly_webmail_reader_theme") === "dark" ? "dark" : "light";
         if (hostTheme === "wcag") savedTheme = "wcag";
         const collapseQuotes = readStorageSafe("ammonly_webmail_collapse_quotes") === "1";
-
         if (iframe) {
             applyReaderIframeAttr(iframe, "data-theme", savedTheme);
             if (collapseQuotes) applyReaderIframeAttr(iframe, "data-collapse-quotes", "1");
@@ -321,7 +337,6 @@
         setToggleButtonActiveState("[data-action='toggle-reader-theme']", savedTheme === "dark");
         if (collapseQuotes) applyPlainTextQuotesState(plainReader, true);
         setToggleButtonActiveState("[data-action='toggle-reader-quotes']", collapseQuotes);
-
         const savedDir = readStorageSafe("ammonly_webmail_reader_dir");
         if (savedDir && DIR_ORDER.includes(savedDir)) {
             if (iframe) applyReaderIframeAttr(iframe, "dir", savedDir);
@@ -336,10 +351,8 @@
         });
         document.addEventListener("click", function (evt) {
             const id = evt.target instanceof Element ? evt.target.id : "";
-            if (
-                id === "webmail-attachment-backdrop" || id === "webmail-source-backdrop"
-                || id === "webmail-attachment-preview-modal" || id === "webmail-message-source-modal"
-            ) {
+            if (["webmail-attachment-backdrop", "webmail-source-backdrop",
+                "webmail-attachment-preview-modal", "webmail-message-source-modal"].includes(id)) {
                 root.webmailCloseSourceModal?.();
             }
         });
@@ -354,10 +367,8 @@
         const folderPath = activeLink?.getAttribute("data-folder-path");
         if (mboxId) currentUrl.searchParams.set("mailbox_id", mboxId);
         if (folderPath) currentUrl.searchParams.set("folder", folderPath);
-        const availW = root.screen?.availWidth || 1280;
-        const availH = root.screen?.availHeight || 800;
-        const w = Math.min(1400, availW);
-        const h = Math.min(900, availH);
+        const availW = root.screen?.availWidth || 1280, availH = root.screen?.availHeight || 800;
+        const w = Math.min(1400, availW), h = Math.min(900, availH);
         const feat = `width=${w},height=${h},left=${Math.max(0, Math.round((availW - w) / 2))},`
             + `top=${Math.max(0, Math.round((availH - h) / 2))},resizable=yes,scrollbars=yes,status=no,toolbar=no`;
         root.open(currentUrl.toString(), "ammonly_webmail_standalone", feat)?.focus?.();

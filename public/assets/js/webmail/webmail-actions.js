@@ -39,6 +39,9 @@
         const uids = selectedRows.map((r) => r.getAttribute("data-uid")).filter(Boolean);
         if (uids.length === 0 && !isAllScope) return;
 
+        const affectsActivePreview = (action === "archive" || action === "trash")
+            && (isAllScope || selectedRows.some((r) => r.classList.contains("active")));
+
         const formData = new FormData();
         formData.append("mailbox_id", mailboxId);
         formData.append("folder", folder);
@@ -55,6 +58,9 @@
         globalThis.AmmonlyApiClient.raw(actionUrl, {
             method: "POST", headers: { "X-CSRF-Token": getCsrf() }, body: formData
         }).then(function () {
+            if (affectsActivePreview) {
+                root.AmmonlyWebmailMessages?.renderEmptyPreviewPlaceholder?.();
+            }
             document.body.dispatchEvent(new CustomEvent("webmailMessageActionCompleted", { detail: { action } }));
         }).catch(function (err) {
             globalThis.AmmonlyDebug?.(err);
@@ -184,140 +190,71 @@
         return root.innerWidth < 768 || Boolean(ws && ws.clientWidth > 0 && ws.clientWidth <= 1040);
     }
 
+    const DIRECT_ACTION_HANDLERS = {
+        "toggle-folders": () => {
+            const ws = document.getElementById("webmail-workspace");
+            if (isDrawerFoldersMode(ws)) {
+                document.getElementById("webmail-folders-pane")?.classList.remove("is-collapsed");
+                ws?.classList.toggle("is-mobile-folders-open");
+            } else {
+                ws?.classList.remove("is-mobile-folders-open");
+                root.webmailToggleFoldersPane?.();
+            }
+        },
+        "back-to-list": () => {
+            document.getElementById("webmail-workspace")?.classList.remove("is-viewing-message");
+            if (root.history.state?.webmailMobileView === "preview") root.history.back();
+        },
+        "open-standalone": () => root.webmailOpenStandalone?.(),
+        "fetch-new-mail": () => root.webmailFetchNewMail?.(),
+        "print-message": () => root.webmailPrintMessage?.(),
+        "prev-message": () => root.webmailSelectPrevMessage?.(),
+        "next-message": () => root.webmailSelectNextMessage?.(),
+        "close-compose": () => document.getElementById("webmail-compose-container")?.replaceChildren(),
+        "submit-compose": () => document.getElementById("webmail-compose-submit-btn")?.click(),
+        "trigger-file-upload": () => document.getElementById("compose-file-input")?.click(),
+        "close-settings": () => document.getElementById("webmail-settings-modal-container")?.replaceChildren(),
+        "close-source-modal": () => root.webmailCloseSourceModal?.(),
+        "close-attachment-preview": () => root.webmailCloseSourceModal?.(),
+        "preview-zoom-in": () => root.webmailTransformPreviewImage?.(25, 0, false),
+        "preview-zoom-out": () => root.webmailTransformPreviewImage?.(-25, 0, false),
+        "preview-zoom-reset": () => root.webmailTransformPreviewImage?.(0, 0, true),
+        "preview-rotate-left": () => root.webmailTransformPreviewImage?.(0, -90, false),
+        "preview-rotate-right": () => root.webmailTransformPreviewImage?.(0, 90, false),
+        "toggle-reader-format": () => root.webmailToggleReaderFormat?.(),
+        "toggle-reader-theme": () => root.webmailToggleReaderAttr?.(
+            "data-theme", "dark", "ammonly_webmail_reader_theme"
+        ),
+        "toggle-reader-quotes": () => root.webmailToggleReaderAttr?.(
+            "data-collapse-quotes", "1", "ammonly_webmail_collapse_quotes"
+        ),
+        "toggle-reader-dir": () => root.webmailCycleReaderDirection?.(),
+        "toggle-reader-headers": (actionEl) => root.webmailToggleReaderHeaders?.(actionEl),
+        "dismiss-mdn-banner": (actionEl) => {
+            const bannerId = actionEl.getAttribute("data-target-id");
+            if (bannerId) document.getElementById(bannerId)?.remove();
+        },
+        "copy-source": (actionEl) => root.webmailCopySourceToClipboard?.(actionEl),
+        "close-mailbox-info": () => root.webmailCloseMailboxInfoModal?.(),
+        "close-mailbox-unassign": () => root.webmailCloseMailboxUnassignModal?.(),
+        "close-folder-modal": () => root.webmailCloseFolderModal?.(),
+        "close-folder-delete": () => root.webmailCloseFolderDeleteModal?.(),
+        "open-webmail-shortcuts": () => root.AmmonlyWebmailShortcuts?.openCheatsheetModal?.(),
+        "open-webmail-folder-move-modal": () => root.AmmonlyWebmailPreviewToolbar?.openModal?.(
+            "webmail-move-folder-modal", "#webmail-target-folder-select"
+        ),
+        "open-webmail-charset-modal": () => root.AmmonlyWebmailPreviewToolbar?.openModal?.(
+            "webmail-charset-modal", "#webmail-charset-select"
+        ),
+        "add-sieve-rule": () => addSieveRuleRow(),
+        "remove-sieve-rule": (actionEl) => removeSieveRuleRow(actionEl)
+    };
+
     function executeWebmailAction(action, actionEl, e) {
-        switch (action) {
-            case "toggle-folders": {
-                e.preventDefault();
-                const ws = document.getElementById("webmail-workspace");
-                if (isDrawerFoldersMode(ws)) {
-                    document.getElementById("webmail-folders-pane")?.classList.remove("is-collapsed");
-                    ws?.classList.toggle("is-mobile-folders-open");
-                } else {
-                    ws?.classList.remove("is-mobile-folders-open");
-                    root.webmailToggleFoldersPane?.();
-                }
-                break;
-            }
-            case "back-to-list":
-                e.preventDefault();
-                document.getElementById("webmail-workspace")?.classList.remove("is-viewing-message");
-                if (root.history.state?.webmailMobileView === "preview") {
-                    root.history.back();
-                }
-                break;
-            case "open-standalone":
-                e.preventDefault();
-                root.webmailOpenStandalone?.();
-                break;
-            case "fetch-new-mail":
-                e.preventDefault();
-                root.webmailFetchNewMail?.();
-                break;
-            case "print-message":
-                e.preventDefault();
-                root.webmailPrintMessage?.();
-                break;
-            case "prev-message":
-                e.preventDefault();
-                root.webmailSelectPrevMessage?.();
-                break;
-            case "next-message":
-                e.preventDefault();
-                root.webmailSelectNextMessage?.();
-                break;
-            case "close-compose":
-                e.preventDefault();
-                document.getElementById("webmail-compose-container")?.replaceChildren();
-                break;
-            case "submit-compose":
-                e.preventDefault();
-                document.getElementById("webmail-compose-submit-btn")?.click();
-                break;
-            case "trigger-file-upload":
-                e.preventDefault();
-                document.getElementById("compose-file-input")?.click();
-                break;
-            case "close-settings":
-                e.preventDefault();
-                document.getElementById("webmail-settings-modal-container")?.replaceChildren();
-                break;
-            case "close-source-modal":
-            case "close-attachment-preview":
-                e.preventDefault();
-                root.webmailCloseSourceModal?.();
-                break;
-            case "preview-zoom-in":
-                e.preventDefault();
-                root.webmailTransformPreviewImage?.(25, 0, false);
-                break;
-            case "preview-zoom-out":
-                e.preventDefault();
-                root.webmailTransformPreviewImage?.(-25, 0, false);
-                break;
-            case "preview-zoom-reset":
-                e.preventDefault();
-                root.webmailTransformPreviewImage?.(0, 0, true);
-                break;
-            case "preview-rotate-left":
-                e.preventDefault();
-                root.webmailTransformPreviewImage?.(0, -90, false);
-                break;
-            case "preview-rotate-right":
-                e.preventDefault();
-                root.webmailTransformPreviewImage?.(0, 90, false);
-                break;
-            case "toggle-reader-theme":
-                e.preventDefault();
-                root.webmailToggleReaderAttr?.("data-theme", "dark", "ammonly_webmail_reader_theme");
-                break;
-            case "toggle-reader-quotes":
-                e.preventDefault();
-                root.webmailToggleReaderAttr?.("data-collapse-quotes", "1", "ammonly_webmail_collapse_quotes");
-                break;
-            case "toggle-reader-dir":
-                e.preventDefault();
-                root.webmailCycleReaderDirection?.();
-                break;
-            case "dismiss-mdn-banner": {
-                e.preventDefault();
-                const bannerId = actionEl.getAttribute("data-target-id");
-                if (bannerId) {
-                    document.getElementById(bannerId)?.remove();
-                }
-                break;
-            }
-            case "copy-source":
-                e.preventDefault();
-                root.webmailCopySourceToClipboard?.(actionEl);
-                break;
-            case "close-mailbox-info":
-                e.preventDefault();
-                root.webmailCloseMailboxInfoModal?.();
-                break;
-            case "close-mailbox-unassign":
-                e.preventDefault();
-                root.webmailCloseMailboxUnassignModal?.();
-                break;
-            case "close-folder-modal":
-                e.preventDefault();
-                root.webmailCloseFolderModal?.();
-                break;
-            case "close-folder-delete":
-                e.preventDefault();
-                root.webmailCloseFolderDeleteModal?.();
-                break;
-            case "open-webmail-shortcuts":
-                e.preventDefault();
-                root.AmmonlyWebmailShortcuts?.openCheatsheetModal?.();
-                break;
-            case "add-sieve-rule":
-                e.preventDefault();
-                addSieveRuleRow();
-                break;
-            case "remove-sieve-rule":
-                e.preventDefault();
-                removeSieveRuleRow(actionEl);
-                break;
+        const handler = DIRECT_ACTION_HANDLERS[action];
+        if (handler) {
+            e.preventDefault();
+            handler(actionEl);
         }
     }
 

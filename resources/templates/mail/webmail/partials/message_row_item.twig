@@ -76,7 +76,19 @@
                     {{ msg.dateRelative|default(msg.date)|e('html') }}
                 </span>
             </div>
-            <div class="webmail-row-actions d-flex align-items-center gap-1 mt-1">
+            <div class="webmail-row-actions d-flex align-items-center mt-1">
+                {% if not (is_archive_folder|default(false)) %}
+                    <button type="button"
+                            class="btn btn-icon btn-sm btn-ghost-secondary webmail-quick-archive-btn"
+                            title="{{ 'Move to archive'|trans }}"
+                            aria-label="{{ 'Move to archive'|trans }}"
+                            data-action="archive"
+                            data-uid="{{ msg.uid }}"
+                            data-folder="{{ currentFolder|e('html_attr') }}"
+                            data-mailbox-id="{{ mailbox_id }}">
+                        <i class="bi bi-archive text-body-secondary" aria-hidden="true"></i>
+                    </button>
+                {% endif %}
                 {% if msg.isSeen %}
                     <button type="button"
                             class="btn btn-icon btn-sm btn-ghost-secondary webmail-quick-seen-btn is-seen"
@@ -124,7 +136,7 @@
                     </button>
                 {% endif %}
                 <input type="checkbox"
-                       class="form-check-input webmail-row-checkbox m-0"
+                       class="form-check-input webmail-row-checkbox"
                        data-uid="{{ msg.uid }}"
                        title="{{ 'Select message'|trans }}"
                        aria-label="{{ 'Select message'|trans }}">

@@ -68,7 +68,8 @@ final readonly class WebmailRichContentInspector
         $cssPath = dirname(__DIR__, 7) . '/public/assets/css/webmail-iframe.css';
         $rawCss = is_file($cssPath) ? (string) file_get_contents($cssPath) : '';
         if ($rawCss === '') {
-            $rawCss = 'body{background:#fff;color:#202124;margin:16px}'
+            $rawCss = 'body{background:#fff;color:#202124;margin:0;padding:8px 12px 16px}'
+                . 'body>:first-child{margin-top:0}'
                 . '[data-theme="dark"] body{background:#1a2234;color:#e2e8f0}'
                 . '[data-collapse-quotes="1"] blockquote{max-height:28px;overflow:hidden}';
         }

@@ -2,53 +2,54 @@
 
 {#
   @file resources/templates/mail/webmail/partials/message_relations_search_results.twig
-  @description Search candidate results list for interactive CRM relation linking.
+  @description Upward-opening unified CRM omnibox search results with entity type badges & 1-click linking.
 #}
-{% set is_bar = (view|default('drawer') == 'bar') %}
-{% set target_selector = is_bar ? ('#webmail-relations-bar-' ~ uid) : ('#webmail-relations-drawer-content-' ~ uid) %}
-{% set swap_mode = is_bar ? 'outerHTML' : 'innerHTML' %}
+{% set type_meta_map = {
+    contact: { icon: 'bi-person-vcard', color: 'info', label: 'Contact'|trans },
+    company: { icon: 'bi-building', color: 'primary', label: 'Company'|trans },
+    partner: { icon: 'bi-people', color: 'azure', label: 'Partner'|trans },
+    project: { icon: 'bi-kanban', color: 'success', label: 'Project'|trans },
+    contract: { icon: 'bi-file-earmark-check', color: 'success', label: 'Contract'|trans },
+    opportunity: { icon: 'bi-graph-up-arrow', color: 'success', label: 'Opportunity'|trans },
+    task: { icon: 'bi-check2-square', color: 'warning', label: 'Task'|trans },
+    ticket: { icon: 'bi-ticket-detailed', color: 'warning', label: 'Ticket'|trans }
+} %}
 {% if candidates is empty %}
-    <div class="p-2 text-body-secondary small fst-italic border rounded bg-body-tertiary mt-1">
+    <div class="p-2 text-body-secondary small fst-italic border rounded bg-body-tertiary mb-1 shadow-sm">
         {{ 'No matching records found.'|trans }}
     </div>
 {% else %}
-    <div class="list-group list-group-flush border rounded shadow-sm mt-1 webmail-relations-search-list">
+    <div class="list-group list-group-flush border rounded shadow-sm mb-1 webmail-relations-search-list">
         {% for item in candidates %}
+            {% set meta = type_meta_map[item.type]|default({
+                icon: 'bi-link-45deg',
+                color: 'secondary',
+                label: item.type|capitalize
+            }) %}
             {% set linkVals = {
                 mailbox_id: mailbox_id,
                 folder: folder,
                 uid: uid,
                 type: item.type,
                 record_id: item.id,
-                view: (is_bar ? 'bar' : 'drawer')
+                view: 'bar'
             }|json_encode(15) %}
             <button type="button"
-                    class="list-group-item list-group-item-action d-flex align-items-center justify-content-between p-2"
-                    hx-post="/htmx/mail/message/relations/link"
+                    class="list-group-item list-group-item-action d-flex align-items-center
+                           justify-content-between gap-2 px-2.5 py-1.5"
+                    hx-post="{{ (base_path|default('')) ~ '/htmx/mail/message/relations/link' }}"
                     hx-vals='{{ linkVals|e('html_attr') }}'
-                    hx-target="{{ target_selector }}"
-                    hx-swap="{{ swap_mode }}">
+                    hx-target="#webmail-relations-bar-{{ uid|e('html_attr') }}"
+                    hx-swap="outerHTML">
                 <div class="d-flex align-items-center gap-2 min-w-0">
-                    {% if item.type == 'contact' %}
-                        <i class="bi bi-person text-info flex-shrink-0" aria-hidden="true"></i>
-                    {% elseif item.type == 'company' %}
-                        <i class="bi bi-building text-primary flex-shrink-0" aria-hidden="true"></i>
-                    {% elseif item.type == 'partner' %}
-                        <i class="bi bi-people text-azure flex-shrink-0" aria-hidden="true"></i>
-                    {% elseif item.type == 'project' %}
-                        <i class="bi bi-kanban text-success flex-shrink-0" aria-hidden="true"></i>
-                    {% elseif item.type == 'contract' %}
-                        <i class="bi bi-file-earmark-check text-success flex-shrink-0" aria-hidden="true"></i>
-                    {% elseif item.type == 'task' %}
-                        <i class="bi bi-check2-square text-warning flex-shrink-0" aria-hidden="true"></i>
-                    {% elseif item.type == 'ticket' %}
-                        <i class="bi bi-ticket-detailed text-danger flex-shrink-0" aria-hidden="true"></i>
-                    {% else %}
-                        <i class="bi bi-link-45deg text-secondary flex-shrink-0" aria-hidden="true"></i>
-                    {% endif %}
+                    <i class="bi {{ meta.icon|e('html_attr') }} text-{{ meta.color|e('html_attr') }} flex-shrink-0"
+                       aria-hidden="true"></i>
+                    <span class="badge bg-body-tertiary text-body-secondary border extra-small flex-shrink-0">
+                        {{ meta.label }}
+                    </span>
                     <div class="text-start min-w-0">
                         <div class="fw-semibold small text-truncate">{{ item.name|e('html') }}</div>
-                        {% if item.subtext %}
+                        {% if item.subtext and item.subtext != meta.label %}
                             <div class="text-body-secondary extra-small text-truncate">
                                 {{ item.subtext|e('html') }}
                             </div>

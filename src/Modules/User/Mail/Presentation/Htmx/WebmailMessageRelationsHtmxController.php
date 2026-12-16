@@ -28,9 +28,7 @@ use Yiisoft\User\CurrentUser;
 final readonly class WebmailMessageRelationsHtmxController
 {
     private const string TEMPLATE_RELATIONS_BAR = 'mail/webmail/partials/message_relations_bar.twig';
-    private const string TEMPLATE_RELATIONS_DRAWER = 'mail/webmail/partials/message_relations_drawer.twig';
     private const string TEMPLATE_RELATIONS_SEARCH = 'mail/webmail/partials/message_relations_search_results.twig';
-    private const string TRIGGER_RELATIONS_UPDATED = '{"relationsUpdated": true}';
 
     public function __construct(
         private TwigEnvironment $twig,
@@ -45,7 +43,7 @@ final readonly class WebmailMessageRelationsHtmxController
     /** Renders asynchronous CRM context associations bar. */
     public function messageRelations(ServerRequestInterface $request): ResponseInterface
     {
-        return $this->renderDetectedRelations($request, self::TEMPLATE_RELATIONS_BAR, false, false);
+        return $this->renderDetectedRelations($request, false);
     }
 
     /**
@@ -68,6 +66,7 @@ final readonly class WebmailMessageRelationsHtmxController
             $assoc = $this->associationService->detectAndAssociate($mailboxId, $folder, $uid, $userId, false, $ctx);
 
             return array_merge($assoc, [
+                'base_path' => $this->resolveBasePath($request),
                 'mailbox_id' => $mailboxId, 'folder' => $folder, 'uid' => $uid, 'rechecked' => false,
             ]);
         } catch (Exception $e) {
@@ -76,23 +75,15 @@ final readonly class WebmailMessageRelationsHtmxController
         }
     }
 
-    /** Renders dedicated CRM relations offcanvas drawer partial. */
-    public function messageRelationsDrawer(ServerRequestInterface $request): ResponseInterface
-    {
-        return $this->renderDetectedRelations($request, self::TEMPLATE_RELATIONS_DRAWER, false, false);
-    }
-
     /** Forces re-detection of CRM associations from message headers and body. */
     public function messageRelationsDetect(ServerRequestInterface $request): ResponseInterface
     {
-        return $this->renderDetectedRelations($request, self::TEMPLATE_RELATIONS_DRAWER, true, true);
+        return $this->renderDetectedRelations($request, true);
     }
 
     private function renderDetectedRelations(
         ServerRequestInterface $request,
-        string $template,
-        bool $forceRefresh,
-        bool $withTrigger
+        bool $forceRefresh
     ): ResponseInterface {
         $userId = (int) $this->currentUser->getId();
         $parsedBody = RequestValidationService::extractBody($request);
@@ -115,17 +106,15 @@ final readonly class WebmailMessageRelationsHtmxController
                 $forceRefresh,
                 $context
             );
-            $html = $this->twig->render($template, array_merge($associations, [
+            $html = $this->twig->render(self::TEMPLATE_RELATIONS_BAR, array_merge($associations, [
+                'base_path'  => $this->resolveBasePath($request),
                 'mailbox_id' => $mailboxId,
                 'folder'     => $folder,
                 'uid'        => $uid,
                 'rechecked'  => $forceRefresh,
             ]));
-            $response = $this->htmlResponse($html);
 
-            return $withTrigger
-                ? $response->withHeader('HX-Trigger', self::TRIGGER_RELATIONS_UPDATED)
-                : $response;
+            return $this->htmlResponse($html);
         } catch (Exception $e) {
             error_log('[WebmailMessageRelationsHtmxController] detectAndAssociate failed: ' . $e->getMessage());
             return $this->htmlResponse('');
@@ -160,16 +149,15 @@ final readonly class WebmailMessageRelationsHtmxController
                 $userId,
                 $context
             );
-            $view = (string) ($parsedBody['view'] ?? $queryParams['view'] ?? 'drawer');
-            $template = ($view === 'bar') ? self::TEMPLATE_RELATIONS_BAR : self::TEMPLATE_RELATIONS_DRAWER;
-            $html = $this->twig->render($template, array_merge($associations, [
+            $html = $this->twig->render(self::TEMPLATE_RELATIONS_BAR, array_merge($associations, [
+                'base_path'  => $this->resolveBasePath($request),
                 'mailbox_id' => $mailboxId,
                 'folder'     => $folder,
                 'uid'        => $uid,
                 'rechecked'  => false,
             ]));
 
-            return $this->htmlResponse($html)->withHeader('HX-Trigger', self::TRIGGER_RELATIONS_UPDATED);
+            return $this->htmlResponse($html);
         } catch (Exception $e) {
             error_log('[WebmailMessageRelationsHtmxController] linkRelation failed: ' . $e->getMessage());
             return $this->htmlResponse('');
@@ -197,32 +185,31 @@ final readonly class WebmailMessageRelationsHtmxController
             $associations = $this->associationService->unlinkRelation(
                 $mailboxId, $folder, $uid, $type, $userId, $context
             );
-            $view = (string) ($parsedBody['view'] ?? $queryParams['view'] ?? 'drawer');
-            $template = ($view === 'bar') ? self::TEMPLATE_RELATIONS_BAR : self::TEMPLATE_RELATIONS_DRAWER;
-            $html = $this->twig->render($template, array_merge($associations, [
+            $html = $this->twig->render(self::TEMPLATE_RELATIONS_BAR, array_merge($associations, [
+                'base_path'  => $this->resolveBasePath($request),
                 'mailbox_id' => $mailboxId,
                 'folder'     => $folder,
                 'uid'        => $uid,
                 'rechecked'  => false,
             ]));
 
-            return $this->htmlResponse($html)->withHeader('HX-Trigger', self::TRIGGER_RELATIONS_UPDATED);
+            return $this->htmlResponse($html);
         } catch (Exception $e) {
             error_log('[WebmailMessageRelationsHtmxController] unlinkRelation failed: ' . $e->getMessage());
             return $this->htmlResponse('');
         }
     }
 
-    /** Searches candidates for manual CRM association typeahead. */
+    /** Searches candidates for manual CRM association typeahead (single module or unified `all` omnibox). */
     public function messageRelationsSearch(ServerRequestInterface $request): ResponseInterface
     {
         $queryParams = $request->getQueryParams();
-        $type      = trim((string) ($queryParams['type'] ?? 'contact'));
+        $type      = trim((string) ($queryParams['type'] ?? 'all')) ?: 'all';
         $query     = trim((string) ($queryParams['q'] ?? $queryParams['query'] ?? ''));
         $mailboxId = (int) ($queryParams['mailbox_id'] ?? 0);
         $folder    = trim((string) ($queryParams['folder'] ?? 'INBOX'));
         $uid       = (string) ($queryParams['uid'] ?? '');
-        $view      = trim((string) ($queryParams['view'] ?? 'drawer'));
+        $view      = trim((string) ($queryParams['view'] ?? 'bar'));
         $context   = $this->resolvePermissionContext($request);
 
         if ($this->crmResolver === null || $query === '' || $context === null || !$context->isAuthenticated()) {
@@ -230,8 +217,10 @@ final readonly class WebmailMessageRelationsHtmxController
         }
 
         try {
-            $candidates = $this->crmResolver->searchCandidates($type, $query, 8, $context);
+            $limit = $type === 'all' ? 12 : 8;
+            $candidates = $this->crmResolver->searchCandidates($type, $query, $limit, $context);
             $html = $this->twig->render(self::TEMPLATE_RELATIONS_SEARCH, [
+                'base_path'  => $this->resolveBasePath($request),
                 'candidates' => $candidates,
                 'mailbox_id' => $mailboxId,
                 'folder'     => $folder,
@@ -254,6 +243,25 @@ final readonly class WebmailMessageRelationsHtmxController
         }
 
         return $this->contextFactory?->createFromRequest($request);
+    }
+
+    private function resolveBasePath(?ServerRequestInterface $request): string
+    {
+        if ($request !== null) {
+            $attr = $request->getAttribute('base_path');
+            if (is_string($attr)) {
+                return rtrim($attr, '/');
+            }
+            $hxPath = (string) parse_url($request->getHeaderLine('HX-Current-URL'), PHP_URL_PATH);
+            foreach ([$request->getUri()->getPath(), $hxPath] as $p) {
+                if (preg_match('#^/(panel|helpdesk|crm|shop)(?=/|$)#i', $p, $m) === 1) {
+                    return '/' . strtolower($m[1]);
+                }
+            }
+        }
+        $global = $this->twig->getGlobals()['base_path'] ?? '';
+
+        return is_string($global) ? rtrim($global, '/') : '';
     }
 
     private function htmlResponse(string $html, int $status = 200): ResponseInterface

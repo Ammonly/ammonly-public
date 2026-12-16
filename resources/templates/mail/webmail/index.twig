@@ -30,7 +30,7 @@
         </div>
     {% else %}
         {# Main 3-Column Roundcube Elastic Style Workspace #}
-        <div class="webmail-workspace d-flex flex-grow-1 h-100 overflow-hidden"
+        <div class="webmail-workspace flex-grow-1 h-100 overflow-hidden"
              id="webmail-workspace"
              data-layout="{{ layout_mode }}">
             {# 1. Left Column: Multi-Account Folder Hierarchy #}
@@ -246,6 +246,8 @@
     <script {{ csp_script_attr() }} src="{{ asset('/assets/js/webmail/webmail-appearance.js') }}" defer></script>
     <script {{ csp_script_attr() }} src="{{ asset('/assets/js/webmail/webmail-modals.js') }}" defer></script>
     <script {{ csp_script_attr() }} src="{{ asset('/assets/js/webmail/webmail-ui.js') }}" defer></script>
+    <script {{ csp_script_attr() }}
+            src="{{ asset('/assets/js/webmail/webmail-preview-toolbar.js') }}" defer></script>
     <script {{ csp_script_attr() }} src="{{ asset('/assets/js/webmail/webmail-actions.js') }}" defer></script>
     <script {{ csp_script_attr() }} src="{{ asset('/assets/js/webmail/webmail-relations.js') }}" defer></script>
     <script {{ csp_script_attr() }} src="{{ asset('/assets/engine/grid/grid-bulk-merge.js') }}" defer></script>

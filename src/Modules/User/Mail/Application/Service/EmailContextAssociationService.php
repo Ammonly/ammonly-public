@@ -97,10 +97,7 @@ final readonly class EmailContextAssociationService implements EmailContextAssoc
             $this->cleanEmail($detail->summary->fromEmail), $detail->summary->subject, $userId
         );
         if ($emailRecordId !== null && !$forceRefresh) {
-            $existing = $this->loadPersistedAssociations($emailRecordId, $effectiveContext, $mailboxId, $userId);
-            if ($existing['has_associations']) {
-                return $existing;
-            }
+            return $this->loadPersistedAssociations($emailRecordId, $effectiveContext, $mailboxId, $userId);
         }
 
         return $this->detectAndPersistEntities($detail, $mailboxId, $userId, $emailRecordId, $effectiveContext);

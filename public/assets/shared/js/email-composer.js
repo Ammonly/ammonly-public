@@ -241,12 +241,27 @@
         if (targetId === "global-mail-compose-container" || targetId === "webmail-compose-container") {
             const container = evt.detail.target;
             const modalEl = container.querySelector("#modal-select-mail-template");
+            const drawer = container.querySelector("#webmail-compose-drawer");
             if (modalEl && typeof bootstrap !== "undefined" && bootstrap.Modal) {
                 bootstrap.Modal.getOrCreateInstance(modalEl).show();
-            } else {
-                root.AmmonlyEmailComposerForm?.initComposerControls(container);
-                root.AmmonlyEmailComposerForm?.focusFirstComposerField(container);
+            } else if (drawer) {
+                const alreadyBound = drawer.dataset.composerBound === "1";
+                root.AmmonlyEmailComposerForm?.initComposerControls(drawer);
+                if (!alreadyBound) {
+                    root.AmmonlyEmailComposerForm?.focusFirstComposerField(drawer);
+                }
             }
+        }
+    }
+
+    function handleComposeConfigRequest(evt) {
+        const path = String(evt.detail?.path || "");
+        if (!path.includes("/htmx/mail/send") && !path.includes("/htmx/mail/draft")) {
+            return;
+        }
+        const drawer = document.getElementById("webmail-compose-drawer");
+        if (drawer) {
+            root.AmmonlyEmailComposerForm?.flushPendingRecipients?.(drawer, evt.detail?.parameters);
         }
     }
 
@@ -262,9 +277,9 @@
         initMailSentListener();
         win?.initDraggableComposer();
 
-        document.addEventListener("htmx:afterOnLoad", handleComposeSwap);
         document.addEventListener("htmx:afterSwap", handleComposeSwap);
         document.addEventListener("htmx:afterSettle", handleComposeSwap);
+        document.addEventListener("htmx:configRequest", handleComposeConfigRequest);
 
         document.addEventListener("input", function (e) {
             const target = e.target;

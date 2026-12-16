@@ -52,8 +52,8 @@
             return;
         }
 
-        // 2. Search / magnifying glass button click
-        const pickerBtn = target.closest(".webmail-rel-picker-btn");
+        // 2. Search / magnifying glass button or omnibox icon click
+        const pickerBtn = target.closest(".webmail-rel-picker-btn, .webmail-rel-omnibox__icon");
         if (pickerBtn) {
             event.preventDefault();
             handlePickerClick(pickerBtn);

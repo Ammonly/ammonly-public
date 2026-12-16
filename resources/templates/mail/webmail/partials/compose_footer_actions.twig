@@ -2,15 +2,17 @@
 
 {#
   @file resources/templates/mail/webmail/partials/compose_footer_actions.twig
-  @description Action footer buttons (Send, Save Draft, Discard) and autosave indicator for webmail composer.
+  @description Footer bar with autosave status on the left and Discard / Save Draft / Send buttons on the right.
 #}
 <div class="border-top bg-body-tertiary d-flex align-items-center justify-content-between py-2 px-3 flex-wrap gap-2">
-    <div class="d-flex align-items-center gap-2">
-        <button type="submit"
-                class="btn btn-primary btn-sm d-flex align-items-center gap-1"
-                id="webmail-compose-submit-btn">
-            <i class="bi bi-send-fill" aria-hidden="true"></i>
-            <span>{{ 'Send'|trans }}</span>
+    <span class="text-body-secondary extra-small" id="compose-autosave-indicator" aria-live="polite">
+        {{ 'Draft auto-save ready'|trans }}
+    </span>
+    <div class="d-flex align-items-center gap-2 ms-auto">
+        <button type="button"
+                class="btn btn-ghost-secondary btn-sm"
+                data-action="close-compose">
+            {{ 'Discard'|trans }}
         </button>
         <button type="button"
                 class="btn btn-outline-secondary btn-sm d-flex align-items-center gap-1"
@@ -24,13 +26,11 @@
             <i class="bi bi-floppy" aria-hidden="true"></i>
             <span>{{ 'Save draft'|trans }}</span>
         </button>
-        <button type="button"
-                class="btn btn-ghost-secondary btn-sm"
-                data-action="close-compose">
-            {{ 'Discard'|trans }}
+        <button type="submit"
+                class="btn btn-primary btn-sm d-flex align-items-center gap-1"
+                id="webmail-compose-submit-btn">
+            <i class="bi bi-send-fill" aria-hidden="true"></i>
+            <span>{{ 'Send'|trans }}</span>
         </button>
     </div>
-    <span class="text-body-secondary extra-small" id="compose-autosave-indicator" aria-live="polite">
-        {{ 'Draft auto-save ready'|trans }}
-    </span>
 </div>

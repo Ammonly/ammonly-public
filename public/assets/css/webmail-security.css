@@ -15,6 +15,18 @@
     line-height: 1.35;
     border-radius: var(--tblr-border-radius, 4px);
     border: 1px solid transparent;
+    transition: background-color 0.18s ease, border-color 0.18s ease, color 0.18s ease;
+}
+
+.webmail-security-alert .webmail-callout-summary,
+.webmail-remote-images-alert.webmail-callout-summary {
+    min-height: 24px;
+}
+
+.webmail-security-alert .webmail-callout-text,
+.webmail-remote-images-alert .webmail-callout-text {
+    font-size: 0.8125rem;
+    line-height: 1.35;
 }
 
 .webmail-security-alert__content,
@@ -60,6 +72,14 @@
     background-color: #f1f5f9;
     border-color: #cbd5e1;
     color: #334155;
+}
+
+.webmail-security-alert.webmail-security-alert--pending {
+    background-color: #f3f5f8;
+    border-color: #e2e8f0;
+    border-inline-start-color: #94a3b8;
+    color: #475569;
+    box-shadow: none;
 }
 
 .webmail-security-alert.alert-info,
@@ -113,6 +133,15 @@
     color: #f1f5f9;
 }
 
+[data-bs-theme="dark"] .webmail-security-alert.webmail-security-alert--pending,
+.theme-dark .webmail-security-alert.webmail-security-alert--pending {
+    background-color: #162033;
+    border-color: #293548;
+    border-inline-start-color: #64748b;
+    color: #cbd5e1;
+    box-shadow: none;
+}
+
 [data-bs-theme="dark"] .webmail-security-alert.alert-info,
 [data-bs-theme="dark"] .webmail-security-alert.alert-info-subtle,
 .theme-dark .webmail-security-alert.alert-info,
@@ -160,9 +189,9 @@
     outline-offset: 2px;
 }
 
-.webmail-banner-action:active {
-    transform: scale(0.97);
-}
+.webmail-banner-action:active { transform: scale(0.97); }
+.webmail-banner-action .bi-chevron-down { display: inline-block; transition: transform 0.2s ease; }
+.webmail-banner-action[aria-expanded="true"] .bi-chevron-down { transform: rotate(180deg); }
 
 /* Light mode action button colors */
 .webmail-banner-action--success { color: #0f5132; }
@@ -338,22 +367,6 @@
 .webmail-relations-strip .btn-close:hover {
     opacity: 1;
     transform: scale(1.15);
-}
-
-/* ==========================================================================
-   Contextual CRM Relations Offcanvas Drawer
-   ========================================================================== */
-
-.webmail-relations-offcanvas {
-    --tblr-offcanvas-width: min(460px, 94vw);
-    --bs-offcanvas-width: min(460px, 94vw);
-    width: min(460px, 94vw);
-    max-width: 94vw;
-    z-index: 1060;
-    border-left: 3px solid var(--tblr-primary, #206bc4);
-    outline: none; /* a11y-exempt */
-    box-shadow: -4px 0 24px rgba(0, 0, 0, 0.2);
-    background-color: var(--tblr-card-bg);
 }
 
 /**

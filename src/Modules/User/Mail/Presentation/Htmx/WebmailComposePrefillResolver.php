@@ -90,16 +90,10 @@ final readonly class WebmailComposePrefillResolver
      * @return array<string, mixed>|null
      */
     private function tryResolveMessageActionMode(
-        array $mailboxes,
-        int $mailboxId,
-        int $userId,
-        array $params,
-        string $signature,
-        string $ownEmail
+        array $mailboxes, int $mailboxId, int $userId, array $params, string $signature, string $ownEmail
     ): ?array {
         $folder = trim((string) ($params['folder'] ?? '')) ?: 'INBOX';
         $resolved = null;
-
         if (($uid = trim((string) ($params['reply_all_uid'] ?? ''))) !== '') {
             $resolved = $this->buildReplyContext(
                 $mailboxes, $mailboxId, $userId, $folder, $uid,
@@ -110,6 +104,8 @@ final readonly class WebmailComposePrefillResolver
                 $mailboxes, $mailboxId, $userId, $folder, $uid,
                 ['isReplyAll' => false, 'signature' => $signature, 'ownEmail' => $ownEmail]
             );
+        } elseif (($uid = trim((string) ($params['forward_all_uid'] ?? ''))) !== '') {
+            $resolved = $this->buildForwardContext($mailboxId, $userId, $folder, $uid, $signature, true, $ownEmail);
         } elseif (($uid = trim((string) ($params['forward_uid'] ?? ''))) !== '') {
             $resolved = $this->buildForwardContext($mailboxId, $userId, $folder, $uid, $signature);
         } elseif (($uid = trim((string) ($params['forward_attachment_uid'] ?? ''))) !== '') {
@@ -122,17 +118,12 @@ final readonly class WebmailComposePrefillResolver
     }
 
     /**
-     * @param array<int, UserMailbox>                                  $mailboxes
+     * @param array<int, UserMailbox>                                      $mailboxes
      * @param array{isReplyAll: bool, signature: string, ownEmail: string} $opts
      * @return array<string, mixed>
      */
     private function buildReplyContext(
-        array $mailboxes,
-        int $mailboxId,
-        int $userId,
-        string $folder,
-        string $uid,
-        array $opts
+        array $mailboxes, int $mailboxId, int $userId, string $folder, string $uid, array $opts
     ): array {
         $isReplyAll = $opts['isReplyAll'];
         $signature = $opts['signature'];
@@ -205,8 +196,10 @@ final readonly class WebmailComposePrefillResolver
     }
 
     /** @return array<string, mixed> */
-    private function buildForwardContext(int $mboxId, int $userId, string $folder, string $uid, string $sig): array
-    {
+    private function buildForwardContext(
+        int $mboxId, int $userId, string $folder, string $uid, string $sig,
+        bool $includeAllRecipients = false, string $ownEmail = '',
+    ): array {
         try {
             $detail = $this->messageService->getMessageDetail($mboxId, $userId, $folder, $uid, false);
             $esc = static fn(string $v): string => htmlspecialchars($v, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');
@@ -218,10 +211,12 @@ final readonly class WebmailComposePrefillResolver
                 . '<strong>From:</strong> ' . $esc($detail->summary->fromEmail) . '<br>'
                 . ($safeTo !== '' ? '<strong>To:</strong> ' . $safeTo . '<br>' : '')
                 . '</p>' . $this->formatQuotedBody($detail);
+            $primaryTo = $includeAllRecipients ? $this->extractPrimaryReplyAddress($detail, $ownEmail) : '';
+            $cc = $includeAllRecipients ? $this->buildReplyAllCcCsv($detail, $primaryTo, $ownEmail) : '';
 
             return $this->buildContextRow([
-                'subject'               => $this->prefixForwardSubject($detail->summary->subject),
-                'body'                  => $body,
+                'subject' => $this->prefixForwardSubject($detail->summary->subject),
+                'to' => $primaryTo, 'cc' => $cc, 'body' => $body,
                 'preloaded_attachments' => $this->stageOriginalAttachments($mboxId, $userId, $folder, $uid, $detail),
             ]);
         } catch (Exception $e) {
@@ -232,11 +227,7 @@ final readonly class WebmailComposePrefillResolver
 
     /** @return array<string, mixed> */
     private function buildForwardAsAttachmentContext(
-        int $mboxId,
-        int $userId,
-        string $folder,
-        string $uid,
-        string $sig
+        int $mboxId, int $userId, string $folder, string $uid, string $sig
     ): array {
         try {
             $detail = $this->messageService->getMessageDetail($mboxId, $userId, $folder, $uid, false);

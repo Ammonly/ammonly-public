@@ -153,6 +153,9 @@
         });
 
         if (editor) {
+            if (editor.getAttribute?.("data-readonly") !== "1") {
+                editor.setAttribute?.("contenteditable", "true");
+            }
             const initialBodyEl = /** @type {HTMLTextAreaElement|null} */ (
                 container.querySelector("#compose-initial-body")
             );
@@ -173,16 +176,37 @@
         });
     }
 
-    function handleComposerFormSubmit(e, container) {
-        const toTypeahead = /** @type {HTMLInputElement|null} */ (container.querySelector("#compose-to-typeahead"));
-        const toWrapper = container.querySelector("#compose-to-chips-wrapper");
-        const toHidden = /** @type {HTMLInputElement|null} */ (container.querySelector("#compose-to"));
+    function flushPendingRecipients(container, parameters = null) {
+        const scope = container || document.getElementById("webmail-compose-drawer");
+        if (!scope) return;
         const rec = root.AmmonlyEmailComposerRecipients;
-        if (toTypeahead && toWrapper && toHidden && toTypeahead.value.trim() && rec) {
-            rec.addRecipientChip(toWrapper, toTypeahead.value.trim(), toHidden, toTypeahead);
-        }
-
+        scope.querySelectorAll(".js-webmail-recipient-input").forEach(function (input) {
+            const raw = (rec?.trimTrailingPunctuation ? rec.trimTrailingPunctuation(input.value) : input.value).trim();
+            if (!raw) return;
+            const wrapperId = input.dataset?.targetWrapper;
+            const hiddenId = input.dataset?.hiddenTarget;
+            const wrapper = wrapperId ? scope.querySelector("#" + wrapperId) : null;
+            const hidden = hiddenId ? scope.querySelector("#" + hiddenId) : null;
+            if (wrapper && hidden && rec?.addRecipientChip) {
+                rec.addRecipientChip(wrapper, raw, hidden, input);
+            } else if (hidden) {
+                hidden.value = hidden.value.trim() ? `${hidden.value.trim()}, ${raw}` : raw;
+                input.value = "";
+            }
+        });
         syncComposeEditorInputs();
+        if (parameters && typeof parameters === "object") {
+            [["#compose-to", "to"], ["#compose-cc", "cc"], ["#compose-bcc", "bcc"]].forEach(function ([sel, key]) {
+                const el = scope.querySelector(sel);
+                if (el && typeof el.value === "string") parameters[key] = el.value;
+            });
+        }
+    }
+
+    function handleComposerFormSubmit(e, container) {
+        flushPendingRecipients(container);
+        const toTypeahead = /** @type {HTMLInputElement|null} */ (container.querySelector("#compose-to-typeahead"));
+        const toHidden = /** @type {HTMLInputElement|null} */ (container.querySelector("#compose-to"));
 
         if (toHidden && !toHidden.value.trim()) {
             e.preventDefault();
@@ -193,32 +217,157 @@
         }
     }
 
+    function mergeFallbackFiles(container, newFiles) {
+        const fi = /** @type {HTMLInputElement|null} */ (container.querySelector("#compose-file-input"));
+        if (!fi || !newFiles?.length || typeof DataTransfer !== "function") return;
+        const dt = new DataTransfer();
+        if (fi.files) Array.from(fi.files).forEach((f) => dt.items.add(f));
+        Array.from(newFiles).forEach((f) => dt.items.add(f));
+        fi.files = dt.files;
+        fi.dispatchEvent(new Event("change", { bubbles: true }));
+    }
+
+    function renderFallbackAttachmentChips(container, fi) {
+        const shelf = container.querySelector("#compose-attachments-shelf");
+        const list = container.querySelector("#compose-attachments-list");
+        if (!shelf || !list || !fi) return;
+        list.querySelectorAll(".js-uploaded-att-chip").forEach((el) => el.remove());
+        const files = fi.files ? Array.from(fi.files) : [];
+        const total = list.querySelectorAll(".js-preloaded-att-chip").length + files.length;
+        const cnt = container.querySelector("#compose-att-count");
+        if (cnt) cnt.textContent = String(total);
+        shelf.classList.toggle("d-none", total === 0);
+        files.forEach((f, idx) => {
+            const chip = Object.assign(document.createElement("div"), {
+                className: "badge bg-body text-body border d-inline-flex align-items-center gap-1 p-1 px-2 "
+                    + "js-uploaded-att-chip",
+            });
+            const nameEl = Object.assign(document.createElement("span"), {
+                className: "text-truncate", textContent: f.name,
+            });
+            nameEl.style.maxWidth = "160px";
+            const rm = Object.assign(document.createElement("button"), {
+                type: "button", className: "btn btn-link btn-sm p-0 ms-1 text-danger text-decoration-none",
+                textContent: "×",
+            });
+            rm.setAttribute("data-action", "remove-uploaded-chip");
+            rm.setAttribute("data-file-index", String(idx));
+            rm.setAttribute("title", __t("Remove attachment"));
+            rm.setAttribute("aria-label", __t("Remove attachment"));
+            chip.append(nameEl, rm);
+            list.appendChild(chip);
+        });
+    }
+
+    function removeFallbackUploadedFile(container, rmBtn) {
+        const fi = /** @type {HTMLInputElement|null} */ (container.querySelector("#compose-file-input"));
+        const idx = Number.parseInt(rmBtn.getAttribute("data-file-index") || "-1", 10);
+        if (!fi?.files || typeof DataTransfer !== "function") return;
+        const dt = new DataTransfer();
+        Array.from(fi.files).forEach((f, i) => { if (i !== idx) dt.items.add(f); });
+        fi.files = dt.files;
+        renderFallbackAttachmentChips(container, fi);
+    }
+
+    function handleFallbackComposeClick(e, container) {
+        const t = e.target instanceof Element ? e.target : null;
+        if (!t) return;
+        const rmBtn = t.closest("[data-action='remove-uploaded-chip']");
+        if (rmBtn) {
+            e.preventDefault();
+            removeFallbackUploadedFile(container, rmBtn);
+            return;
+        }
+        if (t.closest("#btn-clear-attachments")) {
+            e.preventDefault();
+            const fi = /** @type {HTMLInputElement|null} */ (container.querySelector("#compose-file-input"));
+            if (fi) fi.value = "";
+            container.querySelector("#compose-attachments-shelf")?.classList.add("d-none");
+            container.querySelector("#compose-attachments-list")?.replaceChildren();
+            return;
+        }
+        const toggles = [
+            ["[data-action='toggle-cc']", "#compose-cc-row", "#btn-toggle-compose-cc", "#compose-cc-typeahead"],
+            ["[data-action='toggle-bcc']", "#compose-bcc-row", "#btn-toggle-compose-bcc", "#compose-bcc-typeahead"],
+            ["[data-action='toggle-reply-to']", "#compose-reply-to-row", "#btn-toggle-compose-reply-to",
+                "#compose-reply-to-input"],
+        ];
+        for (const [sel, rowSel, btnSel, focusSel] of toggles) {
+            if (t.closest(sel)) {
+                e.preventDefault();
+                const row = container.querySelector(rowSel);
+                if (!row) return;
+                const isHidden = row.classList.toggle("d-none");
+                container.querySelector(btnSel)?.classList.toggle("d-none", !isHidden);
+                if (!isHidden) container.querySelector(focusSel)?.focus?.();
+                return;
+            }
+        }
+    }
+
+    function bindFallbackTogglesAndDropzone(container) {
+        if (root.AmmonlyWebmailCompose) return;
+        container.addEventListener("change", (e) => {
+            if (e.target instanceof HTMLInputElement && e.target.id === "compose-file-input") {
+                renderFallbackAttachmentChips(container, e.target);
+            }
+        });
+        container.addEventListener("click", (e) => handleFallbackComposeClick(e, container));
+        const dz = container.querySelector("#webmail-compose-dropzone");
+        dz?.addEventListener("dragover", (e) => {
+            if (Array.from(e.dataTransfer?.types || []).includes("Files")) {
+                e.preventDefault();
+                dz.classList.add("is-dragover");
+            }
+        });
+        dz?.addEventListener("dragleave", (e) => {
+            const rel = e.relatedTarget instanceof Node ? e.relatedTarget : null;
+            if (!rel || !dz.contains(rel)) dz.classList.remove("is-dragover");
+        });
+        dz?.addEventListener("drop", (e) => {
+            dz.classList.remove("is-dragover");
+            if (!e._ammonlyComposeDropHandled && e.dataTransfer?.files?.length) {
+                e._ammonlyComposeDropHandled = true;
+                e.preventDefault();
+                mergeFallbackFiles(container, e.dataTransfer.files);
+            }
+        });
+    }
+
     /**
      * Initializes composer controls, rich editor, recipient chips, autocomplete and modals.
      *
      * @param {HTMLElement} container Drawer wrapper container.
      */
     function initComposerControls(container) {
-        if (!container || container.dataset.composerBound === "1") {
+        if (!container) {
             return;
         }
-        container.dataset.composerBound = "1";
+        const drawer = container.id === "webmail-compose-drawer"
+            ? container
+            : (container.querySelector?.("#webmail-compose-drawer") || null);
+        if (!drawer || drawer.dataset.composerBound === "1") {
+            return;
+        }
+        drawer.dataset.composerBound = "1";
 
-        bindComposerEditorAndMailbox(container);
-        container.querySelector("#webmail-compose-form")?.addEventListener("submit", function (e) {
-            handleComposerFormSubmit(e, container);
+        bindComposerEditorAndMailbox(drawer);
+        bindFallbackTogglesAndDropzone(drawer);
+        drawer.querySelector("#webmail-compose-form")?.addEventListener("submit", function (e) {
+            handleComposerFormSubmit(e, drawer);
         });
 
-        root.AmmonlyEmailComposerRecipients?.initRecipientChips(container);
-        root.AmmonlyEmailComposerAutocomplete?.initRecipientAutocomplete(container);
-        root.AmmonlyEmailComposerAddressBook?.initAddressBookModal(container);
-        root.AmmonlyEmailComposerRecipients?.updateExternalRecipientWarning(container);
+        root.AmmonlyEmailComposerRecipients?.initRecipientChips(drawer);
+        root.AmmonlyEmailComposerAutocomplete?.initRecipientAutocomplete(drawer);
+        root.AmmonlyEmailComposerAddressBook?.initAddressBookModal(drawer);
+        root.AmmonlyEmailComposerRecipients?.updateExternalRecipientWarning(drawer);
     }
 
     root.AmmonlyEmailComposerForm = {
         setSanitizedHtml,
         sanitizeRichHtml,
         syncComposeEditorInputs,
+        flushPendingRecipients,
         updateEditorSignature,
         focusFirstComposerField,
         initComposerControls,

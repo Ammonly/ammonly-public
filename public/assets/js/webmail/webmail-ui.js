@@ -57,15 +57,22 @@
         return typeof raw === "string" ? JSON.parse(raw) : raw;
     }
 
+    function setColumnWidthVar(varName, pxValue) {
+        const val = pxValue + "px";
+        document.documentElement?.style?.setProperty?.(varName, val);
+        document.getElementById("webmail-root-container")?.style?.setProperty?.(varName, val);
+        document.getElementById("webmail-workspace")?.style?.setProperty?.(varName, val);
+    }
+
     function applySavedColumnWidths(cols) {
         if (!cols) {
             return;
         }
         if (cols.folders >= 184 && cols.folders <= 420) {
-            document.documentElement.style.setProperty("--webmail-folders-width", cols.folders + "px");
+            setColumnWidthVar("--webmail-folders-width", cols.folders);
         }
-        if (cols.list >= 250 && cols.list <= 650) {
-            document.documentElement.style.setProperty("--webmail-list-width", cols.list + "px");
+        if (cols.list >= 240 && cols.list <= 650) {
+            setColumnWidthVar("--webmail-list-width", cols.list);
         }
     }
 
@@ -146,10 +153,13 @@
 
             if (type === "folders") {
                 const newWidth = Math.max(184, Math.min(420, Math.round(startWidth + deltaX)));
-                document.documentElement.style.setProperty("--webmail-folders-width", newWidth + "px");
+                setColumnWidthVar("--webmail-folders-width", newWidth);
             } else if (type === "list") {
-                const newWidth = Math.max(250, Math.min(650, Math.round(startWidth + deltaX)));
-                document.documentElement.style.setProperty("--webmail-list-width", newWidth + "px");
+                const wsWidth = workspace.getBoundingClientRect?.().width || 1280;
+                const foldersW = document.getElementById("webmail-folders-pane")?.getBoundingClientRect?.().width || 0;
+                const maxList = Math.max(260, Math.min(650, Math.round(wsWidth - foldersW - 260)));
+                const newWidth = Math.max(240, Math.min(maxList, Math.round(startWidth + deltaX)));
+                setColumnWidthVar("--webmail-list-width", newWidth);
             }
         }
 
@@ -242,31 +252,25 @@
     }
 
     function applyPreviewPaneTier(pane, width) {
-        if (!pane || !width) {
-            return;
-        }
+        if (!pane || !width) return;
         let tier = "lg";
-        if (width <= 380) {
-            tier = "xs";
-        } else if (width <= 540) {
-            tier = "sm";
-        } else if (width <= 780) {
-            tier = "md";
-        }
+        if (width <= 380) tier = "xs";
+        else if (width <= 540) tier = "sm";
+        else if (width <= 780) tier = "md";
         pane.setAttribute("data-preview-tier", tier);
     }
 
     function initPreviewPaneResponsiveTiers() {
         const pane = document.getElementById("webmail-preview-pane");
-        if (!pane) {
-            return;
-        }
+        if (!pane) return;
         applyPreviewPaneTier(pane, pane.getBoundingClientRect?.().width || 800);
+        root.AmmonlyWebmailPreviewToolbar?.syncPreviewToolbarOverflow?.();
         if (typeof root.ResizeObserver === "function") {
             const ro = new root.ResizeObserver(function (entries) {
                 for (const entry of entries) {
                     applyPreviewPaneTier(pane, entry.contentRect?.width || 0);
                 }
+                root.AmmonlyWebmailPreviewToolbar?.syncPreviewToolbarOverflow?.();
             });
             ro.observe(pane);
         }
@@ -320,6 +324,7 @@
                 closeOtherFolderMenus(null);
             }
             if (targetId === "webmail-preview-container") {
+                root.AmmonlyWebmailPreviewToolbar?.syncPreviewToolbarOverflow?.();
                 const ws = document.getElementById("webmail-workspace");
                 if (ws && (root.innerWidth < 768 || ws.getAttribute("data-layout") === "list")) {
                     ws.classList.add("is-viewing-message");

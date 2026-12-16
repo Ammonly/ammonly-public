@@ -28,11 +28,13 @@
         'src', 'style', 'target', 'title', 'width',
     ]);
     const UI_ALLOWED_ATTRS = new Set([
-        ...CONTENT_ALLOWED_ATTRS, 'accept', 'action', 'autocomplete', 'checked', 'cols', 'disabled', 'enctype', 'for',
-        'hidden', 'id', 'inputmode', 'list', 'max', 'maxlength', 'method', 'min', 'minlength', 'multiple', 'name',
-        'novalidate', 'open', 'pattern', 'placeholder', 'readonly', 'required', 'rows', 'sandbox', 'selected', 'size',
-        'step', 'tabindex', 'type', 'value', 'wrap',
+        ...CONTENT_ALLOWED_ATTRS, 'accept', 'action', 'autocomplete', 'checked', 'cols', 'contenteditable', 'disabled',
+        'enctype', 'for', 'hidden', 'id', 'inputmode', 'list', 'max', 'maxlength', 'method', 'min', 'minlength',
+        'multiple', 'name', 'novalidate', 'open', 'pattern', 'placeholder', 'readonly', 'required', 'rows', 'sandbox',
+        'selected', 'size', 'spellcheck', 'step', 'tabindex', 'type', 'value', 'wrap',
     ]);
+    const SAFE_EDITABLE_VALUES = new Set(['', 'true', 'false', 'plaintext-only']);
+    const SAFE_SPELLCHECK_VALUES = new Set(['', 'true', 'false']);
     const RESERVED_CLOBBER_NAMES = new Set([
         '__proto__', 'action', 'ammonlydebug', 'ammonlyhtmxbridge', 'ammonlysafedirector', 'ammonlyutils',
         'attributes', 'checkvalidity', 'constructor', 'createpolicy', 'defaultpolicy', 'document', 'domparser',
@@ -213,6 +215,13 @@
         return (allowUiControls ? UI_ALLOWED_ATTRS : CONTENT_ALLOWED_ATTRS).has(lowerName);
     }
 
+    function isValidEnumeratedUiAttr(lowerName, rawValue) {
+        const normalized = String(rawValue ?? '').trim().toLowerCase();
+        if (lowerName === 'contenteditable') return SAFE_EDITABLE_VALUES.has(normalized);
+        if (lowerName === 'spellcheck') return SAFE_SPELLCHECK_VALUES.has(normalized);
+        return true;
+    }
+
     function isAllowedAttribute(lowerName, rawValue, opts) {
         if (lowerName.startsWith('on')) return false;
         if (lowerName.startsWith('hx-') || lowerName.startsWith('data-hx-')) {
@@ -220,6 +229,7 @@
         }
         if (lowerName === 'srcdoc') return Boolean(opts.allowSafeSrcdoc && isSafeSandboxedSrcdoc(rawValue));
         const baseOk = isAllowedBaseAttrName(lowerName, opts.allowUiControls, opts.allowSafeHtmx)
+            && isValidEnumeratedUiAttr(lowerName, rawValue)
             && !isClobberingIdentifier(lowerName, rawValue)
             && (!URL_ATTRS.has(lowerName) || isSafeAttributeUrl(lowerName, rawValue));
         return baseOk && (lowerName !== 'style' || isAllowedInlineStyle(rawValue));

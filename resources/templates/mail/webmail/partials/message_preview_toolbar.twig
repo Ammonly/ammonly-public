@@ -2,15 +2,25 @@
 
 {#
   @file resources/templates/mail/webmail/partials/message_preview_toolbar.twig
-  @description Main action toolbar for email preview viewer.
+  @description Responsive action toolbar for email preview with automatic overflow collapsing into "More actions".
 #}
-<div class="webmail-preview-toolbar px-2 py-1 border-bottom d-flex align-items-center
-            justify-content-between bg-body-tertiary flex-nowrap"
+{% set availableTargetFolders = (target_folders|default([]))|filter(tf => tf.path != folder) %}
+{% set hasTargetFolders = availableTargetFolders is not empty %}
+{% set hasCharsetSelector = supported_charsets is defined and supported_charsets is not empty %}
+{% set activeCharset = charset_override|default('') %}
+{% set autoCharsetUrl = (base_path|default('')) ~ '/htmx/mail/preview?mailbox_id=' ~ mailbox_id
+    ~ '&folder=' ~ folder|e('url') ~ '&uid=' ~ uid|e('url')
+    ~ (allow_images|default(false) ? '&allow_images=1' : '')
+    ~ (activeFormat|default('html') == 'text' ? '&view_format=text' : '')
+    ~ (activeDir|default('auto') != 'auto' ? '&reader_dir=' ~ activeDir|e('url') : '') %}
+
+<div class="webmail-preview-toolbar px-2.5 py-1 border-bottom d-flex align-items-center
+            justify-content-between gap-2 bg-body-tertiary flex-nowrap"
      id="webmail-preview-toolbar">
-    <div class="webmail-actions-group d-flex align-items-center gap-1 flex-nowrap">
-        {# Back Button: Return to message list (Mobile & Desktop List-Only Mode) #}
+    {# Left Zone: Navigation Back + Communication Actions #}
+    <div class="webmail-toolbar-primary d-flex align-items-center gap-1 flex-nowrap min-w-0">
         <button type="button"
-                class="btn btn-sm btn-primary me-2 webmail-back-to-list-btn
+                class="btn btn-sm btn-primary me-1.5 webmail-back-to-list-btn
                        align-items-center gap-1 shadow-sm flex-shrink-0"
                 id="btn-webmail-back-to-list"
                 data-action="back-to-list"
@@ -21,8 +31,7 @@
         </button>
 
         {% if can_action('webmail_send', 'webmail') %}
-            {# 1. Reply (Primary) #}
-            {% set replyUrl = base_path|default('') ~ '/htmx/mail/compose?mailbox_id=' ~ mailbox_id
+            {% set replyUrl = (base_path|default('')) ~ '/htmx/mail/compose?mailbox_id=' ~ mailbox_id
                 ~ '&reply_uid=' ~ uid|e('url') ~ '&folder=' ~ folder|e('url') %}
             <button type="button"
                     class="btn btn-sm btn-ghost-secondary webmail-btn-action"
@@ -37,11 +46,12 @@
                 <span class="webmail-btn-label">{{ 'Reply'|trans }}</span>
             </button>
 
-            {# 2. Reply all (Secondary) #}
-            {% set replyAllUrl = base_path|default('') ~ '/htmx/mail/compose?mailbox_id=' ~ mailbox_id
+            {% set replyAllUrl = (base_path|default('')) ~ '/htmx/mail/compose?mailbox_id=' ~ mailbox_id
                 ~ '&reply_all_uid=' ~ uid|e('url') ~ '&folder=' ~ folder|e('url') %}
             <button type="button"
                     class="btn btn-sm btn-ghost-secondary webmail-btn-action webmail-action-secondary"
+                    data-overflow-key="reply-all"
+                    data-overflow-priority="10"
                     hx-get="{{ replyAllUrl }}"
                     hx-target="#webmail-compose-container"
                     hx-swap="innerHTML"
@@ -53,8 +63,7 @@
                 <span class="webmail-btn-label">{{ 'Reply all'|trans }}</span>
             </button>
 
-            {# 3. Forward (Primary) #}
-            {% set forwardUrl = base_path|default('') ~ '/htmx/mail/compose?mailbox_id=' ~ mailbox_id
+            {% set forwardUrl = (base_path|default('')) ~ '/htmx/mail/compose?mailbox_id=' ~ mailbox_id
                 ~ '&forward_uid=' ~ uid|e('url') ~ '&folder=' ~ folder|e('url') %}
             <button type="button"
                     class="btn btn-sm btn-ghost-secondary webmail-btn-action"
@@ -69,95 +78,153 @@
                 <span class="webmail-btn-label">{{ 'Forward'|trans }}</span>
             </button>
 
-            <div class="vr mx-1 webmail-action-divider"></div>
+            {% set forwardAllUrl = (base_path|default('')) ~ '/htmx/mail/compose?mailbox_id=' ~ mailbox_id
+                ~ '&forward_all_uid=' ~ uid|e('url') ~ '&folder=' ~ folder|e('url') %}
+            <button type="button"
+                    class="btn btn-sm btn-ghost-secondary webmail-btn-action webmail-action-secondary"
+                    data-overflow-key="forward-all"
+                    data-overflow-priority="9"
+                    hx-get="{{ forwardAllUrl }}"
+                    hx-target="#webmail-compose-container"
+                    hx-swap="innerHTML"
+                    data-bs-toggle="tooltip"
+                    data-bs-placement="bottom"
+                    title="{{ 'Forward to all participants'|trans }}"
+                    aria-label="{{ 'Forward all'|trans }}">
+                <i class="bi bi-reply-all-fill webmail-icon-mirror-x text-info" aria-hidden="true"></i>
+                <span class="webmail-btn-label">{{ 'Forward all'|trans }}</span>
+            </button>
+        {% endif %}
+    </div>
+
+    {# Right Zone: Utility & Organization Icon Controls (Auto-collapsing to "More actions" when space tightens) #}
+    <div class="webmail-toolbar-utilities d-flex align-items-center gap-1 flex-nowrap flex-shrink-0 ms-auto">
+        {% if can_action('webmail_send', 'webmail') %}
+            {% set forwardAttUrl = (base_path|default('')) ~ '/htmx/mail/compose?mailbox_id=' ~ mailbox_id
+                ~ '&forward_attachment_uid=' ~ uid|e('url') ~ '&folder=' ~ folder|e('url') %}
+            <button type="button"
+                    class="btn btn-sm btn-ghost-secondary btn-icon webmail-utility-icon-btn webmail-action-secondary"
+                    data-overflow-key="forward-attachment"
+                    data-overflow-priority="1"
+                    hx-get="{{ forwardAttUrl }}"
+                    hx-target="#webmail-compose-container"
+                    hx-swap="innerHTML"
+                    data-bs-toggle="tooltip"
+                    data-bs-placement="bottom"
+                    title="{{ 'Forward as attachment (.eml)'|trans }}"
+                    aria-label="{{ 'Forward as attachment (.eml)'|trans }}">
+                <i class="bi bi-envelope-arrow-up text-info" aria-hidden="true"></i>
+            </button>
+
+            {% set editNewUrl = (base_path|default('')) ~ '/htmx/mail/compose?mailbox_id=' ~ mailbox_id
+                ~ '&edit_as_new_uid=' ~ uid|e('url') ~ '&folder=' ~ folder|e('url') %}
+            <button type="button"
+                    class="btn btn-sm btn-ghost-secondary btn-icon webmail-utility-icon-btn webmail-action-secondary"
+                    data-overflow-key="edit-new"
+                    data-overflow-priority="2"
+                    hx-get="{{ editNewUrl }}"
+                    hx-target="#webmail-compose-container"
+                    hx-swap="innerHTML"
+                    data-bs-toggle="tooltip"
+                    data-bs-placement="bottom"
+                    title="{{ 'Edit as new'|trans }}"
+                    aria-label="{{ 'Edit as new'|trans }}">
+                <i class="bi bi-pencil-square text-success" aria-hidden="true"></i>
+            </button>
         {% endif %}
 
-        {# 4. Delete (Primary) #}
-        {% set trashVals = {
-            mailbox_id: mailbox_id, folder: folder, uid: uid, action: 'trash'
-        }|json_encode(15) %}
-        <button type="button"
-                class="btn btn-sm btn-ghost-secondary webmail-btn-action"
-                hx-post="/htmx/mail/messages/action"
-                hx-vals='{{ trashVals|e('html_attr') }}'
-                hx-target="#webmail-preview-container"
-                hx-swap="innerHTML"
-                data-bs-toggle="tooltip"
-                data-bs-placement="bottom"
-                title="{{ 'Move to trash (Delete)'|trans }}"
-                aria-label="{{ 'Move to trash'|trans }}">
-            <i class="bi bi-trash text-danger" aria-hidden="true"></i>
-            <span class="webmail-btn-label">{{ 'Remove'|trans }}</span>
-        </button>
+        {% if hasCharsetSelector %}
+            {% set charsetTitle = ('Character encoding'|trans)
+                ~ (activeCharset != '' ? ' (' ~ activeCharset ~ ')' : '') %}
+            <button type="button"
+                    class="btn btn-sm {{
+                        activeCharset != '' ? 'btn-primary' : 'btn-ghost-secondary'
+                    }} btn-icon webmail-utility-icon-btn webmail-action-secondary"
+                    data-overflow-key="charset"
+                    data-overflow-priority="3"
+                    data-action="open-webmail-charset-modal"
+                    data-bs-toggle="tooltip"
+                    data-bs-placement="bottom"
+                    title="{{ charsetTitle|e('html_attr') }}"
+                    aria-label="{{ 'Character encoding'|trans }}">
+                <i class="bi bi-translate {{ activeCharset != '' ? '' : 'text-primary' }}" aria-hidden="true"></i>
+            </button>
+        {% endif %}
 
-        {# 5. Print (Secondary) #}
+        {% if can_action('webmail_download_raw', 'webmail') %}
+            {% set downloadEmlUrl = (base_path|default('')) ~ '/htmx/mail/message/source?mailbox_id=' ~ mailbox_id
+                ~ '&folder=' ~ folder|e('url') ~ '&uid=' ~ uid|e('url') ~ '&download=1' %}
+            <a href="{{ downloadEmlUrl }}"
+               class="btn btn-sm btn-ghost-secondary btn-icon webmail-utility-icon-btn webmail-action-secondary"
+               data-overflow-key="download-eml"
+               data-overflow-priority="4"
+               download="message-{{ uid }}.eml"
+               data-bs-toggle="tooltip"
+               data-bs-placement="bottom"
+               title="{{ 'Download file (.eml)'|trans }}"
+               aria-label="{{ 'Download file (.eml)'|trans }}">
+                <i class="bi bi-download text-secondary" aria-hidden="true"></i>
+            </a>
+
+            {% set sourceModalUrl = (base_path|default('')) ~ '/htmx/mail/message/source?mailbox_id=' ~ mailbox_id
+                ~ '&folder=' ~ folder|e('url') ~ '&uid=' ~ uid|e('url') %}
+            <button type="button"
+                    class="btn btn-sm btn-ghost-secondary btn-icon webmail-utility-icon-btn webmail-action-secondary"
+                    data-overflow-key="source"
+                    data-overflow-priority="5"
+                    hx-get="{{ sourceModalUrl }}"
+                    hx-target="#webmail-source-modal-container"
+                    hx-swap="innerHTML"
+                    data-bs-toggle="tooltip"
+                    data-bs-placement="bottom"
+                    title="{{ 'Show MIME message source (RFC 822)'|trans }}"
+                    aria-label="{{ 'Show MIME message source'|trans }}">
+                <i class="bi bi-file-earmark-code text-primary" aria-hidden="true"></i>
+            </button>
+        {% endif %}
+
         <button type="button"
-                class="btn btn-sm btn-ghost-secondary webmail-btn-action webmail-action-secondary"
+                class="btn btn-sm btn-ghost-secondary btn-icon webmail-utility-icon-btn webmail-action-secondary"
+                data-overflow-key="print"
+                data-overflow-priority="6"
                 data-action="print-message"
                 data-bs-toggle="tooltip"
                 data-bs-placement="bottom"
                 title="{{ 'Print message (P)'|trans }}"
                 aria-label="{{ 'Print message'|trans }}">
             <i class="bi bi-printer text-azure" aria-hidden="true"></i>
-            <span class="webmail-btn-label">{{ 'Print'|trans }}</span>
         </button>
 
-        {% if can_action('webmail_download_raw', 'webmail') %}
-        {# 5b. Original Message Source (Centered Modal) #}
-        {% set sourceModalUrl = (base_path|default('')) ~ '/htmx/mail/message/source?mailbox_id=' ~ mailbox_id
-            ~ '&folder=' ~ folder|e('url') ~ '&uid=' ~ uid|e('url') %}
-        <button type="button"
-                class="btn btn-sm btn-ghost-secondary webmail-btn-action"
-                hx-get="{{ sourceModalUrl }}"
-                hx-target="#webmail-source-modal-container"
-                hx-swap="innerHTML"
-                data-bs-toggle="tooltip"
-                data-bs-placement="bottom"
-                title="{{ 'Show MIME message source (RFC 822)'|trans }}"
-                aria-label="{{ 'Show MIME message source'|trans }}">
-            <i class="bi bi-file-earmark-code text-primary" aria-hidden="true"></i>
-            <span class="webmail-btn-label">{{ 'Source'|trans }}</span>
-        </button>
+        {% if hasTargetFolders %}
+            <button type="button"
+                    class="btn btn-sm btn-ghost-secondary btn-icon webmail-utility-icon-btn webmail-action-secondary"
+                    data-overflow-key="move-folder"
+                    data-overflow-priority="7"
+                    data-action="open-webmail-folder-move-modal"
+                    data-bs-toggle="tooltip"
+                    data-bs-placement="bottom"
+                    title="{{ 'Move to folder'|trans }}"
+                    aria-label="{{ 'Move to folder'|trans }}">
+                <i class="bi bi-folder-symlink text-primary" aria-hidden="true"></i>
+            </button>
         {% endif %}
 
-        {% if can_action('webmail_relations', 'webmail') %}
-        {# 5c. CRM Integration Drawer Button #}
-        <button type="button"
-                class="btn btn-sm btn-ghost-primary webmail-btn-action"
-                data-bs-toggle="offcanvas"
-                data-bs-target="#webmail-relations-offcanvas-{{ uid }}"
-                aria-controls="webmail-relations-offcanvas-{{ uid }}"
-                title="{{ 'Open CRM integration sidebar'|trans }}"
-                aria-label="{{ 'CRM integration sidebar'|trans }}">
-            <i class="bi bi-diagram-3-fill text-primary" aria-hidden="true"></i>
-            <span class="webmail-btn-label">{{ 'Integration'|trans }}</span>
-        </button>
-        {% endif %}
-
-        {# 6. Junk / Spam (Secondary) #}
-        {% set spamVals = {
-            mailbox_id: mailbox_id, folder: folder, uid: uid, action: 'spam'
-        }|json_encode(15) %}
-        <button type="button"
-                class="btn btn-sm btn-ghost-secondary webmail-btn-action webmail-action-secondary"
-                hx-post="/htmx/mail/messages/action"
-                hx-vals='{{ spamVals|e('html_attr') }}'
-                hx-target="#webmail-preview-container"
-                hx-swap="innerHTML"
-                data-bs-toggle="tooltip"
-                data-bs-placement="bottom"
-                title="{{ 'Mark as spam'|trans }}"
-                aria-label="{{ 'Mark as spam'|trans }}">
-            <i class="bi bi-shield-exclamation text-warning" aria-hidden="true"></i>
-            <span class="webmail-btn-label">Spam</span>
-        </button>
-
-        {# 7. Archive (Secondary) #}
         {% set archiveVals = {
             mailbox_id: mailbox_id, folder: folder, uid: uid, action: 'archive'
         }|json_encode(15) %}
+        {% set spamVals = {
+            mailbox_id: mailbox_id, folder: folder, uid: uid, action: 'spam'
+        }|json_encode(15) %}
+        {% set trashVals = {
+            mailbox_id: mailbox_id, folder: folder, uid: uid, action: 'trash'
+        }|json_encode(15) %}
+
+        {% include 'mail/webmail/partials/message_preview_dropdowns.twig' %}
+
         <button type="button"
-                class="btn btn-sm btn-ghost-secondary webmail-btn-action webmail-action-secondary"
+                class="btn btn-sm btn-ghost-secondary btn-icon webmail-utility-icon-btn webmail-action-secondary"
+                data-overflow-key="archive"
+                data-overflow-priority="11"
                 hx-post="/htmx/mail/messages/action"
                 hx-vals='{{ archiveVals|e('html_attr') }}'
                 hx-target="#webmail-preview-container"
@@ -167,17 +234,43 @@
                 title="{{ 'Move to archive'|trans }}"
                 aria-label="{{ 'Move to archive'|trans }}">
             <i class="bi bi-archive text-success" aria-hidden="true"></i>
-            <span class="webmail-btn-label">{{ 'Archive'|trans }}</span>
         </button>
 
-        {% include 'mail/webmail/partials/message_preview_dropdowns.twig' %}
+        <button type="button"
+                class="btn btn-sm btn-ghost-secondary btn-icon webmail-utility-icon-btn webmail-action-secondary"
+                data-overflow-key="spam"
+                data-overflow-priority="12"
+                hx-post="/htmx/mail/messages/action"
+                hx-vals='{{ spamVals|e('html_attr') }}'
+                hx-target="#webmail-preview-container"
+                hx-swap="innerHTML"
+                data-bs-toggle="tooltip"
+                data-bs-placement="bottom"
+                title="{{ 'Mark as spam'|trans }}"
+                aria-label="{{ 'Mark as spam'|trans }}">
+            <i class="bi bi-shield-exclamation text-warning" aria-hidden="true"></i>
+        </button>
+
+        <button type="button"
+                class="btn btn-sm btn-ghost-secondary btn-icon webmail-utility-icon-btn"
+                hx-post="/htmx/mail/messages/action"
+                hx-vals='{{ trashVals|e('html_attr') }}'
+                hx-target="#webmail-preview-container"
+                hx-swap="innerHTML"
+                data-bs-toggle="tooltip"
+                data-bs-placement="bottom"
+                title="{{ 'Move to trash (Delete)'|trans }}"
+                aria-label="{{ 'Move to trash'|trans }}">
+            <i class="bi bi-trash text-danger" aria-hidden="true"></i>
+        </button>
+
+        {% include 'mail/webmail/partials/message_preview_overflow_menu.twig' %}
 
         <div class="vr mx-1 webmail-action-divider"></div>
 
-        {# 10. Previous / Next Nav #}
         <div class="btn-group btn-group-sm">
             <button type="button"
-                    class="btn btn-ghost-secondary btn-icon"
+                    class="btn btn-ghost-secondary btn-icon webmail-utility-icon-btn"
                     data-action="prev-message"
                     data-bs-toggle="tooltip"
                     data-bs-trigger="hover"
@@ -187,7 +280,7 @@
                 <i class="bi bi-arrow-left" aria-hidden="true"></i>
             </button>
             <button type="button"
-                    class="btn btn-ghost-secondary btn-icon"
+                    class="btn btn-ghost-secondary btn-icon webmail-utility-icon-btn"
                     data-action="next-message"
                     data-bs-toggle="tooltip"
                     data-bs-trigger="hover"

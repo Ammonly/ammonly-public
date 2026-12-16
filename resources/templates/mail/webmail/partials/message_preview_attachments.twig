@@ -1,0 +1,79 @@
+{# For full copyright and license information, please see the LICENSE.md file. #}
+
+{#
+  @file resources/templates/mail/webmail/partials/message_preview_attachments.twig
+  @description Compact left-icon to right-content attachment chips row inside the email envelope metadata grid.
+#}
+{% set attachmentsList = detail.downloadableAttachments|default([]) %}
+{% if attachmentsList is not empty %}
+    {% set rc = rich_content ?? {} %}
+    {% set previewParts = rc.previewable_parts ?? {} %}
+    {% set canDownloadAtt = can_action('webmail_download_attachment', 'webmail') %}
+    <div class="webmail-meta-row webmail-meta-row--attachments">
+        <span class="webmail-meta-icon webmail-meta-icon--attachments"
+              title="{{ 'Attachments'|trans }} ({{ attachmentsList|length }})">
+            <i class="bi bi-paperclip" aria-hidden="true"></i>
+        </span>
+        <div class="webmail-meta-value webmail-meta-attachments">
+            {% for att in attachmentsList %}
+                {% if canDownloadAtt %}
+                    {% set partUrl = (base_path|default('')) ~ '/api/v1/mail/webmail/mailboxes/' ~ mailbox_id
+                        ~ '/messages/' ~ uid|e('url') ~ '/parts/' ~ att.partId|e('url')
+                        ~ '?folder=' ~ folder|e('url') %}
+                    {% set isPreviewable = previewParts[att.partId] is defined %}
+                    <span class="webmail-att-chip">
+                        {% if isPreviewable %}
+                            {% set previewModalUrl = (base_path|default(''))
+                                ~ '/htmx/mail/message/attachment-preview?mailbox_id=' ~ mailbox_id
+                                ~ '&folder=' ~ folder|e('url') ~ '&uid=' ~ uid|e('url')
+                                ~ '&part_id=' ~ att.partId|e('url') %}
+                            <button type="button"
+                                    class="webmail-att-chip__preview"
+                                    hx-get="{{ previewModalUrl }}"
+                                    hx-target="#webmail-source-modal-container"
+                                    hx-swap="innerHTML"
+                                    title="{{ 'Preview attachment'|trans }} {{ att.filename|e('html_attr') }}"
+                                    aria-label="{{ 'Preview attachment'|trans }} {{ att.filename|e('html_attr') }}">
+                                <i class="bi bi-eye" aria-hidden="true"></i>
+                            </button>
+                        {% endif %}
+                        <a href="{{ partUrl }}"
+                           class="webmail-att-chip__download"
+                           download="{{ att.filename|e('html_attr') }}"
+                           title="{{ att.filename|e('html_attr') }} ({{ att.formattedSize|e('html_attr') }})">
+                            <i class="bi bi-file-earmark-arrow-down webmail-att-chip__icon" aria-hidden="true"></i>
+                            <span class="text-truncate webmail-attachment-filename">
+                                <bdi>{{ att.filename|e('html') }}</bdi>
+                            </span>
+                            <span class="webmail-att-chip__size">{{ att.formattedSize|e('html') }}</span>
+                        </a>
+                    </span>
+                {% else %}
+                    <span class="webmail-att-chip webmail-att-chip--locked"
+                          title="{{ att.filename|e('html_attr') }}">
+                        <span class="webmail-att-chip__download">
+                            <i class="bi bi-lock text-body-secondary" aria-hidden="true"></i>
+                            <span class="text-truncate webmail-attachment-filename">
+                                <bdi>{{ att.filename|e('html') }}</bdi>
+                            </span>
+                            <span class="webmail-att-chip__size">{{ att.formattedSize|e('html') }}</span>
+                        </span>
+                    </span>
+                {% endif %}
+            {% endfor %}
+            {% if attachmentsList|length > 1 and canDownloadAtt %}
+                {% set zipUrl = (base_path|default('')) ~ '/api/v1/mail/webmail/mailboxes/' ~ mailbox_id
+                    ~ '/messages/' ~ uid|e('url') ~ '/attachments-zip?folder=' ~ folder|e('url') %}
+                <a href="{{ zipUrl }}"
+                   class="webmail-att-chip webmail-att-chip--zip"
+                   download="attachments-{{ uid|e('html_attr') }}.zip"
+                   title="{{ 'Download all (.zip)'|trans }}">
+                    <span class="webmail-att-chip__download">
+                        <i class="bi bi-file-earmark-zip" aria-hidden="true"></i>
+                        <span>{{ 'Download all (.zip)'|trans }}</span>
+                    </span>
+                </a>
+            {% endif %}
+        </div>
+    </div>
+{% endif %}

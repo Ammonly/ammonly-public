@@ -49,6 +49,7 @@ final readonly class WebmailRouteDispatcher implements ModuleRouteDispatcherInte
         '/htmx/mail/message/mdn',
         '/htmx/mail/message/vcard-import',
         '/htmx/mail/message/trust-sender',
+        '/htmx/mail/message/relations/detect',
         '/htmx/mail/message/relations/link',
         '/htmx/mail/message/relations/unlink',
     ];
@@ -201,7 +202,6 @@ final readonly class WebmailRouteDispatcher implements ModuleRouteDispatcherInte
                     '/htmx/mail/message/security-check' => $this->ctrl->messageSecurityCheck($req),
                     '/htmx/mail/message/trust-sender' => $this->ctrl->trustSender($req),
                     '/htmx/mail/message/relations' => $this->ctrl->messageRelations($req),
-                    '/htmx/mail/message/relations/drawer' => $this->ctrl->messageRelationsDrawer($req),
                     '/htmx/mail/message/relations/link' => $this->ctrl->messageRelationsLink($req),
                     '/htmx/mail/message/relations/search' => $this->ctrl->messageRelationsSearch($req),
                     '/htmx/mail/message/relations/detect' => $this->ctrl->messageRelationsDetect($req),

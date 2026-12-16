@@ -10,13 +10,21 @@
 
 .webmail-preview-toolbar {
     position: relative;
-    z-index: 15;
-    height: 46px;
+    z-index: 25;
+    min-height: 48px;
     white-space: nowrap;
+    overflow-x: clip;
+}
+
+.webmail-preview-toolbar:has(.dropdown-menu.show) {
+    z-index: 1065;
+    overflow-x: visible;
 }
 
 .webmail-preview-toolbar .dropdown-menu {
-    z-index: 1060;
+    z-index: 1065;
+    max-height: min(72dvh, 420px);
+    overflow-y: auto;
 }
 
 /* ==========================================================================
@@ -124,24 +132,82 @@
     color: #ffffff;
 }
 
-/* Quick action buttons on message list rows */
-.webmail-row-actions .btn-icon:hover,
-.webmail-row-actions .btn-icon:focus {
-    background-color: rgba(32, 107, 196, 0.12);
-    color: var(--tblr-primary, #206bc4);
+.webmail-icon-mirror-x {
+    display: inline-block;
+    transform: scaleX(-1);
 }
 
+.webmail-btn-action:hover i.webmail-icon-mirror-x,
+.webmail-btn-action:focus i.webmail-icon-mirror-x,
+.webmail-preview-toolbar .btn:hover i.webmail-icon-mirror-x,
+.webmail-preview-toolbar .btn:focus i.webmail-icon-mirror-x {
+    transform: scaleX(-1) scale(1.06);
+}
+
+.webmail-utility-icon-btn {
+    width: 36px;
+    height: 36px;
+    min-width: 36px;
+    min-height: 36px;
+    padding: 0;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    border-radius: var(--tblr-border-radius, 6px);
+}
+
+.webmail-utility-icon-btn i {
+    font-size: 1.1875rem;
+    line-height: 1;
+}
+
+.webmail-preview-toolbar .btn-icon:hover,
+.webmail-preview-toolbar .btn-icon:focus,
+.webmail-preview-toolbar .btn-icon:active {
+    transform: none;
+}
+
+@media (pointer: coarse) {
+    .webmail-utility-icon-btn {
+        width: 42px;
+        height: 42px;
+        min-width: 42px;
+        min-height: 42px;
+    }
+}
+
+/* Quick action buttons on message list rows & bulk bar (override global scale(1.22) box bloat) */
+.webmail-bulk-toolbar .btn-icon:hover,
+.webmail-bulk-toolbar .btn-icon:focus,
+.webmail-bulk-toolbar .btn-icon:active {
+    transform: none;
+}
+
+.webmail-row-actions .btn-icon:hover,
+.webmail-row-actions .btn-icon:focus,
+.webmail-row-actions .btn-icon:active {
+    background-color: rgba(32, 107, 196, 0.12);
+    color: var(--tblr-primary, #206bc4);
+    transform: none;
+}
+
+.webmail-row-actions .btn-icon:hover i.text-body-secondary,
+.webmail-row-actions .btn-icon:focus i.text-body-secondary,
 .webmail-row-actions .btn-icon:hover i.text-muted,
 .webmail-row-actions .btn-icon:focus i.text-muted {
     color: var(--tblr-primary, #206bc4);
 }
 
 [data-bs-theme="dark"] .webmail-row-actions .btn-icon:hover,
-[data-bs-theme="dark"] .webmail-row-actions .btn-icon:focus {
+[data-bs-theme="dark"] .webmail-row-actions .btn-icon:focus,
+[data-bs-theme="dark"] .webmail-row-actions .btn-icon:active {
     background-color: #1e293b;
     color: #ffffff;
+    transform: none;
 }
 
+[data-bs-theme="dark"] .webmail-row-actions .btn-icon:hover i.text-body-secondary,
+[data-bs-theme="dark"] .webmail-row-actions .btn-icon:focus i.text-body-secondary,
 [data-bs-theme="dark"] .webmail-row-actions .btn-icon:hover i.text-muted,
 [data-bs-theme="dark"] .webmail-row-actions .btn-icon:focus i.text-muted {
     color: #ffffff;
@@ -162,12 +228,9 @@
     color: #ffffff;
 }
 
-/* Default Wide State (>= 780px): More-actions menu stays accessible for charset/EML/copy */
+/* Automatic Priority-Plus Responsive Overflow State (driven by ResizeObserver on #webmail-preview-toolbar) */
 .webmail-action-overflow {
     display: inline-block;
-}
-.webmail-overflow-compact-only {
-    display: none;
 }
 .webmail-btn-label {
     display: inline;
@@ -176,37 +239,36 @@
     display: inline-flex;
 }
 
-/* Tier 2: Medium Preview Pane (<= 780px) -> Icons only with tooltips, hide text labels */
-.webmail-preview-pane[data-preview-tier="md"] .webmail-btn-label,
-.webmail-preview-pane[data-preview-tier="sm"] .webmail-btn-label,
-.webmail-preview-pane[data-preview-tier="xs"] .webmail-btn-label {
+.webmail-preview-toolbar.is-labels-collapsed .webmail-btn-label {
     display: none;
 }
 
-.webmail-preview-pane[data-preview-tier="md"] .webmail-btn-action,
-.webmail-preview-pane[data-preview-tier="sm"] .webmail-btn-action,
-.webmail-preview-pane[data-preview-tier="xs"] .webmail-btn-action {
-    padding: 0.28rem 0.45rem;
-    min-width: 32px;
+.webmail-preview-toolbar.is-labels-collapsed .webmail-btn-action {
+    width: 36px;
+    height: 36px;
+    min-width: 36px;
+    min-height: 36px;
+    padding: 0;
     justify-content: center;
 }
 
-/* Tier 3: Compact Preview Pane (<= 540px) -> Primary icons + 3-dots overflow dropdown */
-.webmail-preview-pane[data-preview-tier="sm"] .webmail-action-secondary,
-.webmail-preview-pane[data-preview-tier="xs"] .webmail-action-secondary,
-.webmail-preview-pane[data-preview-tier="sm"] .webmail-action-divider,
-.webmail-preview-pane[data-preview-tier="xs"] .webmail-action-divider,
-.webmail-preview-pane[data-preview-tier="sm"] .webmail-badge-text,
-.webmail-preview-pane[data-preview-tier="xs"] .webmail-badge-text {
+@media (pointer: coarse) {
+    .webmail-preview-toolbar.is-labels-collapsed .webmail-btn-action {
+        width: 42px;
+        height: 42px;
+        min-width: 42px;
+        min-height: 42px;
+    }
+}
+
+.webmail-preview-toolbar .is-overflow-hidden {
     display: none;
 }
 
-.webmail-preview-pane[data-preview-tier="sm"] .webmail-overflow-compact-only,
-.webmail-preview-pane[data-preview-tier="xs"] .webmail-overflow-compact-only {
-    display: block;
-}
-
-/* Tier 4: Ultra Compact Preview Pane (<= 380px) -> Hide security badges to save space */
+/* Ultra Compact Preview Pane (<= 380px) -> Hide security badges & divider to save space */
+.webmail-preview-pane[data-preview-tier="sm"] .webmail-badge-text,
+.webmail-preview-pane[data-preview-tier="xs"] .webmail-badge-text,
+.webmail-preview-pane[data-preview-tier="xs"] .webmail-action-divider,
 .webmail-preview-pane[data-preview-tier="xs"] .webmail-security-badges {
     display: none;
 }
@@ -271,20 +333,8 @@
     min-height: 180px;
 }
 
-.webmail-preview-body-container[data-reader-theme="dark"] > div {
-    background-color: #1a2234;
-}
-
-.webmail-preview-body-container[data-reader-theme="dark"] .webmail-plain-text-reader {
-    color: #e2e8f0;
-}
-
-.webmail-preview-meta [data-bs-toggle="collapse"][aria-expanded="true"] {
-    background-color: var(--tblr-primary, #206bc4);
-    color: #ffffff;
-}
-
-.webmail-banner-action[aria-expanded="true"] .bi-chevron-down {
+.webmail-banner-action[aria-expanded="true"] .bi-chevron-down,
+.webmail-banner-action[aria-expanded="true"] .bi-chevron-up {
     transform: rotate(180deg);
     transition: transform 0.15s ease;
 }

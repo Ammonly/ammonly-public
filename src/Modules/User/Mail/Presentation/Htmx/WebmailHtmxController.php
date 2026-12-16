@@ -149,11 +149,6 @@ final readonly class WebmailHtmxController
             ?? $this->detailController->messageRelationsUnlink($request);
     }
 
-    public function messageRelationsDrawer(ServerRequestInterface $request): ResponseInterface
-    {
-        return $this->guardView($request) ?? $this->detailController->messageRelationsDrawer($request);
-    }
-
     public function messageRelationsLink(ServerRequestInterface $request): ResponseInterface
     {
         return $this->guardAction($request, WebmailPermissionAuthorizer::ACTION_RELATIONS)

@@ -1,0 +1,204 @@
+{# For full copyright and license information, please see the LICENSE.md file. #}
+
+{#
+  @file resources/templates/mail/webmail/partials/message_preview_overflow_menu.twig
+  @description Responsive 3-dots overflow menu for email preview toolbar. Hidden automatically when all toolbar
+               actions fit; reveals only overflowed items and delegates Folder / Encoding choices to modal dialogs.
+#}
+<div class="dropdown webmail-action-overflow d-none" id="webmail-preview-overflow">
+    <button type="button"
+            class="btn btn-sm btn-ghost-secondary btn-icon webmail-utility-icon-btn"
+            id="btn-webmail-more-actions"
+            data-bs-toggle="dropdown"
+            data-bs-auto-close="true"
+            data-bs-popper-config='{"strategy":"fixed"}'
+            aria-expanded="false"
+            title="{{ 'More actions'|trans }}"
+            aria-label="{{ 'More actions'|trans }}">
+        <i class="bi bi-three-dots" aria-hidden="true"></i>
+    </button>
+    <ul class="dropdown-menu shadow-sm dropdown-menu-end" id="webmail-overflow-menu-list">
+        {% if can_action('webmail_send', 'webmail') %}
+            {% set overflowReplyAllUrl = replyAllUrl|default(
+                (base_path|default('')) ~ '/htmx/mail/compose?mailbox_id=' ~ mailbox_id
+                ~ '&reply_all_uid=' ~ uid|e('url') ~ '&folder=' ~ folder|e('url')
+            ) %}
+            <li class="d-none" data-overflow-mirror="reply-all">
+                <button type="button"
+                        class="dropdown-item"
+                        hx-get="{{ overflowReplyAllUrl }}"
+                        hx-target="#webmail-compose-container"
+                        hx-swap="innerHTML">
+                    <i class="bi bi-reply-all-fill me-2 text-primary" aria-hidden="true"></i>
+                    {{ 'Reply all'|trans }}
+                </button>
+            </li>
+            {% set overflowForwardAllUrl = forwardAllUrl|default(
+                (base_path|default('')) ~ '/htmx/mail/compose?mailbox_id=' ~ mailbox_id
+                ~ '&forward_all_uid=' ~ uid|e('url') ~ '&folder=' ~ folder|e('url')
+            ) %}
+            <li class="d-none" data-overflow-mirror="forward-all">
+                <button type="button"
+                        class="dropdown-item"
+                        hx-get="{{ overflowForwardAllUrl }}"
+                        hx-target="#webmail-compose-container"
+                        hx-swap="innerHTML">
+                    <i class="bi bi-reply-all-fill webmail-icon-mirror-x me-2 text-info" aria-hidden="true"></i>
+                    {{ 'Forward all'|trans }}
+                </button>
+            </li>
+            {% set overflowForwardAttUrl = forwardAttUrl|default(
+                (base_path|default('')) ~ '/htmx/mail/compose?mailbox_id=' ~ mailbox_id
+                ~ '&forward_attachment_uid=' ~ uid|e('url') ~ '&folder=' ~ folder|e('url')
+            ) %}
+            <li class="d-none" data-overflow-mirror="forward-attachment">
+                <button type="button"
+                        class="dropdown-item"
+                        hx-get="{{ overflowForwardAttUrl }}"
+                        hx-target="#webmail-compose-container"
+                        hx-swap="innerHTML">
+                    <i class="bi bi-envelope-arrow-up me-2 text-info" aria-hidden="true"></i>
+                    {{ 'Forward as attachment (.eml)'|trans }}
+                </button>
+            </li>
+            {% set overflowEditNewUrl = editNewUrl|default(
+                (base_path|default('')) ~ '/htmx/mail/compose?mailbox_id=' ~ mailbox_id
+                ~ '&edit_as_new_uid=' ~ uid|e('url') ~ '&folder=' ~ folder|e('url')
+            ) %}
+            <li class="d-none" data-overflow-mirror="edit-new">
+                <button type="button"
+                        class="dropdown-item"
+                        hx-get="{{ overflowEditNewUrl }}"
+                        hx-target="#webmail-compose-container"
+                        hx-swap="innerHTML">
+                    <i class="bi bi-pencil-square me-2 text-success" aria-hidden="true"></i>
+                    {{ 'Edit as new'|trans }}
+                </button>
+            </li>
+        {% endif %}
+
+        {% if hasTargetFolders|default(false) %}
+            <li class="webmail-overflow-divider d-none"><hr class="dropdown-divider"></li>
+            <li class="d-none" data-overflow-mirror="move-folder">
+                <button type="button"
+                        class="dropdown-item"
+                        data-action="open-webmail-folder-move-modal">
+                    <i class="bi bi-folder-symlink me-2 text-primary" aria-hidden="true"></i>
+                    {{ 'Move to folder'|trans }}
+                </button>
+            </li>
+        {% endif %}
+
+        <li class="d-none" data-overflow-mirror="archive">
+            <button type="button"
+                    class="dropdown-item"
+                    hx-post="/htmx/mail/messages/action"
+                    hx-vals='{{ archiveVals|e('html_attr') }}'
+                    hx-target="#webmail-preview-container"
+                    hx-swap="innerHTML">
+                <i class="bi bi-archive text-success me-2" aria-hidden="true"></i>{{ 'Move to archive'|trans }}
+            </button>
+        </li>
+        <li class="d-none" data-overflow-mirror="spam">
+            <button type="button"
+                    class="dropdown-item"
+                    hx-post="/htmx/mail/messages/action"
+                    hx-vals='{{ spamVals|e('html_attr') }}'
+                    hx-target="#webmail-preview-container"
+                    hx-swap="innerHTML">
+                <i class="bi bi-shield-exclamation text-warning me-2"
+                   aria-hidden="true"></i>{{ 'Mark as spam'|trans }}
+            </button>
+        </li>
+
+        <li class="webmail-overflow-divider d-none"><hr class="dropdown-divider"></li>
+        <li class="d-none" data-overflow-mirror="flag-menu">
+            {% set nextReadAct = detail.summary.isSeen ? 'unread' : 'read' %}
+            {% set readRefreshVals = {
+                mailbox_id: mailbox_id, folder: folder, uid: uid, action: nextReadAct, refresh_preview: 1
+            }|json_encode(15) %}
+            <button type="button"
+                    class="dropdown-item"
+                    hx-post="/htmx/mail/messages/action"
+                    hx-vals='{{ readRefreshVals|e('html_attr') }}'
+                    hx-target="#webmail-preview-container"
+                    hx-swap="innerHTML">
+                <i class="bi {{ detail.summary.isSeen ? 'bi-envelope' : 'bi-envelope-open' }} me-2"
+                   aria-hidden="true"></i>
+                {{ (detail.summary.isSeen ? 'Mark as unread' : 'Mark as read')|trans }}
+            </button>
+        </li>
+        <li class="d-none" data-overflow-mirror="flag-menu">
+            {% set nextFlagAct = detail.summary.isFlagged ? 'unflag' : 'flag' %}
+            {% set flagRefreshVals = {
+                mailbox_id: mailbox_id, folder: folder, uid: uid, action: nextFlagAct, refresh_preview: 1
+            }|json_encode(15) %}
+            <button type="button"
+                    class="dropdown-item"
+                    hx-post="/htmx/mail/messages/action"
+                    hx-vals='{{ flagRefreshVals|e('html_attr') }}'
+                    hx-target="#webmail-preview-container"
+                    hx-swap="innerHTML">
+                <i class="bi {{ detail.summary.isFlagged ? 'bi-star' : 'bi-star-fill text-warning' }} me-2"
+                   aria-hidden="true"></i>
+                {{ (detail.summary.isFlagged ? 'Remove star' : 'Add star')|trans }}
+            </button>
+        </li>
+
+        <li class="webmail-overflow-divider d-none"><hr class="dropdown-divider"></li>
+        <li class="d-none" data-overflow-mirror="print">
+            <button type="button"
+                    class="dropdown-item"
+                    data-action="print-message">
+                <i class="bi bi-printer text-azure me-2" aria-hidden="true"></i>{{ 'Print message'|trans }}
+            </button>
+        </li>
+
+        {% if hasCharsetSelector|default(false) %}
+            {% set activeCs = activeCharset|default('') %}
+            <li class="d-none" data-overflow-mirror="charset">
+                <button type="button"
+                        class="dropdown-item d-flex align-items-center justify-content-between gap-2"
+                        data-action="open-webmail-charset-modal">
+                    <span>
+                        <i class="bi bi-translate me-2 text-primary" aria-hidden="true"></i>
+                        {{ 'Character encoding'|trans }}
+                    </span>
+                    <span class="badge bg-secondary-subtle text-secondary-emphasis
+                                 border border-secondary-subtle extra-small">
+                        {{ activeCs != '' ? activeCs : ('Auto-detect'|trans) }}
+                    </span>
+                </button>
+            </li>
+        {% endif %}
+
+        {% if can_action('webmail_download_raw', 'webmail') %}
+            {% set overflowSourceUrl = sourceModalUrl|default(
+                (base_path|default('')) ~ '/htmx/mail/message/source?mailbox_id=' ~ mailbox_id
+                ~ '&folder=' ~ folder|e('url') ~ '&uid=' ~ uid|e('url')
+            ) %}
+            <li class="d-none" data-overflow-mirror="source">
+                <button type="button"
+                        class="dropdown-item"
+                        hx-get="{{ overflowSourceUrl }}"
+                        hx-target="#webmail-source-modal-container"
+                        hx-swap="innerHTML">
+                    <i class="bi bi-file-earmark-code me-2 text-primary" aria-hidden="true"></i>
+                    {{ 'Show message source'|trans }}
+                </button>
+            </li>
+            {% set overflowDownloadUrl = downloadEmlUrl|default(
+                (base_path|default('')) ~ '/htmx/mail/message/source?mailbox_id=' ~ mailbox_id
+                ~ '&folder=' ~ folder|e('url') ~ '&uid=' ~ uid|e('url') ~ '&download=1'
+            ) %}
+            <li class="d-none" data-overflow-mirror="download-eml">
+                <a href="{{ overflowDownloadUrl }}"
+                   class="dropdown-item"
+                   download="message-{{ uid }}.eml">
+                    <i class="bi bi-download me-2 text-secondary" aria-hidden="true"></i>
+                    {{ 'Download file (.eml)'|trans }}
+                </a>
+            </li>
+        {% endif %}
+    </ul>
+</div>

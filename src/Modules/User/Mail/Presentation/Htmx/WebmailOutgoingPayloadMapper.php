@@ -37,9 +37,9 @@ final readonly class WebmailOutgoingPayloadMapper
         bool $keepStagedTokens = false,
         ?int $currentUserId = null,
     ): MailOutgoingMessageDto {
-        $toAddresses  = $this->parseAddressCsv((string) ($body['to'] ?? ''));
-        $ccAddresses  = $this->parseAddressCsv((string) ($body['cc'] ?? ''));
-        $bccAddresses = $this->parseAddressCsv((string) ($body['bcc'] ?? ''));
+        $toAddresses  = $this->resolveMergedAddresses($body, 'to', 'to_typeahead');
+        $ccAddresses  = $this->resolveMergedAddresses($body, 'cc', 'cc_typeahead');
+        $bccAddresses = $this->resolveMergedAddresses($body, 'bcc', 'bcc_typeahead');
 
         $isPlainTextOnly = (string) ($body['editor_format'] ?? 'html') === 'text'
             || !empty($body['is_plain_text']);
@@ -108,6 +108,31 @@ final readonly class WebmailOutgoingPayloadMapper
         }
 
         return preg_split('/\s+/', $refsRaw, -1, PREG_SPLIT_NO_EMPTY) ?: [];
+    }
+
+    /**
+     * @param array<string, mixed> $body
+     * @return list<string>
+     */
+    private function resolveMergedAddresses(array $body, string $primaryKey, string $fallbackKey): array
+    {
+        $combined = array_merge(
+            $this->parseAddressCsv((string) ($body[$primaryKey] ?? '')),
+            $this->parseAddressCsv((string) ($body[$fallbackKey] ?? ''))
+        );
+        $seen = [];
+        $unique = [];
+        foreach ($combined as $entry) {
+            $emailKey = preg_match('/<([^>]+)>/', $entry, $m) === 1
+                ? strtolower(trim($m[1]))
+                : strtolower(trim($entry));
+            if ($emailKey !== '' && !isset($seen[$emailKey])) {
+                $seen[$emailKey] = true;
+                $unique[] = $entry;
+            }
+        }
+
+        return $unique;
     }
 
     /**

@@ -68,9 +68,7 @@ final readonly class EmailCandidateSearchService
             ?? new SqlEmailOpportunityLinkRepository($this->pdo, $this->tablePrefix);
     }
 
-    /**
-     * @return list<array{id: int, name: string, subtext: string, type: string}>
-     */
+    /** @return list<array{id: int, name: string, subtext: string, type: string}> */
     public function search(
         string $type,
         string $query,
@@ -78,24 +76,45 @@ final readonly class EmailCandidateSearchService
         ?PermissionContext $context = null
     ): array {
         $query = trim($query);
-        $moduleName = self::TYPE_MODULE_MAP[$type] ?? null;
-        if (mb_strlen($query) < 1 || $moduleName === null || !$this->isSearchAuthorized($moduleName, $context)) {
+        if (mb_strlen($query) < 1 || $context === null || !$context->isAuthenticated()) {
             return [];
         }
-
         $safeLimit = max(1, min(50, $limit));
+        if ($type === 'all') {
+            return $this->searchAll($query, $safeLimit, $context);
+        }
+        $moduleName = self::TYPE_MODULE_MAP[$type] ?? null;
 
-        return match ($type) {
-            'contact'     => $this->searchContacts($query, $safeLimit, $context),
-            'company'     => $this->searchCompanies($query, $safeLimit, $context),
-            'partner'     => $this->searchPartners($query, $safeLimit, $context),
-            'project'     => $this->searchProjects($query, $safeLimit, $context),
-            'contract'    => $this->searchContracts($query, $safeLimit, $context),
-            'opportunity' => $this->searchOpportunities($query, $safeLimit, $context),
-            'task'        => $this->searchTasks($query, $safeLimit, $context),
-            'ticket'      => $this->searchTickets($query, $safeLimit, $context),
-            default       => [],
-        };
+        return ($moduleName === null || !$this->isSearchAuthorized($moduleName, $context))
+            ? []
+            : match ($type) {
+                'contact'     => $this->searchContacts($query, $safeLimit, $context),
+                'company'     => $this->searchCompanies($query, $safeLimit, $context),
+                'partner'     => $this->searchPartners($query, $safeLimit, $context),
+                'project'     => $this->searchProjects($query, $safeLimit, $context),
+                'contract'    => $this->searchContracts($query, $safeLimit, $context),
+                'opportunity' => $this->searchOpportunities($query, $safeLimit, $context),
+                'task'        => $this->searchTasks($query, $safeLimit, $context),
+                'ticket'      => $this->searchTickets($query, $safeLimit, $context),
+                default       => [],
+            };
+    }
+
+    /** @return list<array{id: int, name: string, subtext: string, type: string}> */
+    private function searchAll(string $query, int $limit, PermissionContext $context): array
+    {
+        $combined = [];
+        $perTypeLimit = max(2, min(4, (int) ceil($limit / 3)));
+        foreach (array_keys(self::TYPE_MODULE_MAP) as $entityType) {
+            foreach ($this->search($entityType, $query, $perTypeLimit, $context) as $hit) {
+                $combined[] = $hit;
+                if (count($combined) >= $limit) {
+                    return $combined;
+                }
+            }
+        }
+
+        return $combined;
     }
 
     /** @return list<array{id: int, name: string, subtext: string, type: string}> */
@@ -104,7 +123,6 @@ final readonly class EmailCandidateSearchService
         if (!$this->isSearchAuthorized('contacts', $context)) {
             return [];
         }
-
         $table = $this->tablePrefix . 'mod_contacts_records';
         $term = SqlParameterSanitizer::likeContains($query);
         $params = [':q1' => $term, ':q2' => $term, ':q3' => $term];
@@ -123,10 +141,8 @@ final readonly class EmailCandidateSearchService
             $email = (string) ($row['email'] ?? '');
             $name = trim($firstName . ' ' . $lastName);
             $results[] = [
-                'id'      => (int) ($row['id'] ?? 0),
-                'name'    => $name !== '' ? $name : $email,
-                'subtext' => $email,
-                'type'    => 'contact',
+                'id' => (int) ($row['id'] ?? 0), 'name' => $name !== '' ? $name : $email,
+                'subtext' => $email, 'type' => 'contact',
             ];
         }
         return $results;
@@ -138,7 +154,6 @@ final readonly class EmailCandidateSearchService
         if (!$this->isSearchAuthorized('companies', $context)) {
             return [];
         }
-
         $table = $this->tablePrefix . 'mod_companies_records';
         $term = SqlParameterSanitizer::likeContains($query);
         $params = [':q1' => $term, ':q2' => $term, ':q3' => $term];
@@ -155,10 +170,8 @@ final readonly class EmailCandidateSearchService
         while ($row = $stmt->fetch(PDO::FETCH_ASSOC)) {
             $sub = trim((string) ($row['tax_identifier'] ?? $row['website'] ?? $row['email'] ?? ''));
             $results[] = [
-                'id'      => (int) ($row['id'] ?? 0),
-                'name'    => (string) ($row['name'] ?? ''),
-                'subtext' => $sub !== '' ? $sub : $defaultLabel,
-                'type'    => 'company',
+                'id' => (int) ($row['id'] ?? 0), 'name' => (string) ($row['name'] ?? ''),
+                'subtext' => $sub !== '' ? $sub : $defaultLabel, 'type' => 'company',
             ];
         }
         return $results;
@@ -170,7 +183,6 @@ final readonly class EmailCandidateSearchService
         if (!$this->isSearchAuthorized('partners', $context)) {
             return [];
         }
-
         $table = $this->tablePrefix . 'mod_partners_records';
         $term = SqlParameterSanitizer::likeContains($query);
         $params = [':q1' => $term, ':q2' => $term];
@@ -186,10 +198,8 @@ final readonly class EmailCandidateSearchService
         while ($row = $stmt->fetch(PDO::FETCH_ASSOC)) {
             $sub = trim((string) ($row['email'] ?? $row['website'] ?? ''));
             $results[] = [
-                'id'      => (int) ($row['id'] ?? 0),
-                'name'    => (string) ($row['name'] ?? ''),
-                'subtext' => $sub !== '' ? $sub : $defaultLabel,
-                'type'    => 'partner',
+                'id' => (int) ($row['id'] ?? 0), 'name' => (string) ($row['name'] ?? ''),
+                'subtext' => $sub !== '' ? $sub : $defaultLabel, 'type' => 'partner',
             ];
         }
         return $results;
@@ -201,7 +211,6 @@ final readonly class EmailCandidateSearchService
         if (!$this->isSearchAuthorized('projects', $context)) {
             return [];
         }
-
         $table = $this->tablePrefix . 'mod_projects_records';
         $params = [':q' => SqlParameterSanitizer::likeContains($query)];
         $accessPrefix = $this->buildActiveAccessPrefix($table);
@@ -214,10 +223,8 @@ final readonly class EmailCandidateSearchService
         $results = [];
         while ($row = $stmt->fetch(PDO::FETCH_ASSOC)) {
             $results[] = [
-                'id'      => (int) ($row['id'] ?? 0),
-                'name'    => (string) ($row['project_name'] ?? ''),
-                'subtext' => $subtext,
-                'type'    => 'project',
+                'id' => (int) ($row['id'] ?? 0), 'name' => (string) ($row['project_name'] ?? ''),
+                'subtext' => $subtext, 'type' => 'project',
             ];
         }
         return $results;
@@ -229,7 +236,6 @@ final readonly class EmailCandidateSearchService
         if (!$this->isSearchAuthorized('project_tasks', $context)) {
             return [];
         }
-
         $table = $this->tablePrefix . 'mod_project_tasks_records';
         $term = SqlParameterSanitizer::likeContains($query);
         $params = [':q1' => $term, ':q2' => $term];
@@ -245,10 +251,8 @@ final readonly class EmailCandidateSearchService
         while ($row = $stmt->fetch(PDO::FETCH_ASSOC)) {
             $no = !empty($row['internal_number']) ? (string) $row['internal_number'] . ' ' : '';
             $results[] = [
-                'id'      => (int) ($row['id'] ?? 0),
-                'name'    => $no . (string) ($row['task_name'] ?? ''),
-                'subtext' => $subtext,
-                'type'    => 'task',
+                'id' => (int) ($row['id'] ?? 0), 'name' => $no . (string) ($row['task_name'] ?? ''),
+                'subtext' => $subtext, 'type' => 'task',
             ];
         }
         return $results;
@@ -260,7 +264,6 @@ final readonly class EmailCandidateSearchService
         if (!$this->isSearchAuthorized('tickets', $context)) {
             return [];
         }
-
         $table = $this->tablePrefix . 'mod_tickets_records';
         $term = SqlParameterSanitizer::likeContains($query);
         $params = [':q1' => $term, ':q2' => $term];
@@ -275,10 +278,9 @@ final readonly class EmailCandidateSearchService
         $results = [];
         while ($row = $stmt->fetch(PDO::FETCH_ASSOC)) {
             $results[] = [
-                'id'      => (int) ($row['id'] ?? 0),
-                'name'    => trim(((string) ($row['ticket_no'] ?? '')) . ' ' . ((string) ($row['subject'] ?? ''))),
-                'subtext' => $subtext,
-                'type'    => 'ticket',
+                'id' => (int) ($row['id'] ?? 0),
+                'name' => trim(((string) ($row['ticket_no'] ?? '')) . ' ' . ((string) ($row['subject'] ?? ''))),
+                'subtext' => $subtext, 'type' => 'ticket',
             ];
         }
         return $results;
@@ -290,7 +292,6 @@ final readonly class EmailCandidateSearchService
         if (!$this->isSearchAuthorized('contracts', $context)) {
             return [];
         }
-
         $table = $this->tablePrefix . 'mod_contracts_records';
         $params = [':q' => SqlParameterSanitizer::likeContains($query)];
         $accessPrefix = $this->buildActiveAccessPrefix($table);
@@ -303,10 +304,8 @@ final readonly class EmailCandidateSearchService
         $results = [];
         while ($row = $stmt->fetch(PDO::FETCH_ASSOC)) {
             $results[] = [
-                'id'      => (int) ($row['id'] ?? 0),
-                'name'    => (string) ($row['contract_name'] ?? ''),
-                'subtext' => $subtext,
-                'type'    => 'contract',
+                'id' => (int) ($row['id'] ?? 0), 'name' => (string) ($row['contract_name'] ?? ''),
+                'subtext' => $subtext, 'type' => 'contract',
             ];
         }
         return $results;
@@ -318,7 +317,6 @@ final readonly class EmailCandidateSearchService
         if (!$this->isSearchAuthorized('opportunities', $context)) {
             return [];
         }
-
         $table = $this->tablePrefix . 'mod_opportunities_records';
         $secParams = [];
         $secSql = $this->buildOwnerScopeClause('opportunities', $table, $context, $secParams);
@@ -373,12 +371,8 @@ final readonly class EmailCandidateSearchService
         array &$params
     ): string {
         $moduleMeta = (new ModuleMetadataHydrator())->hydrateFromRow([
-            'id'          => 0,
-            'type'        => 'crud',
-            'name'        => $moduleName,
-            'label'       => ucfirst($moduleName),
-            'table_name'  => $tableName,
-            'table_alias' => 'r',
+            'id' => 0, 'type' => 'crud', 'name' => $moduleName,
+            'label' => ucfirst($moduleName), 'table_name' => $tableName, 'table_alias' => 'r',
         ]);
 
         return $this->permissionGuard->shouldApplyOwnerScope($moduleMeta, $context)

@@ -59,12 +59,8 @@ final readonly class WebmailMessageMutationService
     /**
      * Toggles flags (\Seen, \Flagged) for given messages.
      *
-     * @param int           $mailboxId Mailbox primary key.
-     * @param int           $userId    Current user ID.
-     * @param string        $folder    Mailbox folder path.
-     * @param array<string> $uids      Target message UIDs.
-     * @param array<string> $flags     Flag names.
-     * @param bool          $add       True to set, false to unset.
+     * @param array<string> $uids
+     * @param array<string> $flags
      */
     public function setFlags(
         int $mailboxId,
@@ -91,12 +87,7 @@ final readonly class WebmailMessageMutationService
     /**
      * Toggles an RFC 5788 keyword/label on specified messages.
      *
-     * @param int           $mailboxId Mailbox ID.
-     * @param int           $userId    User ID.
-     * @param string        $folder    Folder path.
-     * @param array<string> $uids      Message UIDs.
-     * @param string        $keyword   Keyword flag (e.g. $Important, $Work).
-     * @param bool          $add       True to add, false to remove.
+     * @param array<string> $uids
      */
     public function toggleKeyword(
         int $mailboxId,
@@ -119,6 +110,9 @@ final readonly class WebmailMessageMutationService
         string $targetFolder,
         array $uids
     ): void {
+        if (trim($targetFolder) === '' || $uids === [] || strcasecmp(trim($sourceFolder), trim($targetFolder)) === 0) {
+            return;
+        }
         $mailbox = $this->assertMailboxAccess($mailboxId, $userId);
         $driver  = $this->connectionManager->connectDriver($mailbox);
 

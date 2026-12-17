@@ -56,7 +56,10 @@ final readonly class EffectiveModuleTierResolver
 
     private function evaluateCatalogTierSupport(string $clean, AppTier $targetTier): bool
     {
-        $metadataDecision = $this->resolveMetadataSupportDecision($clean, $targetTier);
+        $moduleMeta = $this->findModuleMetadataForTier($clean, $targetTier);
+        $metadataDecision = $moduleMeta !== null
+            ? $this->resolveMetadataSupportDecision($moduleMeta, $clean, $targetTier)
+            : null;
         if ($metadataDecision !== null) {
             return $metadataDecision;
         }
@@ -66,22 +69,65 @@ final readonly class EffectiveModuleTierResolver
             return in_array($targetTier->tierId(), $multiIds, true);
         }
 
-        return SqlModuleCatalogReader::isPanelManagedModule($clean, $this->pdo)
+        return ($moduleMeta?->isPanelManaged() ?? false)
+            || SqlModuleCatalogReader::isPanelManagedModule($clean, $this->pdo)
             || TierAccessPolicy::isModuleOperationalOnTier($targetTier, $clean, $this->pdo, AppTier::panel());
     }
 
-    private function resolveMetadataSupportDecision(string $clean, AppTier $targetTier): ?bool
-    {
-        $moduleMeta = $this->findModuleMetadata($clean);
-        if ($moduleMeta === null) {
-            return null;
-        }
-        if ($moduleMeta->allowedHosts !== []) {
-            return in_array($targetTier->tierId(), $moduleMeta->allowedHosts, true);
+    private function resolveMetadataSupportDecision(
+        ModuleMetadata $moduleMeta,
+        string $clean,
+        AppTier $targetTier,
+    ): ?bool {
+        if ($moduleMeta->isControlPlaneOnly) {
+            return false;
         }
         $isManaged = $moduleMeta->isPanelManaged() || SqlModuleCatalogReader::isPanelManagedModule($clean, $this->pdo);
+        $hostIds = $this->extractNumericAllowedHosts($moduleMeta->allowedHosts);
+        if ($hostIds !== [] && (!$isManaged || $this->hasWorkloadHostRestriction($hostIds))) {
+            return in_array($targetTier->tierId(), $hostIds, true);
+        }
 
-        return $isManaged ? null : ($moduleMeta->getTier() === $targetTier);
+        return $isManaged
+            ? $this->resolveExplicitTierModulesDecision($moduleMeta, $targetTier)
+            : ($moduleMeta->getTier() === $targetTier);
+    }
+
+    /**
+     * @param list<int|string> $allowedHosts
+     * @return list<int>
+     */
+    private function extractNumericAllowedHosts(array $allowedHosts): array
+    {
+        $ids = [];
+        foreach ($allowedHosts as $host) {
+            if (is_numeric($host)) {
+                $ids[] = (int) $host;
+            }
+        }
+
+        return $ids;
+    }
+
+    /**
+     * @param list<int> $hostIds
+     */
+    private function hasWorkloadHostRestriction(array $hostIds): bool
+    {
+        return array_any(
+            $hostIds,
+            static fn(int $id): bool => !(AppTier::tryFromTierId($id)?->isControlPlane() ?? false)
+        );
+    }
+
+    private function resolveExplicitTierModulesDecision(ModuleMetadata $moduleMeta, AppTier $targetTier): ?bool
+    {
+        $rawExplicit = $moduleMeta->assets['tier_modules'] ?? null;
+        if (is_array($rawExplicit) && $rawExplicit !== []) {
+            return array_key_exists($targetTier->value, $moduleMeta->tierModules);
+        }
+
+        return null;
     }
 
     /**
@@ -112,6 +158,19 @@ final readonly class EffectiveModuleTierResolver
         );
 
         return $panel;
+    }
+
+    private function findModuleMetadataForTier(string $cleanName, AppTier $targetTier): ?ModuleMetadata
+    {
+        $scopedKey = SqlModuleCatalogReader::resolveScopedSystemKey($cleanName, $targetTier->value, $this->pdo);
+        if ($scopedKey !== $cleanName) {
+            $scopedMeta = $this->findModuleMetadata($scopedKey);
+            if ($scopedMeta !== null) {
+                return $scopedMeta;
+            }
+        }
+
+        return $this->findModuleMetadata($cleanName);
     }
 
     private function findModuleMetadata(string $cleanName): ?ModuleMetadata

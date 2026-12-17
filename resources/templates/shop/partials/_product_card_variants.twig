@@ -62,10 +62,11 @@
         {% endfor %}
         {% if prod.variants|length > 4 %}
             {% set rem_cnt = (prod.variants|length) - 4 %}
+            {% set more_variants_lbl = trans_plural('card_variants_more', rem_cnt, 'shop') %}
             <a href="{{ prod_href|e('html_attr') }}"
                class="shop-pcard__swatch-more tabular-nums"
-               aria-label="{{ 'card_variants_more'|trans('shop', {'count': rem_cnt})|e('html_attr') }}"
-               title="{{ 'card_variants_more'|trans('shop', {'count': rem_cnt})|e('html_attr') }}">
+               aria-label="{{ more_variants_lbl|e('html_attr') }}"
+               title="{{ more_variants_lbl|e('html_attr') }}">
                 +{{ rem_cnt }}
             </a>
         {% endif %}

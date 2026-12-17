@@ -107,8 +107,9 @@ return [
         'qrcode'                  => 'bi bi-qr-code',
         'sla_countdown_badge'     => $iconHourglass,
         'editor_fullscreen'       => 'bi bi-file-earmark-richtext',
-        'virtual_composite'       => $iconLayers,
-        'composite_field'         => $iconLayers,
+        'virtual_composite'         => $iconLayers,
+        'composite_field'           => $iconLayers,
+        'virtual_relation_omnibox'  => 'bi bi-diagram-3',
     ],
     'field_key_icons' => [
         'id'                       => $iconHash,

@@ -8,28 +8,28 @@ namespace App\Modules\Mail\Application\Service\Compose;
 
 defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
-use App\Core\Engine\Application\Security\PermissionGuard;
-use App\Core\Engine\Domain\Model\PermissionContext;
-use App\Core\Security\Sanitizer\GlobalInputSanitizer;
-use App\Core\Security\Sanitizer\HtmlSanitizerService;
+use App\Core\Engine\{Application\Security\PermissionGuard, Domain\Model\PermissionContext};
+use App\Core\Security\Sanitizer\{GlobalInputSanitizer, HtmlSanitizerService};
 use App\Core\Settings\Infrastructure\Service\RuntimeSettingResolver;
 use App\Core\Template\Application\Service\TemplateVariableResolverInterface;
 use App\Core\Tier\Application\Service\TierPrefixResolver;
 use App\Modules\Documents\Application\Service\DocumentFileValidator;
 use App\Modules\Mail\Application\Service\WebmailAuthServiceInterface;
 use App\Modules\Mail\Domain\Model\UserMailbox;
-use App\Modules\Mail\Domain\Repository\MailRepositoryInterface;
-use App\Modules\Mail\Domain\Repository\MailTemplateRepositoryInterface;
-use App\Modules\Mail\Domain\Repository\WebmailRecipientLookupRepositoryInterface;
-use App\Modules\Pdf\Application\Service\PdfGeneratorServiceInterface;
-use App\Modules\Pdf\Domain\Repository\PdfTemplateRepositoryInterface;
-use App\Shared\Infrastructure\Filesystem\SafeDirectory;
-use App\Shared\Infrastructure\Filesystem\SafeFile;
+use App\Modules\Mail\Domain\Repository\{
+    MailRepositoryInterface,
+    MailTemplateRepositoryInterface,
+    WebmailRecipientLookupRepositoryInterface
+};
+use App\Modules\Pdf\{
+    Application\Service\PdfGeneratorServiceInterface,
+    Domain\Repository\PdfTemplateRepositoryInterface
+};
+use App\Shared\Infrastructure\Filesystem\{SafeDirectory, SafeFile};
 use App\Shared\Utils\JsonArrayHelper;
 use Exception;
 use InvalidArgumentException;
-use Psr\Http\Message\ServerRequestInterface;
-use Psr\Http\Message\UploadedFileInterface;
+use Psr\Http\Message\{ServerRequestInterface, UploadedFileInterface};
 
 /** Handles staging, preloading, and persisting attachments for webmail compose. */
 readonly class WebmailAttachmentStagingService
@@ -54,11 +54,7 @@ readonly class WebmailAttachmentStagingService
 
     /** @return array{token: string, filename: string, size_formatted: string} */
     public function stageFile(
-        string $token,
-        string $filename,
-        string $mimeType,
-        string $content,
-        ?int $userId = null
+        string $token, string $filename, string $mimeType, string $content, ?int $userId = null
     ): array {
         if (!preg_match('/^[a-zA-Z0-9_\-]{8,64}$/', $token)) {
             throw new InvalidArgumentException('Invalid staging token format. Expected safe alphanumeric string.');
@@ -68,36 +64,27 @@ readonly class WebmailAttachmentStagingService
         SafeDirectory::ensure($tempDir, 0700);
         $metaFile = $tempDir . DIRECTORY_SEPARATOR . $token . self::EXT_META;
         $binFile = $tempDir . DIRECTORY_SEPARATOR . $token . self::EXT_BIN;
-        $metaPayload = [
+        SafeFile::write($metaFile, json_encode([
             'filename' => $cleanFilename, 'mimeType' => $mimeType,
             'user_id' => $userId, 'expires_at' => time() + self::STAGING_TTL_SECONDS,
-        ];
-        SafeFile::write($metaFile, json_encode($metaPayload, JSON_THROW_ON_ERROR));
+        ], JSON_THROW_ON_ERROR));
         SafeFile::write($binFile, $content);
         if (DIRECTORY_SEPARATOR === '/') {
             chmod($metaFile, 0600);
             chmod($binFile, 0600);
         }
-        $sizeBytes = strlen($content);
-        $sizeFormatted = $sizeBytes >= 1048576
-            ? round($sizeBytes / 1048576, 1) . ' MB'
-            : round($sizeBytes / 1024, 1) . ' KB';
-        return ['token' => $token, 'filename' => $cleanFilename, 'size_formatted' => $sizeFormatted];
+        $bytes = strlen($content);
+        $fmt = $bytes >= 1048576 ? round($bytes / 1048576, 1) . ' MB' : round($bytes / 1024, 1) . ' KB';
+        return ['token' => $token, 'filename' => $cleanFilename, 'size_formatted' => $fmt];
     }
 
-    /**
-     * @param array<string, mixed> $body
-     * @return list<array{filename: string, content: string, mimeType: string}>
-     */
+    /** @param array<string, mixed> $body @return list<array{filename: string, content: string, mimeType: string}> */
     public function extractPreloadedAttachments(array $body, ?int $currentUserId = null): array
     {
         return $this->readStagedTokens($body, true, $currentUserId);
     }
 
-    /**
-     * @param array<string, mixed> $body
-     * @return list<array{filename: string, content: string, mimeType: string}>
-     */
+    /** @param array<string, mixed> $body @return list<array{filename: string, content: string, mimeType: string}> */
     public function peekPreloadedAttachments(array $body, ?int $currentUserId = null): array
     {
         return $this->readStagedTokens($body, false, $currentUserId);
@@ -242,13 +229,21 @@ readonly class WebmailAttachmentStagingService
         if ($ticketId > 0 && !$this->isRecordReadAuthorized('tickets', $ticketId, $permContext)) {
             $ticketId = 0;
         }
+        $ctxMod = strtolower(trim((string) ($body['context_module'] ?? '')));
+        $ctxId = (int) ($body['context_record_id'] ?? 0);
+        if ($ctxMod !== '' && $ctxId > 0 && !$this->isRecordReadAuthorized($ctxMod, $ctxId, $permContext)) {
+            $ctxMod = '';
+            $ctxId = 0;
+        }
         $this->mailRepo?->recordOutboundEmail([
             'subject' => $subject, 'from_email' => $activeMbox->email, 'from_name' => $activeMbox->fromName,
             'to_email' => implode(', ', $toAddresses),
             'body_html' => $htmlBody !== '' ? $htmlBody : nl2br(htmlspecialchars($textBody)),
             'body_text' => $textBody !== '' ? $textBody : strip_tags($htmlBody),
             'message_id' => $messageId, 'mailbox_id' => $mailboxId,
-            'ticket_id' => $ticketId > 0 ? $ticketId : null, 'owner' => $userId, 'created_by' => $userId,
+            'ticket_id' => $ticketId > 0 ? $ticketId : null,
+            'context_module' => $ctxMod, 'context_record_id' => $ctxId > 0 ? $ctxId : null,
+            'owner' => $userId, 'created_by' => $userId,
         ]);
     }
 

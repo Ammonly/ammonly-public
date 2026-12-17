@@ -11,6 +11,7 @@ defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 use App\Modules\Automation\Queue\Application\Handler\JobHandlerInterface;
 use App\Modules\Automation\Queue\Domain\Model\QueueJob;
 use App\Modules\Automation\Queue\Domain\Repository\QueueRepositoryInterface;
+use App\Modules\Automation\Queue\Infrastructure\Repository\SqlQueueRepository;
 use DateTimeImmutable;
 use Error;
 use Exception;
@@ -119,11 +120,20 @@ final class QueueManager
 
         try {
             $outputLog = $handler->handle($job, $this->queueRepository);
+            $this->abortLeakedWorkerTransaction();
             $completionNow = new DateTimeImmutable();
             $this->queueRepository->markCompleted($jobId, $completionNow, $outputLog);
         } catch (Exception|Error $e) {
+            $this->abortLeakedWorkerTransaction();
             $failureNow = new DateTimeImmutable();
             $this->queueRepository->markFailed($jobId, $e->getMessage(), $failureNow);
+        }
+    }
+
+    private function abortLeakedWorkerTransaction(): void
+    {
+        if ($this->queueRepository instanceof SqlQueueRepository) {
+            $this->queueRepository->rollbackDanglingTransaction();
         }
     }
 

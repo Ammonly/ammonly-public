@@ -58,11 +58,12 @@ final readonly class OwnerScopeClauseBuilder
             ? $this->coOwnerBuilder->resolveSharedEmailsTable($module)
             : '';
         $normEmail = $sharedTable !== '' ? strtolower(trim((string) $context->actorEmail)) : '';
+        $isDedicatedShared = $sharedTable !== '' && str_ends_with($sharedTable, '_shared');
         $hasSharedEmails = $sharedTable !== ''
             && $this->coOwnerBuilder->hasMatchingRowsOnMysql(
                 $sharedTable,
-                '`email` = ? AND `module_name` = ?',
-                [$normEmail, $module->name]
+                $isDedicatedShared ? '`email` = ?' : '`email` = ? AND `module_name` = ?',
+                $isDedicatedShared ? [$normEmail] : [$normEmail, $module->name]
             );
 
         $userOwnersTable = $this->coOwnerBuilder->resolveUserOwnersTable($module);
@@ -323,13 +324,16 @@ final readonly class OwnerScopeClauseBuilder
 
         if ($state['hasSharedEmails']) {
             $params[":{$paramPrefix}_semail"] = $state['normEmail'];
-            $params[":{$paramPrefix}_smod"] = $module->name;
+            $smodParam = str_ends_with($state['sharedTable'], '_shared') ? null : ":{$paramPrefix}_smod";
+            if ($smodParam !== null) {
+                $params[$smodParam] = $module->name;
+            }
             $clauses[] = $this->coOwnerBuilder->buildSharedEmailsSubquery(
                 $state['sharedTable'],
                 $alias,
                 "{$aliases->subAlias}_se",
                 ":{$paramPrefix}_semail",
-                ":{$paramPrefix}_smod"
+                $smodParam
             );
         }
 

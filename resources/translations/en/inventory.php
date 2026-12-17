@@ -23,4 +23,5 @@ return [
     'Select' => 'Select',
     'Service' => 'Service',
     'Services' => 'Services',
+    'gross' => 'gross',
 ];

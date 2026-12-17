@@ -45,6 +45,8 @@ final class ShopCustomer
         public bool $emailVerified = true,
         public ?DateTimeImmutable $emailVerifiedAt = null,
         public bool $b2bMembershipVerified = false,
+        public ?int $profileId = null,
+        public ?int $accessId = null,
     ) {
         $this->createdAt ??= new DateTimeImmutable();
     }

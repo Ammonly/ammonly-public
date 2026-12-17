@@ -24,10 +24,12 @@ use App\Modules\Mail\Domain\Repository\MailRepositoryInterface;
 use App\Modules\Mail\Infrastructure\Repository\SqlMailRepository;
 use App\Modules\Mail\Infrastructure\Repository\SqlMailTemplateRepository;
 use App\Modules\Mail\Infrastructure\Repository\SqlWebmailCalendarInviteRepository;
+use App\Modules\Mail\Infrastructure\Repository\SqlWebmailDocumentAttachmentLookupRepository;
 use App\Modules\Mail\Infrastructure\Repository\SqlWebmailRecipientLookupRepository;
 use App\Modules\Mail\Infrastructure\Repository\SqlWebmailVcardContactImporter;
 use App\Modules\Mail\Application\Service\Compose\WebmailAttachmentStagingService;
 use App\Modules\Mail\Application\Service\Compose\WebmailCalendarInviteEnricher;
+use App\Modules\Mail\Application\Service\Compose\WebmailDocumentAttachmentEnricher;
 use App\Modules\Mail\Application\Service\Compose\WebmailTemplateLookupService;
 use App\Modules\Mail\Presentation\Htmx\WebmailAttachmentAndReceiptHtmxController;
 use App\Modules\Mail\Presentation\Htmx\WebmailHtmxController;
@@ -134,6 +136,12 @@ final readonly class WebmailPresentationBootstrapFactory
             $inviteRepo,
             $permissionGuard
         );
+        $documentEnricher = $pdo !== null
+            ? new WebmailDocumentAttachmentEnricher(
+                $stagingService,
+                new SqlWebmailDocumentAttachmentLookupRepository($pdo, null, $permissionGuard)
+            )
+            : null;
         $templateLookupService = new WebmailTemplateLookupService($templateRepo, $variableResolver, $permissionGuard);
         $authorizer = new WebmailPermissionAuthorizer($permissionGuard, $resolvedContextFactory);
         $receiptController = new WebmailAttachmentAndReceiptHtmxController(
@@ -176,6 +184,7 @@ final readonly class WebmailPresentationBootstrapFactory
                 \App\Modules\Mail\Application\Service\Auth\WebmailOAuth2TokenService::class
             ),
             session: $session,
+            documentEnricher: $documentEnricher,
         );
     }
 

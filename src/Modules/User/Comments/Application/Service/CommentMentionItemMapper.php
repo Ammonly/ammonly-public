@@ -8,6 +8,7 @@ namespace App\Modules\Comments\Application\Service;
 
 defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
+use App\Core\Engine\Application\Formatter\DateTimeFormatter;
 use App\Core\Engine\Application\Persistence\RecordSecurityRowReader;
 use App\Core\Engine\Application\Security\PermissionGuard;
 use App\Core\Engine\Domain\Model\PermissionContext;
@@ -251,42 +252,27 @@ final readonly class CommentMentionItemMapper
     }
 
     /**
-     * Formats timestamp into friendly human relative string.
-     *
-     * @param string $datetime Raw ISO or SQL datetime.
-     * @return string Human-friendly relative label.
+     * Formats timestamp into locale- and timezone-aware relative string via `CommentHydrator` / `DateTimeFormatter`.
      */
-    public function formatRelativeTime(string $datetime): string
-    {
-        $ts = strtotime($datetime);
-        $diff = time() - $ts;
-
-        if ($diff < 3600) {
-            return $diff < 60 ? 'just now' : ((int) floor($diff / 60)) . ' min ago';
+    public function formatRelativeTime(
+        string $datetime,
+        ?string $locale = null,
+        ?string $timezone = null,
+        ?int $referenceTs = null,
+    ): string {
+        if ($datetime === '') {
+            return '';
+        }
+        $parsed = DateTimeFormatter::parse($datetime);
+        if ($parsed === null) {
+            return $datetime;
         }
 
-        return $this->formatDayOrDate($ts);
-    }
-
-    /**
-     * Formats day or date for older timestamps.
-     *
-     * @param int $ts Timestamp.
-     * @return string Formatted date string.
-     */
-    private function formatDayOrDate(int $ts): string
-    {
-        $commentDate = date('Y-m-d', $ts);
-        $today = date('Y-m-d');
-        $yesterday = date('Y-m-d', strtotime('-1 day'));
-
-        if ($commentDate === $today) {
-            return 'today ' . date('H:i', $ts);
-        }
-        if ($commentDate === $yesterday) {
-            return 'yesterday ' . date('H:i', $ts);
-        }
-
-        return date('Y-m-d H:i', $ts);
+        return \App\Modules\Comments\Domain\Model\CommentHydrator::formatRelativeTime(
+            $datetime,
+            $referenceTs,
+            $locale,
+            $timezone
+        );
     }
 }

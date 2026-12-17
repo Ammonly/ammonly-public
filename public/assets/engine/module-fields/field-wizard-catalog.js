@@ -147,11 +147,15 @@
         {
             id: 1010, name: "virtual_composite", category: "special", icon: "bi bi-layers",
             title: "Virtual composite field", desc: "Combines multiple fields into one virtual column"
+        },
+        {
+            id: 7011, name: "virtual_relation_omnibox", category: "relation", icon: "bi bi-diagram-3",
+            title: "Virtual relation omnibox", desc: "Unified multi-module relation search across polymorphic slots"
         }
     ];
 
     const PICKLIST_UITYPE_IDS = new Set([6001, 6015, 7005, 6009, 8001]);
-    const RELATION_UITYPE_IDS = new Set([7001, 7002, 7003, 7004, 7007, 7008]);
+    const RELATION_UITYPE_IDS = new Set([7001, 7002, 7003, 7004, 7007, 7008, 7011]);
     const COMPOSITE_UITYPE_IDS = new Set([1010]);
     const NO_PLACEHOLDER_IDS = new Set([5001, 5002, 5003, 6001, 6002, 6005, 6009, 6015, 7005, 8001, 9001, 1010]);
 

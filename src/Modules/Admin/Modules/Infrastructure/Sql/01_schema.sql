@@ -87,7 +87,7 @@ CREATE TABLE IF NOT EXISTS `p_core_module_records` (
     KEY `idx_module_created_by`            (`created_by`),
     KEY `idx_module_owner`                 (`owner`),
     KEY `idx_p_core_module_records_shared` (`is_shared`)
-) ENGINE=InnoDB AUTO_INCREMENT=1000 DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+) ENGINE=InnoDB AUTO_INCREMENT=10000 DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 -- Physical Per-Tier Tables for Architectural Tiers
 CREATE TABLE IF NOT EXISTS `h_core_module_records` LIKE `p_core_module_records`;

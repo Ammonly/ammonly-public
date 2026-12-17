@@ -22,10 +22,10 @@ final class MultiTierSchemaExpansionHelper
     private const array SHARED_MULTI_TIER_SUFFIXES = [
         'core_module_records', 'core_section_records', 'core_field_records', 'core_filter_records',
         'core_prefix_records', 'core_prefix_series_counters', 'core_relation_grid_records',
-        'core_relation_record_widget_records', 'core_relation_1m_records', 'core_relation_mm_records',
+        'core_relation_1m_records', 'core_relation_mm_records',
         'core_menu_records', 'core_tiers', 'core_settings_records', 'core_picklist_records',
         'core_picklist_value_records', 'core_tag_records', 'core_tag_value_records', 'core_uitype_records',
-        'core_widget_records', 'core_record_widget_records', 'core_record_view_records', 'core_action_records',
+        'core_widget_records', 'core_record_view_records', 'core_action_records',
         'mod_access_records', 'core_access_modules', 'core_access_rules', 'mod_cron_records',
         'mod_integrations_records', 'mod_mail_template_records', 'core_view_template_records',
         'core_language_records', 'core_language_associations', 'core_system_requirements', 'core_system_version',
@@ -36,13 +36,14 @@ final class MultiTierSchemaExpansionHelper
         'mod_pdf_verification_records', 'mod_workflows_records', 'mod_workflow_runs_records',
         'mod_checklist_records', 'rel_checklist_records', 'core_inventory_field_records',
         'core_record_co_owners', 'core_record_shared_emails', 'core_sharing_field_policies',
-        'core_grid_tab_records', 'core_external_id_map',
+        'core_record_reads', 'core_grid_tab_records', 'core_external_id_map',
     ];
 
     private const array MODULE_SCOPED_MULTI_TIER_SUFFIXES = [
         'documents' => [
             'mod_document_folders_records',
             'mod_documents_records',
+            'mod_documents_records_relations',
             'mod_document_files_records',
             'mod_document_versions_records',
         ],

@@ -96,7 +96,10 @@ final readonly class RecordViewOrchestrator
                 customContext: $provider->buildViewContext(
                     $query->moduleName,
                     $query->recordId,
-                    array_merge($query->record, ['_record_view_config' => $activeView->config]),
+                    array_merge($query->record, [
+                        '_record_view_config' => $activeView->config,
+                        '_record_view_slug'   => $activeView->slug,
+                    ]),
                     $query->context,
                     $query->level
                 ),

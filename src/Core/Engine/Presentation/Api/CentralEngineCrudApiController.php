@@ -15,7 +15,7 @@ use App\Core\Engine\Application\Service\{
     Contract\EngineCrudApiInterface, RelationMmManager, SystemLevelResolver, UniversalCrudService,
 };
 use App\Core\Engine\Domain\{Exception\PermissionDeniedException, Model\FieldMetadata, Model\PermissionContext};
-use App\Core\Engine\Presentation\Api\Support\RemoteCrudAccessGuard;
+use App\Core\Engine\Presentation\Api\Support\{EnginePaginationEnvelopeBuilder, RemoteCrudAccessGuard};
 use App\Core\Grid\GridRequest;
 use App\Core\Instance\Application\Service\{InstanceContextManagerInterface, RemoteInstanceEngineGatewayInterface};
 use App\Core\Instance\Domain\Model\UserInstance;
@@ -67,13 +67,8 @@ final readonly class CentralEngineCrudApiController implements EngineCrudApiInte
                 $rows = array_map(static fn(array $r): array => array_intersect_key($r, $requestedFields), $rows);
             }
 
-            return $this->jsonSuccess($this->psr17, [
-                'records' => $rows, 'total' => $result->totalRecords, 'page' => $result->gridRequest->page,
-                'limit' => $result->gridRequest->limit, 'total_pages' => $result->totalPages,
-                'sort_by' => $result->gridRequest->sortColumn, 'sort_order' => $result->gridRequest->sortDirection,
-                'status_counts' => $result->statusCounts, 'available_letters' => $result->availableLetters,
-                'facets' => $result->facetsIncluded,
-            ]);
+            $payload = EnginePaginationEnvelopeBuilder::buildListPayload($result, $rows);
+            return $this->buildJsonResponse($this->psr17, $payload);
         } catch (\Exception $e) {
             return $this->handleApiException($this->psr17, $e);
         }
@@ -131,10 +126,8 @@ final readonly class CentralEngineCrudApiController implements EngineCrudApiInte
                 $remoteRes = $this->resolveGateway($context)->fetchRecord($inst, $module, $id);
                 $data = $remoteRes['data'] ?? $remoteRes;
                 $norm = is_array($data) ? $data : ['record' => $data];
-                return $this->jsonSuccess(
-                    $this->psr17,
-                    RemoteCrudAccessGuard::filterRemoteReadData($this->crudService, $module, $context, $norm)
-                );
+                $filtered = RemoteCrudAccessGuard::filterRemoteReadData($this->crudService, $module, $context, $norm);
+                return $this->jsonSuccess($this->psr17, $filtered);
             }
             $manifest = $request?->getAttribute('actor_compiled_manifest');
             $record = (new ApiFieldProjectionGuard())->projectRecord(
@@ -164,10 +157,8 @@ final readonly class CentralEngineCrudApiController implements EngineCrudApiInte
                 $data = $remoteRes['data'] ?? $remoteRes;
                 return $this->jsonSuccess($this->psr17, is_array($data) ? $data : []);
             }
-            return $this->jsonSuccess(
-                $this->psr17,
-                $this->crudService->getNavigation($module, $id, $gridRequest, $context, $filterId)->toArray()
-            );
+            $nav = $this->crudService->getNavigation($module, $id, $gridRequest, $context, $filterId)->toArray();
+            return $this->jsonSuccess($this->psr17, $nav);
         } catch (\Exception $e) {
             return $this->handleApiException($this->psr17, $e);
         }
@@ -305,11 +296,8 @@ final readonly class CentralEngineCrudApiController implements EngineCrudApiInte
                 return $this->jsonSuccess($this->psr17, is_array($data) ? $data : []);
             }
             $params = $request !== null ? $request->getQueryParams() : [];
-            $page = max(1, (int) ($params['page'] ?? 1));
-            $limit = max(1, min(100, (int) ($params['limit'] ?? 20)));
+            [$page, $limit] = EnginePaginationEnvelopeBuilder::resolveTimelineBounds($params);
             $pagedResult = $this->crudService->getTimelinePage($module, $id, $context, $page, $limit, $level);
-            $pagedEvents = $pagedResult['events'];
-            $totalCount = $pagedResult['total_count'];
             $meta = $this->crudService->getMetadataRepository();
             $lookupModule = SystemLevelResolver::resolveModuleLookupName($module, $level, $meta);
             $fieldLabels = (new TimelineEventFieldFilter($this->crudService->getGuard()))->filterFieldLabels(
@@ -317,12 +305,10 @@ final readonly class CentralEngineCrudApiController implements EngineCrudApiInte
                 Support\TimelineFieldLabelResolver::resolve($meta, $lookupModule, $request),
                 $context
             );
-            return $this->jsonSuccess($this->psr17, [
-                'module' => $module, 'record_id' => $id, 'count' => count($pagedEvents),
-                'total_count' => $totalCount, 'page' => $page, 'limit' => $limit,
-                'has_more' => (($page - 1) * $limit + $limit) < $totalCount,
-                'events' => $pagedEvents, 'field_labels' => $fieldLabels,
-            ]);
+            $payload = EnginePaginationEnvelopeBuilder::buildTimelinePayload(
+                $module, $id, $page, $limit, $pagedResult['total_count'], $pagedResult['events'], $fieldLabels
+            );
+            return $this->buildJsonResponse($this->psr17, $payload);
         } catch (\Exception $e) {
             return $this->handleApiException($this->psr17, $e);
         }

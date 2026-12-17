@@ -6,14 +6,6 @@
                Quick Actions, 4 Relation KPIs (`tabular-nums`), and Collapsible All-Fields Drawer.
 #}
 {% set hero = ws.hero|default({}) %}
-{% set health = hero.health|default({'state': 'idle', 'label': 'No Next Step', 'color': 'secondary'}) %}
-{% set health_key_map = {
-    'overdue': 'r360_health_overdue',
-    'healthy': 'r360_health_healthy',
-    'idle': 'r360_health_idle',
-    'active': 'r360_health_active'
-} %}
-{% set health_i18n_key = health_key_map[health.state|default('idle')]|default('r360_health_active') %}
 {% set kpi_label_map = {
     'Record Value': 'r360_record_value',
     'Portfolio Value': 'r360_portfolio_value',
@@ -44,13 +36,6 @@
                                 {{ hero.status|trans('picklist')|default(hero.status)|e('html') }}
                             </span>
                         {% endif %}
-                        <span class="badge bg-{{ health.color|default('secondary')|e('html_attr') }}-lt
-                                     text-{{ health.color|default('secondary')|e('html_attr') }}
-                                     d-inline-flex align-items-center gap-1">
-                            <i class="{{ health.icon|default('bi bi-circle')|e('html_attr') }}"
-                               aria-hidden="true"></i>
-                            <span>{{ health_i18n_key|trans('app')|default(health.label|default('Active')) }}</span>
-                        </span>
                         {% if hero.progress is defined and hero.progress is not null %}
                             <span class="badge bg-azure-lt text-azure font-monospace">{{ hero.progress }}%</span>
                         {% endif %}
@@ -94,7 +79,7 @@
             </div>
 
             {# Right: Action Toolbar #}
-            <div class="d-flex flex-wrap align-items-center gap-1.5 flex-shrink-0">
+            <div class="d-flex flex-wrap align-items-center gap-2 flex-shrink-0">
                 {% if rail.can_schedule|default(false) %}
                     {% set cal_create_url = current_base ~ '/calendar/create?modal=1' %}
                     {% set sched_fld = rail.schedule_prefill_field|default('related_party_ref') %}
@@ -109,19 +94,6 @@
                         <i class="bi bi-calendar-plus" aria-hidden="true"></i>
                         <span>{{ 'r360_schedule_activity'|trans('app')|default('Schedule Activity') }}</span>
                     </button>
-                {% endif %}
-                {% if module.isWritable is defined and module.isWritable()
-                    and can_action('edit', module.name)
-                    and can_record(record|default({})|merge({'module_name': module.name}), 'edit') %}
-                    {% set edit_url = mod_route ~ '/' ~ record_id ~ '/edit?return_url='
-                        ~ ((mod_route ~ '/' ~ record_id ~ tier_query)|url_encode) ~ tier_param %}
-                    <a href="{{ edit_url|e('html_attr') }}"
-                       class="btn btn-sm btn-outline-secondary d-inline-flex align-items-center gap-1"
-                       title="{{ 'edit'|trans('action')|default('Edit') }}"
-                       aria-label="{{ 'edit'|trans('action')|default('Edit') }}">
-                        <i class="bi bi-pencil" aria-hidden="true"></i>
-                        <span class="d-none d-sm-inline">{{ 'edit'|trans('action')|default('Edit') }}</span>
-                    </a>
                 {% endif %}
                 <button type="button"
                         class="btn btn-sm btn-ghost-secondary d-inline-flex align-items-center gap-1"

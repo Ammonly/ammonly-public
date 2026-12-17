@@ -1,0 +1,371 @@
+{# For full copyright and license information, please see the LICENSE.md file. #}
+
+{#
+  @file resources/templates/engine/record_360/_left_profile_column.twig
+  @description Left 3/12 CRM Profile Column: Vertically-aligned Identity Header with prominent Edit icon button,
+               Parent/Owner/NIP & Highlighted Fields aligned on the Title vertical axis,
+               canonical UIType Sections & Fields (without redundant section-edit rows),
+               and Footer toolbar (Customize Fields, Print, Download PDF, Hierarchy, Map, Delete).
+#}
+{% set hero = ws.hero|default({}) %}
+{% set hidden_blocks = ws.hidden_blocks|default([]) %}
+{% set vis_keys = ws.visible_fields|default([]) %}
+{% set has_exp_vis = ws.has_explicit_visible_fields|default(false) %}
+{% set hl_keys = ws.highlighted_fields|default([]) %}
+{% set fld_mode = ws.fields_display_mode|default('') %}
+{% set hide_empty = ws.hide_empty_fields|default(false) %}
+{% set hide_hdr_dups = ws.hide_header_duplicates is defined ? ws.hide_header_duplicates : true %}
+{% set rec_ctx = (record|default({}))|merge({'module_name': module.name}) %}
+{% set is_locked = record.is_locked|default(0) == 1 %}
+{% set is_sys_ro = is_system_record|default(false)
+    or record.is_system|default(0) == 1
+    or record.is_readonly|default(0) == 1 %}
+{% set locked_other = is_locked
+    and record.locked_by|default(0) > 0
+    and record.locked_by|default(0) != current_user_id|default(0)
+    and not can_action('force_unlock_record', module.name) %}
+{% set can_edit_rec = record_id|default(0) > 0
+    and module.isWritable is defined and module.isWritable()
+    and not is_sys_ro and not locked_other
+    and can_action('edit', module.name) %}
+{% set can_delete_rec = module.isWritable is defined and module.isWritable()
+    and not is_sys_ro and not locked_other
+    and can_action('delete', module.name) and can_record(rec_ctx, 'delete') %}
+{% set can_export_docs = record_id|default(0) > 0
+    and has_pdf_templates|default(false)
+    and can_action('export_pdf', module.name) %}
+{% set cur_status_opt = null %}
+{% for opt in quick_status_context.options|default([]) %}
+    {% if opt.is_current|default(false) %}{% set cur_status_opt = opt %}{% endif %}
+{% endfor %}
+{% set raw_avatar = (record.logo|default(
+    record.logo_url|default(record.avatar|default(record.avatar_url|default('')))
+)) ~ '' %}
+{% set tax_val = (record.tax_identifier|default(record.nip|default(''))) ~ '' %}
+{% set fld_cust_id = (module.name|default('mod')) ~ '-' ~ (record_id|default('0')) %}
+
+{# Build effective ordered & filtered FieldMetadata list for the Left Fields Widget #}
+{% set field_by_key = {} %}
+{% for f in fields|default([]) %}
+    {% if can_field(module.name, f.fieldKey, 'read') %}
+        {% set field_by_key = field_by_key|merge({(f.fieldKey): f}) %}
+    {% endif %}
+{% endfor %}
+
+{% set effective_fields = [] %}
+{% if has_exp_vis %}
+    {% for vk in vis_keys %}
+        {% if field_by_key[vk] is defined %}
+            {% set f_cand = field_by_key[vk].withHiddenViews('') %}
+            {% set effective_fields = effective_fields|merge([f_cand]) %}
+        {% endif %}
+    {% endfor %}
+{% else %}
+    {% for f in fields|default([]) %}
+        {% if field_by_key[f.fieldKey] is defined %}
+            {% set effective_fields = effective_fields|merge([f]) %}
+        {% endif %}
+    {% endfor %}
+{% endif %}
+
+{% if hide_hdr_dups %}
+    {% set hdr_dup_keys = ['logo', 'logo_url', 'avatar', 'avatar_url', 'name', 'title', 'subject', 'document_name']
+        |merge(hl_keys) %}
+    {% if record.first_name is defined and record.last_name is defined %}
+        {% set hdr_dup_keys = hdr_dup_keys|merge(['first_name', 'last_name', 'full_name']) %}
+    {% endif %}
+    {% if cur_status_opt is not null and quick_status_context.field_key|default('') != '' %}
+        {% set hdr_dup_keys = hdr_dup_keys|merge([quick_status_context.field_key]) %}
+    {% elseif hero.status|default('') != '' %}
+        {% set hdr_dup_keys = hdr_dup_keys|merge(['status', 'stage', 'ticket_status', 'project_status']) %}
+    {% endif %}
+    {% if hero.owner is defined and hero.owner is not null %}
+        {% set hdr_dup_keys = hdr_dup_keys|merge(['owner']) %}
+    {% endif %}
+    {% if tax_val|trim != '' %}
+        {% set hdr_dup_keys = hdr_dup_keys|merge(['tax_identifier', 'nip']) %}
+    {% endif %}
+    {% for pl in hero.parent_links|default([]) %}
+        {% if pl.field|default('') != '' %}
+            {% set hdr_dup_keys = hdr_dup_keys|merge([pl.field]) %}
+        {% endif %}
+    {% endfor %}
+    {% set dedup_fields = [] %}
+    {% for f in effective_fields %}
+        {% if f.fieldKey not in hdr_dup_keys %}
+            {% set dedup_fields = dedup_fields|merge([f]) %}
+        {% endif %}
+    {% endfor %}
+    {% set effective_fields = dedup_fields %}
+{% endif %}
+
+{% if hide_empty %}
+    {% set non_empty_fields = [] %}
+    {% for f in effective_fields %}
+        {% set fk = f.fieldKey %}
+        {% set rv = record[fk]|default(null) %}
+        {% set badges = record[fk ~ '_badges']|default([]) %}
+        {% set has_val = (badges is iterable and badges|length > 0)
+            or (rv is iterable and rv|length > 0)
+            or (rv is not iterable and rv is not null and (rv ~ '')|trim != '') %}
+        {% if has_val %}
+            {% set non_empty_fields = non_empty_fields|merge([f]) %}
+        {% endif %}
+    {% endfor %}
+    {% set effective_fields = non_empty_fields %}
+{% endif %}
+
+{% set eff_sections = (fld_mode in ['flat', 'highlights_only']) ? [] : (sections|default([])) %}
+{% set eff_sec_layout = fld_mode in ['accordion', 'flat']
+    ? 'accordion'
+    : (fld_mode in ['tabs_icons', 'tabs_full'] ? 'tabs' : null) %}
+{% set eff_tabs_disp = fld_mode == 'tabs_full' ? 'icons_and_labels' : 'icons_only' %}
+
+<section class="card shadow-sm border-secondary-subtle engine-r360-profile-card"
+         aria-label="{{ record_title|e('html_attr') }}">
+    <div class="card-body p-3">
+        {# 1. Vertically-Aligned 2-Column Identity Header (Logo Left | Title + Status + Chips + Highlights Right) #}
+        <div class="d-flex align-items-start gap-2">
+            <div class="engine-r360-hero-avatar flex-shrink-0 overflow-hidden" aria-hidden="true">
+                {% if raw_avatar starts with '/assets/' %}
+                    <img src="{{ asset(raw_avatar)|e('html_attr') }}"
+                         alt=""
+                         class="w-100 h-100 object-fit-cover">
+                {% elseif raw_avatar starts with '/uploads/' or raw_avatar starts with '/storage/' %}
+                    <img src="{{ (current_base ~ raw_avatar)|e('html_attr') }}"
+                         alt=""
+                         class="w-100 h-100 object-fit-cover">
+                {% elseif raw_avatar starts with 'bi-' or raw_avatar starts with 'bi ' %}
+                    {% set av_icon = raw_avatar starts with 'bi ' ? raw_avatar : ('bi ' ~ raw_avatar) %}
+                    <i class="{{ av_icon|e('html_attr') }}"></i>
+                {% else %}
+                    <i class="{{ module.getIconClass is defined
+                        ? module.getIconClass()|e('html_attr') : 'bi bi-bullseye' }}"></i>
+                {% endif %}
+            </div>
+
+            <div class="min-w-0 flex-grow-1 d-flex flex-column gap-2">
+                <div class="d-flex align-items-start justify-content-between gap-2">
+                    <div class="min-w-0 flex-grow-1 d-flex flex-column gap-1">
+                        <h1 class="h4 m-0 fw-bold text-body text-break engine-r360-profile-title">
+                            {{ record_title|e('html') }}
+                        </h1>
+
+                        {# Flush-Left Aligned Status Line Directly Below Record Title #}
+                        {% if cur_status_opt is not null or hero.status|default('') != ''
+                            or (hero.progress is defined and hero.progress is not null) %}
+                            <div class="d-flex flex-wrap align-items-center gap-2">
+                                {% if cur_status_opt is not null %}
+                                    {% set st_col = cur_status_opt.color|default('primary')|e('html_attr') %}
+                                    {% set st_lbl = trans_option(
+                                        cur_status_opt.label, cur_status_opt.id|default(null)
+                                    ) %}
+                                    <span class="d-inline-flex align-items-center gap-1 fs-xs fw-semibold
+                                                 text-{{ st_col }}-emphasis lh-1">
+                                        <span class="engine-r360-status-dot bg-{{ st_col }}" aria-hidden="true"></span>
+                                        <span>{{ st_lbl|e('html') }}</span>
+                                    </span>
+                                {% elseif hero.status|default('') != '' %}
+                                    <span class="d-inline-flex align-items-center gap-1 fs-xs fw-semibold
+                                                 text-primary-emphasis lh-1">
+                                        <span class="engine-r360-status-dot bg-primary" aria-hidden="true"></span>
+                                        <span>{{ hero.status|trans('picklist')|default(hero.status)|e('html') }}</span>
+                                    </span>
+                                {% endif %}
+                                {% if hero.progress is defined and hero.progress is not null %}
+                                    <span class="badge bg-azure-lt text-azure font-monospace">{{
+                                        hero.progress
+                                    }}%</span>
+                                {% endif %}
+                            </div>
+                        {% endif %}
+                    </div>
+
+                    <div class="d-flex align-items-center gap-1 flex-shrink-0">
+                        {% if is_locked %}
+                            <span class="badge bg-danger-subtle text-danger-emphasis"
+                                  title="{{ 'Locked'|trans('app')|default('Locked')|e('html_attr') }}">
+                                <i class="bi bi-lock-fill" aria-hidden="true"></i>
+                            </span>
+                        {% endif %}
+                        {% if can_edit_rec %}
+                            {% set edit_lbl = 'edit'|trans('action')|default('Edit') %}
+                            <a {{ amm_nav(module, 'edit', record_id, {'return_url': return_url|default(null)}) }}
+                               class="btn btn-icon btn-sm btn-primary shadow-xs engine-r360-edit-btn"
+                               title="{{ edit_lbl|e('html_attr') }}"
+                               aria-label="{{ edit_lbl|e('html_attr') }}">
+                                <i class="bi bi-pencil-square" aria-hidden="true"></i>
+                            </a>
+                        {% endif %}
+                    </div>
+                </div>
+
+                {# Parent Context Chips, Owner & 1-Click Copy Shortcuts (Aligned With Title Axis) #}
+                {% if (hero.parent_links|default([])|length > 0)
+                    or (hero.owner is defined and hero.owner is not null)
+                    or tax_val|trim != '' %}
+                    <div class="d-flex flex-wrap align-items-center gap-1 small text-body-secondary">
+                        {% for pl in hero.parent_links|default([]) %}
+                            {% set pl_url = (current_base and not (pl.url starts with current_base))
+                                ? (current_base ~ pl.url) : pl.url %}
+                            <a href="{{ pl_url|e('html_attr') }}"
+                               class="engine-r360-parent-chip text-decoration-none">
+                                <i class="{{ pl.icon|default('bi bi-link-45deg')|e('html_attr') }} text-primary"
+                                   aria-hidden="true"></i>
+                                <span class="fw-medium text-body text-truncate">{{ pl.title|e('html') }}</span>
+                            </a>
+                        {% endfor %}
+                        {% if hero.owner is defined and hero.owner is not null %}
+                            <span class="engine-r360-owner-pill d-inline-flex align-items-center gap-1">
+                                <i class="bi bi-person-badge text-secondary" aria-hidden="true"></i>
+                                <span class="text-truncate">{{ hero.owner.name|e('html') }}</span>
+                            </span>
+                        {% endif %}
+                        {% if tax_val|trim != '' %}
+                            <button type="button"
+                                    class="engine-r360-copy-chip"
+                                    data-r360-copy="{{ tax_val|trim|e('html_attr') }}"
+                                    title="{{ ('Copy'|trans('action')|default('Copy')) ~ ': ' ~ tax_val|trim }}"
+                                    aria-label="{{ ('Copy'|trans('action')|default('Copy')) ~ ': ' ~ tax_val|trim }}">
+                                <span class="font-monospace">{{ tax_val|trim|e('html') }}</span>
+                                <i class="bi bi-copy text-secondary" aria-hidden="true"></i>
+                            </button>
+                        {% endif %}
+                    </div>
+                {% endif %}
+
+                {# User-Configured Highlighted Fields Hero (Aligned With Title Axis) #}
+                {% if hl_keys|length > 0 %}
+                    {% include 'engine/record_360/_highlighted_fields_hero.twig' with {
+                        'module': module,
+                        'fields': fields|default([]),
+                        'record': record,
+                        'highlighted_keys': hl_keys,
+                        'current_base': current_base
+                    } %}
+                {% endif %}
+            </div>
+        </div>
+    </div>
+
+    {# 2. Canonical UIType Sections & Fields (Zero Redundant Subheaders or Section-Edit Rows) #}
+    {% if 'system:key_fields' not in hidden_blocks %}
+        {% if fld_mode == 'highlights_only' %}
+            {% if hl_keys|length == 0 %}
+                <div class="card-body p-3 border-top text-center text-body-secondary small">
+                    {{ 'r360_no_highlighted_fields'|trans('app')
+                        |default('No highlighted fields selected yet. Use Customize Fields to star key fields.') }}
+                </div>
+            {% endif %}
+        {% else %}
+            <div class="card-body p-3 border-top">
+                {% include 'engine/partials/form_fields.twig' with {
+                    'module': module,
+                    'fields': effective_fields,
+                    'sections': eff_sections,
+                    'sections_layout': eff_sec_layout,
+                    'record_sections_display_mode': eff_tabs_disp,
+                    'hide_inline_section_edit': true,
+                    'record': record,
+                    'record_id': record_id,
+                    'module_options': module_options|default({}),
+                    'user_options': user_options|default({}),
+                    'current_user_id': current_user_id|default(null),
+                    'view_mode': 'detail',
+                    'field_dependencies': field_dependencies|default([]),
+                    'picklist_dependencies': picklist_dependencies|default([])
+                } %}
+            </div>
+        {% endif %}
+
+        {# 3. Footer Toolbar: Customize Fields, Print, Download PDF, Hierarchy, Map & Delete #}
+        <div class="card-footer bg-body-tertiary py-2 px-3 border-top
+                    d-flex align-items-center justify-content-between gap-2">
+            <div class="d-flex align-items-center gap-1">
+                <button type="button"
+                        class="btn btn-icon btn-sm btn-ghost-secondary"
+                        data-bs-toggle="modal"
+                        data-bs-target="#r360-fields-customizer-{{ fld_cust_id|e('html_attr') }}"
+                        title="{{ 'r360_customize_fields'|trans('app')|default('Customize Fields')|e('html_attr') }}"
+                        aria-label="{{ 'r360_customize_fields'|trans('app')
+                            |default('Customize Fields')|e('html_attr') }}">
+                    <i class="bi bi-sliders" aria-hidden="true"></i>
+                </button>
+                {% if can_export_docs %}
+                    {% set pdf_base = current_base ~ '/htmx/pdf/' ~ (module.name|lower|e('html_attr'))
+                        ~ '/print-modal/' ~ record_id %}
+                    <button type="button"
+                            class="btn btn-icon btn-sm btn-ghost-secondary"
+                            hx-get="{{ pdf_base|e('html_attr') }}"
+                            hx-target="#modal-print-record-container"
+                            hx-swap="innerHTML"
+                            title="{{ 'Print'|trans|e('html_attr') }}"
+                            aria-label="{{ 'Print'|trans|e('html_attr') }}">
+                        <i class="bi bi-printer" aria-hidden="true"></i>
+                    </button>
+                    <button type="button"
+                            class="btn btn-icon btn-sm btn-ghost-secondary text-danger-emphasis"
+                            hx-get="{{ (pdf_base ~ '?action=download')|e('html_attr') }}"
+                            hx-target="#modal-print-record-container"
+                            hx-swap="innerHTML"
+                            title="{{ 'Download PDF'|trans|e('html_attr') }}"
+                            aria-label="{{ 'Download PDF'|trans|e('html_attr') }}">
+                        <i class="bi bi-file-earmark-pdf" aria-hidden="true"></i>
+                    </button>
+                {% endif %}
+                {% if module.getAssetFlag('supports_hierarchy_modal') or has_hierarchy|default(false) %}
+                    <button type="button"
+                            class="btn btn-icon btn-sm btn-ghost-secondary"
+                            id="btn-record-hierarchy-footer-{{ record_id }}"
+                            data-bs-toggle="modal"
+                            data-bs-target="#modal-record-hierarchy"
+                            data-module="{{ module.name|e('html_attr') }}"
+                            data-record-id="{{ record_id|e('html_attr') }}"
+                            title="{{ 'hierarchy'|trans('general')|default('Hierarchy') }}"
+                            aria-label="{{ 'hierarchy'|trans('general')|default('Hierarchy') }}">
+                        <i class="bi bi-diagram-3" aria-hidden="true"></i>
+                    </button>
+                {% endif %}
+                {% if module.getGeocodingFlag('supports_map_link') or module.supportsGeocoding() %}
+                    <a href="{{ current_base }}/maps?module={{ module.name|e('html_attr') }}&id={{
+                        record_id|e('html_attr') }}"
+                       class="btn btn-icon btn-sm btn-ghost-secondary"
+                       id="btn-record-map-{{ record_id }}"
+                       title="{{ 'show_on_map'|trans('general')|default('Show on map') }}"
+                       aria-label="{{ 'show_on_map'|trans('general')|default('Show on map') }}">
+                        <i class="bi bi-geo-alt" aria-hidden="true"></i>
+                    </a>
+                {% endif %}
+            </div>
+            {% if can_delete_rec %}
+                <button type="button"
+                        class="btn btn-icon btn-sm btn-ghost-danger btn-delete-record"
+                        id="btn-delete-r360-footer-{{ record_id }}"
+                        data-record-id="{{ record_id }}"
+                        data-module="{{ module.name|e('html_attr') }}"
+                        data-record-title="{{ record_title|default('#' ~ record_id)|e('html_attr') }}"
+                        data-redirect-url="{{ return_url|default(mod_route ~ tier_query)|e('html_attr') }}"
+                        title="{{ 'delete'|trans('action')|default('Delete') }}"
+                        aria-label="{{ 'delete'|trans('action')|default('Delete') }}">
+                    <i class="bi bi-trash" aria-hidden="true"></i>
+                </button>
+            {% endif %}
+        </div>
+    {% endif %}
+</section>
+
+{% include 'engine/record_360/_modal_customize_fields.twig' with {
+    'module': module,
+    'fields': fields|default([]),
+    'record_id': record_id,
+    'customizer_id': fld_cust_id,
+    'customizer_view_slug': ws.view_slug|default('summary_360'),
+    'view_context': 'detail',
+    'active_fields_display_mode': fld_mode,
+    'active_visible_fields': vis_keys,
+    'has_explicit_visible_fields': has_exp_vis,
+    'active_highlighted_fields': hl_keys,
+    'active_hide_empty_fields': hide_empty,
+    'active_hide_header_duplicates': hide_hdr_dups,
+    'current_base': current_base
+} %}

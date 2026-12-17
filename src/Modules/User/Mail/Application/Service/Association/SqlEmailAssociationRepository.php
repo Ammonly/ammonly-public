@@ -15,40 +15,32 @@ use InvalidArgumentException;
 use PDO;
 
 /**
- * SQL persistence helper for mod_emails_records CRM context associations across tiers (p_, h_, c_, s_).
- *
- * @package App\Modules\Mail\Application\Service\Association
+ * SQL persistence helper for `mod_emails_records` and `{prefix}mod_emails_records_relations`
+ * CRM context associations across tiers (`p_`, `h_`, `c_`, `s_`).
  */
 final readonly class SqlEmailAssociationRepository
 {
     private const array ALLOWED_RELATION_COLUMNS = [
-        'company_id',
-        'partner_id',
-        'contact_id',
-        'project_id',
-        'contract_id',
-        'ticket_id',
-        'task_id',
+        'company_id', 'partner_id', 'contact_id', 'project_id', 'contract_id', 'ticket_id', 'task_id',
     ];
 
     private string $tablePrefix;
+    private EmailPolymorphicRelationBridge $polyBridge;
 
     public function __construct(
         private PDO $pdo,
-        ?string $tablePrefix = null
+        ?string $tablePrefix = null,
     ) {
         $this->tablePrefix = $tablePrefix ?? (new TierPrefixResolver())->resolvePrefix();
+        $this->polyBridge = new EmailPolymorphicRelationBridge($this->pdo, $this->tablePrefix);
     }
 
-    /**
-     * Finds primary key of existing record in mod_emails_records scoped by mailbox_id and owner.
-     */
     public function findExistingEmailId(
         int $mailboxId,
         ?string $msgId,
         string $fromEmail,
         string $subject,
-        ?int $ownerId = null
+        ?int $ownerId = null,
     ): ?int {
         $table = $this->tablePrefix . 'mod_emails_records';
         $ownerSql = ($ownerId !== null && $ownerId > 0) ? ' AND `owner` = :own' : '';
@@ -60,7 +52,7 @@ final readonly class SqlEmailAssociationRepository
             }
             $stmt = $this->pdo->prepare(
                 "SELECT `id` FROM `{$table}` WHERE `message_id` = :mid AND `mailbox_id` = :mbx{$ownerSql} "
-                . "AND `special_access` = 1 LIMIT 1"
+                . 'AND `special_access` = 1 LIMIT 1'
             );
             $stmt->execute($params);
             $id = $stmt->fetchColumn();
@@ -84,48 +76,39 @@ final readonly class SqlEmailAssociationRepository
         return $id !== false ? (int) $id : null;
     }
 
-    /**
-     * Loads raw persisted association record columns from mod_emails_records.
-     *
-     * @return array<string, mixed>|null
-     */
-    public function loadAssociationRow(
-        int $emailRecordId,
-        ?int $mailboxId = null,
-        ?int $ownerId = null
-    ): ?array {
+    /** @return array<string, mixed>|null */
+    public function loadAssociationRow(int $emailRecordId, ?int $mailboxId = null, ?int $ownerId = null): ?array
+    {
         $table = $this->tablePrefix . 'mod_emails_records';
         $params = [':id' => $emailRecordId];
         $scopeSql = $this->buildRecordScopeClause($mailboxId, $ownerId, $params);
-        $sql = "SELECT `company_id`, `contact_id`, `partner_id`, `ticket_id`, "
-            . "`project_id`, `contract_id`, `task_id` "
+        $extraCols = $this->polyBridge->buildRefSelectFragment($table);
+        $sql = 'SELECT `company_id`, `contact_id`, `partner_id`, `ticket_id`, '
+            . "`project_id`, `contract_id`, `task_id`{$extraCols} "
             . "FROM `{$table}` WHERE `id` = :id{$scopeSql} LIMIT 1";
 
         try {
             $stmt = $this->pdo->prepare($sql);
             $stmt->execute($params);
             $row = $stmt->fetch(PDO::FETCH_ASSOC);
-            return is_array($row) ? $row : null;
+
+            return is_array($row) ? $this->polyBridge->overlayRelationsTableRefs($emailRecordId, $row) : null;
         } catch (Exception $e) {
             error_log('[SqlEmailAssociationRepository] Failed to load association row: ' . $e->getMessage());
             return null;
         }
     }
 
-    /**
-     * Updates a single whitelisted relation column on an existing email record.
-     */
     public function updateRelationColumn(
         int $emailRecordId,
         string $column,
         int $recordId,
         ?int $mailboxId = null,
-        ?int $ownerId = null
+        ?int $ownerId = null,
     ): void {
         if (!in_array($column, self::ALLOWED_RELATION_COLUMNS, true)) {
             throw new InvalidArgumentException('Unsupported email association column.');
         }
-
         $table = $this->tablePrefix . 'mod_emails_records';
         $params = [':rid' => $recordId, ':id' => $emailRecordId];
         $scopeSql = $this->buildRecordScopeClause($mailboxId, $ownerId, $params);
@@ -133,21 +116,36 @@ final readonly class SqlEmailAssociationRepository
         $stmt->execute($params);
     }
 
-    /**
-     * Executes database unlink statement for specified relation type.
-     */
-    public function executeUnlink(
-        int $emailId,
-        string $relationType,
+    public function syncPolymorphicSlot(
+        int $emailRecordId,
+        string $slotKey,
+        ?string $targetModule,
+        ?int $targetRecordId,
         ?int $mailboxId = null,
-        ?int $ownerId = null
+        ?int $ownerId = null,
+    ): void {
+        $params = [];
+        $scopeSql = $this->buildRecordScopeClause($mailboxId, $ownerId, $params);
+        $this->polyBridge->syncSlot($emailRecordId, $slotKey, $targetModule, $targetRecordId, $scopeSql, $params);
+    }
+
+    /** @return array<string, mixed>|null */
+    public function fetchGenericTargetSummary(string $targetModule, int $recordId, string $uiType): ?array
+    {
+        return $this->polyBridge->fetchGenericTargetSummary($targetModule, $recordId, $uiType);
+    }
+
+    public function executeUnlink(
+        int $emailId, string $relationType, ?int $mailboxId = null, ?int $ownerId = null,
     ): void {
         $table = $this->tablePrefix . 'mod_emails_records';
-        $params = [':id' => $emailId];
-        $scopeSql = $this->buildRecordScopeClause($mailboxId, $ownerId, $params);
+        $scopeParams = [];
+        $scopeSql = $this->buildRecordScopeClause($mailboxId, $ownerId, $scopeParams);
+        $params = [':id' => $emailId] + $scopeParams;
         $sql = match ($relationType) {
             'company'    => "UPDATE `{$table}` SET `company_id` = NULL WHERE `id` = :id{$scopeSql}",
             'partner'    => "UPDATE `{$table}` SET `partner_id` = NULL WHERE `id` = :id{$scopeSql}",
+            'supplier'   => null,
             'contact'    => "UPDATE `{$table}` SET `contact_id` = NULL WHERE `id` = :id{$scopeSql}",
             'party'      => "UPDATE `{$table}` SET `company_id` = NULL, `partner_id` = NULL, `contact_id` = NULL "
                 . "WHERE `id` = :id{$scopeSql}",
@@ -158,39 +156,35 @@ final readonly class SqlEmailAssociationRepository
                 . "`ticket_id` = NULL, `project_id` = NULL, `contract_id` = NULL, `task_id` = NULL "
                 . "WHERE `id` = :id{$scopeSql}",
         };
-
-        $stmt = $this->pdo->prepare($sql);
-        $stmt->execute($params);
+        if ($sql !== null) {
+            $stmt = $this->pdo->prepare($sql);
+            $stmt->execute($params);
+        }
+        $this->polyBridge->clearSlotsForRelationType($emailId, $relationType, $scopeSql, $scopeParams);
     }
 
-    /**
-     * Persists or updates associations in mod_emails_records.
-     *
-     * @param int|null $existingId Existing record ID.
-     * @param int $mailboxId Mailbox ID.
-     * @param MailMessageDetailDto $detail Message detail DTO.
-     * @param array<string, mixed> $crmContext CRM relations context map.
-     * @param int $userId Current user ID.
-     * @return int Persisted record ID.
-     */
+    /** @param array<string, mixed> $crmContext */
     public function persistAssociations(
         ?int $existingId,
         int $mailboxId,
         MailMessageDetailDto $detail,
         array $crmContext,
-        int $userId
+        int $userId,
     ): int {
         $table = $this->tablePrefix . 'mod_emails_records';
         $relParams = $this->extractRelationParams($crmContext);
         $actorId = $userId > 0 ? $userId : 1;
+        $scopeParams = [];
+        $scopeSql = $this->buildRecordScopeClause($mailboxId, $actorId, $scopeParams);
 
         if ($existingId !== null && $existingId > 0) {
             $stmt = $this->pdo->prepare(
                 "UPDATE `{$table}` SET `company_id` = :cid, `partner_id` = :ptid, `contact_id` = :ctid, "
-                . "`ticket_id` = :tck, `task_id` = :tsk, `project_id` = :pid, `contract_id` = :crid "
-                . "WHERE `id` = :id AND `mailbox_id` = :mbx AND `owner` = :own"
+                . '`ticket_id` = :tck, `task_id` = :tsk, `project_id` = :pid, `contract_id` = :crid '
+                . 'WHERE `id` = :id AND `mailbox_id` = :mbx AND `owner` = :own'
             );
             $stmt->execute($relParams + [':id' => $existingId, ':mbx' => $mailboxId, ':own' => $actorId]);
+            $this->polyBridge->syncAllContextSlots($existingId, $crmContext, $scopeSql, $scopeParams);
 
             return $existingId;
         }
@@ -200,28 +194,29 @@ final readonly class SqlEmailAssociationRepository
         $subject = mb_substr($summary->subject !== '' ? $summary->subject : '(No Subject)', 0, 255);
         $fromEmail = mb_substr(strtolower(trim(trim($summary->fromEmail), '<>')), 0, 128);
         $fromName = $summary->fromName !== '' ? mb_substr($summary->fromName, 0, 128) : null;
+        $nowExpr = strtolower((string) $this->pdo->getAttribute(PDO::ATTR_DRIVER_NAME)) === 'sqlite'
+            ? "datetime('now')"
+            : 'NOW()';
         $stmt = $this->pdo->prepare(
             "INSERT INTO `{$table}` (`subject`, `from_email`, `from_name`, `to_email`, `body_html`, `body_text`, "
-            . "`message_id`, `mailbox_id`, `company_id`, `partner_id`, `contact_id`, `ticket_id`, `task_id`, "
-            . "`project_id`, `contract_id`, `email_status`, `direction`, `received_at`, "
-            . "`owner`, `created_by`, `special_access`) "
-            . "VALUES (:sub, :frm, :fnm, :to, :bhtml, :btxt, :mid, :mbx, :cid, :ptid, :ctid, :tck, :tsk, "
-            . ":pid, :crid, 'received', 'inbound', NOW(), :own, :crb, 1)"
+            . '`message_id`, `mailbox_id`, `company_id`, `partner_id`, `contact_id`, `ticket_id`, `task_id`, '
+            . '`project_id`, `contract_id`, `email_status`, `direction`, `received_at`, '
+            . '`owner`, `created_by`, `special_access`) '
+            . 'VALUES (:sub, :frm, :fnm, :to, :bhtml, :btxt, :mid, :mbx, :cid, :ptid, :ctid, :tck, :tsk, '
+            . ":pid, :crid, 'received', 'inbound', {$nowExpr}, :own, :crb, 1)"
         );
         $stmt->execute($relParams + [
-            ':sub'   => $subject,
-            ':frm'   => $fromEmail,
-            ':fnm'   => $fromName,
-            ':to'    => mb_substr($to, 0, 255),
+            ':sub' => $subject, ':frm' => $fromEmail, ':fnm' => $fromName, ':to' => mb_substr($to, 0, 255),
             ':bhtml' => $detail->htmlBody !== '' ? $detail->htmlBody : null,
-            ':btxt'  => $detail->textBody !== '' ? $detail->textBody : null,
-            ':mid'   => $summary->messageId !== null ? mb_substr($summary->messageId, 0, 255) : null,
-            ':mbx'   => $mailboxId,
-            ':own'   => $actorId,
-            ':crb'   => $actorId,
+            ':btxt' => $detail->textBody !== '' ? $detail->textBody : null,
+            ':mid' => $summary->messageId !== null ? mb_substr($summary->messageId, 0, 255) : null,
+            ':mbx' => $mailboxId, ':own' => $actorId, ':crb' => $actorId,
         ]);
 
-        return (int) $this->pdo->lastInsertId();
+        $savedId = (int) $this->pdo->lastInsertId();
+        $this->polyBridge->syncAllContextSlots($savedId, $crmContext, $scopeSql, $scopeParams);
+
+        return $savedId;
     }
 
     /**
@@ -244,9 +239,7 @@ final readonly class SqlEmailAssociationRepository
         ];
     }
 
-    /**
-     * @param array<string, mixed> $params
-     */
+    /** @param array<string, mixed> $params */
     private function buildRecordScopeClause(?int $mailboxId, ?int $ownerId, array &$params): string
     {
         $sql = ' AND `special_access` = 1';

@@ -5,11 +5,13 @@ node pairing, diagnostics, and cryptographically signed updates for the **Ammonl
 `crm`, `shop`).
 
 > [!WARNING]
-> **Early Public Preview (`v0.0.1`) — Sandbox & Testing Environments Only (NOT for Production):**
-> `v0.0.1` is our first public preview published to gather community feedback and invite early **security and
-> architectural review** of our deployment topologies, cluster pairing, and tier isolation. **Do not deploy `v0.0.1` for
-> live production workloads** — several UX surfaces (including polished **360° record workspace views**) are not yet
-> implemented.
+> **Early Public Preview (`v0.0.18`) — Sandbox & Testing Environments Only (NOT for Production):**
+> This public preview is published to gather community feedback and invite early **security and architectural review** of
+> our deployment topologies, cluster pairing, and tier isolation. **Do not deploy it for live production workloads** —
+> several UX surfaces are still under active development, and **live KSeF e-Invoicing communication is intentionally
+> hard-blocked in code** (`KsefEnvironmentSafetyGuard` allows `mock`/`test`/`demo` sandboxes only; current FA(3) and
+> storefront tax mechanisms are strictly an early architectural draft/skeleton pending a dedicated KSeF compliance
+> milestone).
 
 ---
 

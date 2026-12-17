@@ -10,10 +10,12 @@ defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
 use App\Core\Api\Application\Security\ControlPlaneMutationObserver;
 use App\Core\Database\MultiDbRouter;
+use App\Core\Database\Security\SqlIdentifierValidator;
 use App\Core\Engine\Application\Security\PermissionGuard;
 use App\Core\Engine\Domain\Exception\PermissionDeniedException;
 use App\Core\Engine\Domain\Model\PermissionContext;
 use App\Core\ModuleBuilder\Domain\Model\ModuleDefinitionDto;
+use App\Core\ModuleBuilder\Infrastructure\Repository\SqlModuleCatalogIdAllocator;
 use App\Core\Tier\Application\Service\TierPrefixResolver;
 use App\Core\Tier\Domain\Model\AppTier;
 use Closure;
@@ -23,6 +25,8 @@ use PDO;
 /** Core Application Service orchestrating atomic module creation, schema evolution, and queries. */
 final class ModuleBuilderService implements ModuleBuilderServiceInterface
 {
+    public const int CUSTOM_MODULE_ID_FLOOR = 10_000;
+
     private readonly string $tablePrefix;
     private readonly PhysicalTableManager $tableManager;
     private readonly ModuleBuilderQueryService $queryService;
@@ -189,20 +193,27 @@ final class ModuleBuilderService implements ModuleBuilderServiceInterface
         string $now,
         int $userId,
     ): int {
-        $sql = "INSERT INTO {$this->tablePrefix}core_module_records "
-            . '(type, name, label, route_url, api_endpoint, icon_class, version, is_active, '
+        $catalogTable = SqlIdentifierValidator::quote($this->tablePrefix . 'core_module_records');
+        $allocatedId = SqlModuleCatalogIdAllocator::nextCustomModuleId(
+            $this->pdo,
+            $this->tablePrefix,
+            self::CUSTOM_MODULE_ID_FLOOR
+        );
+
+        $sql = "INSERT INTO {$catalogTable} "
+            . '(id, type, name, label, route_url, api_endpoint, icon_class, version, is_active, '
             . 'has_list, has_grid, has_calendar, has_kanban, has_gantt, default_view, '
             . 'default_create_mode, create_presentation_mode, description, table_name, '
             . 'table_alias, primary_key, allowed_hosts, tier, special_access, created_at, '
             . 'updated_at, created_by, owner) '
-            . 'VALUES (:type, :name, :label, :route, :api, :icon, :ver, 1, '
+            . 'VALUES (:id, :type, :name, :label, :route, :api, :icon, :ver, 1, '
             . ':has_list, :has_grid, :has_cal, :has_kan, :has_gantt, :def_view, '
             . ':def_create, :pres_mode, :desc, :table, :alias, :pk, :hosts, :tier, '
             . ':special, :created_at, :updated_at, :uid_cby, :uid_owner)';
         $stmt = $this->pdo->prepare($sql);
         $tierVal = $activeTier->value;
         $stmt->execute([
-            ':type' => $basic->type, ':name' => $basic->name, ':label' => $basic->label,
+            ':id' => $allocatedId, ':type' => $basic->type, ':name' => $basic->name, ':label' => $basic->label,
             ':route' => $basic->routeUrl, ':api' => "/api/v1/{$tierVal}/user/engine/{$basic->name}",
             ':icon' => $basic->iconClass, ':ver' => $basic->version,
             ':has_list' => in_array('list', $basic->supportedViews, true) ? 1 : 0,
@@ -218,7 +229,7 @@ final class ModuleBuilderService implements ModuleBuilderServiceInterface
             ':uid_cby' => $userId, ':uid_owner' => $userId,
         ]);
 
-        return (int) $this->pdo->lastInsertId();
+        return $allocatedId;
     }
 
     private function updateModuleCatalogRow(

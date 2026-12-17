@@ -36,7 +36,7 @@ CREATE TABLE IF NOT EXISTS `p_core_field_records` (
     `sort_order`        INT           NOT NULL DEFAULT 0,
     `section_id`        INT UNSIGNED  NULL DEFAULT NULL,
     `picklist_id`       INT UNSIGNED  NULL DEFAULT NULL,
-    `relation_module`   VARCHAR(64)   NULL DEFAULT NULL,
+    `relation_module`   VARCHAR(255)  NULL DEFAULT NULL,
     `relation_table`    VARCHAR(64)   NULL DEFAULT NULL,
     `relation_key`      VARCHAR(64)   NULL DEFAULT NULL,
     `relation_label`    VARCHAR(64)   NULL DEFAULT NULL,

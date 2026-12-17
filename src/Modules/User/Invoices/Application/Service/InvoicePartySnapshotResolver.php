@@ -8,18 +8,111 @@ namespace App\Modules\User\Invoices\Application\Service;
 
 defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
+use App\Modules\Integrations\Domain\Contract\ExchangeRatesProviderInterface;
+use App\Modules\Integrations\Infrastructure\Currency\NbpExchangeRatesClient;
 use App\Modules\User\Invoices\Domain\Enum\BuyerEntityType;
 use App\Modules\User\Invoices\Domain\Enum\CalculationBasis;
+use App\Modules\User\Invoices\Domain\Exception\InvoiceDomainException;
 use App\Modules\User\Invoices\Domain\Repository\InvoicePersistenceRepositoryInterface;
+use DateTimeImmutable;
 
 /**
- * Resolves buyer (B2B COMP / B2C PERS) and seller (Organization Structure) snapshots for CRM invoices.
+ * Resolves buyer (B2B COMP / B2C PERS), seller (Organization Structure), and fiscal currency
+ * exchange-rate snapshots for CRM invoices.
  */
 final readonly class InvoicePartySnapshotResolver
 {
     public function __construct(
         private InvoicePersistenceRepositoryInterface $repository,
     ) {
+    }
+
+    /**
+     * @param array<string, mixed> $order
+     * @param array<string, mixed> $options
+     * @param array<string, mixed> $sellerSnapshot
+     */
+    public function resolveOrderCurrency(array $order, array $options, array $sellerSnapshot): string
+    {
+        $raw = strtoupper(trim((string) (
+            $options['currency'] ?? $order['currency'] ?? $sellerSnapshot['currency'] ?? ''
+        )));
+        if ($raw === '') {
+            throw InvoiceDomainException::validationFailed([
+                'missing_order_currency: Order currency must be explicitly configured.',
+            ]);
+        }
+
+        return $raw;
+    }
+
+    /**
+     * @param array<string, mixed> $order
+     * @param array<string, mixed> $options
+     * @param array<string, mixed> $sellerSnapshot
+     * @return array{0: string, 1: ?string, 2: ?string}
+     */
+    public function resolveFiscalExchangeRate(
+        array $order,
+        array $options,
+        string $currency,
+        array $sellerSnapshot,
+        ?ExchangeRatesProviderInterface $provider = null,
+    ): array {
+        $explicitRate = trim((string) ($options['exchange_rate'] ?? ''));
+        if ($explicitRate !== '') {
+            return [
+                $explicitRate,
+                isset($options['currency_rate_date']) ? (string) $options['currency_rate_date'] : null,
+                isset($options['currency_table_no']) ? (string) $options['currency_table_no'] : null,
+            ];
+        }
+
+        $baseCurrency = strtoupper(trim((string) (
+            $options['base_currency'] ?? $sellerSnapshot['base_currency'] ?? ''
+        )));
+        $providerResolved = ($provider !== null && ($baseCurrency === '' || $currency !== $baseCurrency))
+            ? $this->fetchRateFromProvider($provider, $currency, $options)
+            : null;
+
+        return $providerResolved ?? [
+            (string) ($order['exchange_rate'] ?? '1.000000'),
+            isset($order['currency_rate_date']) ? (string) $order['currency_rate_date'] : null,
+            isset($order['currency_table_no']) ? (string) $order['currency_table_no'] : null,
+        ];
+    }
+
+    /**
+     * @param array<string, mixed> $options
+     * @return array{0: string, 1: string, 2: string}|null
+     */
+    private function fetchRateFromProvider(
+        ExchangeRatesProviderInterface $provider,
+        string $currency,
+        array $options,
+    ): ?array {
+        $today = (new DateTimeImmutable())->format('Y-m-d');
+        $taxPoint = (string) ($options['sale_date'] ?? $options['issue_date'] ?? $today);
+        $fetched = $provider instanceof NbpExchangeRatesClient
+            ? $provider->fetchExchangeRates($taxPoint)
+            : $provider->fetchExchangeRates();
+        $decMap = is_array($fetched['rates_decimal'] ?? null) ? $fetched['rates_decimal'] : [];
+        if (isset($decMap[$currency])) {
+            return [
+                (string) $decMap[$currency],
+                (string) ($fetched['effective_date'] ?? ''),
+                (string) ($fetched['table'] ?? ''),
+            ];
+        }
+        if (isset($fetched['rates'][$currency])) {
+            return [
+                number_format((float) $fetched['rates'][$currency], 6, '.', ''),
+                (string) ($fetched['effective_date'] ?? ''),
+                (string) ($fetched['table'] ?? ''),
+            ];
+        }
+
+        return null;
     }
 
     /**

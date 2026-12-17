@@ -18,22 +18,42 @@ use App\Core\Tier\Domain\Model\AppTier;
  * Generates and filters OpenAPI 3.1 JSON specifications from compiled Tier and Actor manifests.
  *
  * Ensures disabled modules and unauthorized methods/fields are completely absent from
- * exported OpenAPI contracts, while annotating `Idempotency-Key`, `X-Sudo-Token`, and
- * `X-Order-Token` protocol requirements.
+ * exported OpenAPI contracts, while annotating `Idempotency-Key`, `X-Sudo-Token`,
+ * `X-Order-Token`, reusable pagination parameters, rate-limit headers, and `{module}_read` /
+ * `{module}_write` schemas typed by `uitype_id`.
  *
  * @package App\Core\Api\Application\Compiler
  */
 final readonly class OpenApiSpecFilterService
 {
     /**
+     * @param array<string, array<string, int>> $fieldUiTypesByModule Optional `{module => {field_key => uitype_id}}`.
+     */
+    public function __construct(
+        private array $fieldUiTypesByModule = [],
+    ) {
+    }
+
+    /**
      * Builds an OpenAPI 3.1 array strictly from a TierCompiledManifest.
      *
+     * @param array<string, array<string, int>> $fieldUiTypesByModule Optional per-call UIType map override.
      * @return array<string, mixed>
      */
     public function buildTierArray(
         TierCompiledManifest $manifest,
         ?string $serverUrl = null,
+        array $fieldUiTypesByModule = [],
     ): array {
+        $uiTypeMap = array_replace_recursive($this->fieldUiTypesByModule, $fieldUiTypesByModule);
+        $moduleSchemas = $this->buildModuleSchemas(
+            $manifest->moduleFieldsByModule,
+            $manifest->moduleFieldsByModule,
+            $manifest->methodsByCode,
+            $uiTypeMap
+        );
+        $compiledModules = $this->extractCompiledModuleSet($moduleSchemas);
+
         return [
             'openapi'    => '3.1.0',
             'info'       => [
@@ -48,37 +68,51 @@ final readonly class OpenApiSpecFilterService
             'servers'    => [
                 ['url' => $serverUrl ?? ('/' . $manifest->tier->folderName())],
             ],
-            'paths'      => $this->buildPaths($manifest->tier, $manifest->methodsByCode, null),
+            'paths'      => $this->buildPaths($manifest->tier, $manifest->methodsByCode, null, $compiledModules),
             'components' => [
                 'securitySchemes' => self::canonicalSecuritySchemes(),
-                'schemas'         => array_merge(
-                    self::canonicalEnvelopeSchemas(),
-                    $this->buildModuleSchemas($manifest->moduleFieldsByModule, $manifest->moduleFieldsByModule)
-                ),
+                'headers'         => self::canonicalHeaders(),
+                'parameters'      => self::canonicalParameters(),
+                'schemas'         => array_merge(self::canonicalEnvelopeSchemas(), $moduleSchemas),
             ],
         ];
     }
 
     /**
      * Builds an OpenAPI 3.1 JSON specification strictly from a TierCompiledManifest.
+     *
+     * @param array<string, array<string, int>> $fieldUiTypesByModule
      */
     public function buildForTier(
         TierCompiledManifest $manifest,
         ?string $serverUrl = null,
+        array $fieldUiTypesByModule = [],
     ): string {
-        $spec = $this->buildTierArray($manifest, $serverUrl);
+        $spec = $this->buildTierArray($manifest, $serverUrl, $fieldUiTypesByModule);
 
         return (string) json_encode($spec, JSON_THROW_ON_ERROR | JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES);
     }
 
     /**
      * Builds a personalized OpenAPI 3.1 JSON specification strictly for a single ActorCompiledManifest.
+     *
+     * @param array<string, array<string, int>> $fieldUiTypesByModule
      */
     public function buildForActor(
         ActorCompiledManifest $manifest,
         string $actorLabel = 'API Actor',
         ?string $serverUrl = null,
+        array $fieldUiTypesByModule = [],
     ): string {
+        $uiTypeMap = array_replace_recursive($this->fieldUiTypesByModule, $fieldUiTypesByModule);
+        $moduleSchemas = $this->buildModuleSchemas(
+            $manifest->fieldsReadByModule,
+            $manifest->fieldsWriteByModule,
+            $manifest->methodsByCode,
+            $uiTypeMap
+        );
+        $compiledModules = $this->extractCompiledModuleSet($moduleSchemas);
+
         $spec = [
             'openapi'    => '3.1.0',
             'info'       => [
@@ -97,13 +131,12 @@ final readonly class OpenApiSpecFilterService
             'servers'    => [
                 ['url' => $serverUrl ?? ('/' . $manifest->tier->folderName())],
             ],
-            'paths'      => $this->buildPaths($manifest->tier, $manifest->methodsByCode, $manifest),
+            'paths'      => $this->buildPaths($manifest->tier, $manifest->methodsByCode, $manifest, $compiledModules),
             'components' => [
                 'securitySchemes' => self::canonicalSecuritySchemes(),
-                'schemas'         => array_merge(
-                    self::canonicalEnvelopeSchemas(),
-                    $this->buildModuleSchemas($manifest->fieldsReadByModule, $manifest->fieldsWriteByModule)
-                ),
+                'headers'         => self::canonicalHeaders(),
+                'parameters'      => self::canonicalParameters(),
+                'schemas'         => array_merge(self::canonicalEnvelopeSchemas(), $moduleSchemas),
             ],
         ];
 
@@ -112,28 +145,38 @@ final readonly class OpenApiSpecFilterService
 
     /**
      * @param array<string, ApiMethodDefinition> $methodsByCode
+     * @param array<string, bool>                $compiledModules
      * @return array<string, array<string, mixed>>
      */
     private function buildPaths(
         AppTier $tier,
         array $methodsByCode,
         ?ActorCompiledManifest $actorManifest,
+        array $compiledModules,
     ): array {
         $paths = [];
         foreach ($methodsByCode as $def) {
             $route = $def->canonicalPlaneRoutePattern($tier);
             $verb = strtolower($def->httpMethod === '*' ? 'get' : $def->httpMethod);
             $requiresToken = $actorManifest?->requiresEphemeralToken($def->methodCode) ?? false;
-            $paths[$route][$verb] = $this->buildOperation($def, $route, $requiresToken);
+            $paths[$route][$verb] = $this->buildOperation($def, $route, $requiresToken, $compiledModules);
         }
         ksort($paths);
 
         return $paths;
     }
 
-    /** @return array<string, mixed> */
-    private function buildOperation(ApiMethodDefinition $def, string $route, bool $requiresEphemeralToken): array
-    {
+    /**
+     * @param array<string, bool> $compiledModules
+     * @return array<string, mixed>
+     */
+    private function buildOperation(
+        ApiMethodDefinition $def,
+        string $route,
+        bool $requiresEphemeralToken,
+        array $compiledModules,
+    ): array {
+        $verb = strtolower($def->httpMethod === '*' ? 'get' : $def->httpMethod);
         $parameters = $this->extractPathParameters($route);
         if ($def->requiresIdempotency) {
             $parameters[] = [
@@ -159,20 +202,32 @@ final readonly class OpenApiSpecFilterService
                 'schema'   => ['type' => 'string'],
             ];
         }
+        if (OpenApiComponentSchemaBuilder::isPaginatedGetOperation($verb, $route, $def->methodCode)) {
+            $parameters = array_merge($parameters, OpenApiComponentSchemaBuilder::paginationParameterRefs());
+        }
 
-        $verb = strtolower($def->httpMethod === '*' ? 'get' : $def->httpMethod);
+        $readSchema = OpenApiComponentSchemaBuilder::resolveModuleReadEnvelopeSchema(
+            $def,
+            $verb,
+            $route,
+            $compiledModules
+        );
         $op = [
             'operationId' => $def->methodCode,
             'tags'        => [$def->apiPlane->value . ':' . $def->moduleName],
             'summary'     => $def->description !== '' ? $def->description : $def->methodCode,
             'security'    => $this->resolveOperationSecurity($def->apiPlane),
-            'responses'   => self::canonicalResponses(),
+            'responses'   => self::canonicalResponses($verb, $readSchema),
         ];
         if ($parameters !== []) {
             $op['parameters'] = $parameters;
         }
         if (in_array($verb, ['post', 'put', 'patch'], true)) {
-            $schemaRef = $def->isModuleScoped && $def->moduleName !== '' && strtolower($def->moduleName) !== 'engine'
+            $hasModuleWrite = $def->isModuleScoped
+                && $def->moduleName !== ''
+                && strtolower($def->moduleName) !== 'engine'
+                && isset($compiledModules[$def->moduleName]);
+            $schemaRef = $hasModuleWrite
                 ? '#/components/schemas/' . $def->moduleName . '_write'
                 : '#/components/schemas/GenericPayload';
             $op['requestBody'] = [
@@ -225,100 +280,87 @@ final readonly class OpenApiSpecFilterService
     }
 
     /** @return array<string, array<string, mixed>> */
-    public static function canonicalEnvelopeSchemas(): array
+    public static function canonicalHeaders(): array
     {
-        return [
-            'ApiResponseSuccess' => [
-                'type'       => 'object',
-                'required'   => ['success'],
-                'properties' => [
-                    'success' => ['type' => 'boolean'],
-                    'data'    => ['type' => 'object'],
-                    'meta'    => ['type' => 'object'],
-                ],
-            ],
-            'ApiResponseError' => [
-                'type'       => 'object',
-                'required'   => ['success'],
-                'properties' => [
-                    'success' => ['type' => 'boolean'],
-                    'error'   => ['type' => ['string', 'object']],
-                ],
-            ],
-            'GenericPayload' => [
-                'type'                 => 'object',
-                'additionalProperties' => true,
-            ],
-        ];
+        return OpenApiComponentSchemaBuilder::canonicalHeaders();
     }
 
-    /** @return array<int|string, array<string, mixed>> */
-    public static function canonicalResponses(): array
+    /** @return array<string, array<string, mixed>> */
+    public static function canonicalParameters(): array
     {
-        $ok = [
-            'description' => 'Authorized JSON envelope response.',
-            'content'     => [
-                'application/json' => ['schema' => ['$ref' => '#/components/schemas/ApiResponseSuccess']],
-            ],
-        ];
-        $err = [
-            'description' => 'Error JSON envelope response.',
-            'content'     => [
-                'application/json' => ['schema' => ['$ref' => '#/components/schemas/ApiResponseError']],
-            ],
-        ];
+        return OpenApiComponentSchemaBuilder::canonicalParameters();
+    }
 
-        return [
-            '200' => $ok,
-            '201' => $ok,
-            '204' => ['description' => 'No content.'],
-            '400' => $err,
-            '401' => $err,
-            '403' => $err,
-            '404' => $err,
-            '409' => $err,
-            '422' => $err,
-            '429' => $err,
-        ];
+    /** @return array<string, array<string, mixed>> */
+    public static function canonicalEnvelopeSchemas(): array
+    {
+        return OpenApiComponentSchemaBuilder::canonicalEnvelopeSchemas();
     }
 
     /**
-     * @param array<string, list<string>> $fieldsReadByModule
-     * @param array<string, list<string>> $fieldsWriteByModule
+     * @param array<string, mixed>|null $okSchemaOverride
+     * @return array<int|string, array<string, mixed>>
+     */
+    public static function canonicalResponses(?string $httpMethod = null, ?array $okSchemaOverride = null): array
+    {
+        return OpenApiComponentSchemaBuilder::buildResponses($httpMethod, $okSchemaOverride);
+    }
+
+    /**
+     * @param array<string, array<int|string, int|string>> $fieldsReadByModule
+     * @param array<string, array<int|string, int|string>> $fieldsWriteByModule
+     * @param array<string, ApiMethodDefinition>           $methodsByCode
+     * @param array<string, array<string, int>>            $uiTypeMap
      * @return array<string, array<string, mixed>>
      */
-    private function buildModuleSchemas(array $fieldsReadByModule, array $fieldsWriteByModule): array
-    {
-        $schemas = [];
+    private function buildModuleSchemas(
+        array $fieldsReadByModule,
+        array $fieldsWriteByModule,
+        array $methodsByCode,
+        array $uiTypeMap,
+    ): array {
+        $scopedModules = [];
+        foreach ($methodsByCode as $def) {
+            if ($def->isModuleScoped && $def->moduleName !== '' && strtolower($def->moduleName) !== 'engine') {
+                $scopedModules[] = $def->moduleName;
+            }
+        }
         $modules = array_values(array_unique(array_merge(
             array_keys($fieldsReadByModule),
-            array_keys($fieldsWriteByModule)
+            array_keys($fieldsWriteByModule),
+            $scopedModules
         )));
         sort($modules);
 
+        $schemas = [];
         foreach ($modules as $mod) {
-            $schemas[$mod . '_read'] = $this->fieldsToObjectSchema($fieldsReadByModule[$mod] ?? []);
-            $schemas[$mod . '_write'] = $this->fieldsToObjectSchema($fieldsWriteByModule[$mod] ?? []);
+            $modTypes = is_array($uiTypeMap[$mod] ?? null) ? $uiTypeMap[$mod] : [];
+            $schemas[$mod . '_read'] = OpenApiUiTypeSchemaMapper::fieldsToObjectSchema(
+                $fieldsReadByModule[$mod] ?? [],
+                $modTypes
+            );
+            $schemas[$mod . '_write'] = OpenApiUiTypeSchemaMapper::fieldsToObjectSchema(
+                $fieldsWriteByModule[$mod] ?? [],
+                $modTypes
+            );
         }
 
         return $schemas;
     }
 
     /**
-     * @param list<string> $fields
-     * @return array<string, mixed>
+     * @param array<string, array<string, mixed>> $moduleSchemas
+     * @return array<string, bool>
      */
-    private function fieldsToObjectSchema(array $fields): array
+    private function extractCompiledModuleSet(array $moduleSchemas): array
     {
-        $props = [];
-        foreach ($fields as $field) {
-            $props[$field] = ['type' => ['string', 'number', 'boolean', 'null']];
+        $set = [];
+        foreach (array_keys($moduleSchemas) as $schemaName) {
+            if (str_ends_with($schemaName, '_read')) {
+                $set[substr($schemaName, 0, -5)] = true;
+            }
         }
 
-        return [
-            'type'                 => 'object',
-            'additionalProperties' => false,
-            'properties'           => $props,
-        ];
+        return $set;
     }
 }

@@ -23,7 +23,7 @@
                         {{ 'sim_total_net'|trans('tax')|default('Total Net Base') }}
                     </div>
                     <div class="fs-4 fw-bold font-monospace text-body">
-                        {{ summary.totalNet|number_format(2) }} {{ sim_curr }}
+                        {{ summary.totalNet|user_number(2) }} {{ sim_curr }}
                     </div>
                 </div>
             </div>
@@ -33,7 +33,7 @@
                         {{ 'sim_total_tax'|trans('tax')|default('Total Tax (VAT)') }}
                     </div>
                     <div class="fs-4 fw-bold font-monospace text-primary">
-                        {{ summary.totalTax|number_format(2) }} {{ sim_curr }}
+                        {{ summary.totalTax|user_number(2) }} {{ sim_curr }}
                     </div>
                 </div>
             </div>
@@ -43,7 +43,7 @@
                         {{ 'sim_total_gross'|trans('tax')|default('Total Gross') }}
                     </div>
                     <div class="fs-4 fw-bold font-monospace text-success">
-                        {{ summary.totalGross|number_format(2) }} {{ sim_curr }}
+                        {{ summary.totalGross|user_number(2) }} {{ sim_curr }}
                     </div>
                 </div>
             </div>
@@ -54,9 +54,9 @@
                 <i class="bi bi-exclamation-triangle-fill fs-4 me-2"></i>
                 <div>
                     <strong>{{ 'wht_deducted'|trans('tax')|default('Withholding Tax (WHT) Deducted:') }}</strong>
-                    {{ summary.totalWht|number_format(2) }} {{ sim_curr }}.
+                    {{ summary.totalWht|user_number(2) }} {{ sim_curr }}.
                     {{ 'net_payable'|trans('tax')|default('Net Payable to Vendor:') }}
-                    <strong>{{ summary.totalPaymentDue|number_format(2) }} {{ sim_curr }}</strong>.
+                    <strong>{{ summary.totalPaymentDue|user_number(2) }} {{ sim_curr }}</strong>.
                 </div>
             </div>
         {% endif %}
@@ -80,12 +80,12 @@
                     {% for entry in summary.taxBreakdown %}
                         <tr>
                             <td class="fw-bold font-monospace">{{ entry.taxCode }} - {{ entry.taxName }}</td>
-                            <td class="text-end">{{ entry.ratePercent|number_format(2) }}%</td>
-                            <td class="text-end font-monospace">{{ entry.netBase|number_format(2) }}</td>
+                            <td class="text-end">{{ entry.ratePercent|user_number(2) }}%</td>
+                            <td class="text-end font-monospace">{{ entry.netBase|user_number(2) }}</td>
                             <td class="text-end font-monospace fw-bold text-primary">
-                                {{ entry.taxAmount|number_format(2) }}
+                                {{ entry.taxAmount|user_number(2) }}
                             </td>
-                            <td class="text-end font-monospace fw-bold">{{ entry.grossAmount|number_format(2) }}</td>
+                            <td class="text-end font-monospace fw-bold">{{ entry.grossAmount|user_number(2) }}</td>
                             <td class="small text-body-secondary">{{ entry.legalClause|default('—') }}</td>
                         </tr>
                     {% endfor %}

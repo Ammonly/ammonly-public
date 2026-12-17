@@ -51,7 +51,7 @@ final readonly class RecordSyncAuditExtensionTabProvider implements ModuleExtens
                 'partial'   => 'engine/partials/record_sync_audit_container.twig',
                 'has_add'   => false,
                 'add_title' => '',
-                'views'     => ['detail', 'edit'],
+                'views'     => ['detail'],
             ],
         ];
     }

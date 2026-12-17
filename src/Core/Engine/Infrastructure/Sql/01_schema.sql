@@ -133,3 +133,22 @@ CREATE TABLE IF NOT EXISTS `p_core_sharing_field_policies` (
 CREATE TABLE IF NOT EXISTS `h_core_sharing_field_policies` LIKE `p_core_sharing_field_policies`;
 CREATE TABLE IF NOT EXISTS `c_core_sharing_field_policies` LIKE `p_core_sharing_field_policies`;
 CREATE TABLE IF NOT EXISTS `s_core_sharing_field_policies` LIKE `p_core_sharing_field_policies`;
+
+-- ============================================================================
+-- Table Structure: p_core_record_reads
+-- Description: Tier-scoped fallback table for per-user record timeline read
+--              watermarks when dedicated `{records_table}_reads` is absent.
+-- ============================================================================
+
+CREATE TABLE IF NOT EXISTS `p_core_record_reads` (
+    `module_name`  VARCHAR(64)  NOT NULL,
+    `record_id`    INT UNSIGNED NOT NULL,
+    `user_id`      INT UNSIGNED NOT NULL,
+    `last_read_at` DATETIME(6)  NOT NULL DEFAULT CURRENT_TIMESTAMP(6),
+    PRIMARY KEY (`module_name`, `record_id`, `user_id`),
+    KEY `idx_record_reads_user` (`module_name`, `user_id`, `record_id`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE IF NOT EXISTS `h_core_record_reads` LIKE `p_core_record_reads`;
+CREATE TABLE IF NOT EXISTS `c_core_record_reads` LIKE `p_core_record_reads`;
+CREATE TABLE IF NOT EXISTS `s_core_record_reads` LIKE `p_core_record_reads`;

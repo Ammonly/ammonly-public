@@ -42,6 +42,11 @@
 {% endfor %}
 {% set has_create_tabs = module.getExtensionTabs('create') is not empty %}
 {% set is_full_width = (has_fullscreen_editor or module.getAssetFlag('create_full_width')) and not has_create_tabs %}
+{% set show_cal_split = (module.isCalendarModule() or module.hasCalendar)
+    and can_view('module', module.name)
+    and can_field(module.name, 'start_date', 'read') %}
+{% set c_prefs = create_view_prefs|default({}) %}
+{% set cust_id = 'page-create-' ~ (module.name|default('mod')) %}
 {% set default_mode = module.isQuickCreateDefault() ? 'quick' : 'standard' %}
 {% set active_create_mode = create_mode|default(is_full_width ? 'standard' : default_mode) %}
 {% set contextual_route = module is defined and module is not null ? module.routeUrl|default('') : '' %}
@@ -58,8 +63,9 @@
 
     {# 2. Main Grid Layout #}
     <div class="row g-3 align-items-start engine-record-main-row" id="engine-record-main-row">
-        {# Record Creation Form (12/12 if full width, otherwise 4/12) #}
-        <div class="engine-record-form-col {% if is_full_width %}col-12{% else %}col-12 col-xl-4 col-lg-5{% endif %}"
+        {# Record Creation Form #}
+        <div class="engine-record-form-col {% if is_full_width and not show_cal_split %}col-12{%
+            elseif show_cal_split %}col-12 col-xl-7 col-lg-7{% else %}col-12 col-xl-4 col-lg-5{% endif %}"
              id="engine-record-form-col">
             <form id="record-form"
                   method="post"
@@ -86,6 +92,16 @@
                             </h2>
                         </div>
                         <div class="d-flex align-items-center gap-1 record-header-actions">
+                            <button type="button"
+                                    class="btn btn-icon btn-sm btn-ghost-secondary"
+                                    data-bs-toggle="modal"
+                                    data-bs-target="#r360-fields-customizer-{{ cust_id|e('html_attr') }}"
+                                    title="{{ 'r360_customize_fields'|trans('app')
+                                        |default('Customize Fields')|e('html_attr') }}"
+                                    aria-label="{{ 'r360_customize_fields'|trans('app')
+                                        |default('Customize Fields')|e('html_attr') }}">
+                                <i class="bi bi-sliders fs-4" aria-hidden="true"></i>
+                            </button>
                             <a href="{{ return_url|default(contextual_route ~ tier_query)|e('html_attr') }}"
                                class="btn btn-icon btn-sm btn-ghost-secondary"
                                id="btn-cancel-card-header"
@@ -103,11 +119,11 @@
                         </div>
                     </div>
 
-                    <div class="card-body p-2.5">
+                    <div class="card-body p-3">
                         <div id="form-alert-container"></div>
 
-                        {# Stack of Form Fields — rendered by shared partial (DRY) #}
-                        {% include 'engine/partials/form_fields.twig' with {
+                        {# Stack of Form Fields — rendered with per-user create_form preferences #}
+                        {% include 'engine/partials/_create_fields_with_prefs.twig' with {
                             'module': module,
                             'fields': fields,
                             'sections': sections|default([]),
@@ -117,59 +133,23 @@
                             'module_options': module_options,
                             'user_options': user_options,
                             'current_user_id': current_user_id,
+                            'create_view_prefs': c_prefs,
                             'field_dependencies': field_dependencies|default([]),
                             'picklist_dependencies': picklist_dependencies|default([])
                         } %}
                     </div>
 
-                    {# Footer Actions: Left: Toggle mode + required info, Right: [Cancel] [Save] #}
+                    {# Footer Actions #}
                     <div class="card-footer bg-body-tertiary py-2 px-3 border-top
                                 d-flex justify-content-between align-items-center">
-                        <div class="d-flex align-items-center gap-1.5 engine-footer-modes-wrapper">
+                        <div>
                             <button type="button"
-                                    class="btn btn-icon btn-sm btn-ghost-secondary btn-toggle-create-mode"
-                                    id="btn-toggle-create-mode"
-                                    data-mode="tabs"
-                                    title="{{ 'more_options'|trans('action')|default('More options') }}"
-                                    aria-label="{{ 'more_options'|trans('action')|default('More options') }}">
-                                <i class="bi bi-sliders2 fs-4" aria-hidden="true"></i>
+                                    class="btn btn-sm btn-ghost-secondary d-inline-flex align-items-center gap-1"
+                                    data-bs-toggle="modal"
+                                    data-bs-target="#r360-fields-customizer-{{ cust_id|e('html_attr') }}">
+                                <i class="bi bi-sliders" aria-hidden="true"></i>
+                                <span>{{ 'r360_customize_fields'|trans('app')|default('Customize Fields') }}</span>
                             </button>
-
-                            <div class="vr my-1 opacity-25 engine-footer-divider d-none d-lg-block"></div>
-
-                            {# Segmented Layout Mode Switcher: Center Modal / Right-Side Modal / 4/12 Side Panel #}
-                            <div class="btn-group btn-group-sm engine-layout-mode-group d-none d-lg-inline-flex"
-                                 role="group"
-                                 aria-label="{{ 'presentation_mode'|trans('action')|default('Presentation mode') }}">
-                                <button type="button"
-                                        class="btn btn-icon btn-sm btn-ghost-secondary
-                                               js-btn-layout-mode js-mode-center"
-                                        data-layout-mode="center"
-                                        data-module="{{ module.name|e('html_attr') }}"
-                                        title="{{ 'mode_modal_center'|trans('action')|default('Center') }}"
-                                        aria-label="{{ 'mode_modal_center'|trans('action')|default('Center') }}">
-                                    <i class="bi bi-window fs-4" aria-hidden="true"></i>
-                                </button>
-                                <button type="button"
-                                        class="btn btn-icon btn-sm btn-ghost-secondary
-                                               js-btn-layout-mode js-mode-side"
-                                        data-layout-mode="side"
-                                        data-module="{{ module.name|e('html_attr') }}"
-                                        title="{{ 'mode_modal_right'|trans('action')|default('Right') }}"
-                                        aria-label="{{ 'mode_modal_right'|trans('action')|default('Right') }}">
-                                    <i class="bi bi-layout-sidebar-reverse fs-4" aria-hidden="true"></i>
-                                </button>
-                                <button type="button"
-                                        class="btn btn-icon btn-sm btn-ghost-secondary
-                                               js-btn-layout-mode js-mode-docked active"
-                                        data-layout-mode="docked"
-                                        data-module="{{ module.name|e('html_attr') }}"
-                                        disabled
-                                        title="{{ 'mode_panel_docked'|trans('action')|default('Docked') }}"
-                                        aria-label="{{ 'mode_panel_docked'|trans('action')|default('Docked') }}">
-                                    <i class="bi bi-layout-split fs-4" aria-hidden="true"></i>
-                                </button>
-                            </div>
                         </div>
                         <div class="d-flex align-items-center gap-1 record-footer-crud-actions">
                             <a href="{{ return_url|default(contextual_route ~ tier_query)|e('html_attr') }}"
@@ -194,28 +174,49 @@
             </form>
         </div>
 
-        {% if not is_full_width %}
-        {# Right Block (8/12): Extension Tabs & Structural Panel #}
-        <div class="engine-record-tabs-col col-12 col-xl-8 col-lg-7" id="engine-record-tabs-col">
-            {% include 'engine/partials/extension_tabs.twig' with {
-                'module': module,
-                'record': record,
-                'record_id': null,
-                'duplicate_from': duplicate_from|default(null),
-                'view_mode': 'create'
-            } %}
+        {% if show_cal_split or not is_full_width %}
+        <div class="engine-record-tabs-col {{ show_cal_split
+            ? 'col-12 col-xl-5 col-lg-5' : 'col-12 col-xl-8 col-lg-7' }}"
+             id="engine-record-tabs-col">
+            {% if show_cal_split %}
+                {% include 'engine/partials/_calendar_create_split_preview.twig' with {
+                    'module': module,
+                    'record': record,
+                    'base_path': current_base
+                } %}
+            {% else %}
+                {% include 'engine/partials/extension_tabs.twig' with {
+                    'module': module,
+                    'record': record,
+                    'record_id': null,
+                    'duplicate_from': duplicate_from|default(null),
+                    'view_mode': 'create'
+                } %}
 
-            {% include 'engine/partials/extension_panels.twig' with {
-                'module': module,
-                'record': record,
-                'record_id': null,
-                'duplicate_from': duplicate_from|default(null),
-                'view_mode': 'create'
-            } %}
+                {% include 'engine/partials/extension_panels.twig' with {
+                    'module': module,
+                    'record': record,
+                    'record_id': null,
+                    'duplicate_from': duplicate_from|default(null),
+                    'view_mode': 'create'
+                } %}
+            {% endif %}
         </div>
         {% endif %}
     </div>
 
+    {% include 'engine/record_360/_modal_customize_fields.twig' with {
+        'module': module,
+        'fields': fields|default([]),
+        'customizer_id': cust_id,
+        'customizer_view_slug': 'create_form',
+        'view_context': 'create',
+        'active_fields_display_mode': c_prefs.fields_display_mode|default(''),
+        'active_visible_fields': c_prefs.visible_fields|default([]),
+        'has_explicit_visible_fields': c_prefs.has_explicit_visible_fields|default(false),
+        'active_highlighted_fields': c_prefs.highlighted_fields|default([]),
+        'current_base': current_base
+    } %}
 </section>
 {% endblock %}
 

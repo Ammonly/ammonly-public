@@ -27,6 +27,8 @@ use App\Core\Engine\Application\Service\UniversalRecordSecurityPolicy;
 use App\Core\Engine\Infrastructure\Repository\SqlUserSavedFilterWriter;
 use App\Core\ModuleBuilder\Infrastructure\Repository\SqlUiTypeCatalogLoader;
 use App\Core\Process\Application\Service\ProcessAnalyticsQueryService;
+use App\Core\RecordView\Application\Service\RecordViewBlockCustomizationService;
+use App\Core\RecordView\Presentation\Api\RecordViewBlockPreferencesApiController;
 use App\Core\RecordWidget\Application\Service\GtdFollowupCadenceService;
 use App\Core\RecordWidget\Application\Service\RecordHealthScoreCalculator;
 use App\Core\RecordWidget\Application\Service\RecordMentionNoteService;
@@ -199,6 +201,17 @@ final readonly class EngineSubControllerFactory
             $factory,
             $guard
         );
+    }
+
+    public static function createRecordViewBlockPreferencesApi(
+        ?CentralEngineApiController $engineApi,
+        string $prefix,
+        ResponseFactoryInterface $factory,
+        ?PermissionGuard $guard,
+    ): RecordViewBlockPreferencesApiController {
+        $service = new RecordViewBlockCustomizationService(self::extractPdo($engineApi), $guard, $prefix);
+
+        return new RecordViewBlockPreferencesApiController($service, $factory);
     }
 
     private static function extractPdo(?CentralEngineApiController $engineApi): ?PDO

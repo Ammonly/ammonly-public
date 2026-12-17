@@ -109,8 +109,10 @@ COPY LICENSE /var/www/html/LICENSE
 COPY licenses /var/www/html/licenses
 COPY bin /var/www/html/bin
 COPY config /var/www/html/config
-RUN chown -R www-data:www-data /var/www/html/config/settings && chmod 0750 /var/www/html/config/settings
-COPY database /var/www/html/database
+RUN find /var/www/html/config/settings -maxdepth 1 -type f -name '*.php' \
+        ! -name 'index.php' ! -name '*.example.php' -delete \
+    && chown -R www-data:www-data /var/www/html/config/settings \
+    && chmod 0750 /var/www/html/config/settings
 COPY profiles /var/www/html/profiles
 COPY resources /var/www/html/resources
 COPY public /var/www/html/public

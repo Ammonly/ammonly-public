@@ -143,21 +143,26 @@ final class EngineServiceProvider implements ServiceProviderInterface
                 DavSyncRecordListener $davListener,
                 CalendarInvitationRecordListener $calendarListener,
                 ?PDO $pdo = null
-            ): SystemEventDispatcher => new SystemEventDispatcher(
+            ): SystemEventDispatcher => SystemEventDispatcher::createWithRegistry(
                 $audit,
                 $settings,
-                $davListener,
-                $c->has(\App\Modules\Automation\Application\Listener\WorkflowRecordLifecycleListener::class)
-                    ? $c->get(\App\Modules\Automation\Application\Listener\WorkflowRecordLifecycleListener::class)
-                    : null,
-                $calendarListener,
-                $c->has(\App\Core\Sync\Application\Listener\SyncRecordLifecycleListener::class)
-                    ? $c->get(\App\Core\Sync\Application\Listener\SyncRecordLifecycleListener::class)
-                    : null,
+                [
+                    $davListener,
+                    $c->has(\App\Modules\Automation\Application\Listener\WorkflowRecordLifecycleListener::class)
+                        ? $c->get(\App\Modules\Automation\Application\Listener\WorkflowRecordLifecycleListener::class)
+                        : null,
+                    $calendarListener,
+                    $c->has(\App\Core\Sync\Application\Listener\SyncRecordLifecycleListener::class)
+                        ? $c->get(\App\Core\Sync\Application\Listener\SyncRecordLifecycleListener::class)
+                        : null,
+                ],
                 $pdo !== null
                     ? new \App\Modules\User\Infrastructure\Listener\UserSessionRevocationListener(
                         new \App\Modules\User\Infrastructure\Repository\SqlUserSessionRepository($pdo)
                     )
+                    : null,
+                $c->has(\App\Core\Event\RecordEventListenerRegistry::class)
+                    ? $c->get(\App\Core\Event\RecordEventListenerRegistry::class)
                     : null
             ),
             EventDispatcherInterface::class => static fn(SystemEventDispatcher $d): EventDispatcherInterface => $d,
@@ -195,9 +200,12 @@ final class EngineServiceProvider implements ServiceProviderInterface
             UiTypeTransformerPipeline::class => static function (ContainerInterface $c): UiTypeTransformerPipeline {
                 $formatService = $c->has(UserNumberFormatService::class)
                     ? $c->get(UserNumberFormatService::class) : null;
+                $extra = $c->has('engine.custom_uitype_transformers')
+                    ? $c->get('engine.custom_uitype_transformers') : [];
 
-                return new UiTypeTransformerPipeline(
-                    DefaultTransformersFactory::createDefaultTransformers($formatService)
+                return DefaultTransformersFactory::createPipeline(
+                    $formatService,
+                    is_iterable($extra) ? $extra : []
                 );
             },
             SqlPrefixRepository::class => static fn(PDO $pdo): SqlPrefixRepository => new SqlPrefixRepository($pdo),

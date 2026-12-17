@@ -122,7 +122,7 @@ final class Relation360CatalogLoader implements ResettableCacheInterface
             return [];
         }
         $sql = 'SELECT r.`name`, r.`label`, r.`target_field_key`, r.`allowed_actions`, '
-            . 'm.`name` AS `target_name`, m.`table_name` AS `target_table`, '
+            . 'm.`name` AS `target_name`, m.`label` AS `target_module_label`, m.`table_name` AS `target_table`, '
             . 'm.`route_url` AS `target_route_url`, m.`icon_class` AS `target_icon` '
             . 'FROM ' . SqlIdentifierValidator::quote($relTable) . ' r '
             . 'INNER JOIN ' . SqlIdentifierValidator::quote($modTable) . ' m ON m.`id` = r.`target_module_id` '

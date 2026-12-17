@@ -274,7 +274,13 @@ VALUES
  'App\\Core\\Engine\\Application\\Transformer\\DateTimeTransformer',
  'resources/templates/uitypes/form/sla_countdown_badge.twig','resources/templates/uitypes/search/datetime.twig',
  'DATETIME','2026-08-05 16:00:00','Real-time SLA deadline countdown badge with working-hours awareness',
- 'bi bi-hourglass-split',0,0,1,1)
+ 'bi bi-hourglass-split',0,0,1,1),
+(7011,'relational','virtual_relation_omnibox','Virtual Multi-Module Relations Omnibox',
+ 'App\\Core\\Engine\\Application\\Transformer\\VirtualRelationOmniboxTransformer',
+ 'resources/templates/uitypes/form/virtual_relation_omnibox.twig','resources/templates/uitypes/search/relation.twig',
+ 'VARCHAR(500)','Acme Corp, Deal #104, Order #88',
+ 'Virtual multi-module relation omnibox discovering and linking UIType 7008 relation slots',
+ 'bi bi-diagram-3-fill',1,1,1,1)
 ON DUPLICATE KEY UPDATE
     `label`                = VALUES(`label`),
     `icon_class`           = VALUES(`icon_class`),

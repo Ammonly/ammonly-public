@@ -103,7 +103,7 @@ final readonly class SearchModuleLabelDictionary
         'filters___list'        => self::LABEL_FILTERS_LIST,
         'filters_list'          => self::LABEL_FILTERS_LIST,
         'system_widgets'        => 'Widgets - Grid',
-        'system_widgets_record' => 'Widgets - Record',
+        'system_record_views'   => 'Record Views',
         'layout_widgets'        => 'Plugins',
         'widgets'               => 'Widgets',
         'system_actions'        => 'System Actions',

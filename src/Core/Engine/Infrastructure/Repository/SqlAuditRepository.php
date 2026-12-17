@@ -38,11 +38,11 @@ final class SqlAuditRepository implements AuditRepositoryInterface, ResettableCa
 
     /** @var array<string, string> Bounded cache of resolved module table prefixes. */
     private static array $modulePrefixCache = [];
-
     /** @var array<string, string> Sequential hash cache active only within explicit batch scopes. */
     private static array $batchLatestHashes = [];
-
     private static int $batchChainDepth = 0;
+
+    public function getPdo(): PDO { return $this->pdo; }
 
     public function __construct(
         private readonly PDO $pdo,
@@ -188,7 +188,7 @@ final class SqlAuditRepository implements AuditRepositoryInterface, ResettableCa
             $this->executeStrict($sql, $params);
 
             return $runningHash;
-        });
+        }, $pfx . 'logs_audit_update_records');
 
         if ($newHash !== null) {
             $this->rememberBatchHash('logs_audit_update_records', $pfx, $newHash);
@@ -339,7 +339,7 @@ final class SqlAuditRepository implements AuditRepositoryInterface, ResettableCa
                 ':prev_hash' => $prevHash, ':record_hash' => $recordHash,
             ]);
             return $recordHash;
-        });
+        }, $pfx . $tableName);
 
         if ($newHash !== null) {
             $this->rememberBatchHash($tableName, $pfx, $newHash);

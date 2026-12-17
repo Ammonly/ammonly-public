@@ -10,14 +10,12 @@ defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
 use App\Core\Database\Security\SqlIdentifierValidator;
 use App\Core\Engine\Infrastructure\Schema\SqlTableSchemaHelper;
-use App\Core\Tier\Application\Service\TierPrefixResolver;
-use App\Core\Tier\Domain\Model\AppTier;
-use App\Modules\Mail\Domain\Model\UserMailbox;
-use App\Modules\Mail\Domain\Model\MailQueueItem;
-use App\Modules\Mail\Domain\Model\MailServer;
-use App\Modules\Mail\Domain\Model\MailSmtp;
-use App\Modules\Mail\Domain\Model\MailTemplate;
-use App\Modules\Mail\Domain\Repository\MailRepositoryInterface;
+use App\Core\RecordWidget\Application\Service\RecordTimelineReadStateService;
+use App\Core\Tier\{Application\Service\TierPrefixResolver, Domain\Model\AppTier};
+use App\Modules\Mail\Domain\{
+    Model\MailQueueItem, Model\MailServer, Model\MailSmtp, Model\MailTemplate, Model\UserMailbox,
+    Repository\MailRepositoryInterface
+};
 use PDO;
 use PDOException;
 
@@ -59,16 +57,11 @@ final readonly class SqlMailRepository implements MailRepositoryInterface
     private const ZOMBIE_ERROR_MSG = 'Processing timed out. Automatically reset by zombie recovery.';
 
     private string $tablePrefix;
-
     public function __construct(private PDO $pdo, ?string $tablePrefix = null)
-    {
-        $this->tablePrefix = $tablePrefix ?? (new TierPrefixResolver())->resolvePrefix();
-    }
-
+    { $this->tablePrefix = $tablePrefix ?? (new TierPrefixResolver())->resolvePrefix(); }
     public function getTablePrefix(): string { return $this->tablePrefix; }
     public function forPrefix(string $prefix): self { return new self($this->pdo, $prefix); }
     public function forTier(AppTier $tier): self { return new self($this->pdo, $tier->prefix()); }
-
     /** @param array<string, mixed> $params @return array<string, mixed>|null */
     private function fetchRow(string $sql, array $params = []): ?array
     {
@@ -85,10 +78,7 @@ final readonly class SqlMailRepository implements MailRepositoryInterface
 
     /** @param list<string> $extended */
     private function resolveSelectColumns(
-        string $rawTable,
-        string $baseCols,
-        array $extended,
-        string $alias = ''
+        string $rawTable, string $baseCols, array $extended, string $alias = ''
     ): string {
         $driver = (string) $this->pdo->getAttribute(PDO::ATTR_DRIVER_NAME);
         $available = $driver === 'mysql' ? $extended : SqlTableSchemaHelper::getTableColumns($this->pdo, $rawTable);
@@ -326,35 +316,22 @@ final readonly class SqlMailRepository implements MailRepositoryInterface
     public function recordOutboundEmail(array $data): int
     {
         $table = $this->tablePrefix . 'mod_emails_records';
-        $companyId = !empty($data['company_id']) ? (int) $data['company_id'] : null;
-        $contactId = !empty($data['contact_id']) ? (int) $data['contact_id'] : null;
-        $ticketId  = !empty($data['ticket_id']) ? (int) $data['ticket_id'] : null;
-        if ($ticketId !== null && ($companyId === null || $contactId === null)) {
-            $resolved = $this->resolveTicketRelations($ticketId, $companyId, $contactId);
-            $companyId = $resolved['company_id'];
-            $contactId = $resolved['contact_id'];
-        }
+        [$ctxMod, $ctxId, $companyId, $contactId, $ticketId] = $this->resolveOutboundContextIds($data);
         $now = (new \DateTimeImmutable())->format('Y-m-d H:i:s');
+        $actorId = (int) ($data['created_by'] ?? $data['owner'] ?? 1);
         $sql = "INSERT INTO `{$table}` (`subject`, `from_email`, `from_name`, `to_email`, `body_html`, "
             . "`body_text`, `message_id`, `mailbox_id`, `ticket_id`, `contact_id`, `company_id`, "
             . "`email_status`, `direction`, `received_at`, `has_attachments`, `owner`, `created_by`) VALUES ("
             . ":subject, :from_email, :from_name, :to_email, :body_html, :body_text, :message_id, "
             . ":mailbox_id, :ticket_id, :contact_id, :company_id, 'sent', 'outbound', :now, 0, :owner, :created_by)";
+        $opt = static fn(mixed $v): ?string => ($v !== null && $v !== '') ? (string) $v : null;
         $this->pdo->prepare($sql)->execute([
-            ':subject'    => (string) ($data['subject'] ?? ''),
-            ':from_email' => (string) ($data['from_email'] ?? ''),
-            ':from_name'  => !empty($data['from_name']) ? (string) $data['from_name'] : null,
-            ':to_email'   => (string) ($data['to_email'] ?? ''),
-            ':body_html'  => !empty($data['body_html']) ? (string) $data['body_html'] : null,
-            ':body_text'  => !empty($data['body_text']) ? (string) $data['body_text'] : null,
-            ':message_id' => !empty($data['message_id']) ? (string) $data['message_id'] : null,
-            ':mailbox_id' => (int) ($data['mailbox_id'] ?? 0),
-            ':ticket_id'  => $ticketId,
-            ':contact_id' => $contactId,
-            ':company_id' => $companyId,
-            ':now'        => $now,
-            ':owner'      => (int) ($data['owner'] ?? 1),
-            ':created_by' => (int) ($data['created_by'] ?? 1),
+            ':subject' => (string) ($data['subject'] ?? ''), ':from_email' => (string) ($data['from_email'] ?? ''),
+            ':from_name' => $opt($data['from_name'] ?? null), ':to_email' => (string) ($data['to_email'] ?? ''),
+            ':body_html' => $opt($data['body_html'] ?? null), ':body_text' => $opt($data['body_text'] ?? null),
+            ':message_id' => $opt($data['message_id'] ?? null), ':mailbox_id' => (int) ($data['mailbox_id'] ?? 0),
+            ':ticket_id' => $ticketId, ':contact_id' => $contactId, ':company_id' => $companyId, ':now' => $now,
+            ':owner' => (int) ($data['owner'] ?? 1), ':created_by' => $actorId,
         ]);
         $insertedId = (int) $this->pdo->lastInsertId();
         if ($ticketId !== null) {
@@ -362,29 +339,54 @@ final readonly class SqlMailRepository implements MailRepositoryInterface
             $this->pdo->prepare("UPDATE `{$ticketsTable}` SET `updated_at` = :now WHERE `id` = :tid")
                 ->execute([':now' => $now, ':tid' => $ticketId]);
         }
+        $this->stampOutboundRead($ctxMod, $ctxId, $ticketId, $actorId);
         return $insertedId;
     }
 
+    /** @param array<string, mixed> $data @return array{0: string, 1: int, 2: ?int, 3: ?int, 4: ?int} */
+    private function resolveOutboundContextIds(array $data): array
+    {
+        $ctxMod = strtolower(trim((string) ($data['context_module'] ?? '')));
+        $ctxId = (int) ($data['context_record_id'] ?? 0);
+        $pick = static function (array $d, string $k, string $m) use ($ctxMod, $ctxId): ?int {
+            $v = (int) ($d[$k] ?? 0);
+            if ($v <= 0 && $ctxMod === $m) { $v = $ctxId; }
+            return $v > 0 ? $v : null;
+        };
+        [$coId, $ctId, $tkId] = [
+            $pick($data, 'company_id', 'companies'), $pick($data, 'contact_id', 'contacts'),
+            $pick($data, 'ticket_id', 'tickets'),
+        ];
+        if ($tkId !== null && ($coId === null || $ctId === null)) {
+            $rel = $this->resolveTicketRelations($tkId, $coId, $ctId);
+            [$coId, $ctId] = [$rel['company_id'], $rel['contact_id']];
+        }
+        return [$ctxMod, $ctxId, $coId, $ctId, $tkId];
+    }
+    private function stampOutboundRead(string $ctxMod, int $ctxId, ?int $ticketId, int $actorId): void
+    {
+        if ($actorId <= 0) { return; }
+        $svc = new RecordTimelineReadStateService($this->pdo, $this->tablePrefix);
+        if ($ctxMod !== '' && $ctxId > 0) { $svc->markRead($ctxMod, $ctxId, $actorId, $this->tablePrefix); }
+        elseif ($ticketId !== null) { $svc->markRead('tickets', $ticketId, $actorId, $this->tablePrefix); }
+    }
     /** @return array{company_id: ?int, contact_id: ?int} */
     private function resolveTicketRelations(int $ticketId, ?int $companyId, ?int $contactId): array
     {
         if ($companyId !== null && $contactId !== null) {
             return ['company_id' => $companyId, 'contact_id' => $contactId];
         }
-
         $ticketsTable = $this->tablePrefix . 'mod_tickets_records';
         $relTable = $this->tablePrefix . 'rel_tickets_contacts_records';
-        $sql = "SELECT t.company_id, r.contact_id FROM `{$ticketsTable}` t "
-            . "LEFT JOIN `{$relTable}` r ON r.ticket_id = t.id "
-            . "WHERE t.id = :tid LIMIT 1";
-        $stmt = $this->pdo->prepare($sql);
+        $stmt = $this->pdo->prepare(
+            "SELECT t.company_id, r.contact_id FROM `{$ticketsTable}` t "
+            . "LEFT JOIN `{$relTable}` r ON r.ticket_id = t.id WHERE t.id = :tid LIMIT 1"
+        );
         $stmt->execute([':tid' => $ticketId]);
-        /** @var array<string, mixed>|false $row */
         $row = $stmt->fetch(PDO::FETCH_ASSOC);
-        if ($row === false) {
+        if (!is_array($row)) {
             return ['company_id' => $companyId, 'contact_id' => $contactId];
         }
-
         return [
             'company_id' => $companyId ?? (!empty($row['company_id']) ? (int) $row['company_id'] : null),
             'contact_id' => $contactId ?? (!empty($row['contact_id']) ? (int) $row['contact_id'] : null),

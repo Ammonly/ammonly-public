@@ -9,6 +9,7 @@ namespace App\Config\Web;
 defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
 use App\Core\Bootstrap\Configurator\ModuleDiRegistry;
+use App\Core\Seo\Presentation\Web\TierWebManifestResponder;
 use App\Core\Tier\Domain\Service\TierRegistry;
 use App\Core\Tier\Presentation\Web\ServerInstancesWebController;
 use App\Modules\About\Presentation\Web\AboutLicensesWebController;
@@ -60,7 +61,20 @@ foreach ($moduleRouteFiles as $rFile) {
     }
 }
 
+$tierManifestPattern = implode('|', array_map(
+    static fn(string $name): string => preg_quote($name, '/'),
+    TierRegistry::names()
+));
+
 return [
+    Route::methods(['GET', 'HEAD'], '/manifest.webmanifest')
+        ->action([TierWebManifestResponder::class, 'respond'])
+        ->name('web_pwa_manifest'),
+
+    Route::methods(['GET', 'HEAD'], sprintf('/{tierName:%s}/manifest.webmanifest', $tierManifestPattern))
+        ->action([TierWebManifestResponder::class, 'respond'])
+        ->name('web_tier_pwa_manifest'),
+
     Route::get('/verify/{code:[a-zA-Z0-9]+}')
         ->action([DocumentVerificationWebController::class, 'verify'])
         ->name('web_document_verify'),

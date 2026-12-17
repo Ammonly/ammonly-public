@@ -12,10 +12,11 @@ use App\Core\Cron\Application\Service\CronRunner;
 use App\Core\Database\MultiDbRouter;
 use App\Core\Tier\Application\Service\TierPrefixResolver;
 use App\Shared\Infrastructure\Config\InstallerConfigLoader;
+use Exception;
+use Psr\Container\ContainerInterface;
 use Symfony\Component\Console\Command\Command;
 use Symfony\Component\Console\Input\InputInterface;
 use Symfony\Component\Console\Output\OutputInterface;
-use Exception;
 
 /**
  * Cron Execution Console Command.
@@ -29,8 +30,10 @@ final class CronRunCommand extends Command
      *
      * @param CronRunner|null $cronRunner Optional runner instance.
      */
-    public function __construct(private ?CronRunner $cronRunner = null)
-    {
+    public function __construct(
+        private ?CronRunner $cronRunner = null,
+        private readonly ?ContainerInterface $container = null,
+    ) {
         parent::__construct('cron:run');
     }
 
@@ -89,7 +92,7 @@ final class CronRunCommand extends Command
             $router = new MultiDbRouter(['default' => $dbParams]);
             $pdo = $router->getConnection('default');
 
-            return new CronRunner($pdo, $prefix);
+            return new CronRunner($pdo, $prefix, null, null, $this->container);
         } catch (Exception $e) {
             $output->writeln(sprintf('<error>CRON runner initialization failed: %s</error>', $e->getMessage()));
             return null;

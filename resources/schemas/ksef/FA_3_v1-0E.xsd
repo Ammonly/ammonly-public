@@ -1,4 +1,11 @@
 <?xml version="1.0" encoding="UTF-8"?>
+<!--
+  Ammonly Self-Contained Offline FA(3) Validation Subset (Draft Skeleton)
+  NOTE: This file is an intentionally self-contained offline XML Schema subset (validated with LIBXML_NONET
+  and zero external xs:import / network fetches to crd.gov.pl) covering the FA(3) elements emitted by
+  Ammonly's draft e-invoicing skeleton. Live KSeF communication remains unconditionally hard-blocked in
+  code pending full statutory KSeF 2.0 integration analysis.
+-->
 <xs:schema xmlns:xs="http://www.w3.org/2001/XMLSchema"
            xmlns:tns="http://crd.gov.pl/wzor/2025/06/25/13775/"
            targetNamespace="http://crd.gov.pl/wzor/2025/06/25/13775/"

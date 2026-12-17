@@ -160,11 +160,12 @@
                                     <div class="text-secondary small font-monospace d-none d-md-inline-block">
                                         <span>{{ 'Total'|trans('inventory') }}:</span>
                                         <strong class="text-body ms-1">
-                                            {{ group_net|number_format(2, '.', ' ') }} {{ current_curr_symbol }}
+                                            {{ group_net|user_number(2) }} {{ current_curr_symbol }}
                                         </strong>
                                         {% if show_taxes %}
                                             <span class="ms-1 text-body-secondary small">
-                                                ({{ group_gross|number_format(2, '.', ' ') }} gross)
+                                                ({{ group_gross|user_number(2) }}
+                                                {{ 'gross'|trans('inventory')|default('gross') }})
                                             </span>
                                         {% endif %}
                                     </div>
@@ -240,21 +241,21 @@
                         </span>
                     </div>
                 </td>
-                <td class="text-end">{{ summary.total_purchase|number_format(2, '.', ' ') }}</td>
+                <td class="text-end">{{ summary.total_purchase|user_number(2) }}</td>
                 <td></td>
                 {% if show_discounts %}
                     <td class="text-end text-danger">
-                        {{ summary.total_discount|number_format(2, '.', ' ') }}
+                        {{ summary.total_discount|user_number(2) }}
                     </td>
                     <td></td>
                 {% endif %}
-                <td class="text-end">{{ summary.total_margin_percent|number_format(0, '.', '') }} %</td>
-                <td class="text-end">{{ summary.total_margin_amount|number_format(2, '.', ' ') }}</td>
-                <td class="text-end fw-bold">{{ summary.total_after_discount|number_format(2, '.', ' ') }}</td>
+                <td class="text-end">{{ summary.total_margin_percent|user_number(0) }} %</td>
+                <td class="text-end">{{ summary.total_margin_amount|user_number(2) }}</td>
+                <td class="text-end fw-bold">{{ summary.total_after_discount|user_number(2) }}</td>
                 {% if show_taxes %}
-                    <td class="text-end">{{ summary.total_tax|number_format(2, '.', ' ') }}</td>
+                    <td class="text-end">{{ summary.total_tax|user_number(2) }}</td>
                     <td class="text-end text-primary fw-bold">
-                        {{ summary.total_gross|number_format(2, '.', ' ') }}
+                        {{ summary.total_gross|user_number(2) }}
                     </td>
                 {% endif %}
                 {% for cf in custom_inv_fields|default([]) %}

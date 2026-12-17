@@ -342,6 +342,10 @@
     } else {
         init();
     }
+    document.addEventListener?.("amm:surfaceSwapped", () => initAllVisibleWorkspaces());
+    document.addEventListener?.("htmx:afterSwap", (e) => {
+        if ((e?.detail?.target || e?.target)?.querySelector?.(".engine-calendar-workspace")) initAllVisibleWorkspaces();
+    });
 
     function updateOptions(moduleName, optionsBag) {
         const ec = instances.get(moduleName);

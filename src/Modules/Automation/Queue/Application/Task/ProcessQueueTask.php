@@ -9,6 +9,7 @@ namespace App\Modules\Automation\Queue\Application\Task;
 defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
 use App\Core\Access\Infrastructure\Repository\SqlAccessRepository;
+use App\Core\Concurrency\Application\Service\DistributedLockService;
 use App\Core\Cron\Domain\Contract\CronTaskInterface;
 use App\Core\Database\MultiDbRouter;
 use App\Core\DataExchange\Application\Handler\ImportQueueJobHandler;
@@ -22,7 +23,6 @@ use App\Core\Engine\Application\Service\PrefixGeneratorService;
 use App\Core\Engine\Application\Service\UniversalCrudCollaborators;
 use App\Core\Engine\Application\Service\UniversalCrudService;
 use App\Core\Engine\Application\Transformer\DefaultTransformersFactory;
-use App\Core\Engine\Application\Transformer\UiTypeTransformerPipeline;
 use App\Core\Engine\Application\Validator\UniversalValidationEngine;
 use App\Core\Engine\Infrastructure\Repository\SqlAuditRepository;
 use App\Core\Engine\Infrastructure\Repository\SqlMetadataRepository;
@@ -42,15 +42,13 @@ use App\Modules\Dav\Application\Service\DavContactSyncService;
 use App\Modules\Dav\Infrastructure\Client\CurlDavClient;
 use App\Modules\Dav\Infrastructure\Converter\ICalendarConverter;
 use App\Modules\Dav\Infrastructure\Converter\VCardConverter;
+use App\Core\Event\SystemEventDispatcherFactory;
 use App\Core\Exception\DatabaseConnectionException;
 use App\Modules\Profiles\Infrastructure\Repository\SqlProfilePermissionRepository;
 use App\Shared\Infrastructure\Config\InstallerConfigLoader;
 use DateTimeImmutable;
 use Exception;
 use PDO;
-use Yiisoft\EventDispatcher\Dispatcher\Dispatcher;
-use Yiisoft\EventDispatcher\Provider\ListenerCollection;
-use Yiisoft\EventDispatcher\Provider\Provider;
 
 /**
  * Background Task Queue Worker CRON Task.
@@ -154,11 +152,14 @@ final readonly class ProcessQueueTask implements CronTaskInterface
         $filterBuilder = new UniversalFilterClauseBuilder(pdo: $pdo, guard: $guard);
         $queryBuilder = new UniversalQueryBuilder($pdo, new RelationResolver($pdo), $filterBuilder);
         $persistenceManager = new UniversalPersistenceManager($pdo, null, $this->tablePrefix);
-        $transformers = new UiTypeTransformerPipeline(DefaultTransformersFactory::createDefaultTransformers());
+        $transformers = DefaultTransformersFactory::createPipeline();
         $validator = new UniversalValidationEngine($pdo);
-        $dispatcher = new Dispatcher(new Provider(new ListenerCollection()));
+        $dispatcher = SystemEventDispatcherFactory::createForPdo($pdo, $this->tablePrefix);
         $auditRepo = new SqlAuditRepository($pdo, $this->tablePrefix);
-        $prefixGen = new PrefixGeneratorService(new SqlPrefixRepository($pdo, $this->tablePrefix));
+        $lockService = strtolower((string) $pdo->getAttribute(PDO::ATTR_DRIVER_NAME)) === 'mysql'
+            ? DistributedLockService::createMysql($pdo)
+            : null;
+        $prefixGen = new PrefixGeneratorService(new SqlPrefixRepository($pdo, $this->tablePrefix), $lockService);
         $collaborators = (new UniversalCrudCollaborators(
             $dispatcher,
             null,

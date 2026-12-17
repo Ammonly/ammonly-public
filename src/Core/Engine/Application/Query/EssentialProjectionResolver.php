@@ -14,6 +14,7 @@ use App\Core\Engine\Application\Persistence\CoOwnerSnapshotColumn;
 use App\Core\Engine\Domain\Model\FieldMetadata;
 use App\Core\Engine\Domain\Model\ModuleMetadata;
 use App\Core\Engine\Domain\Model\PermissionContext;
+use App\Core\Engine\Infrastructure\Repository\RecordCompanionTableResolver;
 use App\Core\Tier\Application\Service\TierPrefixResolver;
 use PDO;
 
@@ -239,6 +240,24 @@ final readonly class EssentialProjectionResolver
         $safeAlias = SqlIdentifierValidator::assertIdentifier($module->tableAlias);
         $safePk = SqlIdentifierValidator::assertIdentifier($pkCol);
         $prefix = TierRegistry::extractTablePrefix(strtolower((string) ($module->tableName))) ?? $this->tablePrefix;
+        $target = RecordCompanionTableResolver::resolveFavoritesTarget(
+            $this->pdo,
+            $prefix,
+            $module->name,
+            $module->tableName,
+            false
+        );
+        if ($target['table'] !== null && $target['isDedicated']) {
+            return sprintf(
+                '(SELECT COUNT(1) > 0 FROM %s AS `_fav` '
+                . 'WHERE `_fav`.`record_id` = `%s`.`%s` AND `_fav`.`user_id` = %d) AS `is_favorite`',
+                SqlIdentifierValidator::quote($target['table']),
+                $safeAlias,
+                $safePk,
+                $userId
+            );
+        }
+
         $favTable = SqlIdentifierValidator::quote($prefix . 'core_record_favorites');
 
         return sprintf(

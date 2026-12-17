@@ -279,12 +279,9 @@ final readonly class MetadataNewsletterAndOperationalReconciler
             );
         }
         if (isset($mCols['is_configuration'])) {
-            $cfgResetNames = $isShop
-                ? "'mail_reputation', 'mail_reputation_events', 'users'"
-                : "'mail_reputation', 'mail_reputation_events'";
             $repairs += $this->execAffected(
                 "UPDATE {$qMod} SET `is_configuration` = 0 "
-                . "WHERE `name` IN ({$cfgResetNames}) AND `is_configuration` != 0"
+                . "WHERE `name` IN ('mail_reputation', 'mail_reputation_events') AND `is_configuration` != 0"
             );
         }
 

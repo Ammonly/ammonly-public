@@ -9,7 +9,8 @@
   @var string            view_type Current view type ('list'|'grid'|'detail'|'create'|'edit').
 #}
 {% if view_type == 'detail' %}
-    {% if has_record_view_switcher|default(false) and record_views|default([])|length > 1 %}
+    {% if (has_record_view_switcher|default(false) and record_views|default([])|length > 1)
+        or is_custom_record_view|default(false) %}
         {% include 'engine/partials/record_view_switcher.twig' %}
     {% endif %}
 {% elseif view_type in ['list', 'grid'] and module is defined and module is not null %}

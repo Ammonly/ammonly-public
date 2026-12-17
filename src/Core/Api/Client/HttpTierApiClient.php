@@ -192,7 +192,9 @@ final readonly class HttpTierApiClient implements TierApiClientInterface
             return '';
         }
 
-        $sessionUser = $this->session?->get('user');
+        $sessionUser = $this->session !== null
+            ? \App\Core\Engine\Application\Service\ReleasedSessionValueReader::read($this->session, 'user')
+            : null;
         $profileId = is_array($sessionUser) ? max(0, (int) ($sessionUser['profile_id'] ?? 0)) : 0;
         $isSuperuser = is_array($sessionUser) && !empty($sessionUser['is_superuser']);
         $sessionId = (string) ($this->session?->getId() ?? '');

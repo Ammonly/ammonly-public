@@ -150,6 +150,10 @@ final readonly class RecordMentionNoteService
 
         $actorUserId = $actor->getAuditActorUserId() > 0 ? $actor->getAuditActorUserId() : $actor->actorUserId;
         $commentId = $this->insertCommentRow($prefix, $mod, $recordId, $clean, $actorUserId, $isPinned, $companyId);
+        if ($commentId > 0 && $actorUserId > 0) {
+            (new RecordTimelineReadStateService($this->pdo, $prefix))
+                ->markRead($mod, $recordId, $actorUserId, $prefix);
+        }
         $usernames = $this->extractMentionedUsernames($clean);
         $notified = $usernames !== []
             ? $this->dispatchMentionNotifications($prefix, $usernames, $actor, $mod, $recordId, $clean, $targetUrl)

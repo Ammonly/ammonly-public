@@ -12,6 +12,7 @@ use App\Core\Audit\Application\Service\SecurityAuditLoggerInterface;
 use App\Core\Audit\Domain\Model\SecurityEventSeverity;
 use App\Core\Audit\Domain\Model\SecurityEventType;
 use App\Core\Instance\Application\Service\InstanceContextManagerInterface;
+use App\Core\Security\Csrf\YiiSessionCsrfTokenManager;
 use App\Core\Security\Http\ClientIpResolver;
 use App\Core\Security\StepUp\ReAuthenticationService;
 use App\Core\Session\Domain\Model\SessionAuthMethod;
@@ -87,6 +88,7 @@ final readonly class ImpersonationSessionManager
         array $currentUserSession, object $targetUser, string $targetContext, ServerRequestInterface $request,
     ): void {
         $this->regenerateSessionIdSafely();
+        $this->session->set(YiiSessionCsrfTokenManager::SESSION_CSRF_KEY, bin2hex(random_bytes(32)));
         $this->wipeStepUpFreshness();
 
         $actorUserId = (int) ($currentUserSession['id'] ?? 0);
@@ -144,6 +146,7 @@ final readonly class ImpersonationSessionManager
         if (is_array($impersonator) && !empty($impersonator['id'])) {
             $actorUserId = (int) $impersonator['id'];
             $this->regenerateSessionIdSafely();
+            $this->session->set(YiiSessionCsrfTokenManager::SESSION_CSRF_KEY, bin2hex(random_bytes(32)));
             $this->session->set(self::SESSION_USER, $impersonator);
             $this->session->set(self::SESSION_USER_ID, $actorUserId);
             $origLocale = (string) ($impersonator['locale'] ?? 'en');

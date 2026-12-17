@@ -304,3 +304,23 @@
     overflow-y: auto;
 }
 
+/* Responsive 2-Column Field Grid for Standalone Full-Width Edit Forms */
+.engine-standalone-two-col-grid {
+    display: grid;
+    grid-template-columns: 1fr;
+    gap: 0.65rem;
+}
+
+@media (min-width: 992px) {
+    .engine-standalone-two-col-grid {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        gap: 0.65rem 1rem;
+    }
+
+    .engine-standalone-two-col-grid > .engine-descriptive-field-card,
+    .engine-standalone-two-col-grid > .engine-hero-title-group {
+        grid-column: 1 / -1;
+    }
+}
+
+

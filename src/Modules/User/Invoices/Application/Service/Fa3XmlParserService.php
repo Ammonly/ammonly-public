@@ -65,6 +65,19 @@ final readonly class Fa3XmlParserService
                 $xpath,
                 ['invoice_body', 'annotations', 'split_payment']
             ) === '1',
+            'is_cash_method_p16' => $this->nestedVal(
+                $xpath,
+                ['invoice_body', 'annotations', 'cash_method']
+            ) === '1',
+            'is_self_billing_p17' => $this->nestedVal(
+                $xpath,
+                ['invoice_body', 'annotations', 'self_billing']
+            ) === '1',
+            'is_reverse_charge_p18' => $this->nestedVal(
+                $xpath,
+                ['invoice_body', 'annotations', 'reverse_charge']
+            ) === '1',
+            'exemption_basis' => $this->resolveExemptionBasis($xpath),
             'is_margin_scheme' => $this->nestedVal(
                 $xpath,
                 ['invoice_body', 'annotations', 'margin_node', 'margin_active_flag']
@@ -151,6 +164,18 @@ final readonly class Fa3XmlParserService
     private function val(DOMXPath $xpath, string $sectionKey, string $leafKey): string
     {
         return $this->nestedVal($xpath, [$sectionKey, $leafKey]);
+    }
+
+    private function resolveExemptionBasis(DOMXPath $xpath): string
+    {
+        foreach (['exemption_act', 'exemption_directive', 'exemption_other'] as $leaf) {
+            $basis = $this->nestedVal($xpath, ['invoice_body', 'annotations', 'exemption', $leaf]);
+            if ($basis !== '') {
+                return $basis;
+            }
+        }
+
+        return '';
     }
 
     /**

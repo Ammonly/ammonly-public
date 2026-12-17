@@ -133,11 +133,9 @@ final class SecurityAndTemplateConfigurator implements ResettableCacheInterface
             sharingPolicyService: SharingFieldPolicyService::fromPdo($pdo),
         );
         $this->auditApiController = new AuditApiController(
-            $psr17Factory, $this->auditIntegrityService, $this->securityAuditRepo,
-            $this->auditRetentionService, $contextFactory, $guard,
-            new \App\Core\Audit\Application\Service\ActionAuditHashChainService($pdo)
+            $psr17Factory, $this->auditIntegrityService, $this->securityAuditRepo, $this->auditRetentionService,
+            $contextFactory, $guard, new \App\Core\Audit\Application\Service\ActionAuditHashChainService($pdo)
         );
-
         $this->sessionMiddleware = new HostOnlySessionMiddleware($this->session);
         $cspNonceManager = new \App\Core\Security\Csp\CspNonceManager();
         $indexingPolicy = new \App\Core\Tier\Application\Service\TierSearchIndexingPolicy($pdo);
@@ -189,7 +187,9 @@ final class SecurityAndTemplateConfigurator implements ResettableCacheInterface
         }
         $this->userRepository = new SqlUserRepository($pdo, $userPrefix);
         $impersonationRepo = new SqlUserImpersonationRepository($pdo, $userPrefix);
-        $this->impersonationService = new UserImpersonationService($impersonationRepo, $this->userRepository);
+        $this->impersonationService = new UserImpersonationService(
+            $impersonationRepo, $this->userRepository, null, null, null, $guard, $activeTier
+        );
         $this->twigUserExtension = new TwigUserExtension(
             $this->session, $this->userRepository, $this->impersonationService
         );

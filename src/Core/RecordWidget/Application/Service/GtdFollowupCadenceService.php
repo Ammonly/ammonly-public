@@ -136,6 +136,8 @@ final readonly class GtdFollowupCadenceService
         $commentId = $outcomeNote !== ''
             ? $this->appendOutcomeNoteToLinkedRecord($current, $outcomeNote, $prefix, $context, $activeGuard)
             : 0;
+        (new \App\Core\RecordWidget\Application\Listener\RecordTimelineReadStampListener($this->pdo, $prefix))
+            ->stampLinkedTargets(self::MOD_CALENDAR, $eventId, $current, $context, $prefix);
 
         return [
             'completed_event_id' => $eventId,

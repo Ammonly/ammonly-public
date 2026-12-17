@@ -45,6 +45,12 @@
     --treeselectjs-checkbox-checked-icon: #ffffff;
 }
 
+.engine-tree-select-control {
+    flex: 1 1 auto;
+    width: 1%;
+    min-width: 0;
+}
+
 .treeselect-input {
     min-height: 36px;
     padding: 3px 36px 3px 8px;

@@ -13,6 +13,9 @@
     </title>
 </head>
 <body>
+{% set dec_sep = storefront_config.decimal_separator|default(
+    (current_locale is defined and current_locale starts with 'en') ? '.' : ','
+) %}
 
 <div class="header">
     <div>
@@ -106,10 +109,10 @@
                 {% endif %}
             </td>
             <td class="num">{{ item.quantity }}</td>
-            <td class="num">{{ item.unit_price_net|number_format(2, ',', ' ') }} {{ order.currency|e('html') }}</td>
+            <td class="num">{{ item.unit_price_net|number_format(2, dec_sep, ' ') }} {{ order.currency|e('html') }}</td>
             <td class="num">{{ item.tax_rate|default(0)|number_format(0) }}%</td>
             <td class="num">
-                <strong>{{ item.total_gross|number_format(2, ',', ' ') }} {{ order.currency|e('html') }}</strong>
+                <strong>{{ item.total_gross|number_format(2, dec_sep, ' ') }} {{ order.currency|e('html') }}</strong>
             </td>
         </tr>
         {% endfor %}
@@ -127,12 +130,12 @@
             </td>
             <td class="num">1</td>
             <td class="num">
-                {{ eff_ship_net|number_format(2, ',', ' ') }} {{ order.currency|e('html') }}
+                {{ eff_ship_net|number_format(2, dec_sep, ' ') }} {{ order.currency|e('html') }}
             </td>
             <td class="num">{{ eff_ship_rate|number_format(0) }}%</td>
             <td class="num">
                 <strong>
-                    {{ order.shipping_cost_gross|number_format(2, ',', ' ') }} {{ order.currency|e('html') }}
+                    {{ order.shipping_cost_gross|number_format(2, dec_sep, ' ') }} {{ order.currency|e('html') }}
                 </strong>
             </td>
         </tr>
@@ -145,7 +148,7 @@
                 {% if coupon_code|default('') != '' %}({{ coupon_code|e('html') }}){% endif %}
             </td>
             <td class="num">
-                <strong>-{{ discount_gross|number_format(2, ',', ' ') }} {{ order.currency|e('html') }}</strong>
+                <strong>-{{ discount_gross|number_format(2, dec_sep, ' ') }} {{ order.currency|e('html') }}</strong>
             </td>
         </tr>
         {% endif %}
@@ -167,9 +170,9 @@
                 {% for trow in tax_summary_rows %}
                 <tr>
                     <td class="left">{{ trow.label|e('html') }}</td>
-                    <td class="num">{{ trow.net|number_format(2, ',', ' ') }}</td>
-                    <td class="num">{{ trow.tax|number_format(2, ',', ' ') }}</td>
-                    <td class="num"><strong>{{ trow.gross|number_format(2, ',', ' ') }}</strong></td>
+                    <td class="num">{{ trow.net|number_format(2, dec_sep, ' ') }}</td>
+                    <td class="num">{{ trow.tax|number_format(2, dec_sep, ' ') }}</td>
+                    <td class="num"><strong>{{ trow.gross|number_format(2, dec_sep, ' ') }}</strong></td>
                 </tr>
                 {% endfor %}
             {% else %}
@@ -184,9 +187,9 @@
                             {{ dyn_tax_pct }}%
                         {% endif %}
                     </td>
-                    <td class="num">{{ order.total_net|number_format(2, ',', ' ') }}</td>
-                    <td class="num">{{ order.total_tax|number_format(2, ',', ' ') }}</td>
-                    <td class="num"><strong>{{ order.total_gross|number_format(2, ',', ' ') }}</strong></td>
+                    <td class="num">{{ order.total_net|number_format(2, dec_sep, ' ') }}</td>
+                    <td class="num">{{ order.total_tax|number_format(2, dec_sep, ' ') }}</td>
+                    <td class="num"><strong>{{ order.total_gross|number_format(2, dec_sep, ' ') }}</strong></td>
                 </tr>
             {% endif %}
         </tbody>
@@ -198,12 +201,12 @@
         </div>
         <div class="total-due-val">
             <strong>
-                {{ order.total_gross|number_format(2, ',', ' ') }} {{ order.currency|e('html') }}
+                {{ order.total_gross|number_format(2, dec_sep, ' ') }} {{ order.currency|e('html') }}
             </strong>
         </div>
         <div class="total-vat-sub">
             {{ 'pdf_vat_included_line'|trans('shop')|default('Including VAT amount:') }}
-            {{ order.total_tax|number_format(2, ',', ' ') }} {{ order.currency|e('html') }}
+            {{ order.total_tax|number_format(2, dec_sep, ' ') }} {{ order.currency|e('html') }}
         </div>
     </div>
 </div>

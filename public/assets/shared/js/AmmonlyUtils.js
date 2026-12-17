@@ -137,6 +137,27 @@
         return cachedI18nCatalog;
     }
 
+    function lookupCatalogValue(catalog, strKey) {
+        const direct = catalog[strKey] ?? catalog[strKey.toLowerCase()];
+        if (direct !== undefined) return direct;
+        const dotIdx = strKey.indexOf('.');
+        if (dotIdx > 0) {
+            const rawKey = strKey.slice(dotIdx + 1);
+            return catalog[rawKey] ?? catalog[rawKey.toLowerCase()];
+        }
+        return undefined;
+    }
+
+    function interpolateParams(template, params) {
+        let msg = String(template ?? '');
+        if (!params) return msg;
+        for (const [k, v] of Object.entries(params)) {
+            const val = String(v ?? '');
+            msg = msg.replaceAll(`{${k}}`, val).replaceAll(`:${k}`, val);
+        }
+        return msg;
+    }
+
     /** Translates a message key or English UI phrase using the active locale dictionary. */
     function t(key, paramsOrFallback = null, maybeParams = null) {
         if (key === null || key === undefined || key === '') {
@@ -146,17 +167,40 @@
         const fallback = typeof paramsOrFallback === 'string' ? paramsOrFallback : strKey;
         const fallbackParams = (typeof maybeParams === 'object' && maybeParams !== null) ? maybeParams : null;
         const params = (typeof paramsOrFallback === 'object' && paramsOrFallback !== null)
-            ? paramsOrFallback
-            : fallbackParams;
-        const catalog = getI18nCatalog();
-        let msg = catalog[strKey] ?? catalog[strKey.toLowerCase()] ?? fallback;
-        if (params) {
-            for (const [k, v] of Object.entries(params)) {
-                const val = String(v ?? '');
-                msg = msg.replaceAll(`{${k}}`, val).replaceAll(`:${k}`, val);
-            }
+            ? paramsOrFallback : fallbackParams;
+        const msg = lookupCatalogValue(getI18nCatalog(), strKey) ?? fallback;
+        return interpolateParams(msg, params);
+    }
+
+    /** Resolves CLDR plural suffix (`one`, `few`, `many`) for Slavic (`pl`) and Germanic (`en`) locales. */
+    function resolvePluralSuffix(count, locale = null) {
+        const rawLoc = locale || (typeof document !== 'undefined' ? document?.documentElement?.lang : '') || 'en';
+        const lang = String(rawLoc).trim().toLowerCase().slice(0, 2);
+        const num = Number(count);
+        if (!Number.isFinite(num) || !Number.isInteger(num)) return 'many';
+        const abs = Math.abs(num);
+        if (abs === 1) return 'one';
+        if (lang === 'pl' || lang === 'cs' || lang === 'sk' || lang === 'uk') {
+            const mod10 = abs % 10;
+            const mod100 = abs % 100;
+            if (mod10 >= 2 && mod10 <= 4 && !(mod100 >= 12 && mod100 <= 14)) return 'few';
         }
-        return msg;
+        return 'many';
+    }
+
+    /** Translates a pluralized message key (`{baseKey}_{one|few|many}`) with `{count}` interpolation. */
+    function tp(baseKey, count, params = null, fallback = null) {
+        if (baseKey === null || baseKey === undefined || baseKey === '') return '';
+        const strBase = String(baseKey);
+        const suffix = resolvePluralSuffix(count);
+        const safeParams = (params && typeof params === 'object') ? params : {};
+        const merged = { count, ...safeParams };
+        const catalog = getI18nCatalog();
+        for (const cand of [`${strBase}_${suffix}`, `${strBase}_many`, strBase]) {
+            const hit = lookupCatalogValue(catalog, cand);
+            if (hit !== undefined) return interpolateParams(hit, merged);
+        }
+        return interpolateParams(typeof fallback === 'string' ? fallback : strBase, merged);
     }
 
     const CORE_TIER_META = Object.freeze([
@@ -195,15 +239,8 @@
         return Array.from(bySlug.values());
     }
 
-    /**
-     * Resolves active tier slug from DOM runtime attributes.
-     *
-     * @returns {string} Canonical tier slug or ''.
-     */
     function resolveActiveTierSlug() {
-        if (typeof document === 'undefined') {
-            return '';
-        }
+        if (typeof document === 'undefined') return '';
         const candidates = [
             document.body?.dataset?.appTier,
             document.documentElement?.getAttribute?.('data-tier'),
@@ -212,21 +249,15 @@
         ];
         for (const raw of candidates) {
             const slug = String(raw || '').trim().toLowerCase();
-            if (TIER_SLUG_RE.test(slug)) {
-                return slug;
-            }
+            if (TIER_SLUG_RE.test(slug)) return slug;
         }
         return '';
     }
 
     function isValidTierSlug(raw) {
         const slug = String(raw || '').trim().toLowerCase();
-        if (!TIER_SLUG_RE.test(slug)) {
-            return false;
-        }
-        if (collectTierCatalog().some((t) => t.slug === slug)) {
-            return true;
-        }
+        if (!TIER_SLUG_RE.test(slug)) return false;
+        if (collectTierCatalog().some((item) => item.slug === slug)) return true;
         const regAttr = typeof document !== 'undefined'
             ? (document.documentElement?.dataset?.registeredTier
                 || document.documentElement?.getAttribute?.('data-registered-tier') || '')
@@ -325,59 +356,30 @@
     }
 
     let sessionExpired = false;
-
     function markSessionExpired() {
-        if (sessionExpired) {
-            return;
-        }
+        if (sessionExpired) return;
         sessionExpired = true;
         if (typeof globalThis.CustomEvent === 'function' && typeof globalThis.dispatchEvent === 'function') {
             globalThis.dispatchEvent(new globalThis.CustomEvent('ammonly:session-expired'));
         }
     }
-
-    function isSessionExpired() {
-        return sessionExpired;
-    }
-
+    function isSessionExpired() { return sessionExpired; }
     function confirmAction(input) {
-        if (typeof globalThis.AmmonlyModal?.confirm === 'function') {
-            return globalThis.AmmonlyModal.confirm(input);
-        }
+        if (typeof globalThis.AmmonlyModal?.confirm === 'function') return globalThis.AmmonlyModal.confirm(input);
         return Promise.resolve(true);
     }
 
     const AmmonlyUtils = Object.freeze({
-        escapeHtml,
-        getCsrfToken,
-        showToast,
-        debounce,
-        copyToClipboard,
-        confirm: confirmAction,
-        resolveActiveTierSlug,
-        isValidTierSlug,
-        resolveTierSlug,
-        resolveTierId,
-        resolveTierPrefix,
-        resolveBasePath,
-        prefixPath,
-        prefixApiPath,
-        markSessionExpired,
-        isSessionExpired,
-        t,
+        escapeHtml, getCsrfToken, showToast, debounce, copyToClipboard, confirm: confirmAction,
+        resolveActiveTierSlug, isValidTierSlug, resolveTierSlug, resolveTierId, resolveTierPrefix,
+        resolveBasePath, prefixPath, prefixApiPath, markSessionExpired, isSessionExpired,
+        resolvePluralSuffix, t, tp,
     });
 
     globalThis.AmmonlyUtils = AmmonlyUtils;
-    if (typeof globalThis.t !== 'function') {
-        globalThis.t = t;
-    }
-    if (typeof globalThis.escapeHtml !== 'function') {
-        globalThis.escapeHtml = escapeHtml;
-    }
-    if (typeof globalThis.getCsrfToken !== 'function') {
-        globalThis.getCsrfToken = getCsrfToken;
-    }
-    if (typeof globalThis.debounce !== 'function') {
-        globalThis.debounce = debounce;
-    }
+    if (typeof globalThis.t !== 'function') globalThis.t = t;
+    if (typeof globalThis.tp !== 'function') globalThis.tp = tp;
+    if (typeof globalThis.escapeHtml !== 'function') globalThis.escapeHtml = escapeHtml;
+    if (typeof globalThis.getCsrfToken !== 'function') globalThis.getCsrfToken = getCsrfToken;
+    if (typeof globalThis.debounce !== 'function') globalThis.debounce = debounce;
 })();

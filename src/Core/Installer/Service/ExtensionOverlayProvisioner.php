@@ -16,7 +16,7 @@ use App\Core\Tier\Application\Service\TierStoragePathResolver;
 use App\Core\Tier\Domain\Model\AppTier;
 use App\Core\Tier\Domain\Model\TierDescriptor;
 use App\Core\Tier\Domain\Service\TierRegistry;
-use App\Core\Updater\Service\DeclarativeSchemaSynchronizer;
+use App\Core\Updater\Service\{DeclarativeSchemaSynchronizer, ExtensionSqlDiscovery};
 use Exception;
 use PDO;
 
@@ -110,33 +110,9 @@ final readonly class ExtensionOverlayProvisioner
      */
     private function collectExtensionSchemaFiles(array $tiersToRun): array
     {
-        $root = rtrim(str_replace('\\', '/', $this->rootDir), '/');
-        $patterns = [
-            $root . '/extensions/*/src/Modules/*/Infrastructure/Sql/*schema*.sql',
-            $root . '/extensions/*/src/Modules/*/*/Infrastructure/Sql/*schema*.sql',
-            $root . '/extensions/*/overlay/Modules/*/Infrastructure/Sql/*schema*.sql',
-            $root . '/extensions/*/overlay/Modules/*/*/Infrastructure/Sql/*schema*.sql',
-        ];
-        foreach ($tiersToRun as $tierDef) {
-            $tBase = $root . '/extensions/*/tiers/' . $tierDef->name;
-            $patterns[] = $tBase . '/sql/*.sql';
-            $patterns[] = $tBase . '/Modules/*/Infrastructure/Sql/*schema*.sql';
-            $patterns[] = $tBase . '/Modules/*/*/Infrastructure/Sql/*schema*.sql';
-            $patterns[] = $root . '/extensions/*/overlay/sql/' . $tierDef->name . '/*.sql';
-        }
+        $tierNames = array_map(static fn(TierInstallDefinition|TierDescriptor $t): string => $t->name, $tiersToRun);
 
-        $discovered = [];
-        foreach ($patterns as $pattern) {
-            foreach (glob($pattern) ?: [] as $file) {
-                if (is_file($file)) {
-                    $discovered[$file] = true;
-                }
-            }
-        }
-        $files = array_keys($discovered);
-        sort($files);
-
-        return $files;
+        return ExtensionSqlDiscovery::discoverExtensionDdlFiles($this->rootDir, $tierNames);
     }
 
     private function importTierOverlaySql(
@@ -152,17 +128,10 @@ final readonly class ExtensionOverlayProvisioner
         natsort($overlayCandidates);
         $candidates = array_values(array_unique([...$tierSqlCandidates, ...$overlayCandidates]));
 
-        $dmlFiles = [];
-        foreach ($candidates as $filePath) {
-            $lower = strtolower(basename($filePath));
-            if (!is_file($filePath) || str_contains($lower, 'schema')) {
-                continue;
-            }
-            $raw = (string) file_get_contents($filePath);
-            if (preg_match('/\b(?:INSERT|REPLACE|UPDATE|DELETE)\b/i', $raw) === 1) {
-                $dmlFiles[] = $filePath;
-            }
-        }
+        $dmlFiles = array_values(array_filter(
+            $candidates,
+            static fn(string $filePath): bool => ExtensionSqlDiscovery::isDmlDatasetSqlFile($filePath)
+        ));
         if ($dmlFiles === []) {
             return 0;
         }

@@ -206,22 +206,14 @@ final readonly class CentralEngineApiController implements EngineCrudApiInterfac
         return $this->contextResolver->fetchModuleContext($module, $ctx, $writable, $level);
     }
 
-    /**
-     * @return array{
-     *     field_dependencies: list<array<string, mixed>>,
-     *     picklist_dependencies: list<array<string, mixed>>,
-     *     has_pdf_templates: bool
-     * }
-     */
-    public function fetchTemplateExtras(?object $moduleObj, string $moduleName): array
-    {
+    /** @return array<string, mixed> */
+    public function fetchTemplateExtras(
+        ?object $moduleObj, string $moduleName, ?PermissionContext $context = null, ?string $level = null,
+    ): array {
         $modId = $moduleObj instanceof \App\Core\Engine\Domain\Model\ModuleMetadata ? $moduleObj->id : 0;
 
         return \App\Core\Engine\Application\Service\Support\FieldDependencyEvaluator::buildModuleTemplateExtras(
-            $this->connection,
-            $this->tablePrefix,
-            $modId,
-            $moduleName
+            $this->connection, $this->tablePrefix, $modId, $moduleName, $context, $level
         );
     }
 

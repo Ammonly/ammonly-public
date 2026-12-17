@@ -63,7 +63,8 @@
                 : ((cur_fields_mode == 'summary')
                     ? 'show active d-block opacity-100 mb-1'
                     : (is_first_active_sec ? 'show active' : '')) %}
-            {% set acc_hdr_cls = (cur_fields_mode == 'accordion') ? '' : ' d-none' %}
+            {% set acc_hdr_cls = (cur_fields_mode == 'accordion' and not (is_flat_fields_mode|default(false)))
+                ? '' : ' d-none' %}
             {% set acc_body_cls = (cur_fields_mode == 'accordion') ? ' engine-section-accordion__body' : '' %}
             <div class="tab-pane fade js-section-pane {{ pane_mode_cls }}"
                  id="tab-pane-sec-{{ section.id }}-{{ sec_scope_id|e('html_attr') }}"
@@ -97,6 +98,7 @@
                         and not (module is defined and module is not null
                             and can_action('force_unlock_record', module.name)) %}
                     {% set can_inline_sec = (vm == 'detail')
+                        and not (hide_inline_section_edit|default(false))
                         and (record_id|default(0) > 0)
                         and not sec_sys_ro
                         and not sec_locked_other
@@ -119,18 +121,23 @@
                         </div>
                     {% endif %}
                     <div id="sec-inline-slot-{{ section.id }}-{{ sec_scope_id|e('html_attr') }}"
-                         class="d-flex flex-column engine-form-fields-stack js-section-collapse-inner{{
+                         class="{{ standalone_two_col|default(false)
+                             ? 'engine-standalone-two-col-grid'
+                             : 'd-flex flex-column' }} engine-form-fields-stack js-section-collapse-inner{{
                                  acc_body_cls }}">
                         {% set sec_fields = section.getVisibleFields(fields, vm, is_first_active_sec,
                                                                      known_section_ids|default([])) %}
                         {% for field in sec_fields %}
                             {% include 'engine/partials/form_field_row.twig' with {
                                 'field': field,
+                                'fields': fields,
                                 'record': record,
                                 'record_id': record_id|default(record.id|default('')),
                                 'module': module|default(null),
                                 'view_mode': view_mode,
                                 'initial_fields_mode': cur_fields_mode,
+                                'pref_hidden_keys': pref_hidden_keys|default([]),
+                                'highlighted_field_keys': highlighted_field_keys|default([]),
                                 'module_options': module_options,
                                 'user_options': user_options,
                                 'current_user_id': current_user_id

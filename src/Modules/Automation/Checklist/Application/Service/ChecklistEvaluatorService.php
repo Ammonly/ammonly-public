@@ -89,8 +89,11 @@ final readonly class ChecklistEvaluatorService
             'label' => $currentStageVal !== '' ? ucfirst(str_replace('_', ' ', $currentStageVal)) : 'Open',
             'sort_order' => 0, 'color' => self::DEFAULT_COLOR, 'icon_class' => self::DEFAULT_ICON,
         ];
-        $stagesPayload = $this->groupItemsIntoStages($stageMap, $evaluatedItems, $currentStageMeta, $skipStages);
-        $progress = $this->calculateProgress($evaluatedItems, $stagesPayload);
+        $stagesPayload = $this->groupItemsIntoStages($stageMap, $evaluatedItems, $currentStageMeta);
+        $progress = $this->itemAssembler->calculateOverallProgress($evaluatedItems, $stagesPayload);
+        $curStageProg = $this->itemAssembler->calculateCurrentStageProgress(
+            $evaluatedItems, $currentStageMeta['value']
+        );
         $nextStage = $this->resolveNextStage(
             $stageOptions, $currentStageMeta['sort_order'], $currentStageVal, $skipStages
         );
@@ -102,6 +105,7 @@ final readonly class ChecklistEvaluatorService
             'stage_field'               => $stageField,
             'stage_field_label'         => $fieldLabels[$stageField] ?? ucfirst(str_replace('_', ' ', $stageField)),
             'current_stage'             => $currentStageMeta,
+            'current_stage_progress'    => $curStageProg,
             'next_stage'                => $nextStage,
             'can_advance_current_stage' => $nextStage !== null && $progress['required_remaining_up_to_current'] === 0,
             'can_update_record'         => $canUpdateRecord,
@@ -213,15 +217,10 @@ final readonly class ChecklistEvaluatorService
      * }> $stageMap
      * @param list<array<string, mixed>> $evaluatedItems
      * @param array{value: string, label: string, sort_order: int, color: string, icon_class: string} $currentStage
-     * @param list<string> $skipStages
      * @return list<array<string, mixed>>
      */
-    private function groupItemsIntoStages(
-        array $stageMap,
-        array $evaluatedItems,
-        array $currentStage,
-        array $skipStages
-    ): array {
+    private function groupItemsIntoStages(array $stageMap, array $evaluatedItems, array $currentStage): array
+    {
         $grouped = [];
         foreach ($evaluatedItems as $ev) {
             $grouped[(string) $ev['stage_value']][] = $ev;
@@ -230,10 +229,7 @@ final readonly class ChecklistEvaluatorService
         $stages = [];
         foreach ($stageMap as $stageKey => $meta) {
             $stageItems = $grouped[$stageKey] ?? [];
-            $isHiddenTerminal = $stageItems === []
-                && in_array(strtolower($stageKey), $skipStages, true)
-                && $stageKey !== $currentStage['value'];
-            if (!$isHiddenTerminal) {
+            if ($stageItems !== []) {
                 $stages[] = $this->buildStageSummary($stageKey, $meta, $stageItems, $currentStage);
             }
         }
@@ -266,53 +262,6 @@ final readonly class ChecklistEvaluatorService
             'is_past' => $meta['sort_order'] < $currentStage['sort_order'],
             'is_complete' => $total > 0 && $doneCount === $total, 'total_count' => $total,
             'completed_count' => $doneCount, 'required_remaining_count' => $reqRemaining, 'items' => $stageItems,
-        ];
-    }
-
-    /**
-     * @param list<array<string, mixed>> $evaluatedItems
-     * @param list<array<string, mixed>> $stagesPayload
-     * @return array<string, int>
-     */
-    private function calculateProgress(array $evaluatedItems, array $stagesPayload): array
-    {
-        $doneCount = 0;
-        $totalWeight = 0;
-        $doneWeight = 0;
-        $reqTotal = 0;
-
-        foreach ($evaluatedItems as $it) {
-            $w = max(1, (int) ($it['weight'] ?? 10));
-            $totalWeight += $w;
-            if (!empty($it['is_completed'])) {
-                $doneCount++;
-                $doneWeight += $w;
-            } elseif (!empty($it['is_required'])) {
-                $reqTotal++;
-            }
-        }
-
-        $reqCurrent = 0;
-        $reqUpToCurrent = 0;
-        foreach ($stagesPayload as $st) {
-            $rem = (int) ($st['required_remaining_count'] ?? 0);
-            if (!empty($st['is_current'])) {
-                $reqCurrent += $rem;
-                $reqUpToCurrent += $rem;
-            } elseif (!empty($st['is_past'])) {
-                $reqUpToCurrent += $rem;
-            }
-        }
-
-        return [
-            'percent' => $totalWeight > 0 ? (int) round(($doneWeight / $totalWeight) * 100) : 0,
-            'total_count' => count($evaluatedItems),
-            'completed_count' => $doneCount,
-            'total_weight' => $totalWeight,
-            'completed_weight' => $doneWeight,
-            'required_remaining_current' => $reqCurrent,
-            'required_remaining_up_to_current' => $reqUpToCurrent,
-            'required_remaining_total' => $reqTotal,
         ];
     }
 
@@ -382,6 +331,9 @@ final readonly class ChecklistEvaluatorService
             'current_stage' => [
                 'value' => '', 'label' => '', 'sort_order' => 0,
                 'color' => self::DEFAULT_COLOR, 'icon_class' => self::DEFAULT_ICON,
+            ],
+            'current_stage_progress' => [
+                'percent' => 0, 'total_count' => 0, 'completed_count' => 0, 'required_remaining' => 0,
             ],
             'next_stage' => null, 'can_advance_current_stage' => false, 'can_update_record' => false,
             'progress' => [

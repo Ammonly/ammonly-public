@@ -50,19 +50,33 @@ final readonly class EngineExtendedSubActionRouter
         PermissionContext $ctx,
     ): ?ResponseInterface {
         $isPost = $req->getMethod() === 'POST';
+        $response = null;
         if (preg_match('#^/api/v1/engine/(\w+)/(\d+)/actions/([\w-]+)$#', $path, $m) === 1) {
-            return $isPost
+            $response = $isPost
                 ? $this->dispatchSingleDomainAction($req, $m[1], (int) $m[2], $m[3], $ctx)
                 : $this->factory->createResponse(405);
-        }
-
-        if (preg_match('#^/api/v1/engine/(\w+)/bulk-actions/([\w-]+)$#', $path, $m) === 1) {
-            return $isPost
+        } elseif (preg_match('#^/api/v1/engine/(\w+)/bulk-actions/([\w-]+)$#', $path, $m) === 1) {
+            $response = $isPost
                 ? $this->dispatchBulkDomainAction($req, $m[1], $m[2], $ctx)
                 : $this->factory->createResponse(405);
+        } elseif (
+            preg_match('#^/api/v1/engine/([a-z0-9_]+)/record-views/([a-z0-9_-]+)/(blocks|preferences)$#', $path, $m)
+        ) {
+            $ctrl = EngineSubControllerFactory::createRecordViewBlockPreferencesApi(
+                $this->engineApi,
+                $this->resolveRequestPrefix($req, $ctx),
+                $this->factory,
+                $this->resolveGuard()
+            );
+            $response = match ([$m[3], $req->getMethod()]) {
+                ['blocks', 'GET']         => $ctrl->actionListBlocks($req, $m[1], $m[2], $ctx),
+                ['preferences', 'PUT']    => $ctrl->actionSavePreferences($req, $m[1], $m[2], $ctx),
+                ['preferences', 'DELETE'] => $ctrl->actionResetPreferences($req, $m[1], $m[2], $ctx),
+                default                   => $this->factory->createResponse(405),
+            };
         }
 
-        return null;
+        return $response;
     }
 
     public function routeModuleSubAction(
@@ -71,7 +85,7 @@ final readonly class EngineExtendedSubActionRouter
         string $action,
         PermissionContext $ctx,
     ): ?ResponseInterface {
-        $prefix = $this->resolveRequestPrefix($req);
+        $prefix = $this->resolveRequestPrefix($req, $ctx);
         $guard = $this->resolveGuard();
         if ($action === 'registry-lookup' && $req->getMethod() === 'GET') {
             return EngineSubControllerFactory::createRegistryDuplicateApi(
@@ -101,7 +115,7 @@ final readonly class EngineExtendedSubActionRouter
         PermissionContext $ctx,
     ): ?ResponseInterface {
         $method = $req->getMethod();
-        $prefix = $this->resolveRequestPrefix($req);
+        $prefix = $this->resolveRequestPrefix($req, $ctx);
         $guard = $this->resolveGuard();
 
         return match (true) {
@@ -113,10 +127,18 @@ final readonly class EngineExtendedSubActionRouter
                 => EngineSubControllerFactory::createRecordActivityApi(
                     $this->engineApi, $prefix, $this->factory, $guard
                 )->actionPostQuickNote($req, $mod, $id, $ctx, $prefix),
+            $action === 'mark-timeline-read' && $method === 'POST'
+                => EngineSubControllerFactory::createRecordActivityApi(
+                    $this->engineApi, $prefix, $this->factory, $guard
+                )->actionMarkTimelineRead($req, $mod, $id, $ctx, $prefix),
             $mod === 'calendar' && $action === 'complete-and-followup' && $method === 'POST'
                 => EngineSubControllerFactory::createRecordActivityApi(
                     $this->engineApi, $prefix, $this->factory, $guard
                 )->actionCompleteAndFollowup($req, $id, $ctx, $prefix),
+            $mod === 'calendar' && $action === 'reschedule' && $method === 'POST'
+                => EngineSubControllerFactory::createRecordActivityApi(
+                    $this->engineApi, $prefix, $this->factory, $guard
+                )->actionRescheduleCalendar($req, $id, $ctx, $prefix),
             $action === 'duplicates' && $method === 'GET'
                 => EngineSubControllerFactory::createRegistryDuplicateApi(
                     $this->engineApi, $prefix, $this->factory, $guard
@@ -237,12 +259,27 @@ final readonly class EngineExtendedSubActionRouter
         return $this->permissionGuard ?? ApiControlPlaneServiceFactory::resolvePermissionGuard($this->engineApi);
     }
 
-    private function resolveRequestPrefix(ServerRequestInterface $req): string
+    private function resolveRequestPrefix(ServerRequestInterface $req, ?PermissionContext $ctx = null): string
     {
+        $actorTier = $ctx !== null ? AppTier::tryFromTierId($ctx->actorTierId) : null;
+        if ($actorTier !== null && !$actorTier->isControlPlane()) {
+            return $actorTier->prefix();
+        }
+        $extracted = \App\Core\Engine\Application\Service\SystemLevelResolver::extractRequestTier($req) ?? '';
+        $reqTier = strtolower(trim($extracted));
+        $explicitPrefix = match ($reqTier) {
+            'shop', 's'     => AppTier::shop()->prefix(),
+            'crm', 'c'      => AppTier::crm()->prefix(),
+            'helpdesk', 'h' => AppTier::helpdesk()->prefix(),
+            'panel', 'p'    => AppTier::panel()->prefix(),
+            default         => null,
+        };
+        if ($explicitPrefix !== null) {
+            return $explicitPrefix;
+        }
         $path = $req->getUri()->getPath();
-        $resolver = new TierPrefixResolver();
 
-        return $resolver->resolvePrefix($path !== '' ? $path : null);
+        return (new TierPrefixResolver())->resolvePrefix($path !== '' ? $path : null);
     }
 
     private function jsonForbidden(): ResponseInterface

@@ -243,14 +243,7 @@ final readonly class FieldMetadata implements \JsonSerializable
         return (new FieldUiConfiguration())->resolveDisplayFormat($this->uitypeName, $this->validationRules);
     }
 
-    /**
-     * Formats a date/time value according to this field's display format configuration.
-     *
-     * @param mixed  $value   Raw database or timestamp value.
-     * @param string $locale  Target locale ('pl' or 'en').
-     * @param bool   $wrapTag Whether to wrap relative output in HTML <time> tag.
-     * @return string Formatted date/time string.
-     */
+    /** Formats a date/time value according to this field's display format configuration. */
     public function formatDateTime(mixed $value, string $locale = 'pl', bool $wrapTag = false): string
     {
         return FieldDateTimeFormatter::format(
@@ -271,25 +264,13 @@ final readonly class FieldMetadata implements \JsonSerializable
         return (new FieldMetadataHydrator())->serializeToArray($this);
     }
 
-    /**
-     * Checks whether this field is marked for global search across modules.
-     *
-     * @return bool True if field is included in global search.
-     */
+    /** Checks whether this field is marked for global search across modules. */
     public function isGlobalSearchable(): bool
     {
-        if ($this->isSystem) {
-            return false;
-        }
-
-        return $this->isGlobalSearch;
+        return !$this->isSystem && $this->isGlobalSearch;
     }
 
-    /**
-     * JsonSerializable implementation.
-     *
-     * @return array<string, mixed>
-     */
+    /** @return array<string, mixed> */
     public function jsonSerialize(): array
     {
         return $this->toArray();
@@ -328,12 +309,7 @@ final readonly class FieldMetadata implements \JsonSerializable
         return !empty($this->relationModule) || $this->hasRelation();
     }
 
-    /**
-     * Clones the field metadata with a different relation table name.
-     *
-     * @param string $relationTable New target relation table name.
-     * @return self New immutable instance with the updated relation table.
-     */
+    /** Clones the field metadata with a different relation table name. */
     public function withRelationTable(string $relationTable, ?string $columnExpression = null): self
     {
         $props = get_object_vars($this);
@@ -344,12 +320,7 @@ final readonly class FieldMetadata implements \JsonSerializable
         return new self(...$props);
     }
 
-    /**
-     * Clones the field metadata with an overridden isReadonly flag.
-     *
-     * @param bool $isReadonly Whether the field should be treated as read-only.
-     * @return self New immutable instance with the updated read-only flag.
-     */
+    /** Clones the field metadata with an overridden isReadonly flag. */
     public function withReadonly(bool $isReadonly): self
     {
         $props = get_object_vars($this);
@@ -357,16 +328,46 @@ final readonly class FieldMetadata implements \JsonSerializable
         return new self(...$props);
     }
 
+    /** Clones the field metadata with an overridden hiddenViews list. */
+    public function withHiddenViews(?string $hiddenViews): self
+    {
+        $props = get_object_vars($this);
+        $props['hiddenViews'] = $hiddenViews;
+        return new self(...$props);
+    }
+
+    /** Checks whether this field is a virtual multi-module relation omnibox (`7011`). */
+    public function isVirtualRelationOmnibox(): bool
+    {
+        return in_array($this->uitypeName, ['virtual_relation_omnibox', '7011'], true);
+    }
+
     /**
-     * Checks whether this field is a virtual composite or virtual M:M badge field.
+     * Checks whether this field is a virtual composite, M:M badge, or relation omnibox field.
      */
     public function isVirtual(): bool
     {
         return in_array(
             $this->uitypeName,
-            ['virtual_composite', 'composite_field', '1010', 'relation_mm_badges', '7010'],
+            [
+                'virtual_composite', 'composite_field', '1010',
+                'relation_mm_badges', '7010',
+                'virtual_relation_omnibox', '7011',
+            ],
             true
         );
+    }
+
+    /** @return list<string> */
+    public function resolvePolymorphicAllowedModules(): array
+    {
+        return (new FieldUiConfiguration())->parseAllowedModules($this->relationModule);
+    }
+
+    /** @return list<array{name: string, icon: string}> */
+    public function getAllowedRelationModuleCatalog(): array
+    {
+        return (new FieldUiConfiguration())->resolveAllowedModuleCatalog($this->relationModule);
     }
 
     /**

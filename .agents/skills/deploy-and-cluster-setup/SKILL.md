@@ -43,8 +43,9 @@ sudo ./install.sh --config=install.config.json --secrets=.secrets.env --non-inte
 # or interactive console wizard:
 sudo ./install.sh
 ```
-Run `php bin/post-install-cleanup.php` after verification if you want one-time installer setup files removed while
-retaining runtime Updater classes.
+Run `php bin/post-install-cleanup.php` after verification if you want one-time installer setup files (`install.sh`
+and `bin/install`) removed while retaining runtime Updater classes; afterwards use `php bin/yii cluster:status` and
+`php bin/yii system:update <archive.zip> --force` for CLI administration.
 
 ---
 
@@ -70,13 +71,16 @@ retaining runtime Updater classes.
 # Create an encrypted/compressed database snapshot in storage/backups/:
 php bin/backup-db
 
-# Verify cluster and tier health:
+# Verify cluster and tier health (`php bin/yii cluster:status` remains available after `post-install-cleanup.php`
+# removes `install.sh` and `bin/install`):
 php bin/install --status
+php bin/yii cluster:status
 
 # Apply an official Ed25519-signed universal Ammonly release archive (auto-detected by ./install.sh or system:update,
 # or upload the same ammonly-vX.Y.Z.zip via /panel/system/updates; upgrade sequentially version-by-version):
-sudo ./install.sh ammonly-v0.0.2.zip --force
-# or explicitly per tier:
+sudo AMMONLY_DB_ADMIN_PASS="YourSchemaAdminPass!" ./install.sh ammonly-v0.0.2.zip --force
+# or via `bin/yii` (also works after `post-install-cleanup.php` removes `install.sh` and `bin/install`):
+php bin/yii system:update ammonly-v0.0.2.zip --force
 php bin/yii system:update ammonly-v0.0.2.zip --profile=panel --force
 ```
 During updates, `ZipSecurityGuard` and `FileOperationsService` automatically protect `config/settings/*.php`,

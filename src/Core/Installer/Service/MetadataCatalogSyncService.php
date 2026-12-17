@@ -40,13 +40,11 @@ final class MetadataCatalogSyncService
     /** @var list<string> */
     private const array UPSERTABLE_METADATA_SUFFIXES = [
         'core_picklist_records', 'core_picklist_value_records', 'core_action_records',
-        'core_widget_records', 'core_record_widget_records', 'core_relation_record_widget_records',
-        'core_record_view_records', 'core_layout_widgets',
+        'core_widget_records', 'core_record_view_records', 'core_layout_widgets',
     ];
     /** @var list<string> */
     private const array MODULE_SAFE_UPSERT_SUFFIXES = [
-        'core_widget_records', 'core_record_widget_records',
-        'core_relation_record_widget_records', 'core_record_view_records', 'core_layout_widgets',
+        'core_widget_records', 'core_record_view_records', 'core_layout_widgets',
     ];
 
     private readonly ProfilePermissionsPostInstallHook $permissionsHook;

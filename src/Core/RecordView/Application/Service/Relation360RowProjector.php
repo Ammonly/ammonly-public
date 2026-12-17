@@ -65,6 +65,11 @@ final readonly class Relation360RowProjector
         'estimated_hours',
     ];
 
+    private const array HEAVY_OR_SENSITIVE_COLUMNS = [
+        'description', 'content', 'body', 'html_body', 'text_body', 'raw_mime', 'raw_headers',
+        'notes', 'payload', 'password', 'password_hash', 'secret', 'token', 'api_key', 'c_etag', 'c_uid',
+    ];
+
     public const array DATE_CANDIDATES = [
         'start_date',
         'end_date',
@@ -116,11 +121,15 @@ final readonly class Relation360RowProjector
         }
 
         $allowedRaw = json_decode((string) ($def['allowed_actions'] ?? '[]'), true);
-        $allowsCreate = is_array($allowedRaw) && in_array('create', $allowedRaw, true);
+        $allowsCreate = is_array($allowedRaw) && (
+            in_array('create', $allowedRaw, true)
+            || ($relType === 'M:M' && in_array('link', $allowedRaw, true))
+        );
+        $modLabel = trim((string) ($def['target_module_label'] ?? ''));
 
         return [
             'name'             => (string) ($def['name'] ?? $targetMod),
-            'label'            => (string) ($def['label'] ?? ucfirst($targetMod)),
+            'label'            => $modLabel !== '' ? $modLabel : (string) ($def['label'] ?? ucfirst($targetMod)),
             'target_module'    => $targetMod,
             'route_url'        => $route,
             'icon_class'       => (string) ($def['target_icon'] ?? 'bi bi-folder2-open'),
@@ -131,7 +140,7 @@ final readonly class Relation360RowProjector
             'total_amount'     => $hasAmount ? round($totalAmount, 2) : null,
             'total_hours'      => $hasHours ? round($totalHours, 2) : null,
             'items'            => array_slice($authorized, 0, 5),
-            'all_items'        => array_slice($authorized, 0, 15),
+            'all_items'        => array_slice($authorized, 0, 25),
         ];
     }
 
@@ -175,6 +184,12 @@ final readonly class Relation360RowProjector
         ?PDO $pdo = null,
         ?string $tableName = null,
     ): string {
+        $extraScalars = [];
+        foreach ($cols as $candCol) {
+            if (!in_array($candCol, self::HEAVY_OR_SENSITIVE_COLUMNS, true) && count($extraScalars) < 35) {
+                $extraScalars[] = $candCol;
+            }
+        }
         $wanted = array_values(array_unique(array_merge(
             ['id', 'first_name', 'last_name', 'email', 'phone', 'mobile', 'job_title', 'position', 'currency'],
             RecordSecurityRowReader::SECURITY_COLUMNS,
@@ -182,7 +197,8 @@ final readonly class Relation360RowProjector
             self::STATUS_CANDIDATES,
             self::AMOUNT_CANDIDATES,
             self::HOURS_CANDIDATES,
-            self::DATE_CANDIDATES
+            self::DATE_CANDIDATES,
+            $extraScalars
         )));
         $rowRef = $this->resolveRowReference($aliasPrefix, $tableName);
         $coOwnersExpr = ($pdo !== null && $tableName !== null && $rowRef !== '')
@@ -226,6 +242,13 @@ final readonly class Relation360RowProjector
         $status = $this->extractFirstString($row, self::STATUS_CANDIDATES);
         $date = $this->extractFirstString($row, self::DATE_CANDIDATES);
 
+        $scalarFields = [];
+        foreach ($row as $k => $v) {
+            if (is_scalar($v) || $v === null) {
+                $scalarFields[(string) $k] = $v === null ? '' : trim((string) $v);
+            }
+        }
+
         return [
             'id'            => $id,
             'target_module' => $targetMod,
@@ -238,6 +261,7 @@ final readonly class Relation360RowProjector
             'email'         => (string) ($row['email'] ?? ''),
             'phone'         => (string) ($row['phone'] ?? $row['mobile'] ?? ''),
             'job_title'     => (string) ($row['job_title'] ?? $row['position'] ?? ''),
+            'fields'        => $scalarFields,
             'url'           => rtrim($route, '/') . '/' . $id,
         ];
     }

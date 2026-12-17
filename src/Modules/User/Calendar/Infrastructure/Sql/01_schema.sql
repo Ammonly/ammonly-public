@@ -24,7 +24,8 @@ CREATE TABLE IF NOT EXISTS `c_mod_calendar_records` (
   `company_id` int(10) unsigned DEFAULT NULL,
   `contact_id` int(10) unsigned DEFAULT NULL,
   `organizations` varchar(64) DEFAULT NULL COMMENT 'Polymorphic: companies, partners',
-  `related_party_ref` varchar(64) DEFAULT NULL COMMENT 'Polymorphic: companies, partners, contacts',
+  `related_party_ref` varchar(64) DEFAULT NULL COMMENT 'Polymorphic party: companies, partners, suppliers',
+  `contact_ref` varchar(64) DEFAULT NULL COMMENT 'Polymorphic contact: contacts',
   `partner_id` int(10) unsigned DEFAULT NULL,
   `process_ref` varchar(64) DEFAULT NULL COMMENT 'Polymorphic: contracts, projects',
   `project_id` int(10) unsigned DEFAULT NULL,
@@ -100,6 +101,19 @@ CREATE TABLE IF NOT EXISTS `c_mod_calendar_records` (
   CONSTRAINT `fk_calendar_ticket`
     FOREIGN KEY (`ticket_id`) REFERENCES `c_mod_tickets_records` (`id`) ON DELETE SET NULL,
   KEY `idx_c_mod_calendar_records_shared` (`is_shared`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- Table: c_mod_calendar_records_relations
+CREATE TABLE IF NOT EXISTS `c_mod_calendar_records_relations` (
+  `record_id` int(10) unsigned NOT NULL,
+  `field_key` varchar(32) NOT NULL,
+  `target_module_id` smallint(5) unsigned NOT NULL,
+  `target_record_id` bigint(20) unsigned NOT NULL,
+  PRIMARY KEY (`record_id`,`field_key`),
+  KEY `idx_c_cal_rel_tgt` (`target_module_id`,`target_record_id`,`record_id`),
+  KEY `idx_c_cal_rel_fld` (`field_key`,`target_module_id`,`target_record_id`,`record_id`),
+  CONSTRAINT `fk_c_cal_rel_rec` FOREIGN KEY (`record_id`)
+    REFERENCES `c_mod_calendar_records` (`id`) ON DELETE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 -- Legacy cleanup: drop u_ and a_ views

@@ -200,4 +200,17 @@ CREATE TABLE IF NOT EXISTS `c_mod_project_tasks_records_co_owners` (
     REFERENCES `c_mod_project_tasks_records` (`id`) ON DELETE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
+-- Table: c_mod_projects_records_relations
+CREATE TABLE IF NOT EXISTS `c_mod_projects_records_relations` (
+  `record_id` int(10) unsigned NOT NULL,
+  `field_key` varchar(32) NOT NULL,
+  `target_module_id` smallint(5) unsigned NOT NULL,
+  `target_record_id` bigint(20) unsigned NOT NULL,
+  PRIMARY KEY (`record_id`,`field_key`),
+  KEY `idx_c_prj_rel_tgt` (`target_module_id`,`target_record_id`,`record_id`),
+  KEY `idx_c_prj_rel_fld` (`field_key`,`target_module_id`,`target_record_id`,`record_id`),
+  CONSTRAINT `fk_c_prj_rel_rec` FOREIGN KEY (`record_id`)
+    REFERENCES `c_mod_projects_records` (`id`) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
 -- Legacy cleanup: drop co_owners compatibility views

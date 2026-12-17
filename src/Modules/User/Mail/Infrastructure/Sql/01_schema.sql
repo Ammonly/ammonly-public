@@ -134,6 +134,10 @@ CREATE TABLE IF NOT EXISTS `c_mod_emails_records` (
   `message_id` varchar(255) DEFAULT NULL,
   `in_reply_to` varchar(255) DEFAULT NULL,
   `mailbox_id` int(10) unsigned NOT NULL,
+  `related_party_ref` varchar(64) DEFAULT NULL COMMENT 'Polymorphic party: companies, partners, suppliers',
+  `contact_ref` varchar(64) DEFAULT NULL COMMENT 'Polymorphic contact: contacts',
+  `process_ref` varchar(64) DEFAULT NULL COMMENT 'Polymorphic process: opportunities, contracts, projects, campaigns',
+  `subprocess_ref` varchar(64) DEFAULT NULL COMMENT 'Polymorphic subprocess: tickets, quotes, orders, invoices, tasks',
   `contact_id` int(10) unsigned DEFAULT NULL,
   `company_id` int(10) unsigned DEFAULT NULL,
   `partner_id` int(10) unsigned DEFAULT NULL,
@@ -173,6 +177,19 @@ CREATE TABLE IF NOT EXISTS `c_mod_emails_records` (
     FOREIGN KEY (`mailbox_id`) REFERENCES `c_mod_user_mailboxes_records` (`id`) ON DELETE CASCADE,
   CONSTRAINT `fk_c_emails_owner` FOREIGN KEY (`owner`) REFERENCES `c_mod_users_records` (`id`),
   KEY `idx_c_mod_emails_records_shared` (`is_shared`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- Table 3b: c_mod_emails_records_relations
+CREATE TABLE IF NOT EXISTS `c_mod_emails_records_relations` (
+  `record_id` int(10) unsigned NOT NULL,
+  `field_key` varchar(32) NOT NULL,
+  `target_module_id` smallint(5) unsigned NOT NULL,
+  `target_record_id` bigint(20) unsigned NOT NULL,
+  PRIMARY KEY (`record_id`,`field_key`),
+  KEY `idx_c_eml_rel_tgt` (`target_module_id`,`target_record_id`,`record_id`),
+  KEY `idx_c_eml_rel_fld` (`field_key`,`target_module_id`,`target_record_id`,`record_id`),
+  CONSTRAINT `fk_c_eml_rel_rec` FOREIGN KEY (`record_id`)
+    REFERENCES `c_mod_emails_records` (`id`) ON DELETE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 -- Table 5: c_mod_mail_smtp_records

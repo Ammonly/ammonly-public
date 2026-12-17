@@ -205,7 +205,7 @@ UPDATE `p_core_module_records` SET `is_panel_managed` = 1 WHERE `name` IN (
     'system_modules', 'system_menu', 'automation_cron', 'settings_parameters', 'system_fields',
     'system_filters', 'system_languages', 'system_picklists', 'system_tags', 'system_uitypes', 'automation_queue',
     'mail_smtp', 'mail_templates', 'mail_queue', 'system_relations_1m', 'system_relations_mm', 'system_widgets',
-    'system_relations_grid', 'system_widgets_record', 'system_prefixes', 'system_sections',
+    'system_relations_grid', 'system_prefixes', 'system_sections',
     'system_actions', 'mail_servers', 'user_mailboxes', 'mail_reputation', 'mail_reputation_events',
     'pdf_templates', 'workflows', 'checklist', 'integrations',
     'system_structure', 'system_profiles', 'currencies', 'taxes', 'discounts', 'system_access',

@@ -168,7 +168,7 @@ WHERE `name` IN ('categories', 'shop_categories');
 UPDATE `p_core_module_records`
 SET `assets_json` = '{}'
 WHERE `name` IN (
-    'data_mapping', 'system_widgets', 'system_widgets_record', 'layout_widgets', 'system_record_views'
+    'data_mapping', 'system_widgets', 'layout_widgets', 'system_record_views'
 ) AND `assets_json` IS NULL;
 
 UPDATE `p_core_module_records`

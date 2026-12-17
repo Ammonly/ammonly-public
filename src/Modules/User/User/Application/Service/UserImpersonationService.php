@@ -95,16 +95,10 @@ final class UserImpersonationService implements ResettableCacheInterface
         }
         $contextTier = $this->resolveContextTier($context);
         $targetSummary = $targetUser->toSummaryArray();
-        $targetHasRoot = ImpersonationPrivilegeCeilingPolicy::hasTierRootCapability($targetSummary, $contextTier);
-        $needsProfileComparison = (int) ($targetSummary['profile_id'] ?? 0) > 0
-            && $this->permissionGuard?->getProfileRepository() !== null;
-        $needsActorLookup = $targetHasRoot
-            || $this->hasImpersonationToolCapability($targetSummary, $context)
-            || $needsProfileComparison;
-        $actorSummary = $needsActorLookup ? $this->findUserById($actorUserId, $context) : null;
-        if ($targetHasRoot && $actorSummary === null) {
-            return false;
-        }
+        $actorSummary = $this->activeTier !== $contextTier
+            ? ($this->findUserById($actorUserId, $this->activeTier->value)
+                ?? $this->findUserById($actorUserId, $context))
+            : $this->findUserById($actorUserId, $context);
 
         return ImpersonationPrivilegeCeilingPolicy::canAssumeTarget(
             $actorSummary, $targetSummary, $contextTier, $this->permissionGuard
@@ -246,7 +240,6 @@ final class UserImpersonationService implements ResettableCacheInterface
         return $userIds !== [] ? $this->resolveUserRepo($context)->findUsersByIds($userIds) : [];
     }
 
-    /**
     /** @param array<int, int> $targetUserIds @param array<string, mixed>|null $operatorSummary */
     public function saveGrants(
         int $userId,
@@ -275,8 +268,11 @@ final class UserImpersonationService implements ResettableCacheInterface
             static fn(int $targetId): bool => $targetId > 0 && $targetId !== $userId
         )));
         if ($filteredTargets !== []) {
+            $effectiveOperator = $operatorSummary
+                ?? $this->findUserById($operatorId, AppTier::panel()->value)
+                ?? $this->findUserById($operatorId, $context);
             $filteredTargets = $this->filterAllowedGrantTargets(
-                $userRepo, $actorUser->toSummaryArray(), $filteredTargets, $context, $operatorSummary
+                $userRepo, $actorUser->toSummaryArray(), $filteredTargets, $context, $effectiveOperator
             );
         }
 

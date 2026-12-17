@@ -15,6 +15,7 @@ use App\Core\Router\AppRouterFactory;
 use App\Core\Security\Http\WebRouteRateLimiter;
 use App\Core\Security\Middleware\CsrfMiddleware;
 use App\Core\Security\Middleware\PermissionContextMiddleware;
+use App\Core\Seo\Presentation\Web\TierWebManifestResponder;
 use App\Core\Tier\Application\Service\TierTopologyService;
 use App\Core\Tier\Domain\Model\AppTier;
 use App\Core\Tier\Presentation\Api\ServerInstancesApiController;
@@ -93,15 +94,20 @@ final readonly class StaticAndFastRouteDispatcher
                 => $this->dispatchAboutLicensesRoute($request),
             'web_about_security', 'web_admin_about_security'         => $this->dispatchAboutSecurityRoute($request),
             'web_server_instances', 'web_admin_server_instances'     => $this->dispatchUserInstancesRoute($request),
-            default => (new FastRouteActionInvoker(
+            'web_pwa_manifest', 'web_tier_pwa_manifest'              => TierWebManifestResponder::respond(
+                $request,
                 $this->psr17Factory,
-                $this->authMiddleware,
-                $this->container,
-                $this->pdo,
-                $this->twig,
-                $this->contextFactory,
-                $this->permissionGuard,
-                $this->csrfMiddleware
+                $this->appProfile,
+                function (AppTier $t): ?string {
+                    if ($this->pdo === null) { return null; }
+                    $cls = \App\Core\Settings\Infrastructure\Service\RuntimeSettingResolver::class;
+                    $tierName = $cls::getString('app_name_' . $t->value, $this->pdo, $t->prefix());
+                    return $tierName !== '' ? $tierName : $cls::getString('app_name', $this->pdo, $t->prefix());
+                }
+            ),
+            default => (new FastRouteActionInvoker(
+                $this->psr17Factory, $this->authMiddleware, $this->container, $this->pdo,
+                $this->twig, $this->contextFactory, $this->permissionGuard, $this->csrfMiddleware
             ))->invoke($matchedRoute, $request),
         };
     }
@@ -130,7 +136,6 @@ final readonly class StaticAndFastRouteDispatcher
     private function resolveStringAttribute(ServerRequestInterface $request, string $name): ?string
     {
         $val = $request->getAttribute($name);
-
         return is_string($val) && $val !== '' ? $val : null;
     }
 
@@ -299,11 +304,8 @@ final readonly class StaticAndFastRouteDispatcher
 
         $controller = $this->userInstancesWebController ?? ($this->twig !== null
             ? new ServerInstancesWebController(
-                new TierTopologyService($this->pdo),
-                $this->twig,
-                $this->psr17Factory,
-                $this->permissionGuard,
-                $this->contextFactory
+                new TierTopologyService($this->pdo), $this->twig, $this->psr17Factory,
+                $this->permissionGuard, $this->contextFactory
             )
             : null);
         if ($controller === null) {

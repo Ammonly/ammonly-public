@@ -116,6 +116,12 @@
         state._pendingLettersSignature = computeLettersSignature(state, activeLevel, activeFilterId);
     }
 
+    function renderGridFetchError(tableBody, moduleName, message) {
+        tableBody.setAttribute('aria-busy', 'false');
+        globalThis.AmmonlyGridFormatter?.renderError?.(tableBody, message);
+        globalThis.AmmonlyGridCardsRender?.renderError?.(moduleName, message);
+    }
+
     function renderGridLoadingRow(tableBody) {
         const loadingText = __t('Loading...');
         tableBody.setAttribute('aria-busy', 'true');
@@ -280,13 +286,15 @@
             const tableBody = document.getElementById(tableBodyId);
             if (!tableBody) return;
             renderGridLoadingRow(tableBody);
+            globalThis.AmmonlyGridCardsRender?.renderLoading?.(moduleName);
             try {
                 const reqOpts = state.level ? { tier: state.level } : undefined;
                 const response = await globalThis.AmmonlyApiClient.raw(`${state.api}?${buildQueryString()}`, reqOpts);
                 if (!response.ok) throw new Error(`HTTP ${response.status}`);
                 const json = await response.json();
                 if (!json.success || !Array.isArray(json.data.records)) {
-                    globalThis.AmmonlyGridFormatter?.renderError?.(tableBody, json.error || 'Unknown server error');
+                    const rawErr = json.error?.message || json.error || 'Unknown server error';
+                    renderGridFetchError(tableBody, moduleName, String(rawErr));
                     return;
                 }
                 applyFetchedGridPayload(json.data, state, {
@@ -294,8 +302,8 @@
                     handlePaginationClick: (e) => handlePaginationClick(e, state, fetchDate),
                 });
             } catch (error) {
-                globalThis.AmmonlyGridFormatter?.renderError?.(
-                    tableBody, error instanceof Error ? error.message : 'Network error'
+                renderGridFetchError(
+                    tableBody, moduleName, error instanceof Error ? error.message : 'Network error'
                 );
             }
         }

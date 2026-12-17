@@ -24,6 +24,8 @@ use Yiisoft\Validator\Rule\Required;
 final class CreateModuleFieldDto
 {
     private const string IDENTIFIER_PATTERN = '/^[a-z][a-z0-9_]{0,63}$/D';
+    private const string RELATION_MODULE_PATTERN = '/^(?:[a-z][a-z0-9_]{0,63}(?:,[a-z][a-z0-9_]{0,63})*'
+        . '|\["[a-z][a-z0-9_]{0,63}"(?:,"[a-z][a-z0-9_]{0,63}")*\])$/D';
 
     #[Required(message: 'Label is required.')]
     #[Length(min: 1, max: 128)]
@@ -43,8 +45,9 @@ final class CreateModuleFieldDto
     public ?int $section_id = null;
     public ?int $picklist_id = null;
 
+    #[Length(max: 255, skipOnEmpty: true)]
     #[Regex(
-        pattern: self::IDENTIFIER_PATTERN,
+        pattern: self::RELATION_MODULE_PATTERN,
         message: 'Invalid relation module identifier.',
         skipOnEmpty: true
     )]

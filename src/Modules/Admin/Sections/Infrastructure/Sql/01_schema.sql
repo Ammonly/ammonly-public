@@ -32,7 +32,7 @@ CREATE TABLE IF NOT EXISTS `p_core_section_records` (
     CONSTRAINT `fk_section_module`     FOREIGN KEY (`module_id`)
         REFERENCES `p_core_module_records` (`id`) ON DELETE CASCADE,
     KEY `idx_p_core_section_records_shared` (`is_shared`)
-) ENGINE=InnoDB AUTO_INCREMENT=1000 DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+) ENGINE=InnoDB AUTO_INCREMENT=1000000 DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 -- Physical Per-Tier Tables for Multi-Tier Architecture
 CREATE TABLE IF NOT EXISTS `h_core_section_records` LIKE `p_core_section_records`;

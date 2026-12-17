@@ -20,6 +20,7 @@ use App\Core\Engine\Domain\Model\FieldMetadata;
 use App\Core\Engine\Domain\Model\ModuleMetadata;
 use App\Core\Engine\Domain\Model\PermissionContext;
 use App\Core\Engine\Infrastructure\Factory\EnginePresentationWiringFactory;
+use App\Core\Engine\Presentation\Api\Support\OmniboxRelationOptionsSearcher;
 use App\Core\Engine\Presentation\Api\Support\RemoteCrudAccessGuard;
 use App\Core\Instance\Domain\Model\UserInstance;
 use App\Core\Instance\Infrastructure\Client\RemoteInstanceApiClient;
@@ -158,7 +159,12 @@ final readonly class RecordRelationsApiController
                 : $this->jsonSuccess($this->psr17, [
                     'module'      => $module->name,
                     'record_id'   => $id,
-                    'is_favorite' => $favService->toggleFavorite($module->name, $id, $context->actorUserId),
+                    'is_favorite' => $favService->toggleFavorite(
+                    $module->name,
+                    $id,
+                    $context->actorUserId,
+                    $module->tableName
+                ),
                 ]);
         } catch (\Exception $e) {
             return $this->handleException($e);
@@ -247,12 +253,17 @@ final readonly class RecordRelationsApiController
         $module = $meta->findModule($moduleName);
         $this->crudService->getGuard()->assertReadAccess($module, $context);
 
-        $targetField = array_find(
-            $meta->findFields($module->id),
-            static fn(FieldMetadata $f): bool => $f->fieldKey === $fieldKey
-        );
+        $allFields = $meta->findFields($module->id);
+        $targetField = array_find($allFields, static fn(FieldMetadata $f): bool => $f->fieldKey === $fieldKey);
         if ($targetField === null) {
             return $this->jsonError($this->psr17, 'Relation field not found.', 404);
+        }
+        $rawTargetMod = strtolower(trim((string) ($params['target_module'] ?? '')));
+        if ($targetField->isVirtualRelationOmnibox() || $rawTargetMod === 'all') {
+            $multi = (new OmniboxRelationOptionsSearcher($this->crudService, $this->hierarchyService))
+                ->searchAcrossAuthorizedModules($module, $targetField, $allFields, $params, $level, $context);
+
+            return $this->jsonSuccess($this->psr17, $multi);
         }
 
         $targetModuleName = $this->resolveRelationTargetModule($targetField, $moduleName, $params);

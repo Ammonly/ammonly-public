@@ -48,7 +48,7 @@ final readonly class WorkflowHelpdeskCommentReplicator
         $crmCols = $this->bridge->getColumns(AppTier::crm()->moduleTable('comments'));
         $hdCols = $this->bridge->getColumns(AppTier::helpdesk()->moduleTable('comments'));
         $idMap = $this->bridge->preloadIdentityMap('crm', 'comments', 'helpdesk', 'comments');
-        $rows = $this->bridge->fetchPublicCrmComments(in_array('is_internal', $crmCols, true));
+        $rows = $this->bridge->iteratePublicCrmCommentsKeyset(in_array('is_internal', $crmCols, true));
         $mappings = $this->fieldMapper->resolveFieldMappings('comments');
         $filterCriteria = $this->fieldMapper->resolveFilterCriteria('comments');
         $count = 0;

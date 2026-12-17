@@ -8,6 +8,7 @@ namespace App\Modules\Mail\Application\Service\Association;
 
 defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
+use App\Core\Access\Infrastructure\Repository\SqlAccessRepository;
 use App\Core\Database\Security\SqlParameterSanitizer;
 use App\Core\Engine\Application\Query\Clause\Filter\SecurityFilterClauseBuilder;
 use App\Core\Engine\Application\Security\PermissionGuard;
@@ -16,26 +17,27 @@ use App\Core\Engine\Domain\Model\Support\ModuleMetadataHydrator;
 use App\Core\Engine\Infrastructure\Schema\SqlTableSchemaHelper;
 use App\Core\Tier\Application\Service\TierPrefixResolver;
 use App\Modules\Mail\Infrastructure\Repository\SqlEmailOpportunityLinkRepository;
+use App\Modules\Profiles\Infrastructure\Repository\SqlProfilePermissionRepository;
 use Closure;
 use PDO;
 
-/**
- * Searches CRM candidate records for manual email association typeahead across tiers (p_, h_, c_, s_),
- * enforcing `special_access = 1`, `PermissionGuard::canView`, and `SecurityFilterClauseBuilder`.
- *
- * @package App\Modules\Mail\Application\Service\Association
- */
+/** Searches CBAC/BOLA-authorized CRM candidate records for manual email association typeahead across tiers. */
 final readonly class EmailCandidateSearchService
 {
+    private const string TR_CANDIDATE_PREFIX = 'webmail.candidate.';
     private const array TYPE_MODULE_MAP = [
-        'contact'     => 'contacts',
-        'company'     => 'companies',
-        'partner'     => 'partners',
-        'project'     => 'projects',
-        'contract'    => 'contracts',
-        'opportunity' => 'opportunities',
-        'task'        => 'project_tasks',
-        'ticket'      => 'tickets',
+        'contact' => 'contacts', 'company' => 'companies', 'partner' => 'partners', 'supplier' => 'suppliers',
+        'project' => 'projects', 'contract' => 'contracts', 'opportunity' => 'opportunities', 'campaign' => 'campaigns',
+        'task' => 'project_tasks', 'stage' => 'project_stages', 'ticket' => 'tickets',
+        'quote' => 'quotes', 'order' => 'orders', 'invoice' => 'invoices',
+    ];
+    private const array EXTENDED_SEARCH_SPECS = [
+        'supplier' => ['suppliers', ['name', 'supplier_name', 'email'], 'Supplier'],
+        'campaign' => ['campaigns', ['name', 'campaign_no'], 'Campaign'],
+        'stage'    => ['project_stages', ['stage_name'], 'Project stage'],
+        'quote'    => ['quotes', ['quote_number', 'subject', 'name'], 'Quote'],
+        'order'    => ['orders', ['order_number', 'subject', 'name'], 'Order'],
+        'invoice'  => ['invoices', ['invoice_number', 'subject', 'name'], 'Invoice'],
     ];
 
     private string $tablePrefix;
@@ -44,37 +46,23 @@ final readonly class EmailCandidateSearchService
     private SqlEmailOpportunityLinkRepository $opportunityRepo;
 
     public function __construct(
-        private PDO $pdo,
-        ?string $tablePrefix = null,
-        ?PermissionGuard $permissionGuard = null,
-        ?SecurityFilterClauseBuilder $securityFilterBuilder = null,
-        private ?Closure $translator = null,
+        private PDO $pdo, ?string $tablePrefix = null, ?PermissionGuard $permissionGuard = null,
+        ?SecurityFilterClauseBuilder $securityFilterBuilder = null, private ?Closure $translator = null,
         ?SqlEmailOpportunityLinkRepository $opportunityRepo = null,
     ) {
         $this->tablePrefix = $tablePrefix ?? (new TierPrefixResolver())->resolvePrefix();
+        $pfx = $this->tablePrefix;
         $this->permissionGuard = $permissionGuard ?? new PermissionGuard(
-            new \App\Core\Access\Infrastructure\Repository\SqlAccessRepository(
-                $this->pdo,
-                tablePrefix: $this->tablePrefix
-            ),
-            new \App\Modules\Profiles\Infrastructure\Repository\SqlProfilePermissionRepository(
-                $this->pdo,
-                tablePrefix: $this->tablePrefix
-            )
+            new SqlAccessRepository($this->pdo, tablePrefix: $pfx),
+            new SqlProfilePermissionRepository($this->pdo, tablePrefix: $pfx)
         );
         $this->securityFilterBuilder = $securityFilterBuilder
             ?? new SecurityFilterClauseBuilder(null, null, $this->pdo);
-        $this->opportunityRepo = $opportunityRepo
-            ?? new SqlEmailOpportunityLinkRepository($this->pdo, $this->tablePrefix);
+        $this->opportunityRepo = $opportunityRepo ?? new SqlEmailOpportunityLinkRepository($this->pdo, $pfx);
     }
 
-    /** @return list<array{id: int, name: string, subtext: string, type: string}> */
-    public function search(
-        string $type,
-        string $query,
-        int $limit = 8,
-        ?PermissionContext $context = null
-    ): array {
+    public function search(string $type, string $query, int $limit = 8, ?PermissionContext $context = null): array
+    {
         $query = trim($query);
         if (mb_strlen($query) < 1 || $context === null || !$context->isAuthenticated()) {
             return [];
@@ -87,17 +75,33 @@ final readonly class EmailCandidateSearchService
 
         return ($moduleName === null || !$this->isSearchAuthorized($moduleName, $context))
             ? []
-            : match ($type) {
-                'contact'     => $this->searchContacts($query, $safeLimit, $context),
-                'company'     => $this->searchCompanies($query, $safeLimit, $context),
-                'partner'     => $this->searchPartners($query, $safeLimit, $context),
-                'project'     => $this->searchProjects($query, $safeLimit, $context),
-                'contract'    => $this->searchContracts($query, $safeLimit, $context),
-                'opportunity' => $this->searchOpportunities($query, $safeLimit, $context),
-                'task'        => $this->searchTasks($query, $safeLimit, $context),
-                'ticket'      => $this->searchTickets($query, $safeLimit, $context),
-                default       => [],
-            };
+            : $this->dispatchAuthorizedTypeSearch($type, $query, $safeLimit, $context);
+    }
+
+    /** @return list<array{id: int, name: string, subtext: string, type: string}> */
+    private function dispatchAuthorizedTypeSearch(
+        string $type, string $query, int $safeLimit, PermissionContext $context,
+    ): array {
+        return isset(self::EXTENDED_SEARCH_SPECS[$type])
+            ? $this->searchExtendedModule($type, $query, $safeLimit, $context)
+            : $this->dispatchCoreTypeSearch($type, $query, $safeLimit, $context);
+    }
+
+    /** @return list<array{id: int, name: string, subtext: string, type: string}> */
+    private function dispatchCoreTypeSearch(
+        string $type, string $query, int $safeLimit, PermissionContext $context,
+    ): array {
+        return match ($type) {
+            'contact' => $this->searchContacts($query, $safeLimit, $context),
+            'company' => $this->searchCompanies($query, $safeLimit, $context),
+            'partner' => $this->searchPartners($query, $safeLimit, $context),
+            'project' => $this->searchProjects($query, $safeLimit, $context),
+            'contract' => $this->searchContracts($query, $safeLimit, $context),
+            'opportunity' => $this->searchOpportunities($query, $safeLimit, $context),
+            'task' => $this->searchTasks($query, $safeLimit, $context),
+            'ticket' => $this->searchTickets($query, $safeLimit, $context),
+            default => [],
+        };
     }
 
     /** @return list<array{id: int, name: string, subtext: string, type: string}> */
@@ -165,7 +169,7 @@ final readonly class EmailCandidateSearchService
             . "{$secSql} LIMIT {$limit}";
         $stmt = $this->pdo->prepare($sql);
         $stmt->execute($params);
-        $defaultLabel = $this->translate('webmail.candidate.company', 'Company');
+        $defaultLabel = $this->translate(self::TR_CANDIDATE_PREFIX . 'company', 'Company');
         $results = [];
         while ($row = $stmt->fetch(PDO::FETCH_ASSOC)) {
             $sub = trim((string) ($row['tax_identifier'] ?? $row['website'] ?? $row['email'] ?? ''));
@@ -193,7 +197,7 @@ final readonly class EmailCandidateSearchService
             . "{$secSql} LIMIT {$limit}";
         $stmt = $this->pdo->prepare($sql);
         $stmt->execute($params);
-        $defaultLabel = $this->translate('webmail.candidate.partner', 'Partner');
+        $defaultLabel = $this->translate(self::TR_CANDIDATE_PREFIX . 'partner', 'Partner');
         $results = [];
         while ($row = $stmt->fetch(PDO::FETCH_ASSOC)) {
             $sub = trim((string) ($row['email'] ?? $row['website'] ?? ''));
@@ -205,107 +209,86 @@ final readonly class EmailCandidateSearchService
         return $results;
     }
 
-    /** @return list<array{id: int, name: string, subtext: string, type: string}> */
-    public function searchProjects(string $query, int $limit, ?PermissionContext $context = null): array
+    public function searchProjects(string $q, int $l, ?PermissionContext $c = null): array
     {
-        if (!$this->isSearchAuthorized('projects', $context)) {
+        return $this->searchSingleColumnModule('projects', 'project_name', 'project', 'Project', $q, $l, $c);
+    }
+
+    public function searchContracts(string $q, int $l, ?PermissionContext $c = null): array
+    {
+        return $this->searchSingleColumnModule('contracts', 'contract_name', 'contract', 'Contract', $q, $l, $c);
+    }
+
+    /** @return list<array{id: int, name: string, subtext: string, type: string}> */
+    private function searchSingleColumnModule(
+        string $modName, string $col, string $type, string $fallbackLabel,
+        string $query, int $limit, ?PermissionContext $context,
+    ): array {
+        if ($context === null || !$this->isSearchAuthorized($modName, $context)) {
             return [];
         }
-        $table = $this->tablePrefix . 'mod_projects_records';
+        $table = $this->tablePrefix . 'mod_' . $modName . '_records';
         $params = [':q' => SqlParameterSanitizer::likeContains($query)];
-        $accessPrefix = $this->buildActiveAccessPrefix($table);
-        $secSql = $this->buildOwnerScopeClause('projects', $table, $context, $params);
-        $sql = "SELECT `r`.`id`, `r`.`project_name` FROM `{$table}` `r` "
-            . "WHERE {$accessPrefix}`r`.`project_name` LIKE :q{$secSql} LIMIT {$limit}";
+        $secSql = $this->buildOwnerScopeClause($modName, $table, $context, $params);
+        $sql = "SELECT `r`.`id`, `r`.`{$col}` FROM `{$table}` `r` "
+            . 'WHERE ' . $this->buildActiveAccessPrefix($table) . "`r`.`{$col}` LIKE :q{$secSql} LIMIT {$limit}";
         $stmt = $this->pdo->prepare($sql);
         $stmt->execute($params);
-        $subtext = $this->translate('webmail.candidate.project', 'Project');
+        $subtext = $this->translate(self::TR_CANDIDATE_PREFIX . $type, $fallbackLabel);
         $results = [];
         while ($row = $stmt->fetch(PDO::FETCH_ASSOC)) {
             $results[] = [
-                'id' => (int) ($row['id'] ?? 0), 'name' => (string) ($row['project_name'] ?? ''),
-                'subtext' => $subtext, 'type' => 'project',
+                'id' => (int) ($row['id'] ?? 0), 'name' => (string) ($row[$col] ?? ''),
+                'subtext' => $subtext, 'type' => $type,
             ];
         }
         return $results;
     }
 
-    /** @return list<array{id: int, name: string, subtext: string, type: string}> */
-    public function searchTasks(string $query, int $limit, ?PermissionContext $context = null): array
+    public function searchTasks(string $q, int $l, ?PermissionContext $c = null): array
     {
-        if (!$this->isSearchAuthorized('project_tasks', $context)) {
-            return [];
-        }
-        $table = $this->tablePrefix . 'mod_project_tasks_records';
-        $term = SqlParameterSanitizer::likeContains($query);
-        $params = [':q1' => $term, ':q2' => $term];
-        $accessPrefix = $this->buildActiveAccessPrefix($table);
-        $secSql = $this->buildOwnerScopeClause('project_tasks', $table, $context, $params);
-        $sql = "SELECT `r`.`id`, `r`.`internal_number`, `r`.`task_name` FROM `{$table}` `r` "
-            . "WHERE {$accessPrefix}"
-            . "(`r`.`internal_number` LIKE :q1 OR `r`.`task_name` LIKE :q2){$secSql} LIMIT {$limit}";
-        $stmt = $this->pdo->prepare($sql);
-        $stmt->execute($params);
-        $subtext = $this->translate('webmail.candidate.project_task', 'Project task');
-        $results = [];
-        while ($row = $stmt->fetch(PDO::FETCH_ASSOC)) {
-            $no = !empty($row['internal_number']) ? (string) $row['internal_number'] . ' ' : '';
-            $results[] = [
-                'id' => (int) ($row['id'] ?? 0), 'name' => $no . (string) ($row['task_name'] ?? ''),
-                'subtext' => $subtext, 'type' => 'task',
-            ];
-        }
-        return $results;
+        return $this->searchTwoColumnNumberedModule(
+            ['mod' => 'project_tasks', 'no' => 'internal_number', 'title' => 'task_name'],
+            ['type' => 'task', 'tr_key' => 'project_task', 'fallback' => 'Project task'], $q, $l, $c
+        );
     }
 
-    /** @return list<array{id: int, name: string, subtext: string, type: string}> */
-    public function searchTickets(string $query, int $limit, ?PermissionContext $context = null): array
+    public function searchTickets(string $q, int $l, ?PermissionContext $c = null): array
     {
-        if (!$this->isSearchAuthorized('tickets', $context)) {
+        return $this->searchTwoColumnNumberedModule(
+            ['mod' => 'tickets', 'no' => 'ticket_no', 'title' => 'subject'],
+            ['type' => 'ticket', 'tr_key' => 'support_ticket', 'fallback' => 'Support ticket'], $q, $l, $c
+        );
+    }
+
+    /**
+     * @param array{mod: string, no: string, title: string} $colsSpec
+     * @param array{type: string, tr_key: string, fallback: string} $labelSpec
+     * @return list<array{id: int, name: string, subtext: string, type: string}>
+     */
+    private function searchTwoColumnNumberedModule(
+        array $colsSpec, array $labelSpec, string $query, int $limit, ?PermissionContext $context,
+    ): array {
+        [$mod, $noCol, $titleCol] = [$colsSpec['mod'], $colsSpec['no'], $colsSpec['title']];
+        if ($context === null || !$this->isSearchAuthorized($mod, $context)) {
             return [];
         }
-        $table = $this->tablePrefix . 'mod_tickets_records';
+        $table = $this->tablePrefix . 'mod_' . $mod . '_records';
         $term = SqlParameterSanitizer::likeContains($query);
         $params = [':q1' => $term, ':q2' => $term];
-        $accessPrefix = $this->buildActiveAccessPrefix($table);
-        $secSql = $this->buildOwnerScopeClause('tickets', $table, $context, $params);
-        $sql = "SELECT `r`.`id`, `r`.`ticket_no`, `r`.`subject` FROM `{$table}` `r` "
-            . "WHERE {$accessPrefix}"
-            . "(`r`.`ticket_no` LIKE :q1 OR `r`.`subject` LIKE :q2){$secSql} LIMIT {$limit}";
+        $secSql = $this->buildOwnerScopeClause($mod, $table, $context, $params);
+        $sql = "SELECT `r`.`id`, `r`.`{$noCol}`, `r`.`{$titleCol}` FROM `{$table}` `r` WHERE "
+            . $this->buildActiveAccessPrefix($table)
+            . "(`r`.`{$noCol}` LIKE :q1 OR `r`.`{$titleCol}` LIKE :q2){$secSql} LIMIT {$limit}";
         $stmt = $this->pdo->prepare($sql);
         $stmt->execute($params);
-        $subtext = $this->translate('webmail.candidate.support_ticket', 'Support ticket');
+        $subtext = $this->translate(self::TR_CANDIDATE_PREFIX . $labelSpec['tr_key'], $labelSpec['fallback']);
         $results = [];
         while ($row = $stmt->fetch(PDO::FETCH_ASSOC)) {
             $results[] = [
                 'id' => (int) ($row['id'] ?? 0),
-                'name' => trim(((string) ($row['ticket_no'] ?? '')) . ' ' . ((string) ($row['subject'] ?? ''))),
-                'subtext' => $subtext, 'type' => 'ticket',
-            ];
-        }
-        return $results;
-    }
-
-    /** @return list<array{id: int, name: string, subtext: string, type: string}> */
-    public function searchContracts(string $query, int $limit, ?PermissionContext $context = null): array
-    {
-        if (!$this->isSearchAuthorized('contracts', $context)) {
-            return [];
-        }
-        $table = $this->tablePrefix . 'mod_contracts_records';
-        $params = [':q' => SqlParameterSanitizer::likeContains($query)];
-        $accessPrefix = $this->buildActiveAccessPrefix($table);
-        $secSql = $this->buildOwnerScopeClause('contracts', $table, $context, $params);
-        $sql = "SELECT `r`.`id`, `r`.`contract_name` FROM `{$table}` `r` "
-            . "WHERE {$accessPrefix}`r`.`contract_name` LIKE :q{$secSql} LIMIT {$limit}";
-        $stmt = $this->pdo->prepare($sql);
-        $stmt->execute($params);
-        $subtext = $this->translate('webmail.candidate.contract', 'Contract');
-        $results = [];
-        while ($row = $stmt->fetch(PDO::FETCH_ASSOC)) {
-            $results[] = [
-                'id' => (int) ($row['id'] ?? 0), 'name' => (string) ($row['contract_name'] ?? ''),
-                'subtext' => $subtext, 'type' => 'contract',
+                'name' => trim(((string) ($row[$noCol] ?? '')) . ' ' . ((string) ($row[$titleCol] ?? ''))),
+                'subtext' => $subtext, 'type' => $labelSpec['type'],
             ];
         }
         return $results;
@@ -324,22 +307,63 @@ final readonly class EmailCandidateSearchService
         return $this->opportunityRepo->searchOpportunities($query, $limit, $secSql, $secParams);
     }
 
+    /** @return list<array{id: int, name: string, subtext: string, type: string}> */
+    private function searchExtendedModule(string $type, string $query, int $limit, PermissionContext $context): array
+    {
+        [$modName, $candidateCols, $fallbackSub] = self::EXTENDED_SEARCH_SPECS[$type];
+        if (!$this->isSearchAuthorized($modName, $context)) {
+            return [];
+        }
+        $table = $this->tablePrefix . 'mod_' . $modName . '_records';
+        $schemaCols = SqlTableSchemaHelper::getTableColumns($this->pdo, $table);
+        $validCols = array_values(array_filter(
+            $candidateCols, static fn(string $c): bool => $schemaCols === [] || isset($schemaCols[$c])
+        ));
+        if ($validCols === []) {
+            return [];
+        }
+        $term = SqlParameterSanitizer::likeContains($query);
+        $params = [];
+        $likes = [];
+        foreach ($validCols as $idx => $col) {
+            $pKey = ':eq' . $idx;
+            $params[$pKey] = $term;
+            $likes[] = "`r`.`{$col}` LIKE {$pKey}";
+        }
+        $selCols = implode(', ', array_map(static fn(string $c): string => "`r`.`{$c}`", $validCols));
+        $secSql = $this->buildOwnerScopeClause($modName, $table, $context, $params);
+        $sql = "SELECT `r`.`id`, {$selCols} FROM `{$table}` `r` WHERE " . $this->buildActiveAccessPrefix($table)
+            . '(' . implode(' OR ', $likes) . "){$secSql} LIMIT {$limit}";
+        $stmt = $this->pdo->prepare($sql);
+        $stmt->execute($params);
+        $subtext = $this->translate(self::TR_CANDIDATE_PREFIX . $type, $fallbackSub);
+        $results = [];
+        while ($row = $stmt->fetch(PDO::FETCH_ASSOC)) {
+            $parts = [];
+            foreach ($validCols as $c) {
+                $val = trim((string) ($row[$c] ?? ''));
+                if ($val !== '' && !in_array($val, $parts, true)) {
+                    $parts[] = $val;
+                }
+            }
+            $results[] = [
+                'id' => (int) ($row['id'] ?? 0), 'name' => $parts !== [] ? implode(' ', $parts) : ('#' . $row['id']),
+                'subtext' => $subtext, 'type' => $type,
+            ];
+        }
+        return $results;
+    }
+
     private function isSearchAuthorized(string $moduleName, ?PermissionContext $context): bool
     {
-        if (
-            $context === null
-            || !$context->isAuthenticated()
-            || !$this->permissionGuard->canView($context, $moduleName, $moduleName)
-        ) {
+        if ($context === null || !$context->isAuthenticated()
+            || !$this->permissionGuard->canView($context, $moduleName, $moduleName)) {
             return false;
         }
         $driver = strtolower((string) $this->pdo->getAttribute(PDO::ATTR_DRIVER_NAME));
-        if (in_array($driver, ['mysql', 'sqlite'], true)) {
-            $table = $this->tablePrefix . 'mod_' . $moduleName . '_records';
-            return SqlTableSchemaHelper::getTableColumns($this->pdo, $table) !== [];
-        }
-
-        return true;
+        return !in_array($driver, ['mysql', 'sqlite'], true)
+            || SqlTableSchemaHelper::getTableColumns($this->pdo, $this->tablePrefix . 'mod_' . $moduleName . '_records')
+                !== [];
     }
 
     private function translate(string $key, string $fallback): string
@@ -347,36 +371,25 @@ final readonly class EmailCandidateSearchService
         if ($this->translator === null) {
             return $fallback;
         }
-
         $translated = trim((string) ($this->translator)($key));
         return $translated !== '' && $translated !== $key ? $translated : $fallback;
     }
 
     private function buildActiveAccessPrefix(string $table): string
     {
-        if ((string) $this->pdo->getAttribute(PDO::ATTR_DRIVER_NAME) === 'sqlite') {
-            return SqlTableSchemaHelper::hasColumn($this->pdo, $table, 'special_access')
-                ? '`r`.`special_access` = 1 AND '
-                : '';
-        }
-
-        return '`r`.`special_access` = 1 AND ';
+        $isSqlite = (string) $this->pdo->getAttribute(PDO::ATTR_DRIVER_NAME) === 'sqlite';
+        return (!$isSqlite || SqlTableSchemaHelper::hasColumn($this->pdo, $table, 'special_access'))
+            ? '`r`.`special_access` = 1 AND ' : '';
     }
 
-    /** @param array<string, mixed> $params */
     private function buildOwnerScopeClause(
-        string $moduleName,
-        string $tableName,
-        PermissionContext $context,
-        array &$params
+        string $moduleName, string $tableName, PermissionContext $context, array &$params,
     ): string {
         $moduleMeta = (new ModuleMetadataHydrator())->hydrateFromRow([
             'id' => 0, 'type' => 'crud', 'name' => $moduleName,
             'label' => ucfirst($moduleName), 'table_name' => $tableName, 'table_alias' => 'r',
         ]);
-
         return $this->permissionGuard->shouldApplyOwnerScope($moduleMeta, $context)
-            ? ' AND ' . $this->securityFilterBuilder->buildOwnerCondition($moduleMeta, $context, $params)
-            : '';
+            ? ' AND ' . $this->securityFilterBuilder->buildOwnerCondition($moduleMeta, $context, $params) : '';
     }
 }

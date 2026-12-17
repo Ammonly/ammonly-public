@@ -32,7 +32,7 @@
                     <div class="card-body p-3 d-flex align-items-center justify-content-between">
                         <span class="text-secondary">{{ 'Total Discount'|trans('inventory') }}:</span>
                         <span class="fs-3 fw-bold font-monospace text-danger">
-                            {{ summary.total_discount|number_format(2, '.', ' ') }} {{ current_curr_symbol }}
+                            {{ summary.total_discount|user_number(2) }} {{ current_curr_symbol }}
                         </span>
                     </div>
                 </div>
@@ -56,7 +56,7 @@
                                     <tr>
                                         <td class="text-secondary">{{ taxRateKey }}</td>
                                         <td class="text-end fw-semibold">
-                                            {{ taxData.amount|number_format(2, '.', ' ') }}
+                                            {{ taxData.amount|user_number(2) }}
                                             {{ current_curr_symbol }}
                                         </td>
                                     </tr>
@@ -66,7 +66,7 @@
                                 <tr>
                                     <td class="fw-bold">{{ 'Total'|trans('inventory')|default('Total') }}</td>
                                     <td class="text-end fw-bold text-primary">
-                                        {{ summary.total_tax|number_format(2, '.', ' ') }}
+                                        {{ summary.total_tax|user_number(2) }}
                                         {{ current_curr_symbol }}
                                     </td>
                                 </tr>
@@ -94,7 +94,7 @@
                                     {{ 'Total (Base Currency)'|trans('inventory')|default('Total (Base Currency)') }}:
                                 </span>
                                 <span class="fs-4 fw-bold font-monospace text-primary">
-                                    {{ summary.total_gross|number_format(2, '.', ' ') }} {{ base_curr }}
+                                    {{ summary.total_gross|user_number(2) }} {{ base_curr }}
                                 </span>
                             </div>
                             <table class="table table-sm table-borderless font-monospace mb-0 border-top pt-2">
@@ -106,11 +106,11 @@
                                                     {{ cCode }}
                                                 </span>
                                                 <span class="small text-body-secondary">
-                                                    (rate: {{ cData.rate|number_format(4, '.', '') }})
+                                                    (rate: {{ cData.rate|user_number(4) }})
                                                 </span>
                                             </td>
                                             <td class="text-end fw-semibold">
-                                                {{ cData.gross|number_format(2, '.', ' ') }} {{ cCode }}
+                                                {{ cData.gross|user_number(2) }} {{ cCode }}
                                             </td>
                                         </tr>
                                     {% endfor %}
@@ -122,7 +122,7 @@
                                     {{ 'Total'|trans('inventory')|default('Total') }}:
                                 </span>
                                 <span class="fs-3 fw-bold font-monospace text-primary">
-                                    {{ summary.total_gross|number_format(2, '.', ' ') }}
+                                    {{ summary.total_gross|user_number(2) }}
                                     {{ current_curr_symbol }}
                                 </span>
                             </div>
@@ -131,12 +131,12 @@
                                             border-top text-secondary small">
                                     <span>{{ 'Converted'|trans('inventory') }} ({{ base_curr }}):</span>
                                     <span class="font-monospace fw-bold text-body">
-                                        {{ summary.currency_gross_base|number_format(2, '.', ' ') }} {{ base_curr }}
+                                        {{ summary.currency_gross_base|user_number(2) }} {{ base_curr }}
                                     </span>
                                 </div>
                                 <div class="text-end text-body-secondary small mt-1">
                                     (rate: 1 {{ current_currency }} =
-                                    {{ exchange_rate|number_format(4, '.', '') }} {{ base_curr }})
+                                    {{ exchange_rate|user_number(4) }} {{ base_curr }})
                                 </div>
                             {% endif %}
                         {% endif %}

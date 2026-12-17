@@ -31,6 +31,7 @@ final class JsTranslationCatalogBuilder implements ResettableCacheInterface
     private const int MAX_LOCALE_CACHE = 8;
     private const int MAX_SCRIPT_KEYS = 512;
     private const int HEADER_PROBE_BYTES = 4096;
+    private const string REL_TRANSLATIONS_DIR = '/resources/translations';
 
     /** @var array<string, array<string, string>> */
     private static array $cache = [];
@@ -44,11 +45,11 @@ final class JsTranslationCatalogBuilder implements ResettableCacheInterface
         self::clearCache();
     }
 
-    /** @var list<string> Categories included in the frontend JS dictionary. */
+    /** @var list<string> Categories included in the Admin/CRM/Helpdesk frontend JS dictionary. */
     private const array JS_CATEGORIES = [
         'app', 'menu', 'module', 'field', 'action', 'msg', 'message',
         'builder', 'shortcuts', 'security', 'profile', 'access',
-        'calendar', 'shop', 'picklist', 'section', 'filter', 'engine',
+        'calendar', 'picklist', 'section', 'filter', 'engine',
         'auth', 'dashboard', 'mapping', 'settings', 'inquiries', 'ai_copilot',
     ];
 
@@ -81,8 +82,20 @@ final class JsTranslationCatalogBuilder implements ResettableCacheInterface
             return $full;
         }
 
+        $normCats = array_values(array_filter(array_map(
+            static fn(string $c): string => strtolower(trim($c)), $categories
+        )));
+        $baseDir = $translationsDir ?? dirname(__DIR__, 5) . self::REL_TRANSLATIONS_DIR;
+        if (is_dir($baseDir)) {
+            $storage = new SafeTranslationFileStorage();
+            $normLoc = self::normalizeLocale($locale);
+            foreach (array_diff($normCats, self::JS_CATEGORIES) as $extraCat) {
+                if (TranslationSecurityValidator::isValidCategory($extraCat)) {
+                    self::mergeCategoryIntoDictionary($storage, $baseDir, $normLoc, $extraCat, $full);
+                }
+            }
+        }
         $scoped = [];
-        $normCats = array_map(static fn(string $c): string => strtolower(trim($c)), $categories);
         foreach ($full as $key => $val) {
             if (isset(self::$registeredScriptKeys[$key])) {
                 $scoped[$key] = $val;
@@ -105,7 +118,7 @@ final class JsTranslationCatalogBuilder implements ResettableCacheInterface
     ): array {
         $normLocale = self::normalizeLocale($locale);
         $normSurface = self::normalizeSurface($surface);
-        $baseDir = $translationsDir ?? dirname(__DIR__, 5) . '/resources/translations';
+        $baseDir = $translationsDir ?? dirname(__DIR__, 5) . self::REL_TRANSLATIONS_DIR;
         $cacheKey = $normLocale . '|' . $normSurface . '|' . $baseDir;
         if (isset(self::$cache[$cacheKey])) {
             return self::$cache[$cacheKey];
@@ -134,11 +147,7 @@ final class JsTranslationCatalogBuilder implements ResettableCacheInterface
     private static function normalizeLocale(string $locale): string
     {
         $normLocale = TranslationSecurityValidator::normalizeLocale($locale);
-        if ($normLocale === '') {
-            return 'en';
-        }
-
-        return TranslationSecurityValidator::isValidLocale($normLocale) ? $normLocale : 'en';
+        return ($normLocale !== '' && TranslationSecurityValidator::isValidLocale($normLocale)) ? $normLocale : 'en';
     }
 
     /** @param array<string, string> $dictionary */
@@ -162,7 +171,7 @@ final class JsTranslationCatalogBuilder implements ResettableCacheInterface
             $dictionary["{$cat}.{$strKey}"] = $translated;
             if ($enText !== '') {
                 $dictionary[$enText] ??= $translated;
-                $dictionary[strtolower($enText)] ??= $translated;
+                $dictionary[self::asciiLower($enText)] ??= $translated;
             }
         }
 
@@ -195,7 +204,7 @@ final class JsTranslationCatalogBuilder implements ResettableCacheInterface
         }
         $normLocale = self::normalizeLocale($locale);
         $normSurface = self::normalizeSurface($surface);
-        $baseDir = $translationsDir ?? dirname(__DIR__, 5) . '/resources/translations';
+        $baseDir = $translationsDir ?? dirname(__DIR__, 5) . self::REL_TRANSLATIONS_DIR;
         $pubDir = $publicRoot ?? dirname(__DIR__, 5) . '/public';
         $prefix = $normSurface === self::SURFACE_SHOP ? 'i18n-shop-' : 'i18n-';
         $relPath = '/assets/vendor/ammonly/' . $prefix . $normLocale . '.min.js';
@@ -224,32 +233,24 @@ final class JsTranslationCatalogBuilder implements ResettableCacheInterface
         $compacted = self::compactStaticDictionary($dictionary);
         unset($dictionary);
 
-        $json = json_encode(
-            $compacted,
-            JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT
-            | JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES
-        );
+        $flags = JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT
+            | JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES;
+        $json = json_encode($compacted, $flags);
         unset($compacted);
         if (!is_string($json)) {
             return false;
         }
-
         $banner = "/*! For full copyright and license information, please see the LICENSE.md file. */\n";
-        $payload = $banner . '"use strict";' . "\nglobalThis.__AMMONLY_I18N__=" . $json . ";\n";
+        $written = self::atomicWriteFile($absFile, $banner . "\"use strict\";\nglobalThis.__AMMONLY_I18N__={$json};\n");
         unset($json);
-        $written = self::atomicWriteFile($absFile, $payload);
-        unset($payload);
-
         if (!$hadCachedLocale) {
             unset(self::$cache[$cacheKey]);
             SafeTranslationFileStorage::clearFileCache();
         }
         if ($written) {
             clearstatcache(true, $absFile);
-            $mtime = self::safeFileMtime($absFile);
-            BoundedLruMap::put(self::$verifiedBundleMtimes, $absFile, $mtime, 16, self::class);
+            BoundedLruMap::put(self::$verifiedBundleMtimes, $absFile, self::safeFileMtime($absFile), 16, self::class);
         }
-
         return $written;
     }
 
@@ -280,17 +281,27 @@ final class JsTranslationCatalogBuilder implements ResettableCacheInterface
         return true;
     }
 
+    private static function asciiLower(string $value): string
+    {
+        return strtr($value, 'ABCDEFGHIJKLMNOPQRSTUVWXYZ', 'abcdefghijklmnopqrstuvwxyz');
+    }
+
     /** @param array<string, string> $dictionary @return array<string, string> */
     private static function compactStaticDictionary(array $dictionary): array
     {
         $out = [];
         foreach ($dictionary as $key => $val) {
             $strKey = (string) $key;
-            $lower = strtolower($strKey);
+            $lower = self::asciiLower($strKey);
             $lowerVal = $dictionary[$lower] ?? null;
             $isRedundantMixedCase = $lower !== $strKey && $lowerVal === $val;
-            $isRedundantIdentity = $strKey === $val && ($lowerVal === null || $lowerVal === $val);
-            if (!$isRedundantMixedCase && !$isRedundantIdentity) {
+            $isRedundantIdentity = (
+                $strKey === $val || (str_contains($strKey, ' ') && $lower === self::asciiLower($val))
+            ) && ($lowerVal === null || $lowerVal === $val);
+            $dotPos = strpos($strKey, '.');
+            $rawKey = ($dotPos !== false && $dotPos > 0) ? substr($strKey, $dotPos + 1) : '';
+            $rawVal = $rawKey !== '' ? ($dictionary[$rawKey] ?? $dictionary[self::asciiLower($rawKey)] ?? null) : null;
+            if (!$isRedundantMixedCase && !$isRedundantIdentity && !($rawKey !== '' && $rawVal === $val)) {
                 $out[$strKey] = $val;
             }
         }
@@ -299,10 +310,8 @@ final class JsTranslationCatalogBuilder implements ResettableCacheInterface
 
     private static function isUsableExistingBundle(string $absFile): bool
     {
-        return is_file($absFile)
-            && is_readable($absFile)
-            && (filesize($absFile) ?: 0) > 64
-            && self::hasValidBundleHeader($absFile);
+        return is_file($absFile) && is_readable($absFile)
+            && (filesize($absFile) ?: 0) > 64 && self::hasValidBundleHeader($absFile);
     }
 
     private static function isStaticBundleFresh(string $absFile, string $baseDir, string $locale): bool
@@ -352,7 +361,6 @@ final class JsTranslationCatalogBuilder implements ResettableCacheInterface
         $handle = fopen($absFile, 'rb');
         if ($handle === false) {
             error_log('[JsTranslationCatalogBuilder] Failed to open bundle for header check: ' . $absFile);
-
             return false;
         }
         try {
@@ -361,19 +369,13 @@ final class JsTranslationCatalogBuilder implements ResettableCacheInterface
         } finally {
             fclose($handle);
         }
-
         return str_contains($text, 'globalThis.__AMMONLY_I18N__=')
-            && !str_contains($text, '<<<<<<<')
-            && !str_contains($text, '=======')
-            && !str_contains($text, '>>>>>>>');
+            && !str_contains($text, '<<<<<<<') && !str_contains($text, '=======') && !str_contains($text, '>>>>>>>');
     }
 
     private static function safeFileMtime(string $path): int
     {
-        if (!file_exists($path)) {
-            return 0;
-        }
-        $mtime = filemtime($path);
+        $mtime = file_exists($path) ? filemtime($path) : false;
         return $mtime !== false ? $mtime : 0;
     }
 

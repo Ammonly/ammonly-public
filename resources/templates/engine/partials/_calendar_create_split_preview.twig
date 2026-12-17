@@ -1,0 +1,96 @@
+{# For full copyright and license information, please see the LICENSE.md file. #}
+
+{#
+  @file resources/templates/engine/partials/_calendar_create_split_preview.twig
+  @description Right-side Interactive Day/Week Schedule Preview for `hasCalendar` / `isCalendarModule()`
+               record creation forms (`modal_create.twig`, `create.twig`, `popup_create.twig`).
+               Strictly gated by `can_view('module', module.name)` and `can_field(module.name, 'start_date', 'read')`.
+               Fetches BOLA-authorized events via `GET /api/v1/engine/{module}/calendar-events?user_scope=me`.
+#}
+{% set cal_mod_name = module.name|default('calendar') %}
+{% set cur_base = base_path|default('') %}
+{% set init_start = (record.start_date|default('')) ~ '' %}
+{% set init_end = (record.end_date|default('')) ~ '' %}
+
+<aside class="card shadow-xs border-secondary-subtle engine-cal-split-pane"
+       data-cal-split-preview="1"
+       data-module="{{ cal_mod_name|e('html_attr') }}"
+       data-base-path="{{ cur_base|e('html_attr') }}"
+       data-initial-start="{{ init_start|e('html_attr') }}"
+       data-initial-end="{{ init_end|e('html_attr') }}"
+       aria-label="{{ 'r360_cal_split_title'|trans('app')|default('My Schedule Preview')|e('html_attr') }}">
+    <div class="card-header py-2 px-3 bg-body-tertiary border-bottom
+                d-flex flex-wrap align-items-center justify-content-between gap-2">
+        <div class="d-flex align-items-center gap-2 min-w-0">
+            <i class="bi bi-calendar3 text-primary" aria-hidden="true"></i>
+            <span class="fw-semibold small text-body text-truncate">
+                {{ 'r360_cal_split_title'|trans('app')|default('My Schedule Preview') }}
+            </span>
+        </div>
+
+        <div class="d-flex align-items-center gap-1 flex-shrink-0">
+            <div class="btn-group btn-group-sm" role="group"
+                 aria-label="{{ 'r360_cal_split_title'|trans('app')|default('My Schedule Preview')|e('html_attr') }}">
+                <button type="button"
+                        class="btn btn-xs btn-primary active js-cal-split-view-btn"
+                        data-cal-view="day"
+                        aria-pressed="true">
+                    {{ 'r360_cal_view_day'|trans('app')|default('Day') }}
+                </button>
+                <button type="button"
+                        class="btn btn-xs btn-ghost-secondary js-cal-split-view-btn"
+                        data-cal-view="week"
+                        aria-pressed="false">
+                    {{ 'r360_cal_view_week'|trans('app')|default('Week') }}
+                </button>
+            </div>
+
+            <div class="btn-group btn-group-sm ms-1" role="group">
+                {% set prev_lbl = 'r360_cal_prev_period'|trans('app')|default('Previous period') %}
+                {% set next_lbl = 'r360_cal_next_period'|trans('app')|default('Next period') %}
+                <button type="button"
+                        class="btn btn-icon btn-xs btn-ghost-secondary js-cal-split-nav"
+                        data-cal-nav="-1"
+                        title="{{ prev_lbl|e('html_attr') }}"
+                        aria-label="{{ prev_lbl|e('html_attr') }}">
+                    <i class="bi bi-chevron-left" aria-hidden="true"></i>
+                </button>
+                <button type="button"
+                        class="btn btn-xs btn-ghost-secondary js-cal-split-nav"
+                        data-cal-nav="0">
+                    {{ 'r360_cal_today'|trans('app')|default('Today') }}
+                </button>
+                <button type="button"
+                        class="btn btn-icon btn-xs btn-ghost-secondary js-cal-split-nav"
+                        data-cal-nav="1"
+                        title="{{ next_lbl|e('html_attr') }}"
+                        aria-label="{{ next_lbl|e('html_attr') }}">
+                    <i class="bi bi-chevron-right" aria-hidden="true"></i>
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <div class="px-3 py-2 border-bottom d-flex align-items-center justify-content-between gap-2 bg-body">
+        <span class="small fw-semibold text-body js-cal-split-range-label"></span>
+        <span class="badge bg-success-subtle text-success-emphasis border fs-xs js-cal-split-status"
+              data-free-text="{{ 'r360_cal_slot_free'|trans('app')
+                  |default('Selected time slot is free')|e('html_attr') }}"
+              data-conflict-text="{{ 'r360_cal_conflict_warning'|trans('app')
+                  |default('Overlaps with an existing event in your calendar')|e('html_attr') }}"
+              data-draft-label="{{ 'r360_cal_draft_event'|trans('app')
+                  |default('New entry')|e('html_attr') }}">
+            {{ 'r360_cal_slot_free'|trans('app')|default('Selected time slot is free') }}
+        </span>
+    </div>
+
+    <div class="card-body p-0 d-flex flex-column flex-grow-1">
+        <div class="engine-cal-split-scroll js-cal-split-grid" tabindex="0"></div>
+    </div>
+
+    <div class="card-footer py-1 px-3 bg-body-tertiary border-top text-body-secondary fs-xs">
+        <i class="bi bi-hand-index-thumb me-1" aria-hidden="true"></i>
+        <span>{{ 'r360_cal_click_slot_hint'|trans('app')
+            |default('Click or drag across hours to automatically fill start and end date/time.') }}</span>
+    </div>
+</aside>

@@ -36,12 +36,12 @@
     const SAFE_EDITABLE_VALUES = new Set(['', 'true', 'false', 'plaintext-only']);
     const SAFE_SPELLCHECK_VALUES = new Set(['', 'true', 'false']);
     const RESERVED_CLOBBER_NAMES = new Set([
-        '__proto__', 'action', 'ammonlydebug', 'ammonlyhtmxbridge', 'ammonlysafedirector', 'ammonlyutils',
-        'attributes', 'checkvalidity', 'constructor', 'createpolicy', 'defaultpolicy', 'document', 'domparser',
-        'dompurify', 'elements', 'fetch', 'forms', 'getcsrftoken', 'globalthis', 'htmx', 'innerhtml', 'length',
-        'location', 'method', 'nodetype', 'origin', 'outerhtml', 'parentnode', 'prototype', 'remove',
-        'removeattribute', 'reportvalidity', 'reset', 'sanitize', 'self', 'submit', 'tagname', 'target', 'top',
-        'trustedtypes', 'window',
+        '__proto__', 'action', 'ammonlydebug', 'ammonlydom', 'ammonlyhtmxbridge', 'ammonlysafedirector',
+        'ammonlytrustedtypes', 'ammonlyutils', 'attributes', 'checkvalidity', 'constructor', 'createpolicy',
+        'defaultpolicy', 'document', 'domparser', 'dompurify', 'elements', 'fetch', 'forms', 'getcsrftoken',
+        'globalthis', 'htmx', 'innerhtml', 'length', 'location', 'method', 'nodetype', 'origin', 'outerhtml',
+        'parentnode', 'prototype', 'remove', 'removeattribute', 'reportvalidity', 'reset', 'sanitize', 'self',
+        'submit', 'tagname', 'target', 'top', 'trustedtypes', 'window',
     ]);
     const SAFE_CSS_PROPS = new Set([
         'align-items', 'background', 'background-color', 'border', 'border-bottom', 'border-color', 'border-left',
@@ -82,6 +82,8 @@
     ]);
     const BAD_CSS_VALUE_RE = /(expression|url\s*\(|javascript\s*:|vbscript\s*:|@import|-moz-binding)/i;
     let isParsingInertDom = false;
+    let allowServerFragmentContext = false;
+    let defaultPolicyRef = null;
 
     function captureTrustedDomPurifyRef() {
         const desc = Object.getOwnPropertyDescriptor(globalThis, 'DOMPurify');
@@ -301,6 +303,7 @@
     function sanitizeDefaultHTML(input, _typeName, sinkName) {
         const raw = String(input);
         if (isParsingInertDom || (SRCDOC_SINKS.has(sinkName) && isSafeSandboxedSrcdoc(raw))) return raw;
+        if (allowServerFragmentContext) return sanitizeViaDomParser(raw, true, true);
         const isHtmxEnvelope = raw.startsWith(HTMX_WRAPPER_OPEN) && raw.endsWith(HTMX_WRAPPER_CLOSE);
         const sinkAllowed = typeof sinkName !== 'string' || sinkName === '' || HTMX_PARSE_SINKS.has(sinkName);
         if (isHtmxEnvelope && sinkAllowed) {
@@ -308,6 +311,18 @@
             return `${HTMX_WRAPPER_OPEN}${sanitizeViaDomParser(inner, true, true)}${HTMX_WRAPPER_CLOSE}`;
         }
         return TRUSTED_DOMPURIFY ? runPurifySanitize(raw, true) : sanitizeViaDomParser(raw, false, true);
+    }
+
+    function createServerFragmentHTML(input) {
+        const raw = String(input ?? '');
+        const policy = defaultPolicyRef || globalThis.trustedTypes?.defaultPolicy;
+        if (!policy || typeof policy.createHTML !== 'function') return sanitizeViaDomParser(raw, true, true);
+        allowServerFragmentContext = true;
+        try {
+            return policy.createHTML(raw);
+        } finally {
+            allowServerFragmentContext = false;
+        }
     }
 
     function parseTrustedScriptOrigins() {
@@ -343,15 +358,23 @@
     }
 
     try {
-        if (!globalThis.trustedTypes.defaultPolicy) {
-            globalThis.trustedTypes.createPolicy('default', {
-                createHTML: sanitizeDefaultHTML,
-                createScript: blockDynamicScript,
-                createScriptURL: sanitizeScriptURL,
-            });
-        }
+        defaultPolicyRef = globalThis.trustedTypes.defaultPolicy || globalThis.trustedTypes.createPolicy('default', {
+            createHTML: sanitizeDefaultHTML,
+            createScript: blockDynamicScript,
+            createScriptURL: sanitizeScriptURL,
+        });
     } catch (err) {
         console.warn('[TrustedTypes] Default policy initialization skipped:', err);
+    }
+
+    try {
+        Object.defineProperty(globalThis, 'AmmonlyTrustedTypes', {
+            value: Object.freeze({ createServerFragmentHTML }),
+            writable: false,
+            configurable: false,
+        });
+    } catch (err) {
+        globalThis.AmmonlyDebug?.(err);
     }
 
     try {

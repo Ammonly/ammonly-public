@@ -19,7 +19,7 @@ final class TierPhysicalTableSynchronizer implements ResettableCacheInterface
 {
     private const array CORE_CATALOG_TABLES = [
         'core_picklist_records', 'core_picklist_value_records', 'core_tag_records', 'core_tag_value_records',
-        'core_uitype_records', 'core_relation_mm_records', 'core_widget_records', 'core_record_widget_records',
+        'core_uitype_records', 'core_relation_mm_records', 'core_widget_records',
         'core_record_view_records', 'core_action_records', 'mod_access_records', 'core_access_modules',
         'core_access_rules', 'mod_cron_records', 'mod_integrations_records', 'mod_mail_template_records',
         'core_language_records', 'core_language_associations', 'core_system_requirements', 'core_api_methods',
@@ -37,7 +37,7 @@ final class TierPhysicalTableSynchronizer implements ResettableCacheInterface
         'pdf_templates' => ['mod_pdf_template_records', 'mod_pdf_template_versions_records',
             'mod_pdf_queue_records', 'mod_pdf_verification_records'],
         'documents' => ['mod_document_folders_records', 'mod_documents_records',
-            'mod_document_files_records', 'mod_document_versions_records'],
+            'mod_documents_records_relations', 'mod_document_files_records', 'mod_document_versions_records'],
         'quotes' => ['mod_quotes_inventory'], 'orders' => ['mod_orders_inventory'],
         'carts' => ['mod_carts_inventory'], 'invoices' => ['mod_invoices_inventory'],
         'cost_invoices' => ['mod_cost_invoices_inventory'],
@@ -78,6 +78,7 @@ final class TierPhysicalTableSynchronizer implements ResettableCacheInterface
             SystemSharedFieldProvisioner::applyCombinedSystemColumns($pdo, $schemaMap, $driver);
             SystemOwnershipFieldProvisioner::synchronize($pdo, $schemaMap);
             SystemSharedFieldProvisioner::synchronize($pdo, $schemaMap);
+            ModuleCompanionTableProvisioner::synchronize($pdo, $schemaMap);
             (new RecordScopeIndexProvisioner($pdo))
                 ->synchronize(TierCatalogTableSyncHelper::loadTableColumnsMap($pdo, $driver));
             self::seedDefaultAutonumberPrefixes($pdo);
@@ -269,7 +270,7 @@ final class TierPhysicalTableSynchronizer implements ResettableCacheInterface
         $pPfx = AppTier::panel()->prefix();
         $scoped = [
             'core_section_records', 'core_field_records', 'core_filter_records', 'core_prefix_records',
-            'core_grid_tab_records', 'core_relation_grid_records', 'core_relation_record_widget_records',
+            'core_grid_tab_records', 'core_relation_grid_records',
         ];
         foreach ($scoped as $baseName) {
             [$source, $target] = [$pPfx . $baseName, $prefix . $baseName];
@@ -283,9 +284,6 @@ final class TierPhysicalTableSynchronizer implements ResettableCacheInterface
             if ($baseName === 'core_relation_grid_records') {
                 TierCatalogTableSyncHelper::execSafe($pdo, "DELETE FROM `{$target}` WHERE `module_id` "
                     . "NOT IN (SELECT `id` FROM `{$modTable}`)");
-            } elseif ($baseName === 'core_relation_record_widget_records') {
-                TierCatalogTableSyncHelper::execSafe($pdo, "DELETE FROM `{$target}` WHERE `user_id` IS NULL "
-                    . "AND `module_id` NOT IN (SELECT `id` FROM `{$modTable}`)");
             }
         }
         $fldTarget = $prefix . 'core_field_records';

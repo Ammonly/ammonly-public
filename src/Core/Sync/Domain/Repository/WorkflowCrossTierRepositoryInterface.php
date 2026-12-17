@@ -34,7 +34,8 @@ interface WorkflowCrossTierRepositoryInterface
     public function getColumns(string $table): array;
 
     /**
-     * Fetches rows from a whitelisted table using strictly parameterized equality/null criteria.
+     * Fetches rows from a whitelisted table using strictly parameterized equality/null criteria
+     * and optional keyset cursor pagination (`id > :afterId LIMIT :limit`).
      *
      * @param array<string, int|float|string|bool|null> $criteria
      * @return list<array<string, mixed>>
@@ -43,7 +44,9 @@ interface WorkflowCrossTierRepositoryInterface
         string $table,
         array $criteria = [],
         string $orderByColumn = 'id',
-        string $orderDirection = 'ASC'
+        string $orderDirection = 'ASC',
+        int $afterId = 0,
+        int $limit = 0
     ): array;
 
     /**
@@ -51,14 +54,14 @@ interface WorkflowCrossTierRepositoryInterface
      *
      * @return list<array<string, mixed>>
      */
-    public function fetchEligibleCrmCompanies(bool $checkHelpdeskFlag): array;
+    public function fetchEligibleCrmCompanies(bool $checkHelpdeskFlag, int $afterId = 0, int $limit = 0): array;
 
     /**
      * Fetches active public (non-internal) CRM comments eligible for Helpdesk synchronization.
      *
      * @return list<array<string, mixed>>
      */
-    public function fetchPublicCrmComments(bool $checkInternalFlag): array;
+    public function fetchPublicCrmComments(bool $checkInternalFlag, int $afterId = 0, int $limit = 0): array;
 
     /**
      * @return array<int, array{target_id: int, hash: string}>

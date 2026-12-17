@@ -23,6 +23,8 @@ final class DatabaseBackupService
     private const string SNAPSHOT_FOOTER_MARKER = '-- Ammonly Database Backup COMPLETE';
     private const string IDENTIFIER_PATTERN = '/^\w+$/';
     private const int DEFAULT_INSERT_BATCH_SIZE = 200;
+    public const string PREFIX_MANUAL = 'db_backup_';
+    public const string PREFIX_PRE_UPDATE = 'pre_update_db_';
 
     public function __construct(
         private readonly PDO $pdo,
@@ -33,47 +35,39 @@ final class DatabaseBackupService
     }
 
     /** @throws UnexpectedValueException If backup directory or file cannot be written. */
-    public function createBackup(?string $label = null): string
+    public function createBackup(?string $label = null, string $filenamePrefix = self::PREFIX_MANUAL): string
     {
         $driver = (string) $this->pdo->getAttribute(PDO::ATTR_DRIVER_NAME);
-
         return $this->writeTablesBackupSnapshot(
-            $this->discoverBaseTables($driver),
-            self::SNAPSHOT_HEADER_PREFIX,
-            $driver,
-            $label
+            $this->discoverBaseTables($driver), self::SNAPSHOT_HEADER_PREFIX, $driver, $label, $filenamePrefix
         );
     }
 
     /** @param list<string> $targetTables */
-    public function createSelectiveBackup(array $targetTables, ?string $label = null): ?string
-    {
-        if ($targetTables === []) {
-            return null;
-        }
+    public function createSelectiveBackup(
+        array $targetTables, ?string $label = null, string $filenamePrefix = self::PREFIX_MANUAL,
+    ): ?string {
+        if ($targetTables === []) { return null; }
         $driver = (string) $this->pdo->getAttribute(PDO::ATTR_DRIVER_NAME);
         $liveSet = array_fill_keys($this->discoverBaseTables($driver), true);
-        $selected = [];
-        foreach (array_values(array_unique($targetTables)) as $table) {
-            if (preg_match(self::IDENTIFIER_PATTERN, $table) === 1 && isset($liveSet[$table])) {
-                $selected[] = $table;
-            }
-        }
+        $selected = array_values(array_filter(
+            array_unique($targetTables),
+            static fn(string $t): bool => preg_match(self::IDENTIFIER_PATTERN, $t) === 1 && isset($liveSet[$t])
+        ));
 
-        return $selected === []
-            ? null
-            : $this->writeTablesBackupSnapshot($selected, self::SELECTIVE_HEADER_PREFIX, $driver, $label);
+        return $selected === [] ? null : $this->writeTablesBackupSnapshot(
+            $selected, self::SELECTIVE_HEADER_PREFIX, $driver, $label, $filenamePrefix
+        );
     }
 
     /** @param list<string> $tables */
     private function writeTablesBackupSnapshot(
-        array $tables,
-        string $headerPrefix,
-        string $driver,
-        ?string $label = null,
+        array $tables, string $headerPrefix, string $driver, ?string $label = null,
+        string $filenamePrefix = self::PREFIX_MANUAL,
     ): string {
+        $safePrefix = preg_match('/^\w+$/', $filenamePrefix) === 1 ? $filenamePrefix : self::PREFIX_MANUAL;
         $safeLabel = $label !== null ? '_' . (preg_replace('/[^\w.-]/', '_', $label) ?? 'snapshot') : '';
-        $fileName = sprintf('db_backup_%s_%s%s.sql', date('Ymd_His'), bin2hex(random_bytes(4)), $safeLabel);
+        $fileName = sprintf('%s%s_%s%s.sql', $safePrefix, date('Ymd_His'), bin2hex(random_bytes(4)), $safeLabel);
         $filePath = rtrim($this->backupDirectory, '/\\') . '/' . $fileName;
         try {
             AtomicFileWriter::ensureSafeDirectory($this->backupDirectory, 0700);

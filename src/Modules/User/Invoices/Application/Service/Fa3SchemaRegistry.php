@@ -12,6 +12,10 @@ use App\Modules\User\Invoices\Domain\Exception\InvoiceDomainException;
 
 /**
  * Loads canonical FA(3) XML node mappings, schema attributes, and XSD location from configuration.
+ *
+ * Note: The bundled `resources/schemas/ksef/FA_3_v1-0E.xsd` is an intentionally self-contained offline
+ * validation subset (`LIBXML_NONET`, zero external `xs:import` network fetches) matching Ammonly's draft
+ * FA(3) skeleton while outbound production KSeF communication remains hard-blocked.
  */
 final class Fa3SchemaRegistry
 {

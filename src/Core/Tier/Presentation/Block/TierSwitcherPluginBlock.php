@@ -8,7 +8,9 @@ namespace App\Core\Tier\Presentation\Block;
 
 defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
+use App\Core\Bootstrap\Configurator\SecurityAndTemplateConfigurator;
 use App\Core\Layout\Presentation\Block\AbstractConfigurablePluginBlock;
+use App\Core\Tier\Application\Service\AdminTierContextService;
 use App\Core\Tier\Domain\Model\AppTier;
 
 /**
@@ -113,11 +115,50 @@ final readonly class TierSwitcherPluginBlock extends AbstractConfigurablePluginB
      */
     private function resolveActiveTier(array $options, array $tiers): AppTier
     {
-        $candidate = (string) ($options['active_tier'] ?? ($options['app_profile'] ?? ''));
+        $explicitManaged = $this->resolveExplicitManagedOption($options);
+        if ($explicitManaged !== null) {
+            return $explicitManaged;
+        }
 
-        return ($candidate !== '' ? AppTier::tryFromProfile($candidate) : null)
+        $profile = trim((string) ($options['app_profile'] ?? ''));
+        $runtimeTier = $profile !== '' ? AppTier::tryFromProfile($profile) : null;
+        $rawActive = trim((string) ($options['active_tier'] ?? ''));
+        $explicitTier = $rawActive !== '' ? AppTier::tryFromProfile($rawActive) : null;
+
+        if ($runtimeTier !== null && $runtimeTier->supportsMultiTierManagement()) {
+            return $this->resolveControlPlaneManagedTier($runtimeTier, $explicitTier);
+        }
+
+        return $explicitTier
+            ?? $runtimeTier
             ?? $tiers[0]
             ?? AppTier::controlPlane();
+    }
+
+    /** @param array<string, mixed> $options */
+    private function resolveExplicitManagedOption(array $options): ?AppTier
+    {
+        foreach (['managed_tier', 'current_level'] as $managedKey) {
+            $managedRaw = trim((string) ($options[$managedKey] ?? ''));
+            $managedTier = $managedRaw !== '' ? AppTier::tryFromProfile($managedRaw) : null;
+            if ($managedTier !== null) {
+                return $managedTier;
+            }
+        }
+
+        return null;
+    }
+
+    private function resolveControlPlaneManagedTier(AppTier $runtimeTier, ?AppTier $explicitTier): AppTier
+    {
+        if ($explicitTier !== null && $explicitTier !== $runtimeTier) {
+            return $explicitTier;
+        }
+        $session = SecurityAndTemplateConfigurator::getActiveSession();
+
+        return ($session !== null && $session->isActive())
+            ? (new AdminTierContextService($session))->getActiveTier()
+            : ($explicitTier ?? $runtimeTier);
     }
 
     /** @param array<string, mixed> $options */

@@ -17,7 +17,6 @@ use App\Core\Engine\Application\Service\PrefixGeneratorService;
 use App\Core\Engine\Application\Service\UniversalCrudCollaborators;
 use App\Core\Engine\Application\Service\UniversalCrudService;
 use App\Core\Engine\Application\Transformer\DefaultTransformersFactory;
-use App\Core\Engine\Application\Transformer\UiTypeTransformerPipeline;
 use App\Core\Engine\Application\Validator\UniversalValidationEngine;
 use App\Core\Engine\Domain\Repository\MetadataRepositoryInterface;
 use App\Core\Engine\Application\Service\HierarchyService;
@@ -184,9 +183,7 @@ final readonly class BootstrapEngineFactory
         );
         $validationEngine = new UniversalValidationEngine($context->pdo, guard: $permissionGuard);
 
-        $transformerPipeline = new UiTypeTransformerPipeline(
-            DefaultTransformersFactory::createDefaultTransformers($context->formatService)
-        );
+        $transformerPipeline = DefaultTransformersFactory::createPipeline($context->formatService);
 
         $prefixRepo = new SqlPrefixRepository($context->pdo, $context->prefix);
         $prefixGenerator = new PrefixGeneratorService($prefixRepo);

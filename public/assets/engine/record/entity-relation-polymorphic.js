@@ -61,6 +61,11 @@
         if (createBtn) {
             createBtn.dataset.targetModule = newMod;
         }
+        const createItem = group.querySelector('.js-poly-create-action-item');
+        const activeBtn = group.querySelector(`.engine-polymorphic-module-item[data-module-name="${newMod}"]`);
+        if (createItem && activeBtn && activeBtn.dataset.canCreate !== undefined) {
+            createItem.classList.toggle('d-none', activeBtn.dataset.canCreate !== '1');
+        }
     }
 
     function handlePolymorphicModuleSelect(item) {

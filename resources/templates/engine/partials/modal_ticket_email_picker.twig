@@ -13,15 +13,17 @@
     <div class="d-flex align-items-center gap-2">
         <i class="bi bi-envelope-paper text-primary fs-3" aria-hidden="true"></i>
         <h3 class="modal-title fs-5 fw-semibold m-0 text-body" id="ticket-email-picker-modal-title">
-            Link message e-mail ze ticket
+            {{ 'ticket_emails.picker_title'|trans('app')|default('Link email message to ticket') }}
         </h3>
         <span class="badge bg-primary-subtle text-primary-emphasis rounded-pill px-2 py-1 ms-1"
               id="badge-ticket-email-candidates-count"
-              title="Number available messages">
+              title="{{ 'ticket_emails.available_count_title'|trans('app')
+                  |default('Number of available messages') }}">
             {{ candidates|length }}
         </span>
     </div>
-    <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+    <button type="button" class="btn-close" data-bs-dismiss="modal"
+            aria-label="{{ 'ticket_emails.close'|trans('app')|default('Close') }}"></button>
 </div>
 
 <div class="modal-body p-0 position-relative">
@@ -34,15 +36,17 @@
             <input type="search"
                    class="form-control border-start-0 input-ticket-email-picker-search"
                    id="input-ticket-email-picker-search"
-                   placeholder="Search po temacie, sender..."
+                   placeholder="{{ 'ticket_emails.picker_search_placeholder'|trans('app')
+                       |default('Search by subject, sender...') }}"
                    value="{{ query|e('html_attr') }}"
                    autocomplete="off"
-                   aria-label="Search messages e-mail">
+                   aria-label="{{ 'ticket_emails.picker_search_aria'|trans('app')
+                       |default('Search email messages') }}">
             {% if query is not empty %}
                 <button type="button"
                         class="btn btn-outline-secondary btn-clear-email-picker-search"
                         id="btn-clear-email-picker-search"
-                        title="Clear filtr wyszukiwania">
+                        title="{{ 'ticket_emails.clear_search'|trans('app')|default('Clear search filter') }}">
                     <i class="bi bi-x-lg" aria-hidden="true"></i>
                 </button>
             {% endif %}
@@ -53,16 +57,25 @@
     <div class="table-responsive ticket-email-picker-table-wrapper">
         <table class="table table-vcenter table-hover table-nowrap card-table mb-0"
                id="table-ticket-email-picker"
-               aria-label="Available messages e-mail">
+               aria-label="{{ 'ticket_emails.available_table_aria'|trans('app')
+                   |default('Available email messages') }}">
             <thead class="sticky-top bg-body-tertiary z-2 border-bottom">
                 <tr class="text-secondary small text-uppercase">
                     <th scope="col" class="text-center py-2 px-2 engine-action-col">
-                        Akcja
+                        {{ 'ticket_emails.col_action'|trans('app')|default('Action') }}
                     </th>
-                    <th scope="col" class="py-2 px-2">Date</th>
-                    <th scope="col" class="py-2 px-2">Nadawca</th>
-                    <th scope="col" class="py-2 px-2">Subject messages</th>
-                    <th scope="col" class="py-2 px-2">Odbiorca</th>
+                    <th scope="col" class="py-2 px-2">
+                        {{- 'ticket_emails.col_date'|trans('app')|default('Date') -}}
+                    </th>
+                    <th scope="col" class="py-2 px-2">
+                        {{- 'ticket_emails.col_sender'|trans('app')|default('Sender') -}}
+                    </th>
+                    <th scope="col" class="py-2 px-2">
+                        {{- 'ticket_emails.col_subject'|trans('app')|default('Message subject') -}}
+                    </th>
+                    <th scope="col" class="py-2 px-2">
+                        {{- 'ticket_emails.col_recipient'|trans('app')|default('Recipient') -}}
+                    </th>
                 </tr>
             </thead>
             <tbody id="tbody-ticket-email-candidates">
@@ -70,12 +83,17 @@
                     <tr>
                         <td colspan="5" class="text-center py-5 text-secondary">
                             <i class="bi bi-envelope-slash fs-1 d-block mb-2 opacity-50" aria-hidden="true"></i>
-                            <div class="fw-semibold text-body mb-1">None available messages e-mail</div>
+                            <div class="fw-semibold text-body mb-1">
+                                {{ 'ticket_emails.no_available_title'|trans('app')
+                                    |default('No available email messages') }}
+                            </div>
                             <div class="small">
                                 {% if query is not empty %}
-                                    No found messages matching do zapytania "{{ query|e('html') }}".
+                                    {{ 'ticket_emails.no_matching_query'|trans('app', {'query': query})
+                                        |default('No messages found matching "' ~ query ~ '".') }}
                                 {% else %}
-                                    All messages e-mail s already linked ze tickets.
+                                    {{ 'ticket_emails.all_already_linked'|trans('app')
+                                        |default('All email messages are already linked to tickets.') }}
                                 {% endif %}
                             </div>
                         </td>
@@ -91,7 +109,7 @@
                                         data-email-id="{{ item.id }}"
                                         data-email-subject="{{ item.subject|e('html_attr') }}">
                                     <i class="bi bi-link-45deg fs-5" aria-hidden="true"></i>
-                                    <span>Link</span>
+                                    <span>{{ 'ticket_emails.link_btn'|trans('app')|default('Link') }}</span>
                                 </button>
                             </td>
                             <td class="py-1.5 px-2 text-secondary small text-nowrap">
@@ -113,7 +131,9 @@
                             </td>
                             <td class="py-1.5 px-2">
                                 <span class="fw-semibold text-body text-truncate d-inline-block">
-                                    {{ item.subject|default('(None tematu)')|e('html') }}
+                                    {{ item.subject|default(
+                                        'ticket_emails.no_subject'|trans('app')|default('(No subject)')
+                                    )|e('html') }}
                                 </span>
                             </td>
                             <td class="py-1.5 px-2 text-secondary small text-truncate">
@@ -129,9 +149,10 @@
 
 <div class="modal-footer py-2 px-3 bg-body-tertiary border-top d-flex align-items-center justify-content-between">
     <span class="small text-secondary">
-        Available do relations: <strong>{{ candidates|length }}</strong>
+        {{ 'ticket_emails.available_to_link'|trans('app')|default('Available to link:') }}
+        <strong>{{ candidates|length }}</strong>
     </span>
     <button type="button" class="btn btn-sm btn-secondary" data-bs-dismiss="modal">
-        Close
+        {{ 'ticket_emails.close'|trans('app')|default('Close') }}
     </button>
 </div>

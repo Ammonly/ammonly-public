@@ -9,6 +9,7 @@ namespace App\Core\Bootstrap\Provider;
 defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
 use App\Core\Bootstrap\Configurator\SecurityAndTemplateConfigurator;
+use App\Core\Engine\Application\Security\PermissionGuard;
 use App\Core\Instance\Application\Service\InstanceContextManager;
 use App\Core\Tier\Domain\Model\AppTier;
 use App\Modules\User\Application\Service\UserImpersonationService;
@@ -69,20 +70,23 @@ final readonly class ImpersonationBootstrapProvider
         $currentUser = $context['currentUser'];
         /** @var Psr17Factory $psr17Factory */
         $psr17Factory = $context['psr17Factory'];
+        $ctxGuard = ($context['permissionGuard'] ?? null) instanceof PermissionGuard
+            ? $context['permissionGuard']
+            : null;
+        $permissionGuard = ($ctxGuard !== null && $ctxGuard->getProfileRepository() !== null)
+            ? $ctxGuard
+            : $sec->permissionGuard;
         $adminImpersonationRepo = new SqlUserImpersonationRepository($pdo, $prefix);
         $impersonationService = new UserImpersonationService(
             $adminImpersonationRepo,
             $userRepository,
             $userImpersonationRepo,
             $userUserRepo,
-            $instanceContextManager
+            $instanceContextManager,
+            $permissionGuard
         );
         $sec->twigUserExtension->setImpersonationService($impersonationService);
 
-        $permissionGuard = ($context['permissionGuard'] ?? null)
-            instanceof \App\Core\Engine\Application\Security\PermissionGuard
-            ? $context['permissionGuard']
-            : null;
         $impersonationWebController = new ImpersonationWebController(
             $impersonationService,
             $session,
@@ -94,7 +98,9 @@ final readonly class ImpersonationBootstrapProvider
             $sec->securityAuditLogger,
             null,
             null,
-            $permissionGuard
+            $permissionGuard,
+            null,
+            $sec->csrfTokenManager
         );
 
         return [$impersonationService, $impersonationWebController];

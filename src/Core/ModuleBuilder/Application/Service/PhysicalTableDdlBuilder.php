@@ -17,31 +17,46 @@ use App\Core\Sync\Domain\Policy\SharedRecordPolicy;
 use PDO;
 
 /**
- * Pure SQL DDL builder for ModuleBuilder physical tables, co-owner tables, and columns.
- *
- * Enforces MariaDB's 64-character identifier cap (max 54-char base table names so `_co_owners`
- * fits within 64 chars) and generates collision-free tier-prefixed hashed FK/index constraint names.
- *
- * @package App\Core\ModuleBuilder\Application\Service
+ * Pure SQL DDL builder for ModuleBuilder physical tables, companion tables, and columns.
+ * Enforces MariaDB's 64-character identifier cap (max 54-char base table names) and hashed FK tokens.
  */
 final readonly class PhysicalTableDdlBuilder
 {
     public const int MAX_BASE_TABLE_NAME_LENGTH = 54;
+    private const string SQL_INT_UNSIGNED = 'INT UNSIGNED';
+    private const string SQL_BIGINT_UNSIGNED = 'BIGINT UNSIGNED';
+    private const string SQLITE_CREATE_PREFIX = 'CREATE TABLE IF NOT EXISTS "%s" (';
+    private const string SQLITE_RECORD_ID_COL = 'record_id INTEGER NOT NULL, ';
+    private const string MYSQL_CREATE_PREFIX = 'CREATE TABLE IF NOT EXISTS `%s` (';
+    private const string MYSQL_RECORD_ID_COL = '`record_id` %s NOT NULL, ';
+    private const string MYSQL_USER_ID_PREFIX = '`user_id` ';
+    private const string MYSQL_CREATED_AT_COL = '`created_at` DATETIME(6) NOT NULL DEFAULT CURRENT_TIMESTAMP(6), ';
+    private const string MYSQL_FK_CASCADE = 'REFERENCES `%s` (`id`) ON DELETE CASCADE';
+    private const string MYSQL_INNODB_TAIL = ') ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci';
 
     private const array SYSTEM_COLUMNS = [
         'id', 'created_at', 'updated_at', 'created_by', 'owner', 'co_owners', 'is_shared', 'special_access',
     ];
+
+    private const array NON_PHYSICAL_UITYPES = [
+        'virtual_composite', 'composite_field', '1010',
+        'relation_mm_badges', '7010',
+        'virtual_relation_omnibox', '7011',
+        'favorite', '5002',
+    ];
+
+    public function isNonPhysicalField(ModuleFieldDto $field): bool
+    {
+        return in_array(strtolower($field->uitypeName), self::NON_PHYSICAL_UITYPES, true)
+            || in_array((int) ($field->uitypeId ?? 0), [1010, 5002, 7010, 7011], true);
+    }
 
     private const string SQL_TYPE_PATTERN =
         '/^(VARCHAR\(\d{1,4}\)|DECIMAL\(\d{1,2},\s*\d{1,2}\)'
         . '|(TINY|SMALL|MEDIUM|BIG)?INT(\(\d{1,2}\))?(\s+UNSIGNED)?'
         . '|INTEGER|(MEDIUM|LONG)?TEXT|FLOAT|DOUBLE|DATE|DATETIME(\(\d\))?|TIME|TIMESTAMP|JSON|BOOL(EAN)?)$/i';
 
-    /**
-     * Validates base table identifier and enforces the 54-char limit required for `_co_owners`.
-     *
-     * @throws ModuleBuilderException On empty, invalid, or overly long table name.
-     */
+    /** Validates base table identifier and enforces the 54-char limit required for companion tables. */
     public function assertValidBaseTableName(string $tableName): void
     {
         if ($tableName === '' || !SqlIdentifierValidator::isValid($tableName)) {
@@ -57,9 +72,7 @@ final readonly class PhysicalTableDdlBuilder
         }
     }
 
-    /**
-     * Builds the CREATE TABLE DDL statement for a module base table.
-     */
+    /** Builds the CREATE TABLE DDL statement for a module base table. */
     public function buildCreateTableDdl(ModuleDefinitionDto $definition, bool $isSqlite, PDO $pdo): string
     {
         $tableName = $definition->basicInfo->tableName;
@@ -69,7 +82,10 @@ final readonly class PhysicalTableDdlBuilder
         $columnDefs = $this->buildAuditColumnDefs($isSqlite, $defaultShared);
 
         foreach ($definition->fields as $field) {
-            if (in_array(strtolower($field->fieldKey), self::SYSTEM_COLUMNS, true)) {
+            if (
+                in_array(strtolower($field->fieldKey), self::SYSTEM_COLUMNS, true)
+                || $this->isNonPhysicalField($field)
+            ) {
                 continue;
             }
             $columnDefs[] = $this->buildColumnDefinition($field, $isSqlite, $pdo);
@@ -89,56 +105,144 @@ final readonly class PhysicalTableDdlBuilder
         );
     }
 
-    /**
-     * Builds the CREATE TABLE DDL for a module's companion `_co_owners` table.
-     *
-     * Uses tier prefix + slug + 8-char SHA-256 hash in FK/index constraint names to guarantee
-     * database-wide uniqueness across tiers and similar module names (preventing MariaDB errno 121).
-     */
-    public function buildCreateCoOwnersTableDdl(string $tableName, bool $isSqlite): string
-    {
+    /** Builds the CREATE TABLE DDL for a module's companion `_co_owners` table. */
+    public function buildCreateCoOwnersTableDdl(
+        string $tableName, bool $isSqlite, string $recordIdSqlType = self::SQL_INT_UNSIGNED,
+    ): string {
         $this->assertValidBaseTableName($tableName);
         $coTable = $tableName . '_co_owners';
         if ($isSqlite) {
             return sprintf(
-                'CREATE TABLE IF NOT EXISTS "%s" ('
-                . 'id INTEGER PRIMARY KEY AUTOINCREMENT, '
-                . 'record_id INTEGER NOT NULL, '
-                . "owner_type TEXT NOT NULL DEFAULT 'user', "
-                . 'user_id INTEGER NULL, '
-                . 'structure_id INTEGER NULL, '
-                . 'created_at DATETIME NOT NULL'
-                . ')',
+                self::SQLITE_CREATE_PREFIX . 'id INTEGER PRIMARY KEY AUTOINCREMENT, ' . self::SQLITE_RECORD_ID_COL
+                . "owner_type TEXT NOT NULL DEFAULT 'user', user_id INTEGER NULL, "
+                . 'structure_id INTEGER NULL, created_at DATETIME NOT NULL)',
                 $coTable
             );
         }
-
-        $token = $this->buildCoOwnerConstraintToken($tableName);
-
+        $t = $this->buildCoOwnerConstraintToken($tableName);
         return sprintf(
-            'CREATE TABLE IF NOT EXISTS `%s` ('
-            . '`id` BIGINT UNSIGNED NOT NULL AUTO_INCREMENT, '
-            . '`record_id` INT UNSIGNED NOT NULL, '
-            . "`owner_type` ENUM('user', 'structure') NOT NULL DEFAULT 'user', "
-            . '`user_id` INT UNSIGNED NULL DEFAULT NULL, '
-            . '`structure_id` INT UNSIGNED NULL DEFAULT NULL, '
-            . '`created_at` DATETIME(6) NOT NULL DEFAULT CURRENT_TIMESTAMP(6), '
-            . 'PRIMARY KEY (`id`), '
-            . 'UNIQUE KEY `uk_%s_co_user` (`record_id`, `owner_type`, `user_id`), '
+            self::MYSQL_CREATE_PREFIX . '`id` ' . self::SQL_BIGINT_UNSIGNED . ' NOT NULL AUTO_INCREMENT, '
+            . self::MYSQL_RECORD_ID_COL . "`owner_type` ENUM('user', 'structure') NOT NULL DEFAULT 'user', "
+            . self::MYSQL_USER_ID_PREFIX . self::SQL_INT_UNSIGNED . ' NULL DEFAULT NULL, '
+            . '`structure_id` ' . self::SQL_INT_UNSIGNED . ' NULL DEFAULT NULL, ' . self::MYSQL_CREATED_AT_COL
+            . 'PRIMARY KEY (`id`), UNIQUE KEY `uk_%s_co_user` (`record_id`, `owner_type`, `user_id`), '
             . 'UNIQUE KEY `uk_%s_co_structure` (`record_id`, `owner_type`, `structure_id`), '
-            . 'KEY `idx_%s_co_user` (`user_id`, `record_id`), '
-            . 'KEY `idx_%s_co_structure` (`structure_id`, `record_id`), '
+            . 'KEY `idx_%s_co_user` (`user_id`, `record_id`), KEY `idx_%s_co_structure` (`structure_id`, `record_id`), '
             . 'CONSTRAINT `fk_%s_co_rec` FOREIGN KEY (`record_id`) '
-            . 'REFERENCES `%s` (`id`) ON DELETE CASCADE'
-            . ') ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci',
-            $coTable,
-            $token,
-            $token,
-            $token,
-            $token,
-            $token,
-            $tableName
+            . self::MYSQL_FK_CASCADE . self::MYSQL_INNODB_TAIL,
+            $coTable, $this->normalizeRecordIdSqlType($recordIdSqlType), $t, $t, $t, $t, $t, $tableName
         );
+    }
+
+    /** Builds the CREATE TABLE DDL for a module's dedicated `_relations` table (`UIType 7008`). */
+    public function buildCreateRelationsTableDdl(
+        string $tableName, bool $isSqlite, string $recordIdSqlType = self::SQL_INT_UNSIGNED,
+    ): string {
+        $this->assertValidBaseTableName($tableName);
+        $relTable = $tableName . '_relations';
+        if ($isSqlite) {
+            return sprintf(
+                self::SQLITE_CREATE_PREFIX . self::SQLITE_RECORD_ID_COL . 'field_key TEXT NOT NULL, '
+                . 'target_module_id INTEGER NOT NULL, target_record_id INTEGER NOT NULL, '
+                . 'PRIMARY KEY (record_id, field_key))',
+                $relTable
+            );
+        }
+        $t = $this->buildCoOwnerConstraintToken($tableName);
+        return sprintf(
+            self::MYSQL_CREATE_PREFIX . self::MYSQL_RECORD_ID_COL . '`field_key` VARCHAR(32) NOT NULL, '
+            . '`target_module_id` SMALLINT UNSIGNED NOT NULL, `target_record_id` '
+            . self::SQL_BIGINT_UNSIGNED . ' NOT NULL, PRIMARY KEY (`record_id`, `field_key`), '
+            . 'KEY `idx_rel_%s_tgt` (`target_module_id`, `target_record_id`, `record_id`), '
+            . 'KEY `idx_rel_%s_fld` (`field_key`, `target_module_id`, `target_record_id`, `record_id`), '
+            . 'CONSTRAINT `fk_rel_%s_rec` FOREIGN KEY (`record_id`) '
+            . self::MYSQL_FK_CASCADE . self::MYSQL_INNODB_TAIL,
+            $relTable, $this->normalizeRecordIdSqlType($recordIdSqlType), $t, $t, $t, $tableName
+        );
+    }
+
+    /** Builds the CREATE TABLE DDL for a module's dedicated `_favorites` table (`UIType 5002`). */
+    public function buildCreateFavoritesTableDdl(
+        string $tableName, bool $isSqlite, string $recordIdSqlType = self::SQL_INT_UNSIGNED,
+    ): string {
+        $this->assertValidBaseTableName($tableName);
+        $favTable = $tableName . '_favorites';
+        if ($isSqlite) {
+            return sprintf(
+                self::SQLITE_CREATE_PREFIX . self::SQLITE_RECORD_ID_COL . 'user_id INTEGER NOT NULL, '
+                . 'created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP, PRIMARY KEY (record_id, user_id))',
+                $favTable
+            );
+        }
+        $t = $this->buildCoOwnerConstraintToken($tableName);
+        return sprintf(
+            self::MYSQL_CREATE_PREFIX . self::MYSQL_RECORD_ID_COL
+            . self::MYSQL_USER_ID_PREFIX . self::SQL_INT_UNSIGNED . ' NOT NULL, '
+            . self::MYSQL_CREATED_AT_COL . 'PRIMARY KEY (`record_id`, `user_id`), '
+            . 'KEY `idx_%s_fav_usr` (`user_id`, `record_id`), '
+            . 'CONSTRAINT `fk_%s_fav_rec` FOREIGN KEY (`record_id`) '
+            . self::MYSQL_FK_CASCADE . self::MYSQL_INNODB_TAIL,
+            $favTable, $this->normalizeRecordIdSqlType($recordIdSqlType), $t, $t, $tableName
+        );
+    }
+
+    /** Builds the CREATE TABLE DDL for a module's dedicated `_reads` timeline read-watermark table. */
+    public function buildCreateReadsTableDdl(
+        string $tableName, bool $isSqlite, string $recordIdSqlType = self::SQL_INT_UNSIGNED,
+    ): string {
+        $this->assertValidBaseTableName($tableName);
+        $readsTable = $tableName . '_reads';
+        if ($isSqlite) {
+            return sprintf(
+                self::SQLITE_CREATE_PREFIX . self::SQLITE_RECORD_ID_COL . 'user_id INTEGER NOT NULL, '
+                . 'last_read_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP, PRIMARY KEY (record_id, user_id))',
+                $readsTable
+            );
+        }
+        $t = $this->buildCoOwnerConstraintToken($tableName);
+        return sprintf(
+            self::MYSQL_CREATE_PREFIX . self::MYSQL_RECORD_ID_COL
+            . self::MYSQL_USER_ID_PREFIX . self::SQL_INT_UNSIGNED . ' NOT NULL, '
+            . '`last_read_at` DATETIME(6) NOT NULL DEFAULT CURRENT_TIMESTAMP(6), '
+            . 'PRIMARY KEY (`record_id`, `user_id`), '
+            . 'KEY `idx_%s_rd_usr` (`user_id`, `record_id`), '
+            . 'CONSTRAINT `fk_%s_rd_rec` FOREIGN KEY (`record_id`) '
+            . self::MYSQL_FK_CASCADE . self::MYSQL_INNODB_TAIL,
+            $readsTable, $this->normalizeRecordIdSqlType($recordIdSqlType), $t, $t, $tableName
+        );
+    }
+
+    /** Builds the CREATE TABLE DDL for a module's dedicated `_shared` emails table (`UIType 7009`). */
+    public function buildCreateSharedEmailsTableDdl(
+        string $tableName, bool $isSqlite, string $recordIdSqlType = self::SQL_INT_UNSIGNED,
+    ): string {
+        $this->assertValidBaseTableName($tableName);
+        $sharedTable = $tableName . '_shared';
+        if ($isSqlite) {
+            return sprintf(
+                self::SQLITE_CREATE_PREFIX . 'id INTEGER PRIMARY KEY AUTOINCREMENT, ' . self::SQLITE_RECORD_ID_COL
+                . "email TEXT NOT NULL, first_name TEXT NOT NULL DEFAULT '', last_name TEXT NOT NULL DEFAULT '', "
+                . 'created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP, UNIQUE (record_id, email))',
+                $sharedTable
+            );
+        }
+        $t = $this->buildCoOwnerConstraintToken($tableName);
+        return sprintf(
+            self::MYSQL_CREATE_PREFIX . '`id` ' . self::SQL_BIGINT_UNSIGNED . ' NOT NULL AUTO_INCREMENT, '
+            . self::MYSQL_RECORD_ID_COL . '`email` VARCHAR(190) NOT NULL, '
+            . "`first_name` VARCHAR(128) NOT NULL DEFAULT '', `last_name` VARCHAR(128) NOT NULL DEFAULT '', "
+            . self::MYSQL_CREATED_AT_COL . 'PRIMARY KEY (`id`), UNIQUE KEY `uk_%s_shr` (`record_id`, `email`), '
+            . 'KEY `idx_%s_shr_eml` (`email`, `record_id`), '
+            . 'CONSTRAINT `fk_%s_shr_rec` FOREIGN KEY (`record_id`) '
+            . self::MYSQL_FK_CASCADE . self::MYSQL_INNODB_TAIL,
+            $sharedTable, $this->normalizeRecordIdSqlType($recordIdSqlType), $t, $t, $t, $tableName
+        );
+    }
+
+    private function normalizeRecordIdSqlType(string $recordIdSqlType): string
+    {
+        return str_contains(strtoupper($recordIdSqlType), 'BIGINT')
+            ? self::SQL_BIGINT_UNSIGNED : self::SQL_INT_UNSIGNED;
     }
 
     /**

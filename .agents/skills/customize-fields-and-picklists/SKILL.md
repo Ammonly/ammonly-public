@@ -1,7 +1,7 @@
 ---
 name: customize-fields-and-picklists
 description: >-
-  Add custom fields, form sections, dictionary picklists, DataGrid filters, and entity relations using all 51 UITypes.
+  Add custom fields, form sections, dictionary picklists, DataGrid filters, and entity relations using all 53 UITypes.
 ---
 
 # Customize Fields, Picklists & Relations (`customize-fields-and-picklists`)
@@ -121,6 +121,8 @@ Then set `picklist_id = 10050` on the field row in `p_core_field_records`.
 | `7007` | `relation_1m` | `INT UNSIGNED` | Direct `1:M` parent entity link with modal selector. |
 | `7008` | `relation_polymorphic` | `VARCHAR(128)` | Multi-module polymorphic link (`module_name:record_id`). |
 | `7009` | `shared_emails` | `JSON` | External guest email access list for cross-tier record sharing. |
+| `7010` | `relation_mm_badges` | `VARCHAR(255)` | Read-only multi-entity M:M badges with DataGrid filter. |
+| `7011` | `virtual_relation_omnibox` | `VARCHAR(500)` | Multi-module relation omnibox backed by `7008` slots. |
 | `8001` | `badge_status` | `VARCHAR(32)` | Colored read-only status badge bound to `picklist_id`. |
 | `8002` | `json_display` | `JSON` | Syntax-highlighted read-only JSON payload viewer. |
 | `8003` | `multi_image` | `JSON` | Multi-image gallery with thumbnails. |

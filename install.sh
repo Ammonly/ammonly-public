@@ -32,6 +32,7 @@ EXTERNAL_MOUNTS=()
 SECRETS_ENV_ARGS=()
 HOTFIX_TARGET=""
 HOTFIX_TIER="panel"
+SKIP_DOCKER_REFRESH=0
 
 register_external_file_mount() {
     local raw_path="$1"
@@ -104,6 +105,9 @@ while [ "$idx" -lt "${#ARGS[@]}" ]; do
             if [ -f "$sec_file" ]; then
                 SECRETS_ENV_ARGS+=("--env-file" "$sec_file")
             fi
+            ;;
+        --status|--check|--dry-run|--help|-h|--join-token|--join-token=*|--version|-V)
+            SKIP_DOCKER_REFRESH=1
             ;;
     esac
     FORWARD_ARGS+=("$arg")
@@ -243,7 +247,7 @@ if has_valid_host_php; then
     php "$SCRIPT_DIR/bin/install" "${FORWARD_ARGS[@]}"
     INSTALL_RC=$?
     set -e
-    if [ "$INSTALL_RC" -eq 0 ] && [ "$WAS_PRE_INSTALLED" -eq 1 ]; then
+    if [ "$INSTALL_RC" -eq 0 ] && [ "$WAS_PRE_INSTALLED" -eq 1 ] && [ "$SKIP_DOCKER_REFRESH" -eq 0 ]; then
         refresh_docker_tier_after_hotfix "all"
     fi
     exit "$INSTALL_RC"
@@ -292,7 +296,7 @@ docker run --rm "${TTY_FLAGS[@]}" \
     php "$SCRIPT_DIR/bin/install" "${FORWARD_ARGS[@]}"
 INSTALL_RC=$?
 set -e
-if [ "$INSTALL_RC" -eq 0 ] && [ "$WAS_PRE_INSTALLED" -eq 1 ]; then
+if [ "$INSTALL_RC" -eq 0 ] && [ "$WAS_PRE_INSTALLED" -eq 1 ] && [ "$SKIP_DOCKER_REFRESH" -eq 0 ]; then
     refresh_docker_tier_after_hotfix "all"
 fi
 exit "$INSTALL_RC"

@@ -68,7 +68,7 @@
         <div class="d-flex align-items-center justify-content-between">
             <div>
                 <span class="text-secondary small text-uppercase fw-bold letter-spacing-1">
-                    {{ 'now'|date('l, d F') }}
+                    {{ 'now'|localized_long_date(current_user_timezone()) }}
                 </span>
                 <h1 class="h2 fw-bold mb-0 text-body" id="mobile-launcher-title">
                     {% set cu_mob = current_user() %}
@@ -78,7 +78,8 @@
             </div>
             <span class="badge bg-primary-subtle text-primary-emphasis border border-primary-subtle px-2.5 py-1.5
                          rounded-pill">
-                <i class="bi bi-phone me-1" aria-hidden="true"></i>Mobile
+                <i class="bi bi-phone me-1" aria-hidden="true"></i>
+                {{- 'app.mobile_badge'|trans('app')|default('Mobile') -}}
             </span>
         </div>
     </div>

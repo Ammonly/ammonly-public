@@ -150,7 +150,7 @@ final readonly class InvoiceTaxSummaryCalculator
             'discount_percent' => $discPct->toScale(2, RoundingMode::HalfUp)->__toString(),
             'discount_amount' => $discountAmount->toScale(2, RoundingMode::HalfUp)->__toString(),
             'net_amount' => $net->__toString(),
-            'tax_code' => $line->taxCode,
+            'tax_code' => Fa3TaxCodeNormalizer::toFa3RateCode($line->taxCode),
             'tax_percent' => $rate->toScale(2, RoundingMode::HalfUp)->__toString(),
             'tax_amount' => $tax->__toString(),
             'gross_amount' => $gross->__toString(),
@@ -382,18 +382,6 @@ final readonly class InvoiceTaxSummaryCalculator
 
     private function resolveBucketGroup(string $taxCode): string
     {
-        return match (strtoupper(trim($taxCode))) {
-            '23', '22' => '23',
-            '8', '7' => '8',
-            '5' => '5',
-            '4', '3' => 'taxi',
-            '0 WDT' => '0_wdt',
-            '0 EX' => '0_ex',
-            'ZW' => 'zw',
-            'NP I' => 'np_i',
-            'NP II' => 'np_ii',
-            'OO' => 'oo',
-            default => '0_kr',
-        };
+        return Fa3TaxCodeNormalizer::toBucketGroup($taxCode);
     }
 }

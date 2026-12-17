@@ -8,6 +8,7 @@ namespace App\Modules\Shop\Checkout\Application\Service;
 
 defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
+use App\Shared\Domain\Validation\TaxIdentifierValidator;
 use InvalidArgumentException;
 
 /**
@@ -19,8 +20,14 @@ final class ShopInputSanitizer
 {
     private const string NON_DIGITS_PATTERN = '/\D/';
 
+    /** @var list<string> EU member-state VAT country prefixes for bare domestic B2B VAT normalization. */
+    private const array EU_VAT_COUNTRIES = [
+        'AT', 'BE', 'BG', 'CY', 'CZ', 'DE', 'DK', 'EE', 'EL', 'ES', 'FI', 'FR', 'GR', 'HR',
+        'HU', 'IE', 'IT', 'LT', 'LU', 'LV', 'MT', 'NL', 'PT', 'RO', 'SE', 'SI', 'SK',
+    ];
+
     /**
-     * Validates Polish NIP tax identifier using modulo 11 checksum weights.
+     * Validates Polish NIP tax identifier using modulo 11 checksum weights (rejecting `0000000000`).
      *
      * @param string|null $rawNip
      * @return string|null 10-digit clean NIP or null if input was empty
@@ -28,87 +35,69 @@ final class ShopInputSanitizer
      */
     public static function validateAndFormatNip(?string $rawNip): ?string
     {
-        if ($rawNip === null) {
+        if ($rawNip === null || trim($rawNip) === '') {
             return null;
         }
 
-        $clean = preg_replace(self::NON_DIGITS_PATTERN, '', $rawNip);
-        if ($clean === null || $clean === '') {
-            return null;
-        }
-
-        if (strlen($clean) !== 10) {
+        $digitsOnly = (string) preg_replace(self::NON_DIGITS_PATTERN, '', $rawNip);
+        if (strlen($digitsOnly) !== 10) {
             throw new InvalidArgumentException(
-                'Tax ID (NIP) must consist of exactly 10 digits (provided: ' . substr($clean, 0, 16) . ').'
+                'Tax ID (NIP) must consist of exactly 10 digits (provided: ' . substr($digitsOnly, 0, 16) . ').'
             );
         }
 
-        $weights = [6, 5, 7, 2, 3, 4, 5, 6, 7];
-        $sum = 0;
-        for ($i = 0; $i < 9; $i++) {
-            $sum += (int) $clean[$i] * $weights[$i];
-        }
-
-        $control = $sum % 11;
-        if ($control === 10 || $control !== (int) $clean[9]) {
+        $normalized = TaxIdentifierValidator::normalizePolishNip($rawNip);
+        if ($normalized === null) {
             throw new InvalidArgumentException(
                 'The provided Tax ID (NIP) is invalid (checksum mismatch).'
             );
         }
 
-        return $clean;
+        return $normalized;
     }
 
     /**
-     * Validates and formats domestic (PL NIP) or international/EU B2B VAT identification number.
+     * Validates and formats domestic (`PL` NIP only when prefixed with `PL` or `$countryCode === 'PL'`)
+     * or international/EU B2B tax identification numbers without regional `PL` assumptions.
      *
-     * @param string|null $rawVat Raw VAT/NIP input.
+     * @param string|null $rawVat Raw VAT/Tax ID input.
      * @param string $countryCode ISO-2 country code of the company or delivery.
-     * @return string|null Normalized VAT identifier or null when empty.
-     * @throws InvalidArgumentException When the VAT identifier is structurally invalid.
+     * @return string|null Normalized VAT/Tax identifier or null when empty.
+     * @throws InvalidArgumentException When the VAT/Tax identifier is structurally invalid.
      */
     public static function validateAndFormatVatId(?string $rawVat, string $countryCode = ''): ?string
     {
-        $clean = $rawVat !== null ? strtoupper((string) preg_replace('/[^A-Za-z0-9]/', '', $rawVat)) : '';
-        if ($clean === '') {
+        if ($rawVat === null || trim($rawVat) === '') {
             return null;
         }
 
-        return self::resolveFormattedVatId($clean, strtoupper(trim($countryCode)));
+        $trimmed = trim($rawVat);
+        $country = strtoupper(trim($countryCode));
+        $compact = strtoupper((string) preg_replace('/[\s\-]/', '', $trimmed));
+        $strippedPunct = strtoupper((string) preg_replace('/[\s\-.\/]/', '', $trimmed));
+
+        if (str_starts_with($compact, 'PL') || str_starts_with($strippedPunct, 'PL') || $country === 'PL') {
+            return self::validateAndFormatNip($trimmed);
+        }
+
+        if (!TaxIdentifierValidator::isValidInternationalTaxId($trimmed, $country !== '' ? $country : null)) {
+            throw new InvalidArgumentException('The provided VAT/Tax ID is invalid.');
+        }
+
+        return self::formatValidatedInternationalVatId($trimmed, $compact, $country);
     }
 
-    private static function resolveFormattedVatId(string $clean, string $country): ?string
+    private static function formatValidatedInternationalVatId(string $trimmed, string $compact, string $country): string
     {
-        if (str_starts_with($clean, 'PL')) {
-            return self::validateAndFormatNip(substr($clean, 2));
+        if (preg_match('/^[A-Z]{2}[A-Z0-9]{5,14}$/', $compact) === 1) {
+            return $compact;
         }
 
-        if (preg_match('/^[A-Z]{2}[A-Z0-9]{5,12}$/', $clean) === 1 && preg_match('/\d/', substr($clean, 2)) === 1) {
-            return $clean;
+        if (in_array($country, self::EU_VAT_COUNTRIES, true) && preg_match('/^[A-Z0-9]{5,14}$/', $compact) === 1) {
+            return $country . $compact;
         }
 
-        return self::resolveFallbackVatId($clean, $country);
-    }
-
-    private static function resolveFallbackVatId(string $clean, string $country): ?string
-    {
-        if ($country === 'PL' || ($country === '' && ctype_digit($clean) && strlen($clean) === 10)) {
-            return self::validateAndFormatNip($clean);
-        }
-
-        if (
-            $country !== ''
-            && preg_match('/^[A-Z0-9]{5,14}$/', $clean) === 1
-            && preg_match('/\d/', $clean) === 1
-        ) {
-            return $country . $clean;
-        }
-
-        if (ctype_digit($clean)) {
-            return self::validateAndFormatNip($clean);
-        }
-
-        throw new InvalidArgumentException('The provided VAT/Tax ID is invalid.');
+        return strtoupper((string) preg_replace('/\s+/', ' ', $trimmed));
     }
 
     /**

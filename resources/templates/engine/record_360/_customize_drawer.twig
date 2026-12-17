@@ -1,0 +1,107 @@
+{# For full copyright and license information, please see the LICENSE.md file. #}
+
+{#
+  @file resources/templates/engine/record_360/_customize_drawer.twig
+  @description Centered compact modal allowing users to switch 360° layout archetypes (3-Column CRM
+               vs 2-Column Operational), reorder/highlight/toggle related module blocks, and toggle system sections.
+#}
+<div class="modal fade engine-r360-customizer-drawer"
+     tabindex="-1"
+     id="r360-customize-drawer-{{ record_id|e('html_attr') }}"
+     data-r360-customizer="1"
+     data-module="{{ module.name|e('html_attr') }}"
+     data-view-slug="{{ (ws.view_slug|default(active_record_view_slug|default('summary_360')))|e('html_attr') }}"
+     aria-labelledby="r360-customize-title-{{ record_id|e('html_attr') }}"
+     aria-hidden="true">
+    <div class="modal-dialog modal-lg modal-dialog-centered modal-dialog-scrollable">
+        <div class="modal-content shadow-xl border border-secondary-subtle">
+            <div class="modal-header bg-body-tertiary border-bottom py-2 px-3">
+                <div class="hstack gap-2">
+                    <span class="avatar avatar-xs bg-primary-lt text-primary rounded" aria-hidden="true">
+                        <i class="bi bi-sliders"></i>
+                    </span>
+                    <h2 class="modal-title h5 m-0 fw-semibold"
+                        id="r360-customize-title-{{ record_id|e('html_attr') }}">
+                        {{ 'Customize Record View'|trans('app')|default('Customize Record View') }}
+                    </h2>
+                </div>
+                <button type="button"
+                        class="btn-close"
+                        data-bs-dismiss="modal"
+                        aria-label="{{ 'close'|trans('action')|default('Close') }}"></button>
+            </div>
+
+            <div class="px-3 py-2 border-bottom bg-body hstack gap-2 flex-wrap">
+                <label class="small fw-semibold text-body-secondary text-nowrap mb-0"
+                       for="r360-archetype-select-{{ record_id|e('html_attr') }}">
+                    {{ 'Column Layout Archetype'|trans('app')|default('Column Layout Archetype') }}:
+                </label>
+                <select class="form-select form-select-sm w-auto flex-grow-1"
+                        id="r360-archetype-select-{{ record_id|e('html_attr') }}"
+                        data-r360-role="archetype-select">
+                    <option value="crm_three_column"
+                            {{ (ws.layout_archetype|default('crm_three_column')) == 'crm_three_column'
+                                ? 'selected' : '' }}>
+                        {{ '3-Column CRM (Fields | Communication | Relations)'|trans('app')
+                            |default('3-Column CRM (Fields | Communication | Relations)') }}
+                    </option>
+                    <option value="ops_two_column"
+                            {{ (ws.layout_archetype|default('crm_three_column')) == 'ops_two_column'
+                                ? 'selected' : '' }}>
+                        {{ '2-Column Operational (Main 8/12 | Side Rail 4/12)'|trans('app')
+                            |default('2-Column Operational (Main 8/12 | Side Rail 4/12)') }}
+                    </option>
+                </select>
+            </div>
+
+            <div class="modal-body p-2.5 vstack gap-2.5">
+                <div>
+                    <div class="hstack justify-content-between mb-1 px-1">
+                        <span class="fw-semibold fs-xs text-uppercase text-body-secondary">
+                            {{ 'Related Module Blocks'|trans('app')|default('Related Module Blocks') }}
+                        </span>
+                        <span class="text-body-secondary fs-xs">
+                            {{ 'r360_customizer_relations_order_hint'|trans('app')
+                                |default('Drag to reorder, star to spotlight, or toggle visibility.') }}
+                        </span>
+                    </div>
+                    <div class="engine-fld-cust-grid" data-r360-role="relation-blocks-list">
+                        <div class="py-2 px-3 text-center text-body-secondary small">
+                            {{ 'loading'|trans('app')|default('Loading...') }}
+                        </div>
+                    </div>
+                </div>
+
+                <div>
+                    <div class="fw-semibold fs-xs text-uppercase text-body-secondary mb-1 px-1">
+                        {{ 'System Workspace Sections'|trans('app')|default('System Workspace Sections') }}
+                    </div>
+                    <div class="engine-fld-cust-grid" data-r360-role="system-blocks-list"></div>
+                </div>
+            </div>
+
+            <div class="modal-footer border-top py-2 px-3 bg-body-tertiary justify-content-between">
+                <button type="button"
+                        class="btn btn-sm btn-ghost-danger"
+                        data-r360-role="reset-preferences">
+                    <i class="bi bi-arrow-counterclockwise me-1" aria-hidden="true"></i>
+                    <span>{{ 'Reset to default'|trans('action')|default('Reset to default') }}</span>
+                </button>
+                <div class="hstack gap-2">
+                    <button type="button"
+                            class="btn btn-sm btn-ghost-secondary"
+                            data-bs-dismiss="modal">
+                        {{ 'cancel'|trans('action')|default('Cancel') }}
+                    </button>
+                    <button type="button"
+                            class="btn btn-sm btn-primary"
+                            data-r360-role="save-preferences">
+                        <i class="bi bi-check-lg me-1" aria-hidden="true"></i>
+                        <span>{{ 'save'|trans('action')|default('Save') }}</span>
+                    </button>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+

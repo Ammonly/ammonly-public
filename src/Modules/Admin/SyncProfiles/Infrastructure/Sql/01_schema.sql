@@ -182,6 +182,10 @@ CREATE TABLE IF NOT EXISTS `h_mod_emails_records` (
   `ticket_id` int(10) unsigned DEFAULT NULL,
   `company_id` int(10) unsigned DEFAULT NULL,
   `contact_id` int(10) unsigned DEFAULT NULL,
+  `related_party_ref` varchar(64) DEFAULT NULL,
+  `contact_ref` varchar(64) DEFAULT NULL,
+  `process_ref` varchar(64) DEFAULT NULL,
+  `subprocess_ref` varchar(64) DEFAULT NULL,
   `direction` varchar(16) NOT NULL DEFAULT 'inbound',
   `from_name` varchar(128) DEFAULT NULL,
   `from_email` varchar(128) NOT NULL DEFAULT '',
@@ -206,6 +210,18 @@ CREATE TABLE IF NOT EXISTS `h_mod_emails_records` (
   PRIMARY KEY (`id`),
   KEY `idx_h_emails_ticket` (`ticket_id`),
   KEY `idx_h_emails_crm_id` (`crm_email_id`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE IF NOT EXISTS `h_mod_emails_records_relations` (
+  `record_id` int(10) unsigned NOT NULL,
+  `field_key` varchar(32) NOT NULL,
+  `target_module_id` smallint(5) unsigned NOT NULL,
+  `target_record_id` bigint(20) unsigned NOT NULL,
+  PRIMARY KEY (`record_id`,`field_key`),
+  KEY `idx_h_eml_rel_tgt` (`target_module_id`,`target_record_id`,`record_id`),
+  KEY `idx_h_eml_rel_fld` (`field_key`,`target_module_id`,`target_record_id`,`record_id`),
+  CONSTRAINT `fk_h_eml_rel_rec` FOREIGN KEY (`record_id`)
+    REFERENCES `h_mod_emails_records` (`id`) ON DELETE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 -- Seed Baseline Profile 1: Default CRM <-> Helpdesk Sync

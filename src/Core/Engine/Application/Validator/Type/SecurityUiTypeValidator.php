@@ -52,7 +52,8 @@ final readonly class SecurityUiTypeValidator
             'encrypted_string', 'encrypted', '1030' => $this->validateEncrypted($field, $value),
             'qrcode', 'qr_code', '1020'             => $this->validateQrCode($field, $value),
             'editor_fullscreen', 'zen_editor', '1019' => $this->validateEditor($field, $value),
-            'virtual_composite', '1010'             => $this->validateVirtualComposite($field),
+            'virtual_composite', '1010',
+            'virtual_relation_omnibox', '7011'        => $this->validateVirtualComposite($field),
             default => null,
         };
     }

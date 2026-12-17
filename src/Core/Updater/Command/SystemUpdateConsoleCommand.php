@@ -9,23 +9,20 @@ namespace App\Core\Updater\Command;
 defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
 use App\Core\Database\FallbackPdoResolver;
-use App\Core\Installer\Service\MetadataCatalogSyncService;
-use App\Core\Installer\Service\TierPhysicalTableSynchronizer;
+use App\Core\Installer\Service\{MetadataCatalogSyncService, TierPhysicalTableSynchronizer};
 use App\Core\Tier\Domain\Model\AppTier;
 use App\Core\Updater\Exception\UpdaterException;
 use App\Core\Updater\Security\KeyRing\JsonFileKeyRing;
-use App\Core\Updater\Service\DeclarativeSchemaSynchronizer;
-use App\Core\Updater\Service\PostUpdateFinalizerService;
-use App\Core\Updater\Service\PreUpdateCheckService;
-use App\Core\Updater\Service\UpdateManagerService;
+use App\Core\Updater\Service\{
+    DeclarativeSchemaSynchronizer, PostUpdateFinalizerService, PreUpdateCheckService,
+    UpdateManagerService, UpdateStatePersistenceService,
+};
 use Exception;
 use PDO;
-use Symfony\Component\Console\Command\Command;
-use Symfony\Component\Console\Input\InputArgument;
-use Symfony\Component\Console\Input\InputInterface;
-use Symfony\Component\Console\Input\InputOption;
-use Symfony\Component\Console\Output\OutputInterface;
-use Symfony\Component\Console\Style\SymfonyStyle;
+use Symfony\Component\Console\{
+    Command\Command, Input\InputArgument, Input\InputInterface, Input\InputOption,
+    Output\OutputInterface, Style\SymfonyStyle,
+};
 
 /**
  * Console command for applying platform updates and auditing/healing database schema drift.
@@ -166,23 +163,19 @@ final class SystemUpdateConsoleCommand extends Command
 
     private function runSchemaCheck(InputInterface $input, SymfonyStyle $io): int
     {
-        $synchronizer = $this->resolveSchemaSynchronizer($input);
-        if ($synchronizer === null) {
+        if (($synchronizer = $this->resolveSchemaSynchronizer($input)) === null) {
             $io->error('DeclarativeSchemaSynchronizer is not configured with a database connection.');
             return Command::FAILURE;
         }
-        $driftItems = $synchronizer->check();
-        if ($driftItems === []) {
+        if (($driftItems = $synchronizer->check()) === []) {
             $io->success('Database schema is 100% in sync with canonical base SQL files.');
             return Command::SUCCESS;
         }
         $rows = array_map(
-            static fn($i): array => [$i->operation, $i->tableName, $i->targetName, $i->fixSql],
-            $driftItems
+            static fn($i): array => [$i->operation, $i->tableName, $i->targetName, $i->fixSql], $driftItems
         );
         $io->table(['Operation', 'Table', 'Target', 'Fix SQL'], $rows);
         $io->warning(sprintf('Detected %d schema drift item(s). Run with --fix-schema to heal.', count($driftItems)));
-
         return Command::FAILURE;
     }
 
@@ -243,19 +236,13 @@ final class SystemUpdateConsoleCommand extends Command
         }
 
         $envPass = $this->readEnvString('AMMONLY_DB_ADMIN_PASS');
-        $resolved = null;
-        if ($envPass !== '') {
-            $resolved = $envPass;
-        } elseif ($cliPass !== '') {
-            $resolved = $cliPass;
-        }
+        $fallbackPass = $cliPass !== '' ? $cliPass : null;
+        $resolved = $envPass !== '' ? $envPass : $fallbackPass;
         if ($resolved === null && $adminUser !== '' && $input->isInteractive() && !$force) {
             $prompted = $io->askHidden(
                 sprintf('Enter password for privileged DB user "%s" (leave empty to skip)', $adminUser)
             );
-            if (is_string($prompted) && $prompted !== '') {
-                $resolved = $prompted;
-            }
+            $resolved = (is_string($prompted) && $prompted !== '') ? $prompted : null;
         }
 
         return $resolved;
@@ -268,7 +255,6 @@ final class SystemUpdateConsoleCommand extends Command
                 return $candidate;
             }
         }
-
         return '';
     }
 
@@ -283,20 +269,15 @@ final class SystemUpdateConsoleCommand extends Command
     {
         if (!is_file($packagePath)) {
             $io->error(sprintf('Update package file not found: %s', $packagePath));
-
             return Command::FAILURE;
         }
-
         $io->title('Ammonly Platform Updater');
         $io->text(sprintf('Package: <info>%s</info>', $packagePath));
         $io->text(sprintf('Profile: <comment>%s</comment>', $profile));
-
         if (!$force && !$io->confirm('Are you sure you want to apply this platform update?', true)) {
             $io->warning('Update cancelled by user.');
-
             return Command::SUCCESS;
         }
-
         return null;
     }
 
@@ -361,12 +342,10 @@ final class SystemUpdateConsoleCommand extends Command
         if (!is_file($keyRingPath) || !is_readable($keyRingPath)) {
             throw new UpdaterException(sprintf('Updater keyring file not found or unreadable: %s', $keyRingPath));
         }
-
         $keyRingData = json_decode((string) file_get_contents($keyRingPath), true);
         if (!is_array($keyRingData)) {
             throw new UpdaterException(sprintf('Invalid JSON in updater keyring file: %s', $keyRingPath));
         }
-
         $keyRing = JsonFileKeyRing::fromArray($keyRingData);
         if ($keyRing->getAllKeys() === []) {
             throw new UpdaterException('Updater keyring contains no trusted cryptographic keys.');
@@ -374,8 +353,17 @@ final class SystemUpdateConsoleCommand extends Command
 
         $pdo = FallbackPdoResolver::resolveSchemaAdminConnection($this->pdo, $adminUser, $adminPass)
             ?? FallbackPdoResolver::resolveDefaultConnection();
-        $tierSync = $pdo !== null ? new TierPhysicalTableSynchronizer() : null;
         $resolvedProfile = $profile !== '' ? $profile : 'panel';
+        $targetTier = AppTier::tryFromProfile($resolvedProfile) ?? AppTier::from('panel');
+        $baselineVersion = (new UpdateStatePersistenceService($this->projectRoot, $pdo, null, $targetTier))
+            ->resolveCurrentVersion();
+        if ($baselineVersion === null || trim($baselineVersion) === '') {
+            throw new UpdaterException(
+                'Cannot execute platform update: currently installed system version is unreadable from database '
+                . 'and baseline manifest (anti-downgrade fail-close guard).'
+            );
+        }
+        $tierSync = $pdo !== null ? new TierPhysicalTableSynchronizer() : null;
         $finalizer = ($pdo !== null || $this->schemaSynchronizer !== null)
             ? new PostUpdateFinalizerService(
                 $this->projectRoot, $pdo, $this->schemaSynchronizer, $tierSync, true, $resolvedProfile
@@ -391,7 +379,7 @@ final class SystemUpdateConsoleCommand extends Command
             pdo: $pdo,
             postUpdateFinalizer: $finalizer,
             requireDetachedEnvelope: false,
-            targetTier: AppTier::tryFromProfile($resolvedProfile) ?? AppTier::from('panel')
+            targetTier: $targetTier
         );
     }
 }

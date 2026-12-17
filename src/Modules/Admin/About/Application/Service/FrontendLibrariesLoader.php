@@ -27,7 +27,7 @@ final class FrontendLibrariesLoader
     private const array FRONTEND_LIBRARIES = [
         [
             'name'        => 'tabler/tabler',
-            'version'     => '1.8.2',
+            'version'     => '1.8.4',
             'license'     => 'MIT',
             'type'        => 'frontend-ui',
             'category'    => 'frontend',
@@ -126,7 +126,7 @@ final class FrontendLibrariesLoader
         ],
         [
             'name'        => 'vkurko/calendar',
-            'version'     => '5.23.0',
+            'version'     => '5.24.0',
             'license'     => 'MIT',
             'type'        => 'frontend-calendar',
             'category'    => 'frontend',

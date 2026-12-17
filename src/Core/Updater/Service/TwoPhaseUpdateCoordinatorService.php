@@ -13,6 +13,7 @@ use App\Core\Updater\Contract\KeyRingInterface;
 use App\Core\Updater\Dto\UpdateManifestDto;
 use App\Core\Updater\Exception\UpdaterException;
 use App\Core\Updater\Infrastructure\Repository\SqlSystemVersionRepository;
+use App\Core\Updater\Security\KeyRing\{JsonFileKeyRing, TufKeyringPersistenceHelper};
 use App\Core\Updater\Security\ZipSecurityGuard;
 use Error;
 use Exception;
@@ -80,7 +81,7 @@ final readonly class TwoPhaseUpdateCoordinatorService
             return $this->executeLockedFilePhase($manifest, $fileOps, $rollback, $stateService, $lock, $log, [
                 'staged' => $staged, 'staging_dir' => $stagingDir, 'current_version' => $currentVersion,
                 'started_ms' => $startedMs, 'actor_id' => $actorId, 'applied_by' => $appliedBy,
-                'tier' => $tier, 'log_entries' => &$executionLog,
+                'tier' => $tier, 'log_entries' => &$executionLog, 'effective_ring' => $verified['effective_ring'],
             ]);
         } finally {
             $fileOps->cleanStaging($stagingDir);
@@ -117,6 +118,10 @@ final readonly class TwoPhaseUpdateCoordinatorService
             $nowMs = (int) round(hrtime(true) / 1_000_000);
             $durationMs = max(1, $nowMs - (int) ($state['started_ms'] ?? $nowMs));
             $recordId = $this->recordFinalizedVersion($stateService, $tier, $state, $schemaChanges, $durationMs, $log);
+            $rotRing = is_array($state['rotated_keyring'] ?? null)
+                ? JsonFileKeyRing::fromArray($state['rotated_keyring'])
+                : null;
+            TufKeyringPersistenceHelper::persistCommittedRotation($this->projectRoot, $this->keyRing, $rotRing);
             $installedManifest = $stateService->loadInstalledManifest();
             if ($installedManifest !== null) {
                 PostUpdateFinalizerService::supersedeCoveredHotfixes($this->pdo, $installedManifest, $tier);
@@ -180,7 +185,7 @@ final readonly class TwoPhaseUpdateCoordinatorService
             if ($this->pdo !== null) {
                 $log('db_backup', 'Creating consistent pre-update SQL database snapshot...');
                 $sqlBackupPath = (new DatabaseBackupService($this->pdo, $backupDir))
-                    ->createBackup('pre_update_' . $manifest->version);
+                    ->createBackup($manifest->version, DatabaseBackupService::PREFIX_PRE_UPDATE);
             }
 
             $log('files_apply', 'Applying atomic file replacements and orphan cleanup...');
@@ -192,6 +197,8 @@ final readonly class TwoPhaseUpdateCoordinatorService
             $finalizeToken = bin2hex(random_bytes(16));
             $stateFile = $this->resolveFinalizeStateFile($finalizeToken);
             FileHelper::ensureDirectory(dirname($stateFile), 0700);
+            $effRing = $ctx['effective_ring'] ?? null;
+            $rotArr = ($effRing instanceof JsonFileKeyRing && $effRing !== $this->keyRing) ? $effRing->toArray() : null;
             file_put_contents($stateFile, (string) json_encode([
                 'finalize_token' => $finalizeToken, 'actor_id' => $ctx['actor_id'], 'applied_by' => $ctx['applied_by'],
                 'target_tier' => $ctx['tier']->value, 'manifest_tier' => $manifest->targetTier,
@@ -204,6 +211,7 @@ final readonly class TwoPhaseUpdateCoordinatorService
                 'release_overlay_cleaned' => $cleanedRel, 'release_overlay_backup' => $relOverlaySnap,
                 'backup_path' => $backupPath, 'sql_backup_path' => $sqlBackupPath, 'started_ms' => $ctx['started_ms'],
                 'expires_at' => time() + self::FINALIZE_TTL_SECONDS, 'execution_log' => $ctx['log_entries'],
+                'rotated_keyring' => $rotArr,
             ], JSON_PRETTY_PRINT));
             @chmod($stateFile, 0600);
 

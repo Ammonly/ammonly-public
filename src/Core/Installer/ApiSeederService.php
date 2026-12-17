@@ -19,7 +19,6 @@ use App\Core\Engine\Application\Service\PrefixGeneratorService;
 use App\Core\Engine\Application\Service\UniversalCrudCollaborators;
 use App\Core\Engine\Application\Service\UniversalCrudService;
 use App\Core\Engine\Application\Transformer\DefaultTransformersFactory;
-use App\Core\Engine\Application\Transformer\UiTypeTransformerPipeline;
 use App\Core\Engine\Application\Validator\UniversalValidationEngine;
 use App\Core\Engine\Domain\Model\PermissionContext;
 use App\Core\Engine\Application\Persistence\UniversalPersistenceManager;
@@ -113,9 +112,7 @@ final readonly class ApiSeederService
         $guard = new PermissionGuard($accessRepo, $profileRepo);
         $queryBuilder = new UniversalQueryBuilder($pdo, new RelationResolver($pdo));
         $persistence = new UniversalPersistenceManager($pdo, null, $resolvedPrefix);
-        $transformers = new UiTypeTransformerPipeline(
-            \App\Core\Engine\Application\Transformer\DefaultTransformersFactory::createDefaultTransformers()
-        );
+        $transformers = DefaultTransformersFactory::createPipeline();
         $validator = new UniversalValidationEngine($pdo);
         $auditRepo = new SqlAuditRepository($pdo, $resolvedPrefix);
         $engineSettings = new EngineSettings($pdo, $resolvedPrefix);

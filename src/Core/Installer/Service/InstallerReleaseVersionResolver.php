@@ -10,6 +10,7 @@ defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
 use App\Core\Database\Security\SqlIdentifierValidator;
 use App\Core\Updater\Domain\Repository\SystemVersionRepositoryInterface;
+use App\Core\Updater\Security\KeyRing\TufKeyringPersistenceHelper;
 use App\Core\Updater\Service\SystemVersionBaselineRepairService;
 use Exception;
 use PDO;
@@ -170,5 +171,6 @@ final readonly class InstallerReleaseVersionResolver
         if (!is_file($defaultDest)) {
             @copy($manifestSrc, $defaultDest);
         }
+        TufKeyringPersistenceHelper::ensureTrustedKeyringInitialized($root);
     }
 }

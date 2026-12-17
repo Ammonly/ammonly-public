@@ -8,6 +8,7 @@ namespace App\Core\Sync\Application\Listener;
 
 defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
+use App\Core\Database\Transaction\SqlTransactionManager;
 use App\Core\Engine\Domain\Event\RecordCreatedEvent;
 use App\Core\Engine\Domain\Event\RecordDeletedEvent;
 use App\Core\Engine\Domain\Event\RecordUpdatedEvent;
@@ -53,25 +54,40 @@ final readonly class SyncRecordLifecycleListener
 
     public function onRecordCreated(RecordCreatedEvent $event): void
     {
-        $this->processEvent($event->moduleName, $event->recordId, $event->payload, 'create');
+        SqlTransactionManager::scheduleAfterCommit(
+            $this->pdo,
+            function () use ($event): void {
+                $this->processEvent($event->moduleName, $event->recordId, $event->payload, 'create');
+            }
+        );
     }
 
     public function onRecordUpdated(RecordUpdatedEvent $event): void
     {
-        if (SharedRecordPolicy::isUnshareTransition($event->diff)) {
-            $this->dispatchUnshareSync($event->moduleName, $event->recordId);
+        SqlTransactionManager::scheduleAfterCommit($this->pdo, function () use ($event): void {
+            if (SharedRecordPolicy::isUnshareTransition($event->diff)) {
+                $this->dispatchUnshareSync($event->moduleName, $event->recordId);
 
-            return;
-        }
+                return;
+            }
 
-        $newData = [];
-        foreach ($event->diff as $fieldKey => $change) {
-            $newData[$fieldKey] = $change['new'] ?? null;
-        }
-        $this->processEvent($event->moduleName, $event->recordId, $newData, 'update');
+            $newData = [];
+            foreach ($event->diff as $fieldKey => $change) {
+                $newData[$fieldKey] = $change['new'] ?? null;
+            }
+            $this->processEvent($event->moduleName, $event->recordId, $newData, 'update');
+        });
     }
 
     public function onRecordDeleted(RecordDeletedEvent $event): void
+    {
+        SqlTransactionManager::scheduleAfterCommit(
+            $this->pdo,
+            fn() => $this->processDeleteAfterCommit($event)
+        );
+    }
+
+    private function processDeleteAfterCommit(RecordDeletedEvent $event): void
     {
         if (
             SyncExecutionContext::isOriginatingFromSync()

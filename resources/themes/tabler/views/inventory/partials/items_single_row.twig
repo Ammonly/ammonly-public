@@ -294,7 +294,7 @@
         </td>
 
         <td class="text-end font-monospace align-middle text-secondary">
-            {{ item.unit_price_after_discount|default(item.unit_price)|number_format(2, '.', ' ') }}
+            {{ item.unit_price_after_discount|default(item.unit_price)|user_number(2) }}
         </td>
     {% else %}
         <input type="hidden" name="items[{{ index }}][discount_amount]" value="0.00">
@@ -303,23 +303,23 @@
 
     {% set margin_tooltip %}
         {{ 'Margin'|trans('inventory')|default('Margin') }}:
-        {{ item.margin_percent|default(0)|number_format(1, '.', '') }}%,
+        {{ item.margin_percent|default(0)|user_number(1) }}%,
         {{ 'Markup'|trans('inventory')|default('Markup') }}:
-        {{ item.markup_percent|default(0)|number_format(1, '.', '') }}%
+        {{ item.markup_percent|default(0)|user_number(1) }}%
     {% endset %}
     <td class="text-end font-monospace align-middle text-secondary small"
         data-bs-toggle="tooltip"
         data-bs-placement="top"
         title="{{ margin_tooltip|trim|e('html_attr') }}">
-        {{ item.margin_percent|number_format(0, '.', '') }} %
+        {{ item.margin_percent|user_number(0) }} %
     </td>
 
     <td class="text-end font-monospace align-middle text-secondary">
-        {{ item.margin_amount|number_format(2, '.', ' ') }}
+        {{ item.margin_amount|user_number(2) }}
     </td>
 
     <td class="text-end font-monospace fw-bold align-middle">
-        {{ item.price_after_discount|number_format(2, '.', ' ') }}
+        {{ item.price_after_discount|user_number(2) }}
     </td>
 
     {% if show_taxes %}
@@ -350,7 +350,7 @@
         </td>
 
         <td class="text-end font-monospace fw-bold text-primary align-middle">
-            {{ item.gross_amount|number_format(2, '.', ' ') }}
+            {{ item.gross_amount|user_number(2) }}
         </td>
     {% else %}
         <input type="hidden" name="items[{{ index }}][tax_percent]" value="0">

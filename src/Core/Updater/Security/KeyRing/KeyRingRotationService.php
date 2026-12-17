@@ -19,11 +19,7 @@ use ZipArchive;
 
 /**
  * Verifies and applies TUF-inspired `keyring_rotation.json` bundles signed by an offline `root` key.
- *
- * Rejects tampered embedded ZIP envelopes BEFORE `ZipArchive::open()` and persists keyring updates atomically
- * only after full archive and manifest validation succeed.
- *
- * @package App\Core\Updater\Security\KeyRing
+ * Rejects tampered embedded ZIP envelopes BEFORE `ZipArchive::open()`.
  */
 final readonly class KeyRingRotationService
 {
@@ -38,11 +34,7 @@ final readonly class KeyRingRotationService
         $this->registry = $registry ?? new SignatureAlgorithmRegistry();
     }
 
-    /**
-     * Builds canonical JSON string signed by an offline `root` key with deterministic recursive key sorting.
-     *
-     * @param array<string, mixed> $rotationData
-     */
+    /** @param array<string, mixed> $rotationData */
     public static function buildSignablePayload(array $rotationData): string
     {
         $clean = $rotationData;
@@ -67,11 +59,7 @@ final readonly class KeyRingRotationService
         return $value;
     }
 
-    /**
-     * Verifies pre-parser embedded ZIP envelope + Structural Guard + optional `root`-signed keyring rotation.
-     *
-     * @param list<string> $allowedRoles
-     */
+    /** @param list<string> $allowedRoles */
     public function verifyEnvelopeAndRotateIfPresent(
         string $zipPath,
         ?KeyRingInterface $initialRing,
@@ -88,7 +76,7 @@ final readonly class KeyRingRotationService
         }
 
         $verifier = new PackageEnvelopeVerifier($this->registry, $this->simulatedNow);
-        $preRoles = array_values(array_unique([...$allowedRoles, KeyRingEntryDto::ROLE_ROOT]));
+        $preRoles = array_values(array_unique($allowedRoles));
         $status = $verifier->inspectEmbeddedEnvelopeStatus($zipPath, $initialRing, $preRoles);
         if ($status === 'invalid') {
             throw new UpdaterException(
@@ -130,6 +118,7 @@ final readonly class KeyRingRotationService
         }
         $formatted = (string) json_encode($effectiveRing->toArray(), JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES) . "\n";
         AtomicFileWriter::writeAtomically($persistPath, $formatted, 0644);
+        TufKeyringPersistenceHelper::syncCompanionArtifactsForLiveKeyringPath($persistPath, $effectiveRing);
     }
 
     /**
@@ -245,9 +234,63 @@ final readonly class KeyRingRotationService
 
         $nextRing = JsonFileKeyRing::fromArray($decoded);
         $this->assertAntiLockoutInvariants($nextRing);
+        $this->assertIncomingRootThresholdIfChanged($decoded, $currentRing, $nextRing);
         self::persistRotatedRing($currentRing, $nextRing, $persistKeyringPath);
 
         return $nextRing;
+    }
+
+    /** @param array<string, mixed> $decoded */
+    private function assertIncomingRootThresholdIfChanged(
+        array $decoded,
+        KeyRingInterface $currentRing,
+        JsonFileKeyRing $nextRing,
+    ): void {
+        $oldThreshold = $currentRing instanceof JsonFileKeyRing ? $currentRing->getRootThreshold() : 1;
+        $newThreshold = $nextRing->getRootThreshold();
+        $rootKeysChanged = $this->extractActiveRootKeyMap($currentRing) !== $this->extractActiveRootKeyMap($nextRing);
+        if (!$rootKeysChanged && $newThreshold <= $oldThreshold) {
+            return;
+        }
+
+        $rawSigs = is_array($decoded['signatures'] ?? null) ? $decoded['signatures'] : [];
+        $payload = self::buildSignablePayload($decoded);
+        /** @var array<string, true> $verifiedNewRootIds */
+        $verifiedNewRootIds = [];
+        foreach ($rawSigs as $sigItem) {
+            $verifiedKeyId = $this->resolveVerifiedRootKeyId($sigItem, $payload, $nextRing);
+            if ($verifiedKeyId !== null) {
+                $verifiedNewRootIds[$verifiedKeyId] = true;
+            }
+        }
+        $validCount = count($verifiedNewRootIds);
+        if ($validCount < $newThreshold) {
+            throw new UpdaterException(sprintf(
+                'Keyring rotation incoming root quorum not met: %d distinct valid incoming root signature(s), '
+                . '%d required (TUF dual-threshold verification).',
+                $validCount,
+                $newThreshold
+            ));
+        }
+    }
+
+    /** @return array<string, string> */
+    private function extractActiveRootKeyMap(KeyRingInterface $ring): array
+    {
+        $map = [];
+        foreach ($ring->getAllKeys() as $entry) {
+            if (
+                $entry->role === KeyRingEntryDto::ROLE_ROOT
+                && $entry->isActive()
+                && !$entry->isRevoked()
+                && $entry->isTimeValid($this->simulatedNow)
+            ) {
+                $map[$entry->keyId] = strtolower(trim($entry->algorithm) . ':' . trim($entry->publicKey));
+            }
+        }
+        ksort($map);
+
+        return $map;
     }
 
     /** @param array<string, mixed> $decoded */

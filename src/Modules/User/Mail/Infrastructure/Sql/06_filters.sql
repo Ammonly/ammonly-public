@@ -9,7 +9,7 @@ INSERT INTO `p_core_filter_records`
  `per_page`, `is_default`, `is_system`, `scope`, `conditions`, `created_by`, `owner`)
 VALUES
 (67, 'all', 'All Messages', 'bi bi-envelope',
- CONCAT('["subject","from_email","to_email","mailbox_id","ticket_id",',
+ CONCAT('["subject","from_email","to_email","relations_omnibox","mailbox_id",',
    '"direction","email_status","received_at","special_access"]'),
  'received_at', 'DESC', 15, 1, 1, 'public', NULL, 1, 1)
 ON DUPLICATE KEY UPDATE

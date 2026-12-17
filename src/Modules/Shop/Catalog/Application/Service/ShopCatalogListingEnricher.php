@@ -9,6 +9,7 @@ namespace App\Modules\Shop\Catalog\Application\Service;
 defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
 use App\Core\Security\Tier\Policy\StorefrontViewAccessPolicy;
+use App\Core\Translation\Domain\Support\LocalePluralAndDateFormatter;
 use App\Modules\Shop\Catalog\Application\DTO\ShopOmnibusPriceDto;
 use App\Modules\Shop\Catalog\Domain\Model\Category;
 use App\Modules\Shop\Catalog\Domain\Model\Product;
@@ -98,19 +99,9 @@ final readonly class ShopCatalogListingEnricher
     /**
      * Resolves Polish/English plural form suffix (`one`, `few`, `many`) for an integer count.
      */
-    public static function pluralFormSuffix(int $count): string
+    public static function pluralFormSuffix(int $count, string $locale = 'pl'): string
     {
-        $abs = abs($count);
-        if ($abs === 1) {
-            return 'one';
-        }
-        $mod10 = $abs % 10;
-        $mod100 = $abs % 100;
-        if ($mod10 >= 2 && $mod10 <= 4 && !($mod100 >= 12 && $mod100 <= 14)) {
-            return 'few';
-        }
-
-        return 'many';
+        return LocalePluralAndDateFormatter::resolvePluralSuffix($count, $locale);
     }
 
     /**

@@ -10,7 +10,7 @@ return [
     'about_category' => 'About category',
     'accessibility_features_heading' => 'Implemented Accessibility Features',
     'accessibility_feat_contrast' =>
-        'Dedicated 1-click WCAG AAA High Contrast toggle (contrast >= 7:1, 2px borders, 3px focus outlines).',
+        '1-click Light and Dark appearance toggle with WCAG 2.2 AA verified contrast and visible focus outlines.',
     'accessibility_feat_forms' =>
         'Programmatic label bindings, aria-live error announcements, autocomplete, and >= 44x44px touch targets.',
     'accessibility_feat_keyboard' =>
@@ -20,8 +20,7 @@ return [
         'If you encounter any accessibility barriers while using our storefront, please contact our team:',
     'accessibility_feedback_heading' => 'Feedback & Contact Information',
     'accessibility_intro' =>
-        'We ensure full digital accessibility in accordance with the European Accessibility Act and WCAG 2.2 '
-        . 'AA/AAA.',
+        'We ensure full digital accessibility in accordance with the European Accessibility Act and WCAG 2.2 AA.',
     'accessibility_statement_title' => 'Accessibility Statement (WCAG 2.2)',
     'account' => 'Account',
     'account_breadcrumb' => 'Account',

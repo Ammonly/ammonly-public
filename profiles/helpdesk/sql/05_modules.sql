@@ -98,6 +98,9 @@ VALUES
 (65, 'crud', 'workflows', 'Workflows', '/automation/workflows',
  '/api/v1/engine/workflows/list', 'bi bi-diagram-3-fill', '1.0.0', 1, 1, 1, 'list', 2, 'helpdesk',
  'Automation workflow and trigger engine', 'h_mod_workflows_records', 'wf', 'id', '[1]', 1, 1),
+(98, 'crud', 'users', 'Users', '/users',
+ '/api/v1/engine/users/list', 'bi bi-person-badge', '1.0.0', 1, 1, 1, 'list', 2, 'helpdesk',
+ 'Helpdesk user accounts management', 'h_mod_users_records', 'husr', 'id', '[1,2]', 1, 1),
 (270, 'crud', 'account_lockouts', 'Account Lockouts', '/security/lockouts',
  '/api/v1/engine/account_lockouts/list', 'bi bi-shield-slash', '1.1.0', 1, 1, 1, 'list', 2, 'helpdesk',
  'User account security lockout registry and incident monitoring', 'h_sys_account_lockouts', 'lck', 'id', '[1]', 1, 1)
@@ -119,7 +122,7 @@ ON DUPLICATE KEY UPDATE
 
 UPDATE `h_core_module_records`
 SET `is_configuration` = 1, `is_panel_managed` = 1
-WHERE `id` IN (6, 7, 20, 21, 23, 45, 53, 55, 65, 270);
+WHERE `id` IN (6, 7, 20, 21, 23, 45, 53, 55, 65, 98, 270);
 
 UPDATE `h_core_module_records`
 SET `has_grid` = 0, `has_tree` = 1, `default_view` = 'tree'

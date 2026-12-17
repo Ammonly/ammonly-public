@@ -274,13 +274,6 @@ final readonly class PermissionContextFactory implements ResettableCacheInterfac
     private function shouldApplyDbFieldValue(array $sessionUser, array $dbData, string $key, mixed $value): bool
     {
         $isIdentityRoleKey = in_array($key, ['profile_id', 'access_id'], true);
-        if (
-            ($value === null || $value === 0) && $isIdentityRoleKey
-            && (int) ($sessionUser['tier_id'] ?? 0) === AppTier::shop()->tierId()
-            && !empty($sessionUser[$key])
-        ) {
-            return false;
-        }
         $shouldOverwrite = ($dbData['found'] ?? false) === true
             || ($isIdentityRoleKey && empty($sessionUser[$key]));
 
@@ -371,14 +364,14 @@ final readonly class PermissionContextFactory implements ResettableCacheInterfac
             default => (string) $this->session->get('shop_customer_name', ''),
         };
 
+        $rawProf = is_array($cust) ? ($cust['profile_id'] ?? 0) : ($cust->profileId ?? 0);
+        $rawAcc = is_array($cust) ? ($cust['access_id'] ?? 0) : ($cust->accessId ?? 0);
+        $profileId = is_numeric($rawProf) && (int) $rawProf > 0 ? (int) $rawProf : 0;
+        $accessId = is_numeric($rawAcc) && (int) $rawAcc > 0 ? (int) $rawAcc : 0;
+
         return [
-            'id'           => $custId,
-            'email'        => $email,
-            'username'     => $username,
-            'is_superuser' => false,
-            'profile_id'   => is_array($cust) && !empty($cust['profile_id']) ? (int) $cust['profile_id'] : 1,
-            'access_id'    => is_array($cust) && !empty($cust['access_id']) ? (int) $cust['access_id'] : 2,
-            'tier_id'      => AppTier::shop()->tierId(),
+            'id' => $custId, 'email' => $email, 'username' => $username, 'is_superuser' => false,
+            'profile_id' => $profileId, 'access_id' => $accessId, 'tier_id' => AppTier::shop()->tierId(),
         ];
     }
 

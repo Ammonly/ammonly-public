@@ -111,7 +111,7 @@ final class UniversalPersistenceManager
         /** @var array<string, array{old: mixed, new: mixed}> $diff */
         $diff = $this->executeInTransaction(
             function () use ($module, $id, $normalized, $fields, &$replicatedSql, &$replicatedParams): array {
-                $snapshot = $this->fetchSnapshot($module, $id, $fields);
+                $snapshot = $this->fetchSnapshot($module, $id, $fields, null, [], true);
                 $this->assertNotSystemRecord($snapshot, $module, $id, 'modified');
                 $guarded = $this->exclusiveDefaultSync->guardUpdatePayload(
                     $this->pdo, $module, $id, $snapshot, $normalized
@@ -160,7 +160,7 @@ final class UniversalPersistenceManager
         $sql = sprintf('DELETE FROM %s WHERE %s = :id', $safeTable, $safePk);
 
         return $this->executeInTransaction(function () use ($sql, $id, $module, $fields): array {
-            $snapshot = $this->fetchSnapshot($module, $id, $fields);
+            $snapshot = $this->fetchSnapshot($module, $id, $fields, null, [], true);
             $this->assertNotSystemRecord($snapshot, $module, $id, 'deleted');
             $stmt = $this->pdo->prepare($sql);
             $stmt->bindValue(':id', $id, PDO::PARAM_INT);
@@ -233,9 +233,10 @@ final class UniversalPersistenceManager
         array $fields = [],
         ?string $whereExtra = null,
         array $extraParams = [],
+        bool $forUpdate = false,
     ): array {
         return $this->snapshotResolver->fetchSnapshot(
-            $this->pdo, $module, $id, $fields, $whereExtra, $extraParams
+            $this->pdo, $module, $id, $fields, $whereExtra, $extraParams, $forUpdate
         );
     }
 
@@ -371,7 +372,7 @@ final class UniversalPersistenceManager
             }
 
             return $result;
-        } catch (Exception $e) {
+        } catch (\Exception|\Error $e) {
             if (!$isNested && $this->pdo->inTransaction()) {
                 $this->pdo->rollBack();
             }

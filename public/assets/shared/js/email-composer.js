@@ -49,6 +49,12 @@
         if (opts.attachPdf) {
             params.set("attach_pdf", "1");
         }
+        if (opts.attachDocumentId > 0) {
+            params.set("attach_document_id", String(opts.attachDocumentId));
+        }
+        if (opts.presentation) {
+            params.set("presentation", String(opts.presentation));
+        }
         return params;
     }
 
@@ -73,6 +79,8 @@
             module: opts.module || "",
             recordId: opts.recordId || 0,
             attachPdf: Boolean(opts.attachPdf),
+            attachDocumentId: Number.parseInt(String(opts.attachDocumentId || 0), 10) || 0,
+            presentation: opts.presentation || "",
         };
     }
 
@@ -168,6 +176,8 @@
         const mod = trigger.dataset.module || "";
         const recId = Number.parseInt(trigger.dataset.recordId || "0", 10);
         const attachPdf = trigger.dataset.attachPdf === "1" || trigger.dataset.attachPdf === "true";
+        const attachDocId = Number.parseInt(trigger.dataset.attachDocumentId || "0", 10) || 0;
+        const presentation = trigger.dataset.presentation || "";
 
         openMailComposer({
             to: email,
@@ -176,6 +186,8 @@
             module: mod,
             recordId: Math.max(0, recId),
             attachPdf: attachPdf,
+            attachDocumentId: Math.max(0, attachDocId),
+            presentation: presentation,
         });
     }
 
@@ -228,6 +240,7 @@
             }, 600);
 
             refreshTicketEmailsPanel(activeComposeTicketId || detectPageTicketId());
+            root.AmmonlyRecord360TimelineActions?.handleOutboundMailSent?.();
         });
     }
 

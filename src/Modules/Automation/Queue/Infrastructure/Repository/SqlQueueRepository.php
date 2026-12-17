@@ -45,6 +45,20 @@ final readonly class SqlQueueRepository implements QueueRepositoryInterface
         $this->tablePrefix = SqlIdentifierValidator::assertIdentifier($raw);
     }
 
+    /**
+     * Rolls back any leaked open transaction on the worker PDO connection after a job failure.
+     */
+    public function rollbackDanglingTransaction(): bool
+    {
+        if ($this->pdo->inTransaction()) {
+            $this->pdo->rollBack();
+
+            return true;
+        }
+
+        return false;
+    }
+
     public function enqueue(
         string $jobType, string $label, array $payload, int $createdBy = 1, int $owner = 1
     ): int {

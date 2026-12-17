@@ -91,6 +91,12 @@ final readonly class SqlShopCustomerRepository implements ShopCustomerRepository
         $stmt->execute($params);
 
         $customer->id = (int) $this->pdo->lastInsertId();
+        if (isset($params[':profile_id']) && is_numeric($params[':profile_id']) && (int) $params[':profile_id'] > 0) {
+            $customer->profileId = (int) $params[':profile_id'];
+        }
+        if (isset($params[':access_id']) && is_numeric($params[':access_id']) && (int) $params[':access_id'] > 0) {
+            $customer->accessId = (int) $params[':access_id'];
+        }
         if (!$customer->emailVerified) {
             (new SqlShopCustomerEmailVerificationRepository($this->pdo, $this->tablePrefix))
                 ->markPending($customer->id, $customer->email);
@@ -134,13 +140,19 @@ final readonly class SqlShopCustomerRepository implements ShopCustomerRepository
         if (SqlUserColumnCapabilityInspector::hasColumn($this->pdo, $usersTable, 'b2b_membership_verified')) {
             $attrs['b2b_membership_verified'] = $customer->b2bMembershipVerified ? 1 : 0;
         }
-        $defaults = DefaultUserRoleAssignmentResolver::resolve($this->pdo, $this->tablePrefix);
+        $defaults = DefaultUserRoleAssignmentResolver::resolve($this->pdo, $this->tablePrefix, null, 2);
         foreach (['profile_id', 'access_id', 'structure_id'] as $roleCol) {
+            $explicitVal = match ($roleCol) {
+                'profile_id' => $customer->profileId,
+                'access_id'  => $customer->accessId,
+                default      => null,
+            };
+            $resolvedVal = $explicitVal ?? $defaults[$roleCol];
             if (
-                $defaults[$roleCol] !== null
+                $resolvedVal !== null
                 && SqlUserColumnCapabilityInspector::hasColumn($this->pdo, $usersTable, $roleCol)
             ) {
-                $attrs[$roleCol] = $defaults[$roleCol];
+                $attrs[$roleCol] = $resolvedVal;
             }
         }
 
@@ -237,10 +249,15 @@ final readonly class SqlShopCustomerRepository implements ShopCustomerRepository
             ? '`email_verified_at`' : 'NULL AS `email_verified_at`';
         $b2bVerCol = SqlUserColumnCapabilityInspector::hasColumn($this->pdo, $usersTable, 'b2b_membership_verified')
             ? '`b2b_membership_verified`' : '0 AS `b2b_membership_verified`';
+        $profCol = SqlUserColumnCapabilityInspector::hasColumn($this->pdo, $usersTable, 'profile_id')
+            ? '`profile_id`' : 'NULL AS `profile_id`';
+        $accCol = SqlUserColumnCapabilityInspector::hasColumn($this->pdo, $usersTable, 'access_id')
+            ? '`access_id`' : 'NULL AS `access_id`';
 
         return 'SELECT `id`, `username`, `email`, `password_hash`, `first_name`, `last_name`, '
             . '`phone`, `company_name`, `vat_id`, `account_type`, `is_active`, `locale`, '
-            . "`last_login_at`, `created_at`, {$authCol}, {$statusCol}, {$aiCol}, {$verCol}, {$verAtCol}, {$b2bVerCol} "
+            . "`last_login_at`, `created_at`, {$authCol}, {$statusCol}, {$aiCol}, {$verCol}, "
+            . "{$verAtCol}, {$b2bVerCol}, {$profCol}, {$accCol} "
             . "FROM `{$usersTable}` ";
     }
 
@@ -257,26 +274,39 @@ final readonly class SqlShopCustomerRepository implements ShopCustomerRepository
             username: (string) ($r['username'] ?? $r['email']),
             email: (string) $r['email'],
             passwordHash: (string) $r['password_hash'],
-            firstName: $r['first_name'] !== null ? (string) $r['first_name'] : null,
-            lastName: $r['last_name'] !== null ? (string) $r['last_name'] : null,
-            phone: $r['phone'] !== null ? (string) $r['phone'] : null,
-            companyName: $r['company_name'] !== null ? (string) $r['company_name'] : null,
-            vatId: $r['vat_id'] !== null ? (string) $r['vat_id'] : null,
+            firstName: $this->nullableString($r['first_name'] ?? null),
+            lastName: $this->nullableString($r['last_name'] ?? null),
+            phone: $this->nullableString($r['phone'] ?? null),
+            companyName: $this->nullableString($r['company_name'] ?? null),
+            vatId: $this->nullableString($r['vat_id'] ?? null),
             accountType: (string) ($r['account_type'] ?? 'b2c'),
             isActive: (int) ($r['is_active'] ?? 1) === 1,
             locale: (string) ($r['locale'] ?? 'en-US'),
-            lastLoginAt: !empty($r['last_login_at']) ? new DateTimeImmutable((string) $r['last_login_at']) : null,
-            createdAt: !empty($r['created_at']) ? new DateTimeImmutable((string) $r['created_at']) : null,
-            authMode: isset($r['auth_mode']) && is_string($r['auth_mode']) ? $r['auth_mode'] : 'local_and_sso',
-            status: isset($r['status']) && is_string($r['status']) && $r['status'] !== ''
-                ? $r['status']
-                : ShopCustomer::STATUS_ACTIVE,
+            lastLoginAt: $this->nullableDateTime($r['last_login_at'] ?? null),
+            createdAt: $this->nullableDateTime($r['created_at'] ?? null),
+            authMode: is_string($r['auth_mode'] ?? null) ? $r['auth_mode'] : 'local_and_sso',
+            status: is_string($r['status'] ?? null) && $r['status'] !== '' ? $r['status'] : ShopCustomer::STATUS_ACTIVE,
             isAiAgent: !empty($r['is_ai_agent']),
             emailVerified: array_key_exists('email_verified', $r) && (int) $r['email_verified'] === 1,
-            emailVerifiedAt: !empty($r['email_verified_at'])
-                ? new DateTimeImmutable((string) $r['email_verified_at'])
-                : null,
-            b2bMembershipVerified: !empty($r['b2b_membership_verified'])
+            emailVerifiedAt: $this->nullableDateTime($r['email_verified_at'] ?? null),
+            b2bMembershipVerified: !empty($r['b2b_membership_verified']),
+            profileId: $this->positiveIntOrNull($r['profile_id'] ?? null),
+            accessId: $this->positiveIntOrNull($r['access_id'] ?? null),
         );
+    }
+
+    private function nullableString(mixed $value): ?string
+    {
+        return $value !== null ? (string) $value : null;
+    }
+
+    private function nullableDateTime(mixed $value): ?DateTimeImmutable
+    {
+        return !empty($value) ? new DateTimeImmutable((string) $value) : null;
+    }
+
+    private function positiveIntOrNull(mixed $value): ?int
+    {
+        return is_numeric($value) && (int) $value > 0 ? (int) $value : null;
     }
 }

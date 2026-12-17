@@ -46,6 +46,8 @@ final readonly class OpenApiCatalogSpecBuilder
             'paths'      => self::buildPathsFromDefinitions($cat->getAll()),
             'components' => [
                 'securitySchemes' => OpenApiSpecFilterService::canonicalSecuritySchemes(),
+                'headers'         => OpenApiSpecFilterService::canonicalHeaders(),
+                'parameters'      => OpenApiSpecFilterService::canonicalParameters(),
                 'schemas'         => OpenApiSpecFilterService::canonicalEnvelopeSchemas(),
             ],
         ];
@@ -54,6 +56,7 @@ final readonly class OpenApiCatalogSpecBuilder
     /**
      * Builds a tier-scoped OpenAPI 3.1 specification, overlaying compiled DB module & field schemas.
      *
+     * @param array<string, array<string, int>> $fieldUiTypesByModule Optional `{module => {field_key => uitype_id}}`.
      * @return array<string, mixed>
      */
     public static function buildTierSpec(
@@ -61,6 +64,7 @@ final readonly class OpenApiCatalogSpecBuilder
         ?TierCompiledManifest $compiled = null,
         ?string $serverUrl = null,
         ?ApiMethodCatalog $catalog = null,
+        array $fieldUiTypesByModule = [],
     ): array {
         $cat = $catalog ?? new ApiMethodCatalog();
         [$title, $description] = self::resolveTierSpecInfo($tier);
@@ -80,9 +84,13 @@ final readonly class OpenApiCatalogSpecBuilder
         $schemas = OpenApiSpecFilterService::canonicalEnvelopeSchemas();
 
         if ($compiled !== null) {
-            $compiledSpec = (new OpenApiSpecFilterService())->buildTierArray($compiled, $resolvedUrl);
+            $compiledSpec = (new OpenApiSpecFilterService($fieldUiTypesByModule))
+                ->buildTierArray($compiled, $resolvedUrl);
             [$paths, $schemas] = self::overlayCompiledTierSpec(
-                $paths, $schemas, $compiledSpec, $compiled->disabledModules
+                $paths,
+                $schemas,
+                $compiledSpec,
+                $compiled->disabledModules
             );
         }
 
@@ -101,6 +109,8 @@ final readonly class OpenApiCatalogSpecBuilder
             'paths'      => $paths,
             'components' => [
                 'securitySchemes' => OpenApiSpecFilterService::canonicalSecuritySchemes(),
+                'headers'         => OpenApiSpecFilterService::canonicalHeaders(),
+                'parameters'      => OpenApiSpecFilterService::canonicalParameters(),
                 'schemas'         => $schemas,
             ],
         ];
@@ -151,13 +161,16 @@ final readonly class OpenApiCatalogSpecBuilder
                 'schema'   => ['type' => 'string'],
             ];
         }
+        if (OpenApiComponentSchemaBuilder::isPaginatedGetOperation($verb, $def->routePattern, $def->methodCode)) {
+            $params = array_merge($params, OpenApiComponentSchemaBuilder::paginationParameterRefs());
+        }
 
         $op = [
             'operationId' => $def->methodCode,
             'tags'        => [$def->moduleName !== '' ? $def->moduleName : $def->category],
             'summary'     => $def->description !== '' ? $def->description : $def->methodCode,
             'security'    => self::resolveSecurity($def),
-            'responses'   => OpenApiSpecFilterService::canonicalResponses(),
+            'responses'   => OpenApiSpecFilterService::canonicalResponses($verb),
         ];
         if ($params !== []) {
             $op['parameters'] = $params;

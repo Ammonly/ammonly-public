@@ -53,9 +53,12 @@ php bin/yii system:update --fix-schema
 php bin/yii system:update --sync-metadata
 php bin/clear-cache
 
-# Execute scheduled tasks, database backups, and health checks:
+# Execute scheduled tasks, database backups, health checks, and signed updates
+# (note: `post-install-cleanup.php` removes `install.sh` and `bin/install`; use `bin/yii` equivalents afterwards):
 php bin/cron --tier=crm
 php bin/backup-db
+php bin/yii cluster:status
+php bin/yii system:update <archive.zip> --force
 php bin/install --status
 ```
 
@@ -68,7 +71,7 @@ Read the matching `SKILL.md` before executing any customization task:
 1. **`add-module`** (`.agents/skills/add-module/SKILL.md`) — Build a complete new `crud`, `dynamic`, or `log` module
    with SQL tables, forms, DataGrid/Kanban/Calendar views, menu entry, and permissions.
 2. **`customize-fields-and-picklists`** (`.agents/skills/customize-fields-and-picklists/SKILL.md`) — Add custom fields,
-   sections, dictionary picklists, filters, and relations using all 51 built-in `UITypes` (`1001..9001`).
+   sections, dictionary picklists, filters, and relations using all 53 built-in `UITypes` (`1001..9001`).
 3. **`configure-roles-and-permissions`** (`.agents/skills/configure-roles-and-permissions/SKILL.md`) — Provision
    company departments, roles, CBAC permission profiles, field visibility rules, and MFA policies.
 4. **`configure-cross-tier-sync`** (`.agents/skills/configure-cross-tier-sync/SKILL.md`) — Map and synchronize records

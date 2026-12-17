@@ -14,6 +14,9 @@
 
 {% block content %}
 {% set curCat = form_data.category|default('other') %}
+{% set dec_sep = storefront_config.decimal_separator|default(
+    (current_locale is defined and current_locale starts with 'en') ? '.' : ','
+) %}
 <div class="container-xl py-4 py-md-5">
     <div class="d-flex flex-column flex-md-row justify-content-between align-items-md-center gap-3 mb-4">
         <div>
@@ -128,7 +131,7 @@
                                     <option value="{{ ord.id }}"
                                             {{ form_data.order_id|default(0) == ord.id ? 'selected' : '' }}>
                                         {{ ord.order_number|e('html') }}
-                                        ({{ ord.total_gross|number_format(2, ',', ' ') }}
+                                        ({{ ord.total_gross|number_format(2, dec_sep, ' ') }}
                                         {{ ord.currency|default(base_currency|default(''))|e('html') }})
                                     </option>
                                 {% endfor %}

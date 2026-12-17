@@ -97,6 +97,6 @@ abstract readonly class AbstractSqlRepository
      */
     protected function transactional(Closure $callback): mixed
     {
-        return (new SqlTransactionManager($this->pdo))->transactional($callback);
+        return SqlTransactionManager::forPdo($this->pdo)->transactional($callback);
     }
 }

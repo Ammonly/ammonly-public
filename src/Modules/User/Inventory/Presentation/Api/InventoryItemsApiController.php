@@ -140,6 +140,8 @@ final readonly class InventoryItemsApiController
         try {
             $data = (new RequestValidationService())->extractSanitizedBody($request);
             $remote = $this->resolveRemoteInstance();
+            $submittedItems = (isset($data['items']) && is_array($data['items'])) ? array_values($data['items']) : [];
+            $this->calculationService->assertValidLineItems($submittedItems);
             if ($remote !== null && $this->remoteGateway !== null) {
                 $remoteData = $this->remoteGateway->saveInventoryItems(
                     $remote,
@@ -158,37 +160,52 @@ final readonly class InventoryItemsApiController
                 }
                 $payload = $remoteData['data'] ?? $remoteData;
             } else {
-                $module = $this->metadataRepository->findModule($moduleName);
-                $rawItems = (isset($data['items']) && is_array($data['items'])) ? array_values($data['items']) : [];
-                $baseCurr = RuntimeSettingResolver::getString(self::SETTING_DEFAULT_CURRENCY, null, null, 'PLN');
-                $currencyCode = strtoupper((string) ($data['currency'] ?? $baseCurr));
-                $rawRate = (float) ($data['exchange_rate'] ?? 1.0);
-                $exchangeRate = $rawRate > 0.0 ? $rawRate : 1.0;
-                $calculated = $this->calculationService->calculateItemsSummary($rawItems, $currencyCode, $exchangeRate);
-                if ($recordId > 0) {
-                    $this->recordSynchronizer->persistSavedItems(
-                        $module,
-                        $moduleName,
-                        $recordId,
-                        $calculated['items'],
-                        $data,
-                        $this->inventoryService,
-                        $ctx
-                    );
-                }
-                $payload = [
-                    'record_id' => $recordId,
-                    'module'    => $moduleName,
-                    'items'     => $calculated['items'],
-                    'summary'   => $calculated['summary'],
-                    'saved'     => true,
-                ];
+                $payload = $this->saveLocalInventoryItems($moduleName, $recordId, $submittedItems, $data, $ctx);
             }
 
             return $this->jsonSuccess($this->psr17, $payload);
         } catch (Exception $e) {
             return $this->handleException($e);
         }
+    }
+
+    /**
+     * @param array<int, mixed> $submittedItems
+     * @param array<string, mixed> $data
+     * @return array<string, mixed>
+     */
+    private function saveLocalInventoryItems(
+        string $moduleName,
+        int $recordId,
+        array $submittedItems,
+        array $data,
+        ?PermissionContext $ctx
+    ): array {
+        $module = $this->metadataRepository->findModule($moduleName);
+        $baseCurr = RuntimeSettingResolver::getString(self::SETTING_DEFAULT_CURRENCY, null, null, 'PLN');
+        $currencyCode = strtoupper((string) ($data['currency'] ?? $baseCurr));
+        $rawRate = (float) ($data['exchange_rate'] ?? 1.0);
+        $exchangeRate = $rawRate > 0.0 ? $rawRate : 1.0;
+        $calculated = $this->calculationService->calculateItemsSummary($submittedItems, $currencyCode, $exchangeRate);
+        if ($recordId > 0) {
+            $this->recordSynchronizer->persistSavedItems(
+                $module,
+                $moduleName,
+                $recordId,
+                $calculated['items'],
+                $data,
+                $this->inventoryService,
+                $ctx
+            );
+        }
+
+        return [
+            'record_id' => $recordId,
+            'module'    => $moduleName,
+            'items'     => $calculated['items'],
+            'summary'   => $calculated['summary'],
+            'saved'     => true,
+        ];
     }
 
     /** Deletes a specific inventory item by ID scoped strictly to its parent record_id and syncs totals. */
@@ -305,6 +322,9 @@ final readonly class InventoryItemsApiController
 
     private function handleException(Exception $e): ResponseInterface
     {
+        if ($e instanceof \InvalidArgumentException) {
+            return $this->jsonError($this->psr17, $e->getMessage(), 422);
+        }
         error_log('[InventoryItemsApiController] Operation failed: ' . $e->getMessage());
         return $this->jsonError($this->psr17, 'Inventory operation failed.', 400);
     }

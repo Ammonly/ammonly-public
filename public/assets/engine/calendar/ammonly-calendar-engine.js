@@ -180,6 +180,8 @@
     } else {
         mountAll(document);
     }
+    document.addEventListener?.("htmx:afterSwap", (e) => mountAll(e?.detail?.target || e?.target || document));
+    document.addEventListener?.("amm:surfaceSwapped", () => mountAll(document));
 
     globalThis.AmmonlyCalendarEngine = {
         mount,

@@ -1,0 +1,256 @@
+{# For full copyright and license information, please see the LICENSE.md file. #}
+
+{#
+  @file resources/templates/engine/record_360/_modal_timeline_actions.twig
+  @description Centered Bootstrap 5.3 dialogs for 360° Timeline quick actions:
+               1) Add Note / Note on Document / Reply `@author` with mention autocomplete,
+               2) Reschedule Calendar Activity with 1-click presets,
+               3) Complete Calendar Activity with optional outcome summary & GTD follow-up.
+#}
+{% set rid = record_id|default(0) %}
+{% set note_mid = 'r360-tl-note-modal-' ~ rid %}
+{% set resched_mid = 'r360-tl-reschedule-modal-' ~ rid %}
+{% set caldone_mid = 'r360-tl-caldone-modal-' ~ rid %}
+
+{# 1. Centered Add Note Modal #}
+<div class="modal fade engine-r360-tl-action-modal"
+     id="{{ note_mid|e('html_attr') }}"
+     data-r360-role="timeline-note-modal"
+     tabindex="-1"
+     aria-labelledby="{{ note_mid|e('html_attr') }}-title"
+     aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered">
+        <div class="modal-content shadow-xl border border-secondary-subtle">
+            <div class="modal-header bg-body-tertiary border-bottom py-2 px-3">
+                <div class="hstack gap-2">
+                    <span class="engine-r360-tl-inline-icon engine-r360-tl-inline-icon--comment" aria-hidden="true">
+                        <i class="bi bi-chat-left-text-fill"></i>
+                    </span>
+                    <h3 class="modal-title h5 m-0 fw-bold text-body" id="{{ note_mid|e('html_attr') }}-title">
+                        {{ 'r360_save_note'|trans('app')|default('Add Note') }}
+                    </h3>
+                </div>
+                <button type="button"
+                        class="btn-close"
+                        data-bs-dismiss="modal"
+                        aria-label="{{ 'close'|trans('action')|default('Close')|e('html_attr') }}"></button>
+            </div>
+            <div class="modal-body p-3">
+                <div class="alert alert-secondary py-1 px-2 mb-2 small d-none align-items-center
+                            justify-content-between gap-2"
+                     data-r360-note-role="context-chip-wrap">
+                    <span class="text-truncate fw-medium" data-r360-note-role="context-chip-text"></span>
+                    <button type="button"
+                            class="btn btn-icon btn-xs btn-ghost-secondary flex-shrink-0"
+                            data-r360-note-role="context-chip-clear"
+                            title="{{ 'Clear'|trans('app')|default('Clear')|e('html_attr') }}"
+                            aria-label="{{ 'Clear'|trans('app')|default('Clear')|e('html_attr') }}">
+                        <i class="bi bi-x-lg" aria-hidden="true"></i>
+                    </button>
+                </div>
+                <div class="position-relative">
+                    <label for="{{ note_mid|e('html_attr') }}-input" class="form-label small fw-semibold mb-1">
+                        {{ 'r360_note_content_label'|trans('app')|default('Note content (use @username to mention)') }}
+                    </label>
+                    <textarea id="{{ note_mid|e('html_attr') }}-input"
+                              class="form-control form-control-sm"
+                              rows="4"
+                              maxlength="3800"
+                              data-r360-note-role="textarea"
+                              placeholder="{{ 'r360_quick_note_placeholder'|trans('app')
+                                  |default('Write a note, mention @colleague, or summarize context...')
+                                  |e('html_attr') }}"></textarea>
+                    <div class="list-group position-absolute start-0 end-0 shadow-sm mt-1 d-none z-3"
+                         data-r360-note-role="mention-dropdown"></div>
+                </div>
+                {% if can_pin_note|default(false) %}
+                    <div class="form-check mt-2 mb-0">
+                        <input type="checkbox"
+                               class="form-check-input"
+                               id="{{ note_mid|e('html_attr') }}-pin"
+                               data-r360-note-role="pin-checkbox">
+                        <label class="form-check-label small text-body-secondary"
+                               for="{{ note_mid|e('html_attr') }}-pin">
+                            {{ 'r360_pin_note_top'|trans('app')|default('Pin note at the top of the timeline') }}
+                        </label>
+                    </div>
+                {% endif %}
+            </div>
+            <div class="modal-footer bg-body-tertiary border-top py-2 px-3">
+                <button type="button" class="btn btn-sm btn-secondary" data-bs-dismiss="modal">
+                    {{ 'cancel'|trans('action')|default('Cancel') }}
+                </button>
+                <button type="button"
+                        class="btn btn-sm btn-primary d-inline-flex align-items-center gap-1"
+                        data-r360-note-role="submit">
+                    <i class="bi bi-send" aria-hidden="true"></i>
+                    <span>{{ 'r360_save_note'|trans('app')|default('Add Note') }}</span>
+                </button>
+            </div>
+        </div>
+    </div>
+</div>
+
+{# 2. Centered Reschedule Calendar Activity Modal #}
+<div class="modal fade engine-r360-tl-action-modal"
+     id="{{ resched_mid|e('html_attr') }}"
+     data-r360-role="timeline-reschedule-modal"
+     tabindex="-1"
+     aria-labelledby="{{ resched_mid|e('html_attr') }}-title"
+     aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered">
+        <div class="modal-content shadow-xl border border-secondary-subtle">
+            <div class="modal-header bg-body-tertiary border-bottom py-2 px-3">
+                <div class="hstack gap-2 min-w-0">
+                    <span class="engine-r360-tl-inline-icon engine-r360-tl-inline-icon--calendar" aria-hidden="true">
+                        <i class="bi bi-calendar-range"></i>
+                    </span>
+                    <div class="min-w-0">
+                        <h3 class="modal-title h5 m-0 fw-bold text-body" id="{{ resched_mid|e('html_attr') }}-title">
+                            {{ 'r360_reschedule_title'|trans('app')|default('Reschedule Activity') }}
+                        </h3>
+                        <div class="small text-body-secondary text-truncate"
+                             data-r360-resched-role="event-title"></div>
+                    </div>
+                </div>
+                <button type="button"
+                        class="btn-close"
+                        data-bs-dismiss="modal"
+                        aria-label="{{ 'close'|trans('action')|default('Close')|e('html_attr') }}"></button>
+            </div>
+            <div class="modal-body p-3 vstack gap-2">
+                <div class="hstack flex-wrap gap-1">
+                    <span class="extra-small text-body-secondary me-1">
+                        {{ 'r360_quick_shift'|trans('app')|default('Quick shift:') }}
+                    </span>
+                    <button type="button" class="btn btn-xs btn-outline-secondary" data-r360-resched-preset="1h">
+                        +1h
+                    </button>
+                    <button type="button" class="btn btn-xs btn-outline-secondary" data-r360-resched-preset="1d">
+                        {{ 'r360_preset_tomorrow'|trans('app')|default('+1 day') }}
+                    </button>
+                    <button type="button" class="btn btn-xs btn-outline-secondary" data-r360-resched-preset="3d">
+                        {{ 'r360_preset_3days'|trans('app')|default('+3 days') }}
+                    </button>
+                    <button type="button" class="btn btn-xs btn-outline-secondary" data-r360-resched-preset="7d">
+                        {{ 'r360_preset_1week'|trans('app')|default('+1 week') }}
+                    </button>
+                </div>
+                <div class="row g-2">
+                    <div class="col-12 col-sm-6">
+                        <label for="{{ resched_mid|e('html_attr') }}-start" class="form-label small fw-semibold mb-1">
+                            {{ 'Start Date'|trans('field')|default('Start Date') }}
+                        </label>
+                        <input type="datetime-local"
+                               id="{{ resched_mid|e('html_attr') }}-start"
+                               class="form-control form-control-sm"
+                               data-r360-resched-role="start-input">
+                    </div>
+                    <div class="col-12 col-sm-6">
+                        <label for="{{ resched_mid|e('html_attr') }}-end" class="form-label small fw-semibold mb-1">
+                            {{ 'End Date'|trans('field')|default('End Date') }}
+                        </label>
+                        <input type="datetime-local"
+                               id="{{ resched_mid|e('html_attr') }}-end"
+                               class="form-control form-control-sm"
+                               data-r360-resched-role="end-input">
+                    </div>
+                </div>
+                <div>
+                    <label for="{{ resched_mid|e('html_attr') }}-note" class="form-label small fw-semibold mb-1">
+                        {{ 'r360_reschedule_note_opt'|trans('app')|default('Reason / note (optional)') }}
+                    </label>
+                    <input type="text"
+                           id="{{ resched_mid|e('html_attr') }}-note"
+                           class="form-control form-control-sm"
+                           maxlength="1000"
+                           data-r360-resched-role="reason-input"
+                           placeholder="{{ 'r360_reschedule_note_ph'|trans('app')
+                               |default('Optional note added to record timeline...')|e('html_attr') }}">
+                </div>
+            </div>
+            <div class="modal-footer bg-body-tertiary border-top py-2 px-3">
+                <button type="button" class="btn btn-sm btn-secondary" data-bs-dismiss="modal">
+                    {{ 'cancel'|trans('action')|default('Cancel') }}
+                </button>
+                <button type="button"
+                        class="btn btn-sm btn-primary d-inline-flex align-items-center gap-1"
+                        data-r360-resched-role="submit">
+                    <i class="bi bi-check2" aria-hidden="true"></i>
+                    <span>{{ 'r360_save_schedule'|trans('app')|default('Save new time') }}</span>
+                </button>
+            </div>
+        </div>
+    </div>
+</div>
+
+{# 3. Centered Complete Calendar Activity Modal #}
+<div class="modal fade engine-r360-tl-action-modal"
+     id="{{ caldone_mid|e('html_attr') }}"
+     data-r360-role="timeline-complete-cal-modal"
+     tabindex="-1"
+     aria-labelledby="{{ caldone_mid|e('html_attr') }}-title"
+     aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered">
+        <div class="modal-content shadow-xl border border-secondary-subtle">
+            <div class="modal-header bg-body-tertiary border-bottom py-2 px-3">
+                <div class="hstack gap-2 min-w-0">
+                    <span class="engine-r360-tl-inline-icon engine-r360-tl-inline-icon--checklist" aria-hidden="true">
+                        <i class="bi bi-check2-circle"></i>
+                    </span>
+                    <div class="min-w-0">
+                        <h3 class="modal-title h5 m-0 fw-bold text-body" id="{{ caldone_mid|e('html_attr') }}-title">
+                            {{ 'r360_complete_activity_title'|trans('app')|default('Complete Activity') }}
+                        </h3>
+                        <div class="small text-body-secondary text-truncate"
+                             data-r360-caldone-role="event-title"></div>
+                    </div>
+                </div>
+                <button type="button"
+                        class="btn-close"
+                        data-bs-dismiss="modal"
+                        aria-label="{{ 'close'|trans('action')|default('Close')|e('html_attr') }}"></button>
+            </div>
+            <div class="modal-body p-3 vstack gap-2">
+                <div>
+                    <label for="{{ caldone_mid|e('html_attr') }}-outcome" class="form-label small fw-semibold mb-1">
+                        {{ 'r360_outcome_note_label'|trans('app')|default('Outcome summary (optional)') }}
+                    </label>
+                    <textarea id="{{ caldone_mid|e('html_attr') }}-outcome"
+                              class="form-control form-control-sm"
+                              rows="2"
+                              maxlength="2000"
+                              data-r360-caldone-role="outcome-input"
+                              placeholder="{{ 'r360_outcome_note_ph'|trans('app')
+                                  |default('Optional summary note logged on the timeline...')
+                                  |e('html_attr') }}"></textarea>
+                </div>
+                <div>
+                    <label for="{{ caldone_mid|e('html_attr') }}-followup" class="form-label small fw-semibold mb-1">
+                        {{ 'r360_schedule_followup_opt'|trans('app')|default('Schedule follow-up (optional)') }}
+                    </label>
+                    <select id="{{ caldone_mid|e('html_attr') }}-followup"
+                            class="form-select form-select-sm"
+                            data-r360-caldone-role="followup-select">
+                        <option value="0">{{ 'r360_followup_none'|trans('app')|default('No follow-up') }}</option>
+                        <option value="1">{{ 'r360_preset_tomorrow'|trans('app')|default('+1 day') }}</option>
+                        <option value="3">{{ 'r360_preset_3days'|trans('app')|default('+3 days') }}</option>
+                        <option value="7">{{ 'r360_preset_1week'|trans('app')|default('+1 week') }}</option>
+                        <option value="30">{{ 'r360_preset_30days'|trans('app')|default('+30 days') }}</option>
+                    </select>
+                </div>
+            </div>
+            <div class="modal-footer bg-body-tertiary border-top py-2 px-3">
+                <button type="button" class="btn btn-sm btn-secondary" data-bs-dismiss="modal">
+                    {{ 'cancel'|trans('action')|default('Cancel') }}
+                </button>
+                <button type="button"
+                        class="btn btn-sm btn-success d-inline-flex align-items-center gap-1"
+                        data-r360-caldone-role="submit">
+                    <i class="bi bi-check2-circle" aria-hidden="true"></i>
+                    <span>{{ 'r360_mark_done'|trans('app')|default('Mark as completed') }}</span>
+                </button>
+            </div>
+        </div>
+    </div>
+</div>

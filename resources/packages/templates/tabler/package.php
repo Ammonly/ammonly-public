@@ -167,20 +167,19 @@ return [
         [
             'id' => 2,
             'code' => 'universal_record_detail',
-            'name' => 'Universal Record Detail + Widgets (8/4)',
+            'name' => 'Universal 360° Zoned Record Detail',
             'view_type' => 'detail',
             'target_scope' => 'universal',
-            'layout_mode' => 'two_columns_8_4',
+            'layout_mode' => 'full_width',
             'twig_template' => null,
             'style_config_json' => $defaultStyleJson,
-            'widgets_enabled' => 1,
-            'wysiwyg_html' => '<div class="row g-3"><div class="col-lg-8">'
-                . '{{ zone.record_sections }}{{ zone.extension_tabs }}</div>'
-                . '<div class="col-lg-4">{{ zone.record_widgets }}</div></div>',
-            'layout_json' => '{"zones":["breadcrumbs","record_header","record_sections",'
-                . '"extension_tabs","record_widgets"]}',
-            'description' => 'Universal record detail view template working with record widgets, 1:M/M:M relations, '
-                . 'and activity timeline.',
+            'widgets_enabled' => 0,
+            'wysiwyg_html' => '<div class="row g-3"><div class="col-lg-3">{{ zone.left_profile }}</div>'
+                . '<div class="col-lg-6">{{ zone.center_stream }}</div>'
+                . '<div class="col-lg-3">{{ zone.right_relations }}</div></div>',
+            'layout_json' => '{"zones":["breadcrumbs","left_profile","center_stream","right_relations"]}',
+            'description' => 'Universal 3-column and 2-column zoned 360° record detail workspace with dynamic '
+                . 'relation blocks, communication stream, and inline field quick-edit.',
             'is_default' => 1,
             'is_active' => 1,
         ],
@@ -222,7 +221,7 @@ return [
         [
             'id' => 5,
             'code' => 'universal_dashboard_grid',
-            'name' => 'Analytics Widget Dashboard (Gridstack)',
+            'name' => 'Zoned Bento Analytics Dashboard',
             'view_type' => 'dashboard',
             'target_scope' => 'universal',
             'layout_mode' => 'full_width',
@@ -230,9 +229,10 @@ return [
             'style_config_json' => $defaultStyleJson,
             'widgets_enabled' => 1,
             'wysiwyg_html' => '<div class="tpl-zone tpl-zone--dashboard-header">{{ zone.breadcrumbs }}</div>'
-                . '<div class="tpl-zone tpl-zone--gridstack">{{ zone.dashboard_widgets }}</div>',
-            'layout_json' => '{"zones":["breadcrumbs","dashboard_tabs","dashboard_widgets"]}',
-            'description' => 'Analytics dashboard template supporting dynamic grid of KPI widgets, charts, and maps.',
+                . '<div class="tpl-zone tpl-zone--bento">{{ zone.dashboard_widgets }}</div>',
+            'layout_json' => '{"zones":["breadcrumbs","dashboard_kpi_ribbon","dashboard_tabs","dashboard_bento"]}',
+            'description' => 'Zoned Bento CSS Grid analytics dashboard supporting KPI ribbons, '
+                . 'charts, lists, and maps.',
             'is_default' => 1,
             'is_active' => 1,
         ],

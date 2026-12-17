@@ -9,6 +9,7 @@ namespace App\Modules\Automation\Application\Service\Dag;
 defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
 use App\Modules\Automation\Domain\Model\Workflow;
+use App\Modules\Automation\Domain\Service\WorkflowNodeTypeRegistry;
 
 /** Workflow DAG Canvas Graph Parser, Spec Normalizer, PinData Extractor, and Static DAG Validator. */
 final readonly class WorkflowDagParser
@@ -24,7 +25,7 @@ final readonly class WorkflowDagParser
             return [];
         }
 
-        $nodes = $this->extractNodesFromJson((string) $raw);
+        $nodes = $this->extractNodesFromJson($raw);
         if ($nodes === [] && $workflow->graphData !== null && $workflow->graphData !== $raw) {
             return $this->extractNodesFromJson($workflow->graphData);
         }
@@ -94,7 +95,7 @@ final readonly class WorkflowDagParser
     {
         foreach ($nodes as $id => $node) {
             $name = (string) ($node['name'] ?? ($node['type'] ?? ''));
-            if (str_starts_with($name, self::TRIGGER_PREFIX) || $name === self::TRIGGER_NAME) {
+            if (WorkflowNodeTypeRegistry::isTrigger($name) || str_starts_with($name, self::TRIGGER_PREFIX)) {
                 return (string) $id;
             }
         }
@@ -141,7 +142,7 @@ final readonly class WorkflowDagParser
 
         $hasExplicitTrigger = $this->hasExplicitTriggerNode($nodes);
         [$reachable, $cyclesDetected] = $this->traceReachabilityAndCycles($nodes, $this->findTriggerNodeId($nodes));
-        [$unreachable, $warnings] = $this->collectValidationWarnings(
+        [$unreachable, $warnings, $hasUnsupported] = $this->collectValidationWarnings(
             $nodes,
             $reachable,
             $hasExplicitTrigger,
@@ -149,7 +150,7 @@ final readonly class WorkflowDagParser
         );
 
         return [
-            'is_valid'          => !$cyclesDetected && $unreachable === [],
+            'is_valid'          => !$cyclesDetected && $unreachable === [] && !$hasUnsupported,
             'node_count'        => count($nodes),
             'has_trigger'       => $hasExplicitTrigger,
             'unreachable_nodes' => $unreachable,
@@ -163,7 +164,7 @@ final readonly class WorkflowDagParser
     {
         foreach ($nodes as $n) {
             $name = (string) ($n['name'] ?? ($n['type'] ?? ''));
-            if (str_starts_with($name, self::TRIGGER_PREFIX) || $name === self::TRIGGER_NAME) {
+            if (WorkflowNodeTypeRegistry::isTrigger($name)) {
                 return true;
             }
         }
@@ -225,7 +226,7 @@ final readonly class WorkflowDagParser
     /**
      * @param array<string, array<string, mixed>> $nodes
      * @param array<string, bool>                 $reachable
-     * @return array{0: list<string>, 1: list<string>}
+     * @return array{0: list<string>, 1: list<string>, 2: bool}
      */
     private function collectValidationWarnings(
         array $nodes,
@@ -234,6 +235,7 @@ final readonly class WorkflowDagParser
         bool $cyclesDetected
     ): array {
         $unreachable = [];
+        $hasUnsupported = false;
         $warnings = $hasExplicitTrigger ? [] : ['No explicit trigger node found; execution starts at first node.'];
 
         foreach ($nodes as $id => $node) {
@@ -243,6 +245,10 @@ final readonly class WorkflowDagParser
                 $warnings[] = sprintf('Node #%s is unreachable (disconnected from trigger).', $strId);
             }
             $type = (string) ($node['name'] ?? ($node['data']['node_type'] ?? ''));
+            if ($type === '' || !WorkflowNodeTypeRegistry::isSupported($type)) {
+                $hasUnsupported = true;
+                $warnings[] = sprintf('Node #%s uses unsupported workflow node type "%s".', $strId, $type);
+            }
             $data = is_array($node['data'] ?? null) ? $node['data'] : [];
             if ($type === 'action_set_field' && empty($data['field_key'])) {
                 $warnings[] = sprintf('Node #%s (action_set_field) is missing field_key.', $strId);
@@ -252,7 +258,7 @@ final readonly class WorkflowDagParser
             $warnings[] = 'Cycle detected in workflow graph; cycle guard will prevent infinite loop.';
         }
 
-        return [$unreachable, $warnings];
+        return [$unreachable, $warnings, $hasUnsupported];
     }
 
     /**
@@ -272,8 +278,6 @@ final readonly class WorkflowDagParser
     }
 
     /**
-     * Normalizes declarative `AmmonlyWorkflowSpec v2.0` nodes and top-level connections into Drawflow node map.
-     *
      * @param array<int|string, mixed> $rawNodes
      * @param array<string, mixed>     $connections
      * @return array<string, array<string, mixed>>
@@ -304,7 +308,12 @@ final readonly class WorkflowDagParser
     {
         $id = (string) ($node['id'] ?? ((int) $idx + 1));
         $type = (string) ($node['name'] ?? ($node['type'] ?? 'action_set_field'));
-        $params = $this->resolveSpecNodeParameters($node);
+        $params = [];
+        if (is_array($node['data'] ?? null)) {
+            $params = $node['data'];
+        } elseif (is_array($node['parameters'] ?? null)) {
+            $params = $node['parameters'];
+        }
         $params['node_type'] = $type;
 
         $outputs = is_array($node['outputs'] ?? null) ? $node['outputs'] : [];
@@ -319,19 +328,6 @@ final readonly class WorkflowDagParser
             'data'    => $params,
             'outputs' => $outputs,
         ];
-    }
-
-    /**
-     * @param array<string, mixed> $node
-     * @return array<string, mixed>
-     */
-    private function resolveSpecNodeParameters(array $node): array
-    {
-        if (is_array($node['data'] ?? null)) {
-            return $node['data'];
-        }
-
-        return is_array($node['parameters'] ?? null) ? $node['parameters'] : [];
     }
 
     /**

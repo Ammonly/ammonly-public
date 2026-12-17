@@ -26,6 +26,8 @@ use Yiisoft\Db\Mysql\Driver as MysqlDriver;
  */
 final class MultiDbRouter
 {
+    public const int DEFAULT_WEB_STATEMENT_TIMEOUT_SECONDS = 5;
+
     /**
      * Active PDO connection instances cache.
      *
@@ -44,9 +46,11 @@ final class MultiDbRouter
      * MultiDbRouter constructor.
      *
      * @param array<string, array<string, mixed>> $configs Connection configurations array indexed by name.
+     * @param bool|null $isCliRuntime Optional SAPI CLI override for deterministic testing.
      */
     public function __construct(
-        private readonly array $configs = []
+        private readonly array $configs = [],
+        private readonly ?bool $isCliRuntime = null
     ) {
     }
 
@@ -86,11 +90,17 @@ final class MultiDbRouter
         );
 
         if (str_starts_with($dsn, 'mysql:')) {
-            try {
-                $isMariaDb = str_contains(strtolower((string)$pdo->getAttribute(PDO::ATTR_SERVER_VERSION)), 'mariadb');
-                $pdo->exec($isMariaDb ? 'SET SESSION max_statement_time = 5' : 'SET SESSION max_execution_time = 5000');
-            } catch (\PDOException $e) {
-                error_log($e->getMessage());
+            $timeoutSeconds = $this->resolveStatementTimeoutSeconds($name, $config);
+            if ($timeoutSeconds > 0) {
+                try {
+                    $version = strtolower((string) $pdo->getAttribute(PDO::ATTR_SERVER_VERSION));
+                    $timeoutSql = $this->buildStatementTimeoutSql(str_contains($version, 'mariadb'), $timeoutSeconds);
+                    if ($timeoutSql !== null) {
+                        $pdo->exec($timeoutSql);
+                    }
+                } catch (\PDOException $e) {
+                    error_log($e->getMessage());
+                }
             }
         }
 
@@ -124,6 +134,37 @@ final class MultiDbRouter
     public function hasConnection(string $name): bool
     {
         return isset($this->connections[$name]) || isset($this->configs[$name]);
+    }
+
+    /**
+     * Resolves per-connection statement timeout in seconds (`0` disables the session timeout).
+     *
+     * @param array<string, mixed> $config
+     */
+    public function resolveStatementTimeoutSeconds(string $name, array $config = []): int
+    {
+        $explicit = $config['statement_timeout_seconds'] ?? $config['statement_timeout'] ?? null;
+        if (is_int($explicit) || is_float($explicit) || (is_string($explicit) && is_numeric(trim($explicit)))) {
+            return max(0, (int) $explicit);
+        }
+
+        $isCli = $this->isCliRuntime ?? (PHP_SAPI === 'cli');
+        if ($name === 'schema_admin' || $isCli) {
+            return 0;
+        }
+
+        return self::DEFAULT_WEB_STATEMENT_TIMEOUT_SECONDS;
+    }
+
+    public function buildStatementTimeoutSql(bool $isMariaDb, int $timeoutSeconds): ?string
+    {
+        if ($timeoutSeconds <= 0) {
+            return null;
+        }
+
+        return $isMariaDb
+            ? sprintf('SET SESSION max_statement_time = %d', $timeoutSeconds)
+            : sprintf('SET SESSION max_execution_time = %d', $timeoutSeconds * 1000);
     }
 
     /**

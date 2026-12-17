@@ -3,7 +3,8 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <meta name="description" content="Ammonly Ecosystem Hub - Administration Panel, Helpdesk, CRM and Storefront">
+  <meta name="description" data-portal-i18n-content="meta_description"
+        content="Ammonly Ecosystem Hub - Administration Panel, Helpdesk, CRM and Storefront">
   <title>Ammonly Ecosystem Hub | Multi-Tier Platform</title>
   <link rel="stylesheet" href="/assets/css/portal.css">
 </head>
@@ -12,6 +13,13 @@
 
   <main class="portal-container">
     <header class="portal-header">
+      <div class="portal-topbar">
+        <div class="portal-lang-switcher" role="group" aria-label="Interface language"
+             data-portal-i18n-aria="lang_switcher_aria">
+          <button type="button" class="portal-lang-btn is-active" data-portal-lang="en" aria-pressed="true">EN</button>
+          <button type="button" class="portal-lang-btn" data-portal-lang="pl" aria-pressed="false">PL</button>
+        </div>
+      </div>
       <div class="portal-logo-wrap">
         <div class="portal-logo-icon" aria-hidden="true">
           <svg viewBox="0 0 24 24">
@@ -19,22 +27,22 @@
                   stroke="currentColor" stroke-width="2" fill="none" stroke-linecap="round" stroke-linejoin="round"/>
           </svg>
         </div>
-        <span class="portal-brand-title">Ammonly Platform</span>
+        <span class="portal-brand-title" data-portal-i18n="brand_title">Ammonly Platform</span>
       </div>
       <div>
-        <span class="portal-badge">Multi-Tier Cloud Architecture</span>
+        <span class="portal-badge" data-portal-i18n="architecture_badge">Multi-Tier Cloud Architecture</span>
       </div>
-      <h1 class="portal-heading">Unified Ecosystem Gateway</h1>
-      <p class="portal-subheading">
+      <h1 class="portal-heading" data-portal-i18n="heading">Unified Ecosystem Gateway</h1>
+      <p class="portal-subheading" data-portal-i18n="subheading">
         Select an operational tier of the Ammonly platform to sign in or browse the online storefront.
       </p>
     </header>
 
-    <section class="portal-grid" aria-label="Available ecosystem tiers">
+    <section class="portal-grid" aria-label="Available ecosystem tiers" data-portal-i18n-aria="grid_aria">
       <!-- Tier 1: Panel -->
       <article class="portal-card card-panel">
         <div class="card-top">
-          <span class="card-tier-pill pill-panel">Tier 1 • Panel</span>
+          <span class="card-tier-pill pill-panel" data-portal-i18n="tier1_pill">Tier 1 &bull; Panel</span>
           <div class="card-icon icon-panel" aria-hidden="true">
             <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
               <rect x="3" y="3" width="18" height="18" rx="2"/>
@@ -43,28 +51,28 @@
             </svg>
           </div>
         </div>
-        <h2 class="card-title">Administration Panel</h2>
-        <p class="card-desc">
+        <h2 class="card-title" data-portal-i18n="tier1_title">Administration Panel</h2>
+        <p class="card-desc" data-portal-i18n="tier1_desc">
           Global control plane: administrator account management, system picklists,
           module configuration, permissions, and centralized audit logs.
         </p>
         <div class="card-meta">
           <div class="meta-row">
-            <span class="meta-label">Entry path:</span>
+            <span class="meta-label" data-portal-i18n="meta_entry_path">Entry path:</span>
             <span class="meta-val">/panel</span>
           </div>
           <div class="meta-row">
-            <span class="meta-label">Authentication:</span>
-            <span class="meta-val">Administrator account</span>
+            <span class="meta-label" data-portal-i18n="meta_authentication">Authentication:</span>
+            <span class="meta-val" data-portal-i18n="tier1_auth_val">Administrator account</span>
           </div>
           <div class="meta-row">
-            <span class="meta-label">Isolation:</span>
-            <span class="meta-val">Control plane</span>
+            <span class="meta-label" data-portal-i18n="meta_isolation">Isolation:</span>
+            <span class="meta-val" data-portal-i18n="tier1_iso_val">Control plane</span>
           </div>
         </div>
         <div class="card-actions">
           <a href="/panel" class="card-btn btn-panel">
-            <span>Open Panel</span>
+            <span data-portal-i18n="tier1_cta">Open Panel</span>
             <span aria-hidden="true">&rarr;</span>
           </a>
         </div>
@@ -73,35 +81,35 @@
       <!-- Tier 2: Helpdesk -->
       <article class="portal-card card-helpdesk">
         <div class="card-top">
-          <span class="card-tier-pill pill-helpdesk">Tier 2 • Helpdesk</span>
+          <span class="card-tier-pill pill-helpdesk" data-portal-i18n="tier2_pill">Tier 2 &bull; Helpdesk</span>
           <div class="card-icon icon-helpdesk" aria-hidden="true">
             <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
               <path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/>
             </svg>
           </div>
         </div>
-        <h2 class="card-title">Customer Helpdesk</h2>
-        <p class="card-desc">
+        <h2 class="card-title" data-portal-i18n="tier2_title">Customer Helpdesk</h2>
+        <p class="card-desc" data-portal-i18n="tier2_desc">
           Ticket handling and customer service: omnichannel ticketing, support queues,
           SLA automation, case history, and customer communication.
         </p>
         <div class="card-meta">
           <div class="meta-row">
-            <span class="meta-label">Entry path:</span>
+            <span class="meta-label" data-portal-i18n="meta_entry_path">Entry path:</span>
             <span class="meta-val">/helpdesk</span>
           </div>
           <div class="meta-row">
-            <span class="meta-label">Authentication:</span>
-            <span class="meta-val">Operator / Client</span>
+            <span class="meta-label" data-portal-i18n="meta_authentication">Authentication:</span>
+            <span class="meta-val" data-portal-i18n="tier2_auth_val">Operator / Client</span>
           </div>
           <div class="meta-row">
-            <span class="meta-label">Isolation:</span>
-            <span class="meta-val">Customer support</span>
+            <span class="meta-label" data-portal-i18n="meta_isolation">Isolation:</span>
+            <span class="meta-val" data-portal-i18n="tier2_iso_val">Customer support</span>
           </div>
         </div>
         <div class="card-actions">
           <a href="/helpdesk" class="card-btn btn-helpdesk">
-            <span>Open Helpdesk</span>
+            <span data-portal-i18n="tier2_cta">Open Helpdesk</span>
             <span aria-hidden="true">&rarr;</span>
           </a>
         </div>
@@ -110,7 +118,7 @@
       <!-- Tier 3: CRM -->
       <article class="portal-card card-crm">
         <div class="card-top">
-          <span class="card-tier-pill pill-crm">Tier 3 • CRM</span>
+          <span class="card-tier-pill pill-crm" data-portal-i18n="tier3_pill">Tier 3 &bull; CRM</span>
           <div class="card-icon icon-crm" aria-hidden="true">
             <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
               <path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/>
@@ -120,28 +128,28 @@
             </svg>
           </div>
         </div>
-        <h2 class="card-title">SaaS CRM</h2>
-        <p class="card-desc">
+        <h2 class="card-title" data-portal-i18n="tier3_title">SaaS CRM</h2>
+        <p class="card-desc" data-portal-i18n="tier3_desc">
           Operational business workflows: company management, sales opportunities,
           calendar, tasks, documents, and integrated Webmail inbox.
         </p>
         <div class="card-meta">
           <div class="meta-row">
-            <span class="meta-label">Entry path:</span>
+            <span class="meta-label" data-portal-i18n="meta_entry_path">Entry path:</span>
             <span class="meta-val">/crm</span>
           </div>
           <div class="meta-row">
-            <span class="meta-label">Authentication:</span>
-            <span class="meta-val">Workspace account</span>
+            <span class="meta-label" data-portal-i18n="meta_authentication">Authentication:</span>
+            <span class="meta-val" data-portal-i18n="tier3_auth_val">Workspace account</span>
           </div>
           <div class="meta-row">
-            <span class="meta-label">Isolation:</span>
-            <span class="meta-val">Operational workspace</span>
+            <span class="meta-label" data-portal-i18n="meta_isolation">Isolation:</span>
+            <span class="meta-val" data-portal-i18n="tier3_iso_val">Operational workspace</span>
           </div>
         </div>
         <div class="card-actions">
           <a href="/crm" class="card-btn btn-crm">
-            <span>Open CRM</span>
+            <span data-portal-i18n="tier3_cta">Open CRM</span>
             <span aria-hidden="true">&rarr;</span>
           </a>
         </div>
@@ -150,7 +158,7 @@
       <!-- Tier 4: Shop -->
       <article class="portal-card card-shop">
         <div class="card-top">
-          <span class="card-tier-pill pill-shop">Tier 4 • Shop</span>
+          <span class="card-tier-pill pill-shop" data-portal-i18n="tier4_pill">Tier 4 &bull; Shop</span>
           <div class="card-icon icon-shop" aria-hidden="true">
             <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
               <circle cx="9" cy="21" r="1"/>
@@ -159,28 +167,28 @@
             </svg>
           </div>
         </div>
-        <h2 class="card-title">Online Storefront</h2>
-        <p class="card-desc">
+        <h2 class="card-title" data-portal-i18n="tier4_title">Online Storefront</h2>
+        <p class="card-desc" data-portal-i18n="tier4_desc">
           Modern B2C and B2B e-commerce storefront: product and service catalog with variants,
           session cart, express checkout, VAT invoices, and CRM synchronization.
         </p>
         <div class="card-meta">
           <div class="meta-row">
-            <span class="meta-label">Entry path:</span>
+            <span class="meta-label" data-portal-i18n="meta_entry_path">Entry path:</span>
             <span class="meta-val">/shop</span>
           </div>
           <div class="meta-row">
-            <span class="meta-label">Authentication:</span>
-            <span class="meta-val">Public &amp; B2B/B2C</span>
+            <span class="meta-label" data-portal-i18n="meta_authentication">Authentication:</span>
+            <span class="meta-val" data-portal-i18n="tier4_auth_val">Public &amp; B2B/B2C</span>
           </div>
           <div class="meta-row">
-            <span class="meta-label">Isolation:</span>
-            <span class="meta-val">Public storefront</span>
+            <span class="meta-label" data-portal-i18n="meta_isolation">Isolation:</span>
+            <span class="meta-val" data-portal-i18n="tier4_iso_val">Public storefront</span>
           </div>
         </div>
         <div class="card-actions">
           <a href="/shop" class="card-btn btn-shop">
-            <span>Open Storefront</span>
+            <span data-portal-i18n="tier4_cta">Open Storefront</span>
             <span aria-hidden="true">&rarr;</span>
           </a>
         </div>
@@ -188,8 +196,11 @@
     </section>
 
     <footer class="portal-footer">
-      <p>&copy; 2026 Ammonly. Unified Multi-Tier Cloud Ecosystem. All rights reserved.</p>
+      <p data-portal-i18n="footer_copy">
+        &copy; 2026 Ammonly. Unified Multi-Tier Cloud Ecosystem. All rights reserved.
+      </p>
     </footer>
   </main>
+  <script src="/assets/js/portal-i18n.js" defer></script>
 </body>
 </html>

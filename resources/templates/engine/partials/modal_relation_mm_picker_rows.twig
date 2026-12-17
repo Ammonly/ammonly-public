@@ -23,8 +23,8 @@
                         data-source-id="{{ source_record_id }}"
                         data-target-module="{{ target_module_name|e('html_attr') }}"
                         data-target-id="{{ record.id }}"
-                        title="{{ 'link_this_record'|trans('action')|default('Link ten record') }}"
-                        aria-label="{{ 'link_this_record'|trans('action')|default('Link ten record') }}">
+                        title="{{ 'link_this_record'|trans('action')|default('Link this record') }}"
+                        aria-label="{{ 'link_this_record'|trans('action')|default('Link this record') }}">
                     <i class="bi bi-link-45deg fs-4" aria-hidden="true"></i>
                 </button>
             </td>
@@ -64,7 +64,12 @@
                                 |default('Phone') }}: </span>{{ val|e('html') }}</span>
                         </a>
                     {% elseif field.uitypeName == 'currency_amount' %}
-                        <span class="font-monospace fw-semibold">{{ val|number_format(2, ',', ' ') }} PLN</span>
+                        {% set row_curr = record.currency|default(
+                            record.currency_code|default(base_currency|default(''))
+                        ) %}
+                        <span class="font-monospace fw-semibold">
+                            {{- row_curr != '' ? (val|user_currency(row_curr)) : (val|user_number(2)) -}}
+                        </span>
                     {% else %}
                         <span>{{ val|e('html') }}</span>
                     {% endif %}
@@ -77,11 +82,11 @@
         <td colspan="{{ (fields|length) + 1 }}" class="text-center py-5 text-secondary">
             <i class="bi bi-inbox fs-1 d-block mb-2 text-body-secondary opacity-50" aria-hidden="true"></i>
             <div class="fw-semibold text-body mb-1">
-                {{ 'no_records_found'|trans('app')|default('None available records do relations') }}
+                {{ 'no_records_found'|trans('app')|default('No available records to link') }}
             </div>
             <div class="small text-body-secondary">
                 {{ 'all_records_linked_or_filtered'|trans('app')
-                    |default('All matching records s already linked or change kryteria filters.') }}
+                    |default('All matching records are already linked or adjust your filter criteria.') }}
             </div>
         </td>
     </tr>

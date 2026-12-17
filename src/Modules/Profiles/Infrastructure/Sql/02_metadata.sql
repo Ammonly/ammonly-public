@@ -150,12 +150,13 @@ INSERT INTO `s_mod_profiles_records`
 (`id`, `tier_id`, `name`, `code`, `description`, `is_default`, `app_profile`, `status`, `special_access`,
  `created_by`, `owner`)
 VALUES
-(1, 4, 'Storefront Customer', 'admin', 'Storefront customer profile with standard e-commerce permissions',
- 1, 'user', 'active', 1, 1, 1),
+(1, 4, 'Storefront Customer', 'storefront_customer',
+ 'Storefront customer profile with standard e-commerce permissions', 1, 'user', 'active', 1, 1, 1),
 (2, 4, 'Storefront Guest', 'readonly', 'Read-only storefront profile with view-only permissions',
  0, 'user', 'active', 1, 1, 1)
 ON DUPLICATE KEY UPDATE
     `name` = VALUES(`name`),
+    `code` = VALUES(`code`),
     `description` = VALUES(`description`),
     `is_default` = VALUES(`is_default`),
     `special_access` = VALUES(`special_access`);

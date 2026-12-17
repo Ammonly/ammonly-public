@@ -10,6 +10,9 @@
 {% set rev_avg = average_rating|default(0) %}
 {% set rev_dist = rating_distribution|default({}) %}
 {% set rev_list = reviews|default([]) %}
+{% set dec_sep = storefront_config.decimal_separator|default(
+    (current_locale is defined and current_locale starts with 'en') ? '.' : ','
+) %}
 
 <div class="row g-4 pt-2" id="reviews" data-reviews-root="1" data-reviews-page-size="5">
     {% if review_success|default(false) %}
@@ -37,7 +40,7 @@
         <div class="pdp-review-card h-100">
             <div class="text-center mb-3">
                 <div class="display-5 fw-bold tabular-nums mb-1">
-                    {{ rev_avg > 0 ? rev_avg|number_format(1, ',', '.') : '0.0' }}
+                    {{ (rev_avg > 0 ? rev_avg : 0)|number_format(1, dec_sep, ' ') }}
                 </div>
                 <div class="mb-2">{{ ui.stars(rev_avg) }}</div>
                 <div class="shop-text-muted small">

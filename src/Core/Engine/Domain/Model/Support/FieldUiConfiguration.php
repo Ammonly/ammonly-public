@@ -104,6 +104,57 @@ final class FieldUiConfiguration implements ResettableCacheInterface
         return ($uitypeName === 'date' || $uitypeName === 'date_picker') ? 'date_only' : 'datetime_seconds';
     }
 
+    /** @return list<string> */
+    public function parseAllowedModules(?string $relationModule): array
+    {
+        $raw = trim((string) ($relationModule ?? ''));
+        if ($raw === '') {
+            return [];
+        }
+        $decoded = (str_starts_with($raw, '[') && str_ends_with($raw, ']'))
+            ? json_decode($raw, true)
+            : explode(',', $raw);
+        if (!is_array($decoded)) {
+            return [];
+        }
+        $modules = [];
+        foreach ($decoded as $item) {
+            $slug = strtolower(trim((string) $item));
+            if ($slug !== '' && preg_match('/^[a-z0-9_]{1,64}$/', $slug) === 1 && !in_array($slug, $modules, true)) {
+                $modules[] = $slug;
+            }
+        }
+
+        return $modules;
+    }
+
+    /** @return list<array{name: string, icon: string}> */
+    public function resolveAllowedModuleCatalog(?string $relationModule): array
+    {
+        $allowed = $this->parseAllowedModules($relationModule);
+        if ($allowed === []) {
+            $allowed = ['companies', 'partners', 'contacts'];
+        }
+        $icons = [
+            'companies' => 'bi bi-building', 'partners' => 'bi bi-people', 'suppliers' => 'bi bi-truck',
+            'contacts' => 'bi bi-person-vcard', 'opportunities' => 'bi bi-bullseye',
+            'contracts' => 'bi bi-file-earmark-check', 'projects' => 'bi bi-kanban',
+            'campaigns' => 'bi bi-megaphone', 'tickets' => 'bi bi-ticket-detailed',
+            'quotes' => 'bi bi-file-earmark-text', 'orders' => 'bi bi-cart-check',
+            'invoices' => 'bi bi-receipt-cutoff', 'cost_invoices' => 'bi bi-receipt',
+            'receipts' => 'bi bi-receipt', 'project_stages' => 'bi bi-diagram-3',
+            'project_tasks' => 'bi bi-check2-square', 'tasks' => 'bi bi-check2-square',
+            'products' => 'bi bi-box-seam', 'services' => 'bi bi-tools', 'digitals' => 'bi bi-cloud-check',
+            'sold_items' => 'bi bi-hdd-rack', 'inquiries' => 'bi bi-question-circle',
+            'deliveries' => 'bi bi-box2', 'shipments' => 'bi bi-send',
+        ];
+
+        return array_map(
+            static fn(string $mod): array => ['name' => $mod, 'icon' => $icons[$mod] ?? 'bi bi-link-45deg'],
+            $allowed
+        );
+    }
+
     private function resolveHeuristicIcon(string $fieldKey): ?string
     {
         $keyIcons = $this->getMap('field_key_icons');

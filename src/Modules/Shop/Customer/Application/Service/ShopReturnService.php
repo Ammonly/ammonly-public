@@ -15,6 +15,7 @@ use App\Modules\Shop\Checkout\Infrastructure\Repository\SqlShopCheckoutLogistics
 use App\Modules\Shop\Customer\Domain\Exception\ShopAftersalesException;
 use App\Modules\Shop\Customer\Infrastructure\Repository\SqlShopReturnRepository;
 use App\Modules\Shop\Infrastructure\Repository\SqlStorefrontLayoutRepository;
+use App\Shared\Domain\Validation\IbanValidator;
 use DateTimeImmutable;
 use Exception;
 use InvalidArgumentException;
@@ -74,7 +75,7 @@ final readonly class ShopReturnService
             ));
         }
 
-        $cleanIban = $refundIban !== null ? preg_replace('/[^A-Za-z0-9]/', '', $refundIban) : null;
+        $cleanIban = IbanValidator::normalizeOrNull($refundIban);
         $cleanReason = $reason !== null ? mb_substr(trim($reason), 0, 255) : null;
 
         $ownTx = !$this->pdo->inTransaction();

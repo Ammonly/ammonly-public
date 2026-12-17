@@ -144,11 +144,13 @@ final readonly class HostedModulePicklistSqlResolver
                 $root . '/src/Modules/Shop/Newsletter/Infrastructure/Sql/03_sections.sql',
                 $root . '/src/Modules/Shop/Newsletter/Infrastructure/Sql/04_fields.sql',
                 $root . '/src/Modules/Shop/Newsletter/Infrastructure/Sql/06_filters.sql',
+                $root . '/src/Modules/User/Calendar/Infrastructure/Sql/03_fields.sql',
                 $root . '/src/Modules/User/Contacts/Infrastructure/Sql/03_fields.sql',
                 $root . '/src/Modules/User/Contacts/Infrastructure/Sql/05_relations.sql',
                 $root . '/src/Modules/User/Contacts/Infrastructure/Sql/06_filters.sql',
                 $root . '/src/Modules/User/Invoices/Infrastructure/Sql/04_picklists.sql',
                 $root . '/src/Modules/User/Invoices/Infrastructure/Sql/03a_fields_invoices.sql',
+                $root . '/src/Modules/User/Mail/Infrastructure/Sql/03_fields.sql',
                 $root . '/src/Modules/User/Newsletter/Infrastructure/Sql/04_picklists.sql',
                 $root . '/src/Modules/User/Newsletter/Infrastructure/Sql/02_sections.sql',
                 $root . '/src/Modules/User/Newsletter/Infrastructure/Sql/03_fields.sql',
@@ -189,6 +191,9 @@ final readonly class HostedModulePicklistSqlResolver
                 $root . '/src/Modules/Security/Infrastructure/Sql/07_lockouts_metadata_panel.sql',
             ];
             $desc = \App\Core\Tier\Domain\Service\TierRegistry::descriptor($tier->value);
+            if ($desc === null || !$desc->exposesGuestPlane()) {
+                $candidates[] = $root . '/src/Modules/User/Mail/Infrastructure/Sql/03_fields.sql';
+            }
             if ($desc !== null && $desc->exposesGuestPlane()) {
                 array_push(
                     $candidates,

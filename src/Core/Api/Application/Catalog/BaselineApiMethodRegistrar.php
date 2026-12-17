@@ -8,6 +8,8 @@ namespace App\Core\Api\Application\Catalog;
 
 defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
+use App\Core\Api\Domain\Model\ApiAccessLevel;
+use App\Core\Api\Domain\Model\ApiMethodDefinition;
 use App\Core\Tier\Domain\Model\AppTier;
 
 /**
@@ -27,6 +29,7 @@ final class BaselineApiMethodRegistrar
     public static function registerAll(ApiMethodCatalog $catalog): void
     {
         $allTiers = AppTier::cases();
+        $workTiers = [AppTier::panel(), AppTier::helpdesk(), AppTier::crm()];
 
         BaselineCoreMethodRegistrar::register($catalog, $allTiers);
         BaselineEngineMethodRegistrar::register($catalog, $allTiers);
@@ -35,5 +38,50 @@ final class BaselineApiMethodRegistrar
         BaselineOperationsMethodRegistrar::register($catalog, $allTiers);
         BaselineSsoAndWebAuthnMethodRegistrar::register($catalog, $allTiers);
         BaselineThreePlaneMethodRegistrar::register($catalog, $allTiers);
+
+        $catalog->register(new ApiMethodDefinition(
+            'engine.record_views.blocks',
+            'GET',
+            '/api/v1/engine/{module}/record-views/{slug}/blocks',
+            'Engine',
+            accessLevel: ApiAccessLevel::Authenticated,
+            allowedTiers: $workTiers,
+            isModuleScoped: true
+        ));
+        $catalog->register(new ApiMethodDefinition(
+            'engine.record_views.preferences.save',
+            'PUT',
+            '/api/v1/engine/{module}/record-views/{slug}/preferences',
+            'Engine',
+            accessLevel: ApiAccessLevel::Authenticated,
+            allowedTiers: $workTiers,
+            isModuleScoped: true
+        ));
+        $catalog->register(new ApiMethodDefinition(
+            'engine.record_views.preferences.reset',
+            'DELETE',
+            '/api/v1/engine/{module}/record-views/{slug}/preferences',
+            'Engine',
+            accessLevel: ApiAccessLevel::Authenticated,
+            allowedTiers: $workTiers,
+            isModuleScoped: true
+        ));
+        $catalog->register(new ApiMethodDefinition(
+            'engine.record.mark_timeline_read',
+            'POST',
+            '/api/v1/engine/{module}/{id}/mark-timeline-read',
+            'Engine',
+            accessLevel: ApiAccessLevel::Authenticated,
+            allowedTiers: $allTiers,
+            isModuleScoped: true
+        ));
+        $catalog->register(new ApiMethodDefinition(
+            'engine.calendar.reschedule',
+            'POST',
+            '/api/v1/engine/calendar/{id}/reschedule',
+            'Engine',
+            accessLevel: ApiAccessLevel::Authenticated,
+            allowedTiers: $allTiers
+        ));
     }
 }

@@ -18,9 +18,7 @@ use App\Core\Engine\Infrastructure\Listener\AuditReadListener;
 use App\Core\Engine\Infrastructure\Listener\AuditUpdateListener;
 use App\Core\Engine\Infrastructure\Repository\SqlAuditRepository;
 use App\Core\Engine\Infrastructure\Settings\EngineSettings;
-use App\Modules\Automation\Application\Listener\WorkflowRecordLifecycleListener;
-use App\Modules\Calendar\Application\Listener\CalendarInvitationRecordListener;
-use App\Modules\Dav\Application\Listener\DavSyncRecordListener;
+use App\Core\RecordWidget\Application\Listener\RecordTimelineReadStampListener;
 use Psr\EventDispatcher\EventDispatcherInterface;
 use Psr\EventDispatcher\ListenerProviderInterface;
 use Yiisoft\EventDispatcher\Dispatcher\Dispatcher;
@@ -28,144 +26,129 @@ use Yiisoft\EventDispatcher\Provider\ListenerCollection;
 use Yiisoft\EventDispatcher\Provider\Provider;
 
 /**
- * System Event Dispatcher.
+ * Decoupled Core PSR-14 Event Dispatcher with non-bypassable Core Audit & Session Revocation
+ * and an extensible `RecordEventListenerRegistry` seam (zero `App\Modules\*` imports in `App\Core`).
  *
- * Wraps Yii3 EventDispatcher and registers audit, DAV sync, workflow, and calendar invitation listeners.
- *
- * @package App\Core\Event
+ * Registers non-bypassable `AuditCreateListener`, `AuditUpdateListener`, and `AuditDeleteListener`
+ * LAST inside the active transaction so the `FOR UPDATE` hash-chain lock window is minimized and
+ * never held across Workflow DAG, Sync, DAV, Calendar, or extension listener execution.
  */
 final readonly class SystemEventDispatcher implements EventDispatcherInterface
 {
     private Dispatcher $dispatcher;
 
-    /**
-     * SystemEventDispatcher constructor.
-     *
-     * @param SqlAuditRepository|ListenerProviderInterface $source Audit repository or listener provider.
-     * @param EngineSettings|null $settings Engine settings repository.
-     * @param DavSyncRecordListener|null $davListener Optional DAV sync event listener.
-     * @param WorkflowRecordLifecycleListener|null $workflowListener Optional workflow event listener.
-     * @param CalendarInvitationRecordListener|null $calendarListener Optional calendar invitation listener.
-     */
     public function __construct(
         SqlAuditRepository|ListenerProviderInterface $source,
         ?EngineSettings $settings = null,
-        ?DavSyncRecordListener $davListener = null,
-        ?WorkflowRecordLifecycleListener $workflowListener = null,
-        ?CalendarInvitationRecordListener $calendarListener = null,
-        ?\App\Core\Sync\Application\Listener\SyncRecordLifecycleListener $syncListener = null,
-        ?\App\Modules\User\Infrastructure\Listener\UserSessionRevocationListener $sessionListener = null,
+        ?object $davListener = null,
+        ?object $workflowListener = null,
+        ?object $calendarListener = null,
+        ?object $syncListener = null,
+        ?object $sessionListener = null,
     ) {
         if ($source instanceof ListenerProviderInterface) {
             $this->dispatcher = new Dispatcher($source);
+
             return;
         }
 
-        $collection = new ListenerCollection();
-        $createListener = new AuditCreateListener($source);
-        $updateListener = new AuditUpdateListener($source);
-        $deleteListener = new AuditDeleteListener($source);
+        $collection = self::buildProviderCollection(
+            $source,
+            $settings,
+            [$davListener, $workflowListener, $calendarListener, $syncListener],
+            $sessionListener,
+            null
+        );
+
+        $this->dispatcher = new Dispatcher(new Provider($collection));
+    }
+
+    /**
+     * @param list<object|null> $moduleListeners
+     */
+    public static function createWithRegistry(
+        SqlAuditRepository $auditRepo,
+        ?EngineSettings $settings = null,
+        array $moduleListeners = [],
+        ?object $sessionListener = null,
+        ?RecordEventListenerRegistry $extensionRegistry = null,
+    ): self {
+        $collection = self::buildProviderCollection(
+            $auditRepo,
+            $settings,
+            $moduleListeners,
+            $sessionListener,
+            $extensionRegistry
+        );
+
+        return new self(new Provider($collection));
+    }
+
+    /**
+     * @param list<object|null> $moduleListeners
+     */
+    private static function buildProviderCollection(
+        SqlAuditRepository $auditRepo,
+        ?EngineSettings $settings,
+        array $moduleListeners,
+        ?object $sessionListener,
+        ?RecordEventListenerRegistry $extensionRegistry,
+    ): ListenerCollection {
+        $collection = self::registerPreModuleCoreListeners($auditRepo, $sessionListener);
+        $moduleRegistry = new RecordEventListenerRegistry(array_values(array_filter($moduleListeners)));
+        $collection = $moduleRegistry->appendToCollection($collection, includeGlobals: false);
+        $collection = ($extensionRegistry ?? new RecordEventListenerRegistry())
+            ->appendToCollection($collection, includeGlobals: true);
+
+        return self::appendNonBypassableAuditListeners($collection, $auditRepo, $settings);
+    }
+
+    public function dispatch(object $event): object
+    {
+        return $this->dispatcher->dispatch($event);
+    }
+
+    private static function registerPreModuleCoreListeners(
+        SqlAuditRepository $auditRepo,
+        ?object $sessionListener,
+    ): ListenerCollection {
+        $readStamp = new RecordTimelineReadStampListener($auditRepo->getPdo());
+
+        $collection = (new ListenerCollection())
+            ->add(static fn(RecordCreatedEvent $e) => $readStamp->onRecordCreated($e), RecordCreatedEvent::class)
+            ->add(static fn(RecordUpdatedEvent $e) => $readStamp->onRecordUpdated($e), RecordUpdatedEvent::class);
+
+        if ($sessionListener !== null) {
+            foreach (RecordEventListenerRegistry::extractLifecycleCallbacks($sessionListener) as [$evt, $cb]) {
+                $collection = $collection->add($cb, $evt);
+            }
+        }
+
+        return $collection;
+    }
+
+    private static function appendNonBypassableAuditListeners(
+        ListenerCollection $collection,
+        SqlAuditRepository $auditRepo,
+        ?EngineSettings $settings,
+    ): ListenerCollection {
+        $createListener = new AuditCreateListener($auditRepo);
+        $updateListener = new AuditUpdateListener($auditRepo);
+        $deleteListener = new AuditDeleteListener($auditRepo);
 
         $collection = $collection
             ->add(static fn(RecordCreatedEvent $e) => ($createListener)($e), RecordCreatedEvent::class)
             ->add(static fn(RecordUpdatedEvent $e) => ($updateListener)($e), RecordUpdatedEvent::class)
             ->add(static fn(RecordDeletedEvent $e) => ($deleteListener)($e), RecordDeletedEvent::class);
 
-        if ($davListener !== null) {
-            $collection = $collection
-                ->add(
-                    static fn(RecordCreatedEvent $e) => $davListener->onRecordCreated($e),
-                    RecordCreatedEvent::class
-                )
-                ->add(
-                    static fn(RecordUpdatedEvent $e) => $davListener->onRecordUpdated($e),
-                    RecordUpdatedEvent::class
-                )
-                ->add(
-                    static fn(RecordDeletedEvent $e) => $davListener->onRecordDeleted($e),
-                    RecordDeletedEvent::class
-                );
-        }
-
-        if ($workflowListener !== null) {
-            $collection = $collection
-                ->add(
-                    static fn(RecordCreatedEvent $e) => $workflowListener->onRecordCreated($e),
-                    RecordCreatedEvent::class
-                )
-                ->add(
-                    static fn(RecordUpdatedEvent $e) => $workflowListener->onRecordUpdated($e),
-                    RecordUpdatedEvent::class
-                )
-                ->add(
-                    static fn(RecordDeletedEvent $e) => $workflowListener->onRecordDeleted($e),
-                    RecordDeletedEvent::class
-                );
-        }
-
-        if ($calendarListener !== null) {
-            $collection = $collection
-                ->add(
-                    static fn(RecordCreatedEvent $e) => $calendarListener->onRecordCreated($e),
-                    RecordCreatedEvent::class
-                )
-                ->add(
-                    static fn(RecordUpdatedEvent $e) => $calendarListener->onRecordUpdated($e),
-                    RecordUpdatedEvent::class
-                )
-                ->add(
-                    static fn(RecordDeletedEvent $e) => $calendarListener->onRecordDeleted($e),
-                    RecordDeletedEvent::class
-                );
-        }
-
-        if ($syncListener !== null) {
-            $collection = $collection
-                ->add(
-                    static fn(RecordCreatedEvent $e) => $syncListener->onRecordCreated($e),
-                    RecordCreatedEvent::class
-                )
-                ->add(
-                    static fn(RecordUpdatedEvent $e) => $syncListener->onRecordUpdated($e),
-                    RecordUpdatedEvent::class
-                )
-                ->add(
-                    static fn(RecordDeletedEvent $e) => $syncListener->onRecordDeleted($e),
-                    RecordDeletedEvent::class
-                );
-        }
-
-        if ($sessionListener !== null) {
-            $collection = $collection
-                ->add(
-                    static fn(RecordUpdatedEvent $e) => $sessionListener->onRecordUpdated($e),
-                    RecordUpdatedEvent::class
-                )
-                ->add(
-                    static fn(RecordDeletedEvent $e) => $sessionListener->onRecordDeleted($e),
-                    RecordDeletedEvent::class
-                );
-        }
-
         if ($settings !== null) {
-            $readListener = new AuditReadListener($source, $settings);
+            $readListener = new AuditReadListener($auditRepo, $settings);
             $collection = $collection->add(
                 static fn(RecordReadEvent $e) => ($readListener)($e),
                 RecordReadEvent::class
             );
         }
 
-        $this->dispatcher = new Dispatcher(new Provider($collection));
-    }
-
-    /**
-     * Dispatches an event to relevant listeners.
-     *
-     * @param object $event Domain event instance.
-     * @return object The passed event object.
-     */
-    public function dispatch(object $event): object
-    {
-        return $this->dispatcher->dispatch($event);
+        return $collection;
     }
 }

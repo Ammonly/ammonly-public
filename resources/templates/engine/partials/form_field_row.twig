@@ -45,10 +45,17 @@
 {% if field_trans_label is null or field_trans_label == '' %}
     {% set field_trans_label = field.label|default(field.fieldKey) %}
 {% endif %}
-{% set is_summary_mode_visible = (field.isVisibleInSummaryMode is defined ? field.isVisibleInSummaryMode() : true)
-    ? '1' : '0' %}
-{% set summary_hide_cls = (initial_fields_mode is defined and initial_fields_mode == 'summary'
-    and is_summary_mode_visible == '0') ? ' engine-summary-hidden d-none' : '' %}
+{% set hl_keys_list = highlighted_field_keys|default([]) %}
+{% set is_pref_hidden = field.fieldKey in (pref_hidden_keys|default([])) %}
+{% set is_hl_field = field.fieldKey in hl_keys_list %}
+{% set is_summary_mode_visible = (hl_keys_list is not empty)
+    ? ((is_hl_field or (field.isMandatory and not field.isVirtualField())) ? '1' : '0')
+    : ((field.isVisibleInSummaryMode is defined ? field.isVisibleInSummaryMode() : true) ? '1' : '0') %}
+{% set is_sum_hid = (initial_fields_mode is defined and initial_fields_mode == 'summary'
+    and is_summary_mode_visible == '0') %}
+{% set summary_hide_cls = (is_sum_hid ? ' engine-summary-hidden' : '')
+    ~ ((is_sum_hid or is_pref_hidden) ? ' d-none' : '')
+    ~ (is_hl_field ? ' engine-r360-field-highlighted' : '') %}
 
 {% if is_field_visible %}
     {% if field.fieldKey in ['body_html', 'email_content'] and (view_mode is defined and view_mode == 'detail')
@@ -72,6 +79,8 @@
         {# Hero Title / Value Only Google-Style Input #}
         <div class="engine-hero-title-group js-engine-field-row mb-2{{ summary_hide_cls }}"
              id="field-group-{{ field.fieldKey|e('html_attr') }}"
+             data-field-key="{{ field.fieldKey|e('html_attr') }}"
+             data-pref-hidden="{{ is_pref_hidden ? '1' : '0' }}"
              data-summary-field="{{ is_summary_mode_visible }}">
             <label for="field-{{ field.fieldKey|e('html_attr') }}" class="visually-hidden">
                 {{ field_trans_label|e('html') }}
@@ -106,6 +115,7 @@
             grp_extra_cls }}{{ poly_cls }}{{ edit_cls }}{{ summary_hide_cls }}"
              id="field-group-{{ field.fieldKey|e('html_attr') }}"
              data-field-key="{{ field.fieldKey|e('html_attr') }}"
+             data-pref-hidden="{{ is_pref_hidden ? '1' : '0' }}"
              data-summary-field="{{ is_summary_mode_visible }}"
              {% if is_detail_editable %}
              data-editable="true"
@@ -221,6 +231,8 @@
                 {% include 'engine/partials/form_field_icon_group.twig' %}
             {% elseif field.uitypeName in ['virtual_composite', 'composite_field'] or field.uitypeId == 1010 %}
                 {% include 'uitypes/form/virtual_composite.twig' %}
+            {% elseif field.uitypeName in ['virtual_relation_omnibox', '7011'] or field.uitypeId == 7011 %}
+                {% include 'uitypes/form/virtual_relation_omnibox.twig' %}
             {% elseif field.uitypeName in ['relation_mm_badges', '7010'] or field.uitypeId == 7010 %}
                 {% include 'uitypes/form/relation_mm_badges.twig' %}
             {% elseif field.uitypeName in ['special_access', '6010'] or field.fieldKey == 'special_access' %}

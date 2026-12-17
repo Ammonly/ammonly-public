@@ -140,7 +140,7 @@ final readonly class CentralEngineWebController
             $defaultMode = ($moduleObj instanceof ModuleMetadata) ? $moduleObj->defaultCreateMode : 'standard';
             $createMode = isset($queryParams['create_mode']) ? (string) $queryParams['create_mode'] : $defaultMode;
             $presentationMode = $this->resolvePresentationMode($moduleObj, $queryParams);
-            $extras = $this->engineApi->fetchTemplateExtras($moduleObj, $moduleName);
+            $extras = $this->engineApi->fetchTemplateExtras($moduleObj, $moduleName, $context, $level);
             $viewData = array_merge($moduleContext, $extras, [
                 'request' => $request, 'record' => $initialRecord, 'duplicate_from' => $duplicateFromId,
                 'current_user_id' => $context->actorUserId, 'current_module' => $moduleName, 'view_type' => 'create',

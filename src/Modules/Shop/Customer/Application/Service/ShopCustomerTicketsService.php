@@ -14,6 +14,7 @@ use App\Modules\Shop\Customer\Application\DTO\ShopCustomerTicketCreateDto;
 use App\Modules\Shop\Customer\Domain\Model\ShopCustomer;
 use App\Modules\Shop\Customer\Domain\Repository\ShopCustomerRepositoryInterface;
 use App\Modules\Shop\Customer\Domain\Repository\ShopCustomerTicketsRepositoryInterface;
+use App\Shared\Domain\Validation\IbanValidator;
 use Closure;
 use InvalidArgumentException;
 
@@ -108,9 +109,7 @@ final readonly class ShopCustomerTicketsService
         [$shopCompanyId, $crmCompanyId] = $this->ticketsRepository->resolveVerifiedCompanyPair($customerId);
         $relations = $this->validateAndResolveLinkedEntities($customerId, $shopCompanyId, $crmCompanyId, $dto);
         $cleanRes = $dto->preferredResolution !== null ? strtolower(trim($dto->preferredResolution)) : '';
-        $cleanIban = $dto->refundIban !== null
-            ? strtoupper((string) preg_replace('/\s+/', '', $dto->refundIban))
-            : '';
+        $cleanIban = IbanValidator::normalizeOrNull($dto->refundIban) ?? '';
 
         $created = $this->ticketsRepository->createTicket([
             'customer_id'          => $customerId,

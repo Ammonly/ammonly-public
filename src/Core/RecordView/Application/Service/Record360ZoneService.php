@@ -34,12 +34,15 @@ final readonly class Record360ZoneService
     public const array ZONE_TEMPLATES = [
         'portfolio'  => 'engine/record_360/_portfolio_groups.twig',
         'timeline'   => 'engine/record_360/_timeline_360.twig',
+        'stream'     => 'engine/record_360/_timeline_360.twig',
         'right-rail' => 'engine/record_360/_right_rail.twig',
+        'relations'  => 'engine/record_360/_relations_column.twig',
     ];
 
     private Relation360PortfolioHydrator $hydrator;
     private Relation360CatalogLoader $catalog;
     private Relation360RecordQueryHelper $queryHelper;
+    private RecordSectionBlockRegistry $blockRegistry;
 
     public function __construct(
         private ?PDO $pdo,
@@ -48,10 +51,12 @@ final readonly class Record360ZoneService
         ?Relation360PortfolioHydrator $hydrator = null,
         ?Relation360CatalogLoader $catalog = null,
         ?Relation360RecordQueryHelper $queryHelper = null,
+        ?RecordSectionBlockRegistry $blockRegistry = null,
     ) {
         $this->catalog = $catalog ?? new Relation360CatalogLoader();
         $this->queryHelper = $queryHelper ?? new Relation360RecordQueryHelper(null, $this->catalog);
         $this->hydrator = $hydrator ?? new Relation360PortfolioHydrator($this->queryHelper);
+        $this->blockRegistry = $blockRegistry ?? new RecordSectionBlockRegistry($this->catalog);
     }
 
     /**
@@ -83,19 +88,28 @@ final readonly class Record360ZoneService
 
         $row = $parent['row'];
         $modRow = $parent['mod_row'];
-        $recordWithConfig = array_merge($row, ['_record_view_config' => $parent['view_config']]);
+        $userPrefs = $this->blockRegistry->readUserPreferences(
+            $this->pdo, $prefix, $context->actorUserId, $moduleName, $parent['view_slug']
+        );
+        $effectiveCfg = $this->blockRegistry->resolveEffectiveConfig($parent['view_config'], $userPrefs);
+        $recordWithConfig = array_merge($row, ['_record_view_config' => $effectiveCfg]);
         $ws = match ($zone) {
-            'portfolio'  => $this->hydrator->hydratePortfolioZone(
+            'portfolio' => $this->hydrator->hydratePortfolioZone(
                 $this->pdo, $prefix, $moduleName, $recordId, $recordWithConfig, $context, $this->guard
             ),
-            'timeline'   => $this->hydrator->hydrateTimelineZone(
+            'timeline', 'stream' => $this->hydrator->hydrateTimelineZone(
                 $this->pdo, $prefix, $moduleName, $recordId, $recordWithConfig, $context, $this->guard
             ),
-            default      => $this->hydrator->hydrateRightRailZone(
+            'relations' => $this->hydrator->hydrateRelationsColumnZone(
+                $this->pdo, $prefix, $moduleName, $recordId, $recordWithConfig, $context, $this->guard
+            ),
+            default => $this->hydrator->hydrateRightRailZone(
                 $this->pdo, $prefix, $moduleName, $recordId, $recordWithConfig, $context, $this->guard
             ),
         };
-        $checklistState = $zone === 'right-rail'
+        $wantsChecklist = in_array($zone, ['right-rail', 'relations'], true)
+            && !in_array('system:process_checklist', $effectiveCfg['hidden_blocks'] ?? [], true);
+        $checklistState = $wantsChecklist
             ? $this->resolveChecklistState($moduleName, $recordId, $row, $context, $prefix)
             : null;
 
@@ -151,7 +165,8 @@ final readonly class Record360ZoneService
      *     status: int,
      *     row: array<string, mixed>,
      *     mod_row: array<string, mixed>,
-     *     view_config: array<string, mixed>
+     *     view_config: array<string, mixed>,
+     *     view_slug: string
      * }
      */
     private function loadAuthorizedParentRecord(
@@ -164,18 +179,18 @@ final readonly class Record360ZoneService
     ): array {
         $modRow = $this->catalog->findActiveModuleRow($pdo, $prefix, $moduleName);
         $table = $this->catalog->resolvePhysicalTable($pdo, $prefix, $moduleName, $modRow);
-        [$viewAllowed, $viewConfig] = $table !== null
+        [$viewAllowed, $viewConfig, $viewSlug] = $table !== null
             ? $this->resolveAuthorizedWorkspaceConfig($pdo, $guard, $moduleName, $prefix, $context)
-            : [true, []];
+            : [true, [], 'summary_360'];
         if (!$viewAllowed) {
-            return ['status' => 403, 'row' => [], 'mod_row' => [], 'view_config' => []];
+            return ['status' => 403, 'row' => [], 'mod_row' => [], 'view_config' => [], 'view_slug' => 'summary_360'];
         }
         $extraCols = $this->buildExtraParentColumns($viewConfig);
         $row = ($modRow !== null && $table !== null)
             ? (new RecordSecurityRowReader())->fetch($pdo, $table, $recordId, $extraCols)
             : null;
         if ($modRow === null || $row === null || (int) ($row['special_access'] ?? 1) !== 1) {
-            return ['status' => 404, 'row' => [], 'mod_row' => [], 'view_config' => []];
+            return ['status' => 404, 'row' => [], 'mod_row' => [], 'view_config' => [], 'view_slug' => $viewSlug];
         }
 
         $subject = $row + ['module_name' => $moduleName, 'module' => $moduleName];
@@ -188,11 +203,12 @@ final readonly class Record360ZoneService
             'row'         => $readableRow,
             'mod_row'     => $modRow,
             'view_config' => $viewConfig,
+            'view_slug'   => $viewSlug,
         ];
     }
 
     /**
-     * @return array{0: bool, 1: array<string, mixed>}
+     * @return array{0: bool, 1: array<string, mixed>, 2: string}
      */
     private function resolveAuthorizedWorkspaceConfig(
         PDO $pdo,
@@ -203,7 +219,7 @@ final readonly class Record360ZoneService
     ): array {
         $viewsTable = $prefix . 'core_record_view_records';
         if (!SqlTableSchemaHelper::hasColumn($pdo, $viewsTable, 'provider_key')) {
-            return [true, []];
+            return [true, [], 'summary_360'];
         }
         $defs = (new SqlRecordViewRepository($pdo, $prefix))->findActiveForModule($moduleName, $prefix);
         $matched = array_find(
@@ -211,12 +227,12 @@ final readonly class Record360ZoneService
             static fn(RecordViewDefinition $d): bool => $d->providerKey === Record360WorkspaceViewProvider::PROVIDER_KEY
         );
         if ($matched === null) {
-            return [$defs === [] && !$this->hasAnyConfiguredRecordViews($pdo, $viewsTable), []];
+            return [$defs === [] && !$this->hasAnyConfiguredRecordViews($pdo, $viewsTable), [], 'summary_360'];
         }
         $actionAllowed = $matched->requiredAction === null
             || $guard->canAction($context, $matched->requiredAction, $moduleName);
 
-        return [$actionAllowed, $matched->config];
+        return [$actionAllowed, $matched->config, $matched->slug];
     }
 
     private function hasAnyConfiguredRecordViews(PDO $pdo, string $viewsTable): bool
@@ -259,7 +275,10 @@ final readonly class Record360ZoneService
      */
     private function buildExtraParentColumns(array $viewConfig): array
     {
-        $cols = [...array_keys(Relation360RecordQueryHelper::PARENT_FK_MAP), 'currency', 'email', 'phone', 'mobile'];
+        $cols = [
+            ...array_keys(Relation360RecordQueryHelper::PARENT_FK_MAP),
+            'currency', 'email', 'work_email', 'phone', 'mobile',
+        ];
         foreach (['amount_field', 'status_field'] as $cfgKey) {
             $col = is_string($viewConfig[$cfgKey] ?? null) ? trim($viewConfig[$cfgKey]) : '';
             if ($col !== '') {

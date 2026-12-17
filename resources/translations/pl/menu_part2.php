@@ -67,4 +67,5 @@ return [
     'Campaigns' => 'Kampanie',
     'campaigns' => 'Kampanie',
     'marketing' => 'Marketing',
+    'menu_navigation_settings' => 'Nawigacja i menu',
 ];

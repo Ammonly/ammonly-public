@@ -9,6 +9,7 @@ namespace App\Modules\User\Invoices\Domain\ValueObject;
 defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
 use App\Modules\User\Invoices\Domain\Enum\CalculationBasis;
+use App\Modules\User\Invoices\Domain\Service\Fa3TaxCodeNormalizer;
 
 /**
  * Immutable input specification for a single FA(3) invoice line item calculation.
@@ -43,10 +44,16 @@ final readonly class InvoiceLineCalculationInput
         $rawBasis = (string) ($row['calculation_basis'] ?? $defaultBasis->value);
         $basis = CalculationBasis::tryFrom($rawBasis) ?? $defaultBasis;
         $rawTaxPercent = (string) ($row['tax_percent'] ?? '0.00');
-        $rawTaxCode = trim((string) ($row['tax_code'] ?? ''));
+        $explicitEinvoiceCode = trim((string) ($row['einvoice_rate_code'] ?? $row['ksef_rate_code'] ?? ''));
+        $rawTaxCode = $explicitEinvoiceCode !== ''
+            ? $explicitEinvoiceCode
+            : trim((string) ($row['tax_code'] ?? ''));
         if ($rawTaxCode === '') {
             $rawTaxCode = rtrim(rtrim($rawTaxPercent, '0'), '.');
         }
+        $normalizedCode = $rawTaxCode !== ''
+            ? Fa3TaxCodeNormalizer::normalizeIfKnown($rawTaxCode)
+            : '0 KR';
         $hasExplicitGross = array_key_exists('unit_price_gross', $row)
             && $row['unit_price_gross'] !== null
             && $row['unit_price_gross'] !== '';
@@ -58,7 +65,7 @@ final readonly class InvoiceLineCalculationInput
             itemName: (string) ($row['item_name'] ?? ''),
             quantity: (string) ($row['quantity'] ?? '1'),
             unitPrice: (string) ($row[$priceKey] ?? '0.00'),
-            taxCode: $rawTaxCode !== '' ? $rawTaxCode : '0 KR',
+            taxCode: $normalizedCode,
             taxPercent: $rawTaxPercent,
             basis: $basis,
             discountPercent: (string) ($row['discount_percent'] ?? '0.00'),

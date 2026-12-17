@@ -44,8 +44,8 @@ final readonly class MetadataCrossTierReconciler
             $desc = TierRegistry::findById($tierId, $this->projectRoot);
             $tier = AppTier::tryFromTierId($tierId);
             $profile = $desc->name ?? $tier?->profileName() ?? '';
-            if ($hasPanel && $profile !== '') {
-                $repairs += $this->registerMissingWorkloadManifestModules($prefix, $profile, $desc);
+            if ($profile !== '') {
+                $repairs += $this->registerMissingWorkloadManifestModules($prefix, $profile, $desc, $hasPanel);
             }
             $repairs += $hasPanel
                 ? $this->syncPanelManagedModulesToWorkload($prefix, $tierId, $existingTables)
@@ -223,8 +223,9 @@ final readonly class MetadataCrossTierReconciler
         return $repairs;
     }
 
-    private function registerMissingWorkloadManifestModules(string $prefix, string $profile, mixed $desc): int
-    {
+    private function registerMissingWorkloadManifestModules(
+        string $prefix, string $profile, mixed $desc, bool $hasPanel = true,
+    ): int {
         $existingMap = $this->loadExistingModuleNameMap(SqlIdentifierValidator::quote($prefix . 'core_module_records'));
         $registrar = new ModuleRegistrar($this->pdo, $prefix);
         $sysWorkload = BootstrapModuleCatalogConfig::getStringList('workload_system_modules');
@@ -232,8 +233,10 @@ final readonly class MetadataCrossTierReconciler
         foreach (ModuleAutoRegistrar::discoverModulePackages($this->projectRoot, $profile) as $pkg) {
             $modName = $pkg['manifest']->getName();
             $isPanelOwned = $pkg['manifest']->getTier() === 'panel';
-            if (($isPanelOwned && isset($existingMap[$modName])) || (!in_array($modName, $sysWorkload, true)
-                && !TierDescriptorCompatHelper::allowsModule($desc, $modName, $this->projectRoot))
+            $isOwnTierUsers = $modName === 'users' && $pkg['manifest']->getTier() === $profile;
+            if ((!$hasPanel && !$isOwnTierUsers) || ($isPanelOwned && isset($existingMap[$modName]))
+                || (!$isOwnTierUsers && !in_array($modName, $sysWorkload, true)
+                    && !TierDescriptorCompatHelper::allowsModule($desc, $modName, $this->projectRoot))
             ) {
                 continue;
             }
@@ -272,13 +275,13 @@ final readonly class MetadataCrossTierReconciler
         $tierName = $desc->name ?? AppTier::tryFromTierId($tierId)->value ?? 'panel';
         $sysWorkload = BootstrapModuleCatalogConfig::getStringList('workload_system_modules');
         $allowsWf = TierDescriptorCompatHelper::allowsModule($desc, 'workflows', $this->projectRoot);
-        $rawExcl = ['users', 'system_users', ...MetadataCatalogRepairer::PANEL_ONLY_MODULES,
+        $rawExcl = ['system_users', ...MetadataCatalogRepairer::PANEL_ONLY_MODULES,
             ...EngineModuleTierGuard::getControlPlaneOnlyModules($this->pdo),
             ...EngineModuleTierGuard::getConfigurationModules($this->pdo)];
         $excluded = array_values(array_unique(array_filter(
             $rawExcl,
             static fn(string $n): bool => preg_match('/^[a-z0-9_]+$/', $n) === 1
-                && !in_array($n, $sysWorkload, true) && !($allowsWf && $n === 'workflows')
+                && $n !== 'users' && !in_array($n, $sysWorkload, true) && !($allowsWf && $n === 'workflows')
         )));
         $exclSql = implode(', ', array_map(static fn(string $n): string => "'{$n}'", $excluded));
         $allowedNames = array_values(array_unique(array_filter(

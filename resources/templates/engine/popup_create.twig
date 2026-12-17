@@ -12,9 +12,14 @@
 {% extends 'layouts/popup_window.twig' %}
 
 {% block content %}
+{% set show_cal_split = (module.isCalendarModule() or module.hasCalendar)
+    and can_view('module', module.name)
+    and can_field(module.name, 'start_date', 'read') %}
+{% set c_prefs = create_view_prefs|default({}) %}
+{% set cust_id = 'popup-create-' ~ (module.name|default('mod')) %}
 <div class="d-flex flex-column flex-grow-1 min-vh-100 bg-body-tertiary">
     {# Pop-up Header Bar #}
-    <header class="bg-body-tertiary border-bottom py-2.5 px-3 d-flex
+    <header class="bg-body-tertiary border-bottom py-2 px-3 d-flex
                    justify-content-between align-items-center sticky-top shadow-xs">
         <div class="d-flex align-items-center gap-2">
             <i class="{{ module.getIconClass()|default('bi bi-calendar-event')|e('html_attr') }} text-primary fs-4"
@@ -29,13 +34,21 @@
                         {{ 'add_record'|trans('action')|default('New record') }}
                     {% endif %}
                 </span>
-                <span class="badge bg-primary-subtle text-primary-emphasis border border-primary-subtle fs-7 py-0.5
-                             px-1.5 ms-1">
+                <span class="badge bg-primary-subtle text-primary-emphasis border border-primary-subtle fs-7 py-1
+                             px-2 ms-1">
                     {{ 'popup_window'|trans('app')|default('Popup okienko') }}
                 </span>
             </h1>
         </div>
         <div class="d-flex align-items-center gap-1 flex-shrink-0">
+            <button type="button"
+                    class="btn btn-icon btn-sm btn-ghost-secondary"
+                    data-bs-toggle="modal"
+                    data-bs-target="#r360-fields-customizer-{{ cust_id|e('html_attr') }}"
+                    title="{{ 'r360_customize_fields'|trans('app')|default('Customize Fields')|e('html_attr') }}"
+                    aria-label="{{ 'r360_customize_fields'|trans('app')|default('Customize Fields')|e('html_attr') }}">
+                <i class="bi bi-sliders" aria-hidden="true"></i>
+            </button>
             <button type="button"
                     class="btn btn-icon btn-sm btn-ghost-secondary btn-popup-close"
                     title="{{ 'cancel'|trans('action')|default('Cancel') }}"
@@ -52,7 +65,7 @@
     </header>
 
     {# Pop-up Body with Form #}
-    <div class="flex-grow-1 p-2.5 pb-5 overflow-y-auto engine-popup-form-body">
+    <div class="flex-grow-1 p-3 pb-5 overflow-y-auto engine-popup-form-body">
         <form id="record-popup-form"
               class="container-fluid p-0"
               method="post"
@@ -72,65 +85,62 @@
                 <input type="hidden" name="duplicate_from" id="duplicate_from"
                        value="{{ duplicate_from|e('html_attr') }}">
             {% endif %}
-            <article class="card shadow-sm border-secondary-subtle">
-                <div class="card-body p-2 p-md-2.5">
-                    {% include 'engine/partials/form_fields.twig' with {
-                        'module': module,
-                        'fields': fields,
-                        'sections': sections|default([]),
-                        'record': record,
-                        'view_mode': record_id is defined and record_id > 0 ? 'edit' : 'create',
-                        'module_options': module_options|default({}),
-                        'user_options': user_options|default({})
-                    } %}
+            {% if show_cal_split %}
+                <div class="row g-3 align-items-start">
+                    <div class="col-12 col-lg-7">
+                        <article class="card shadow-sm border-secondary-subtle">
+                            <div class="card-body p-2 p-md-3">
+                                {% include 'engine/partials/_create_fields_with_prefs.twig' with {
+                                    'module': module,
+                                    'fields': fields,
+                                    'sections': sections|default([]),
+                                    'record': record,
+                                    'view_mode': record_id is defined and record_id > 0 ? 'edit' : 'create',
+                                    'module_options': module_options|default({}),
+                                    'user_options': user_options|default({}),
+                                    'create_view_prefs': c_prefs
+                                } %}
+                            </div>
+                        </article>
+                    </div>
+                    <div class="col-12 col-lg-5">
+                        {% include 'engine/partials/_calendar_create_split_preview.twig' with {
+                            'module': module,
+                            'record': record,
+                            'base_path': base_path|default('')
+                        } %}
+                    </div>
                 </div>
-            </article>
+            {% else %}
+                <article class="card shadow-sm border-secondary-subtle">
+                    <div class="card-body p-2 p-md-2.5">
+                        {% include 'engine/partials/_create_fields_with_prefs.twig' with {
+                            'module': module,
+                            'fields': fields,
+                            'sections': sections|default([]),
+                            'record': record,
+                            'view_mode': record_id is defined and record_id > 0 ? 'edit' : 'create',
+                            'module_options': module_options|default({}),
+                            'user_options': user_options|default({}),
+                            'create_view_prefs': c_prefs
+                        } %}
+                    </div>
+                </article>
+            {% endif %}
         </form>
     </div>
 
     {# Pop-up Sticky Bottom Action Bar #}
     <footer class="bg-body-tertiary border-top py-2 px-3 position-fixed
                    bottom-0 start-0 end-0 z-3 d-flex justify-content-between align-items-center shadow-lg">
-        <div class="d-flex align-items-center gap-1.5 engine-footer-modes-wrapper">
+        <div>
             <button type="button"
-                    class="btn btn-icon btn-sm btn-ghost-secondary btn-toggle-create-mode"
-                    id="btn-popup-toggle-create-mode"
-                    data-mode="tabs"
-                    title="{{ 'more_options'|trans('action')|default('More options') }}"
-                    aria-label="{{ 'more_options'|trans('action')|default('More options') }}">
-                <i class="bi bi-sliders2 fs-4" aria-hidden="true"></i>
+                    class="btn btn-sm btn-ghost-secondary d-inline-flex align-items-center gap-1"
+                    data-bs-toggle="modal"
+                    data-bs-target="#r360-fields-customizer-{{ cust_id|e('html_attr') }}">
+                <i class="bi bi-sliders" aria-hidden="true"></i>
+                <span>{{ 'r360_customize_fields'|trans('app')|default('Customize Fields') }}</span>
             </button>
-
-            <div class="vr my-1 opacity-25 engine-footer-divider d-none d-lg-block"></div>
-
-            {# Segmented Layout Mode Switcher: Center Modal / Right-Side Modal / 4/12 Side Panel #}
-            <div class="btn-group btn-group-sm engine-layout-mode-group d-none d-lg-inline-flex" role="group"
-                 aria-label="{{ 'presentation_mode'|trans('action')|default('Tryb prezentacji') }}">
-                <button type="button"
-                        class="btn btn-icon btn-sm btn-ghost-secondary js-btn-layout-mode js-mode-center"
-                        data-layout-mode="center"
-                        data-module="{{ module.name|e('html_attr') }}"
-                        title="{{ 'mode_modal_center'|trans('action')|default('Center') }}"
-                        aria-label="{{ 'mode_modal_center'|trans('action')|default('Center') }}">
-                    <i class="bi bi-window" aria-hidden="true"></i>
-                </button>
-                <button type="button"
-                        class="btn btn-icon btn-sm btn-ghost-secondary js-btn-layout-mode js-mode-side"
-                        data-layout-mode="side"
-                        data-module="{{ module.name|e('html_attr') }}"
-                        title="{{ 'mode_modal_right'|trans('action')|default('Right') }}"
-                        aria-label="{{ 'mode_modal_right'|trans('action')|default('Right') }}">
-                    <i class="bi bi-layout-sidebar-reverse" aria-hidden="true"></i>
-                </button>
-                <button type="button"
-                        class="btn btn-icon btn-sm btn-ghost-secondary js-btn-layout-mode js-mode-docked"
-                        data-layout-mode="docked"
-                        data-module="{{ module.name|e('html_attr') }}"
-                        title="{{ 'mode_panel_docked'|trans('action')|default('Docked') }}"
-                        aria-label="{{ 'mode_panel_docked'|trans('action')|default('Docked') }}">
-                    <i class="bi bi-layout-split" aria-hidden="true"></i>
-                </button>
-            </div>
         </div>
         <div class="d-flex align-items-center gap-2">
             <button type="button"
@@ -138,12 +148,25 @@
                 {{ 'cancel'|trans('action')|default('Cancel') }}
             </button>
             <button type="button"
-                    class="btn btn-sm btn-primary d-inline-flex align-items-center gap-1.5 btn-popup-submit-bottom">
+                    class="btn btn-sm btn-primary d-inline-flex align-items-center gap-2 btn-popup-submit-bottom">
                 <i class="bi bi-check-lg" aria-hidden="true"></i>
                 <span>{{ 'save'|trans('action')|default('Save') }}</span>
             </button>
         </div>
     </footer>
+
+    {% include 'engine/record_360/_modal_customize_fields.twig' with {
+        'module': module,
+        'fields': fields|default([]),
+        'customizer_id': cust_id,
+        'customizer_view_slug': 'create_form',
+        'view_context': 'create',
+        'active_fields_display_mode': c_prefs.fields_display_mode|default(''),
+        'active_visible_fields': c_prefs.visible_fields|default([]),
+        'has_explicit_visible_fields': c_prefs.has_explicit_visible_fields|default(false),
+        'active_highlighted_fields': c_prefs.highlighted_fields|default([]),
+        'current_base': base_path|default('')
+    } %}
 </div>
 {% endblock %}
 

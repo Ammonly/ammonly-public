@@ -2,54 +2,115 @@
 
 /**
  * engine-record-360.css
- * Modern 4-Zone Relation-Driven 360° Record Workspace styling (Light, Dark, and WCAG High Contrast).
+ * Composable 3-Column CRM & 2-Column Operational 360° Record Workspace styling (Light, Dark, and WCAG).
  *
  * @package Ammonly\Engine\Assets
  */
 
-.engine-r360-workspace {
-    container-type: inline-size;
-    padding-bottom: 1.5rem;
-}
+.engine-r360-workspace { container-type: inline-size; padding-bottom: 1.5rem; }
+.engine-r360-tabular { font-variant-numeric: tabular-nums; }
+@media (min-width: 1200px) { .engine-r360-col-sticky { position: sticky; top: 0.75rem; } }
 
-.engine-r360-tabular {
-    font-variant-numeric: tabular-nums;
+/* Mobile (< 992px) Sticky Column Switcher */
+.engine-r360-mobile-nav {
+    position: sticky; top: 0.25rem; z-index: 20; gap: 4px; padding: 4px; border-radius: 8px;
+    background-color: var(--tblr-bg-surface, #ffffff); border: 1px solid var(--tblr-border-color, #e2e8f0);
+    box-shadow: 0 2px 6px rgba(15, 23, 42, 0.06);
 }
+.engine-r360-mobile-tab {
+    flex: 1 1 0; display: inline-flex; align-items: center; justify-content: center; gap: 0.35rem;
+    min-height: 38px; border: none; border-radius: 6px; background: transparent;
+    color: var(--tblr-secondary, #64748b); font-size: 0.8rem; font-weight: 600;
+}
+.engine-r360-mobile-tab.active { background-color: rgba(32, 107, 196, 0.1); color: var(--tblr-primary, #206bc4); }
 
-/* Zone 1: Hero Ribbon & 4 Relation KPIs */
+/* Identity, Avatar & Quick Actions */
 .engine-r360-hero-avatar {
-    width: 44px;
-    height: 44px;
-    border-radius: 10px;
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    font-size: 1.25rem;
-    background: linear-gradient(135deg, rgba(32, 107, 196, 0.14), rgba(32, 107, 196, 0.05));
-    color: var(--tblr-primary, #206bc4);
+    width: 42px; height: 42px; border-radius: 10px; display: inline-flex; align-items: center; justify-content: center;
+    font-size: 1.15rem; background-color: rgba(32, 107, 196, 0.1); color: var(--tblr-primary, #206bc4);
     border: 1px solid rgba(32, 107, 196, 0.18);
 }
+.engine-r360-profile-title { line-height: 1.25; }
+.engine-r360-parent-chip, .engine-r360-owner-pill, .engine-r360-copy-chip {
+    display: inline-flex; align-items: center; gap: 0.35rem; max-width: 100%; padding: 0.15rem 0.55rem;
+    border-radius: 999px; background-color: var(--tblr-bg-surface-secondary, #f8fafc);
+    border: 1px solid var(--tblr-border-color, #e2e8f0); color: var(--tblr-body-color, #1e293b);
+    font-size: 0.75rem; transition: border-color 0.15s ease, background-color 0.15s ease;
+}
+.engine-r360-copy-chip { cursor: pointer; }
+.engine-r360-parent-chip:hover, .engine-r360-copy-chip:hover {
+    border-color: var(--tblr-primary, #206bc4); background-color: rgba(32, 107, 196, 0.06);
+}
 
-.engine-r360-parent-chip {
-    display: inline-flex;
-    align-items: center;
-    gap: 0.35rem;
-    padding: 0.15rem 0.55rem;
-    border-radius: 999px;
+.engine-r360-quick-actions-grid {
+    display: grid; grid-template-columns: repeat(auto-fit, minmax(56px, 1fr)); gap: 0.4rem;
+}
+.engine-r360-action-tile {
+    display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 0.2rem;
+    padding: 0.45rem 0.25rem; border-radius: 8px; cursor: pointer;
+    border: 1px solid var(--tblr-border-color-translucent, rgba(4, 32, 69, 0.08));
     background-color: var(--tblr-bg-surface-secondary, #f8fafc);
-    border: 1px solid var(--tblr-border-color, #e2e8f0);
-    transition: border-color 0.15s ease, background-color 0.15s ease;
+    color: var(--tblr-body-color, #1e293b); font-size: 0.72rem; font-weight: 500;
+    transition: border-color 0.15s ease, background-color 0.15s ease, color 0.15s ease;
+}
+.engine-r360-action-tile i { font-size: 0.95rem; color: var(--tblr-primary, #206bc4); }
+.engine-r360-action-tile:hover {
+    border-color: var(--tblr-primary, #206bc4); background-color: rgba(32, 107, 196, 0.06);
+    color: var(--tblr-primary, #206bc4);
 }
 
-.engine-r360-parent-chip:hover {
-    border-color: var(--tblr-primary, #206bc4);
-    background-color: rgba(32, 107, 196, 0.06);
+/* Centered Record View, Fields Customizer & Timeline Preview Modals */
+.engine-r360-customizer-drawer, .engine-r360-fields-customizer, .engine-r360-tl-preview-modal { z-index: 1085; }
+.engine-r360-customizer-row--changed { background-color: rgba(32, 107, 196, 0.05); }
+
+/* Highlighted Fields Hero & Spotlight Relation Blocks */
+.engine-r360-hl-thumb {
+    width: 38px; height: 38px; border-radius: 8px; display: inline-flex; align-items: center; justify-content: center;
+    background-color: var(--tblr-bg-surface-secondary, #f8fafc); border: 1px solid var(--tblr-border-color, #e2e8f0);
+}
+.engine-r360-hl-kpi {
+    padding: 0.4rem 0.65rem; border-radius: 7px;
+    background-color: rgba(32, 107, 196, 0.06); border: 1px solid rgba(32, 107, 196, 0.18);
+}
+.engine-r360-rel-block--spotlight {
+    border-color: rgba(245, 159, 0, 0.45); box-shadow: 0 2px 8px rgba(245, 159, 0, 0.08);
 }
 
+/* Communication Channels Strip (Above Unified 360° Timeline) */
+.engine-r360-channels-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 0.5rem; }
+@media (max-width: 1279.98px) { .engine-r360-channels-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+.engine-r360-channel-card {
+    display: flex; align-items: center; justify-content: space-between; gap: 0.25rem; padding: 0.45rem 0.5rem;
+    border-radius: 9px; background-color: var(--tblr-bg-surface, #ffffff); cursor: pointer;
+    border: 1px solid var(--tblr-border-color-translucent, rgba(4, 32, 69, 0.09));
+    box-shadow: 0 1px 2px rgba(15, 23, 42, 0.04);
+    transition: border-color 0.15s ease, background-color 0.15s ease, box-shadow 0.15s ease;
+}
+.engine-r360-channel-card .engine-r360-kpi-icon { width: 28px; height: 28px; border-radius: 7px; font-size: 0.88rem; }
+.engine-r360-channel-card .engine-r360-kpi-label {
+    font-size: 0.75rem; font-weight: 600; text-transform: none; letter-spacing: 0; line-height: 1.15;
+}
+.engine-r360-channel-card:hover, .engine-r360-channel-card.active {
+    border-color: var(--tblr-primary, #206bc4); background-color: rgba(32, 107, 196, 0.04);
+}
+.engine-r360-phone-dial-link {
+    display: inline-flex; align-items: center; justify-content: center;
+    width: 22px; height: 22px; border-radius: 6px; font-size: 0.78rem;
+    background-color: rgba(47, 179, 68, 0.12); transition: background-color 0.15s ease;
+}
+.engine-r360-phone-dial-link:hover { background-color: rgba(47, 179, 68, 0.22); }
+
+/* KPI Strip */
 .engine-r360-kpi-grid {
     display: grid;
     grid-template-columns: repeat(4, minmax(0, 1fr));
-    gap: 0.75rem;
+    gap: 0.65rem;
+}
+
+@media (max-width: 1399.98px) {
+    .engine-r360-kpi-grid--compact {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
 }
 
 @media (max-width: 991.98px) {
@@ -67,38 +128,75 @@
 .engine-r360-kpi-tile {
     display: flex;
     align-items: center;
-    gap: 0.7rem;
+    gap: 0.65rem;
     padding: 0.6rem 0.75rem;
     border-radius: 8px;
     background-color: var(--tblr-bg-surface-secondary, #f8fafc);
     border: 1px solid var(--tblr-border-color-translucent, rgba(4, 32, 69, 0.08));
 }
 
-.engine-r360-kpi-icon {
-    width: 36px;
-    height: 36px;
+.engine-r360-kpi-tile--card {
+    background-color: var(--tblr-bg-surface, #ffffff);
+    box-shadow: 0 1px 2px rgba(15, 23, 42, 0.04);
+}
+
+.engine-r360-kpi-icon,
+.engine-r360-block-icon {
+    width: 32px;
+    height: 32px;
     border-radius: 8px;
     display: inline-flex;
     align-items: center;
     justify-content: center;
-    font-size: 1rem;
+    font-size: 0.95rem;
     flex-shrink: 0;
 }
 
 .engine-r360-kpi-label {
-    font-size: 0.72rem;
+    font-size: 0.7rem;
     font-weight: 600;
     text-transform: uppercase;
     letter-spacing: 0.03em;
 }
 
 .engine-r360-kpi-value {
-    font-size: 1.05rem;
+    font-size: 1rem;
     line-height: 1.25;
     font-variant-numeric: tabular-nums;
 }
 
-/* Zone 2 & 3 Pill Tabs */
+/* Compact Default-Collapsed Right Column & Single-Row Items */
+.engine-r360-relations-stack { display: flex; flex-direction: column; gap: 0.375rem; }
+.engine-r360-rel-hdr { padding: 0.32rem 0.55rem; min-height: 34px; }
+.engine-r360-block-icon--sm { width: 24px; height: 24px; border-radius: 6px; font-size: 0.8rem; }
+.engine-r360-rel-title { font-size: 0.8125rem; line-height: 1.25; }
+.engine-r360-count-pill { font-size: 0.7rem; padding: 0.12rem 0.42rem; }
+.engine-r360-single-row-item {
+    display: flex; align-items: center; justify-content: space-between; gap: 0.4rem;
+    min-height: 29px; padding: 0.22rem 0.55rem; white-space: nowrap; transition: background-color 0.12s ease;
+}
+.engine-r360-single-row-item:hover { background-color: rgba(32, 107, 196, 0.04); }
+.engine-r360-row-primary { flex: 1 1 0; min-width: 0; font-size: 0.78125rem; }
+.engine-r360-row-primary:hover { color: var(--tblr-primary, #206bc4); }
+.engine-r360-row-badge { max-width: 112px; font-size: 0.68rem; padding: 0.1rem 0.38rem; }
+.engine-r360-row-meta { max-width: 118px; font-size: 0.72rem; }
+.engine-r360-more-btn { border: 1px dashed var(--tblr-border-color, #cbd5e1); border-radius: 7px; font-size: 0.76rem; }
+
+/* Right Column Mini Entity Cards & Pill Tabs */
+.engine-r360-mini-entity-card {
+    display: block;
+    padding: 0.5rem 0.65rem;
+    border-radius: 7px;
+    border: 1px solid var(--tblr-border-color-translucent, rgba(4, 32, 69, 0.08));
+    background-color: var(--tblr-bg-surface-secondary, #f8fafc);
+    transition: border-color 0.15s ease, background-color 0.15s ease;
+}
+
+.engine-r360-mini-entity-card:hover {
+    border-color: var(--tblr-primary, #206bc4);
+    background-color: rgba(32, 107, 196, 0.04);
+}
+
 .engine-r360-tab-pills {
     display: inline-flex;
     flex-wrap: wrap;
@@ -122,11 +220,7 @@
     align-items: center;
     gap: 0.35rem;
     cursor: pointer;
-    transition: background-color 0.15s ease, color 0.15s ease, box-shadow 0.15s ease;
-}
-
-.engine-r360-tab-btn:hover {
-    color: var(--tblr-body-color, #0f172a);
+    transition: background-color 0.15s ease, color 0.15s ease;
 }
 
 .engine-r360-tab-btn.active {
@@ -145,15 +239,6 @@
     font-variant-numeric: tabular-nums;
 }
 
-.engine-r360-portfolio-row:hover {
-    background-color: var(--tblr-bg-surface-secondary, rgba(32, 107, 196, 0.03));
-}
-
-.engine-r360-row-link:hover {
-    color: var(--tblr-primary, #206bc4);
-}
-
-/* Quick-Create Pills for 0-count relations */
 .engine-r360-quick-pill {
     display: inline-flex;
     align-items: center;
@@ -176,69 +261,32 @@
     color: var(--tblr-primary, #206bc4);
 }
 
-/* Zone 3: Unified Timeline */
-.engine-r360-timeline-feed {
-    display: flex;
-    flex-direction: column;
-    gap: 0.65rem;
-}
-
-.engine-r360-timeline-item {
-    padding-bottom: 0.65rem;
-    border-bottom: 1px solid var(--tblr-border-color-translucent, rgba(4, 32, 69, 0.08));
-}
-
-.engine-r360-timeline-item:last-child {
-    padding-bottom: 0;
-    border-bottom: none;
-}
-
-.engine-r360-task-check {
-    width: 22px;
-    height: 22px;
-}
-
+/* Touch Targets & Shared Dark / WCAG Surfaces */
+.engine-r360-task-check { width: 22px; height: 22px; }
 @media (pointer: coarse) {
-    .engine-r360-tab-btn,
-    .engine-r360-quick-pill,
-    .engine-r360-task-check {
-        min-height: 44px;
-    }
+    .engine-r360-tab-btn, .engine-r360-quick-pill, .engine-r360-task-check,
+    .engine-r360-action-tile, .engine-r360-mobile-tab { min-height: 44px; }
 }
 
 /* Dark Mode */
 :is([data-bs-theme="dark"], .theme-dark)
-:is(.engine-r360-kpi-tile, .engine-r360-parent-chip) {
+:is(.engine-r360-kpi-tile, .engine-r360-parent-chip, .engine-r360-copy-chip, .engine-r360-action-tile,
+    .engine-r360-mini-entity-card, .engine-r360-channel-card) {
+    background-color: rgba(255, 255, 255, 0.04); border-color: rgba(255, 255, 255, 0.1);
+}
+:is([data-bs-theme="dark"], .theme-dark) .engine-r360-single-row-item:hover {
     background-color: rgba(255, 255, 255, 0.04);
-    border-color: rgba(255, 255, 255, 0.1);
 }
-
-:is([data-bs-theme="dark"], .theme-dark) .engine-r360-tab-pills {
-    background-color: rgba(255, 255, 255, 0.05);
-    border-color: rgba(255, 255, 255, 0.12);
-}
-
 :is([data-bs-theme="dark"], .theme-dark) .engine-r360-tab-btn.active {
-    background-color: #263346;
-    color: #93c5fd;
-}
-
-:is([data-bs-theme="dark"], .theme-dark) .engine-r360-quick-pill {
-    background-color: #1e293b;
-    border-color: rgba(255, 255, 255, 0.18);
-    color: #e2e8f0;
+    background-color: #263346; color: #93c5fd;
 }
 
 /* WCAG High Contrast */
 :root[data-theme="wcag"]
-:is(.engine-r360-kpi-tile, .engine-r360-parent-chip, .engine-r360-quick-pill, .engine-r360-tab-pills) {
-    background-color: #ffffff;
-    border: 2px solid #000000;
-    color: #000000;
-    box-shadow: none;
+:is(.engine-r360-kpi-tile, .engine-r360-parent-chip, .engine-r360-quick-pill, .engine-r360-tab-pills,
+    .engine-r360-action-tile, .engine-r360-mini-entity-card, .engine-r360-mobile-nav, .engine-r360-channel-card) {
+    background-color: #ffffff; border: 2px solid #000000; color: #000000; box-shadow: none;
 }
-
-:root[data-theme="wcag"] .engine-r360-tab-btn.active {
-    background-color: #003e8a;
-    color: #ffffff;
+:root[data-theme="wcag"] :is(.engine-r360-tab-btn.active, .engine-r360-mobile-tab.active) {
+    background-color: #003e8a; color: #ffffff;
 }

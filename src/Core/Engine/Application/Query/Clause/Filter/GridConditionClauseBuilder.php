@@ -15,6 +15,7 @@ use App\Core\Engine\Application\Persistence\CoOwnerSnapshotColumn;
 use App\Core\Engine\Domain\Model\FieldMetadata;
 use App\Core\Engine\Domain\Model\ModuleMetadata;
 use App\Core\Engine\Domain\Model\PermissionContext;
+use App\Core\Engine\Infrastructure\Repository\RecordCompanionTableResolver;
 use App\Core\Grid\DateFilterNormalizer;
 use App\Core\Grid\NumericFilterNormalizer;
 use App\Core\Tier\Application\Service\TierPrefixResolver;
@@ -29,16 +30,9 @@ final readonly class GridConditionClauseBuilder
     private const string PARAM_SANITIZE_PATTERN = '/[^a-z0-9_]/i';
 
     private const array SCALAR_COMPARISON_OPERATORS = [
-        'not_equals'       => self::NOT_EQUALS_FORMAT,
-        'neq'              => self::NOT_EQUALS_FORMAT,
-        'greater_than'     => '%s > %s',
-        'gt'               => '%s > %s',
-        'greater_or_equal' => '%s >= %s',
-        'gte'              => '%s >= %s',
-        'less_than'        => '%s < %s',
-        'lt'               => '%s < %s',
-        'less_or_equal'    => '%s <= %s',
-        'lte'              => '%s <= %s',
+        'not_equals' => self::NOT_EQUALS_FORMAT, 'neq' => self::NOT_EQUALS_FORMAT,
+        'greater_than' => '%s > %s', 'gt' => '%s > %s', 'greater_or_equal' => '%s >= %s', 'gte' => '%s >= %s',
+        'less_than' => '%s < %s', 'lt' => '%s < %s', 'less_or_equal' => '%s <= %s', 'lte' => '%s <= %s',
     ];
 
     private const array UNARY_SQL_OPERATORS = [
@@ -57,7 +51,7 @@ final readonly class GridConditionClauseBuilder
         private RelationalFilterClauseBuilder $relationalBuilder = new RelationalFilterClauseBuilder(),
         private MultiSelectFilterClauseBuilder $multiSelectBuilder = new MultiSelectFilterClauseBuilder(),
         private RelativeDateFilterClauseBuilder $relativeDateBuilder = new RelativeDateFilterClauseBuilder(),
-        ?PDO $pdo = null,
+        private ?PDO $pdo = null,
         ?CoOwnerFilterConditionBuilder $coOwnerFilterBuilder = null,
         ?RelationMmBadgesFilterClauseBuilder $mmBadgesFilterBuilder = null,
     ) {
@@ -115,8 +109,8 @@ final readonly class GridConditionClauseBuilder
 
     /**
      * @param array{value: mixed, alias: string, mod: string, usr: string} $spec
-     * @param array<int, string>                                           $conditions
-     * @param array<string, mixed>                                         $params
+     * @param array<int, string> $conditions
+     * @param array<string, mixed> $params
      */
     private function appendFavoriteCondition(
         array $spec, array &$conditions, array &$params, PermissionContext $context, ModuleMetadata $module,
@@ -125,6 +119,20 @@ final readonly class GridConditionClauseBuilder
         $safeAlias = SqlIdentifierValidator::assertIdentifier($module->tableAlias);
         $prefix = TierRegistry::extractTablePrefix(strtolower($module->tableName))
             ?? (new TierPrefixResolver())->resolvePrefix();
+        $target = $this->pdo !== null
+            ? RecordCompanionTableResolver::resolveFavoritesTarget(
+                $this->pdo, $prefix, $module->name, $module->tableName, false
+            )
+            : ['table' => null, 'isDedicated' => false];
+        if ($target['table'] !== null && $target['isDedicated']) {
+            $conditions[] = sprintf(
+                '%1$s (SELECT 1 FROM %2$s AS `%3$s` WHERE `%3$s`.`record_id` = `%4$s`.`id` '
+                . 'AND `%3$s`.`user_id` = %5$s)',
+                $condOp, SqlIdentifierValidator::quote($target['table']), $spec['alias'], $safeAlias, $spec['usr']
+            );
+            $params[$spec['usr']] = $context->actorUserId;
+            return;
+        }
         $favTable = SqlIdentifierValidator::quote($prefix . 'core_record_favorites');
         $conditions[] = sprintf(
             '%1$s (SELECT 1 FROM %2$s AS `%3$s` WHERE `%3$s`.`module_name` = %4$s '
@@ -137,8 +145,8 @@ final readonly class GridConditionClauseBuilder
 
     /**
      * @param array{operator: string, col: string, pKey: string, value: mixed} $operand
-     * @param array<int, string>                                               $conditions
-     * @param array<string, mixed>                                             $params
+     * @param array<int, string> $conditions
+     * @param array<string, mixed> $params
      */
     private function dispatchOperatorCondition(
         array $operand, FieldMetadata $field, PermissionContext $context, array &$conditions, array &$params
@@ -180,15 +188,13 @@ final readonly class GridConditionClauseBuilder
 
     /**
      * @param array{operator: string, col: string, pKey: string, value: mixed} $operand
-     * @param array<int, string>                                               $conditions
-     * @param array<string, mixed>                                             $params
+     * @param array<int, string> $conditions
+     * @param array<string, mixed> $params
      */
     private function dispatchRelationalOrActorCondition(
         array $operand, FieldMetadata $field, PermissionContext $context, array &$conditions, array &$params
     ): void {
-        $col = $operand['col'];
-        $pKey = $operand['pKey'];
-        $value = $operand['value'];
+        [$col, $pKey, $value] = [$operand['col'], $operand['pKey'], $operand['value']];
 
         match ($operand['operator']) {
             'equals_current_user', 'current_user' => (function () use ($col, $pKey, $context, &$conditions, &$params) {

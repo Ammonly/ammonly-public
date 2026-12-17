@@ -171,16 +171,18 @@ final class DateTimeFormatter
      * @param string|null       $locale     Optional target locale (defaults to active context locale).
      * @param bool              $wrapTag    Whether to wrap output in <time> HTML tag.
      * @param (Closure(string, array<string, int|string>, string): string)|null $translator Optional override.
+     * @param int|null          $referenceTs Optional reference UNIX timestamp (defaults to current time).
      */
     public static function formatRelative(
         DateTimeInterface $date,
         ?string $locale = null,
         bool $wrapTag = false,
         ?Closure $translator = null,
+        ?int $referenceTs = null,
     ): string {
         $effectiveLocale = self::resolveActiveLocale($locale);
-        $now = new DateTimeImmutable();
-        $diff = $now->getTimestamp() - $date->getTimestamp();
+        $nowTs = $referenceTs ?? (new DateTimeImmutable())->getTimestamp();
+        $diff = $nowTs - $date->getTimestamp();
         $isFuture = $diff < 0;
         $absDiff = abs($diff);
 
@@ -190,7 +192,7 @@ final class DateTimeFormatter
         if ($activeTranslator !== null) {
             $translated = trim((string) $activeTranslator($key, ['count' => $count], $effectiveLocale));
             if ($translated !== '' && $translated !== $key) {
-                $text = $translated;
+                $text = strtr($translated, ['{count}' => (string) $count, '%count%' => (string) $count]);
             }
         }
 

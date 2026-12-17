@@ -8,6 +8,7 @@ namespace App\Modules\User\Presentation\Api;
 
 defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
+use App\Core\Security\Csrf\YiiSessionCsrfTokenManager;
 use App\Core\Security\Mfa\WebAuthn\WebAuthnCeremonyServiceInterface;
 use App\Core\Session\Domain\Model\SessionAuthMethod;
 use App\Core\Tier\Domain\Model\AppTier;
@@ -125,6 +126,9 @@ final readonly class AuthMfaDelegate
             );
         }
         $this->session?->remove('mfa_pending_auth_method');
+        if ($this->session !== null && $this->session->isActive()) {
+            $this->session->set(YiiSessionCsrfTokenManager::SESSION_CSRF_KEY, bin2hex(random_bytes(32)));
+        }
 
         return $this->completeMfaAuthentication($request, $userOrError, $tier, $authMethod);
     }

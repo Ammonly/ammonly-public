@@ -23,16 +23,16 @@
         <div class="d-flex align-items-center gap-2">
             <i class="bi bi-chat-dots-fill text-primary fs-5" aria-hidden="true"></i>
             <span class="fw-semibold small text-body">
-                {{ 'comments_timeline_title'|trans('app')|default('Konwersacja') }}
+                {{ 'comments_timeline_title'|trans('app')|default('Conversation') }}
             </span>
         </div>
 
         {# Filter Scope Tabs (Segmented control with unified color & active highlight) #}
         {% set scope_label_all = 'comments.scope_all'|trans('app')|default('All') %}
-        {% set scope_label_mine = 'comments.scope_mine'|trans('app')|default('Moje') %}
+        {% set scope_label_mine = 'comments.scope_mine'|trans('app')|default('Mine') %}
         {% set scope_label_pinned = 'comments.scope_pinned'|trans('app')|default('Pinned') %}
         {% set scope_label_verified = 'comments.scope_verified'|trans('app')
-            |default('Zweryfikowane dla user') %}
+            |default('Verified for customer portal') %}
         <div class="comments-scope-tabs d-inline-flex align-items-center p-1 rounded-2
                     bg-body-secondary border border-secondary-subtle"
              role="tablist"
@@ -123,7 +123,7 @@
             <div class="d-flex align-items-center gap-2 overflow-hidden">
                 <i class="bi bi-reply-fill fs-5 text-primary" aria-hidden="true"></i>
                 <span class="text-truncate">
-                    {{ 'replying_to'|trans('app')|default('Response do:') }}
+                    {{ 'replying_to'|trans('app')|default('Replying to:') }}
                     <strong class="reply-target-author" id="reply-author-{{ target_id }}"></strong>
                     &mdash; <span class="reply-target-text text-secondary" id="reply-text-{{ target_id }}"></span>
                 </span>
@@ -131,7 +131,8 @@
             <button type="button"
                     class="btn btn-close btn-sm btn-cancel-reply"
                     id="btn-cancel-reply-{{ target_id }}"
-                    aria-label="{{ 'cancel_reply'|trans('action')|default('Cancel response') }}">
+                    title="{{ 'cancel_reply'|trans('action')|default('Cancel reply')|e('html_attr') }}"
+                    aria-label="{{ 'cancel_reply'|trans('action')|default('Cancel reply')|e('html_attr') }}">
             </button>
         </div>
 
@@ -159,44 +160,64 @@
                  id="composer-dropzone-{{ target_id }}">
 
                 {# Top Formatting Toolbar #}
+                {% set lbl_bold = 'comments.format_bold'|trans('app')|default('Bold (Ctrl+B)') %}
+                {% set lbl_italic = 'comments.format_italic'|trans('app')|default('Italic (Ctrl+I)') %}
+                {% set lbl_underline = 'comments.format_underline'|trans('app')|default('Underline') %}
+                {% set lbl_strike = 'comments.format_strikethrough'|trans('app')|default('Strikethrough') %}
+                {% set lbl_link = 'comments.format_link'|trans('app')|default('Insert link (Ctrl+K)') %}
+                {% set lbl_ol = 'comments.format_ordered_list'|trans('app')|default('Ordered list') %}
+                {% set lbl_ul = 'comments.format_unordered_list'|trans('app')|default('Unordered list') %}
+                {% set lbl_quote = 'comments.format_blockquote'|trans('app')|default('Blockquote') %}
+                {% set lbl_code = 'comments.format_inline_code'|trans('app')|default('Inline code') %}
+                {% set lbl_codeblock = 'comments.format_code_block'|trans('app')|default('Code block') %}
                 <div class="composer-formatting-toolbar d-flex align-items-center flex-wrap px-2 py-1
                             border-bottom gap-1 bg-body-tertiary rounded-top-3"
                      id="composer-format-bar-{{ target_id }}">
-                    <button type="button" data-format="bold" title="Pogrubienie (Ctrl+B)" aria-label="Bold"
+                    <button type="button" data-format="bold"
+                            title="{{ lbl_bold|e('html_attr') }}" aria-label="{{ lbl_bold|e('html_attr') }}"
                             class="btn btn-sm btn-ghost-secondary btn-icon btn-format-cmd fw-bold">B</button>
-                    <button type="button" data-format="italic" title="Kursywa (Ctrl+I)" aria-label="Italic"
+                    <button type="button" data-format="italic"
+                            title="{{ lbl_italic|e('html_attr') }}" aria-label="{{ lbl_italic|e('html_attr') }}"
                             class="btn btn-sm btn-ghost-secondary btn-icon btn-format-cmd fst-italic">I</button>
-                    <button type="button" data-format="underline" title="Underline" aria-label="Underline"
+                    <button type="button" data-format="underline"
+                            title="{{ lbl_underline|e('html_attr') }}" aria-label="{{ lbl_underline|e('html_attr') }}"
                             class="btn btn-sm btn-ghost-secondary btn-icon btn-format-cmd
                                    text-decoration-underline">U</button>
-                    <button type="button" data-format="strike" title="Strikethrough" aria-label="Strikethrough"
+                    <button type="button" data-format="strike"
+                            title="{{ lbl_strike|e('html_attr') }}" aria-label="{{ lbl_strike|e('html_attr') }}"
                             class="btn btn-sm btn-ghost-secondary btn-icon btn-format-cmd
                                    text-decoration-line-through">S</button>
                     <div class="vr my-1 mx-1 text-secondary opacity-25"></div>
-                    <button type="button" data-format="link" title="Insert link (Ctrl+K)" aria-label="Link"
+                    <button type="button" data-format="link"
+                            title="{{ lbl_link|e('html_attr') }}" aria-label="{{ lbl_link|e('html_attr') }}"
                             class="btn btn-sm btn-ghost-secondary btn-icon btn-format-cmd">
                         <i class="bi bi-link-45deg" aria-hidden="true"></i>
                     </button>
                     <div class="vr my-1 mx-1 text-secondary opacity-25"></div>
-                    <button type="button" data-format="ol" title="Lista numerowana" aria-label="Ordered list"
+                    <button type="button" data-format="ol"
+                            title="{{ lbl_ol|e('html_attr') }}" aria-label="{{ lbl_ol|e('html_attr') }}"
                             class="btn btn-sm btn-ghost-secondary btn-icon btn-format-cmd">
                         <i class="bi bi-list-ol" aria-hidden="true"></i>
                     </button>
-                    <button type="button" data-format="ul" title="Lista punktowana" aria-label="Unordered list"
+                    <button type="button" data-format="ul"
+                            title="{{ lbl_ul|e('html_attr') }}" aria-label="{{ lbl_ul|e('html_attr') }}"
                             class="btn btn-sm btn-ghost-secondary btn-icon btn-format-cmd">
                         <i class="bi bi-list-ul" aria-hidden="true"></i>
                     </button>
                     <div class="vr my-1 mx-1 text-secondary opacity-25"></div>
-                    <button type="button" data-format="quote" title="Cytat blokowy" aria-label="Quote"
+                    <button type="button" data-format="quote"
+                            title="{{ lbl_quote|e('html_attr') }}" aria-label="{{ lbl_quote|e('html_attr') }}"
                             class="btn btn-sm btn-ghost-secondary btn-icon btn-format-cmd">
                         <i class="bi bi-quote" aria-hidden="true"></i>
                     </button>
                     <div class="vr my-1 mx-1 text-secondary opacity-25"></div>
-                    <button type="button" data-format="code" title="Code w linii" aria-label="Inline code"
+                    <button type="button" data-format="code"
+                            title="{{ lbl_code|e('html_attr') }}" aria-label="{{ lbl_code|e('html_attr') }}"
                             class="btn btn-sm btn-ghost-secondary btn-icon btn-format-cmd">
                         <i class="bi bi-code" aria-hidden="true"></i>
                     </button>
-                    <button type="button" data-format="codeblock" title="Blok code" aria-label="Code block"
+                    <button type="button" data-format="codeblock"
+                            title="{{ lbl_codeblock|e('html_attr') }}" aria-label="{{ lbl_codeblock|e('html_attr') }}"
                             class="btn btn-sm btn-ghost-secondary btn-icon btn-format-cmd">
                         <i class="bi bi-code-square" aria-hidden="true"></i>
                     </button>
@@ -208,10 +229,12 @@
                               name="content"
                               id="composer-textarea-{{ target_id }}"
                               rows="2"
-                              placeholder="{{ 'write_comment_ph'|trans('app')
-                                  |default('Napisz comment... Use @ do wzmianki, # do relations record') }}"
+                              placeholder="{{ ('write_comment_ph'|trans('app')|default(
+                                  'Write a comment... Use @ to mention, # to link a record'
+                              ))|e('html_attr') }}"
                               required
-                              aria-label="{{ 'comment_content'|trans('app')|default('Content comment') }}"></textarea>
+                              aria-label="{{ ('comment_content'|trans('app')
+                                  |default('Comment content'))|e('html_attr') }}"></textarea>
 
                     {# Pre-Upload Staged Files Preview Container #}
                     <div class="composer-staged-files d-flex flex-wrap gap-1 mt-1 d-none"
@@ -228,82 +251,77 @@
                        accept="image/*,.pdf,.doc,.docx,.xls,.xlsx,.zip,.txt,.csv">
 
                 {# Bottom Actions Toolbar #}
+                {% set lbl_attach = 'add_attachment'|trans('action')|default('Add attachment') %}
+                {% set lbl_toggle_fmt = 'comments.toggle_formatting'|trans('app')|default('Toggle text formatting') %}
+                {% set lbl_emoji = 'add_emoji'|trans('action')|default('Insert emoji') %}
+                {% set lbl_mention = 'comments.mention_user'|trans('app')|default('Mention user (@)') %}
+                {% set lbl_record_ref = 'comments.link_record'|trans('app')|default('Link record (#)') %}
+                {% set lbl_kb_insert = 'comments.insert_kb_article'|trans('app')
+                    |default('Insert Knowledge Base Article or Canned Response') %}
                 <div class="composer-actions-bar d-flex align-items-center justify-content-between px-2 py-1
                             border-top bg-body rounded-bottom-3">
                     <div class="d-flex align-items-center gap-1">
-                        {# Attachment / Add files (+) Button #}
                         <button type="button"
                                 class="btn btn-sm btn-ghost-secondary btn-icon btn-trigger-attach"
                                 id="btn-attach-{{ target_id }}"
-                                title="{{ 'add_attachment'|trans('action')|default('Add Attachment or plik') }}">
+                                title="{{ lbl_attach|e('html_attr') }}"
+                                aria-label="{{ lbl_attach|e('html_attr') }}">
                             <i class="bi bi-plus-lg fs-5" aria-hidden="true"></i>
                         </button>
-
-                        {# Toggle Formatting Bar (Aa) #}
                         <button type="button"
                                 class="btn btn-sm btn-ghost-secondary btn-icon btn-toggle-formatting active"
                                 id="btn-toggle-format-{{ target_id }}"
-                                title="Show/Hide formatowanie text">
+                                title="{{ lbl_toggle_fmt|e('html_attr') }}"
+                                aria-label="{{ lbl_toggle_fmt|e('html_attr') }}">
                             <span class="fw-bold small">Aa</span>
                         </button>
-
-                        {# Emoji Picker Button #}
                         <div class="dropdown">
                             <button type="button"
                                     class="btn btn-sm btn-ghost-secondary btn-icon"
                                     data-bs-toggle="dropdown"
                                     aria-expanded="false"
-                                    title="{{ 'add_emoji'|trans('action')|default('Insert emotikon') }}">
+                                    title="{{ lbl_emoji|e('html_attr') }}"
+                                    aria-label="{{ lbl_emoji|e('html_attr') }}">
                                 <i class="bi bi-emoji-smile fs-5" aria-hidden="true"></i>
                             </button>
                             <div class="dropdown-menu p-2 shadow-sm comments-emoji-palette"
                                  id="comments-emoji-palette-{{ target_id }}">
                                 <div class="comments-emoji-palette__grid">
-                                    {% for em in [
+                                    {% set emojis = [
                                         '😊', '👍', '❤️', '🎉', '🚀', '⚠️', '💡', '✅', '🔥', '👏', '👀', '🙌'
                                     ] %}
-                                        <button type="button"
-                                                class="btn-insert-emoji"
-                                                data-emoji="{{ em }}"
-                                                title="{{ em }}"
-                                                aria-label="{{ em }}">
-                                            {{ em }}
-                                        </button>
+                                    {% for em in emojis %}
+                                        <button type="button" class="btn-insert-emoji" data-emoji="{{ em }}"
+                                                title="{{ em }}" aria-label="{{ em }}">{{ em }}</button>
                                     {% endfor %}
                                 </div>
                             </div>
                         </div>
-
-                        {# Mention Shortcut (@) #}
                         <button type="button"
                                 class="btn btn-sm btn-ghost-secondary btn-icon btn-insert-mention"
                                 id="btn-mention-{{ target_id }}"
-                                title="Wspomnij someone (@)">
+                                title="{{ lbl_mention|e('html_attr') }}"
+                                aria-label="{{ lbl_mention|e('html_attr') }}">
                             <i class="bi bi-at fs-5" aria-hidden="true"></i>
                         </button>
-
-                        {# Record Reference Shortcut (#) #}
                         <button type="button"
                                 class="btn btn-sm btn-ghost-secondary btn-icon btn-insert-record-ref"
                                 id="btn-record-ref-{{ target_id }}"
-                                title="Link record (#)"
-                                aria-label="Link record">
+                                title="{{ lbl_record_ref|e('html_attr') }}"
+                                aria-label="{{ lbl_record_ref|e('html_attr') }}">
                             <i class="bi bi-hash fs-5" aria-hidden="true"></i>
                         </button>
-
-                        {# Knowledge Base / Canned Response Quick Insert #}
                         <button type="button"
                                 class="btn btn-sm btn-ghost-azure btn-icon"
                                 data-action="open-kb-search-modal"
                                 data-target-textarea="#composer-textarea-{{ target_id }}"
-                                title="{{ __t('Insert Knowledge Base Article or Canned Response') }}"
-                                aria-label="{{ __t('Insert Knowledge Base Article') }}">
+                                title="{{ lbl_kb_insert|e('html_attr') }}"
+                                aria-label="{{ lbl_kb_insert|e('html_attr') }}">
                             <i class="bi bi-journal-bookmark fs-5" aria-hidden="true"></i>
                         </button>
-
-                        {# Verified Checkbox Toggle #}
                         <div class="form-check form-switch m-0 ms-2"
-                             title="{{ 'mark_verified_hint'|trans('app')|default('Visible w portalu user') }}">
+                             title="{{ ('mark_verified_hint'|trans('app')
+                                 |default('Visible in customer portal'))|e('html_attr') }}">
                             <input class="form-check-input"
                                    type="checkbox"
                                    name="is_verified"
@@ -356,10 +374,10 @@
             <div class="text-center py-5 text-secondary comments-empty-state">
                 <i class="bi bi-chat-square-quote fs-1 text-secondary opacity-50 mb-2 d-block" aria-hidden="true"></i>
                 <div class="fw-medium text-body mb-1">
-                    {{ 'no_comments_yet'|trans('app')|default('No comments w tym view') }}
+                    {{ 'no_comments_yet'|trans('app')|default('No comments in this view') }}
                 </div>
                 <p class="small text-secondary mb-0">
-                    {{ 'be_first_to_comment'|trans('app')|default('Napisz first message w form above.') }}
+                    {{ 'be_first_to_comment'|trans('app')|default('Write the first message in the form above.') }}
                 </p>
             </div>
         {% else %}

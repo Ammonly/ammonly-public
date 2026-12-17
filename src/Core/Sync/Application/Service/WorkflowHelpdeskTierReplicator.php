@@ -89,7 +89,7 @@ final class WorkflowHelpdeskTierReplicator
         $idMap = $this->bridge->preloadIdentityMap('crm', 'companies', 'helpdesk', 'companies');
         $taxLookup = $this->bridge->preloadUniqueLookup($helpdeskCompaniesTable, 'tax_identifier');
         $nameLookup = $this->bridge->preloadUniqueLookup(AppTier::helpdesk()->moduleTable('companies'), 'name');
-        $rows = $this->bridge->fetchEligibleCrmCompanies(in_array('is_helpdesk_enabled', $crmCols, true));
+        $rows = $this->bridge->iterateEligibleCrmCompaniesKeyset(in_array('is_helpdesk_enabled', $crmCols, true));
         $mappings = $this->fieldMapper->resolveFieldMappings('companies');
         $filterCriteria = $this->fieldMapper->resolveFilterCriteria('companies');
         $map = [];
@@ -162,8 +162,8 @@ final class WorkflowHelpdeskTierReplicator
     /** @param array<string, array<int,int>> $fkMaps  @return array<int, int> */
     private function syncCompanyBoundRows(string $mod, string $rule, array $fkMaps, int $wfId): array
     {
-        $crmTable = "c_mod_{$mod}_records";
-        $hdTable = "h_mod_{$mod}_records";
+        $crmTable = AppTier::crm()->moduleTable($mod);
+        $hdTable = AppTier::helpdesk()->moduleTable($mod);
         if (
             !$this->hasPair($crmTable, $hdTable)
             || !SqlDeclarativeSyncProfileReader::isModulePairActive('crm', 'helpdesk', $mod, null, $this->rawPdo)
@@ -173,7 +173,7 @@ final class WorkflowHelpdeskTierReplicator
         $hdCols = $this->bridge->getColumns($hdTable);
         $idMap = $this->bridge->preloadIdentityMap('crm', $mod, 'helpdesk', $mod);
         $lookup = $this->bridge->preloadUniqueLookup($hdTable, $this->resolveChildLookupColumn($mod, $hdCols));
-        $rows = $this->bridge->fetchRows($crmTable, ['special_access' => 1]);
+        $rows = $this->bridge->iterateRowsKeyset($crmTable, ['special_access' => 1]);
         $mappings = $this->fieldMapper->resolveFieldMappings($mod);
         $filterCriteria = $this->fieldMapper->resolveFilterCriteria($mod);
         $coMap = $fkMaps['company_id'] ?? [];

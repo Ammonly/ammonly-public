@@ -16,7 +16,6 @@
 {% extends active_shell_template.twig_template|default('layouts/admin_main.twig') %}
 
 {% block styles %}
-    <link rel="stylesheet" href="{{ asset('/assets/vendor/gridstack/gridstack.min.css') }}">
     {% if module.isCalendarModule() or module.hasCalendar %}
     <link rel="stylesheet" href="{{ asset('/assets/vendor/event-calendar/event-calendar.min.css') }}">
     <link rel="stylesheet" href="{{ asset('/assets/vendor/ammonly/engine-calendar.min.css') }}">
@@ -152,11 +151,6 @@
             src="{{ asset('/assets/engine/timeline/timeline-stepper.js') }}" defer></script>
     <script {{ csp_script_attr() }} src="{{ asset('/assets/engine/record-timeline.js') }}" defer></script>
 {% endif %}
-<script {{ csp_script_attr() }} src="{{ asset('/assets/vendor/gridstack/gridstack-all.js') }}" defer></script>
-<script {{ csp_script_attr() }}
-        src="{{ asset('/assets/engine/record/record-layout-switcher.js') }}" defer></script>
-<script {{ csp_script_attr() }}
-        src="{{ asset('/assets/engine/record/record-widget-context-actions.js') }}" defer></script>
 <script {{ csp_script_attr() }}
         src="{{ asset('/assets/engine/record/record-registry-and-duplicates.js') }}" defer></script>
 {% if module.isCalendarModule() or module.hasCalendar %}

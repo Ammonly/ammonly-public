@@ -61,6 +61,7 @@ final class RecordSnapshotResolver implements ResettableCacheInterface
         array $fields = [],
         ?string $whereExtra = null,
         array $extraParams = [],
+        bool $forUpdate = false,
     ): array {
         $tableName = $module->tableName;
         $safeTable = SqlIdentifierValidator::quote($tableName);
@@ -75,15 +76,17 @@ final class RecordSnapshotResolver implements ResettableCacheInterface
         }
         $hasExtra = $whereExtra !== null && trim($whereExtra) !== '';
         $colList = $this->bindRowReference($colList, $hasExtra, $safeTable);
+        $lockClause = ($forUpdate && $this->isMysqlDriver($pdo) && $pdo->inTransaction()) ? ' FOR UPDATE' : '';
         $sql = $hasExtra
             ? sprintf(
-                'SELECT %s FROM %s AS t WHERE t.%s = :id AND (%s) LIMIT 1',
+                'SELECT %s FROM %s AS t WHERE t.%s = :id AND (%s) LIMIT 1%s',
                 $colList,
                 $safeTable,
                 $safePk,
-                trim($whereExtra)
+                trim($whereExtra),
+                $lockClause
             )
-            : sprintf('SELECT %s FROM %s WHERE %s = :id LIMIT 1', $colList, $safeTable, $safePk);
+            : sprintf('SELECT %s FROM %s WHERE %s = :id LIMIT 1%s', $colList, $safeTable, $safePk, $lockClause);
         $stmt = $pdo->prepare($sql);
         if (!$stmt instanceof \PDOStatement) {
             throw new UnexpectedValueException(sprintf(
@@ -103,24 +106,7 @@ final class RecordSnapshotResolver implements ResettableCacheInterface
 
         if ($row === false) {
             if ($hasExtra) {
-                $checkSql = sprintf('SELECT 1 FROM %s WHERE %s = :id LIMIT 1', $safeTable, $safePk);
-                $checkStmt = $pdo->prepare($checkSql);
-                if (!$checkStmt instanceof \PDOStatement) {
-                    throw new UnexpectedValueException(sprintf(
-                        'Failed to verify snapshot visibility for module "%s" record #%d.',
-                        $module->name,
-                        $id
-                    ));
-                }
-                $checkStmt->bindValue(':id', $id, PDO::PARAM_INT);
-                $checkStmt->execute();
-                if ($checkStmt->fetchColumn() !== false) {
-                    throw new PermissionDeniedException(sprintf(
-                        'Record #%d in module "%s" is not visible to the current actor.',
-                        $id,
-                        $module->name
-                    ));
-                }
+                $this->assertRecordNotHiddenBySecurityFilter($pdo, $module, $safeTable, $safePk, $id);
             }
             throw RecordNotFoundException::forId($module->name, $id);
         }
@@ -128,10 +114,47 @@ final class RecordSnapshotResolver implements ResettableCacheInterface
         return is_array($row) ? $this->stripUndeclaredSensitiveColumns($row, $declaredKeys) : [];
     }
 
+    private function assertRecordNotHiddenBySecurityFilter(
+        PDO $pdo,
+        ModuleMetadata $module,
+        string $safeTable,
+        string $safePk,
+        int $id,
+    ): void {
+        $checkStmt = $pdo->prepare(sprintf('SELECT 1 FROM %s WHERE %s = :id LIMIT 1', $safeTable, $safePk));
+        if (!$checkStmt instanceof \PDOStatement) {
+            throw new UnexpectedValueException(sprintf(
+                'Failed to verify snapshot visibility for module "%s" record #%d.',
+                $module->name,
+                $id
+            ));
+        }
+        $checkStmt->bindValue(':id', $id, PDO::PARAM_INT);
+        $checkStmt->execute();
+        if ($checkStmt->fetchColumn() !== false) {
+            throw new PermissionDeniedException(sprintf(
+                'Record #%d in module "%s" is not visible to the current actor.',
+                $id,
+                $module->name
+            ));
+        }
+    }
+
     /** Points the correlated co-owner projection at the record row: the `t` alias or the bare table. */
     private function bindRowReference(string $colList, bool $aliased, string $safeTable): string
     {
         return str_replace(self::ROW_REFERENCE, $aliased ? '`t`' : $safeTable, $colList);
+    }
+
+    private function isMysqlDriver(PDO $pdo): bool
+    {
+        try {
+            return strtolower((string) $pdo->getAttribute(PDO::ATTR_DRIVER_NAME)) === 'mysql';
+        } catch (Exception $e) {
+            error_log('[RecordSnapshotResolver] Driver detection failed: ' . $e->getMessage());
+
+            return false;
+        }
     }
 
     /**

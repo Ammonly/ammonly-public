@@ -305,7 +305,7 @@ final readonly class SettingConstraintCatalog
                 inputType: self::TYPE_STRING,
                 required: false,
                 maxLength: 42,
-                pattern: '^[A-Z]{2}[\dA-Z]{13,32}$',
+                pattern: '^[A-Z]{2}\d{2}[\dA-Z]{11,30}$',
                 format: 'iban',
             ),
             in_array($key, $slugKeys, true) => new SettingValidationRule(

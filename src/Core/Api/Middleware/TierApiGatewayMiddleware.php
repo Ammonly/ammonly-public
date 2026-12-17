@@ -103,7 +103,7 @@ final readonly class TierApiGatewayMiddleware implements MiddlewareInterface
             $request = $cryptoResult;
         }
 
-        $actorResult = $this->applyActorTokenIfPresent($request, $targetTier);
+        $actorResult = $this->applyActorTokenIfPresent($request, $targetTier, $resolution->normalizedPath);
         if ($actorResult instanceof ResponseInterface) {
             return $actorResult;
         }
@@ -113,8 +113,7 @@ final readonly class TierApiGatewayMiddleware implements MiddlewareInterface
     }
 
     private function applyActorTokenIfPresent(
-        ServerRequestInterface $request,
-        AppTier $targetTier
+        ServerRequestInterface $request, AppTier $targetTier, string $normalizedPath = '',
     ): ServerRequestInterface|ResponseInterface {
         $actorTokenHeader = trim($request->getHeaderLine('X-Actor-Token'));
         if ($actorTokenHeader === '') {
@@ -125,6 +124,12 @@ final readonly class TierApiGatewayMiddleware implements MiddlewareInterface
             return $verified;
         }
         $profileId = $verified['profile_id'] > 0 ? $verified['profile_id'] : null;
+        $isPanelSystemDelegation = $verified['tier_id'] === AppTier::panel()->tierId()
+            && !$targetTier->isControlPlane()
+            && $request->getAttribute('tier_signature_verified') === true
+            && $this->isSystemPlaneOrDiagnosticsEndpoint($request, $normalizedPath);
+        $isSuper = (($verified['is_superuser'] ?? false) === true && $verified['tier_id'] === 1)
+            || $isPanelSystemDelegation;
 
         return $request
             ->withAttribute('actor_token_verified', true)
@@ -132,28 +137,22 @@ final readonly class TierApiGatewayMiddleware implements MiddlewareInterface
             ->withAttribute('actor_tier_id', $verified['tier_id'])
             ->withAttribute('profile_id', $verified['profile_id'])
             ->withAttribute('user', [
-                'id'           => $verified['user_id'],
-                'profile_id'   => $profileId,
-                'tier_id'      => $verified['tier_id'],
-                'is_superuser' => ($verified['is_superuser'] ?? false) === true && $verified['tier_id'] === 1,
-                'is_active'    => true,
+                'id' => $verified['user_id'], 'profile_id' => $isPanelSystemDelegation ? null : $profileId,
+                'tier_id' => $verified['tier_id'], 'is_superuser' => $isSuper, 'is_active' => true,
             ]);
     }
 
     private function assertCrossTierChannelPolicy(
-        ServerRequestInterface $request,
-        AppTier $targetTier,
-        string $normalizedPath,
+        ServerRequestInterface $request, AppTier $targetTier, string $normalizedPath,
     ): ?ResponseInterface {
         $issuer = $request->getAttribute('issuer_tier');
         $isPanelSigned = $request->getAttribute('tier_signature_verified') === true
-            && $issuer instanceof AppTier
-            && $issuer->isControlPlane()
-            && !$targetTier->isControlPlane();
-        if (!$isPanelSigned || $request->getAttribute('actor_token_verified') === true) {
-            return null;
-        }
-        if ($this->isSystemPlaneOrDiagnosticsEndpoint($request, $normalizedPath)) {
+            && $issuer instanceof AppTier && $issuer->isControlPlane() && !$targetTier->isControlPlane();
+        if (
+            !$isPanelSigned
+            || $request->getAttribute('actor_token_verified') === true
+            || $this->isSystemPlaneOrDiagnosticsEndpoint($request, $normalizedPath)
+        ) {
             return null;
         }
 

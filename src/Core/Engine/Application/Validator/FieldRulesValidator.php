@@ -9,6 +9,7 @@ namespace App\Core\Engine\Application\Validator;
 defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
 use App\Core\Engine\Domain\Model\FieldMetadata;
+use App\Shared\Domain\Validation\TaxIdentifierValidator;
 
 /**
  * Validates field values against JSON configuration rules (min, max, regex, allowed values, cross-field rules).
@@ -31,7 +32,7 @@ final readonly class FieldRulesValidator
 
         $error = $this->validateMin($field, $value, $rules)
             ?? $this->validateMax($field, $value, $rules)
-            ?? $this->validateFormatAndAllowed($field, $value, $rules);
+            ?? $this->validateFormatAndAllowed($field, $value, $rules, $data);
 
         return $error ?? $this->validateCrossFieldRules($field, $value, $data, $rules);
     }
@@ -194,28 +195,37 @@ final readonly class FieldRulesValidator
     }
 
     /**
-     * Validates regex format and allowed values enum.
+     * Validates regex format, declarative semantic format (`tax_id`), and allowed values enum.
      *
      * @param FieldMetadata        $field Field metadata.
      * @param mixed                $value Input value.
      * @param array<string, mixed> $rules Rule config.
+     * @param array<string, mixed> $data  Full input payload for optional country context.
      * @return string|null Error message or null.
      */
-    private function validateFormatAndAllowed(FieldMetadata $field, mixed $value, array $rules): ?string
-    {
+    private function validateFormatAndAllowed(
+        FieldMetadata $field,
+        mixed $value,
+        array $rules,
+        array $data = []
+    ): ?string {
+        if (($rules['format'] ?? null) === 'tax_id') {
+            $rawCountry = $data['country_code'] ?? ($data['billing_country'] ?? ($data['address_country'] ?? null));
+            $country = is_scalar($rawCountry) ? (string) $rawCountry : null;
+            if (!is_scalar($value) || !TaxIdentifierValidator::isValidInternationalTaxId((string) $value, $country)) {
+                return sprintf('Field "%s" contains an invalid tax identifier.', $field->label);
+            }
+        }
+
         if (isset($rules['regex']) && is_string($rules['regex']) && !$this->matchesRegex($value, $rules['regex'])) {
             return sprintf('Field "%s" has an invalid format.', $field->label);
         }
 
-        if (
-            isset($rules['allowed_values'])
+        $invalidAllowed = isset($rules['allowed_values'])
             && is_array($rules['allowed_values'])
-            && !$this->matchesAllowedValues($value, $rules['allowed_values'])
-        ) {
-            return sprintf('Field "%s" contains an invalid value.', $field->label);
-        }
+            && !$this->matchesAllowedValues($value, $rules['allowed_values']);
 
-        return null;
+        return $invalidAllowed ? sprintf('Field "%s" contains an invalid value.', $field->label) : null;
     }
 
     private function resolveComparableSize(mixed $value): ?float

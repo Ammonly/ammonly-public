@@ -9,39 +9,41 @@ namespace App\Core\Engine\Application\Service;
 defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
 use App\Core\Engine\Application\Transformer\PolymorphicRelationTransformer;
+use App\Core\Engine\Application\Transformer\TagsTransformer;
+use App\Core\Engine\Domain\Model\FieldMetadata;
 use App\Core\Engine\Domain\Model\ModuleMetadata;
 use App\Core\Engine\Domain\Repository\MetadataRepositoryInterface;
-use PDO;
 use Exception;
+use PDO;
 
 /**
- * Handles polymorphic foreign key column synchronization, dedicated relation persistence,
- * and work time duration calculations.
+ * Handles polymorphic foreign key column synchronization, dedicated per-module `_relations` persistence,
+ * and work time duration calculations across all modules possessing `UIType 7008` fields.
  */
 final readonly class UniversalPolymorphicRelationService
 {
+    private const array DEFAULT_POLYMORPHIC_KEYS = [
+        'organizations', 'related_party_ref', 'contact_ref', 'process_ref',
+        'subprocess_ref', 'relation_ref', 'catalog_item_ref', 'sales_document_ref',
+    ];
+
     private PolymorphicRelationManager $relationManager;
 
-    /**
-     * UniversalPolymorphicRelationService constructor.
-     */
-    public function __construct(
-        ?PolymorphicRelationManager $relationManager = null
-    ) {
+    public function __construct(?PolymorphicRelationManager $relationManager = null)
+    {
         $this->relationManager = $relationManager ?? new PolymorphicRelationManager();
     }
 
     /**
      * Automatically synchronizes integer foreign key columns from polymorphic reference values.
      *
-     * @param string               $moduleName Active module name.
-     * @param array<string, mixed> $data       Writable field data to synchronize.
-     * @param array<string, mixed> $snapshot   Existing record snapshot for updates.
+     * @param array<string, mixed> $data
+     * @param array<string, mixed> $snapshot
      */
     public function synchronizePolymorphicColumns(
         string $moduleName,
         array &$data,
-        array $snapshot = []
+        array $snapshot = [],
     ): void {
         if (ModuleMetadata::matchesBootstrapCapability($moduleName, 'catalog_item_ref')) {
             $this->syncCatalogItemRef($data);
@@ -52,7 +54,7 @@ final readonly class UniversalPolymorphicRelationService
             return;
         }
 
-        $this->syncRelatedPartyRef($data);
+        $this->syncRelatedPartyAndContactRef($data);
         $this->syncProcessRef($data);
         $this->syncSubprocessRef($data);
 
@@ -62,34 +64,117 @@ final readonly class UniversalPolymorphicRelationService
     }
 
     /**
-     * Persists polymorphic relations and integer record-tag links (`{prefix}mod_{module}_tags`).
+     * Persists all `UIType 7008` polymorphic relations into the module's dedicated `{table}_relations`
+     * table and synchronizes integer record-tag links (`{prefix}mod_{module}_tags`).
      *
-     * @param PDO                         $pdo            Database connection.
-     * @param int                         $sourceModuleId Source module ID.
-     * @param int                         $sourceRecordId Source record ID.
-     * @param array<string, mixed>        $data           Field values payload.
-     * @param MetadataRepositoryInterface $metadata       Metadata repository.
+     * @param array<string, mixed>            $data
+     * @param array<int, FieldMetadata>|null  $preloadedFields
      */
     public function persistPolymorphicRelations(
         PDO $pdo,
         int $sourceModuleId,
         int $sourceRecordId,
         array $data,
-        MetadataRepositoryInterface $metadata
+        MetadataRepositoryInterface $metadata,
+        ?array $preloadedFields = null,
+        ?ModuleMetadata $preloadedModule = null,
     ): void {
         $this->syncRecordTagsFromPayload($pdo, $sourceModuleId, $sourceRecordId, $data);
 
-        $keys = [
-            'organizations', 'related_party_ref', 'process_ref',
-            'subprocess_ref', 'relation_ref', 'catalog_item_ref', 'sales_document_ref',
-        ];
-        foreach ($keys as $key) {
+        [$srcName, $srcTable] = $preloadedModule !== null
+            ? [$preloadedModule->name, $preloadedModule->tableName]
+            : $this->resolveSourceModuleIdentity($sourceModuleId, $metadata);
+        $srcScope = ['module_name' => $srcName, 'records_table' => $srcTable];
+        $polyKeys = $this->discoverPolymorphicFieldKeys($sourceModuleId, $metadata, $preloadedFields);
+
+        foreach ($polyKeys as $key) {
             if (array_key_exists($key, $data)) {
                 $this->persistSinglePolymorphicKey(
-                    $pdo, $sourceModuleId, $sourceRecordId, $key, $data[$key], $metadata
+                    $pdo,
+                    $sourceModuleId,
+                    $sourceRecordId,
+                    $key,
+                    $data[$key],
+                    $metadata,
+                    $srcScope
                 );
             }
         }
+    }
+
+    /**
+     * Removes all polymorphic relations and tag links for a deleted record.
+     */
+    public function removePolymorphicRelations(
+        PDO $pdo,
+        int $sourceModuleId,
+        int $sourceRecordId,
+        ?MetadataRepositoryInterface $metadata = null,
+    ): void {
+        [$srcName, $srcTable] = $metadata !== null
+            ? $this->resolveSourceModuleIdentity($sourceModuleId, $metadata)
+            : [null, null];
+        $this->relationManager->removeAllForRecord(
+            $pdo,
+            $sourceModuleId,
+            $sourceRecordId,
+            null,
+            $srcName,
+            $srcTable
+        );
+        if ($sourceModuleId > 0 && $sourceRecordId > 0) {
+            try {
+                (new TagCatalogService($pdo))->syncRecordTags($sourceModuleId, $sourceRecordId, []);
+            } catch (Exception $e) {
+                error_log('[UniversalPolymorphicRelationService] unlinkRecordTags error: ' . $e->getMessage());
+            }
+        }
+    }
+
+    /** @return array{0: string|null, 1: string|null} */
+    private function resolveSourceModuleIdentity(int $sourceModuleId, MetadataRepositoryInterface $metadata): array
+    {
+        if ($sourceModuleId <= 0) {
+            return [null, null];
+        }
+        try {
+            $mod = $metadata->findModuleById($sourceModuleId);
+
+            return [$mod->name, $mod->tableName];
+        } catch (Exception) {
+            return [null, null];
+        }
+    }
+
+    /**
+     * @param array<int, FieldMetadata>|null $preloadedFields
+     * @return list<string>
+     */
+    private function discoverPolymorphicFieldKeys(
+        int $sourceModuleId,
+        MetadataRepositoryInterface $metadata,
+        ?array $preloadedFields = null,
+    ): array {
+        $keys = self::DEFAULT_POLYMORPHIC_KEYS;
+        if ($sourceModuleId <= 0 && $preloadedFields === null) {
+            return $keys;
+        }
+        try {
+            $fields = $preloadedFields ?? $metadata->findFields($sourceModuleId);
+            foreach ($fields as $field) {
+                if (
+                    $field instanceof FieldMetadata
+                    && in_array($field->uitypeName, ['relation_polymorphic', '7008'], true)
+                    && !in_array($field->fieldKey, $keys, true)
+                ) {
+                    $keys[] = $field->fieldKey;
+                }
+            }
+        } catch (Exception $e) {
+            error_log('[UniversalPolymorphicRelationService] discoverPolymorphicFieldKeys: ' . $e->getMessage());
+        }
+
+        return $keys;
     }
 
     /** @param array<string, mixed> $data */
@@ -101,7 +186,7 @@ final readonly class UniversalPolymorphicRelationService
 
         try {
             $tagSvc = new TagCatalogService($pdo);
-            $labels = (new \App\Core\Engine\Application\Transformer\TagsTransformer())->parseList($data['tags']);
+            $labels = (new TagsTransformer())->parseList($data['tags']);
             $actorId = (int) ($data['created_by'] ?? ($data['owner'] ?? 1));
             $tagSvc->syncRecordTags($sourceModuleId, $sourceRecordId, $labels, $actorId > 0 ? $actorId : 1);
         } catch (Exception $e) {
@@ -109,17 +194,29 @@ final readonly class UniversalPolymorphicRelationService
         }
     }
 
+    /**
+     * @param array{module_name: string|null, records_table: string|null} $srcScope
+     */
     private function persistSinglePolymorphicKey(
         PDO $pdo,
         int $sourceModuleId,
         int $sourceRecordId,
         string $key,
         mixed $raw,
-        MetadataRepositoryInterface $metadata
+        MetadataRepositoryInterface $metadata,
+        array $srcScope,
     ): void {
         $parsed = ($raw === null || $raw === '') ? null : PolymorphicRelationTransformer::parse($raw);
         if ($parsed === null || $parsed['module'] === '' || $parsed['id'] <= 0) {
-            $this->relationManager->removeRelation($pdo, $sourceModuleId, $sourceRecordId, $key);
+            $this->relationManager->removeRelation(
+                $pdo,
+                $sourceModuleId,
+                $sourceRecordId,
+                $key,
+                null,
+                $srcScope['module_name'],
+                $srcScope['records_table']
+            );
             return;
         }
 
@@ -131,7 +228,8 @@ final readonly class UniversalPolymorphicRelationService
                 $sourceRecordId,
                 $key,
                 $targetMod->id,
-                $parsed['id']
+                $parsed['id'],
+                $srcScope
             );
         } catch (Exception $e) {
             error_log($e->getMessage());
@@ -139,48 +237,29 @@ final readonly class UniversalPolymorphicRelationService
     }
 
     /**
-     * Removes all polymorphic relations for a deleted record.
+     * Synchronizes party (`company_id`, `partner_id`) and contact (`contact_id`) independently
+     * when `contact_ref` is present so selecting a contact never overwrites the linked company.
      *
-     * @param PDO $pdo            Database connection.
-     * @param int $sourceModuleId Source module ID.
-     * @param int $sourceRecordId Source record ID.
+     * @param array<string, mixed> $data
      */
-    public function removePolymorphicRelations(
-        PDO $pdo,
-        int $sourceModuleId,
-        int $sourceRecordId
-    ): void {
-        $this->relationManager->removeAllForRecord($pdo, $sourceModuleId, $sourceRecordId);
-        if ($sourceModuleId > 0 && $sourceRecordId > 0) {
-            try {
-                (new TagCatalogService($pdo))->syncRecordTags($sourceModuleId, $sourceRecordId, []);
-            } catch (Exception $e) {
-                error_log('[UniversalPolymorphicRelationService] unlinkRecordTags error: ' . $e->getMessage());
+    private function syncRelatedPartyAndContactRef(array &$data): void
+    {
+        $hasContactRef = array_key_exists('contact_ref', $data);
+        if (array_key_exists('related_party_ref', $data)) {
+            $parsed = PolymorphicRelationTransformer::parse($data['related_party_ref'] ?? null);
+            $data['company_id'] = $this->resolveRefId($parsed, 'companies');
+            $data['partner_id'] = $this->resolveRefId($parsed, 'partners');
+            if (!$hasContactRef) {
+                $data['contact_id'] = $this->resolveRefId($parsed, 'contacts');
             }
         }
-    }
-    /**
-     * Synchronizes related party foreign keys (company, partner, contact).
-     *
-     * @param array<string, mixed> $data Field data.
-     */
-    private function syncRelatedPartyRef(array &$data): void
-    {
-        if (!array_key_exists('related_party_ref', $data)) {
-            return;
+        if ($hasContactRef) {
+            $parsedContact = PolymorphicRelationTransformer::parse($data['contact_ref'] ?? null);
+            $data['contact_id'] = $this->resolveRefId($parsedContact, 'contacts');
         }
-
-        $parsed = PolymorphicRelationTransformer::parse($data['related_party_ref'] ?? null);
-        $data['company_id'] = $this->resolveRefId($parsed, 'companies');
-        $data['partner_id'] = $this->resolveRefId($parsed, 'partners');
-        $data['contact_id'] = $this->resolveRefId($parsed, 'contacts');
     }
 
-    /**
-     * Synchronizes process foreign keys (project, contract).
-     *
-     * @param array<string, mixed> $data Field data.
-     */
+    /** @param array<string, mixed> $data */
     private function syncProcessRef(array &$data): void
     {
         if (!array_key_exists('process_ref', $data)) {
@@ -192,11 +271,7 @@ final readonly class UniversalPolymorphicRelationService
         $data['contract_id'] = $this->resolveRefId($parsed, 'contracts');
     }
 
-    /**
-     * Synchronizes subprocess foreign keys (ticket, task, stage).
-     *
-     * @param array<string, mixed> $data Field data.
-     */
+    /** @param array<string, mixed> $data */
     private function syncSubprocessRef(array &$data): void
     {
         if (!array_key_exists('subprocess_ref', $data)) {
@@ -209,11 +284,7 @@ final readonly class UniversalPolymorphicRelationService
         $data['stage_id'] = $this->resolveRefId($parsed, 'project_stages');
     }
 
-    /**
-     * Synchronizes sold item catalog foreign keys (`product_id`, `service_id`, `digital_id`) and `item_type`.
-     *
-     * @param array<string, mixed> $data Field data.
-     */
+    /** @param array<string, mixed> $data */
     private function syncCatalogItemRef(array &$data): void
     {
         if (array_key_exists('catalog_item_ref', $data)) {
@@ -243,61 +314,47 @@ final readonly class UniversalPolymorphicRelationService
         }
     }
 
-    /**
-     * Resolves integer ID if parsed reference matches the expected module.
-     *
-     * @param array{module: string, id: int}|null $parsed         Parsed reference.
-     * @param string                              $expectedModule Machine name of expected target module.
-     * @return int|null Record ID or null.
-     */
+    /** @param array{module: string, id: int}|null $parsed */
     private function resolveRefId(?array $parsed, string $expectedModule): ?int
     {
-        if ($parsed !== null && $parsed['module'] === $expectedModule) {
-            return $parsed['id'];
-        }
-
-        return null;
+        return ($parsed !== null && $parsed['module'] === $expectedModule) ? $parsed['id'] : null;
     }
 
     /**
-     * Automatically calculates duration and billing amount for work_time records.
-     *
-     * @param array<string, mixed> $data     Work time data payload.
-     * @param array<string, mixed> $snapshot Existing record snapshot (for partial update).
+     * @param array<string, mixed> $data
+     * @param array<string, mixed> $snapshot
      */
     private function autoCalculateWorkTimeDuration(array &$data, array $snapshot = []): void
     {
         $startDate = $data['start_date'] ?? $snapshot['start_date'] ?? null;
-        $endDate   = $data['end_date'] ?? $snapshot['end_date'] ?? null;
+        $endDate = $data['end_date'] ?? $snapshot['end_date'] ?? null;
         if (empty($startDate) || empty($endDate)) {
             return;
         }
 
         $startTs = strtotime((string) $startDate);
-        $endTs   = strtotime((string) $endDate);
+        $endTs = strtotime((string) $endDate);
         if ($startTs <= 0 || $endTs < $startTs) {
             $data['duration_minutes'] = 0;
-            $data['duration_hours']   = 0.00;
+            $data['duration_hours'] = 0.00;
             return;
         }
 
         $rawAllDay = $data['is_all_day'] ?? $snapshot['is_all_day'] ?? false;
-        $isAllDay  = $rawAllDay === true || $rawAllDay === 1 || $rawAllDay === '1';
-
+        $isAllDay = $rawAllDay === true || $rawAllDay === 1 || $rawAllDay === '1';
         if ($isAllDay) {
             $diffDays = max(1, (int) ceil(($endTs - $startTs) / 86400));
-            $data['duration_hours']   = round($diffDays * 8.00, 2);
+            $data['duration_hours'] = round($diffDays * 8.00, 2);
             $data['duration_minutes'] = (int) ($data['duration_hours'] * 60);
         } else {
             $diffMins = (int) round(($endTs - $startTs) / 60);
             $data['duration_minutes'] = max(0, $diffMins);
-            $data['duration_hours']   = round($data['duration_minutes'] / 60, 2);
+            $data['duration_hours'] = round($data['duration_minutes'] / 60, 2);
         }
 
-        $hourlyRate  = $data['hourly_rate'] ?? $snapshot['hourly_rate'] ?? null;
+        $hourlyRate = $data['hourly_rate'] ?? $snapshot['hourly_rate'] ?? null;
         $rawBillable = $data['is_billable'] ?? $snapshot['is_billable'] ?? true;
-        $isBillable  = $rawBillable === true || $rawBillable === 1 || $rawBillable === '1';
-
+        $isBillable = $rawBillable === true || $rawBillable === 1 || $rawBillable === '1';
         if ($hourlyRate !== null && is_numeric($hourlyRate)) {
             $rate = (float) $hourlyRate;
             $data['total_amount'] = ($isBillable && $rate > 0)

@@ -324,3 +324,27 @@ CREATE TABLE IF NOT EXISTS `s_mod_invoices_records` (
   KEY `idx_s_inv_company` (`company_id`, `issue_date` DESC),
   KEY `idx_s_inv_contact` (`contact_id`, `issue_date` DESC)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE IF NOT EXISTS `c_mod_invoices_records_relations` (
+  `record_id` int(10) unsigned NOT NULL,
+  `field_key` varchar(32) NOT NULL,
+  `target_module_id` smallint(5) unsigned NOT NULL,
+  `target_record_id` bigint(20) unsigned NOT NULL,
+  PRIMARY KEY (`record_id`,`field_key`),
+  KEY `idx_c_inv_rel_tgt` (`target_module_id`,`target_record_id`,`record_id`),
+  KEY `idx_c_inv_rel_fld` (`field_key`,`target_module_id`,`target_record_id`,`record_id`),
+  CONSTRAINT `fk_c_inv_rel_rec` FOREIGN KEY (`record_id`)
+    REFERENCES `c_mod_invoices_records` (`id`) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE IF NOT EXISTS `c_mod_cost_invoices_records_relations` (
+  `record_id` int(10) unsigned NOT NULL,
+  `field_key` varchar(32) NOT NULL,
+  `target_module_id` smallint(5) unsigned NOT NULL,
+  `target_record_id` bigint(20) unsigned NOT NULL,
+  PRIMARY KEY (`record_id`,`field_key`),
+  KEY `idx_c_cinv_rel_tgt` (`target_module_id`,`target_record_id`,`record_id`),
+  KEY `idx_c_cinv_rel_fld` (`field_key`,`target_module_id`,`target_record_id`,`record_id`),
+  CONSTRAINT `fk_c_cinv_rel_rec` FOREIGN KEY (`record_id`)
+    REFERENCES `c_mod_cost_invoices_records` (`id`) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;

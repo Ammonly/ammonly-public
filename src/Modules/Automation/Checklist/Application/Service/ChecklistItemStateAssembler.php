@@ -241,4 +241,84 @@ final readonly class ChecklistItemStateAssembler
             default                    => sprintf('"%s" (%s %s).', $label, $rule['operator'], $valStr),
         };
     }
+
+    /**
+     * @param list<array<string, mixed>> $evaluatedItems
+     * @param list<array<string, mixed>> $stagesPayload
+     * @return array<string, int>
+     */
+    public function calculateOverallProgress(array $evaluatedItems, array $stagesPayload): array
+    {
+        $doneCount = 0;
+        $totalWeight = 0;
+        $doneWeight = 0;
+        $reqTotal = 0;
+        foreach ($evaluatedItems as $it) {
+            $w = max(1, (int) ($it['weight'] ?? 10));
+            $totalWeight += $w;
+            if (!empty($it['is_completed'])) {
+                $doneCount++;
+                $doneWeight += $w;
+            } elseif (!empty($it['is_required'])) {
+                $reqTotal++;
+            }
+        }
+
+        $reqCurrent = 0;
+        $reqUpToCurrent = 0;
+        foreach ($stagesPayload as $st) {
+            $rem = (int) ($st['required_remaining_count'] ?? 0);
+            if (!empty($st['is_current'])) {
+                $reqCurrent += $rem;
+                $reqUpToCurrent += $rem;
+            } elseif (!empty($st['is_past'])) {
+                $reqUpToCurrent += $rem;
+            }
+        }
+
+        return [
+            'percent' => $totalWeight > 0 ? (int) round(($doneWeight / $totalWeight) * 100) : 0,
+            'total_count' => count($evaluatedItems),
+            'completed_count' => $doneCount,
+            'total_weight' => $totalWeight,
+            'completed_weight' => $doneWeight,
+            'required_remaining_current' => $reqCurrent,
+            'required_remaining_up_to_current' => $reqUpToCurrent,
+            'required_remaining_total' => $reqTotal,
+        ];
+    }
+
+    /**
+     * @param list<array<string, mixed>> $evaluatedItems
+     * @return array{percent: int, total_count: int, completed_count: int, required_remaining: int}
+     */
+    public function calculateCurrentStageProgress(array $evaluatedItems, string $currentStageVal): array
+    {
+        $total = 0;
+        $done = 0;
+        $totalW = 0;
+        $doneW = 0;
+        $reqRem = 0;
+        foreach ($evaluatedItems as $it) {
+            if ((string) ($it['stage_value'] ?? '') !== $currentStageVal) {
+                continue;
+            }
+            $total++;
+            $w = max(1, (int) ($it['weight'] ?? 10));
+            $totalW += $w;
+            if (!empty($it['is_completed'])) {
+                $done++;
+                $doneW += $w;
+            } elseif (!empty($it['is_required'])) {
+                $reqRem++;
+            }
+        }
+
+        return [
+            'percent' => $totalW > 0 ? (int) round(($doneW / $totalW) * 100) : 0,
+            'total_count' => $total,
+            'completed_count' => $done,
+            'required_remaining' => $reqRem,
+        ];
+    }
 }

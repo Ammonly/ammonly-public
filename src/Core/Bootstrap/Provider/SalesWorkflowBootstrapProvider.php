@@ -151,10 +151,16 @@ final readonly class SalesWorkflowBootstrapProvider
         if ($pdo instanceof PDO) {
             $apis['invoices'] = LazyServiceProxyFactory::proxy(
                 \App\Modules\User\Invoices\Presentation\Api\InvoicesApiController::class,
-                function () use ($pdo, $contextFactory, $resolveCore): object {
+                function () use ($pdo, $contextFactory, $metadataRepo, $crudService, $resolveCore): object {
                     $c = $resolveCore();
                     return $this->createInvoicesApiController(
-                        $pdo, $c['crm_prefix'], $contextFactory, $c['guard'], $c['validation']
+                        $pdo,
+                        $c['crm_prefix'],
+                        $contextFactory,
+                        $c['guard'],
+                        $c['validation'],
+                        $metadataRepo,
+                        $crudService
                     );
                 }
             );
@@ -258,11 +264,23 @@ final readonly class SalesWorkflowBootstrapProvider
         string $crmPrefix,
         PermissionContextFactory $contextFactory,
         PermissionGuard $permissionGuard,
-        RequestValidationService $validation
+        RequestValidationService $validation,
+        MetadataRepositoryInterface $metadataRepo,
+        ?\App\Core\Engine\Application\Service\UniversalCrudServiceInterface $crudService = null,
     ): \App\Modules\User\Invoices\Presentation\Api\InvoicesApiController {
+        $eventDispatcher = $crudService instanceof \App\Core\Engine\Application\Service\UniversalCrudService
+            ? $crudService->getEventDispatcher()
+            : null;
         $invRepo = new \App\Modules\User\Invoices\Infrastructure\Repository\SqlInvoicePersistenceRepository(
             $pdo,
             $crmPrefix
+        );
+        $lockService = strtolower((string) $pdo->getAttribute(PDO::ATTR_DRIVER_NAME)) === 'mysql'
+            ? \App\Core\Concurrency\Application\Service\DistributedLockService::createMysql($pdo)
+            : null;
+        $prefixGen = new \App\Core\Engine\Application\Service\PrefixGeneratorService(
+            new \App\Core\Engine\Infrastructure\Repository\SqlPrefixRepository($pdo, $crmPrefix),
+            $lockService
         );
         $calc = new \App\Modules\User\Invoices\Domain\Service\InvoiceTaxSummaryCalculator();
         $ksef = new \App\Modules\User\Invoices\Infrastructure\Ksef\Service\KsefV2SynchronizationOrchestrator(
@@ -277,7 +295,12 @@ final readonly class SalesWorkflowBootstrapProvider
                 $invRepo, $calc, $permissionGuard
             ),
             approvalService: new \App\Modules\User\Invoices\Application\Service\InvoiceApprovalAndIssuanceService(
-                repository: $invRepo, calculator: $calc, permissionGuard: $permissionGuard
+                repository: $invRepo,
+                prefixGenerator: $prefixGen,
+                calculator: $calc,
+                permissionGuard: $permissionGuard,
+                metadataRepository: $metadataRepo,
+                eventDispatcher: $eventDispatcher,
             ),
             correctionService: new \App\Modules\User\Invoices\Application\Service\InvoiceCorrectionCreatorService(
                 $invRepo, $calc, $permissionGuard

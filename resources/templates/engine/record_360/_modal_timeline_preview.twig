@@ -1,0 +1,77 @@
+{# For full copyright and license information, please see the LICENSE.md file. #}
+
+{#
+  @file resources/templates/engine/record_360/_modal_timeline_preview.twig
+  @description Clean, XSS-safe preview dialog for 360° Timeline entries (Email, Calendar, Note, Document, Checklist).
+#}
+{% set prev_modal_id = 'r360-tl-preview-modal-' ~ (record_id|default(0)) %}
+<div class="modal fade engine-r360-tl-preview-modal"
+     id="{{ prev_modal_id|e('html_attr') }}"
+     data-r360-role="timeline-preview-modal"
+     tabindex="-1"
+     aria-labelledby="{{ prev_modal_id|e('html_attr') }}-title"
+     aria-hidden="true">
+    <div class="modal-dialog modal-lg modal-dialog-centered modal-dialog-scrollable">
+        <div class="modal-content shadow-xl border border-secondary-subtle">
+            <div class="modal-header bg-body-tertiary border-bottom py-2 px-3">
+                <div class="d-flex align-items-center gap-2 min-w-0">
+                    <span class="engine-r360-tl-icon engine-r360-tl-icon--comment flex-shrink-0"
+                          data-r360-preview-role="icon-wrap"
+                          aria-hidden="true">
+                        <i class="bi bi-chat-left-text-fill" data-r360-preview-role="icon"></i>
+                    </span>
+                    <div class="min-w-0">
+                        <div class="d-flex flex-wrap align-items-center gap-1 mb-1">
+                            <span class="badge bg-primary-subtle text-primary-emphasis border border-primary-subtle"
+                                  data-r360-preview-role="type-badge"></span>
+                            <span class="text-body-secondary fs-xs font-monospace engine-r360-tabular"
+                                  data-r360-preview-role="when"></span>
+                        </div>
+                        <h3 class="modal-title h5 m-0 fw-bold text-body text-break"
+                            id="{{ prev_modal_id|e('html_attr') }}-title"
+                            data-r360-preview-role="title"></h3>
+                    </div>
+                </div>
+                <button type="button"
+                        class="btn-close"
+                        data-bs-dismiss="modal"
+                        aria-label="{{ 'close'|trans('action')|default('Close')|e('html_attr') }}"></button>
+            </div>
+
+            <div class="px-3 py-2 bg-body border-bottom small text-body-secondary d-flex flex-column gap-1"
+                 data-r360-preview-role="meta-bar">
+                <div class="d-flex flex-wrap align-items-center gap-2">
+                    <span class="d-inline-flex align-items-center gap-1">
+                        <i class="bi bi-person-circle text-secondary" aria-hidden="true"></i>
+                        <strong class="text-body fw-semibold" data-r360-preview-role="author"></strong>
+                    </span>
+                    <span class="d-none" data-r360-preview-role="meta-primary-wrap">
+                        · <span class="text-body" data-r360-preview-role="meta-primary"></span>
+                    </span>
+                </div>
+                <div class="d-none text-body-secondary" data-r360-preview-role="meta-secondary"></div>
+            </div>
+
+            <div class="modal-body p-3">
+                <div class="engine-r360-tl-preview-body text-body small text-break"
+                     data-r360-preview-role="body"></div>
+            </div>
+
+            <div class="modal-footer bg-body-tertiary border-top py-2 px-3 justify-content-between">
+                <div>
+                    <a href="#"
+                       class="btn btn-sm btn-outline-primary d-none align-items-center gap-1"
+                       data-r360-preview-role="record-link">
+                        <i class="bi bi-box-arrow-up-right" aria-hidden="true"></i>
+                        <span>{{ 'r360_open_full_record'|trans('app')|default('Open full record') }}</span>
+                    </a>
+                </div>
+                <button type="button"
+                        class="btn btn-sm btn-secondary"
+                        data-bs-dismiss="modal">
+                    {{ 'close'|trans('action')|default('Close') }}
+                </button>
+            </div>
+        </div>
+    </div>
+</div>

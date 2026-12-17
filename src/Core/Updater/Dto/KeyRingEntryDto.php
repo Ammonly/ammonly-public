@@ -28,6 +28,31 @@ final readonly class KeyRingEntryDto
     public const string STATUS_DEPRECATED = 'deprecated';
     public const string STATUS_REVOKED = 'revoked';
 
+    /** @var list<string> Default safe application surface globs for unscoped `hotfix` keys. */
+    private const array DEFAULT_HOTFIX_ALLOWED_PATTERNS = [
+        'src/**',
+        'resources/**',
+        'public/**',
+        'profiles/**',
+        'config/routes/**',
+    ];
+
+    /** @var list<string> Exact root files permanently off-limits to `hotfix` signing keys. */
+    private const array HOTFIX_DENIED_EXACT_FILES = [
+        'manifest.json',
+        'keyring_rotation.json',
+        'install.sh',
+        'dockerfile',
+        '.htaccess',
+    ];
+
+    /** @var list<string> Trust-anchor and CLI bootstrap directory prefixes permanently off-limits to `hotfix` keys. */
+    private const array HOTFIX_DENIED_DIR_PREFIXES = [
+        'config/updater',
+        'src/core/updater/security',
+        'bin',
+    ];
+
     /**
      * @param list<string> $allowedPaths Optional TUF path delegation globs (empty = unrestricted code paths).
      */
@@ -104,18 +129,37 @@ final readonly class KeyRingEntryDto
 
     public function isPathAllowed(string $relativePath): bool
     {
-        if ($this->allowedPaths === []) {
+        $clean = ltrim((string) preg_replace('#/+#', '/', str_replace('\\', '/', trim($relativePath))), '/');
+        $normPath = str_starts_with(strtolower($clean), 'ammonly/') ? substr($clean, 8) : $clean;
+        if ($normPath === '' || str_contains($normPath, "\0") || in_array('..', explode('/', $normPath), true)) {
+            return false;
+        }
+        if ($this->role === self::ROLE_HOTFIX && $this->isDeniedHotfixTrustAnchorPath(strtolower($normPath))) {
+            return false;
+        }
+        $effectivePatterns = ($this->role === self::ROLE_HOTFIX && $this->allowedPaths === [])
+            ? self::DEFAULT_HOTFIX_ALLOWED_PATTERNS
+            : $this->allowedPaths;
+
+        return $effectivePatterns === [] || array_any(
+            $effectivePatterns,
+            fn(string $pattern): bool => $this->matchesPathPattern(
+                $normPath,
+                ltrim(str_replace('\\', '/', trim($pattern)), '/')
+            )
+        );
+    }
+
+    private function isDeniedHotfixTrustAnchorPath(string $lowerPath): bool
+    {
+        if (in_array($lowerPath, self::HOTFIX_DENIED_EXACT_FILES, true) || str_ends_with($lowerPath, '/.htaccess')) {
             return true;
         }
-        $normPath = ltrim(str_replace('\\', '/', trim($relativePath)), '/');
-        foreach ($this->allowedPaths as $pattern) {
-            $normPat = ltrim(str_replace('\\', '/', trim($pattern)), '/');
-            if ($this->matchesPathPattern($normPath, $normPat)) {
-                return true;
-            }
-        }
 
-        return false;
+        return array_any(
+            self::HOTFIX_DENIED_DIR_PREFIXES,
+            static fn(string $pfx): bool => $lowerPath === $pfx || str_starts_with($lowerPath, $pfx . '/')
+        );
     }
 
     public function isTimeValid(?string $isoTimestamp = null): bool

@@ -16,28 +16,25 @@ use App\Core\{
     Tier\Domain\Model\AppTier, Tier\Domain\Service\TierRegistry, Tier\Presentation\Block\TierSwitcherPluginBlock,
     Translation\Presentation\Block\LanguageSwitcherPluginBlock,
 };
-use App\Modules\{
-    About\Presentation\Block\SystemFooterStatusPluginBlock,
-    Admin\Notifications\Presentation\Block\NotificationBannerPluginBlock,
-    Admin\Notifications\Presentation\Block\NotificationsBellPluginBlock,
-    Admin\ViewTemplates\Presentation\Block\AccessibilityControlsPluginBlock,
-    Admin\ViewTemplates\Presentation\Block\BrandIdentityPluginBlock,
-    Admin\ViewTemplates\Presentation\Block\DeviceModeSwitcherPluginBlock,
-    Admin\ViewTemplates\Presentation\Block\GuestTemplateSwitcherPluginBlock,
-    Admin\ViewTemplates\Presentation\Block\SidebarCollapseTogglePluginBlock,
-    Admin\ViewTemplates\Presentation\Block\WorkspaceBreadcrumbsPluginBlock,
-    Calendar\Presentation\Block\CalendarFilterSidebarPluginBlock,
-    Calendar\Presentation\Block\CalendarQuickActionPluginBlock,
-    Comments\Presentation\Block\MentionsQuickActionPluginBlock,
-    Documents\Presentation\Block\DocumentFoldersTreePluginBlock,
-    Map\Presentation\Block\MapsQuickActionPluginBlock, Map\Presentation\Block\MapToolsSidebarPluginBlock,
-    Menu\Presentation\Block\MobileBottomNavPluginBlock, Menu\Presentation\Block\NavigationMenuBlock,
-    Shop\Presentation\Block\CartIndicatorPluginBlock, Shop\Presentation\Block\StorefrontAccountMenuPluginBlock,
-    Shop\Presentation\Block\StorefrontB2bControlsPluginBlock, Shop\Presentation\Block\StorefrontBrandPluginBlock,
-    Shop\Presentation\Block\StoreIdentityWidgetBlock, User\Presentation\Block\AuthLoginFormPluginBlock,
-    User\Presentation\Block\ImpersonationSwitcherPluginBlock, User\Presentation\Block\LogoutActionPluginBlock,
-    User\Presentation\Block\TierShowcasePluginBlock, User\Webmail\Presentation\Block\WebmailQuickActionPluginBlock,
+use App\Modules\About\Presentation\Block\SystemFooterStatusPluginBlock;
+use App\Modules\Admin\Notifications\Presentation\Block\{NotificationBannerPluginBlock, NotificationsBellPluginBlock};
+use App\Modules\Admin\ViewTemplates\Presentation\Block\{
+    AccessibilityControlsPluginBlock, BrandIdentityPluginBlock, DeviceModeSwitcherPluginBlock,
+    GuestTemplateSwitcherPluginBlock, SidebarCollapseTogglePluginBlock, WorkspaceBreadcrumbsPluginBlock,
 };
+use App\Modules\Calendar\Presentation\Block\{CalendarFilterSidebarPluginBlock, CalendarQuickActionPluginBlock};
+use App\Modules\Comments\Presentation\Block\MentionsQuickActionPluginBlock;
+use App\Modules\Documents\Presentation\Block\DocumentFoldersTreePluginBlock;
+use App\Modules\Map\Presentation\Block\{MapsQuickActionPluginBlock, MapToolsSidebarPluginBlock};
+use App\Modules\Menu\Presentation\Block\{MobileBottomNavPluginBlock, NavigationMenuBlock};
+use App\Modules\Shop\Presentation\Block\{
+    CartIndicatorPluginBlock, StorefrontAccountMenuPluginBlock, StorefrontB2bControlsPluginBlock,
+    StorefrontBrandPluginBlock, StoreIdentityWidgetBlock,
+};
+use App\Modules\User\Presentation\Block\{
+    AuthLoginFormPluginBlock, ImpersonationSwitcherPluginBlock, LogoutActionPluginBlock, TierShowcasePluginBlock,
+};
+use App\Modules\User\Webmail\Presentation\Block\WebmailQuickActionPluginBlock;
 use PDO;
 use PDOException;
 
@@ -66,26 +63,18 @@ final readonly class TierUiPluginsBaselineSeeder implements PostInstallHookInter
         }
         $tierName = strtolower(trim((string) ($tierConfig['name'] ?? '')));
         $resolvedTier = $tierName !== '' ? AppTier::tryFromProfile($tierName) : AppTier::tryFromPrefix($prefix);
-        if ($tierName === '') {
-            $tierName = $resolvedTier !== null ? $resolvedTier->value : 'panel';
-        }
+        if ($tierName === '') { $tierName = $resolvedTier !== null ? $resolvedTier->value : 'panel'; }
         [$isStorefront, $isControlPlane] = $this->resolveTierCapabilities($resolvedTier, $tierName, $prefix);
 
         try {
-            if (!SqlTableSchemaHelper::tableExists($pdo, $prefix . 'core_layout_widgets')) {
-                return;
-            }
+            if (!SqlTableSchemaHelper::tableExists($pdo, $prefix . 'core_layout_widgets')) { return; }
             $moduleIds = $this->loadModuleIdMap($pdo, $prefix, $tierName);
             $activeModules = $moduleIds !== [] ? $moduleIds : $this->fallbackActiveModules($tierName, $isControlPlane);
-            $definitions = $isStorefront
-                ? $this->buildShopPlugins()
+            $definitions = $isStorefront ? $this->buildShopPlugins()
                 : $this->buildWorkspacePlugins($isControlPlane, $activeModules);
             $this->upsertMissingPlugins($pdo, $prefix, $definitions, $moduleIds);
-            if ($isStorefront) {
-                $this->repairLegacyShopBrandPlugin($pdo, $prefix);
-            } elseif ($moduleIds !== []) {
-                $this->pruneInactiveModuleShellPlugins($pdo, $prefix, $moduleIds);
-            }
+            if ($isStorefront) { $this->repairLegacyShopBrandPlugin($pdo, $prefix); }
+            elseif ($moduleIds !== []) { $this->pruneInactiveModuleShellPlugins($pdo, $prefix, $moduleIds); }
         } catch (PDOException $e) {
             error_log('[TierUiPluginsBaselineSeeder] Skipped for ' . $prefix . ': ' . $e->getMessage());
         }
@@ -94,13 +83,9 @@ final readonly class TierUiPluginsBaselineSeeder implements PostInstallHookInter
     /** @return array<string, int> */
     private function fallbackActiveModules(string $tierName, bool $isControlPlane): array
     {
-        if ($isControlPlane) {
-            return [];
-        }
+        if ($isControlPlane) { return []; }
         $descMods = TierDescriptorCompatHelper::modules(TierRegistry::descriptor($tierName));
-        if ($descMods !== []) {
-            return array_fill_keys($descMods, 1);
-        }
+        if ($descMods !== []) { return array_fill_keys($descMods, 1); }
 
         return $tierName === 'helpdesk'
             ? ['documents' => 1, 'webmail' => 1, 'comments' => 1, 'calendar' => 1]
@@ -112,13 +97,9 @@ final readonly class TierUiPluginsBaselineSeeder implements PostInstallHookInter
     {
         $obsoleteKeys = [];
         foreach (self::GATED_MODULE_WIDGETS as $modName => $keys) {
-            if (!isset($moduleIds[$modName])) {
-                array_push($obsoleteKeys, ...$keys);
-            }
+            if (!isset($moduleIds[$modName])) { array_push($obsoleteKeys, ...$keys); }
         }
-        if ($obsoleteKeys === []) {
-            return;
-        }
+        if ($obsoleteKeys === []) { return; }
         $table = SqlIdentifierValidator::quote($prefix . 'core_layout_widgets');
         $inSql = implode(', ', array_map(static fn(string $k): string => "'{$k}'", $obsoleteKeys));
         $pdo->exec("DELETE FROM {$table} WHERE `widget_key` IN ({$inSql})");
@@ -129,16 +110,11 @@ final readonly class TierUiPluginsBaselineSeeder implements PostInstallHookInter
     {
         $desc = TierRegistry::descriptor($tierName) ?? TierRegistry::findByPrefix($prefix);
         if ($desc !== null) {
-            return [
-                $desc->hasCapability('storefront'),
-                $desc->hasCapability('multi_tier_management') || $desc->hasCapability('control_plane'),
-            ];
+            return [$desc->hasCapability('storefront'),
+                $desc->hasCapability('multi_tier_management') || $desc->hasCapability('control_plane')];
         }
-        if ($tier !== null) {
-            return [$tier->isStorefront(), $tier->supportsMultiTierManagement()];
-        }
-
-        return [$tierName === 'shop', $tierName === 'panel'];
+        return $tier !== null ? [$tier->isStorefront(), $tier->supportsMultiTierManagement()]
+            : [$tierName === 'shop', $tierName === 'panel'];
     }
 
     /** @return array<string, int> */
@@ -208,15 +184,11 @@ final readonly class TierUiPluginsBaselineSeeder implements PostInstallHookInter
             array_map('strval', $existingStmt !== false ? $existingStmt->fetchAll(PDO::FETCH_COLUMN) : []),
             true
         );
+        $this->backfillMissingOwnerModuleIds($pdo, $table, $definitions, $moduleIds, $existingKeys);
         $missing = array_values(array_filter(
-            $definitions,
-            static fn(array $def): bool => !isset($existingKeys[(string) $def['wkey']])
+            $definitions, static fn(array $def): bool => !isset($existingKeys[(string) $def['wkey']])
         ));
-        if ($missing === []) {
-            return;
-        }
-        $insert = $this->preparePluginInsertStatement($pdo, $prefix, $table);
-        if ($insert === null) {
+        if ($missing === [] || ($insert = $this->preparePluginInsertStatement($pdo, $prefix, $table)) === null) {
             return;
         }
         $startedTx = !$pdo->inTransaction() && $pdo->beginTransaction();
@@ -239,6 +211,28 @@ final readonly class TierUiPluginsBaselineSeeder implements PostInstallHookInter
                 $pdo->rollBack();
             }
             throw $e;
+        }
+    }
+
+    /**
+     * @param list<array<string, mixed>> $definitions
+     * @param array<string, int>         $moduleIds
+     * @param array<string, bool>        $existingKeys
+     */
+    private function backfillMissingOwnerModuleIds(
+        PDO $pdo, string $table, array $definitions, array $moduleIds, array $existingKeys,
+    ): void {
+        $usersMid = $moduleIds['users'] ?? null;
+        if ($usersMid === null || $existingKeys === []
+            || ($stmt = $pdo->prepare("UPDATE {$table} SET `owner_module_id` = :mid "
+                . 'WHERE `widget_key` = :wkey AND `owner_module_id` IS NULL')) === false
+        ) {
+            return;
+        }
+        foreach ($definitions as $def) {
+            if (($def['mod_name'] ?? '') === 'users' && isset($existingKeys[(string) $def['wkey']])) {
+                $stmt->execute([':mid' => $usersMid, ':wkey' => $def['wkey']]);
+            }
         }
     }
 

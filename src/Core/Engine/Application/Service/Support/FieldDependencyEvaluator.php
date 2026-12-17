@@ -43,18 +43,30 @@ final class FieldDependencyEvaluator
      * @return array{
      *     field_dependencies: list<array<string, mixed>>,
      *     picklist_dependencies: list<array<string, mixed>>,
-     *     has_pdf_templates: bool
+     *     has_pdf_templates: bool,
+     *     create_view_prefs: array<string, mixed>
      * }
      */
     public static function buildModuleTemplateExtras(
-        ?object $connection, string $tablePrefix, int $moduleId, string $moduleName,
+        ?object $connection,
+        string $tablePrefix,
+        int $moduleId,
+        string $moduleName,
+        ?\App\Core\Engine\Domain\Model\PermissionContext $context = null,
+        ?string $level = null,
     ): array {
         $pdo = $connection instanceof PDO ? $connection : null;
         $deps = self::loadForModule($pdo, $tablePrefix, $moduleId, $moduleName);
+        $createPrefs = (new \App\Core\RecordView\Application\Service\RecordViewBlockCustomizationService(
+            $pdo,
+            null,
+            $tablePrefix
+        ))->resolveCreateFormPreferences($moduleName, $context, $level);
         return [
             'field_dependencies'    => $deps['field_dependencies'],
             'picklist_dependencies' => $deps['picklist_dependencies'],
             'has_pdf_templates'     => self::hasActivePdfTemplates($pdo, $tablePrefix, $moduleName),
+            'create_view_prefs'     => $createPrefs,
         ];
     }
 
@@ -306,6 +318,9 @@ final class FieldDependencyEvaluator
             return false;
         }
         $where = [SqlIdentifierValidator::quote($modCol) . ' = :mod'];
+        if (isset($cols['status'])) {
+            $where[] = "`status` = 'active'";
+        }
         if (isset($cols['is_active'])) {
             $where[] = '`is_active` = 1';
         }

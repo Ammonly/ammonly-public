@@ -16,6 +16,7 @@ use App\Core\Translation\Infrastructure\Source\TranslationSourceStamp;
 use App\Core\Updater\{
     Domain\Repository\SystemVersionRepositoryInterface, Dto\UpdateManifestDto, Exception\UpdaterException,
     Infrastructure\Repository\SqlSystemPatchRepository, Infrastructure\Repository\SqlSystemVersionRepository,
+    Security\KeyRing\TufKeyringPersistenceHelper,
 };
 use App\Shared\Infrastructure\Config\InstanceConfigPaths;
 use Exception;
@@ -28,7 +29,6 @@ use ZipArchive;
 
 /**
  * Manages tier-isolated package staging, manifest inspection, single-source DB version state, and cache purging.
- *
  * @phpstan-type StagedToken array{
  *     token:string, dir:string, zip:string, filename:string, size_bytes:int,
  *     tier:string, expires_at:int, source_type:string, source_reference:?string, package_kind:string
@@ -51,9 +51,7 @@ final class UpdateStatePersistenceService
     public function __construct(
         private readonly string $projectRoot, private readonly ?PDO $pdo = null,
         private readonly ?SystemVersionRepositoryInterface $versionRepository = null, ?AppTier $tier = null,
-    ) {
-        $this->activeTier = $tier ?? self::detectInstalledTier($projectRoot);
-    }
+    ) { $this->activeTier = $tier ?? self::detectInstalledTier($projectRoot); }
     public function getActiveTier(): AppTier { return $this->activeTier; }
     public static function detectInstalledTier(string $projectRoot): AppTier
     {
@@ -73,33 +71,32 @@ final class UpdateStatePersistenceService
             throw new UpdaterException(sprintf('Specified signature file not found: %s', $signaturePath));
         }
         $privateDir = $this->projectRoot . self::REL_UPDATES_DIR . '/private_pkg_' . bin2hex(random_bytes(8));
-        FileHelper::ensureDirectory($privateDir, 0700);
-        @chmod($privateDir, 0700);
         $immutableZip = $privateDir . self::REL_PACKAGE_ZIP;
-        if (!@copy($zipPackagePath, $immutableZip)) {
-            FileHelper::removeDirectory($privateDir);
-            throw new UpdaterException(sprintf('Failed to stage immutable update package copy: %s', $zipPackagePath));
-        }
-        @chmod($immutableZip, 0600);
+        $this->copyFileToPrivateStaging($zipPackagePath, $privateDir, $immutableZip);
         $candSig = $signaturePath ?? ($zipPackagePath . '.sig');
         $immutableSig = null;
         if (!is_link($candSig) && is_file($candSig) && is_readable($candSig)) {
             $immutableSig = $privateDir . '/package.zip.sig';
-            if (!@copy($candSig, $immutableSig)) {
-                FileHelper::removeDirectory($privateDir);
-                throw new UpdaterException('Failed to stage immutable package envelope signature copy.');
-            }
-            @chmod($immutableSig, 0600);
+            $this->copyFileToPrivateStaging($candSig, $privateDir, $immutableSig);
         }
         return ['dir' => $privateDir, 'zip' => $immutableZip, 'sig' => $immutableSig];
     }
 
+    private function copyFileToPrivateStaging(string $src, string $dir, string $dest): void
+    {
+        FileHelper::ensureDirectory($dir, 0700);
+        @chmod($dir, 0700);
+        if (!@copy($src, $dest)) {
+            FileHelper::removeDirectory($dir);
+            throw new UpdaterException(sprintf('Failed to stage immutable update package copy: %s', $src));
+        }
+        @chmod($dest, 0600);
+    }
+
     /** @return StagedToken */
     public function stageUploadedZipForInspection(
-        string $zipPath, string $clientFilename, int $actorId,
-        int $ttlSeconds = self::DEFAULT_STAGING_TTL_SECONDS,
-        string $sourceType = 'manual_zip', ?string $sourceReference = null,
-        string $packageKind = self::KIND_RELEASE,
+        string $zipPath, string $clientFilename, int $actorId, int $ttlSeconds = self::DEFAULT_STAGING_TTL_SECONDS,
+        string $sourceType = 'manual_zip', ?string $sourceReference = null, string $packageKind = self::KIND_RELEASE,
     ): array {
         $this->pruneExpiredStagedTokens();
         if ($actorId <= 0 || is_link($zipPath) || !is_file($zipPath) || !is_readable($zipPath)) {
@@ -108,14 +105,7 @@ final class UpdateStatePersistenceService
         $normKind = strtolower(trim($packageKind)) === self::KIND_HOTFIX ? self::KIND_HOTFIX : self::KIND_RELEASE;
         $token = bin2hex(random_bytes(16));
         $dir = $this->resolveTokenDirectory($token);
-        FileHelper::ensureDirectory($dir, 0700);
-        @chmod($dir, 0700);
-        $zipTarget = $dir . self::REL_PACKAGE_ZIP;
-        if (!@copy($zipPath, $zipTarget)) {
-            FileHelper::removeDirectory($dir);
-            throw new UpdaterException('Failed to copy uploaded update package into private staging area.');
-        }
-        @chmod($zipTarget, 0600);
+        $this->copyFileToPrivateStaging($zipPath, $dir, $zipTarget = $dir . self::REL_PACKAGE_ZIP);
         $cleanName = $this->sanitizeClientFilename($clientFilename);
         $sizeBytes = max(0, (int) (@filesize($zipTarget) ?: 0));
         $expiresAt = time() + max(60, $ttlSeconds);
@@ -129,7 +119,6 @@ final class UpdateStatePersistenceService
         ];
         file_put_contents($dir . self::REL_META_JSON, (string) json_encode($meta, JSON_PRETTY_PRINT));
         @chmod($dir . self::REL_META_JSON, 0600);
-
         return [
             'token' => $token, 'dir' => $dir, 'zip' => $zipTarget, 'filename' => $cleanName,
             'size_bytes' => $sizeBytes, 'tier' => $this->activeTier->value, 'expires_at' => $expiresAt,
@@ -181,11 +170,9 @@ final class UpdateStatePersistenceService
         }
         $tokenKind = strtolower(trim((string) ($meta['package_kind'] ?? self::KIND_RELEASE)));
         if ($expectedPackageKind !== null && $tokenKind !== strtolower(trim($expectedPackageKind))) {
-            throw new UpdaterException(sprintf(
-                'Staged package kind mismatch: cannot apply "%s" token through "%s" pipeline.',
-                $tokenKind,
-                strtolower(trim($expectedPackageKind))
-            ));
+            $exp = strtolower(trim($expectedPackageKind));
+            $msg = sprintf('Staged package kind mismatch: cannot apply "%s" token through "%s".', $tokenKind, $exp);
+            throw new UpdaterException($msg);
         }
         if ((int) ($meta['expires_at'] ?? 0) < time()) {
             FileHelper::removeDirectory($dir);
@@ -195,27 +182,21 @@ final class UpdateStatePersistenceService
 
     public function discardStagedToken(string $token, int $actorId): bool
     {
-        $resolved = $this->resolveStagedToken($token, $actorId);
-        FileHelper::removeDirectory($resolved['dir']);
-
+        FileHelper::removeDirectory($this->resolveStagedToken($token, $actorId)['dir']);
         return true;
     }
-
     public function cleanStagingForToken(string $dir): void
     {
         if (!is_link($dir) && is_dir($dir)) {
             FileHelper::removeDirectory($dir);
         }
     }
-
     public function pruneExpiredStagedTokens(?int $nowTimestamp = null): int
     {
-        $updatesDir = $this->projectRoot . self::REL_UPDATES_DIR;
-        if (is_link($updatesDir) || !is_dir($updatesDir)) {
+        if (is_link($updatesDir = $this->projectRoot . self::REL_UPDATES_DIR) || !is_dir($updatesDir)) {
             return 0;
         }
-        $now = $nowTimestamp ?? time();
-        $pruned = 0;
+        [$now, $pruned] = [$nowTimestamp ?? time(), 0];
         foreach (new FilesystemIterator($updatesDir, FilesystemIterator::SKIP_DOTS) as $item) {
             if ($this->isExpiredStagedEntry($item, $now)) {
                 FileHelper::removeDirectory($item->getPathname());
@@ -224,19 +205,15 @@ final class UpdateStatePersistenceService
         }
         return $pruned;
     }
-
     private function isExpiredStagedEntry(\SplFileInfo $item, int $now): bool
     {
         if (!$item->isDir() || $item->isLink() || !str_starts_with($item->getFilename(), self::STAGED_TOKEN_PREFIX)) {
             return false;
         }
-        $metaFile = $item->getPathname() . self::REL_META_JSON;
-        $raw = is_file($metaFile) ? (string) @file_get_contents($metaFile) : '';
+        $raw = is_file($m = $item->getPathname() . self::REL_META_JSON) ? (string) @file_get_contents($m) : '';
         $meta = $raw !== '' && json_validate($raw) ? json_decode($raw, true) : null;
-        $expiresAt = is_array($meta) ? (int) ($meta['expires_at'] ?? 0) : 0;
-        return $expiresAt <= 0 || $expiresAt < $now;
+        return ($exp = is_array($meta) ? (int) ($meta['expires_at'] ?? 0) : 0) <= 0 || $exp < $now;
     }
-
     public function readManifestFromZip(string $zipPath): UpdateManifestDto
     {
         $zip = new ZipArchive();
@@ -244,25 +221,34 @@ final class UpdateStatePersistenceService
             throw new UpdaterException(sprintf('Failed to read manifest from ZIP: %s', $zipPath));
         }
         $raw = $zip->getFromName('manifest' . self::JSON_EXT);
-        $manifestContent = $raw !== false ? $raw : $zip->getFromName('ammonly/manifest' . self::JSON_EXT);
+        $content = $raw !== false ? $raw : $zip->getFromName('ammonly/manifest' . self::JSON_EXT);
         $zip->close();
-        if ($manifestContent === false || trim($manifestContent) === '') {
+        if ($content === false || trim($content) === '') {
             throw new UpdaterException('Archive does not contain a valid manifest.json.');
         }
-        /** @var array<string, mixed>|null $data */
-        $data = json_decode($manifestContent, true);
-        if (!is_array($data)) {
+        if (!is_array($data = json_decode($content, true))) {
             throw new UpdaterException('Manifest JSON syntax error in archive.');
         }
-
         return UpdateManifestDto::fromArray($data);
     }
-
     public function resolveCurrentVersion(): ?string
     {
-        return $this->resolveVersionRepository()?->findCurrentVersion();
+        $dbVer = $this->resolveVersionRepository()?->findCurrentVersion();
+        if ($dbVer !== null && trim($dbVer) !== '') {
+            return $dbVer;
+        }
+        $fallback = $this->loadInstalledManifest() ?? $this->loadRootManifest();
+        return $fallback !== null ? $fallback->version : null;
     }
-    public function resolveCurrentEpoch(): int { return $this->resolveVersionRepository()?->getCurrentEpoch() ?? 1; }
+    public function resolveCurrentEpoch(): int
+    {
+        $repo = $this->resolveVersionRepository();
+        if ($repo !== null && $repo->findCurrentVersion() !== null) {
+            return max(1, $repo->getCurrentEpoch());
+        }
+        $fallback = $this->loadInstalledManifest() ?? $this->loadRootManifest();
+        return max(1, $fallback !== null ? $fallback->epoch : 1);
+    }
     private function resolveVersionRepository(): ?SystemVersionRepositoryInterface
     {
         return $this->versionRepository
@@ -276,19 +262,34 @@ final class UpdateStatePersistenceService
     {
         $updatesDir = $this->projectRoot . self::REL_UPDATES_DIR;
         $tierManifest = $updatesDir . self::INSTALLED_MANIFEST_PREFIX . $this->activeTier->value . self::JSON_EXT;
-        $manifestFile = is_file($tierManifest) ? $tierManifest : ($updatesDir . '/installed_manifest' . self::JSON_EXT);
-        if (!is_file($manifestFile) || !is_readable($manifestFile)) {
+        return (is_file($tierManifest) && !is_link($tierManifest) && is_readable($tierManifest))
+            ? $this->decodeReleaseManifestFile($tierManifest, false)
+            : $this->decodeReleaseManifestFile($updatesDir . '/installed_manifest' . self::JSON_EXT, true);
+    }
+    private function loadRootManifest(): ?UpdateManifestDto
+    {
+        return $this->decodeReleaseManifestFile($this->projectRoot . '/manifest' . self::JSON_EXT, true);
+    }
+    private function decodeReleaseManifestFile(string $path, bool $enforceTierScope): ?UpdateManifestDto
+    {
+        $raw = (!is_link($path) && is_file($path) && is_readable($path)) ? (string) @file_get_contents($path) : '';
+        $dto = ($raw !== '' && json_validate($raw) && is_array($d = json_decode($raw, true)))
+            ? UpdateManifestDto::fromArray($d) : null;
+        if ($dto === null || $dto->isHotfix() || !$dto->hasExplicitVersion || trim($dto->version) === '') {
             return null;
         }
-        $data = json_decode((string) file_get_contents($manifestFile), true);
-        return is_array($data) ? UpdateManifestDto::fromArray($data) : null;
+        $mTier = strtolower(trim((string) ($dto->targetTier ?? '')));
+        return (!$enforceTierScope || $mTier === '' || $mTier === 'all' || $mTier === $this->activeTier->value)
+            ? $dto : null;
     }
+
     /** @param array<string, mixed> $metadata */
     public function persistVersionState(
         string $version, int $epoch, ?string $packageChecksum = null, ?string $stagingDir = null, array $metadata = [],
     ): int {
         $stateDir = $this->projectRoot . self::REL_UPDATES_DIR;
         FileHelper::ensureDirectory($stateDir);
+        TufKeyringPersistenceHelper::ensureTrustedKeyringInitialized($this->projectRoot);
         $isAllTiers = $this->copyStagedManifestsAndDetectGlobalScope($stagingDir, $stateDir);
         $repo = $this->resolveVersionRepository();
         if ($repo === null) {
@@ -338,9 +339,7 @@ final class UpdateStatePersistenceService
     private function resolveInstalledSiblingPrefixes(): array
     {
         $all = SystemVersionBaselineRepairService::resolveCoHostedTierPrefixes($this->pdo, $this->projectRoot);
-        $activePfx = $this->activeTier->prefix();
-
-        return array_values(array_filter($all, static fn(string $p): bool => $p !== $activePfx));
+        return array_values(array_filter($all, fn(string $p): bool => $p !== $this->activeTier->prefix()));
     }
 
     public function purgeCache(): void
@@ -355,9 +354,8 @@ final class UpdateStatePersistenceService
         }
         $resetTs = (string) (int) round(microtime(true) * 1_000_000);
         foreach (['/storage/runtime', '/runtime'] as $relRuntime) {
-            $runtimeDir = $this->projectRoot . $relRuntime;
-            if (is_dir($runtimeDir) && !is_link($runtimeDir) && is_writable($runtimeDir)) {
-                @file_put_contents($runtimeDir . '/.opcache_reset', $resetTs);
+            if (is_dir($r = $this->projectRoot . $relRuntime) && !is_link($r) && is_writable($r)) {
+                @file_put_contents($r . '/.opcache_reset', $resetTs);
             }
         }
         foreach (['/storage/cache', '/storage/runtime/cache', '/runtime/cache'] as $rel) {
@@ -368,10 +366,8 @@ final class UpdateStatePersistenceService
     private function sanitizeClientFilename(string $rawFilename): string
     {
         $sanitized = (string) preg_replace('/[^\w.-]/', '_', basename(str_replace('\\', '/', trim($rawFilename))));
-
         return $sanitized !== '' && str_ends_with(strtolower($sanitized), '.zip')
-            ? substr($sanitized, 0, 200)
-            : 'update-package.zip';
+            ? substr($sanitized, 0, 200) : 'update-package.zip';
     }
 
     private function purgeCacheDirectory(string $cacheDir): void
@@ -380,11 +376,8 @@ final class UpdateStatePersistenceService
             return;
         }
         try {
-            $it = new RecursiveIteratorIterator(
-                new RecursiveDirectoryIterator($cacheDir, FilesystemIterator::SKIP_DOTS),
-                RecursiveIteratorIterator::CHILD_FIRST
-            );
-            foreach ($it as $item) {
+            $dirIt = new RecursiveDirectoryIterator($cacheDir, FilesystemIterator::SKIP_DOTS);
+            foreach (new RecursiveIteratorIterator($dirIt, RecursiveIteratorIterator::CHILD_FIRST) as $item) {
                 if (!$item->isLink() && $item->isDir()) {
                     @rmdir($item->getPathname());
                 } elseif (!$item->isLink() && $item->isFile() && $item->getFilename() !== '.gitkeep') {

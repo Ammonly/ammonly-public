@@ -28,7 +28,7 @@ CREATE TABLE IF NOT EXISTS `p_core_tag_records` (
     CONSTRAINT `fk_tag_module` FOREIGN KEY (`module_id`)
         REFERENCES `p_core_module_records` (`id`) ON DELETE CASCADE,
     KEY `idx_p_core_tag_records_shared` (`is_shared`)
-) ENGINE=InnoDB AUTO_INCREMENT=100 DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+) ENGINE=InnoDB AUTO_INCREMENT=10000 DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 -- Physical Per-Tier Tables for Multi-Tier Architecture
 CREATE TABLE IF NOT EXISTS `h_core_tag_records` LIKE `p_core_tag_records`;
@@ -62,7 +62,7 @@ CREATE TABLE IF NOT EXISTS `p_core_tag_value_records` (
     KEY `idx_tag_val_owner`            (`owner`),
     CONSTRAINT `fk_tag_val_parent` FOREIGN KEY (`tag_group_id`)
         REFERENCES `p_core_tag_records` (`id`) ON DELETE CASCADE
-) ENGINE=InnoDB AUTO_INCREMENT=1000 DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+) ENGINE=InnoDB AUTO_INCREMENT=100000 DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 -- Physical Per-Tier Tables for Multi-Tier Architecture
 CREATE TABLE IF NOT EXISTS `h_core_tag_value_records` LIKE `p_core_tag_value_records`;

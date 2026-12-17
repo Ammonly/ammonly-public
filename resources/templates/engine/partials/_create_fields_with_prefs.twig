@@ -1,0 +1,70 @@
+{# For full copyright and license information, please see the LICENSE.md file. #}
+
+{#
+  @file resources/templates/engine/partials/_create_fields_with_prefs.twig
+  @description Applies per-(user_id, module_name) `create_form` field preferences (`visible_fields`,
+               `highlighted_fields`, `fields_display_mode`) to `form_fields.twig` on Create / Modal Create views.
+#}
+{% set prefs = create_view_prefs|default({}) %}
+{% set vis_keys = prefs.visible_fields|default([]) %}
+{% set has_exp_vis = prefs.has_explicit_visible_fields|default(false) %}
+{% set hl_keys = prefs.highlighted_fields|default([]) %}
+{% set fld_mode = prefs.fields_display_mode|default('') %}
+
+{% set field_by_key = {} %}
+{% for f in fields|default([]) %}
+    {% if can_field(module.name, f.fieldKey, 'write') or can_field(module.name, f.fieldKey, 'read') %}
+        {% set field_by_key = field_by_key|merge({(f.fieldKey): f}) %}
+    {% endif %}
+{% endfor %}
+
+{% set effective_fields = [] %}
+{% set included_keys = [] %}
+{% set pref_hidden_keys = [] %}
+{% if has_exp_vis %}
+    {% for vk in vis_keys %}
+        {% if field_by_key[vk] is defined and vk not in included_keys %}
+            {% set effective_fields = effective_fields|merge([field_by_key[vk].withHiddenViews('')]) %}
+            {% set included_keys = included_keys|merge([vk]) %}
+        {% endif %}
+    {% endfor %}
+    {# Keep remaining authorized fields mounted (hidden when unchecked) so live Fields Customizer toggles work #}
+    {% for f in fields|default([]) %}
+        {% if f.fieldKey not in included_keys and field_by_key[f.fieldKey] is defined %}
+            {% set is_req_vis = f.isMandatory and not f.isVirtualField()
+                and can_field(module.name, f.fieldKey, 'write') and f.isVisibleInCreate() %}
+            {% set effective_fields = effective_fields|merge([is_req_vis ? f : f.withHiddenViews('')]) %}
+            {% set included_keys = included_keys|merge([f.fieldKey]) %}
+            {% if not is_req_vis %}
+                {% set pref_hidden_keys = pref_hidden_keys|merge([f.fieldKey]) %}
+            {% endif %}
+        {% endif %}
+    {% endfor %}
+{% else %}
+    {% set effective_fields = fields|default([]) %}
+{% endif %}
+
+{% set eff_sections = sections|default([]) %}
+{% set eff_sec_layout = fld_mode in ['accordion', 'flat']
+    ? 'accordion'
+    : (fld_mode == 'highlights_only' ? 'summary' : (fld_mode in ['tabs_icons', 'tabs_full'] ? 'tabs' : null)) %}
+{% set eff_tabs_disp = fld_mode == 'tabs_full' ? 'icons_and_labels' : 'icons_only' %}
+
+{% include 'engine/partials/form_fields.twig' with {
+    'module': module,
+    'fields': effective_fields,
+    'sections': eff_sections,
+    'sections_layout': eff_sec_layout,
+    'is_flat_fields_mode': fld_mode == 'flat',
+    'pref_hidden_keys': pref_hidden_keys,
+    'highlighted_field_keys': hl_keys,
+    'record_sections_display_mode': eff_tabs_disp,
+    'record': record,
+    'view_mode': view_mode|default('create'),
+    'create_mode': create_mode|default('standard'),
+    'module_options': module_options|default({}),
+    'user_options': user_options|default({}),
+    'current_user_id': current_user_id|default(null),
+    'field_dependencies': field_dependencies|default([]),
+    'picklist_dependencies': picklist_dependencies|default([])
+} %}

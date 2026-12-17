@@ -43,9 +43,9 @@ WHERE `name` IN (
     'system_prefixes', 'system_profiles', 'system_record_views', 'system_relations_1m',
     'system_relations_grid', 'system_relations_mm', 'system_sections', 'system_sharing',
     'system_structure', 'system_tags', 'system_uitypes', 'system_updates', 'system_users',
-    'system_view_templates', 'system_widgets', 'system_widgets_layout', 'system_widgets_record',
+    'system_view_templates', 'system_widgets', 'system_widgets_layout',
     'tags', 'taxes', 'uitypes', 'user_password_resets', 'users', 'view_templates',
-    'widgets', 'widgets_record', 'workflows'
+    'widgets', 'workflows'
 );
 
 UPDATE `p_core_module_records`

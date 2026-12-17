@@ -23,7 +23,7 @@ use PDOException;
 final readonly class WorkloadDictionarySqlApplier
 {
     private const array DICTIONARY_SUFFIXES = [
-        'core_picklist_records', 'core_picklist_value_records', 'core_action_records',
+        'core_picklist_records', 'core_picklist_value_records', 'core_action_records', 'core_record_view_records',
     ];
 
     public function __construct(
@@ -183,11 +183,20 @@ final readonly class WorkloadDictionarySqlApplier
         if (preg_match('/^INSERT\s+(?:IGNORE\s+)?INTO\s+`?(\w+)`?/i', $trimmed, $m) !== 1) {
             return null;
         }
-        $body = (string) preg_replace('/\s+ON\s+DUPLICATE\s+KEY\s+UPDATE\s+.*$/is', '', $trimmed);
-        $verb = $driver === 'sqlite' ? 'INSERT OR IGNORE INTO ' : 'INSERT IGNORE INTO ';
-        $sql = (string) preg_replace('/^INSERT\s+(?:IGNORE\s+)?INTO\s+/i', $verb, $body);
+        $table = strtolower($m[1]);
+        $preserveUpsert = $driver !== 'sqlite'
+            && str_ends_with($table, 'core_record_view_records')
+            && preg_match('/\s+ON\s+DUPLICATE\s+KEY\s+UPDATE\s+/is', $trimmed) === 1;
+        if ($preserveUpsert) {
+            $finalSql = $trimmed;
+        } else {
+            $body = (string) preg_replace('/\s+ON\s+DUPLICATE\s+KEY\s+UPDATE\s+.*$/is', '', $trimmed);
+            $verb = $driver === 'sqlite' ? 'INSERT OR IGNORE INTO ' : 'INSERT IGNORE INTO ';
+            $sql = (string) preg_replace('/^INSERT\s+(?:IGNORE\s+)?INTO\s+/i', $verb, $body);
+            $finalSql = $driver === 'sqlite' ? str_replace("\\'", "''", $sql) : $sql;
+        }
 
-        return ['table' => strtolower($m[1]), 'sql' => $driver === 'sqlite' ? str_replace("\\'", "''", $sql) : $sql];
+        return ['table' => $table, 'sql' => $finalSql];
     }
 
     private function execAffected(string $sql): int

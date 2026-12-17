@@ -9,6 +9,7 @@ namespace App\Core\Api\Middleware;
 defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
 use App\Core\Api\Application\Routing\ResolvedApiRouteContextResolver;
+use App\Core\Api\Application\Security\ApiKeyAccessPolicyValidator;
 use App\Core\Api\Domain\Model\ApiKey;
 use App\Core\Api\Domain\Model\ApiLogContextHolder;
 use App\Core\Api\Domain\Model\ApiPlane;
@@ -42,6 +43,7 @@ final readonly class ApiTokenMiddleware implements MiddlewareInterface
     use ApiResponseTrait;
 
     private ApiSessionAuthenticator $sessionAuthenticator;
+    private ApiKeyAccessPolicyValidator $apiKeyValidator;
 
     public function __construct(
         private ResponseFactoryInterface    $responseFactory,
@@ -50,9 +52,10 @@ final readonly class ApiTokenMiddleware implements MiddlewareInterface
         private ?SecurityAuditLogger        $securityLogger = null,
         ?CurrentUser                        $currentUser = null,
         ?SessionInterface                   $session = null,
-        private ?ClientIpResolver           $ipResolver = null,
+        ?ClientIpResolver                   $ipResolver = null,
     ) {
         $this->sessionAuthenticator = new ApiSessionAuthenticator($responseFactory, $currentUser, $session);
+        $this->apiKeyValidator = new ApiKeyAccessPolicyValidator($ipResolver);
     }
 
     /** Exposes configured session instance for ApiDispatcher fallback step-up middleware wiring. */
@@ -68,8 +71,10 @@ final readonly class ApiTokenMiddleware implements MiddlewareInterface
             $token = $this->extractToken($request);
             $directAuth = $token !== '' ? $this->authenticateRequest($request, $token) : null;
         } else {
-            $directAuth = $this->authenticateInternalSubrequest($request)
-                ?? $this->sessionAuthenticator->authenticate($request);
+            $directAuth = $this->authenticateInternalSubrequest($request);
+            if ($directAuth === null && trim($request->getHeaderLine('X-Signature')) === '') {
+                $directAuth = $this->sessionAuthenticator->authenticate($request);
+            }
         }
 
         if ($directAuth !== null) {
@@ -139,7 +144,7 @@ final readonly class ApiTokenMiddleware implements MiddlewareInterface
             isActive: true, tierId: AppTier::panel()->tierId(), apiPlane: ApiPlane::System, isSystemAccount: true,
         );
 
-        return $this->isApiKeyPermittedOnPlane($request, $bridgeKey)
+        return $this->apiKeyValidator->isApiKeyPermittedOnPlane($request, $bridgeKey)
             ? $this->attachApiKeyAttributes($request, $bridgeKey)
             : null;
     }
@@ -147,22 +152,11 @@ final readonly class ApiTokenMiddleware implements MiddlewareInterface
     private function authenticateWithApiKey(ServerRequestInterface $request, string $token): ?ServerRequestInterface
     {
         $apiKey = $this->apiKeyRepository?->findByToken($token);
-        if (
-            $apiKey === null
-            || !$apiKey->isUsable()
-            || !$apiKey->verifyClientSecret($request->getHeaderLine('X-API-Secret'))
-            || !$this->isApiKeyPermittedOnPlane($request, $apiKey)
-        ) {
+        if (!$this->apiKeyValidator->isPermitted($apiKey, $request)) {
             return null;
         }
 
-        $ipResolver = $this->ipResolver ?? ClientIpResolver::fromEnvironment();
-        $clientIp = $ipResolver->resolve($request);
-        $mtlsArg = $this->resolveClientCertFingerprint($request, $ipResolver);
-        if (!$apiKey->isIpAllowed($clientIp) || !$apiKey->isMtlsAllowed($mtlsArg)) {
-            return null;
-        }
-
+        /** @var ApiKey $apiKey */
         $this->apiKeyRepository?->touchLastUsed($apiKey->id);
 
         return $this->attachApiKeyAttributes($request, $apiKey);
@@ -209,29 +203,6 @@ final readonly class ApiTokenMiddleware implements MiddlewareInterface
         return $authenticated;
     }
 
-    private function resolveClientCertFingerprint(
-        ServerRequestInterface $request,
-        ClientIpResolver $ipResolver
-    ): ?string {
-        $serverParams = $request->getServerParams();
-        $directFp = trim((string) ($serverParams['SSL_CLIENT_FINGERPRINT'] ?? ''));
-        if ($directFp !== '') {
-            return $directFp;
-        }
-
-        $remoteAddr = trim((string) ($serverParams['REMOTE_ADDR'] ?? ''));
-        $isTrustedPeer = $remoteAddr !== ''
-            && filter_var($remoteAddr, FILTER_VALIDATE_IP) !== false
-            && $ipResolver->isTrustedProxy($remoteAddr);
-        if (!$isTrustedPeer) {
-            return null;
-        }
-
-        $headerFp = trim($request->getHeaderLine('X-Client-Cert-Fingerprint'));
-
-        return $headerFp !== '' ? $headerFp : null;
-    }
-
     private function enrichLogHolder(ServerRequestInterface $request): void
     {
         $holder = $request->getAttribute(ApiLogContextHolder::ATTRIBUTE_NAME);
@@ -269,23 +240,6 @@ final readonly class ApiTokenMiddleware implements MiddlewareInterface
         }
 
         return '';
-    }
-
-    private function isApiKeyPermittedOnPlane(ServerRequestInterface $request, ApiKey $apiKey): bool
-    {
-        $resolved = $request->getAttribute(ResolvedApiRouteContext::ATTRIBUTE_NAME);
-        if (!$resolved instanceof ResolvedApiRouteContext) {
-            $path = $request->getUri()->getPath();
-            if (!str_starts_with($path, '/api/v1/')) {
-                return false;
-            }
-            $resolved = (new ResolvedApiRouteContextResolver())->resolve($request);
-        }
-        if ($resolved->plane === ApiPlane::System && !$apiKey->isSystemAccount) {
-            return false;
-        }
-
-        return $apiKey->apiPlane === $resolved->plane;
     }
 
     private function authenticateInternalSubrequest(ServerRequestInterface $request): ?ServerRequestInterface

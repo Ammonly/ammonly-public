@@ -13,15 +13,13 @@ use App\Core\Tier\Domain\Service\TierRegistry;
 /**
  * Parses canonical CREATE TABLE and CREATE TABLE ... LIKE statements from base SQL DDL files.
  *
+ * @phpstan-import-type ParsedConstraint from SqlConstraintDefinitionExtractor
  * @phpstan-type ParsedColumn array{name: string, raw_definition: string, normalized_type: string, nullable: bool}
- * @phpstan-type ParsedIndex array{name: string, unique: bool, columns: list<string>, add_sql: string}
+ * @phpstan-type ParsedIndex array{name: string, unique: bool, fulltext?: bool, columns: list<string>, add_sql: string}
  * @phpstan-type ParsedTable array{
- *     table_name: string,
- *     create_sql: string,
- *     columns: array<string, ParsedColumn>,
- *     indexes: array<string, ParsedIndex>
+ *     table_name: string, create_sql: string, columns: array<string, ParsedColumn>,
+ *     indexes: array<string, ParsedIndex>, constraints?: array<string, ParsedConstraint>
  * }
- * @package App\Core\Updater\Service
  */
 final class SqlTableDefinitionParser
 {
@@ -34,9 +32,7 @@ final class SqlTableDefinitionParser
     }
 
     /**
-     * Parses all table definitions from an ordered list of SQL files.
-     *
-     * @param list<string> $sqlFilePaths Absolute paths to SQL schema files.
+     * @param list<string> $sqlFilePaths
      * @return array<string, ParsedTable>
      */
     public function parseFiles(array $sqlFilePaths): array
@@ -147,10 +143,11 @@ final class SqlTableDefinitionParser
             $tableCreateSql = $prefix !== '' ? str_replace(self::PREFIX_PLACEHOLDER, $prefix, $createSql) : $createSql;
             $parsedBody = $this->parseTableBody($tableName, $tableBody);
             $tables[$tableName] = [
-                'table_name' => $tableName,
-                'create_sql' => $tableCreateSql,
-                'columns' => $parsedBody['columns'],
-                'indexes' => $parsedBody['indexes'],
+                'table_name'  => $tableName,
+                'create_sql'  => $tableCreateSql,
+                'columns'     => $parsedBody['columns'],
+                'indexes'     => $parsedBody['indexes'],
+                'constraints' => $parsedBody['constraints'],
             ];
         }
 
@@ -185,48 +182,77 @@ final class SqlTableDefinitionParser
         }
 
         $tables[$targetTable] = [
-            'table_name' => $targetTable,
-            'create_sql' => sprintf('CREATE TABLE IF NOT EXISTS `%s` LIKE `%s`;', $targetTable, $sourceTable),
-            'columns' => $src['columns'],
-            'indexes' => $clonedIndexes,
+            'table_name'  => $targetTable,
+            'create_sql'  => sprintf('CREATE TABLE IF NOT EXISTS `%s` LIKE `%s`;', $targetTable, $sourceTable),
+            'columns'     => $src['columns'],
+            'indexes'     => $clonedIndexes,
+            'constraints' => [],
         ];
 
         return $tables;
     }
 
     /**
-     * @return array{columns: array<string, ParsedColumn>, indexes: array<string, ParsedIndex>}
+     * @return array{
+     *     columns: array<string, ParsedColumn>,
+     *     indexes: array<string, ParsedIndex>,
+     *     constraints: array<string, ParsedConstraint>
+     * }
      */
     private function parseTableBody(string $tableName, string $body): array
     {
         $columns = [];
         $indexes = [];
+        $constraints = [];
+        $constraintExtractor = new SqlConstraintDefinitionExtractor($this->scanner);
 
         foreach ($this->scanner->splitTopLevel($body, ',') as $item) {
             $trimmed = trim($item);
-            if ($trimmed === '') {
-                continue;
+            if ($trimmed !== '') {
+                $this->classifyTableBodyItem(
+                    $tableName, $trimmed, $constraintExtractor, $columns, $indexes, $constraints
+                );
             }
+        }
 
-            $indexDef = $this->tryParseIndexDefinition($tableName, $trimmed);
-            if ($indexDef !== null) {
-                if ($indexDef['name'] !== '') {
-                    $indexes[$indexDef['name']] = $indexDef;
-                }
-                continue;
+        return ['columns' => $columns, 'indexes' => $indexes, 'constraints' => $constraints];
+    }
+
+    /**
+     * @param array<string, ParsedColumn>     $columns
+     * @param array<string, ParsedIndex>      $indexes
+     * @param array<string, ParsedConstraint> $constraints
+     */
+    private function classifyTableBodyItem(
+        string $tableName,
+        string $trimmed,
+        SqlConstraintDefinitionExtractor $constraintExtractor,
+        array &$columns,
+        array &$indexes,
+        array &$constraints,
+    ): void {
+        $indexDef = $this->tryParseIndexDefinition($tableName, $trimmed);
+        if ($indexDef !== null) {
+            if ($indexDef['name'] !== '') {
+                $indexes[$indexDef['name']] = $indexDef;
             }
+            return;
+        }
 
-            if ($this->isConstraintOrSpecialKey($trimmed)) {
-                continue;
+        $constraintDef = $constraintExtractor->tryParse($tableName, $trimmed);
+        if ($constraintDef !== null) {
+            if ($constraintDef['name'] !== '') {
+                $constraints[$constraintDef['name']] = $constraintDef;
             }
+            return;
+        }
 
+        if (!$this->isConstraintOrSpecialKey($trimmed)) {
             $columnDef = $this->tryParseColumnDefinition($trimmed);
             if ($columnDef !== null) {
                 $columns[$columnDef['name']] = $columnDef;
             }
         }
-
-        return ['columns' => $columns, 'indexes' => $indexes];
     }
 
     private function isConstraintOrSpecialKey(string $line): bool
@@ -247,25 +273,31 @@ final class SqlTableDefinitionParser
             return null;
         }
 
-        [$isUnique, $explicitName, $rawColList] = $header;
+        [$isUnique, $isFulltext, $explicitName, $rawColList] = $header;
         [$cols, $sqlSpecs] = $rawColList !== null ? $this->parseIndexColumnSpecs($rawColList) : [[], []];
         if ($cols === []) {
-            return ['name' => '', 'unique' => $isUnique, 'columns' => [], 'add_sql' => ''];
+            return ['name' => '', 'unique' => $isUnique, 'fulltext' => $isFulltext, 'columns' => [], 'add_sql' => ''];
         }
 
         $indexName = $explicitName !== '' ? $explicitName : $cols[0];
         $quotedCols = implode(', ', $sqlSpecs);
-        $keyword = $isUnique ? 'ADD UNIQUE INDEX' : 'ADD INDEX';
+        $keyword = 'ADD INDEX';
+        if ($isFulltext) {
+            $keyword = 'ADD FULLTEXT INDEX';
+        } elseif ($isUnique) {
+            $keyword = 'ADD UNIQUE INDEX';
+        }
 
         return [
-            'name' => $indexName,
-            'unique' => $isUnique,
-            'columns' => $cols,
-            'add_sql' => sprintf('ALTER TABLE `%s` %s `%s` (%s);', $tableName, $keyword, $indexName, $quotedCols),
+            'name'     => $indexName,
+            'unique'   => $isUnique,
+            'fulltext' => $isFulltext,
+            'columns'  => $cols,
+            'add_sql'  => sprintf('ALTER TABLE `%s` %s `%s` (%s);', $tableName, $keyword, $indexName, $quotedCols),
         ];
     }
 
-    /** @return array{0: bool, 1: string, 2: ?string}|null */
+    /** @return array{0: bool, 1: bool, 2: string, 3: ?string}|null */
     private function matchIndexHeader(string $line): ?array
     {
         $constraintName = '';
@@ -277,16 +309,21 @@ final class SqlTableDefinitionParser
 
         $rest = substr($line, $offset);
         if (preg_match('/^UNIQUE(?:\s+(?:KEY|INDEX))?(?:\s+`?(\w+)`?)?\s*\(/is', $rest, $m, PREG_UNMATCHED_AS_NULL)) {
-            $openParenPos = $offset + strlen($m[0]) - 1;
-            return [true, $m[1] ?? $constraintName, $this->scanner->extractParenthesizedBody($line, $openParenPos)];
+            $body = $this->scanner->extractParenthesizedBody($line, $offset + strlen($m[0]) - 1);
+
+            return [true, false, $m[1] ?? $constraintName, $body];
         }
 
+        $matched = null;
+        $ftPattern = '/^FULLTEXT(?:\s+(?:KEY|INDEX))?(?:\s+`?(\w+)`?)?\s*\(/is';
         $normalPattern = '/^(?:KEY|INDEX)(?:\s+`?(\w+)`?)?\s*\(/is';
-        if ($offset === 0 && preg_match($normalPattern, $line, $m, PREG_UNMATCHED_AS_NULL)) {
-            return [false, $m[1] ?? '', $this->scanner->extractParenthesizedBody($line, strlen($m[0]) - 1)];
+        if ($offset === 0 && preg_match($ftPattern, $line, $m, PREG_UNMATCHED_AS_NULL)) {
+            $matched = [false, true, $m[1] ?? '', $this->scanner->extractParenthesizedBody($line, strlen($m[0]) - 1)];
+        } elseif ($offset === 0 && preg_match($normalPattern, $line, $m, PREG_UNMATCHED_AS_NULL)) {
+            $matched = [false, false, $m[1] ?? '', $this->scanner->extractParenthesizedBody($line, strlen($m[0]) - 1)];
         }
 
-        return null;
+        return $matched;
     }
 
     /** @return array{0: list<string>, 1: list<string>} */

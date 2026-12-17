@@ -37,9 +37,9 @@ final readonly class FileIntegrityVerifierService
 {
     /** @var list<string> Non-runtime root distribution metadata omitted from isolated container mounts. */
     private const array CONTAINER_OPTIONAL_ROOT_FILES = [
-        'AGENTS.md', 'CHANGELOG.md', 'CODE_OF_CONDUCT.md', 'CONTRIBUTING.md', 'DEPLOYMENT.md',
-        'Dockerfile', 'README.md', 'SECURITY.md', 'SUPPORT.md', 'composer.json', 'composer.lock',
-        'install.sh', 'sbom.cdx.json', '.gitattributes', '.gitignore',
+        '.dockerignore', 'AGENTS.md', 'CHANGELOG.md', 'CODE_OF_CONDUCT.md', 'CONTRIBUTING.md', 'DEPLOYMENT.md',
+        'Dockerfile', 'EXTENDING.md', 'LICENSE.md', 'README.md', 'SECURITY.md', 'SUPPORT.md',
+        'composer.json', 'composer.lock', 'install.sh', 'sbom.cdx.json', '.gitattributes', '.gitignore',
     ];
     private const string REL_LIVE_KEYRING = 'config/updater/keyring.json';
     private const string REL_BOOT_KEYRING = 'config/updater/tuf_bootstrap_keyring.json';
@@ -140,21 +140,14 @@ final readonly class FileIntegrityVerifierService
             if (isset($hotfixOverrides[$relPath])) {
                 $checkedHotfixPaths[$relPath] = true;
             }
+            if ($keyringTampered && $relPath === self::REL_LIVE_KEYRING) {
+                $counters['modified'][] = self::REL_LIVE_KEYRING;
+                continue;
+            }
             $this->recordManifestItemStatus($relPath, strtolower(trim($item['sha256'])), $hotfixOverrides, $counters);
         }
 
-        foreach ($manifest->filesDelete as $rawDelPath) {
-            $delPath = ltrim(str_replace('\\', '/', $rawDelPath), '/');
-            if ($delPath !== '' && !isset($hotfixOverrides[$delPath]) && $this->doesSafeFileExist($delPath)) {
-                $counters['modified'][] = $delPath;
-            }
-        }
-
-        foreach ($hotfixOverrides as $hfPath => $override) {
-            if (!isset($checkedHotfixPaths[$hfPath])) {
-                $this->evaluateHotfixOverride($hfPath, $override, $counters);
-            }
-        }
+        $this->recordDeletedAndUncheckedHotfixStatuses($manifest, $hotfixOverrides, $checkedHotfixPaths, $counters);
 
         sort($counters['modified']);
         sort($counters['missing']);
@@ -173,6 +166,31 @@ final readonly class FileIntegrityVerifierService
             'overridden_by_hotfix'  => array_values(array_unique($counters['overridden'])),
             'healthy'               => $modUnique === [] && $missUnique === [],
         ];
+    }
+
+    /**
+     * @param array<string, HotfixOverrideItem> $hotfixOverrides
+     * @param array<string, true> $checkedHotfixPaths
+     * @param array{verified:int, modified:list<string>, missing:list<string>, overridden:list<string>} $counters
+     */
+    private function recordDeletedAndUncheckedHotfixStatuses(
+        UpdateManifestDto $manifest,
+        array $hotfixOverrides,
+        array $checkedHotfixPaths,
+        array &$counters,
+    ): void {
+        foreach ($manifest->filesDelete as $rawDelPath) {
+            $delPath = ltrim(str_replace('\\', '/', $rawDelPath), '/');
+            if ($delPath !== '' && !isset($hotfixOverrides[$delPath]) && $this->doesSafeFileExist($delPath)) {
+                $counters['modified'][] = $delPath;
+            }
+        }
+
+        foreach ($hotfixOverrides as $hfPath => $override) {
+            if (!isset($checkedHotfixPaths[$hfPath])) {
+                $this->evaluateHotfixOverride($hfPath, $override, $counters);
+            }
+        }
     }
 
     /**

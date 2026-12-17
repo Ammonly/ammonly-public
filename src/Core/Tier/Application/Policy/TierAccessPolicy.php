@@ -43,7 +43,6 @@ final readonly class TierAccessPolicy
         'relations_mm' => 'system_relations_mm',
         'relations_grid' => 'system_relations_grid',
         'widgets' => 'system_widgets',
-        'widgets_record' => 'system_widgets_record',
         'widgets_layout' => 'layout_widgets',
         'system_widgets_layout' => 'layout_widgets',
         'settings' => 'settings_parameters',
@@ -288,8 +287,9 @@ final readonly class TierAccessPolicy
         $targetTier = AppTier::fromProfile($profile);
         $modSlug = self::resolveCanonicalModuleSlug($targetTier, $manifest->getName());
         $sysList = BootstrapModuleCatalogConfig::getStringList('workload_system_modules');
+        $isOwnTierUsers = $modSlug === 'users' && AppTier::tryFromProfile($manifest->getTier()) === $targetTier;
         $isWorkloadSys = in_array($targetTier->value, ['helpdesk', 'crm', 'shop'], true)
-            && in_array($modSlug, $sysList, true);
+            && (in_array($modSlug, $sysList, true) || $isOwnTierUsers);
         if (!self::canManageSystemMetadata($targetTier) && $manifest->isConfiguration() && !$isWorkloadSys) {
             return false;
         }

@@ -11,6 +11,7 @@ defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 use App\Modules\User\Invoices\Domain\Enum\BuyerEntityType;
 use App\Modules\User\Invoices\Domain\Enum\InvoiceKind;
 use App\Modules\User\Invoices\Domain\Exception\InvoiceDomainException;
+use App\Shared\Domain\Validation\TaxIdentifierValidator;
 
 /**
  * Validates statutory Polish VAT Act and KSeF FA(3) semantic invariants prior to approval or XML emission.
@@ -192,18 +193,7 @@ final readonly class Fa3SemanticPreFlightValidator
 
     public function isValidPolishNip(string $rawNip): bool
     {
-        $nip = $this->normalizeNip($rawNip);
-        if (!preg_match('/^\d{10}$/', $nip)) {
-            return false;
-        }
-        $weights = [6, 5, 7, 2, 3, 4, 5, 6, 7];
-        $sum = 0;
-        for ($i = 0; $i < 9; $i++) {
-            $sum += ((int) $nip[$i]) * $weights[$i];
-        }
-        $checksum = $sum % 11;
-
-        return $checksum !== 10 && $checksum === (int) $nip[9];
+        return TaxIdentifierValidator::isValidPolishNip($rawNip);
     }
 
     private function normalizeNip(string $nip): string

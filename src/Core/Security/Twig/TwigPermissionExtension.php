@@ -206,11 +206,22 @@ final class TwigPermissionExtension extends AbstractAttributeTwigExtension imple
             return null;
         }
 
+        $profileId = match (true) {
+            is_array($cust) && !empty($cust['profile_id']) => (int) $cust['profile_id'],
+            is_object($cust) && isset($cust->profileId) && (int) $cust->profileId > 0 => (int) $cust->profileId,
+            default => 0,
+        };
+        $accessId = match (true) {
+            is_array($cust) && !empty($cust['access_id']) => (int) $cust['access_id'],
+            is_object($cust) && isset($cust->accessId) && (int) $cust->accessId > 0 => (int) $cust->accessId,
+            default => 0,
+        };
+
         return PermissionContext::fromSession([
             'id'           => $custId,
             'is_superuser' => false,
-            'profile_id'   => is_array($cust) && !empty($cust['profile_id']) ? (int) $cust['profile_id'] : 1,
-            'access_id'    => is_array($cust) && !empty($cust['access_id']) ? (int) $cust['access_id'] : 2,
+            'profile_id'   => $profileId,
+            'access_id'    => $accessId,
             'tier_id'      => 4,
         ], self::LOOPBACK_IP, true, null, [], null, 4);
     }

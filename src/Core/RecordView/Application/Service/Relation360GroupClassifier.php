@@ -65,9 +65,166 @@ final readonly class Relation360GroupClassifier
         return [$this->finalizePortfolioBuckets($buckets), $quickCreate];
     }
 
+    /**
+     * Builds unified right-column Module Relation Blocks (including `contacts` and 0-count modules with `+` create),
+     * excluding only center-column communication stream modules (`calendar`, `emails`, `comments`) and hidden blocks.
+     *
+     * @param list<array<string, mixed>> $relations
+     * @param array<string, mixed>       $effectiveConfig
+     * @return list<array<string, mixed>>
+     */
+    public function buildModuleRelationBlocks(
+        string $parentMod,
+        int $parentId,
+        array $relations,
+        array $effectiveConfig = [],
+    ): array {
+        $pinnedOrder = is_array($effectiveConfig['pinned_relations'] ?? null)
+            ? $effectiveConfig['pinned_relations']
+            : RecordSectionBlockRegistry::DEFAULT_PINNED_RELATIONS;
+        $highlightedRels = is_array($effectiveConfig['highlighted_relations'] ?? null)
+            ? $effectiveConfig['highlighted_relations'] : [];
+        $hiddenBlocks = is_array($effectiveConfig['hidden_blocks'] ?? null) ? $effectiveConfig['hidden_blocks'] : [];
+        $seen = [];
+        $blocks = [];
+
+        foreach ($relations as $rel) {
+            $tMod = strtolower(trim((string) ($rel['target_module'] ?? '')));
+            $blockKey = 'relation:' . $tMod;
+            if (
+                $tMod === ''
+                || isset($seen[$tMod])
+                || in_array($tMod, RecordSectionBlockRegistry::CENTER_ACTIVITY_MODULES, true)
+                || in_array($blockKey, $hiddenBlocks, true)
+            ) {
+                continue;
+            }
+            $seen[$tMod] = true;
+            $enriched = $this->enrichRelationUrls($parentMod, $parentId, $rel);
+            $isSpotlight = in_array($tMod, $highlightedRels, true);
+            $enriched['is_highlighted'] = $isSpotlight;
+            $rawItems = is_array($enriched['items'] ?? null) ? $enriched['items'] : [];
+            $enriched['items'] = array_slice($rawItems, 0, 5);
+            $blocks[] = $enriched;
+        }
+        $this->sortPinnedCards($blocks, $pinnedOrder, $highlightedRels);
+
+        return $blocks;
+    }
+
+    /**
+     * Splits hydrated relations into standalone pinned relation cards (e.g. Orders, Deliveries, Opportunities),
+     * remaining grouped `auto_portfolio` buckets, and 0-count quick-create action pills.
+     *
+     * @param list<array<string, mixed>> $relations
+     * @param array<string, mixed>       $effectiveConfig
+     * @return array{
+     *     0: list<array<string, mixed>>,
+     *     1: list<array<string, mixed>>,
+     *     2: list<array<string, mixed>>
+     * }
+     */
+    public function splitPinnedAndPortfolioRelations(
+        string $parentMod,
+        int $parentId,
+        array $relations,
+        array $effectiveConfig = [],
+    ): array {
+        $pinnedTargets = is_array($effectiveConfig['pinned_relations'] ?? null)
+            ? $effectiveConfig['pinned_relations']
+            : RecordSectionBlockRegistry::DEFAULT_PINNED_RELATIONS;
+        $hiddenBlocks = is_array($effectiveConfig['hidden_blocks'] ?? null) ? $effectiveConfig['hidden_blocks'] : [];
+
+        $pinnedCards = [];
+        $remaining = [];
+        $quickCreate = [];
+
+        foreach ($relations as $rel) {
+            $routed = $this->classifyRelationTarget($parentMod, $parentId, $rel, $effectiveConfig, $pinnedTargets);
+            if ($routed['bucket'] === 'pinned') {
+                $pinnedCards[] = $routed['item'];
+            } elseif ($routed['bucket'] === 'remaining') {
+                $remaining[] = $routed['item'];
+            } elseif ($routed['bucket'] === 'pill') {
+                $quickCreate[] = $routed['item'];
+            }
+        }
+
+        $this->sortPinnedCards($pinnedCards, $pinnedTargets);
+        [$autoGroups, $autoPills] = in_array('system:auto_portfolio', $hiddenBlocks, true)
+            ? [[], []]
+            : $this->classifyPortfolioGroups($parentMod, $parentId, $remaining);
+
+        return [$pinnedCards, $autoGroups, [...$quickCreate, ...$autoPills]];
+    }
+
+    /**
+     * @param array<string, mixed> $rel
+     * @param array<string, mixed> $cfg
+     * @param list<string>         $pinnedTargets
+     * @return array{bucket: string, item: array<string, mixed>}
+     */
+    private function classifyRelationTarget(
+        string $parentMod,
+        int $parentId,
+        array $rel,
+        array $cfg,
+        array $pinnedTargets,
+    ): array {
+        $hiddenBlocks = is_array($cfg['hidden_blocks'] ?? null) ? $cfg['hidden_blocks'] : [];
+        $tMod = strtolower(trim((string) ($rel['target_module'] ?? '')));
+        $blockKey = 'relation:' . $tMod;
+        if ($this->isExcludedFromPortfolio($tMod) || in_array($blockKey, $hiddenBlocks, true)) {
+            return ['bucket' => 'skip', 'item' => []];
+        }
+        if (!in_array($tMod, $pinnedTargets, true)) {
+            return ['bucket' => 'remaining', 'item' => $rel];
+        }
+
+        $displayModes = is_array($cfg['display_modes'] ?? null) ? $cfg['display_modes'] : [];
+        $emptyBehaviors = is_array($cfg['empty_behaviors'] ?? null) ? $cfg['empty_behaviors'] : [];
+        $enriched = $this->enrichRelationUrls($parentMod, $parentId, $rel);
+        $enriched['display_mode'] = (string) ($displayModes[$blockKey] ?? 'cards');
+        $emptyMode = (string) ($emptyBehaviors[$blockKey] ?? 'pill');
+
+        if ((int) ($enriched['total_count'] ?? 0) === 0 && $emptyMode !== 'card') {
+            $pill = $this->buildQuickCreatePill($parentId, $enriched);
+            $result = $pill !== null ? ['bucket' => 'pill', 'item' => $pill] : ['bucket' => 'skip', 'item' => []];
+        } else {
+            $result = ['bucket' => 'pinned', 'item' => $enriched];
+        }
+
+        return $result;
+    }
+
+    /**
+     * @param list<array<string, mixed>> $pinnedCards
+     * @param list<string>               $pinnedTargets
+     * @param list<string>               $highlightedRels
+     */
+    private function sortPinnedCards(array &$pinnedCards, array $pinnedTargets, array $highlightedRels = []): void
+    {
+        usort($pinnedCards, static function (array $a, array $b) use ($pinnedTargets, $highlightedRels): int {
+            $modA = (string) ($a['target_module'] ?? '');
+            $modB = (string) ($b['target_module'] ?? '');
+            $posA = array_search($modA, $pinnedTargets, true);
+            $posB = array_search($modB, $pinnedTargets, true);
+            if (is_int($posA) && is_int($posB)) {
+                return $posA <=> $posB;
+            }
+            $hlA = in_array($modA, $highlightedRels, true) ? 0 : 1;
+            $hlB = in_array($modB, $highlightedRels, true) ? 0 : 1;
+            if ($hlA !== $hlB) {
+                return $hlA <=> $hlB;
+            }
+
+            return (is_int($posA) ? $posA : 999) <=> (is_int($posB) ? $posB : 999);
+        });
+    }
+
     private function isExcludedFromPortfolio(string $targetMod): bool
     {
-        return $targetMod === 'calendar'
+        return in_array($targetMod, RecordSectionBlockRegistry::CENTER_ACTIVITY_MODULES, true)
             || in_array($targetMod, Relation360HeroAndRailBuilder::STAKEHOLDER_MODULES, true);
     }
 

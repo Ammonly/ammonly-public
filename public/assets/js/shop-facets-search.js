@@ -69,7 +69,11 @@
         if (!root?.style) {
             return;
         }
-        if (root.getAttribute("data-theme") === "wcag") {
+        const activeTheme = String(root.getAttribute?.("data-theme") || root.dataset?.theme || "").toLowerCase();
+        const activePreset = String(
+            root.getAttribute?.("data-shop-preset") || root.dataset?.shopPreset || ""
+        ).toLowerCase();
+        if (activeTheme === "wcag" || activePreset === "wcag-aaa") {
             root.style.removeProperty?.("--shop-accent-azure");
             root.style.removeProperty?.("--shop-accent-indigo");
             return;

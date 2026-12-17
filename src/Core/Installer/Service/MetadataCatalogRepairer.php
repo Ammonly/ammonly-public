@@ -184,12 +184,12 @@ final class MetadataCatalogRepairer
             $repairs += isset($fCols['picklist_id']) ? $this->repairCollidedFieldPicklists($fieldsTable) : 0;
             if (isset($fCols['is_system'], $fCols['is_readonly'])) {
                 $repairs += $this->execAffected("UPDATE {$qF} SET `is_system` = 0, `is_readonly` = 0 WHERE `module_id`"
-                    . " IN (29, 33) AND `field_key` = 'name' AND (`is_system` = 1 OR `is_readonly` = 1)")
+                    . " = 29 AND `field_key` = 'name' AND (`is_system` = 1 OR `is_readonly` = 1)")
                     + $this->execAffected("UPDATE {$qF} SET `is_system` = 0 WHERE `module_id` = 11 "
                         . "AND `field_key` = 'module_id' AND `is_system` = 1");
             }
             if (isset($fCols['default_value'])) {
-                $repairs += $this->execAffected("UPDATE {$qF} SET `default_value` = '0' WHERE `module_id` IN (29, 33) "
+                $repairs += $this->execAffected("UPDATE {$qF} SET `default_value` = '0' WHERE `module_id` = 29 "
                     . "AND `field_key` = 'is_system' AND `default_value` = '1'");
             }
         }

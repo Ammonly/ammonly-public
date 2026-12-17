@@ -48,22 +48,32 @@
         'module_options': module_options|default([]),
         'user_options': user_options|default([]),
         'current_user_id': current_user_id|default(null),
-        'known_section_ids': known_section_ids
+        'known_section_ids': known_section_ids,
+        'standalone_two_col': standalone_two_col|default(false),
+        'record_sections_display_mode': record_sections_display_mode|default('icons_only'),
+        'hide_inline_section_edit': hide_inline_section_edit|default(false),
+        'is_flat_fields_mode': is_flat_fields_mode|default(false),
+        'pref_hidden_keys': pref_hidden_keys|default([]),
+        'highlighted_field_keys': highlighted_field_keys|default([])
     } %}
 
 {% else %}
     {# Flat list when module has no sections (still supports Mode C 'summary' filtering) #}
     <div class="engine-fields-mode-container" data-fields-mode="{{ resolved_fields_mode|e('html_attr') }}">
         <div class="js-section-pane show active d-block opacity-100">
-            <div class="d-flex flex-column gap-2 w-100 js-section-collapse-inner">
+            <div class="{{ standalone_two_col|default(false)
+                ? 'engine-standalone-two-col-grid' : 'd-flex flex-column gap-2' }} w-100 js-section-collapse-inner">
                 {% for field in fields %}
                     {% include 'engine/partials/form_field_row.twig' with {
                         'field': field,
+                        'fields': fields,
                         'record': record,
                         'record_id': record_id|default(record.id|default('')),
                         'module': module|default(null),
                         'view_mode': view_mode,
                         'initial_fields_mode': resolved_fields_mode,
+                        'pref_hidden_keys': pref_hidden_keys|default([]),
+                        'highlighted_field_keys': highlighted_field_keys|default([]),
                         'module_options': module_options,
                         'user_options': user_options,
                         'current_user_id': current_user_id

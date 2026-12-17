@@ -43,7 +43,7 @@ final class AtomicFileWriter
     {
         self::assertSafeWriteDestination($filePath);
         $parentDir = dirname($filePath);
-        self::ensureSafeDirectory($parentDir, 0700);
+        self::ensureSafeDirectory($parentDir);
         if (!is_writable($parentDir)) {
             throw new UpdaterException(sprintf('Target directory is not writable: %s', $parentDir));
         }

@@ -210,4 +210,8 @@ return [
     'add_widget_to_grid' => 'Dodaj widżet do siatki',
     'apply_to_widget' => 'Zastosuj w widżecie',
     'backfill_geoip' => 'Uzupełnij kraje GeoIP',
+    'add_attachment' => 'Dodaj załącznik',
+    'add_emoji' => 'Wstaw emotikon',
+    'cancel_reply' => 'Anuluj odpowiedź',
+    'comments.send' => 'Wyślij komentarz',
 ];

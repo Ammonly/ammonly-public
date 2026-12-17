@@ -14,6 +14,7 @@ use App\Core\Updater\Contract\PackageEnvelopeVerifierInterface;
 use App\Core\Updater\Contract\UpdatePolicyInterface;
 use App\Core\Updater\Dto\UpdateManifestDto;
 use App\Core\Updater\Exception\UpdaterException;
+use App\Core\Updater\Security\KeyRing\TufKeyringPersistenceHelper;
 use App\Core\Updater\Security\ZipSecurityGuard;
 use App\Core\Updater\Validator\ManifestValidator;
 use Error;
@@ -168,7 +169,7 @@ final class UpdateManagerService
                     $manifest, $fileOps, $rollback, $stateService, $report, $executionLog, [
                         'zip' => $immutableZip, 'staging_dir' => $stagingDir, 'lock' => $lock,
                         'current_version' => $currentVersion, 'started_ns' => $startedNs,
-                        'audit_context' => $auditContext,
+                        'audit_context' => $auditContext, 'effective_ring' => $verified['effective_ring'],
                     ]
                 );
             } finally {
@@ -184,7 +185,8 @@ final class UpdateManagerService
      * @param list<array{step: string, message: string, timestamp: string}> $executionLog
      * @param array{
      *     zip:string, staging_dir:string, lock:MaintenanceModeLockService,
-     *     current_version:?string, started_ns:int, audit_context:array<string,mixed>
+     *     current_version:?string, started_ns:int, audit_context:array<string,mixed>,
+     *     effective_ring:?KeyRingInterface
      * } $runCtx
      * @return UpdateExecutionResult
      */
@@ -263,6 +265,11 @@ final class UpdateManagerService
             ];
             $recordId = $stateService->persistVersionState(
                 $manifest->version, $manifest->epoch, $packageHash, $stagingDir, $meta
+            );
+            TufKeyringPersistenceHelper::persistCommittedRotation(
+                $this->projectRoot,
+                $this->keyRing,
+                $runCtx['effective_ring']
             );
             PostUpdateFinalizerService::supersedeCoveredHotfixes($this->pdo, $manifest, $tier);
             $rollback->pruneOldBackups($backupDir, 3);

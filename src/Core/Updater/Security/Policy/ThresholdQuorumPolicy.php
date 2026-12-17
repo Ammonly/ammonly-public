@@ -214,7 +214,7 @@ final class ThresholdQuorumPolicy implements UpdatePolicyInterface
 
     private function findDisallowedManifestPath(UpdateManifestDto $manifest, KeyRingEntryDto $keyEntry): ?string
     {
-        if ($keyEntry->allowedPaths === []) {
+        if ($keyEntry->allowedPaths === [] && $keyEntry->role !== KeyRingEntryDto::ROLE_HOTFIX) {
             return null;
         }
         $allPaths = [

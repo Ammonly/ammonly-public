@@ -17,7 +17,7 @@ use App\Core\Engine\Domain\Model\PermissionContext;
  */
 final readonly class RecordTimelineRollupResolver
 {
-    private const array CHILD_SOURCES = ['comments', 'calendar', 'emails'];
+    private const array CHILD_SOURCES = ['comments', 'calendar', 'emails', 'documents'];
     private const int MAX_CHILD_RECORDS = 4;
 
     /**
@@ -25,7 +25,9 @@ final readonly class RecordTimelineRollupResolver
      * @param list<string>               $rollupModules     Module names eligible for child timeline roll-up.
      * @return array{
      *     entries: list<array<string, mixed>>,
-     *     counts: array{all: int, comment: int, calendar: int, email: int, checklist: int, audit: int}
+     *     counts: array{all: int, comment: int, calendar: int, email: int, document: int, checklist: int, audit: int},
+     *     unread_count: int,
+     *     last_read_at: ?string
      * }
      */
     public function resolveUnifiedTimeline(
@@ -42,11 +44,12 @@ final readonly class RecordTimelineRollupResolver
             'comment'   => 0,
             'calendar'  => 0,
             'email'     => 0,
+            'document'  => 0,
             'checklist' => 0,
             'audit'     => 0,
         ];
         if ($moduleName === '' || $recordId <= 0 || !$context->isAuthenticated()) {
-            return ['entries' => [], 'counts' => $emptyCounts];
+            return ['entries' => [], 'counts' => $emptyCounts, 'unread_count' => 0, 'last_read_at' => null];
         }
 
         $seenIds = [];
@@ -64,10 +67,16 @@ final readonly class RecordTimelineRollupResolver
         });
 
         $sliced = $aggregator->hydrateEntryAuthors($prefix, array_slice($merged, 0, 35), $context);
+        $actorId = $context->getAuditActorUserId() > 0 ? $context->getAuditActorUserId() : $context->actorUserId;
+        $readSvc = new RecordTimelineReadStateService($aggregator->getPdo(), $prefix);
+        $lastReadAt = $readSvc->getLastReadAt($moduleName, $recordId, $actorId, $prefix);
+        $annotated = $readSvc->annotateEntries($sliced, $lastReadAt, $actorId);
 
         return [
-            'entries' => $sliced,
-            'counts'  => $this->computeEntryTypeCounts($sliced, $emptyCounts),
+            'entries'      => $annotated['entries'],
+            'counts'       => $this->computeEntryTypeCounts($annotated['entries'], $emptyCounts),
+            'unread_count' => $annotated['unread_count'],
+            'last_read_at' => $annotated['last_read_at'],
         ];
     }
 
@@ -137,9 +146,13 @@ final readonly class RecordTimelineRollupResolver
     }
 
     /**
-     * @param list<array<string, mixed>>                                                     $entries
-     * @param array{all: int, comment: int, calendar: int, email: int, checklist: int, audit: int} $counts
-     * @return array{all: int, comment: int, calendar: int, email: int, checklist: int, audit: int}
+     * @param list<array<string, mixed>> $entries
+     * @param array{
+     *     all: int, comment: int, calendar: int, email: int, document: int, checklist: int, audit: int
+     * } $counts
+     * @return array{
+     *     all: int, comment: int, calendar: int, email: int, document: int, checklist: int, audit: int
+     * }
      */
     private function computeEntryTypeCounts(array $entries, array $counts): array
     {

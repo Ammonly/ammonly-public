@@ -8,25 +8,26 @@ namespace App\Modules\Mail\Presentation\Htmx;
 
 defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
-use App\Core\Engine\Application\Security\PermissionContextFactory;
-use App\Core\Engine\Application\Security\PermissionGuard;
-use App\Core\Engine\Domain\Model\PermissionContext;
+use App\Core\Engine\{
+    Application\Security\PermissionContextFactory,
+    Application\Security\PermissionGuard,
+    Domain\Model\PermissionContext
+};
 use App\Core\Security\Sanitizer\HtmlSanitizerService;
-use App\Modules\Mail\Application\Service\Compose\WebmailAttachmentStagingService;
-use App\Modules\Mail\Application\Service\Compose\WebmailCalendarInviteEnricher;
-use App\Modules\Mail\Application\Service\Compose\WebmailTemplateLookupService;
-use App\Modules\Mail\Application\Service\WebmailAuthService;
-use App\Modules\Mail\Application\Service\WebmailMessageService;
+use App\Modules\Mail\Application\Service\Compose\{
+    WebmailAttachmentStagingService,
+    WebmailCalendarInviteEnricher,
+    WebmailDocumentAttachmentEnricher,
+    WebmailTemplateLookupService
+};
+use App\Modules\Mail\Application\Service\{WebmailAuthService, WebmailMessageService};
 use App\Modules\Mail\Domain\Contract\WebmailSenderServiceInterface;
-use App\Modules\Mail\Domain\Model\MailOutgoingMessageDto;
-use App\Modules\Mail\Domain\Model\UserMailbox;
+use App\Modules\Mail\Domain\Model\{MailOutgoingMessageDto, UserMailbox};
 use App\Modules\Mail\Presentation\DTO\WebmailQuickTemplateSaveDto;
 use App\Modules\Pdf\Application\Service\PdfGeneratorServiceInterface;
 use App\Shared\Infrastructure\Validation\RequestValidationService;
 use InvalidArgumentException;
-use Psr\Http\Message\ResponseFactoryInterface;
-use Psr\Http\Message\ResponseInterface;
-use Psr\Http\Message\ServerRequestInterface;
+use Psr\Http\Message\{ResponseFactoryInterface, ResponseInterface, ServerRequestInterface};
 use Twig\Environment as TwigEnvironment;
 use Yiisoft\User\CurrentUser;
 
@@ -50,6 +51,7 @@ final readonly class WebmailComposeHtmxController
         ?WebmailComposePrefillResolver $prefillResolver = null,
         ?WebmailTemplateLookupService $templateLookupService = null,
         private ?PermissionGuard $permissionGuard = null, private ?PermissionContextFactory $contextFactory = null,
+        private ?WebmailDocumentAttachmentEnricher $documentEnricher = null,
     ) {
         $this->stagingService = $stagingService ?? new WebmailAttachmentStagingService(
             $this->authService, $this->pdfGenerator, null,
@@ -81,29 +83,25 @@ final readonly class WebmailComposeHtmxController
         $templateId = isset($params['template_id']) ? (int) $params['template_id'] : 0;
 
         if ($module !== '' && !$this->canViewModule($permContext, $module)) {
-            $module = '';
-            $recordId = 0;
-            $templateId = 0;
+            [$module, $recordId, $templateId] = ['', 0, 0];
         }
-
         $templateModal = $this->tryRenderTemplateSelectionModal($module, $recordId, $templateId, $params, $permContext);
         if ($templateModal !== null) {
             return $templateModal;
         }
 
         $ticketId = isset($params['ticket_id']) ? (int) $params['ticket_id'] : 0;
-        $defaultMboxId = $this->prefillResolver->resolveDefaultMailboxId($mailboxes);
-        $mailboxId = isset($params['mailbox_id']) ? (int) $params['mailbox_id'] : $defaultMboxId;
-
+        $mailboxId = isset($params['mailbox_id'])
+            ? (int) $params['mailbox_id']
+            : $this->prefillResolver->resolveDefaultMailboxId($mailboxes);
         $prefillCtx = $this->prefillResolver->resolveComposePrefillContext($mailboxes, $mailboxId, $userId, $params);
         if (!empty($prefillCtx['matched_mailbox_id'])) {
             $mailboxId = (int) $prefillCtx['matched_mailbox_id'];
         }
-        $subject = (string) $prefillCtx['subject'];
-        $to = (string) $prefillCtx['to'];
-        $cc = (string) $prefillCtx['cc'];
-        $bcc = (string) $prefillCtx['bcc'];
-        $replyBody = (string) $prefillCtx['body'];
+        [$subject, $to, $cc, $bcc, $replyBody] = [
+            (string) $prefillCtx['subject'], (string) $prefillCtx['to'],
+            (string) $prefillCtx['cc'], (string) $prefillCtx['bcc'], (string) $prefillCtx['body'],
+        ];
 
         $deferPdf = (strtolower($request->getHeaderLine('HX-Request')) === 'true'
             || strtolower($request->getHeaderLine('X-Requested-With')) === 'xmlhttprequest')
@@ -113,6 +111,7 @@ final readonly class WebmailComposeHtmxController
             ['to' => $to, 'subject' => $subject, 'body' => $replyBody, 'bcc' => $bcc], $permContext, $deferPdf
         );
         $preloadedAttachments = array_merge($prefillCtx['preloaded_attachments'], $recordPreloaded);
+        $this->appendRequestedDocumentAttachment($params, $preloadedAttachments, $subject, $permContext);
         $this->appendBulkRecipients((string) ($params['record_ids'] ?? ''), $module, $to, $bcc, $permContext);
         if ($templateId > 0) {
             [$subject, $replyBody] = $this->templateLookupService->compileTemplate(
@@ -121,11 +120,14 @@ final readonly class WebmailComposeHtmxController
         }
         $safeBody = $replyBody !== '' ? HtmlSanitizerService::sanitizeOutgoingEmail($replyBody) : '';
         $availableTemplates = $this->templateLookupService->findAvailableComposeTemplates($permContext);
+        $isCenteredModal = strtolower(trim((string) ($params['presentation'] ?? ''))) === 'modal';
 
         return $this->htmlResponse($this->twig->render('mail/webmail/partials/compose_drawer.twig', [
             'mailboxes' => $mailboxes, 'mailbox_id' => $mailboxId, 'subject' => $subject,
             'to' => $to, 'cc' => $cc, 'bcc' => $bcc, 'body' => $safeBody,
             'ticket_id' => $ticketId > 0 ? $ticketId : null,
+            'context_module' => $module, 'context_record_id' => $recordId > 0 ? $recordId : null,
+            'is_centered_modal' => $isCenteredModal,
             'in_reply_to' => $prefillCtx['in_reply_to'], 'references' => $prefillCtx['references'],
             'replied_folder' => $prefillCtx['replied_folder'], 'replied_uid' => $prefillCtx['replied_uid'],
             'existing_draft_uid' => $prefillCtx['existing_draft_uid'],
@@ -250,9 +252,11 @@ final readonly class WebmailComposeHtmxController
 
         $result = $this->senderService->sendMessage($userId, $msg);
         if ($result->isSuccess) {
+            $permContext = $this->resolvePermissionContext($request);
             $this->stagingService->purgePreloadedAttachments($body, $userId);
             $this->stagingService->saveOutboundEmailRecord(
-                $userId, $mailboxId, $activeMbox, ['to' => implode(', ', $msg->to)] + $body, $result->messageId
+                $userId, $mailboxId, $activeMbox, ['to' => implode(', ', $msg->to)] + $body,
+                $result->messageId, $permContext
             );
         } else {
             error_log('[WebmailComposeHtmxController] sendMessage failed: ' . $result->message);
@@ -334,28 +338,35 @@ final readonly class WebmailComposeHtmxController
         return [$to, $subject, $replyBody, $preloaded !== null ? [$preloaded] : [], $draft['bcc'], $stageUrl];
     }
 
+    /** @param array<string, mixed> $params @param list<array<string, string>> $preloaded */
+    private function appendRequestedDocumentAttachment(
+        array $params, array &$preloaded, string &$subject, ?PermissionContext $permContext
+    ): void {
+        $docId = isset($params['attach_document_id']) ? (int) $params['attach_document_id'] : 0;
+        if ($docId <= 0 || $this->documentEnricher === null) {
+            return;
+        }
+        $staged = $this->documentEnricher->stageDocumentIfAuthorized($docId, $permContext);
+        if ($staged['attachment'] !== null) {
+            $preloaded[] = $staged['attachment'];
+            $subject = ($subject === '' && $staged['document_name'] !== '') ? $staged['document_name'] : $subject;
+        }
+    }
     private function resolvePermissionContext(ServerRequestInterface $request): ?PermissionContext
     {
         $attr = $request->getAttribute('permission_context');
-        if ($attr instanceof PermissionContext) {
-            return $attr;
-        }
+        if ($attr instanceof PermissionContext) { return $attr; }
         $canCreate = $this->permissionGuard !== null
-            || $this->contextFactory !== null
-            || is_array($request->getAttribute('user'));
-
+            || $this->contextFactory !== null || is_array($request->getAttribute('user'));
         return $canCreate
-            ? ($this->contextFactory ?? new PermissionContextFactory())->createFromRequest($request)
-            : null;
+            ? ($this->contextFactory ?? new PermissionContextFactory())->createFromRequest($request) : null;
     }
-
     private function canViewModule(?PermissionContext $permContext, string $module): bool
     {
         if ($permContext === null || !$permContext->isAuthenticated() || $this->permissionGuard === null) {
             return false;
         }
         $normalized = strtolower($module) === 'calendar_records' ? 'calendar' : $module;
-
         return $this->permissionGuard->canView($permContext, $normalized, $normalized);
     }
 

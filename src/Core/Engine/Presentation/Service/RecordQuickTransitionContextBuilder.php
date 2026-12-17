@@ -138,20 +138,24 @@ final readonly class RecordQuickTransitionContextBuilder
             return null;
         }
 
-        $currentValue = trim((string) ($record[$statusField->fieldKey] ?? ''));
+        $rawCurrent = $record[$statusField->fieldKey . '_raw'] ?? $record[$statusField->fieldKey] ?? '';
+        $currentValue = trim((string) (is_scalar($rawCurrent) ? $rawCurrent : ''));
         $options = [];
         foreach ($rawValues as $row) {
             $val = trim((string) ($row['value'] ?? ''));
             if ($val === '') {
                 continue;
             }
+            $lbl = trim((string) ($row['label'] ?? $val));
+            $isCurrent = $currentValue !== ''
+                && (strcasecmp($val, $currentValue) === 0 || strcasecmp($lbl, $currentValue) === 0);
             $options[] = [
                 'id'         => (int) ($row['id'] ?? 0),
                 'value'      => $val,
-                'label'      => trim((string) ($row['label'] ?? $val)),
+                'label'      => $lbl,
                 'color'      => $this->normalizeBadgeColor((string) ($row['color'] ?? '')),
                 'icon_class' => trim((string) ($row['icon_class'] ?? '')),
-                'is_current' => $val === $currentValue,
+                'is_current' => $isCurrent,
             ];
         }
 

@@ -22,17 +22,9 @@
 {% set total_cnt = prog.total_count|default(0) %}
 {% set pct = prog.percent|default(0) %}
 
-<div class="grid-stack-item engine-record-widget-item {% if is_checklist_hidden|default(false) %}d-none{% endif %}"
-     id="item-widget-checklist"
-     gs-id="widget-checklist"
-     gs-x="{{ checklist_layout.x|default(4) }}"
-     gs-y="{{ checklist_layout.y|default(0) }}"
-     gs-w="{{ checklist_layout.w|default(3) }}"
-     gs-h="{{ checklist_layout.h|default(12) }}"
-     gs-min-w="3"
-     gs-min-h="4">
-    <div class="grid-stack-item-content card shadow-sm border-secondary-subtle h-100 overflow-hidden
-                ammonly-checklist-card"
+<div class="{% if is_checklist_hidden|default(false) %}d-none{% endif %}"
+     id="item-widget-checklist">
+    <div class="card shadow-sm border-secondary-subtle overflow-hidden ammonly-checklist-card"
          id="ammonly-checklist-widget"
          data-module="{{ module.name|e('html_attr') }}"
          data-record-id="{{ record_id|e('html_attr') }}"
@@ -51,18 +43,6 @@
                 <span class="badge bg-primary-subtle text-primary-emphasis border border-primary-subtle
                              chk-tabular-nums"
                       data-chk-counter>{{ done_cnt }} / {{ total_cnt }}</span>
-            </div>
-            <div class="d-flex align-items-center gap-1 flex-shrink-0">
-                <button type="button"
-                        class="btn btn-icon btn-sm btn-ghost-secondary js-widget-auto-height"
-                        data-widget-id="widget-checklist"
-                        title="{{ 'Fit height'|trans('action')|default('Fit height') }}"
-                        aria-label="{{ 'Fit height'|trans('action')|default('Fit height') }}">
-                    <i class="bi bi-arrows-vertical fs-4" aria-hidden="true"></i>
-                </button>
-                {% include 'engine/partials/widget_header_menu.twig' with {
-                    'widget_id': 'widget-checklist'
-                } %}
             </div>
         </div>
 

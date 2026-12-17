@@ -306,7 +306,36 @@
         containerEl.replaceChildren(createCardElement(rec, draftConfig, metaMap, moduleName, { isPreview: true }));
     }
 
+    function renderLoading(moduleName) {
+        const gridEl = document.getElementById(`grid-cards-grid-${moduleName}`);
+        if (!gridEl) return;
+        const wrap = Object.assign(document.createElement("div"), {
+            className: "text-center py-5 text-secondary w-100",
+        });
+        wrap.style.gridColumn = "1 / -1";
+        const spinner = Object.assign(document.createElement("div"), {
+            className: "spinner-border spinner-border-sm text-primary me-2",
+        });
+        spinner.setAttribute("role", "status");
+        spinner.setAttribute(ATTR_ARIA_HIDDEN, "true");
+        wrap.append(spinner, document.createTextNode(__t("Loading...")));
+        gridEl.replaceChildren(wrap);
+    }
+
+    function renderError(moduleName, message) {
+        const gridEl = document.getElementById(`grid-cards-grid-${moduleName}`);
+        if (!gridEl) return;
+        const alertEl = Object.assign(document.createElement("div"), {
+            className: "alert alert-danger m-3",
+        });
+        alertEl.style.gridColumn = "1 / -1";
+        alertEl.setAttribute("role", "alert");
+        alertEl.textContent = String(message || __t("Network error"));
+        gridEl.replaceChildren(alertEl);
+    }
+
     globalThis.AmmonlyGridCardsRender = {
-        getCardConfig, setCardConfig, getFieldsMetaMap, renderCards, renderPreviewCard, sanitizeAvatarUrl,
+        getCardConfig, setCardConfig, getFieldsMetaMap, renderCards, renderPreviewCard,
+        renderLoading, renderError, sanitizeAvatarUrl,
     };
 })();

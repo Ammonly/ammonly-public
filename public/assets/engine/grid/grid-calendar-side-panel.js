@@ -253,18 +253,24 @@
         moduleName, formContainer, html, startTime, endTime, isAllDay, recordId, prefillPayload = null
     ) {
         const tempDiv = document.createElement("div");
-        tempDiv.innerHTML = html;
+        if (typeof globalThis.AmmonlyDom?.swapServerFragment === "function") {
+            globalThis.AmmonlyDom.swapServerFragment(tempDiv, html, { processHtmx: false, dispatchAfterSwap: false });
+        } else { tempDiv.innerHTML = html; }
         const form = tempDiv.querySelector("#record-modal-form") || tempDiv.querySelector("form");
         if (!form) {
-            formContainer.innerHTML = html;
+            if (typeof globalThis.AmmonlyDom?.swapServerFragment === "function") {
+                globalThis.AmmonlyDom.swapServerFragment(formContainer, html);
+            } else { formContainer.innerHTML = html; }
             return;
         }
-
+        const customizerEl = tempDiv.querySelector('[data-fields-customizer="1"]');
         applySidePanelInitialSchedule(form, startTime, endTime, isAllDay);
         setupSidePanelLayoutModes(moduleName, form, recordId);
         clearDomNode(formContainer);
         formContainer.appendChild(form);
-
+        if (customizerEl && customizerEl !== form && !form.contains?.(customizerEl)) {
+            formContainer.appendChild(customizerEl);
+        }
         bindSidePanelFormControls(moduleName, form, recordId);
         initSidePanelPlugins(formContainer, form);
         applySidePanelPrefillPayload(form, prefillPayload);
@@ -276,6 +282,8 @@
         if (typeof globalThis.initEntityRelationSelects === "function") {
             globalThis.initEntityRelationSelects(container);
         }
+        globalThis.AmmonlyRecordFieldsCustomizer?.init?.(container);
+        globalThis.AmmonlyCalendarCreateSplitPreview?.init?.(container);
         globalThis.AmmonlyRecordForm?.initFormValidationListeners?.(form);
         globalThis.AmmonlyAdvancedUiTypees?.updateDurationHours?.(form);
         globalThis.AmmonlyEditorFullscreen?.syncAll?.();
@@ -317,16 +325,10 @@
         form.querySelector(".btn-dock-to-sidebar")?.remove();
     }
 
-    function toDateInstance(val) {
-        return val instanceof Date ? val : new Date(val);
-    }
-
+    function toDateInstance(val) { return val instanceof Date ? val : new Date(val); }
     function resolveEndDateValue(startDt, end, isAllDay) {
-        if (end) {
-            return toDateInstance(end);
-        }
-        const offsetMs = isAllDay ? 86400000 : 3600000;
-        return new Date(startDt.getTime() + offsetMs);
+        if (end) return toDateInstance(end);
+        return new Date(startDt.getTime() + (isAllDay ? 86400000 : 3600000));
     }
 
     /**

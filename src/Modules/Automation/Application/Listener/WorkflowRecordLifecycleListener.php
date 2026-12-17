@@ -8,6 +8,7 @@ namespace App\Modules\Automation\Application\Listener;
 
 defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
+use App\Core\Database\Transaction\SqlTransactionManager;
 use App\Core\Engine\Domain\Event\RecordCreatedEvent;
 use App\Core\Engine\Domain\Event\RecordDeletedEvent;
 use App\Core\Engine\Domain\Event\RecordUpdatedEvent;
@@ -28,6 +29,7 @@ use PDO;
 final readonly class WorkflowRecordLifecycleListener
 {
     private WorkflowRecordHydratorRepositoryInterface $hydratorRepository;
+    private ?PDO $pdoHandle;
 
     /**
      * WorkflowRecordLifecycleListener constructor.
@@ -39,6 +41,7 @@ final readonly class WorkflowRecordLifecycleListener
         private WorkflowDagEngine $engine,
         WorkflowRecordHydratorRepositoryInterface|PDO|null $pdo = null
     ) {
+        $this->pdoHandle = $pdo instanceof PDO ? $pdo : null;
         $this->hydratorRepository = $pdo instanceof WorkflowRecordHydratorRepositoryInterface
             ? $pdo
             : new SqlWorkflowRecordHydratorRepository($pdo);
@@ -49,14 +52,16 @@ final readonly class WorkflowRecordLifecycleListener
      */
     public function onRecordCreated(RecordCreatedEvent $event): void
     {
-        $this->engine->executeAfterHook(
-            $event->moduleName,
-            'after_create',
-            $event->recordId,
-            $event->payload,
-            null,
-            $event->context
-        );
+        SqlTransactionManager::scheduleAfterCommit($this->pdoHandle, function () use ($event): void {
+            $this->engine->executeAfterHook(
+                $event->moduleName,
+                'after_create',
+                $event->recordId,
+                $event->payload,
+                null,
+                $event->context
+            );
+        });
     }
 
     /**
@@ -64,23 +69,25 @@ final readonly class WorkflowRecordLifecycleListener
      */
     public function onRecordUpdated(RecordUpdatedEvent $event): void
     {
-        $fullRow = $this->hydratorRepository->loadFullRecordRow($event->moduleName, $event->recordId);
-        $data = $fullRow;
-        $snapshot = $fullRow;
+        SqlTransactionManager::scheduleAfterCommit($this->pdoHandle, function () use ($event): void {
+            $fullRow = $this->hydratorRepository->loadFullRecordRow($event->moduleName, $event->recordId);
+            $data = $fullRow;
+            $snapshot = $fullRow;
 
-        foreach ($event->diff as $fieldKey => $change) {
-            $snapshot[$fieldKey] = $change['old'] ?? null;
-            $data[$fieldKey] = $change['new'] ?? null;
-        }
+            foreach ($event->diff as $fieldKey => $change) {
+                $snapshot[$fieldKey] = $change['old'] ?? null;
+                $data[$fieldKey] = $change['new'] ?? null;
+            }
 
-        $this->engine->executeAfterHook(
-            $event->moduleName,
-            'after_update',
-            $event->recordId,
-            $data,
-            $snapshot,
-            $event->context
-        );
+            $this->engine->executeAfterHook(
+                $event->moduleName,
+                'after_update',
+                $event->recordId,
+                $data,
+                $snapshot,
+                $event->context
+            );
+        });
     }
 
     /**
@@ -88,13 +95,15 @@ final readonly class WorkflowRecordLifecycleListener
      */
     public function onRecordDeleted(RecordDeletedEvent $event): void
     {
-        $this->engine->executeAfterHook(
-            $event->moduleName,
-            'after_delete',
-            $event->recordId,
-            $event->snapshot,
-            $event->snapshot,
-            $event->context
-        );
+        SqlTransactionManager::scheduleAfterCommit($this->pdoHandle, function () use ($event): void {
+            $this->engine->executeAfterHook(
+                $event->moduleName,
+                'after_delete',
+                $event->recordId,
+                $event->snapshot,
+                $event->snapshot,
+                $event->context
+            );
+        });
     }
 }

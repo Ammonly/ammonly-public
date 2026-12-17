@@ -15,14 +15,11 @@ use Exception;
 use InvalidArgumentException;
 use PDO;
 
-/**
- * SQL implementation of WorkflowCrossTierRepositoryInterface with strict table/column whitelisting
- * and parameterized queries.
- *
- * @package App\Core\Sync\Infrastructure\Repository
- */
+/** SQL implementation of WorkflowCrossTierRepositoryInterface with strict whitelisting and parameterized queries. */
 final class SqlWorkflowCrossTierRepository implements WorkflowCrossTierRepositoryInterface
 {
+    private const string SQL_LIMIT_CLAUSE = ' LIMIT %d';
+
     private readonly SqlWorkflowCrossTierSchemaHelper $schema;
     private readonly SqlWorkflowCrossTierAuditWriter $auditWriter;
 
@@ -36,28 +33,20 @@ final class SqlWorkflowCrossTierRepository implements WorkflowCrossTierRepositor
     }
 
     /** {@inheritdoc} */
-    public function runInTransaction(callable $callback): mixed
-    {
-        return $this->schema->runInTransaction($callback);
-    }
-
-    public function tableExists(string $table): bool
-    {
-        return $this->schema->tableExists($table);
-    }
+    public function runInTransaction(callable $callback): mixed { return $this->schema->runInTransaction($callback); }
+    public function tableExists(string $table): bool { return $this->schema->tableExists($table); }
 
     /** {@inheritdoc} */
-    public function getColumns(string $table): array
-    {
-        return $this->schema->getColumns($table);
-    }
+    public function getColumns(string $table): array { return $this->schema->getColumns($table); }
 
     /** {@inheritdoc} */
     public function fetchRows(
         string $table,
         array $criteria = [],
         string $orderByColumn = 'id',
-        string $orderDirection = 'ASC'
+        string $orderDirection = 'ASC',
+        int $afterId = 0,
+        int $limit = 0
     ): array {
         $this->schema->assertAllowedTable($table);
         $this->schema->assertValidIdentifier($orderByColumn);
@@ -72,9 +61,14 @@ final class SqlWorkflowCrossTierRepository implements WorkflowCrossTierRepositor
         }
 
         [$clauses, $params] = $this->buildCriteriaClauses($table, $cols, $criteria);
+        if ($afterId > 0 && in_array('id', $cols, true)) {
+            $clauses[] = '`id` > :after_id';
+            $params[':after_id'] = $afterId;
+        }
         $colSql = '`' . implode('`, `', $cols) . '`';
         $whereSql = $clauses !== [] ? ('WHERE ' . implode(' AND ', $clauses)) : '';
-        $sql = "SELECT {$colSql} FROM `{$table}` {$whereSql} ORDER BY `{$orderByColumn}` {$dir}";
+        $limitSql = $limit > 0 ? sprintf(self::SQL_LIMIT_CLAUSE, $limit) : '';
+        $sql = "SELECT {$colSql} FROM `{$table}` {$whereSql} ORDER BY `{$orderByColumn}` {$dir}{$limitSql}";
 
         $stmt = $this->schema->prepareCached($sql);
         $stmt->execute($params);
@@ -113,14 +107,14 @@ final class SqlWorkflowCrossTierRepository implements WorkflowCrossTierRepositor
     private function normalizeCriterionValue(int|float|string|bool $value): int|float|string
     {
         if (is_bool($value)) {
-            return $value ? 1 : 0;
+            return (int) $value;
         }
 
         return $value;
     }
 
     /** {@inheritdoc} */
-    public function fetchEligibleCrmCompanies(bool $checkHelpdeskFlag): array
+    public function fetchEligibleCrmCompanies(bool $checkHelpdeskFlag, int $afterId = 0, int $limit = 0): array
     {
         $cols = $this->schema->getColumns(AppTier::crm()->moduleTable('companies'));
         $hasFlagColumn = in_array('is_helpdesk_enabled', $cols, true);
@@ -129,24 +123,38 @@ final class SqlWorkflowCrossTierRepository implements WorkflowCrossTierRepositor
         }
 
         return $hasFlagColumn
-            ? $this->queryHelpdeskEligibleCompanies($cols)
-            : $this->fetchRows(AppTier::crm()->moduleTable('companies'), ['special_access' => 1]);
+            ? $this->queryHelpdeskEligibleCompanies($cols, $afterId, $limit)
+            : $this->fetchRows(
+                AppTier::crm()->moduleTable('companies'),
+                ['special_access' => 1],
+                'id',
+                'ASC',
+                $afterId,
+                $limit
+            );
     }
 
     /**
      * @param list<string> $cols
      * @return list<array<string, mixed>>
      */
-    private function queryHelpdeskEligibleCompanies(array $cols): array
+    private function queryHelpdeskEligibleCompanies(array $cols, int $afterId, int $limit): array
     {
         $crmPrefix = AppTier::crm()->prefix();
         $colSql = '`' . implode('`, `', $cols) . '`';
+        $cursorSql = $afterId > 0 ? ' AND `id` > :after_id' : '';
+        $limitSql = $limit > 0 ? sprintf(self::SQL_LIMIT_CLAUSE, $limit) : '';
         $sql = "SELECT {$colSql} FROM `{$crmPrefix}mod_companies_records` "
-            . 'WHERE `is_helpdesk_enabled` = :enabled AND `special_access` = :access ORDER BY `id` ASC';
+            . "WHERE `is_helpdesk_enabled` = :enabled AND `special_access` = :access{$cursorSql} "
+            . "ORDER BY `id` ASC{$limitSql}";
 
         try {
             $stmt = $this->schema->prepareCached($sql);
-            $stmt->execute([':enabled' => 1, ':access' => 1]);
+            $params = [':enabled' => 1, ':access' => 1];
+            if ($afterId > 0) {
+                $params[':after_id'] = $afterId;
+            }
+            $stmt->execute($params);
 
             /** @var list<array<string, mixed>> */
             return $stmt->fetchAll(PDO::FETCH_ASSOC);
@@ -158,7 +166,7 @@ final class SqlWorkflowCrossTierRepository implements WorkflowCrossTierRepositor
     }
 
     /** {@inheritdoc} */
-    public function fetchPublicCrmComments(bool $checkInternalFlag): array
+    public function fetchPublicCrmComments(bool $checkInternalFlag, int $afterId = 0, int $limit = 0): array
     {
         $crmPrefix = AppTier::crm()->prefix();
         unset($checkInternalFlag);
@@ -168,9 +176,14 @@ final class SqlWorkflowCrossTierRepository implements WorkflowCrossTierRepositor
         }
 
         [$clauses, $params] = $this->buildPublicCommentFilterClauses($cols);
+        if ($afterId > 0 && in_array('id', $cols, true)) {
+            $clauses[] = '`id` > :after_id';
+            $params[':after_id'] = $afterId;
+        }
         $colSql = '`' . implode('`, `', $cols) . '`';
         $whereSql = $clauses !== [] ? ('WHERE ' . implode(' AND ', $clauses)) : '';
-        $sql = "SELECT {$colSql} FROM `{$crmPrefix}mod_comments_records` {$whereSql} ORDER BY `id` ASC";
+        $limitSql = $limit > 0 ? sprintf(self::SQL_LIMIT_CLAUSE, $limit) : '';
+        $sql = "SELECT {$colSql} FROM `{$crmPrefix}mod_comments_records` {$whereSql} ORDER BY `id` ASC{$limitSql}";
 
         $stmt = $this->schema->prepareCached($sql);
         $stmt->execute($params);
@@ -361,11 +374,7 @@ final class SqlWorkflowCrossTierRepository implements WorkflowCrossTierRepositor
     {
         return $this->schema->resolveDefaultCategoryTemplateId();
     }
-
-    public function rebuildCategoryNestedSet(): void
-    {
-        $this->schema->rebuildCategoryNestedSet();
-    }
+    public function rebuildCategoryNestedSet(): void { $this->schema->rebuildCategoryNestedSet(); }
 
     public function resolveActiveSyncWorkflowId(string $targetTier, int $defaultId): ?int
     {

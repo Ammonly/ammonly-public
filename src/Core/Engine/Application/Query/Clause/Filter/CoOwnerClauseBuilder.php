@@ -12,6 +12,7 @@ use App\Core\Tier\Domain\Service\TierRegistry;
 use App\Core\Database\Security\SqlIdentifierValidator;
 use App\Core\Engine\Domain\Model\ModuleMetadata;
 use App\Core\Engine\Infrastructure\Repository\CoOwnerTableResolver;
+use App\Core\Engine\Infrastructure\Repository\RecordCompanionTableResolver;
 use App\Core\Engine\Infrastructure\Schema\SqlTableSchemaHelper;
 use App\Core\Memory\Domain\Contract\ResettableCacheInterface;
 use App\Core\Memory\Domain\Support\RuntimeMemoryRegistry;
@@ -288,30 +289,50 @@ final class CoOwnerClauseBuilder implements ResettableCacheInterface
     }
 
     /**
-     * Resolves the tier-scoped `{prefix}core_record_shared_emails` table name (empty if absent on test DB).
+     * Resolves the dedicated `{records_table}_shared` table (or legacy fallback in minimal test DBs).
      */
     public function resolveSharedEmailsTable(ModuleMetadata $module): string
     {
         $prefix = TierRegistry::extractTablePrefix($module->tableName)
             ?? (new TierPrefixResolver())->resolvePrefix($module->name);
-        $table = $prefix . 'core_record_shared_emails';
         if ($this->pdo === null) {
-            return $table;
+            return $module->tableName !== ''
+                ? ($module->tableName . '_shared')
+                : ($prefix . 'core_record_shared_emails');
         }
+        $target = RecordCompanionTableResolver::resolveSharedEmailsTarget(
+            $this->pdo,
+            $prefix,
+            $module->name,
+            $module->tableName,
+            false
+        );
 
-        return SqlTableSchemaHelper::tableExists($this->pdo, $table) ? $table : '';
+        return $target['table'] ?? '';
     }
 
     /**
-     * Builds ESR-indexed EXISTS subquery against `{prefix}core_record_shared_emails`.
+     * Builds ESR-indexed EXISTS subquery against dedicated `{table}_shared` or legacy shared-emails table.
      */
     public function buildSharedEmailsSubquery(
         string $sharedTable,
         string $parentAlias,
         string $subAlias,
         string $emailPlaceholder,
-        string $modPlaceholder
+        ?string $modPlaceholder = null
     ): string {
+        if ($modPlaceholder === null || str_ends_with($sharedTable, '_shared')) {
+            return sprintf(
+                'EXISTS (SELECT 1 FROM `%s` AS `%s` WHERE `%s`.`email` = %s AND `%s`.`record_id` = `%s`.`id`)',
+                $sharedTable,
+                $subAlias,
+                $subAlias,
+                $emailPlaceholder,
+                $subAlias,
+                $parentAlias
+            );
+        }
+
         return sprintf(
             'EXISTS (SELECT 1 FROM `%s` AS `%s` WHERE `%s`.`email` = %s '
             . 'AND `%s`.`module_name` = %s AND `%s`.`record_id` = `%s`.`id`)',

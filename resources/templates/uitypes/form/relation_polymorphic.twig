@@ -2,7 +2,7 @@
 
 {#
   @file resources/templates/uitypes/form/relation_polymorphic.twig
-  @description Multi-target polymorphic 1:M relation with target module dropdown filter, autocomplete and quick actions.
+  @description DB-driven multi-target polymorphic 1:M relation (UIType 7008) with CBAC-filtered module selector.
 #}
 {% types {
     field: 'object',
@@ -15,155 +15,60 @@
     module_name?: 'string',
     base_path?: 'string'
 } %}
-{% set current_val = record[field.fieldKey]|default(field.defaultValue) %}
+{% set current_val = record[field.fieldKey]|default(field.defaultValue|default('')) %}
 {% set current_label = record[field.fieldKey ~ '_label']|default('') %}
 {% set current_record_id = record.id|default(record_id|default('')) %}
 
-{# Parse current module and record id if available (format module:id) #}
+{% set raw_catalog = (field.getAllowedRelationModuleCatalog is defined)
+    ? field.getAllowedRelationModuleCatalog()
+    : [] %}
+{% if raw_catalog is empty %}
+    {% set raw_catalog = [
+        {'name': 'companies', 'icon': 'bi bi-building'},
+        {'name': 'partners', 'icon': 'bi bi-people'},
+        {'name': 'contacts', 'icon': 'bi bi-person-vcard'}
+    ] %}
+{% endif %}
+
 {% set parsed_mod = '' %}
 {% set parsed_id = '' %}
-{% if current_val and ':' in current_val %}
-    {% set val_parts = current_val|split(':') %}
+{% if current_val and ':' in (current_val ~ '') %}
+    {% set val_parts = (current_val ~ '')|split(':') %}
     {% set parsed_mod = val_parts[0]|default('') %}
     {% set parsed_id = val_parts[1]|default('') %}
 {% elseif current_val %}
-    {% set parsed_id = current_val %}
-    {% set parsed_mod = field.relationModule|default('companies') %}
+    {% set parsed_id = current_val ~ '' %}
+    {% set parsed_mod = (raw_catalog|first).name|default('companies') %}
 {% endif %}
 
-{# Allowed modules catalog with localized labels and icons #}
-{% set module_catalog = {
-    'companies': {
-        'name': 'companies',
-        'label': 'companies'|trans('module')|default('companies'|trans('field')|default('Companies')),
-        'icon': 'bi bi-building'
-    },
-    'partners': {
-        'name': 'partners',
-        'label': 'partners'|trans('module')|default('partners'|trans('field')|default('Partners')),
-        'icon': 'bi bi-people'
-    },
-    'contacts': {
-        'name': 'contacts',
-        'label': 'contacts'|trans('module')|default('contacts'|trans('field')|default('Contacts')),
-        'icon': 'bi bi-person-vcard'
-    },
-    'projects': {
-        'name': 'projects',
-        'label': 'projects'|trans('module')|default('projects'|trans('field')|default('Projects')),
-        'icon': 'bi bi-kanban'
-    },
-    'contracts': {
-        'name': 'contracts',
-        'label': 'contracts'|trans('module')|default('contracts'|trans('field')|default('Contracts')),
-        'icon': 'bi bi-file-earmark-check'
-    },
-    'tasks': {
-        'name': 'tasks',
-        'label': 'tasks'|trans('module')|default('tasks'|trans('field')|default('Tasks')),
-        'icon': 'bi bi-check2-square'
-    },
-    'project_tasks': {
-        'name': 'project_tasks',
-        'label': 'project_tasks'|trans('module')
-            |default('tasks'|trans('module')|default('tasks'|trans('field')|default('Tasks'))),
-        'icon': 'bi bi-check2-square'
-    },
-    'tickets': {
-        'name': 'tickets',
-        'label': 'tickets'|trans('module')|default('tickets'|trans('field')|default('Tickets')),
-        'icon': 'bi bi-ticket-detailed'
-    },
-    'project_stages': {
-        'name': 'project_stages',
-        'label': 'project_stages'|trans('module')
-            |default('project_stages'|trans('field')|default('Project Stages')),
-        'icon': 'bi bi-diagram-3'
-    },
-    'products': {
-        'name': 'products',
-        'label': 'products'|trans('module')|default('products'|trans('field')|default('Products')),
-        'icon': 'bi bi-box-seam'
-    },
-    'services': {
-        'name': 'services',
-        'label': 'services'|trans('module')|default('services'|trans('field')|default('Services')),
-        'icon': 'bi bi-tools'
-    },
-    'digitals': {
-        'name': 'digitals',
-        'label': 'digitals'|trans('module')|default('digitals'|trans('field')|default('Digitals')),
-        'icon': 'bi bi-cloud-check'
-    },
-    'invoices': {
-        'name': 'invoices',
-        'label': 'invoices'|trans('module')|default('invoices'|trans('field')|default('Invoices')),
-        'icon': 'bi bi-receipt-cutoff'
-    },
-    'receipts': {
-        'name': 'receipts',
-        'label': 'receipts'|trans('module')|default('receipts'|trans('field')|default('Receipts')),
-        'icon': 'bi bi-receipt'
-    }
-} %}
+{% set is_detail_view = view_mode is defined and view_mode == 'detail' %}
+{% set allowed_modules = raw_catalog
+    |filter(m => is_detail_view or (tier_has_module(m.name) and can_view('module', m.name)))
+    |map(m => {
+        'name': m.name,
+        'icon': m.icon|default('bi bi-link-45deg'),
+        'label': m.name|trans('module')|default(m.name|trans('field')|default(m.name)),
+        'can_create': tier_has_module(m.name) and can_action('create', m.name)
+    })
+    |values %}
 
-{# 1. Deterministic module list & default selection per field #}
-{% if field.fieldKey == 'process_ref' %}
-    {% set allowed_modules = [
-        module_catalog.projects,
-        module_catalog.contracts
-    ] %}
-{% elseif field.fieldKey == 'subprocess_ref' %}
-    {% set allowed_modules = [
-        module_catalog.project_tasks,
-        module_catalog.tickets
-    ] %}
-{% elseif field.fieldKey == 'related_party_ref' %}
-    {% set allowed_modules = [
-        module_catalog.companies,
-        module_catalog.partners,
-        module_catalog.contacts
-    ] %}
-{% elseif field.fieldKey == 'catalog_item_ref' %}
-    {% set allowed_modules = [
-        module_catalog.products,
-        module_catalog.services,
-        module_catalog.digitals
-    ] %}
-{% elseif field.fieldKey == 'sales_document_ref' %}
-    {% set allowed_modules = (field.relationModule and 'receipts' in field.relationModule)
-        ? [module_catalog.invoices, module_catalog.receipts]
-        : [module_catalog.invoices] %}
-{% else %}
-    {% set allowed_modules = (field.relationModule and ('[' in field.relationModule or ',' in field.relationModule))
-        ? (module_catalog|filter((meta, key) => key in field.relationModule)|values)
-        : [] %}
-
-    {% if allowed_modules|length == 0 %}
-        {% set allowed_modules = [
-            module_catalog.companies,
-            module_catalog.partners,
-            module_catalog.contacts
-        ] %}
-    {% endif %}
-{% endif %}
-
-{% set default_first_mod = (allowed_modules|first).name|default('companies') %}
-{% set default_first_label = (allowed_modules|first).label|default('Select module'|trans) %}
-{% set default_first_icon = (allowed_modules|first).icon|default('bi bi-tag') %}
+{% set default_first_mod = (allowed_modules|first).name|default(parsed_mod|default('companies')) %}
+{% set default_first_label = (allowed_modules|first).label|default(
+    default_first_mod|trans('module')|default('Select module'|trans)
+) %}
 
 {% set active_mod = parsed_mod ? parsed_mod : default_first_mod %}
-{% set active_mod_label = default_first_label %}
-{% set active_mod_icon = default_first_icon %}
+{% set active_mod_label = active_mod|trans('module')|default(default_first_label) %}
+{% set active_can_create = false %}
 
 {% for mod_opt in allowed_modules %}
     {% if mod_opt.name == active_mod %}
         {% set active_mod_label = mod_opt.label %}
-        {% set active_mod_icon = mod_opt.icon %}
+        {% set active_can_create = mod_opt.can_create %}
     {% endif %}
 {% endfor %}
 
-{% if view_mode is defined and view_mode == 'detail' %}
+{% if is_detail_view %}
     <span class="input-group-text engine-field-label-addon">
         <span class="engine-poly-btn-text text-truncate">{{ active_mod_label|default(parsed_mod) }}</span>
     </span>
@@ -191,63 +96,57 @@
         {% endif %}
     </div>
 {% else %}
-    {# 1. Middle: Dropdown Button with Target Module Selector (Uniform Label Width!) #}
-    <div class="dropdown input-group-text engine-field-label-addon engine-poly-dropdown-wrapper p-0">
-        <button type="button"
-                class="btn p-0 border-0 w-100 h-100 d-flex align-items-center
-                       justify-content-between engine-poly-module-btn dropdown-toggle
-                       bg-transparent text-inherit"
-                id="poly-btn-{{ field.fieldKey|e('html_attr') }}"
-                data-bs-toggle="dropdown"
-                data-bs-auto-close="true"
-                aria-expanded="false"
-                {% if is_readonly_mode %}disabled{% endif %}>
-            <span class="engine-field-label-text engine-poly-btn-text text-truncate flex-grow-1 text-start">
-                {{ active_mod_label|e('html') }}
+    {% if allowed_modules|length <= 1 %}
+        <span class="input-group-text engine-field-label-addon">
+            <span class="engine-field-label-text engine-poly-btn-text text-truncate">
+                {{ active_mod_label|e('html') }}:
             </span>
-            <i class="bi bi-chevron-down ms-1 opacity-50 small" aria-hidden="true"></i>
-        </button>
-        <div class="dropdown-menu shadow-sm engine-polymorphic-module-menu p-1"
-             aria-labelledby="poly-btn-{{ field.fieldKey|e('html_attr') }}">
-            {% set menu_header_title = field.label|trans('field')|default(field.label) %}
-            {% if field.fieldKey == 'related_party_ref' %}
-                {% set menu_header_title = 'related_party_ref'|trans('field')
-                    |default('Companies and contacts') %}
-            {% elseif field.fieldKey == 'process_ref' %}
-                {% set menu_header_title = 'process_ref'|trans('field')
-                    |default('Process') %}
-            {% elseif field.fieldKey == 'subprocess_ref' %}
-                {% set menu_header_title = 'subprocess_ref'|trans('field')
-                    |default('Subprocess') %}
-            {% elseif field.fieldKey == 'catalog_item_ref' %}
-                {% set menu_header_title = 'catalog_item_ref'|trans('field')
-                    |default('Catalog Item') %}
-            {% endif %}
-            <div class="engine-polymorphic-menu-header">
-                {{ menu_header_title|e('html') }}
-            </div>
-            <div class="engine-polymorphic-module-list">
-                {% for mod_opt in allowed_modules %}
-                    <button type="button"
-                            class="engine-polymorphic-module-item
-                                   {% if active_mod == mod_opt.name %}active{% endif %}"
-                            data-module-name="{{ mod_opt.name|e('html_attr') }}"
-                            data-module-label="{{ mod_opt.label|e('html_attr') }}"
-                            data-module-icon="{{ mod_opt.icon|e('html_attr') }}">
-                        <i class="{{ mod_opt.icon|e('html_attr') }} me-1 opacity-75" aria-hidden="true"></i>
-                        <span>{{ mod_opt.label|e('html') }}</span>
-                    </button>
-                {% endfor %}
+        </span>
+    {% else %}
+        <div class="dropdown input-group-text engine-field-label-addon engine-poly-dropdown-wrapper p-0">
+            <button type="button"
+                    class="btn p-0 border-0 w-100 h-100 d-flex align-items-center
+                           justify-content-between engine-poly-module-btn dropdown-toggle
+                           bg-transparent text-inherit"
+                    id="poly-btn-{{ field.fieldKey|e('html_attr') }}"
+                    data-bs-toggle="dropdown"
+                    data-bs-auto-close="true"
+                    aria-expanded="false"
+                    {% if is_readonly_mode %}disabled{% endif %}>
+                <span class="engine-field-label-text engine-poly-btn-text text-truncate flex-grow-1 text-start">
+                    {{ active_mod_label|e('html') }}
+                </span>
+                <i class="bi bi-chevron-down ms-1 opacity-50 small" aria-hidden="true"></i>
+            </button>
+            <div class="dropdown-menu shadow-sm engine-polymorphic-module-menu p-1"
+                 aria-labelledby="poly-btn-{{ field.fieldKey|e('html_attr') }}">
+                {% set menu_header_title = field.label|trans('field')|default(field.label) %}
+                <div class="engine-polymorphic-menu-header">
+                    {{ menu_header_title|e('html') }}
+                </div>
+                <div class="engine-polymorphic-module-list">
+                    {% for mod_opt in allowed_modules %}
+                        <button type="button"
+                                class="engine-polymorphic-module-item
+                                       {% if active_mod == mod_opt.name %}active{% endif %}"
+                                data-module-name="{{ mod_opt.name|e('html_attr') }}"
+                                data-module-label="{{ mod_opt.label|e('html_attr') }}"
+                                data-module-icon="{{ mod_opt.icon|e('html_attr') }}"
+                                data-can-create="{{ mod_opt.can_create ? '1' : '0' }}">
+                            <i class="{{ mod_opt.icon|e('html_attr') }} me-1 opacity-75" aria-hidden="true"></i>
+                            <span>{{ mod_opt.label|e('html') }}</span>
+                        </button>
+                    {% endfor %}
+                </div>
             </div>
         </div>
-    </div>
+    {% endif %}
 
     <input type="hidden"
            class="engine-polymorphic-module-select"
            id="poly-mod-{{ field.fieldKey|e('html_attr') }}"
            value="{{ active_mod|e('html_attr') }}">
 
-    {# 2. Hidden Input: Actual storage for module:id #}
     <input type="hidden"
            id="field-{{ field.fieldKey|e('html_attr') }}"
            name="{{ field.fieldKey|e('html_attr') }}"
@@ -255,7 +154,7 @@
            {% if field.isMandatory and not is_readonly_mode %}required{% endif %}
            {% if is_readonly_mode %}disabled{% endif %}>
 
-    {% set source_mod_name = module.name|default(currentModule.name|default(module_name|default('work_time'))) %}
+    {% set source_mod_name = module.name|default(currentModule.name|default(module_name|default('calendar'))) %}
     {% set poly_auto_url = '/api/v1/engine/' ~ source_mod_name
         ~ '/relation-options?field_key=' ~ field.fieldKey
         ~ '&target_module=' ~ active_mod %}
@@ -269,7 +168,7 @@
             data-target-module="{{ active_mod|e('html_attr') }}"
             data-record-id="{{ current_record_id|e('html_attr') }}"
             data-modal-title="{{ field.label|trans('field')|default(field.label)|e('html_attr') }}"
-            {% if is_readonly_mode %}disabled{% endif %}>
+            {% if is_readonly_mode or allowed_modules is empty %}disabled{% endif %}>
         {% if parsed_id %}
             <option value="{{ parsed_id|e('html_attr') }}" selected>
                 {{ current_label|default('#' ~ parsed_id)|e('html') }}
@@ -277,8 +176,7 @@
         {% endif %}
     </select>
 
-    {# 3. Right: Actions Dropdown (3 Vertical Dots) - unified with relation_1m #}
-    {% if not is_readonly_mode %}
+    {% if not is_readonly_mode and allowed_modules is not empty %}
         <div class="dropdown engine-relation-actions-dropdown d-flex align-items-stretch">
             <button type="button"
                     class="btn btn-sm btn-relation-actions-dropdown engine-poly-more-btn"
@@ -305,7 +203,7 @@
                         <span>{{ 'search_and_pick'|trans('app')|default('Select from list')|e('html') }}</span>
                     </button>
                 </li>
-                <li>
+                <li class="js-poly-create-action-item{% if not active_can_create %} d-none{% endif %}">
                     <button type="button"
                             class="dropdown-item d-flex align-items-center gap-2 btn-entity-relation-create"
                             data-field-key="{{ field.fieldKey|e('html_attr') }}"

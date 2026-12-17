@@ -15,6 +15,7 @@ use App\Modules\Mail\Application\Contract\EmailContextAssociationServiceInterfac
 use App\Modules\Mail\Application\Contract\EmailContextCrmResolverInterface;
 use App\Modules\Mail\Application\Service\Compose\WebmailAttachmentStagingService;
 use App\Modules\Mail\Application\Service\Compose\WebmailCalendarInviteEnricher;
+use App\Modules\Mail\Application\Service\Compose\WebmailDocumentAttachmentEnricher;
 use App\Modules\Mail\Application\Service\Compose\WebmailTemplateLookupService;
 use App\Modules\Mail\Application\Service\WebmailAuthService;
 use App\Modules\Mail\Application\Service\WebmailFolderService;
@@ -70,6 +71,7 @@ final readonly class WebmailHtmxController
         private ?\App\Modules\Mail\Application\Service\Auth\WebmailOAuth2TokenService $oauthTokenService = null,
         private ?WebmailOAuth2HtmxController $oauth2Controller = null,
         private ?\Yiisoft\Session\SessionInterface $session = null,
+        private ?WebmailDocumentAttachmentEnricher $documentEnricher = null,
     ) {
         $this->authorizer = $authorizer
             ?? new WebmailPermissionAuthorizer($this->permissionGuard, $this->contextFactory);
@@ -81,7 +83,8 @@ final readonly class WebmailHtmxController
             $this->twig, $this->currentUser, $this->responseFactory, $this->authService,
             $this->messageService, $this->senderService,
             $this->pdfGenerator, $this->stagingService, $this->calendarEnricher,
-            null, $this->templateLookupService, $this->permissionGuard, $this->contextFactory
+            null, $this->templateLookupService, $this->permissionGuard, $this->contextFactory,
+            $this->documentEnricher
         );
         $this->detailController = $detailController ?? new WebmailMessageDetailHtmxController(
             $this->twig, $this->currentUser, $this->responseFactory, $this->messageService,

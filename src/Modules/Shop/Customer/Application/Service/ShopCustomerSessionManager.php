@@ -8,6 +8,7 @@ namespace App\Modules\Shop\Customer\Application\Service;
 
 defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
+use App\Core\Security\Csrf\YiiSessionCsrfTokenManager;
 use App\Core\Session\Domain\Model\SessionAuthMethod;
 use App\Modules\Shop\Customer\Domain\Model\ShopCustomer;
 use App\Modules\User\Application\Service\UserMfaDeviceService;
@@ -102,6 +103,7 @@ final class ShopCustomerSessionManager
         }
 
         $session->regenerateId();
+        $session->set(YiiSessionCsrfTokenManager::SESSION_CSRF_KEY, bin2hex(random_bytes(32)));
         $session->set(self::SESSION_KEY_CUSTOMER_ID, $customer->id);
         $session->set(self::SESSION_KEY_CUSTOMER_EMAIL, $customer->email);
         $session->set(self::SESSION_KEY_CUSTOMER_NAME, $customer->fullName());
@@ -113,7 +115,7 @@ final class ShopCustomerSessionManager
         } else {
             $session->remove(self::SESSION_KEY_AUTH_LOG_ID);
         }
-        $session->set(self::SESSION_KEY_CUSTOMER_DATA, [
+        $customerData = [
             'id'           => $customer->id,
             'email'        => $customer->email,
             'first_name'   => $customer->firstName,
@@ -121,8 +123,15 @@ final class ShopCustomerSessionManager
             'full_name'    => $customer->fullName(),
             'account_type' => $customer->accountType,
             'company_name' => $customer->companyName,
-            'is_b2b'       => $customer->isB2B(),
-        ]);
+            'is_b2b'       => $customer->isB2b(),
+        ];
+        if ($customer->profileId !== null && $customer->profileId > 0) {
+            $customerData['profile_id'] = $customer->profileId;
+        }
+        if ($customer->accessId !== null && $customer->accessId > 0) {
+            $customerData['access_id'] = $customer->accessId;
+        }
+        $session->set(self::SESSION_KEY_CUSTOMER_DATA, $customerData);
     }
 
     /**
@@ -190,6 +199,7 @@ final class ShopCustomerSessionManager
         $session->remove(self::SESSION_KEY_USER_TYPE);
         $session->remove(self::SESSION_KEY_AUTH_LOG_ID);
         $session->remove(self::SESSION_KEY_AUTH_METHOD);
+        $session->remove(YiiSessionCsrfTokenManager::SESSION_CSRF_KEY);
         if ($session->isActive()) {
             $session->destroy();
         }

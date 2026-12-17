@@ -31,6 +31,10 @@ final class ViewAssetCapabilities
         '/assets/engine/record/entity-relation-modal.js',
         '/assets/engine/record/entity-relation-polymorphic.js',
         '/assets/engine/record/entity-relation-picker.js',
+        '/assets/engine/record/entity-relation-omnibox.js',
+        '/assets/engine/record/record-fields-customizer.js',
+        '/assets/engine/record/record-relation-block-settings.js',
+        '/assets/engine/calendar/calendar-create-split-preview.js',
     ];
 
     private const array WEBMAIL_EXCLUDED_CORE_VENDORS = [

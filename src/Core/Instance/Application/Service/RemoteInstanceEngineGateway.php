@@ -103,9 +103,7 @@ final readonly class RemoteInstanceEngineGateway implements RemoteInstanceEngine
         }
 
         if ($request->filters !== []) {
-            foreach ($request->filters as $fKey => $fVal) {
-                $queryParams['filter[' . $fKey . ']'] = $fVal;
-            }
+            $queryParams['filter'] = $request->filters;
             $queryParams['filters'] = json_encode($request->filters);
         }
 

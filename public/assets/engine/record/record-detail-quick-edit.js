@@ -358,9 +358,13 @@
             if (!moduleName || !recordId || !fieldKey) return;
             const pwdTrigger = row.querySelector(".js-trigger-record-password");
             if (pwdTrigger) { pwdTrigger.click(); return; }
+            const isOmnibox = uitype === "virtual_relation_omnibox" || uitype === "7011"
+                || Boolean(row.querySelector(".js-detail-omnibox-editor"));
             const isComposite = uitype === "virtual_composite" || uitype === "composite_field"
                 || uitype === "1010" || Boolean(row.querySelector(".js-detail-composite-editor"));
-            if (isComposite) startCompositeInlineEdit(row, moduleName, recordId, fieldKey);
+            if (isOmnibox && globalThis.AmmonlyRelationOmnibox?.startDetailInlineEdit) {
+                globalThis.AmmonlyRelationOmnibox.startDetailInlineEdit(row, moduleName, recordId, fieldKey);
+            } else if (isComposite) startCompositeInlineEdit(row, moduleName, recordId, fieldKey);
             else if (SIMPLE_INLINE_UITYPES.has(uitype)) startInlineEdit(row, moduleName, recordId, fieldKey);
             else openComplexModalEdit(row, moduleName, recordId, fieldKey);
         });

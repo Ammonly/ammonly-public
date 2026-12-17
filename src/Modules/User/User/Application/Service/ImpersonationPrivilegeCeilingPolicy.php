@@ -56,15 +56,13 @@ final readonly class ImpersonationPrivilegeCeilingPolicy
         if (!self::isEligibleHumanTarget($targetSummary)) {
             return false;
         }
-        $actorHasRoot = self::hasTierRootCapability($actorSummary, $tier);
-        $targetHasRoot = self::hasTierRootCapability($targetSummary, $tier);
-        if ($actorHasRoot || (!$targetHasRoot && ($guard === null || $actorSummary === null))) {
-            return $actorHasRoot || !$targetHasRoot;
+        if (self::hasTierRootCapability($actorSummary, $tier)) {
+            return true;
         }
 
-        return !$targetHasRoot
-            && $actorSummary !== null
+        return !self::hasTierRootCapability($targetSummary, $tier)
             && $guard !== null
+            && $actorSummary !== null
             && self::passesCapabilityAndProfileCeiling($actorSummary, $targetSummary, $tier, $guard);
     }
 
@@ -111,13 +109,14 @@ final readonly class ImpersonationPrivilegeCeilingPolicy
         AppTier $targetTier,
         ?PermissionGuard $guard = null,
     ): array {
-        $operatorHasRoot = $operatorSummary === null
-            || self::hasTierRootCapability($operatorSummary, AppTier::panel());
+        $operatorHasRoot = $operatorSummary !== null
+            && self::hasTierRootCapability($operatorSummary, AppTier::panel());
         $allowed = [];
         foreach ($candidateRows as $targetRow) {
             $withinGrantee = self::canAssumeTarget($granteeSummary, $targetRow, $targetTier, $guard);
             $withinOperator = $operatorHasRoot || (
-                !self::hasTierRootCapability($targetRow, $targetTier)
+                $operatorSummary !== null
+                && !self::hasTierRootCapability($targetRow, $targetTier)
                 && (
                     !$targetTier->isControlPlane()
                     || self::canAssumeTarget($operatorSummary, $targetRow, $targetTier, $guard)
@@ -165,7 +164,7 @@ final readonly class ImpersonationPrivilegeCeilingPolicy
             return false;
         }
         if ($actorProfileId <= 0 || $targetProfileId <= 0) {
-            return true;
+            return false;
         }
 
         $withinCeiling = false;

@@ -8,6 +8,7 @@ namespace App\Modules\User\Presentation\Web;
 
 defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
+use App\Core\Security\Csrf\YiiSessionCsrfTokenManager;
 use App\Core\Security\Sso\Application\Service\SsoPublicProviderCatalogService;
 use App\Core\Security\StepUp\ReAuthenticationService;
 use App\Core\Session\Domain\Model\SessionAuthMethod;
@@ -110,6 +111,7 @@ final readonly class AuthSessionEstablisher
     ): void {
         $authLogId = (int) ($userData['auth_log_id'] ?? 0);
         $session->regenerateId();
+        $session->set(YiiSessionCsrfTokenManager::SESSION_CSRF_KEY, bin2hex(random_bytes(32)));
         $session->set('user_id', $userId);
         $session->set('user', [
             'id'             => $userId,

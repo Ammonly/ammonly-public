@@ -4,31 +4,19 @@
 
 /**
  * Ammonly Record Form - Main Coordinator.
- *
- * Coordinates record form lifecycles, integrates TomSelect inputs, client-side validation,
- * AJAX submissions, modal/standard redirects, and interactive widgets.
- *
+ * Coordinates record form lifecycles, TomSelect inputs, validation, AJAX submissions, and widgets.
  * @package Ammonly\Engine\Assets
  */
-
 (function (root) {
     const __t = (s) => (globalThis.AmmonlyUtils?.t || globalThis.t)?.(s) ?? s;
-    /**
-     * Retrieves CSRF token from document meta tag.
-     *
-     * @returns {string} CSRF token.
-     */
     const getCsrfToken = () => globalThis.AmmonlyApiClient?.getCsrfToken?.()
         || globalThis.AmmonlyUtils?.getCsrfToken?.()
         || (typeof document !== "undefined"
             ? (document.querySelector?.('meta[name="csrf-token"]')?.getAttribute?.("content")
-                || document.querySelector?.('meta[name="csrf-token"]')?.content || "")
-            : "");
+                || document.querySelector?.('meta[name="csrf-token"]')?.content || "") : "");
 
     function setSubmitButtonLoading(submitBtn, isLoading) {
-        if (!submitBtn) {
-            return;
-        }
+        if (!submitBtn) return;
         submitBtn.disabled = isLoading;
         if (isLoading) {
             submitBtn.dataset.originalHtml = submitBtn.innerHTML;
@@ -114,7 +102,11 @@
         }
     }
 
+    let delegationBound = false;
+
     function attachGlobalClickDelegation() {
+        if (delegationBound) return;
+        delegationBound = true;
         document.addEventListener("click", (e) => {
             const widgets = root.AmmonlyRecordFormWidgets;
             if (!widgets) {
@@ -294,6 +286,14 @@
         return actual === expected;
     }
 
+    function syncFieldDepRowVisibility(row, action, matched) {
+        if (!row || (action !== "hide" && action !== "show")) return;
+        const hideByDep = action === "hide" ? matched : !matched;
+        row.dataset.depHidden = hideByDep ? "1" : "0";
+        const hideExtra = row.dataset.prefHidden === "1" || row.classList.contains("engine-summary-hidden");
+        row.classList.toggle("d-none", hideByDep || hideExtra);
+    }
+
     function applySingleFieldDepRule(form, rule, readVal) {
         const src = String(rule.source_field || rule.controlling_field || "").trim();
         const tgt = String(rule.target_field || "").trim();
@@ -301,10 +301,9 @@
         const matched = matchesFieldDepRule(rule, readVal(src));
         const action = String(rule.action || rule.effect || "").toLowerCase();
         const selector = `[data-field-row="${CSS.escape(tgt)}"], [data-field-key="${CSS.escape(tgt)}"]`;
-        const row = form.querySelector(selector)?.closest(".engine-field-row, .mb-2, .col-12") || null;
-        if (action === "hide" || action === "show") {
-            row?.classList.toggle("d-none", action === "hide" ? matched : !matched);
-        }
+        const row = form.querySelector(selector)
+            ?.closest(".js-engine-field-row, .engine-field-row, .mb-2, .col-12") || null;
+        syncFieldDepRowVisibility(row, action, matched);
         const input = form.querySelector(`[name="${CSS.escape(tgt)}"]`);
         if ((action === "mandatory" || action === "require" || rule.is_mandatory) && input) {
             input.required = matched;
@@ -361,11 +360,12 @@
                 console.warn("[AmmonlyRecordForm] TomSelect init warning:", err);
             }
         }
-        if (document.getElementById("engine-record-form-col")) {
+        const formCol = document.getElementById("engine-record-form-col");
+        const tabsCol = document.getElementById("engine-record-tabs-col");
+        const hasCalSplit = Boolean(tabsCol?.querySelector?.('[data-cal-split-preview="1"]'));
+        if (formCol && !hasCalSplit && formCol.querySelector?.(".engine-layout-mode-group")) {
             let savedMode = "docked";
-            try {
-                savedMode = localStorage.getItem("ammonly_create_page_layout_mode") || "docked";
-            } catch (err) {
+            try { savedMode = localStorage.getItem("ammonly_create_page_layout_mode") || "docked"; } catch (err) {
                 globalThis.AmmonlyDebug?.(err);
             }
             applyPageLayoutMode(savedMode);
@@ -373,19 +373,18 @@
         attachGlobalClickDelegation();
     }
 
-    if (document.readyState === "loading") {
-        document.addEventListener("DOMContentLoaded", init);
-    } else {
-        init();
-    }
+    if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", init);
+    else init();
 
-    document.addEventListener("htmx:afterOnLoad", (e) => {
-        const modalForm = e.detail?.target?.querySelector?.("form")
-            || e.detail?.elt?.querySelector?.("form");
-        if (modalForm) {
-            initForm(modalForm);
-        }
-    });
+    const handleDynamicSwap = (e) => {
+        const scope = e?.detail?.target || e?.detail?.elt || e?.target || document;
+        const modalForm = scope?.querySelector?.("form[data-module]:not([id*='filter'])");
+        if (modalForm) initForm(modalForm);
+        else init();
+    };
+    document.addEventListener("htmx:afterOnLoad", handleDynamicSwap);
+    document.addEventListener("htmx:afterSwap", handleDynamicSwap);
+    document.addEventListener("amm:surfaceSwapped", () => init());
 
     root.AmmonlyRecordForm = Object.freeze({
         init,

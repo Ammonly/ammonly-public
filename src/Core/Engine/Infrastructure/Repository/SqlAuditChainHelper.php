@@ -62,9 +62,12 @@ final readonly class SqlAuditChainHelper
     /**
      * Executes a hash-chained audit write atomically inside a transaction when none is active.
      *
+     * Fails closed (rethrows `PDOException`) whenever the target audit table exists so mutations cannot commit
+     * without an AU-9 audit record; tolerates missing audit tables only in minimal isolated test schemas.
+     *
      * @param callable(): ?string $writer Returns the newly written latest hash, or null when skipped.
      */
-    public function runAtomicChainWrite(callable $writer): ?string
+    public function runAtomicChainWrite(callable $writer, ?string $fullAuditTableName = null): ?string
     {
         $startedTx = false;
         try {
@@ -77,9 +80,13 @@ final readonly class SqlAuditChainHelper
             return $newHash;
         } catch (\PDOException $e) {
             $this->rollBackIfOwned($startedTx);
-            error_log($e->getMessage());
+            if ($this->isMissingTableException($e, $fullAuditTableName)) {
+                error_log($e->getMessage());
 
-            return null;
+                return null;
+            }
+
+            throw $e;
         }
     }
 
@@ -142,5 +149,25 @@ final readonly class SqlAuditChainHelper
         if ($startedTx && $this->pdo->inTransaction()) {
             $this->pdo->rollBack();
         }
+    }
+
+    private function isMissingTableException(\PDOException $e, ?string $fullAuditTableName): bool
+    {
+        $msg = strtolower($e->getMessage());
+        $sqlState = strtoupper((string) $e->getCode());
+        if ($sqlState === '42S02'
+            || str_contains($msg, 'no such table')
+            || (str_contains($msg, 'table') && str_contains($msg, "doesn't exist"))
+        ) {
+            return true;
+        }
+        if ($fullAuditTableName !== null && SqlIdentifierValidator::isValid($fullAuditTableName)) {
+            return !\App\Core\Engine\Infrastructure\Schema\SqlTableSchemaHelper::tableExists(
+                $this->pdo,
+                $fullAuditTableName
+            );
+        }
+
+        return false;
     }
 }

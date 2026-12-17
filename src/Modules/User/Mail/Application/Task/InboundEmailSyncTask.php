@@ -10,21 +10,16 @@ defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
 use App\Core\Cron\Domain\Contract\CronTaskInterface;
 use App\Core\Database\MultiDbRouter;
-use App\Core\Engine\Infrastructure\Repository\SqlAuditRepository;
-use App\Core\Engine\Infrastructure\Settings\EngineSettings;
-use App\Core\Event\SystemEventDispatcher;
+use App\Core\Event\SystemEventDispatcherFactory;
 use App\Core\Security\Encryption\AesGcmEncryptionService;
 use App\Core\Tier\Application\Service\TierPrefixResolver;
-use App\Modules\Automation\Application\Listener\WorkflowRecordLifecycleListener;
-use App\Modules\Automation\Application\Service\WorkflowDagEngine;
-use App\Modules\Automation\Infrastructure\Repository\SqlWorkflowRepository;
 use App\Modules\Mail\Application\Contract\InboundEmailSyncServiceInterface;
 use App\Modules\Mail\Application\Service\InboundEmailSyncService;
 use App\Modules\Mail\Infrastructure\Protocol\MailProtocolDriverRegistry;
 use App\Modules\Mail\Infrastructure\Repository\SqlMailRepository;
 use App\Shared\Infrastructure\Config\InstallerConfigLoader;
-use PDO;
 use Exception;
+use PDO;
 
 /**
  * Background Cron Task for Inbound Email Polling & Workflow Triggering.
@@ -64,12 +59,7 @@ final class InboundEmailSyncTask implements CronTaskInterface
         $encryption = new AesGcmEncryptionService();
         $driverRegistry = new MailProtocolDriverRegistry();
 
-        $auditRepo = new SqlAuditRepository($resolvedPdo, $prefix);
-        $engineSettings = new EngineSettings($resolvedPdo, $prefix);
-        $workflowRepo = new SqlWorkflowRepository($resolvedPdo, $prefix);
-        $workflowEngine = new WorkflowDagEngine($workflowRepo, $resolvedPdo, $prefix);
-        $workflowListener = new WorkflowRecordLifecycleListener($workflowEngine);
-        $dispatcher = new SystemEventDispatcher($auditRepo, $engineSettings, null, $workflowListener);
+        $dispatcher = SystemEventDispatcherFactory::createForPdo($resolvedPdo, $prefix);
 
         $this->syncService = new InboundEmailSyncService(
             $resolvedPdo,

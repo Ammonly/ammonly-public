@@ -216,7 +216,7 @@ final class UiTypeMetadataCatalog implements ResettableCacheInterface
         $category = (string) ($def['category'] ?? '');
 
         return in_array($category, ['text', 'textual', 'selection'], true)
-            || in_array($uitypeName, ['tags', 'virtual_composite', 'prefix_number'], true);
+            || in_array($uitypeName, ['tags', 'virtual_composite', 'virtual_relation_omnibox', 'prefix_number'], true);
     }
 
     /**

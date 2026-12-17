@@ -1,0 +1,392 @@
+{# For full copyright and license information, please see the LICENSE.md file. #}
+
+{#
+  @file resources/templates/engine/record_360/_timeline_entry_card.twig
+  @description Renders a full-width, compact 360° Timeline entry card (`email`, `calendar`, `comment`,
+               `document`, `checklist`, or `audit`) with inline category icon, inverted read/unread
+               visual hierarchy, smart single-place date formatting, and hover/focus contextual actions.
+#}
+{% set item_type = item.type|default('comment') %}
+{% set raw_id = item.raw_id|default(0) %}
+{% set is_unread = item.is_unread|default(false) %}
+{% set read_cls = is_unread ? 'engine-r360-tl-card--unread' : 'engine-r360-tl-card--read' %}
+{% set i_cls = item.icon|default(
+    item_type == 'email' ? 'bi-envelope-paper-fill'
+    : (item_type == 'calendar' ? 'bi-calendar-event-fill'
+        : (item_type == 'document' ? 'bi-file-earmark-richtext-fill' : 'bi-chat-left-text-fill'))
+)|e('html_attr') %}
+{% set when_raw = item.occurred_at|default('')|slice(0, 16) %}
+{% set date_desc = item.date_desc|default({}) %}
+{% set date_tooltip = date_desc.iso_tooltip|default(when_raw) %}
+{% set author_txt = item.author_name|default('System') %}
+{% set author_uname = item.author_username|default('') %}
+{% set snippet_txt = item.snippet|default(
+    item_type in ['comment', 'checklist'] ? item.summary|default('') : ''
+) %}
+{% set full_body = item.preview_body|default(
+    snippet_txt != '' ? snippet_txt : item.summary|default('')
+) %}
+{% set rec_raw_url = item.record_url|default('') %}
+{% set needs_prefix = rec_raw_url != '' and current_base and not (rec_raw_url starts with current_base) %}
+{% set rec_full_url = needs_prefix ? (current_base ~ rec_raw_url) : rec_raw_url %}
+{% set type_lbl = type_labels[item_type]|default(item_type|capitalize) %}
+{% set can_edit_item = item.can_edit_entry|default(false) %}
+{% set meta_prim = item_type == 'email'
+    ? (item.from_label|default('') != ''
+        ? (('r360_mail_from'|trans('app')|default('From')) ~ ': ' ~ item.from_label) : '')
+    : (item_type == 'calendar'
+        ? (item.date_range|default(when_raw))
+        : (item_type == 'document' ? item.summary|default('') : '')) %}
+{% set meta_sec = item_type == 'email' and item.to_label|default('') != ''
+    ? (('r360_mail_to'|trans('app')|default('To')) ~ ': ' ~ item.to_label)
+    : (item_type == 'calendar' and item.location|default('') != ''
+        ? (('Location'|trans('field')|default('Location')) ~ ': ' ~ item.location) : '') %}
+{% set lbl_unread_dot = 'r360_unread_entry'|trans('app')|default('Unread change') %}
+
+{% if item_type in ['audit', 'checklist'] %}
+    {# Single-Row Compact Audit / Checklist Entry #}
+    <div class="engine-r360-timeline-item engine-r360-timeline-item--{{ item_type|e('html_attr') }}"
+         data-r360-timeline-type="{{ item_type|e('html_attr') }}"
+         data-r360-unread="{{ is_unread ? '1' : '0' }}">
+        <div class="engine-r360-tl-card engine-r360-tl-card--compact
+                    engine-r360-tl-card--{{ item_type|e('html_attr') }} {{ read_cls }}">
+            <div class="d-flex align-items-center justify-content-between gap-2">
+                <div class="d-flex flex-wrap align-items-center gap-1 min-w-0 small">
+                    <span class="engine-r360-tl-inline-icon engine-r360-tl-inline-icon--{{ item_type|e('html_attr') }}"
+                          title="{{ type_lbl|e('html_attr') }}"
+                          aria-hidden="true">
+                        <i class="bi {{ i_cls }}"></i>
+                    </span>
+                    {% if item_type == 'checklist' %}
+                        <span class="{{ is_unread ? 'fw-semibold text-body' : 'fw-medium text-body' }}">
+                            {{ item.title|default('Checklist')|e('html') }}
+                        </span>
+                        <span class="text-body-secondary">· {{ author_txt|e('html') }}</span>
+                        {% if snippet_txt|trim != '' %}
+                            <span class="text-body-secondary text-truncate">— {{ snippet_txt|e('html') }}</span>
+                        {% endif %}
+                    {% else %}
+                        <span class="fw-medium text-body">{{ author_txt|e('html') }}</span>
+                        <span class="text-body-secondary">·</span>
+                        <span class="text-body-secondary">
+                            {{ item.summary|default(item.title|default('Updated'))|e('html') }}
+                        </span>
+                    {% endif %}
+                </div>
+                <div class="d-flex align-items-center gap-1 flex-shrink-0">
+                    {% if is_unread %}
+                        <span class="engine-r360-tl-unread-dot"
+                              data-r360-role="unread-dot"
+                              title="{{ lbl_unread_dot|e('html_attr') }}"
+                              aria-label="{{ lbl_unread_dot|e('html_attr') }}"></span>
+                    {% endif %}
+                    <span class="text-body-secondary fs-xs engine-r360-tabular text-nowrap"
+                          title="{{ date_tooltip|e('html_attr') }}">
+                        {% include 'engine/record_360/_timeline_date_label.twig' with {
+                            'date_desc': date_desc,
+                            'fallback': when_raw
+                        } only %}
+                    </span>
+                </div>
+            </div>
+        </div>
+    </div>
+{% else %}
+    {# Full-Width Compact Communication / Activity / Document Card #}
+    {% set heading_txt = item_type == 'comment'
+        ? author_txt
+        : (item.title|default('Activity')) %}
+    <div class="engine-r360-timeline-item engine-r360-timeline-item--{{ item_type|e('html_attr') }}"
+         data-r360-timeline-type="{{ item_type|e('html_attr') }}"
+         data-r360-entry-id="{{ raw_id }}"
+         data-r360-unread="{{ is_unread ? '1' : '0' }}">
+        <div class="engine-r360-tl-card engine-r360-tl-card--{{ item_type|e('html_attr') }} {{ read_cls }}">
+            {# Row 1: Inline Category Icon + Title/Author + Status Chips | Smart Date + Hover Action Strip #}
+            <div class="d-flex align-items-center justify-content-between gap-2">
+                <div class="d-flex flex-wrap align-items-center gap-1 min-w-0">
+                    <span class="engine-r360-tl-inline-icon engine-r360-tl-inline-icon--{{ item_type|e('html_attr') }}"
+                          title="{{ type_lbl|e('html_attr') }}"
+                          aria-hidden="true">
+                        <i class="bi {{ i_cls }}"></i>
+                    </span>
+                    <span class="{{ is_unread ? 'fw-bold' : 'fw-semibold' }} text-body engine-r360-tl-title text-break">
+                        {{ heading_txt|e('html') }}
+                    </span>
+
+                    {% if item_type == 'email' %}
+                        {% if item.direction|default('') != '' %}
+                            <span class="badge bg-azure-subtle text-azure-emphasis border border-azure-subtle fs-xs">
+                                {{ item.direction == 'outbound'
+                                    ? ('r360_mail_outbound'|trans('app')|default('Sent'))
+                                    : ('r360_mail_inbound'|trans('app')|default('Received')) }}
+                            </span>
+                        {% endif %}
+                        {% if item.attachments_count|default(0) > 0 %}
+                            <span class="badge bg-secondary-subtle text-secondary-emphasis
+                                         border border-secondary-subtle fs-xs">
+                                <i class="bi bi-paperclip" aria-hidden="true"></i>
+                                {{ item.attachments_count }}
+                            </span>
+                        {% endif %}
+                    {% elseif item_type == 'calendar' %}
+                        {% set cal_st = item.status_code|default('') %}
+                        {% set is_done = item.is_completed|default(cal_st == 'completed') %}
+                        {% set is_ovd = date_desc.is_overdue|default(false) %}
+                        {% set cal_col = is_done ? 'success' : (is_ovd ? 'danger' : 'warning') %}
+                        {% if cal_st != '' %}
+                            <span class="badge bg-{{ cal_col }}-subtle text-{{ cal_col }}-emphasis
+                                         border border-{{ cal_col }}-subtle fs-xs"
+                                  data-r360-role="cal-status-badge">{{
+                                cal_st|trans('picklist')|default(cal_st)|e('html')
+                            }}</span>
+                        {% endif %}
+                        {% if is_ovd and not is_done %}
+                            <span class="badge bg-danger-subtle text-danger-emphasis border border-danger-subtle fs-xs">
+                                {{- 'r360_overdue_badge'|trans('app')|default('Overdue') -}}
+                            </span>
+                        {% endif %}
+                    {% elseif item_type == 'document' %}
+                        {% set doc_ext = item.doc_extension|default('') %}
+                        {% set doc_ver = item.doc_version|default('') %}
+                        {% if doc_ext != '' or doc_ver != '' %}
+                            <span class="badge bg-purple-lt text-purple font-monospace fs-xs">
+                                {{- doc_ext -}}
+                                {{- (doc_ext != '' and doc_ver != '') ? ' · ' : '' -}}
+                                {{- doc_ver != '' ? ('v' ~ (doc_ver|trim('vV'))) : '' -}}
+                            </span>
+                        {% endif %}
+                        {% if item.doc_status|default('') != '' %}
+                            <span class="badge bg-secondary-subtle text-secondary-emphasis
+                                         border border-secondary-subtle fs-xs">
+                                {{ item.doc_status|trans('picklist')|default(item.doc_status)|e('html') }}
+                            </span>
+                        {% endif %}
+                    {% elseif item_type == 'comment' %}
+                        {% if item.is_pinned|default(false) %}
+                            <span class="badge bg-warning-subtle text-warning-emphasis
+                                         border border-warning-subtle fs-xs"
+                                  data-r360-role="pin-badge">
+                                <i class="bi bi-pin-angle-fill me-1" aria-hidden="true"></i>
+                                {{- 'Pinned'|trans('app')|default('Pinned') -}}
+                            </span>
+                        {% endif %}
+                        {% if item.doc_ref_label|default('') != '' %}
+                            <span class="badge bg-purple-lt text-purple fs-xs">
+                                <i class="bi bi-file-earmark-text me-1" aria-hidden="true"></i>
+                                {{- item.doc_ref_label|e('html') -}}
+                            </span>
+                        {% endif %}
+                    {% endif %}
+                </div>
+
+                {# Right Side: Unread Dot + Single Compact Date + Hover/Focus Contextual Actions #}
+                <div class="d-flex align-items-center gap-1 flex-shrink-0">
+                    <div class="engine-r360-tl-hover-actions hstack gap-1">
+                        {% if item_type == 'calendar' and raw_id > 0 and can_edit_item %}
+                            {% if not item.is_completed|default(false) %}
+                                {% set lbl_done = 'r360_mark_done'|trans('app')|default('Complete') %}
+                                <button type="button" class="btn btn-icon btn-xs btn-ghost-success"
+                                        data-r360-entry-action="complete-calendar" data-event-id="{{ raw_id }}"
+                                        data-event-title="{{ item.title|default('Activity')|e('html_attr') }}"
+                                        title="{{ lbl_done|e('html_attr') }}"
+                                        aria-label="{{ lbl_done|e('html_attr') }}">
+                                    <i class="bi bi-check2-circle" aria-hidden="true"></i>
+                                </button>
+                            {% endif %}
+                            {% set lbl_resched = 'r360_reschedule_title'|trans('app')|default('Reschedule') %}
+                            <button type="button" class="btn btn-icon btn-xs btn-ghost-primary"
+                                    data-r360-entry-action="reschedule-calendar" data-event-id="{{ raw_id }}"
+                                    data-event-title="{{ item.title|default('Activity')|e('html_attr') }}"
+                                    data-start-date="{{ item.start_date_raw|default('')|e('html_attr') }}"
+                                    data-end-date="{{ item.end_date_raw|default('')|e('html_attr') }}"
+                                    title="{{ lbl_resched|e('html_attr') }}"
+                                    aria-label="{{ lbl_resched|e('html_attr') }}">
+                                <i class="bi bi-calendar-range" aria-hidden="true"></i>
+                            </button>
+                        {% elseif item_type == 'email' and can_mail|default(false) %}
+                            {% set lbl_reply = 'Reply'|trans('app')|default('Reply') %}
+                            {% set lbl_fwd = 'Forward'|trans('app')|default('Forward') %}
+                            {% set reply_addr = item.direction|default('') == 'outbound'
+                                ? item.to_label|default('') : item.from_email|default('') %}
+                            <button type="button" class="btn btn-icon btn-xs btn-ghost-primary"
+                                    data-r360-entry-action="reply-email"
+                                    data-email-to="{{ reply_addr|e('html_attr') }}"
+                                    data-email-subject="{{ item.title|default('')|e('html_attr') }}"
+                                    data-email-from="{{ item.from_label|default('')|e('html_attr') }}"
+                                    data-email-when="{{ date_tooltip|e('html_attr') }}"
+                                    data-email-body="{{ full_body|e('html_attr') }}"
+                                    data-in-reply-to="{{ item.message_id|default('')|e('html_attr') }}"
+                                    title="{{ lbl_reply|e('html_attr') }}" aria-label="{{ lbl_reply|e('html_attr') }}">
+                                <i class="bi bi-reply" aria-hidden="true"></i>
+                            </button>
+                            <button type="button" class="btn btn-icon btn-xs btn-ghost-secondary"
+                                    data-r360-entry-action="forward-email"
+                                    data-email-subject="{{ item.title|default('')|e('html_attr') }}"
+                                    data-email-from="{{ item.from_label|default('')|e('html_attr') }}"
+                                    data-email-to="{{ item.to_label|default('')|e('html_attr') }}"
+                                    data-email-when="{{ date_tooltip|e('html_attr') }}"
+                                    data-email-body="{{ full_body|e('html_attr') }}"
+                                    title="{{ lbl_fwd|e('html_attr') }}" aria-label="{{ lbl_fwd|e('html_attr') }}">
+                                <i class="bi bi-forward" aria-hidden="true"></i>
+                            </button>
+                        {% elseif item_type == 'document' and raw_id > 0 %}
+                            {% if can_mail|default(false) %}
+                                {% set lbl_md = 'r360_send_doc_email'|trans('app')|default('Send document via email') %}
+                                <button type="button" class="btn btn-icon btn-xs btn-ghost-primary"
+                                        data-r360-entry-action="email-document" data-document-id="{{ raw_id }}"
+                                        data-document-title="{{ item.title|default('')|e('html_attr') }}"
+                                        title="{{ lbl_md|e('html_attr') }}" aria-label="{{ lbl_md|e('html_attr') }}">
+                                    <i class="bi bi-envelope-arrow-up" aria-hidden="true"></i>
+                                </button>
+                            {% endif %}
+                            {% if can_note|default(false) %}
+                                {% set lbl_nd = 'r360_note_on_document'|trans('app')
+                                    |default('Add note referencing document') %}
+                                <button type="button" class="btn btn-icon btn-xs btn-ghost-secondary"
+                                        data-r360-entry-action="note-on-document" data-document-id="{{ raw_id }}"
+                                        data-document-title="{{ item.title|default('')|e('html_attr') }}"
+                                        title="{{ lbl_nd|e('html_attr') }}" aria-label="{{ lbl_nd|e('html_attr') }}">
+                                    <i class="bi bi-chat-left-quote" aria-hidden="true"></i>
+                                </button>
+                            {% endif %}
+                        {% elseif item_type == 'comment' %}
+                            {% if can_note|default(false) %}
+                                {% set lbl_rn = 'r360_reply_note'|trans('app')|default('Reply with note') %}
+                                <button type="button" class="btn btn-icon btn-xs btn-ghost-primary"
+                                        data-r360-entry-action="reply-note"
+                                        data-author-username="{{ author_uname|e('html_attr') }}"
+                                        data-author-name="{{ author_txt|e('html_attr') }}"
+                                        title="{{ lbl_rn|e('html_attr') }}" aria-label="{{ lbl_rn|e('html_attr') }}">
+                                    <i class="bi bi-reply" aria-hidden="true"></i>
+                                </button>
+                            {% endif %}
+                            {% if can_edit_item and raw_id > 0 %}
+                                {% set lbl_pin = 'r360_toggle_pin'|trans('app')|default('Pin / unpin note') %}
+                                <button type="button" class="btn btn-icon btn-xs btn-ghost-warning"
+                                        data-r360-entry-action="pin-note" data-comment-id="{{ raw_id }}"
+                                        title="{{ lbl_pin|e('html_attr') }}" aria-label="{{ lbl_pin|e('html_attr') }}">
+                                    <i class="bi {{ item.is_pinned|default(false)
+                                        ? 'bi-pin-angle-fill' : 'bi-pin-angle' }}" aria-hidden="true"></i>
+                                </button>
+                            {% endif %}
+                        {% endif %}
+
+                        <button type="button" class="btn btn-icon btn-xs btn-ghost-secondary"
+                                data-r360-preview-trigger="1"
+                                data-preview-type="{{ item_type|e('html_attr') }}"
+                                data-preview-type-label="{{ type_lbl|e('html_attr') }}"
+                                data-preview-icon="bi {{ i_cls }}"
+                                data-preview-title="{{ (item.title|default(heading_txt))|e('html_attr') }}"
+                                data-preview-author="{{ author_txt|e('html_attr') }}"
+                                data-preview-when="{{ date_tooltip|e('html_attr') }}"
+                                data-preview-meta-primary="{{ meta_prim|e('html_attr') }}"
+                                data-preview-meta-secondary="{{ meta_sec|e('html_attr') }}"
+                                data-preview-body="{{ full_body|e('html_attr') }}"
+                                data-preview-url="{{ rec_full_url|e('html_attr') }}"
+                                title="{{ lbl_preview|e('html_attr') }}" aria-label="{{ lbl_preview|e('html_attr') }}">
+                            <i class="bi bi-eye" aria-hidden="true"></i>
+                        </button>
+                        {% if rec_full_url != '' %}
+                            <a href="{{ rec_full_url|e('html_attr') }}" class="btn btn-icon btn-xs btn-ghost-secondary"
+                               title="{{ lbl_open_rec|e('html_attr') }}" aria-label="{{ lbl_open_rec|e('html_attr') }}">
+                                <i class="bi bi-box-arrow-up-right" aria-hidden="true"></i>
+                            </a>
+                        {% endif %}
+                    </div>
+
+                    {% if is_unread %}
+                        <span class="engine-r360-tl-unread-dot"
+                              data-r360-role="unread-dot"
+                              title="{{ lbl_unread_dot|e('html_attr') }}"
+                              aria-label="{{ lbl_unread_dot|e('html_attr') }}"></span>
+                    {% endif %}
+                    <span class="text-body-secondary fs-xs engine-r360-tabular text-nowrap"
+                          title="{{ date_tooltip|e('html_attr') }}">
+                        {% include 'engine/record_360/_timeline_date_label.twig' with {
+                            'date_desc': date_desc,
+                            'fallback': when_raw
+                        } only %}
+                    </span>
+                </div>
+            </div>
+
+            {# Row 2: Dense, Zero-Empty-Line Context & Practical Content Preview #}
+            {% if item_type == 'comment' %}
+                {% if snippet_txt|trim != '' %}
+                    <div class="engine-r360-tl-body-line mt-1 text-body text-break" data-r360-snippet-open="1">
+                        {{ snippet_txt|e('html') }}
+                    </div>
+                {% endif %}
+            {% else %}
+                <div class="engine-r360-tl-meta d-flex flex-wrap align-items-center gap-2 mt-1">
+                    {% if item_type == 'email' %}
+                        {% if item.from_label|default('') != '' %}
+                            <span class="text-truncate fw-medium text-body">{{ item.from_label|e('html') }}</span>
+                        {% endif %}
+                        {% if item.to_label|default('') != '' %}
+                            <i class="bi bi-arrow-right-short text-body-secondary" aria-hidden="true"></i>
+                            <span class="text-truncate">{{ item.to_label|e('html') }}</span>
+                        {% endif %}
+                        {% if item.cc_label|default('') != '' %}
+                            <span class="text-truncate text-body-secondary">
+                                (CC: {{ item.cc_label|e('html') }})
+                            </span>
+                        {% endif %}
+                    {% elseif item_type == 'calendar' %}
+                        <span class="d-inline-flex align-items-center gap-1">
+                            <i class="bi bi-person" aria-hidden="true"></i>
+                            <span>{{ author_txt|e('html') }}</span>
+                        </span>
+                        {% if item.event_type|default('') != '' %}
+                            <span>·</span>
+                            <span>{{ item.event_type|trans('picklist')|default(item.event_type)|e('html') }}</span>
+                        {% endif %}
+                        {% if item.location|default('') != '' %}
+                            <span>·</span>
+                            <span class="d-inline-flex align-items-center gap-1 text-truncate">
+                                <i class="bi bi-geo-alt" aria-hidden="true"></i>
+                                <span class="text-truncate">{{ item.location|e('html') }}</span>
+                            </span>
+                        {% endif %}
+                    {% elseif item_type == 'document' %}
+                        <span class="d-inline-flex align-items-center gap-1">
+                            <i class="bi bi-person" aria-hidden="true"></i>
+                            <span>{{ author_txt|e('html') }}</span>
+                        </span>
+                        {% if item.doc_type|default('') != '' %}
+                            <span>·</span>
+                            <span>{{ item.doc_type|trans('picklist')|default(item.doc_type)|e('html') }}</span>
+                        {% endif %}
+                        {% if item.expiry_date|default('') != '' %}
+                            <span>·</span>
+                            <span class="engine-r360-tabular">
+                                {{ 'Expiry Date'|trans('field')|default('Valid until') }}:
+                                {{ item.expiry_date|e('html') }}
+                            </span>
+                        {% endif %}
+                    {% endif %}
+
+                    {% if item.is_rollup|default(false) %}
+                        {% set raw_orig = item.origin_url|default('') %}
+                        {% set orig_url = (current_base and not (raw_orig starts with current_base))
+                            ? (current_base ~ raw_orig) : raw_orig %}
+                        <a href="{{ orig_url|e('html_attr') }}"
+                           class="badge bg-azure-lt text-azure text-decoration-none">
+                            <i class="bi bi-arrow-return-right me-1" aria-hidden="true"></i>
+                            {{- item.origin_module_label|default('')|trans('module')
+                                |default(item.origin_module_label|default(''))|e('html') }}:
+                            {{ item.origin_title|default('')|e('html') -}}
+                        </a>
+                    {% endif %}
+                </div>
+
+                {% if snippet_txt|trim != '' %}
+                    <div class="engine-r360-tl-body-line mt-1 text-body-secondary text-break"
+                         data-r360-snippet-open="1">
+                        {{ snippet_txt|e('html') }}
+                    </div>
+                {% endif %}
+            {% endif %}
+        </div>
+    </div>
+{% endif %}

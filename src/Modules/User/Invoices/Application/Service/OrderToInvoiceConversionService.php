@@ -13,6 +13,7 @@ use App\Core\Engine\Domain\Exception\PermissionDeniedException;
 use App\Core\Engine\Domain\Exception\RecordNotFoundException;
 use App\Core\Engine\Domain\Model\PermissionContext;
 use App\Core\Tier\Domain\Model\AppTier;
+use App\Modules\Integrations\Domain\Contract\ExchangeRatesProviderInterface;
 use App\Modules\User\Invoices\Application\Security\InvoiceRecordAuthorizationGuard;
 use App\Modules\User\Invoices\Domain\Enum\CalculationBasis;
 use App\Modules\User\Invoices\Domain\Enum\InvoiceKind;
@@ -42,6 +43,7 @@ final readonly class OrderToInvoiceConversionService
         private InvoiceTaxSummaryCalculator $calculator = new InvoiceTaxSummaryCalculator(),
         private ?PermissionGuard $permissionGuard = null,
         ?InvoicePartySnapshotResolver $partyResolver = null,
+        private ?ExchangeRatesProviderInterface $exchangeRatesProvider = null,
     ) {
         $this->partyResolver = $partyResolver ?? new InvoicePartySnapshotResolver($repository);
     }
@@ -98,8 +100,14 @@ final readonly class OrderToInvoiceConversionService
                 $options
             );
 
-            $currency = strtoupper((string) ($order['currency'] ?? 'PLN'));
-            $exchangeRate = (string) ($order['exchange_rate'] ?? '1.000000');
+            $currency = $this->partyResolver->resolveOrderCurrency($order, $options, $sellerSnapshot);
+            [$exchangeRate, $rateDate, $rateTableNo] = $this->partyResolver->resolveFiscalExchangeRate(
+                $order,
+                $options,
+                $currency,
+                $sellerSnapshot,
+                $this->exchangeRatesProvider
+            );
             $summary = $this->calculator->calculate($lineInputs, $currency, $exchangeRate, $margin, $advanceDeducted);
 
             $draftNumber = sprintf('DRAFT-%d-%s', $orderId, strtoupper(bin2hex(random_bytes(3))));
@@ -116,6 +124,8 @@ final readonly class OrderToInvoiceConversionService
                     'margin' => $margin,
                     'currency' => $currency,
                     'exchange_rate' => $exchangeRate,
+                    'currency_rate_date' => $rateDate,
+                    'currency_table_no' => $rateTableNo,
                     'advance_deducted' => $advanceDeducted,
                     'seller' => $sellerSnapshot,
                     'buyer' => $buyerSnapshot,
@@ -199,6 +209,8 @@ final readonly class OrderToInvoiceConversionService
             'currency' => (string) $meta['currency'],
             'currency_id' => (int) ($order['currency_id'] ?? 1),
             'exchange_rate' => (string) $meta['exchange_rate'],
+            'currency_rate_date' => $meta['currency_rate_date'] ?? null,
+            'currency_table_no' => $meta['currency_table_no'] ?? null,
             'subtotal' => $summary->subtotalNet,
             'discount_total' => $summary->discountTotal,
             'tax_total' => $summary->taxTotal,
@@ -259,7 +271,7 @@ final readonly class OrderToInvoiceConversionService
                 ]);
             }
 
-            $defaultTaxPct = isset($orderLines[0]['tax_percent']) ? (string) $orderLines[0]['tax_percent'] : '23.00';
+            $defaultTaxPct = isset($orderLines[0]['tax_percent']) ? (string) $orderLines[0]['tax_percent'] : '0.00';
             $defaultTaxCode = isset($orderLines[0]['tax_code']) && $orderLines[0]['tax_code'] !== ''
                 ? (string) $orderLines[0]['tax_code']
                 : rtrim(rtrim($defaultTaxPct, '0'), '.');

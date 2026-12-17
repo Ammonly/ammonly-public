@@ -139,6 +139,13 @@ final readonly class ModulePlaneMethodGenerator
             $this->buildDef($ctx, "engine.{$mod}.relation_options", 'GET', "{$base}/relation-options", 'view'),
             $this->buildDef($ctx, "engine.{$mod}.timeline", 'GET', "{$base}/{id}/timeline", 'view'),
             $this->buildDef($ctx, "engine.{$mod}.activity_stream", 'GET', "{$base}/{id}/activity-stream", 'view'),
+            $this->buildDef(
+                $ctx,
+                "engine.{$mod}.mark_timeline_read",
+                'POST',
+                "{$base}/{id}/mark-timeline-read",
+                'view'
+            ),
             $this->buildDef($ctx, "engine.{$mod}.quick_note", 'POST', "{$base}/{id}/quick-note", 'edit'),
             $this->buildDef($ctx, "engine.{$mod}.duplicates", 'GET', "{$base}/{id}/duplicates", 'view'),
             $this->buildDef($ctx, "engine.{$mod}.merge", 'POST', "{$base}/{id}/merge", 'edit'),

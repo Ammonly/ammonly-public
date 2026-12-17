@@ -194,13 +194,16 @@ final readonly class SecurityFilterClauseBuilder
             $sharedTable = $this->coOwnerBuilder->resolveSharedEmailsTable($module);
             if ($sharedTable !== '') {
                 $params[":{$prefix}_semail"] = strtolower(trim($context->actorEmail));
-                $params[":{$prefix}_smod"] = $module->name;
+                $smodParam = str_ends_with($sharedTable, '_shared') ? null : ":{$prefix}_smod";
+                if ($smodParam !== null) {
+                    $params[$smodParam] = $module->name;
+                }
                 $parts[] = $this->coOwnerBuilder->buildSharedEmailsSubquery(
                     $sharedTable,
                     $alias,
                     "{$subAlias}_se",
                     ":{$prefix}_semail",
-                    ":{$prefix}_smod"
+                    $smodParam
                 );
             }
         }
@@ -261,6 +264,15 @@ final readonly class SecurityFilterClauseBuilder
         array &$parts,
     ): void {
         $coTable = $this->resolveCoOwnersTable($module);
+        $pdo = $this->coOwnerBuilder->getPdo();
+        if (
+            $coTable === ''
+            || ($pdo !== null
+                && (string) $pdo->getAttribute(PDO::ATTR_DRIVER_NAME) !== ''
+                && !\App\Core\Engine\Infrastructure\Schema\SqlTableSchemaHelper::tableExists($pdo, $coTable))
+        ) {
+            return;
+        }
         $params[":{$prefix}_uid2"] = $context->actorUserId;
         $modParam = str_ends_with($coTable, 'core_record_co_owners') ? ":{$prefix}_mod" : null;
         if ($modParam !== null) {

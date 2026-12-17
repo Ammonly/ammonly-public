@@ -8,6 +8,7 @@ namespace App\Core\Security\Middleware;
 
 defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
+use App\Core\Api\Application\Security\ApiKeyAccessPolicyValidator;
 use App\Core\Api\Domain\Repository\ApiKeyRepositoryInterface;
 use App\Core\Api\Presentation\Web\OpenApiDocController;
 use App\Core\Bootstrap\Configurator\SecurityAndTemplateConfigurator;
@@ -48,6 +49,7 @@ final readonly class GlobalAuthenticationMiddleware implements MiddlewareInterfa
         '/sitemap.xml',
         '/feed.xml',
         '/google-shopping.xml',
+        '/manifest.webmanifest',
         '/login',
         '/forgot-password',
         '/reset-password',
@@ -70,6 +72,8 @@ final readonly class GlobalAuthenticationMiddleware implements MiddlewareInterfa
         '/.well-known/carddav',
     ];
 
+    private const string API_V1_PREFIX = '/api/v1/';
+
     private const array UNIVERSAL_PUBLIC_PREFIXES = [
         '/assets/',
         '/public/',
@@ -77,6 +81,7 @@ final readonly class GlobalAuthenticationMiddleware implements MiddlewareInterfa
 
     private TierAuthenticationPolicyRegistry $policyRegistry;
     private ?SessionInterface $session;
+    private ApiKeyAccessPolicyValidator $apiKeyValidator;
 
     /**
      * @param Psr17Factory $responseFactory PSR-17 response factory.
@@ -92,10 +97,12 @@ final readonly class GlobalAuthenticationMiddleware implements MiddlewareInterfa
         private ?string $systemApiToken = null,
         ?TierAuthenticationPolicyRegistry $policyRegistry = null,
         private ?ApiKeyRepositoryInterface $apiKeyRepository = null,
-        ?SessionInterface $session = null
+        ?SessionInterface $session = null,
+        ?ApiKeyAccessPolicyValidator $apiKeyValidator = null,
     ) {
         $this->policyRegistry = $policyRegistry ?? new TierAuthenticationPolicyRegistry();
         $this->session = $session ?? SecurityAndTemplateConfigurator::getActiveSession();
+        $this->apiKeyValidator = $apiKeyValidator ?? new ApiKeyAccessPolicyValidator();
     }
 
     /**
@@ -187,7 +194,7 @@ final readonly class GlobalAuthenticationMiddleware implements MiddlewareInterfa
             if ($sub === '') {
                 continue;
             }
-            $candidate = str_starts_with($sub, '/api/v1/')
+            $candidate = str_starts_with($sub, self::API_V1_PREFIX)
                 ? strtolower(rtrim($sub, '/'))
                 : strtolower(rtrim($basePrefix . ltrim($sub, '/'), '/'));
             if ($normalizedClean === $candidate) {
@@ -205,23 +212,36 @@ final readonly class GlobalAuthenticationMiddleware implements MiddlewareInterfa
         ServerRequestInterface $request,
         TierAuthenticationPolicyInterface $policy
     ): bool {
-        if (
-            (!$this->currentUser->isGuest() && $this->currentUser->getId() !== null)
-            || OpenApiDocController::isOpenApiDocumentationRequest($request)
-        ) {
+        if (OpenApiDocController::isOpenApiDocumentationRequest($request)) {
             return true;
         }
-
-        if (
-            $policy instanceof ShopAuthenticationPolicy
-            && $policy->isCustomerRoute($request->getUri()->getPath())
-            && $this->isShopCustomerAuthenticated($request)
-        ) {
-            return true;
+        if ($this->hasExplicitStatelessCredentials($request)) {
+            return $this->isValidRequestApiToken($request, $policy)
+                || $this->isVerifiedPanelInterTierRequest($request);
         }
 
-        return $this->isValidRequestApiToken($request, $policy)
+        $isSessionAuthenticated = (!$this->currentUser->isGuest() && $this->currentUser->getId() !== null)
+            || (
+                $policy instanceof ShopAuthenticationPolicy
+                && $policy->isCustomerRoute($request->getUri()->getPath())
+                && $this->isShopCustomerAuthenticated($request)
+            );
+
+        return $isSessionAuthenticated
+            || $this->isValidRequestApiToken($request, $policy)
             || $this->isVerifiedPanelInterTierRequest($request);
+    }
+
+    private function hasExplicitStatelessCredentials(ServerRequestInterface $request): bool
+    {
+        $hasTokenHeader = str_starts_with(trim($request->getHeaderLine('Authorization')), 'Bearer ')
+            || trim($request->getHeaderLine('X-API-Key')) !== '';
+        if ($hasTokenHeader) {
+            return true;
+        }
+
+        return str_starts_with($request->getUri()->getPath(), self::API_V1_PREFIX)
+            && trim($request->getHeaderLine('X-Signature')) !== '';
     }
 
     private function isVerifiedPanelInterTierRequest(ServerRequestInterface $request): bool
@@ -229,7 +249,7 @@ final readonly class GlobalAuthenticationMiddleware implements MiddlewareInterfa
         $sigHeader = trim($request->getHeaderLine('X-Signature'));
         $timestamp = (int) $request->getHeaderLine('X-Timestamp');
         $nonce = trim($request->getHeaderLine('X-Nonce'));
-        $hasSignedHeaders = str_starts_with($request->getUri()->getPath(), '/api/v1/')
+        $hasSignedHeaders = str_starts_with($request->getUri()->getPath(), self::API_V1_PREFIX)
             && strtolower(trim($request->getHeaderLine('X-Tier-Id'))) === AppTier::panel()->value
             && $sigHeader !== ''
             && $timestamp > 0
@@ -293,7 +313,9 @@ final readonly class GlobalAuthenticationMiddleware implements MiddlewareInterfa
         ServerRequestInterface $request,
         TierAuthenticationPolicyInterface $policy
     ): bool {
-        $token = $this->extractRequestApiToken($request);
+        $token = str_starts_with($request->getUri()->getPath(), self::API_V1_PREFIX)
+            ? $this->extractRequestApiToken($request)
+            : '';
         if ($token === '') {
             return false;
         }
@@ -311,9 +333,7 @@ final readonly class GlobalAuthenticationMiddleware implements MiddlewareInterfa
 
         $apiKey = $this->apiKeyRepository?->findByToken($token);
 
-        return $apiKey !== null
-            && $apiKey->isUsable()
-            && $apiKey->verifyClientSecret($request->getHeaderLine('X-API-Secret'));
+        return $this->apiKeyValidator->isPermitted($apiKey, $request);
     }
 
     private function isShopCustomerAuthenticated(ServerRequestInterface $request): bool

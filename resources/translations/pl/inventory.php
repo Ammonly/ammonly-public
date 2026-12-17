@@ -23,4 +23,5 @@ return [
     'Select' => 'Wybierz',
     'Service' => 'Usługa',
     'Services' => 'Usługi',
+    'gross' => 'brutto',
 ];

@@ -14,8 +14,10 @@ use App\Core\Sync\Domain\Model\SyncProfile;
 use App\Core\Sync\Domain\Repository\SyncAuditRepositoryInterface;
 use App\Core\Sync\Domain\Repository\SyncIdentityMapRepositoryInterface;
 use App\Core\Sync\Domain\Repository\SyncProfileRepositoryInterface;
+use App\Core\Sync\Infrastructure\Client\ClusterSyncPeerClientFactory;
 use App\Core\Sync\Infrastructure\Client\Dto\TierApiResponse;
 use App\Core\Sync\Infrastructure\Client\TierRestApiClientInterface;
+use App\Core\Tier\Domain\Model\AppTier;
 use DomainException;
 
 /**
@@ -43,6 +45,7 @@ final readonly class SyncOrchestratorService implements SyncOrchestratorServiceI
         private ?TierRestApiClientInterface $shopClient = null,
         private ?TierRestApiClientInterface $panelClient = null,
         ?SyncTargetMutationExecutor $mutationExecutor = null,
+        private ?ClusterSyncPeerClientFactory $peerClientFactory = null,
     ) {
         $this->mutationExecutor = $mutationExecutor ?? new SyncTargetMutationExecutor(
             $this->identityMap,
@@ -358,12 +361,27 @@ final readonly class SyncOrchestratorService implements SyncOrchestratorServiceI
 
     private function clientForTier(string $tier): TierRestApiClientInterface
     {
-        return match (strtolower(trim($tier))) {
+        $normalized = strtolower(trim($tier));
+
+        return match ($normalized) {
             'crm'      => $this->crmClient,
             'helpdesk' => $this->helpdeskClient,
             'shop'     => $this->shopClient ?? throw new DomainException('Shop peer API client is not configured.'),
             'panel'    => $this->panelClient ?? throw new DomainException('Panel peer API client is not configured.'),
-            default    => throw new DomainException(sprintf('Unsupported sync tier: %s', $tier)),
+            default    => $this->resolveCustomExtensionTierClient($normalized),
         };
+    }
+
+    private function resolveCustomExtensionTierClient(string $normalizedTier): TierRestApiClientInterface
+    {
+        $appTier = AppTier::tryFrom($normalizedTier);
+        $client = ($appTier !== null && $this->peerClientFactory !== null)
+            ? $this->peerClientFactory->createOptionalForTier($appTier)
+            : null;
+        if ($client !== null) {
+            return $client;
+        }
+
+        throw new DomainException(sprintf('Unsupported sync tier: %s', $normalizedTier));
     }
 }

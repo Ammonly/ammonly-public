@@ -8,7 +8,10 @@ namespace App\Modules\Shop\Customer\Application\DTO;
 
 defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
+use App\Shared\Domain\Validation\IbanValidator;
 use Yiisoft\Hydrator\Attribute\Parameter\Trim;
+use Yiisoft\Validator\Result;
+use Yiisoft\Validator\Rule\Callback;
 use Yiisoft\Validator\Rule\In;
 use Yiisoft\Validator\Rule\Length;
 use Yiisoft\Validator\Rule\Required;
@@ -56,7 +59,18 @@ final readonly class ShopCustomerTicketCreateDto
         public ?string $preferredResolution = null,
         #[Trim]
         #[Length(max: 42, skipOnEmpty: true)]
+        #[Callback(method: 'validateRefundIban', skipOnEmpty: true)]
         public ?string $refundIban = null,
     ) {
+    }
+
+    public function validateRefundIban(mixed $value): Result
+    {
+        $result = new Result();
+        if (is_string($value) && trim($value) !== '' && !IbanValidator::isValid($value)) {
+            $result->addError('Please enter a valid IBAN bank account number with country prefix.');
+        }
+
+        return $result;
     }
 }

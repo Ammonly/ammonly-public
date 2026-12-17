@@ -9,7 +9,7 @@
     <div class="card-header border-bottom py-2 px-3">
         <h4 class="card-title text-body mb-0">
             <i class="bi bi-layout-sidebar me-2 text-primary" aria-hidden="true"></i>
-            {{ 'menu_navigation_settings'|trans('menu')|default('Nawigacja i menu') }}
+            {{ 'menu_navigation_settings'|trans('menu')|default('Navigation and menu') }}
         </h4>
     </div>
     <div class="card-body p-3 d-flex flex-column gap-3">
@@ -44,54 +44,56 @@
 
 {# Number & Currency Formatting #}
 {% set fmtConfig = user_number_format_config() %}
+{% set preview_currency = fmtConfig.currency|default(base_currency|default('EUR')) %}
 <div class="card border shadow-sm rounded-3 flex-shrink-0">
     <div class="card-header border-bottom py-2 px-3">
         <h4 class="card-title text-body mb-0">
             <i class="bi bi-calculator me-2 text-success" aria-hidden="true"></i>
-            <span>Formatowanie liczb i walut</span>
+            <span>{{ 'profile.number_format_heading'|trans('app') }}</span>
         </h4>
     </div>
     <div class="card-body p-3 d-flex flex-column gap-3">
         <div class="d-flex align-items-center justify-content-between">
             <div>
-                <small class="text-secondary d-block">Format regionalny</small>
+                <small class="text-secondary d-block">{{ 'profile.regional_format_label'|trans('app') }}</small>
                 <span class="text-body fw-semibold" id="offcanvas-number-preset-label">
                     {% if fmtConfig.number_format_preset == 'pl_PL' %}
-                        {{ 'Poland (1 234,56 PLN)'|trans }}
+                        {{ 'profile.number_preset_pl'|trans('app') }}
                     {% elseif fmtConfig.number_format_preset == 'de_DE' %}
-                        Niemcy (1.234,56 €)
+                        {{ 'profile.number_preset_de'|trans('app') }}
                     {% elseif fmtConfig.number_format_preset == 'en_US' %}
-                        USA ($1,234.56)
+                        {{ 'profile.number_preset_us'|trans('app') }}
                     {% elseif fmtConfig.number_format_preset == 'en_GB' %}
-                        Wielka Brytania (£1,234.56)
+                        {{ 'profile.number_preset_gb'|trans('app') }}
                     {% elseif fmtConfig.number_format_preset == 'de_CH' %}
-                        Szwajcaria (1'234.56 CHF)
+                        {{ 'profile.number_preset_ch'|trans('app') }}
                     {% elseif fmtConfig.number_format_preset == 'fr_FR' %}
-                        Francja (1 234,56 €)
+                        {{ 'profile.number_preset_fr'|trans('app') }}
                     {% else %}
-                        Niestandardowy
+                        {{ 'profile.number_preset_custom'|trans('app') }}
                     {% endif %}
                 </span>
             </div>
             <span class="badge bg-success-subtle text-success-emphasis border border-success-subtle fw-semibold">
-                {{ 1234.50|user_currency('PLN') }}
+                {{ 1234.50|user_currency(preview_currency) }}
             </span>
         </div>
         <div class="pt-2 border-top">
             <div class="d-flex align-items-center justify-content-between text-secondary fs-5 mb-1">
                 <span>{{ 'Decimal separator:'|trans }}</span>
                 <span class="badge bg-body-tertiary text-body border">
-                    {{ fmtConfig.actual_decimal_sep == '.' ? 'Kropka (.)' : 'Przecinek (,)' }}
+                    {{ (fmtConfig.actual_decimal_sep == '.' ? 'profile.sep_dot' : 'profile.sep_comma')|trans('app') }}
                 </span>
             </div>
             <div class="d-flex align-items-center justify-content-between text-secondary fs-5">
                 <span>{{ 'Thousands separator:'|trans }}</span>
                 <span class="badge bg-body-tertiary text-body border">
-                    {% if fmtConfig.thousands_separator == 'dot' %}Kropka (.)
-                    {% elseif fmtConfig.thousands_separator == 'comma' %}Przecinek (,)
-                    {% elseif fmtConfig.thousands_separator == 'apostrophe' %}Apostrof (')
+                    {% if fmtConfig.thousands_separator == 'dot' %}{{ 'profile.sep_dot'|trans('app') }}
+                    {% elseif fmtConfig.thousands_separator == 'comma' %}{{ 'profile.sep_comma'|trans('app') }}
+                    {% elseif fmtConfig.thousands_separator == 'apostrophe' -%}
+                        {{ 'profile.sep_apostrophe'|trans('app') }}
                     {% elseif fmtConfig.thousands_separator == 'none' %}{{ 'None'|trans }}
-                    {% else %}Spacja
+                    {% else %}{{ 'profile.sep_space'|trans('app') }}
                     {% endif %}
                 </span>
             </div>
@@ -100,10 +102,10 @@
             <div class="small text-secondary mb-1">{{ 'Calculation preview:'|trans }}</div>
             <div class="d-flex flex-wrap gap-1">
                 <span class="badge bg-body-tertiary text-body border">
-                    Liczba: {{ 9876543.21|user_number }}
+                    {{ 'profile.preview_number_label'|trans('app') }} {{ 9876543.21|user_number }}
                 </span>
                 <span class="badge bg-body-tertiary text-body border">
-                    {{ 'Currency:'|trans }} {{ 9876543.21|user_currency('EUR') }}
+                    {{ 'Currency:'|trans }} {{ 9876543.21|user_currency(preview_currency) }}
                 </span>
             </div>
         </div>

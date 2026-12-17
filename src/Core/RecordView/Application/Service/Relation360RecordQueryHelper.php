@@ -27,6 +27,7 @@ final readonly class Relation360RecordQueryHelper
         'company_id'     => ['module' => 'companies', 'label' => 'Company', 'icon' => 'bi bi-building'],
         'contact_id'     => ['module' => 'contacts', 'label' => 'Contact', 'icon' => 'bi bi-person'],
         'partner_id'     => ['module' => 'partners', 'label' => 'Partner', 'icon' => 'bi bi-people'],
+        'supplier_id'    => ['module' => 'suppliers', 'label' => 'Supplier', 'icon' => 'bi bi-truck'],
         'opportunity_id' => ['module' => 'opportunities', 'label' => 'Opportunity', 'icon' => 'bi bi-bullseye'],
         'project_id'     => ['module' => 'projects', 'label' => 'Project', 'icon' => 'bi bi-kanban'],
         'contract_id'    => ['module' => 'contracts', 'label' => 'Contract', 'icon' => 'bi bi-file-earmark-check'],
@@ -87,20 +88,17 @@ final readonly class Relation360RecordQueryHelper
             }
         }
 
-        return $relations;
+        return (new Relation360PolymorphicHydrator($this->projector, $this->catalog))
+            ->appendInboundPolymorphicRelations(
+                $pdo, $prefix, ['module_name' => $moduleName, 'module_id' => $srcId, 'record_id' => $recordId],
+                $relations, $context, $guard, $onlyTargetModules
+            );
     }
 
-    /**
-     * @param array<string, mixed> $record
-     * @return list<array<string, mixed>>
-     */
+    /** @param array<string, mixed> $record @return list<array<string, mixed>> */
     public function resolveParentEntityLinks(
-        PDO $pdo,
-        string $prefix,
-        array $record,
-        PermissionContext $context,
-        PermissionGuard $guard,
-        string $parentModuleName = '',
+        PDO $pdo, string $prefix, array $record, PermissionContext $context,
+        PermissionGuard $guard, string $parentModuleName = '', bool $probeCompanionTable = true,
     ): array {
         $links = [];
         $extraCols = array_values(array_unique([
@@ -139,7 +137,16 @@ final readonly class Relation360RecordQueryHelper
             ];
         }
 
-        return $links;
+        return (new Relation360PolymorphicHydrator($this->projector, $this->catalog))
+            ->appendOutboundPolymorphicParentLinks(
+                $pdo, $prefix,
+                [
+                    'module_name' => $parentModuleName,
+                    'record_id' => (int) ($record['id'] ?? 0),
+                    'probe_companion' => $probeCompanionTable,
+                ],
+                $record, $links, $context, $guard
+            );
     }
 
     /** @return array<string, mixed>|null */
@@ -272,12 +279,14 @@ final readonly class Relation360RecordQueryHelper
             . "WHERE {$where} ORDER BY t.`id` DESC LIMIT 40";
 
         $meta = array_merge($mmDef, [
-            'target_route_url' => $targetRow['route_url'] ?? '',
-            'target_icon'      => $targetRow['icon_class'] ?? 'bi bi-link-45deg',
+            'target_module_label' => $targetRow['label'] ?? '',
+            'target_route_url'    => $targetRow['route_url'] ?? '',
+            'target_icon'         => $targetRow['icon_class'] ?? 'bi bi-link-45deg',
         ]);
+        $guessFk = self::ENTITY_FK_GUESS[$sourceModule] ?? '';
 
         return $this->projector->packageHydratedRelation(
-            $meta, $targetMod, '', 'M:M', $this->catalog->safeFetch($pdo, $sql, $params), $context, $guard
+            $meta, $targetMod, $guessFk, 'M:M', $this->catalog->safeFetch($pdo, $sql, $params), $context, $guard
         );
     }
 
@@ -343,13 +352,9 @@ final readonly class Relation360RecordQueryHelper
      * @param list<string> $cols
      * @return array{0: string, 1: array<string, mixed>}|null
      */
-    private function buildHelpdeskCompanyFragment(
-        string $prefix,
-        string $targetMod,
-        array $cols,
-        PermissionContext $context,
-        PermissionGuard $guard,
-        string $aliasPrefix = '',
+    public function buildHelpdeskCompanyFragment(
+        string $prefix, string $targetMod, array $cols,
+        PermissionContext $context, PermissionGuard $guard, string $aliasPrefix = '',
     ): ?array {
         if (
             ($prefix !== AppTier::helpdesk()->prefix() && $context->actorTierId !== AppTier::from('helpdesk')->tierId())

@@ -9,7 +9,7 @@ namespace App\Modules\Shop\Customer\Presentation\Web;
 defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
 use App\Core\Security\{
-    Http\ClientIpResolver, Http\LoginErrorCodeAllowlist, Mfa\MfaTicketIssuerInterface,
+    Http\ClientIpResolver, Http\LoginErrorCodeAllowlist, Mfa\MfaTicketIssuerInterface, Mfa\MfaTicketService,
     Sso\Application\Service\SsoPublicProviderCatalogService
 };
 use App\Core\Session\Domain\Model\SessionAuthMethod;
@@ -26,11 +26,12 @@ use App\Modules\Shop\Customer\Application\Service\{
 use App\Modules\Shop\Customer\Domain\Model\ShopCustomer;
 use App\Modules\Shop\Newsletter\Application\{DTO\ShopNewsletterSubscribeDto, Service\ShopNewsletterService};
 use App\Modules\Shop\Presentation\Service\StorefrontWebContextHelper;
-use App\Modules\User\Application\{DTO\MfaVerifyRequestDto, Service\UserMfaDeviceServiceInterface};
+use App\Modules\User\{
+    Application\DTO\MfaVerifyRequestDto, Application\Service\UserMfaDeviceServiceInterface,
+    Presentation\Api\AuthMfaTicketManager
+};
 use App\Shared\Infrastructure\Validation\RequestValidationService;
-use Closure;
-use Exception;
-use InvalidArgumentException;
+use Closure, Exception, InvalidArgumentException;
 use Psr\Http\Message\{ResponseFactoryInterface, ResponseInterface, ServerRequestInterface};
 use Twig\Environment;
 use Yiisoft\Session\SessionInterface;
@@ -95,11 +96,9 @@ final readonly class ShopCustomerAuthWebController
     public function loginSubmit(ServerRequestInterface $request): ResponseInterface
     {
         $val = $this->validationService->validateRequest($request, ShopCustomerLoginDto::class);
-
+        $err = ['error_msg' => $val->getFirstError() ?? 'Invalid data.'];
         return (!$val->isValid || !$val->dto instanceof ShopCustomerLoginDto)
-            ? $this->renderTemplate(
-                $request, self::VIEW_LOGIN, ['error_msg' => $val->getFirstError() ?? 'Invalid data.'], 400
-            )
+            ? $this->renderTemplate($request, self::VIEW_LOGIN, $err, 400)
             : $this->processLoginDto($request, $val->dto);
     }
 
@@ -107,16 +106,12 @@ final readonly class ShopCustomerAuthWebController
     {
         $email = strtolower(trim($dto->email));
         $ip = ClientIpResolver::fromEnvironment()->resolve($request);
-        $ua = trim($request->getHeaderLine('User-Agent'));
-        $userAgent = $ua !== '' ? $ua : null;
+        $userAgent = trim($request->getHeaderLine('User-Agent')) ?: null;
         $knownId = $this->customerService->findCustomerByEmail($email)?->id;
         $locked = $this->checkPreAuthLockout($request, $email, $ip, self::VIEW_LOGIN, [], $knownId);
-        if ($locked !== null) {
-            return $locked;
-        }
+        if ($locked !== null) { return $locked; }
         $customer = $this->customerService->authenticate($dto->email, $dto->password)
             ?? $this->tryConfirmPendingEmailOnLogin($request, $dto);
-
         return $customer === null
             ? $this->handleFailedPasswordAttempt($request, $email, $ip, $userAgent, $knownId)
             : $this->finalizeCustomerWebLogin($request, $customer);
@@ -166,61 +161,69 @@ final readonly class ShopCustomerAuthWebController
     public function mfaVerifySubmit(ServerRequestInterface $request): ResponseInterface
     {
         $body = RequestValidationService::extractBody($request);
-        $ticket = (string) ($body['mfa_ticket'] ?? $this->resolveSessionMfaTicket());
-        $code = (string) ($body['code'] ?? '');
-        if ($ticket === '' || $this->mfaService === null || $this->mfaTicketIssuer === null) {
+        $sessionTicket = $this->resolveSessionMfaTicket();
+        $sub = isset($body['mfa_ticket']) && is_scalar($body['mfa_ticket']) ? trim((string) $body['mfa_ticket']) : '';
+        $code = isset($body['code']) && is_scalar($body['code']) ? (string) $body['code'] : '';
+        $mismatch = $sub !== '' && !hash_equals($sessionTicket, $sub);
+        if ($sessionTicket === '' || $mismatch || $this->mfaService === null || $this->mfaTicketIssuer === null) {
             return $this->redirect(self::ROUTE_LOGIN);
         }
         $val = $this->validationService->validateRequest(
-            $request->withParsedBody(['mfa_ticket' => $ticket, 'code' => $code]),
-            MfaVerifyRequestDto::class
+            $request->withParsedBody(['mfa_ticket' => $sessionTicket, 'code' => $code]), MfaVerifyRequestDto::class
         );
         if (!$val->isValid || !$val->dto instanceof MfaVerifyRequestDto) {
-            return $this->renderTemplate($request, self::VIEW_MFA, [
-                'mfa_ticket' => $ticket, 'error_msg' => $val->getFirstError() ?? 'Invalid MFA code.',
-            ], 400);
+            $err = ['mfa_ticket' => $sessionTicket, 'error_msg' => $val->getFirstError() ?? 'Invalid MFA code.'];
+            return $this->renderTemplate($request, self::VIEW_MFA, $err, 400);
         }
-        $customerId = $this->mfaTicketIssuer->validateMfaTicket($val->dto->mfaTicket, AppTier::shop()->tierId());
-        if ($customerId === null) {
-            $this->session?->remove('shop_mfa_ticket');
-            $response = $this->redirect(self::ROUTE_LOGIN);
-        } else {
-            $ip = ClientIpResolver::fromEnvironment()->resolve($request);
-            $locked = $this->checkPreAuthLockout(
-                $request, (string) $customerId, $ip, self::VIEW_MFA, ['mfa_ticket' => $ticket], $customerId
-            );
-            $factor = $locked === null
-                ? $this->sessionManager->verifyCustomerMfaFactor($this->mfaService, $customerId, $val->dto->code)
-                : null;
-            $response = $locked ?? (
-                $factor !== null
-                    ? $this->finalizeMfaWebLogin($request, $val->dto->mfaTicket, $customerId, $factor)
-                    : $this->handleFailedMfaAttempt($request, $ticket, $customerId)
-            );
-        }
+        return $this->verifyMfaTicketAndFactor($request, $sessionTicket, $val->dto, $this->mfaService);
+    }
 
-        return $response;
+    private function verifyMfaTicketAndFactor(
+        ServerRequestInterface $req, string $ticket, MfaVerifyRequestDto $dto, UserMfaDeviceServiceInterface $mfa
+    ): ResponseInterface {
+        $cid = $this->mfaTicketIssuer?->validateMfaTicket($dto->mfaTicket, AppTier::shop()->tierId());
+        if ($cid === null) { $this->clearMfaSessionKeys(); return $this->redirect(self::ROUTE_LOGIN); }
+        $ip = ClientIpResolver::fromEnvironment()->resolve($req);
+        $locked = $this->checkPreAuthLockout($req, (string) $cid, $ip, self::VIEW_MFA, ['mfa_ticket' => $ticket], $cid);
+        if ($locked !== null) { return $locked; }
+        $factor = $this->sessionManager->verifyCustomerMfaFactor($mfa, $cid, $dto->code);
+        return $factor !== null
+            ? $this->finalizeMfaWebLogin($req, $dto->mfaTicket, $cid, $factor)
+            : $this->handleFailedMfaAttempt($req, $ticket, $cid);
     }
 
     private function finalizeMfaWebLogin(
         ServerRequestInterface $request, string $mfaTicket, int $customerId, SessionAuthMethod $factor
     ): ResponseInterface {
         $customer = $this->customerService->getCustomer($customerId);
-        if ($customer === null || !$customer->canAccessAuthenticatedAccount()) {
-            $this->session?->remove('shop_mfa_ticket');
-            $this->session?->remove('mfa_pending_auth_method');
+        $valid = $customer !== null && $customer->canAccessAuthenticatedAccount();
+        if (!$valid || $this->consumeMfaTicketAtomically($mfaTicket) !== $customerId) {
+            $this->clearMfaSessionKeys(true);
             return $this->redirect(self::ROUTE_LOGIN);
         }
-        $this->mfaTicketIssuer?->consumeMfaTicket($mfaTicket);
         $retUrl = (string) ($this->session?->get('shop_mfa_return_url') ?? self::ROUTE_ACCOUNT);
         $method = $this->sessionManager->consumePendingMfaAuthMethod($this->session, $factor);
-        $this->session?->remove('shop_mfa_ticket');
-        $this->session?->remove('shop_mfa_methods');
-        $this->session?->remove('shop_mfa_return_url');
+        $this->clearMfaSessionKeys();
 
-        return $this->completeSessionAndRedirect(
-            $request, $customer, $retUrl !== '' ? $retUrl : self::ROUTE_ACCOUNT, false, $method
-        );
+        return $this->completeSessionAndRedirect($request, $customer, $retUrl ?: self::ROUTE_ACCOUNT, false, $method);
+    }
+
+    private function consumeMfaTicketAtomically(string $mfaTicket): ?int
+    {
+        $tid = AppTier::shop()->tierId();
+        $iss = $this->mfaTicketIssuer;
+        if ($iss instanceof MfaTicketService || $iss instanceof AuthMfaTicketManager) {
+            return $iss->validateAndConsumeMfaTicket($mfaTicket, $tid);
+        }
+        $cid = $iss?->validateMfaTicket($mfaTicket, $tid);
+        $cid !== null && $iss?->consumeMfaTicket($mfaTicket);
+        return $cid;
+    }
+
+    private function clearMfaSessionKeys(bool $includePendingMethod = false): void
+    {
+        foreach (['shop_mfa_ticket', 'shop_mfa_methods', 'shop_mfa_return_url'] as $k) { $this->session?->remove($k); }
+        $includePendingMethod && $this->session?->remove('mfa_pending_auth_method');
     }
 
     public function registerForm(ServerRequestInterface $request): ResponseInterface
@@ -236,12 +239,10 @@ final readonly class ShopCustomerAuthWebController
         if (!$val->isValid || !$val->dto instanceof ShopCustomerRegisterDto) {
             return $this->renderRegisterWithError($request, $val->getFirstError() ?? 'Invalid registration data.');
         }
-        $policyError = $this->resolveRegisterPolicyError($val->dto);
-        if ($policyError !== null) {
-            return $this->renderRegisterWithError($request, $policyError, 422);
-        }
-
-        return $this->completeWebRegistration($request, $val->dto);
+        $err = $this->resolveRegisterPolicyError($val->dto);
+        return $err !== null
+            ? $this->renderRegisterWithError($request, $err, 422)
+            : $this->completeWebRegistration($request, $val->dto);
     }
 
     private function resolveRegisterPolicyError(ShopCustomerRegisterDto $dto): ?string
@@ -249,11 +250,8 @@ final readonly class ShopCustomerAuthWebController
         if ($dto->passwordConfirm !== null && !hash_equals($dto->password, $dto->passwordConfirm)) {
             return 'Passwords do not match.';
         }
-        if (($this->configService?->requireTermsAcceptance() ?? true) && !$dto->termsAccepted) {
-            return 'You must accept the Terms of Service to create an account.';
-        }
-
-        return null;
+        return (($this->configService?->requireTermsAcceptance() ?? true) && !$dto->termsAccepted)
+            ? 'You must accept the Terms of Service to create an account.' : null;
     }
 
     private function completeWebRegistration(

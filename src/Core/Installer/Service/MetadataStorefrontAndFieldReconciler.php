@@ -61,7 +61,8 @@ final readonly class MetadataStorefrontAndFieldReconciler
             + $this->alignRelationsGridArchetypeFields($safePrefix, $existingTables)
             + $this->alignWorkloadActionSharedDefaults($safePrefix, $existingTables)
             + $this->reconcileStorefrontCartViewTemplates($safePrefix, $existingTables)
-            + (new MetadataNewsletterAndOperationalReconciler($this->pdo))->repairTier($safePrefix, $existingTables);
+            + (new MetadataNewsletterAndOperationalReconciler($this->pdo))->repairTier($safePrefix, $existingTables)
+            + (new MetadataWorkspaceAndFieldCatalogReconciler($this->pdo))->repairTier($safePrefix, $existingTables);
     }
 
     /** @param array<string, bool> $existingTables */
@@ -266,13 +267,29 @@ final readonly class MetadataStorefrontAndFieldReconciler
     /** @param array<string, bool> $existingTables */
     private function pruneRetiredShopCouponsModule(string $prefix, array $existingTables): int
     {
+        $repairs = 0;
         $modTable = $prefix . 'core_module_records';
-        if (!isset($existingTables[$modTable])) {
-            return 0;
+        if (isset($existingTables[$modTable])) {
+            $qMod = SqlIdentifierValidator::quote($modTable);
+            $repairs += $this->execAffected(
+                "DELETE FROM {$qMod} WHERE (`id` = 133 AND `name` = 'shop_coupons') "
+                . "OR (`id` = 33 AND `name` = 'system_widgets_record')"
+            );
         }
-        $qMod = SqlIdentifierValidator::quote($modTable);
+        foreach (['core_section_records', 'core_field_records', 'core_filter_records'] as $sfx) {
+            if (isset($existingTables[$prefix . $sfx])) {
+                $qSub = SqlIdentifierValidator::quote($prefix . $sfx);
+                $repairs += $this->execAffected("DELETE FROM {$qSub} WHERE `module_id` = 33");
+            }
+        }
+        if (isset($existingTables[$prefix . 'core_menu_records'])) {
+            $qMenu = SqlIdentifierValidator::quote($prefix . 'core_menu_records');
+            $repairs += $this->execAffected(
+                "DELETE FROM {$qMenu} WHERE `id` = 620 AND `route_url` = '/system/widgets-record'"
+            );
+        }
 
-        return $this->execAffected("DELETE FROM {$qMod} WHERE `id` = 133 AND `name` = 'shop_coupons'");
+        return $repairs;
     }
 
     /** @param array<string, bool> $existingTables */

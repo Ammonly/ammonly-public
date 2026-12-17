@@ -92,9 +92,7 @@ final readonly class ShopOrderKsefService
             'ksef_reference_number' => $refNo !== '' ? $refNo : null,
             'xml_url'               => '/shop/account/orders/' . $orderId . '/ksef.xml',
             'verification_code'     => $verCode,
-            'qr_svg'                => $refNo !== ''
-                ? new Markup($this->renderDeterministicVerificationBadgeSvg($refNo), 'UTF-8')
-                : null,
+            'qr_svg'                => null,
         ];
     }
 
@@ -119,12 +117,23 @@ final readonly class ShopOrderKsefService
 
         $items = array_values(array_filter((array) ($order['items'] ?? []), 'is_array'));
         $resolvedSeller = $this->resolveValidatedSellerMetadata($seller);
+        $orderIdVal = (int) ($order['id'] ?? $orderId);
+        $syncedInvoice = $this->findSyncedInvoiceMetadata($orderIdVal);
+        if ($syncedInvoice['invoice_number'] !== '') {
+            $order['invoice_number'] = $syncedInvoice['invoice_number'];
+        }
+        if ($syncedInvoice['ksef_number'] !== '' && empty($order['ksef_reference_number'])) {
+            $order['ksef_reference_number'] = $syncedInvoice['ksef_number'];
+        }
         $generated = $this->generator->generateFa3Xml($order, $items, $resolvedSeller, $billing);
         $ctx = $this->buildPortalKsefContext($order, $resolvedSeller);
-        $orderNo = preg_replace('/[^A-Za-z0-9_-]/', '_', (string) ($order['order_number'] ?? $orderId)) ?: 'INV';
+        $rawDocToken = $syncedInvoice['invoice_number'] !== ''
+            ? $syncedInvoice['invoice_number']
+            : ('DRAFT_' . (string) ($order['order_number'] ?? $orderId));
+        $safeDocToken = preg_replace('/[^A-Za-z0-9_-]/', '_', $rawDocToken) ?: 'DRAFT';
 
         return [
-            'filename'              => sprintf('KSeF_FA3_%s.xml', $orderNo),
+            'filename'              => sprintf('KSeF_FA3_%s.xml', $safeDocToken),
             'xml'                   => $generated['xml'],
             'sha256'                => $generated['sha256'],
             'ksef_reference_number' => $ctx['ksef_reference_number'] ?? null,
@@ -157,23 +166,38 @@ final readonly class ShopOrderKsefService
 
     private function findSyncedInvoiceKsefNumber(int $orderId): string
     {
+        return $this->findSyncedInvoiceMetadata($orderId)['ksef_number'];
+    }
+
+    /**
+     * @return array{ksef_number: string, invoice_number: string}
+     */
+    private function findSyncedInvoiceMetadata(int $orderId): array
+    {
         $shopPrefix = AppTier::shop()->prefix();
-        if (
-            $this->pdo === null
-            || $orderId <= 0
-            || SqlTableSchemaHelper::getTableColumns($this->pdo, AppTier::shop()->moduleTable('invoices')) === []
-        ) {
-            return '';
+        $invTable = AppTier::shop()->moduleTable('invoices');
+        $columns = ($this->pdo !== null && $orderId > 0)
+            ? SqlTableSchemaHelper::getTableColumns($this->pdo, $invTable)
+            : [];
+        if ($this->pdo === null || $columns === []) {
+            return ['ksef_number' => '', 'invoice_number' => ''];
         }
+        $hasInvNo = isset($columns['invoice_number']) || in_array('invoice_number', $columns, true);
+        $selectCols = $hasInvNo ? '`ksef_number`, `invoice_number`' : '`ksef_number`';
         $stmt = $this->pdo->prepare(
-            "SELECT `ksef_number` FROM `{$shopPrefix}mod_invoices_records` "
-            . "WHERE `order_id` = :oid AND `ksef_number` IS NOT NULL AND `ksef_number` <> '' "
-            . 'AND COALESCE(`special_access`, 1) = 1 ORDER BY `id` DESC LIMIT 1'
+            "SELECT {$selectCols} FROM `{$shopPrefix}mod_invoices_records` "
+            . 'WHERE `order_id` = :oid AND COALESCE(`special_access`, 1) = 1 ORDER BY `id` DESC LIMIT 1'
         );
         $stmt->execute([':oid' => $orderId]);
-        $val = $stmt->fetchColumn();
+        $row = $stmt->fetch(PDO::FETCH_ASSOC);
+        if (!is_array($row)) {
+            return ['ksef_number' => '', 'invoice_number' => ''];
+        }
 
-        return is_string($val) ? trim($val) : '';
+        return [
+            'ksef_number'    => trim((string) ($row['ksef_number'] ?? '')),
+            'invoice_number' => trim((string) ($row['invoice_number'] ?? '')),
+        ];
     }
 
     /**
@@ -207,29 +231,5 @@ final readonly class ShopOrderKsefService
             : new StorefrontConfigService();
 
         return $cfg->toSellerPdfArray();
-    }
-
-    private function renderDeterministicVerificationBadgeSvg(string $refNo): string
-    {
-        $hash = hash('sha256', $refNo);
-        $cells = [];
-        for ($r = 0; $r < 8; $r++) {
-            for ($c = 0; $c < 8; $c++) {
-                $byte = hexdec($hash[(($r * 8) + $c) % 64]);
-                if (($byte % 2) === 0 || ($r < 2 && $c < 2) || ($r < 2 && $c > 5) || ($r > 5 && $c < 2)) {
-                    $cells[] = sprintf(
-                        '<rect x="%d" y="%d" width="7" height="7" fill="currentColor"/>',
-                        4 + ($c * 8),
-                        4 + ($r * 8)
-                    );
-                }
-            }
-        }
-
-        return '<svg xmlns="http://www.w3.org/2000/svg" width="72" height="72" viewBox="0 0 72 72" '
-            . 'role="img" aria-label="KSeF Verification Matrix">'
-            . '<rect width="72" height="72" rx="6" fill="none" stroke="currentColor" stroke-width="2"/>'
-            . implode('', $cells)
-            . '</svg>';
     }
 }

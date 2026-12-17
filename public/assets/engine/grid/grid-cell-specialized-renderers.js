@@ -391,7 +391,8 @@
         wysiwyg: specialized.editor_fullscreen, "8004": specialized.sla_countdown_badge,
         "6014": specialized.color_picker, business_hours_schedule: specialized.color_picker,
         "6015": specialized.multi_select, relation_mm_badges: specialized.multi_select,
-        "7010": specialized.multi_select,
+        "7010": specialized.multi_select, virtual_relation_omnibox: specialized.multi_select,
+        "7011": specialized.multi_select,
     });
 
     globalThis.AmmonlyGridSpecializedRenderers = { renderers: specialized };

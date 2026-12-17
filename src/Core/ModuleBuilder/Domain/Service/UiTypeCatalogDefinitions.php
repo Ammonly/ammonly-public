@@ -9,12 +9,13 @@ namespace App\Core\ModuleBuilder\Domain\Service;
 defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
 /**
- * Raw metadata catalog definitions for all 50 canonical system UiTypes (`1001..9001`).
+ * Raw metadata catalog definitions for all 53 canonical system UiTypes (`1001..9001`).
  *
  * @package App\Core\ModuleBuilder\Domain\Service
  */
 final class UiTypeCatalogDefinitions
 {
+    private const string V500 = 'VARCHAR(500)';
     private const string V255 = 'VARCHAR(255)';
     private const string V128 = 'VARCHAR(128)';
     private const string V64 = 'VARCHAR(64)';
@@ -37,7 +38,7 @@ final class UiTypeCatalogDefinitions
     ];
 
     /**
-     * Returns full catalog definitions array covering all 50 canonical UiTypes.
+     * Returns full catalog definitions array covering all 53 canonical UiTypes.
      *
      * @return array<string, array<string, mixed>>
      */
@@ -114,7 +115,7 @@ final class UiTypeCatalogDefinitions
                 'password_input', 'Password / Secret Input', 'Encrypted password and secret field', 'Enter secret...'
             ),
             'virtual_composite' => self::entry(
-                ['id' => 1010, 'cat' => 'composite', 'icon' => 'bi bi-layers', 'sql' => 'VARCHAR(500)'],
+                ['id' => 1010, 'cat' => 'composite', 'icon' => 'bi bi-layers', 'sql' => self::V500],
                 'virtual_composite', 'Virtual Composite Field', 'Virtual composite field concatenating subfields'
             ),
             'editor_fullscreen' => self::entry(
@@ -122,7 +123,7 @@ final class UiTypeCatalogDefinitions
                 'editor_fullscreen', 'Rich Text Editor (WYSIWYG)', 'Rich text WYSIWYG editor', 'Enter content...'
             ),
             'qrcode' => self::entry(
-                ['id' => 1020, 'cat' => 'display', 'icon' => 'bi bi-qr-code', 'sql' => 'VARCHAR(500)'],
+                ['id' => 1020, 'cat' => 'display', 'icon' => 'bi bi-qr-code', 'sql' => self::V500],
                 'qrcode', 'QR Code Generator', 'Visual QR Code vector generator', 'https://example.com'
             ),
             'encrypted_string' => self::entry(
@@ -309,6 +310,12 @@ final class UiTypeCatalogDefinitions
                 'relation_mm_badges',
                 'M:M Related Entities (Read-Only & Filter)',
                 'Read-only multi-entity badges derived from M:M relations with DataGrid multi-select filter'
+            ),
+            'virtual_relation_omnibox' => self::entry(
+                ['id' => 7011, 'cat' => 'relational', 'icon' => 'bi bi-diagram-3-fill', 'sql' => self::V500],
+                'virtual_relation_omnibox',
+                'Virtual Multi-Module Relations Omnibox',
+                'Unified multi-module relation search & pills backed by UIType 7008 relation slots'
             ),
             'json_display' => self::entry(
                 ['id' => 8002, 'cat' => 'display', 'icon' => 'bi bi-filetype-json', 'sql' => 'JSON'],

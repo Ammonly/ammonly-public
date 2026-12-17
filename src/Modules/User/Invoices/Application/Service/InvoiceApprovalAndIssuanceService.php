@@ -16,15 +16,17 @@ use App\Core\Engine\Domain\Model\FieldMetadata;
 use App\Core\Engine\Domain\Model\PermissionContext;
 use App\Core\Engine\Domain\Repository\MetadataRepositoryInterface;
 use App\Modules\User\Invoices\Application\Security\InvoiceRecordAuthorizationGuard;
-use App\Modules\User\Invoices\Domain\Enum\BuyerEntityType;
 use App\Modules\User\Invoices\Domain\Enum\CalculationBasis;
 use App\Modules\User\Invoices\Domain\Enum\InvoiceStatus;
 use App\Modules\User\Invoices\Domain\Enum\MarginProcedure;
+use App\Modules\User\Invoices\Domain\Event\InvoiceIssuedEvent;
+use App\Modules\User\Invoices\Domain\Exception\InvoiceDomainException;
 use App\Modules\User\Invoices\Domain\Policy\ImmutableInvoiceGuard;
 use App\Modules\User\Invoices\Domain\Repository\InvoicePersistenceRepositoryInterface;
 use App\Modules\User\Invoices\Domain\Service\InvoiceTaxSummaryCalculator;
 use App\Modules\User\Invoices\Domain\ValueObject\InvoiceLineCalculationInput;
 use DateTimeImmutable;
+use Psr\EventDispatcher\EventDispatcherInterface;
 
 /**
  * Coordinates the 5-stage Invoice workflow, gapless COMP/PERS series numbering, and FA(3) XML freeze.
@@ -41,6 +43,7 @@ final readonly class InvoiceApprovalAndIssuanceService
         private Fa3XsdValidatorService $xsdValidator = new Fa3XsdValidatorService(),
         private ?PermissionGuard $permissionGuard = null,
         private ?MetadataRepositoryInterface $metadataRepository = null,
+        private ?EventDispatcherInterface $eventDispatcher = null,
     ) {
     }
 
@@ -58,7 +61,7 @@ final readonly class InvoiceApprovalAndIssuanceService
     ): array {
         $this->assertWorkflowPermissions($targetStatus, $context);
 
-        return $this->repository->runInTransaction(function () use (
+        $result = $this->repository->runInTransaction(function () use (
             $invoiceId,
             $targetStatus,
             $context,
@@ -94,6 +97,22 @@ final readonly class InvoiceApprovalAndIssuanceService
 
             return array_merge($invoice, ['invoice_status' => $targetStatus->value]);
         });
+
+        if ($targetStatus === InvoiceStatus::Accepted && $this->eventDispatcher !== null) {
+            $this->eventDispatcher->dispatch(new InvoiceIssuedEvent(
+                invoiceId: $invoiceId,
+                invoiceNumber: (string) ($result['invoice_number'] ?? ''),
+                invoiceKind: (string) ($result['invoice_kind'] ?? 'VAT'),
+                buyerEntityType: (string) ($result['buyer_entity_type'] ?? 'company'),
+                currency: (string) ($result['currency'] ?? ''),
+                grandTotal: (string) ($result['grand_total'] ?? '0.00'),
+                xmlSha256Hex: (string) ($result['ksef_xml_sha256'] ?? ''),
+                actorUserId: max(1, $context->actorUserId),
+                orderId: !empty($result['order_id']) ? (int) $result['order_id'] : null,
+            ));
+        }
+
+        return $result;
     }
 
     private function assertWorkflowPermissions(InvoiceStatus $targetStatus, PermissionContext $context): void
@@ -197,19 +216,40 @@ final readonly class InvoiceApprovalAndIssuanceService
 
         if ($this->prefixGenerator !== null && $this->metadataRepository !== null) {
             $moduleId = $this->metadataRepository->findModule('invoices')->id;
+            $effectiveFields = $moduleFields !== []
+                ? $moduleFields
+                : $this->metadataRepository->findFields($moduleId);
+            $issueDate = $this->parseInvoiceIssueDate((string) ($invoice['issue_date'] ?? ''));
             $allocated = $this->prefixGenerator->allocateSeriesNumber(
                 $moduleId,
-                $moduleFields,
-                $invoice
+                $effectiveFields,
+                $invoice,
+                $issueDate
             );
             if ($allocated !== null && $allocated !== '') {
                 return $allocated;
             }
         }
 
-        $buyerType = BuyerEntityType::tryFrom((string) ($invoice['buyer_entity_type'] ?? 'company'))
-            ?? BuyerEntityType::Company;
+        throw new InvoiceDomainException(
+            'Unable to allocate a gapless invoice series number: active prefix rule is missing for module "invoices".',
+            ['missing_invoice_series_prefix'],
+            422
+        );
+    }
 
-        return sprintf('INV/%s/%05d', $buyerType->seriesShortCode(), max(1, (int) ($invoice['id'] ?? 1)));
+    private function parseInvoiceIssueDate(string $rawIssueDate): DateTimeImmutable
+    {
+        $trimmed = trim($rawIssueDate);
+        if ($trimmed === '') {
+            return new DateTimeImmutable();
+        }
+        try {
+            return new DateTimeImmutable($trimmed);
+        } catch (\Exception) {
+            throw InvoiceDomainException::validationFailed([
+                sprintf('invalid_issue_date: Invoice issue_date "%s" is not a valid calendar date.', $trimmed),
+            ]);
+        }
     }
 }

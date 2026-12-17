@@ -11,6 +11,7 @@
             id="btn-widget-options-{{ widget_id|e('html_attr') }}"
             data-bs-toggle="dropdown"
             data-bs-auto-close="true"
+            data-bs-popper-config="{&quot;strategy&quot;:&quot;fixed&quot;}"
             aria-expanded="false"
             title="{{ 'widget_settings'|trans('action')|default('Widget settings') }}"
             aria-label="{{ 'widget_settings'|trans('action')|default('Widget settings') }}">

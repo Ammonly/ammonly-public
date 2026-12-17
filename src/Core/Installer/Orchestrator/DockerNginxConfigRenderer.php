@@ -216,6 +216,7 @@ final readonly class DockerNginxConfigRenderer
         $csp = "sandbox; default-src 'none'; style-src 'unsafe-inline'; img-src 'self' data:;";
 
         return "        location ^~ /uploads/ {\n"
+            . "            location ~ /\\. { deny all; return 404; }\n"
             . "            add_header Content-Security-Policy \"{$csp}\" always;\n"
             . "            add_header Strict-Transport-Security \"max-age=31536000; includeSubDomains\" always;\n"
             . "            add_header X-Content-Type-Options \"nosniff\" always;\n"
@@ -228,6 +229,7 @@ final readonly class DockerNginxConfigRenderer
     private function renderThemeTokensLocation(): string
     {
         return "        location ^~ /assets/theme-tokens/ {\n"
+            . "            location ~ /\\. { deny all; return 404; }\n"
             . "            expires 365d;\n"
             . "            add_header Cache-Control \"public, max-age=31536000, no-transform, immutable\" always;\n"
             . $this->renderSecurityHeaderDirectives('            ')

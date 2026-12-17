@@ -220,6 +220,18 @@ final readonly class SyncChangeJournalService
     }
 
     /**
+     * Renews the lease timestamp on a claimed job before execution; returns false if lease was lost/stolen.
+     */
+    public function renewJobLease(int $queueId, string $workerToken): bool
+    {
+        if ($queueId <= 0 || $workerToken === '') {
+            return false;
+        }
+
+        return $this->journalRepo->renewJobLease($queueId, $workerToken, date(self::DATETIME_FORMAT));
+    }
+
+    /**
      * Completes an outbox job and updates `p_core_sync_identity_map` atomically inside a DB transaction.
      *
      * @param array<string, mixed> $job
@@ -228,11 +240,14 @@ final readonly class SyncChangeJournalService
         array $job,
         ?int $targetRecordId,
         ?string $payloadHash = null
-    ): void {
+    ): bool {
         $queueId = (int) ($job['id'] ?? 0);
+        $workerToken = isset($job['worker_lock_token']) && is_string($job['worker_lock_token'])
+            ? $job['worker_lock_token']
+            : null;
         $now = date(self::DATETIME_FORMAT);
 
-        $this->journalRepo->completeJobAtomically(
+        return $this->journalRepo->completeJobAtomically(
             $queueId,
             $targetRecordId,
             $now,
@@ -252,7 +267,8 @@ final readonly class SyncChangeJournalService
                     sourceVersionHash: $hash !== '' ? $hash : null,
                     targetVersionHash: $hash !== '' ? $hash : null,
                 ));
-            }
+            },
+            $workerToken
         );
     }
 

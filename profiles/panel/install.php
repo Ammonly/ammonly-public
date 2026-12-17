@@ -39,7 +39,7 @@ return [
         'system_picklists', 'system_prefixes', 'system_profiles', 'system_record_views',
         'system_relations_1m', 'system_relations_grid', 'system_relations_mm', 'system_sections',
         'system_sharing', 'system_structure', 'system_tags', 'system_uitypes', 'system_updates',
-        'system_widgets', 'system_widgets_record', 'taxes', 'user_mailboxes',
+        'system_widgets', 'taxes', 'user_mailboxes',
         'user_password_resets', 'users', 'view_templates', 'workflows',
     ],
     'description'    => 'Global Panel Management Console: administration, identity, and topology',

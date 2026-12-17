@@ -1,0 +1,159 @@
+/** @license For full copyright and license information, please see the LICENSE.md file. */
+
+/**
+ * engine-record-360-timeline.css
+ * Unified 360° Timeline 2.0: Single-line icon filter strip, inline category icons,
+ * inverted Read/Unread visual hierarchy, hover/focus contextual actions, and centered action modals.
+ *
+ * @package Ammonly\Engine\Assets
+ */
+
+/* Single-Line Filter Strip ("All" text + icon-only channel tabs) */
+.engine-r360-tab-pills--nowrap {
+    display: flex; flex-wrap: nowrap; align-items: center; overflow-x: auto; max-width: 100%;
+    scrollbar-width: thin;
+}
+.engine-r360-tab-btn--icon { padding: 0.24rem 0.5rem; flex-shrink: 0; }
+.engine-r360-tl-action-modal { z-index: 1085; }
+
+/* Full-Width Timeline Stream & Preview/Inline Category Badges */
+.engine-r360-timeline-feed { display: flex; flex-direction: column; gap: 0.45rem; }
+.engine-r360-tl-icon {
+    width: 34px; height: 34px; border-radius: 9px; display: inline-flex; align-items: center; justify-content: center;
+    font-size: 0.95rem; flex-shrink: 0; border: 1px solid transparent;
+}
+.engine-r360-tl-inline-icon {
+    width: 21px; height: 21px; border-radius: 6px; display: inline-flex; align-items: center; justify-content: center;
+    font-size: 0.75rem; flex-shrink: 0; border: 1px solid transparent;
+}
+:is(.engine-r360-tl-icon--email, .engine-r360-tl-inline-icon--email) {
+    background-color: #e0f2fe; color: #075985; border-color: #bae6fd;
+}
+:is(.engine-r360-tl-icon--calendar, .engine-r360-tl-inline-icon--calendar) {
+    background-color: #fef3c7; color: #78350f; border-color: #fde68a;
+}
+:is(.engine-r360-tl-icon--comment, .engine-r360-tl-inline-icon--comment) {
+    background-color: #dbeafe; color: #1e40af; border-color: #bfdbfe;
+}
+:is(.engine-r360-tl-icon--document, .engine-r360-tl-inline-icon--document) {
+    background-color: #f3e8ff; color: #6b21a8; border-color: #e9d5ff;
+}
+:is(.engine-r360-tl-icon--checklist, .engine-r360-tl-inline-icon--checklist) {
+    background-color: #ccfbf1; color: #115e59; border-color: #99f6e4;
+}
+:is(.engine-r360-tl-icon--audit, .engine-r360-tl-inline-icon--audit) {
+    background-color: var(--tblr-bg-surface-secondary, #f1f5f9);
+    color: var(--tblr-secondary, #64748b); border-color: var(--tblr-border-color, #cbd5e1);
+}
+
+/* Inverted Read vs Unread Card Hierarchy */
+.engine-r360-tl-card {
+    padding: 0.52rem 0.72rem; border-radius: 8px;
+    transition: border-color 0.15s ease, background-color 0.15s ease, box-shadow 0.15s ease;
+}
+.engine-r360-tl-card--compact { padding: 0.35rem 0.65rem; }
+
+/* Read / Own Entries: Soft Light Gray, Calm Neutral Border (No Bright Left Stripe) */
+.engine-r360-tl-card--read {
+    background-color: #f3f5f8;
+    border: 1px solid var(--tblr-border-color-translucent, rgba(4, 32, 69, 0.08));
+    box-shadow: none;
+}
+
+/* Unread Entries (Other Users / Inbound Client Emails): Crisp Surface + Colored Left Accent Bar */
+.engine-r360-tl-card--unread {
+    background-color: var(--tblr-bg-surface, #ffffff);
+    border: 1px solid rgba(32, 107, 196, 0.22);
+    border-left-width: 3.5px;
+    box-shadow: 0 2px 6px rgba(15, 23, 42, 0.06);
+}
+.engine-r360-tl-card--unread.engine-r360-tl-card--email { border-left-color: var(--tblr-azure, #0284c7); }
+.engine-r360-tl-card--unread.engine-r360-tl-card--calendar { border-left-color: var(--tblr-warning, #d97706); }
+.engine-r360-tl-card--unread.engine-r360-tl-card--comment { border-left-color: var(--tblr-primary, #206bc4); }
+.engine-r360-tl-card--unread.engine-r360-tl-card--document { border-left-color: var(--tblr-purple, #9333ea); }
+.engine-r360-tl-card--unread.engine-r360-tl-card--checklist { border-left-color: var(--tblr-teal, #0d9488); }
+.engine-r360-tl-card--unread.engine-r360-tl-card--audit { border-left-color: var(--tblr-secondary, #64748b); }
+
+.engine-r360-tl-unread-dot {
+    width: 7px; height: 7px; border-radius: 999px; display: inline-block; flex-shrink: 0;
+    background-color: var(--tblr-primary, #206bc4);
+}
+.engine-r360-tl-title { font-size: 0.84rem; line-height: 1.28; }
+.engine-r360-tl-meta { font-size: 0.75rem; line-height: 1.3; color: var(--tblr-secondary, #64748b); }
+.engine-r360-tl-body-line {
+    font-size: 0.8125rem; line-height: 1.42; cursor: pointer;
+    display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden;
+}
+.engine-r360-tl-body-line:hover { color: var(--tblr-body-color, #1e293b); }
+.engine-r360-tl-preview-body { white-space: pre-wrap; line-height: 1.55; }
+
+/* Contextual Hover / Focus-Within Actions (CLS = 0, Always Visible on Touch Devices) */
+.engine-r360-tl-hover-actions { opacity: 1; pointer-events: auto; }
+@media (hover: hover) and (pointer: fine) {
+    .engine-r360-tl-hover-actions {
+        opacity: 0; pointer-events: none; transition: opacity 0.14s ease;
+    }
+    .engine-r360-tl-card:hover .engine-r360-tl-hover-actions,
+    .engine-r360-tl-card:focus-within .engine-r360-tl-hover-actions {
+        opacity: 1; pointer-events: auto;
+    }
+}
+
+/* Dark Mode Overrides */
+:is([data-bs-theme="dark"], .theme-dark) .engine-r360-tl-card--read {
+    background-color: rgba(255, 255, 255, 0.025);
+    border-color: rgba(255, 255, 255, 0.075);
+}
+:is([data-bs-theme="dark"], .theme-dark) .engine-r360-tl-card--unread {
+    background-color: rgba(30, 41, 59, 0.92);
+    border-color: rgba(148, 163, 184, 0.24);
+    box-shadow: 0 2px 8px rgba(0, 0, 0, 0.28);
+}
+:is([data-bs-theme="dark"], .theme-dark)
+.engine-r360-tl-card--unread.engine-r360-tl-card--email { border-left-color: #38bdf8; }
+:is([data-bs-theme="dark"], .theme-dark)
+.engine-r360-tl-card--unread.engine-r360-tl-card--calendar { border-left-color: #fbbf24; }
+:is([data-bs-theme="dark"], .theme-dark)
+.engine-r360-tl-card--unread.engine-r360-tl-card--comment { border-left-color: #60a5fa; }
+:is([data-bs-theme="dark"], .theme-dark)
+.engine-r360-tl-card--unread.engine-r360-tl-card--document { border-left-color: #c084fc; }
+:is([data-bs-theme="dark"], .theme-dark)
+.engine-r360-tl-card--unread.engine-r360-tl-card--checklist { border-left-color: #2dd4bf; }
+:is([data-bs-theme="dark"], .theme-dark)
+.engine-r360-tl-card--unread.engine-r360-tl-card--audit { border-left-color: #94a3b8; }
+
+:is([data-bs-theme="dark"], .theme-dark)
+:is(.engine-r360-tl-icon--email, .engine-r360-tl-inline-icon--email) {
+    background-color: #0c4a6e; color: #e0f2fe; border-color: #075985;
+}
+:is([data-bs-theme="dark"], .theme-dark)
+:is(.engine-r360-tl-icon--calendar, .engine-r360-tl-inline-icon--calendar) {
+    background-color: #78350f; color: #fef3c7; border-color: #92400e;
+}
+:is([data-bs-theme="dark"], .theme-dark)
+:is(.engine-r360-tl-icon--comment, .engine-r360-tl-inline-icon--comment) {
+    background-color: #1e3a8a; color: #dbeafe; border-color: #1d4ed8;
+}
+:is([data-bs-theme="dark"], .theme-dark)
+:is(.engine-r360-tl-icon--document, .engine-r360-tl-inline-icon--document) {
+    background-color: #581c87; color: #f3e8ff; border-color: #6b21a8;
+}
+:is([data-bs-theme="dark"], .theme-dark)
+:is(.engine-r360-tl-icon--checklist, .engine-r360-tl-inline-icon--checklist) {
+    background-color: #134e4a; color: #ccfbf1; border-color: #0f766e;
+}
+
+/* WCAG High Contrast Overrides */
+:root[data-theme="wcag"] :is(.engine-r360-tl-icon, .engine-r360-tl-inline-icon) {
+    background-color: #ffffff; color: #000000; border: 2px solid #000000;
+}
+:root[data-theme="wcag"] .engine-r360-tl-card--read {
+    background-color: #f4f4f4; color: #000000; border: 1px solid #000000; box-shadow: none;
+}
+:root[data-theme="wcag"] .engine-r360-tl-card--unread {
+    background-color: #ffffff; color: #000000;
+    border: 2px solid #000000; border-left: 6px solid #003e8a; box-shadow: none;
+}
+:root[data-theme="wcag"] .engine-r360-tl-unread-dot {
+    background-color: #003e8a; outline: 1px solid #000000;
+}

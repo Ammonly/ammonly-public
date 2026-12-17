@@ -211,4 +211,8 @@ return [
     'add_widget_to_grid' => 'Add widget to grid',
     'apply_to_widget' => 'Apply to widget',
     'backfill_geoip' => 'Backfill GeoIP Countries',
+    'add_attachment' => 'Add attachment',
+    'add_emoji' => 'Insert emoji',
+    'cancel_reply' => 'Cancel reply',
+    'comments.send' => 'Send comment',
 ];

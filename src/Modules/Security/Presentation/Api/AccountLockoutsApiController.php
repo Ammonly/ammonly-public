@@ -73,14 +73,14 @@ final readonly class AccountLockoutsApiController
         }
 
         $params = $request->getQueryParams();
-        $limit = min(100, max(1, (int) ($params['limit'] ?? 20)));
-        $offset = max(0, (int) ($params['offset'] ?? 0));
+        [$page, $perPage, $offset] = $this->resolvePaginationBounds($params);
         $status = (string) ($params['status'] ?? '');
         $search = (string) ($params['search'] ?? '');
         [$scopedRepo] = $this->resolveScopedServices($request, $context, null);
 
-        $records = $scopedRepo->findAll($limit, $offset, $status, $search);
+        $records = $scopedRepo->findAll($perPage, $offset, $status, $search);
         $total = $scopedRepo->countAll($status, $search);
+        $totalPages = (int) ceil($total / max(1, $perPage));
 
         $data = array_map(static fn (AccountLockout $l): array => [
             'id'                    => $l->getId(),
@@ -102,9 +102,13 @@ final readonly class AccountLockoutsApiController
             'success' => true,
             'data'    => $data,
             'meta'    => [
-                'total'  => $total,
-                'limit'  => $limit,
-                'offset' => $offset,
+                'page'        => $page,
+                'per_page'    => $perPage,
+                'total_count' => $total,
+                'total_pages' => $totalPages,
+                'total'       => $total,
+                'limit'       => $perPage,
+                'offset'      => $offset,
             ],
         ], 200);
     }
@@ -342,5 +346,30 @@ final readonly class AccountLockoutsApiController
         $sessionId = !$this->currentUser->isGuest() ? $this->currentUser->getId() : null;
 
         return (is_numeric($sessionId) && (int) $sessionId > 0) ? (int) $sessionId : 0;
+    }
+
+    /**
+     * @param array<string, mixed> $params
+     * @return array{0: int, 1: int, 2: int}
+     */
+    private function resolvePaginationBounds(array $params): array
+    {
+        $hasPerPage = isset($params['per_page']) && $params['per_page'] !== '';
+        $hasLimit = isset($params['limit']) && $params['limit'] !== '';
+        $hasPage = isset($params['page']) && $params['page'] !== '';
+        $defaultSize = ($hasPerPage || $hasPage) ? 25 : 20;
+        $fallbackSize = $hasLimit ? $params['limit'] : $defaultSize;
+        $rawSize = $hasPerPage ? $params['per_page'] : $fallbackSize;
+        $perPage = min(100, max(1, (int) $rawSize));
+
+        if ($hasPage) {
+            $page = max(1, min(10000, (int) $params['page']));
+            $offset = ($page - 1) * $perPage;
+        } else {
+            $offset = max(0, min(100000, (int) ($params['offset'] ?? 0)));
+            $page = intdiv($offset, $perPage) + 1;
+        }
+
+        return [$page, $perPage, $offset];
     }
 }

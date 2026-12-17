@@ -8,6 +8,8 @@
 {% if field.fieldKey == 'conditions' or field.uitypeName == 'filter_conditions' %}
     <div class="engine-descriptive-field-card js-engine-field-row mb-1{{ summary_hide_cls }}"
          id="field-group-{{ field.fieldKey|e('html_attr') }}"
+         data-field-key="{{ field.fieldKey|e('html_attr') }}"
+         data-pref-hidden="{{ is_pref_hidden|default(false) ? '1' : '0' }}"
          data-summary-field="{{ is_summary_mode_visible }}">
         <div class="engine-descriptive-field-header">
             <i class="{{ field.getIconClass()|e('html_attr') }} opacity-75 fs-4" aria-hidden="true"></i>
@@ -57,13 +59,14 @@
     <div class="engine-descriptive-field-card js-engine-field-row mb-1{{
         desc_edit_cls }}{{ desc_detail_cls }}{{ summary_hide_cls }}"
          id="field-group-{{ field.fieldKey|e('html_attr') }}"
+         data-field-key="{{ field.fieldKey|e('html_attr') }}"
+         data-pref-hidden="{{ is_pref_hidden|default(false) ? '1' : '0' }}"
          data-summary-field="{{ is_summary_mode_visible }}"
          {% if is_detail_editable %}
          data-editable="true"
          data-record-id="{{ record_id|default(record.id|default('')) }}"
          data-module="{{ module.name|default('') }}"
          data-route-base="{{ contextual_route|e('html_attr') }}"
-         data-field-key="{{ field.fieldKey|e('html_attr') }}"
          data-uitype="{{ field.uitypeName|e('html_attr') }}"
          data-label="{{ field_trans_label|e('html_attr') }}"
          data-relation-module="{{ field.relationModule|default('')|e('html_attr') }}"

@@ -8,32 +8,28 @@ namespace App\Core\Engine\Presentation\Api;
 
 defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
-use App\Core\Engine\Application\Dto\CompleteCalendarFollowupRequestDto;
-use App\Core\Engine\Application\Dto\PostQuickNoteRequestDto;
-use App\Core\Engine\Application\Security\CrossTierBoundaryGuard;
-use App\Core\Engine\Application\Security\PermissionGuard;
+use App\Core\Engine\Application\Dto\{MarkTimelineReadRequestDto, PostQuickNoteRequestDto};
+use App\Core\Engine\Application\Security\{CrossTierBoundaryGuard, PermissionGuard};
 use App\Core\Engine\Domain\Exception\PermissionDeniedException;
 use App\Core\Engine\Domain\Model\PermissionContext;
-use App\Core\RecordWidget\Application\Service\GtdFollowupCadenceService;
-use App\Core\RecordWidget\Application\Service\RecordHealthScoreCalculator;
-use App\Core\RecordWidget\Application\Service\RecordMentionNoteService;
-use App\Core\RecordWidget\Application\Service\RecordTimelineAggregatorService;
+use App\Core\RecordWidget\Application\Service\{
+    CalendarQuickRescheduleService,
+    GtdFollowupCadenceService,
+    RecordHealthScoreCalculator,
+    RecordMentionNoteService,
+    RecordTimelineAggregatorService,
+    RecordTimelineReadStateService
+};
 use App\Core\Security\Http\SafeRedirectPathNormalizer;
 use App\Shared\Infrastructure\Http\ApiResponseTrait;
 use App\Shared\Infrastructure\Validation\RequestValidationService;
-use InvalidArgumentException;
 use Nyholm\Psr7\Factory\Psr17Factory;
-use Psr\Http\Message\ResponseFactoryInterface;
-use Psr\Http\Message\ResponseInterface;
-use Psr\Http\Message\ServerRequestInterface;
+use Psr\Http\Message\{ResponseFactoryInterface, ResponseInterface, ServerRequestInterface};
 
 /**
  * REST API controller for unified 360-degree Record Activity Stream, `@mention` quick notes,
- * Record Health Score evaluation, and GTD Task Cadence follow-up scheduling.
- *
- * Strictly adheres to Presentation Layer DI purity (zero PDO / raw SQL imports).
- *
- * @package App\Core\Engine\Presentation\Api
+ * per-record timeline read watermarks, Record Health Score evaluation, and Calendar GTD/reschedule
+ * delegation. Strictly adheres to Presentation Layer DI purity (zero PDO / raw SQL imports).
  */
 final readonly class RecordActivityApiController
 {
@@ -45,23 +41,36 @@ final readonly class RecordActivityApiController
 
     private ResponseFactoryInterface $factory;
     private RequestValidationService $validationService;
+    private RecordTimelineReadStateService $readStateService;
+    private RecordCalendarCadenceApiController $calendarCadenceApi;
 
     public function __construct(
         private RecordTimelineAggregatorService $timelineService,
         private RecordMentionNoteService $noteService,
         private RecordHealthScoreCalculator $healthCalculator,
-        private GtdFollowupCadenceService $cadenceService,
+        GtdFollowupCadenceService $cadenceService,
         ?ResponseFactoryInterface $factory = null,
         private ?PermissionGuard $guard = null,
         ?RequestValidationService $validationService = null,
+        ?RecordTimelineReadStateService $readStateService = null,
+        ?CalendarQuickRescheduleService $rescheduleService = null,
     ) {
         $this->factory = $factory ?? new Psr17Factory();
         $this->validationService = $validationService ?? new RequestValidationService();
+        $this->readStateService = $readStateService
+            ?? new RecordTimelineReadStateService($this->timelineService->getPdo());
+        $this->calendarCadenceApi = new RecordCalendarCadenceApiController(
+            $this->timelineService,
+            $cadenceService,
+            $this->noteService,
+            $this->factory,
+            $this->guard,
+            $this->validationService,
+            $rescheduleService
+        );
     }
 
-    /**
-     * `GET /api/v1/engine/{module}/{id}/activity-stream`
-     */
+    /** `GET /api/v1/engine/{module}/{id}/activity-stream` */
     public function actionActivityStream(
         ServerRequestInterface $request,
         string $module,
@@ -81,6 +90,57 @@ final readonly class RecordActivityApiController
         }
 
         return $this->buildActivityStreamResponse($q, $module, $id, $recordOrError, $context, $tablePrefix);
+    }
+
+    /** `POST /api/v1/engine/{module}/{id}/mark-timeline-read` */
+    public function actionMarkTimelineRead(
+        ServerRequestInterface $request,
+        string $module,
+        int $id,
+        PermissionContext $context,
+        ?string $tablePrefix = null,
+    ): ResponseInterface {
+        $recordOrError = $this->guardModuleView($context, $module)
+            ?? $this->requireAuthorizedParentRecord($module, $id, $context, $tablePrefix);
+        if ($recordOrError instanceof ResponseInterface) {
+            return $recordOrError;
+        }
+
+        $validation = $this->validationService->validateRequest($request, MarkTimelineReadRequestDto::class);
+        $dto = $validation->getDto();
+        if (!$validation->isValid() || !$dto instanceof MarkTimelineReadRequestDto) {
+            return $this->jsonValidation($this->factory, $validation->getErrors());
+        }
+
+        $actorId = $context->getAuditActorUserId() > 0 ? $context->getAuditActorUserId() : $context->actorUserId;
+        $stamp = $this->readStateService->markRead($module, $id, $actorId, $tablePrefix, $dto->upToTimestamp);
+
+        return $this->jsonSuccess($this->factory, [
+            'module'       => $module,
+            'record_id'    => $id,
+            'last_read_at' => $stamp,
+            'unread_count' => 0,
+        ]);
+    }
+
+    /** `POST /api/v1/engine/calendar/{id}/complete-and-followup` */
+    public function actionCompleteAndFollowup(
+        ServerRequestInterface $request,
+        int $eventId,
+        PermissionContext $context,
+        ?string $tablePrefix = null,
+    ): ResponseInterface {
+        return $this->calendarCadenceApi->actionCompleteAndFollowup($request, $eventId, $context, $tablePrefix);
+    }
+
+    /** `POST /api/v1/engine/calendar/{id}/reschedule` */
+    public function actionRescheduleCalendar(
+        ServerRequestInterface $request,
+        int $eventId,
+        PermissionContext $context,
+        ?string $tablePrefix = null,
+    ): ResponseInterface {
+        return $this->calendarCadenceApi->actionRescheduleCalendar($request, $eventId, $context, $tablePrefix);
     }
 
     /**
@@ -108,12 +168,21 @@ final readonly class RecordActivityApiController
             error_log('[RecordActivityApiController] Activity stream denied: ' . $e->getMessage());
             return $this->jsonError($this->factory, self::ERR_FORBIDDEN, 403);
         }
+
+        $actorId = $context->getAuditActorUserId() > 0 ? $context->getAuditActorUserId() : $context->actorUserId;
+        $lastReadAt = $this->readStateService->getLastReadAt($module, $id, $actorId, $tablePrefix);
+        $annotated = $this->readStateService->annotateEntries($entries, $lastReadAt, $actorId);
         $health = $tablePrefix !== null
             ? $this->healthCalculator->calculate($module, $record, $tablePrefix)
             : $this->healthCalculator->calculate($module, $record);
 
         return $this->jsonSuccess($this->factory, [
-            'module' => $module, 'record_id' => $id, 'entries' => $entries, 'health' => $health,
+            'module'       => $module,
+            'record_id'    => $id,
+            'entries'      => $annotated['entries'],
+            'unread_count' => $annotated['unread_count'],
+            'last_read_at' => $annotated['last_read_at'],
+            'health'       => $health,
         ]);
     }
 
@@ -134,9 +203,7 @@ final readonly class RecordActivityApiController
         ]);
     }
 
-    /**
-     * `POST /api/v1/engine/{module}/{id}/quick-note`
-     */
+    /** `POST /api/v1/engine/{module}/{id}/quick-note` */
     public function actionPostQuickNote(
         ServerRequestInterface $request,
         string $module,
@@ -183,142 +250,7 @@ final readonly class RecordActivityApiController
         return $parentOrError instanceof ResponseInterface ? $parentOrError : $dto;
     }
 
-    /**
-     * `POST /api/v1/engine/calendar/{id}/complete-and-followup`
-     */
-    public function actionCompleteAndFollowup(
-        ServerRequestInterface $request,
-        int $eventId,
-        PermissionContext $context,
-        ?string $tablePrefix = null,
-    ): ResponseInterface {
-        $dtoOrError = $this->prepareFollowupExecution($request, $eventId, $context, $tablePrefix);
-        if ($dtoOrError instanceof ResponseInterface) {
-            return $dtoOrError;
-        }
-
-        $response = null;
-        try {
-            $result = $this->cadenceService->completeAndScheduleNext(
-                $eventId,
-                $dtoOrError->toPayload(),
-                $context->getAuditActorUserId(),
-                $tablePrefix,
-                $context,
-                $this->guard
-            );
-            $response = $result === null
-                ? $this->jsonError($this->factory, 'Calendar event not found.', 404)
-                : $this->jsonSuccess($this->factory, $result);
-        } catch (PermissionDeniedException $e) {
-            error_log('[RecordActivityApiController] Follow-up denied: ' . $e->getMessage());
-            $response = $this->jsonError($this->factory, self::ERR_FORBIDDEN, 403);
-        } catch (InvalidArgumentException $e) {
-            error_log('[RecordActivityApiController] Invalid follow-up payload: ' . $e->getMessage());
-            $response = $this->jsonValidation($this->factory, [
-                'followup_start_date' => ['Invalid follow-up schedule date.'],
-            ]);
-        }
-
-        return $response;
-    }
-
-    private function prepareFollowupExecution(
-        ServerRequestInterface $request,
-        int $eventId,
-        PermissionContext $context,
-        ?string $tablePrefix,
-    ): CompleteCalendarFollowupRequestDto|ResponseInterface {
-        $authError = $this->guardFollowupAuth($context);
-        if ($authError !== null) {
-            return $authError;
-        }
-
-        $validation = $this->validationService->validateRequest($request, CompleteCalendarFollowupRequestDto::class);
-        $dto = $validation->getDto();
-        if (!$validation->isValid() || $dto === null || !$dto->hasValidFollowupDate()) {
-            $errors = $validation->getErrors() ?: ['followup_start_date' => ['Invalid followup_start_date format.']];
-
-            return $this->jsonValidation($this->factory, $errors);
-        }
-
-        return $this->guardCalendarFollowupTarget($eventId, $dto, $context, $tablePrefix) ?? $dto;
-    }
-
-    private function guardFollowupAuth(PermissionContext $context): ?ResponseInterface
-    {
-        if (!$context->isAuthenticated()) {
-            return $this->jsonError($this->factory, self::ERR_UNAUTH, 401);
-        }
-        try {
-            CrossTierBoundaryGuard::assertModuleTierBoundary('calendar', $context);
-        } catch (PermissionDeniedException $e) {
-            error_log('[RecordActivityApiController] Calendar tier boundary denied: ' . $e->getMessage());
-            return $this->jsonError($this->factory, self::ERR_FORBIDDEN, 403);
-        }
-
-        return ($this->guard !== null && $this->guard->canAction($context, 'edit', 'calendar'))
-            ? null
-            : $this->jsonError($this->factory, self::ERR_FORBIDDEN, 403);
-    }
-
-    private function guardCalendarFollowupTarget(
-        int $eventId,
-        CompleteCalendarFollowupRequestDto $dto,
-        PermissionContext $context,
-        ?string $tablePrefix,
-    ): ?ResponseInterface {
-        if ($this->guard === null) {
-            return $this->jsonError($this->factory, self::ERR_FORBIDDEN, 403);
-        }
-        $event = $this->cadenceService->findCalendarEvent($eventId, $tablePrefix);
-        if ($event === null || (int) ($event['special_access'] ?? 0) !== 1) {
-            return $this->jsonError($this->factory, 'Calendar event not found.', 404);
-        }
-        $canMutate = (int) ($event['is_locked'] ?? 0) !== 1
-            && $this->guard->canRecord($context, $event + ['module_name' => 'calendar'], 'edit')
-            && (!$dto->requestsFollowup() || $this->guard->canAction($context, 'create', 'calendar'));
-
-        return ($canMutate && $this->canPostOutcomeToLinkedTarget($event, $dto, $context, $tablePrefix))
-            ? null
-            : $this->jsonError($this->factory, self::ERR_FORBIDDEN, 403);
-    }
-
-    /** @param array<string, mixed> $event */
-    private function canPostOutcomeToLinkedTarget(
-        array $event,
-        CompleteCalendarFollowupRequestDto $dto,
-        PermissionContext $context,
-        ?string $tablePrefix,
-    ): bool {
-        if ($dto->outcomeNote === '') {
-            return true;
-        }
-        $linked = $this->cadenceService->extractLinkedTarget($event);
-
-        return $linked === null || $this->canReadLinkedTarget($linked['module'], $linked['id'], $context, $tablePrefix);
-    }
-
-    private function canReadLinkedTarget(
-        string $mod,
-        int $id,
-        PermissionContext $context,
-        ?string $tablePrefix,
-    ): bool {
-        if ($this->guard === null) {
-            return false;
-        }
-        $row = $this->timelineService->findModuleRecord($mod, $id, $tablePrefix);
-        if ($row === null || (int) ($row['special_access'] ?? 0) !== 1) {
-            return false;
-        }
-
-        return $this->guard->canRecord($context, $row + ['module_name' => $mod], 'read');
-    }
-
-    /**
-     * @return array<string, mixed>|ResponseInterface
-     */
+    /** @return array<string, mixed>|ResponseInterface */
     private function requireAuthorizedParentRecord(
         string $module,
         int $id,

@@ -1,0 +1,367 @@
+/** @license For full copyright and license information, please see the LICENSE.md file. */
+
+/**
+ * engine-forms-calendar-split.css
+ * 1. Auto-fit Day/Week Split-View Schedule Preview with 30-min drag-range selection (Zero vertical scrollbar)
+ * 2. Virtual Relation Omnibox (UIType 7011) inline Input-Group integration (Zero width-1% collapse)
+ * 3. Compact 2-Column Centered Customizer Modals (Fields & 360° Related Module Blocks)
+ */
+
+/* ==========================================================================
+   1. Virtual Relation Omnibox (UIType 7011) Inside .engine-form-field-group
+   ========================================================================== */
+.engine-form-field-group > .engine-relation-omnibox {
+    flex: 1 1 0%; width: 1%; min-width: 0; position: relative; display: flex; align-items: stretch;
+}
+.engine-omnibox-control {
+    width: 100%; min-width: 0; min-height: 28px; padding: 2px 6px;
+    display: flex; flex-wrap: wrap; align-items: center; gap: 4px;
+    border: 1px solid var(--tblr-border-color, #e2e8f0); border-left: 0; border-radius: 0 6px 6px 0;
+    background-color: var(--tblr-card-bg, #ffffff); cursor: text; box-sizing: border-box;
+    transition: border-color 0.15s ease, box-shadow 0.15s ease;
+}
+.engine-omnibox-control--readonly { background-color: var(--tblr-bg-surface-secondary, #f8fafc); cursor: default; }
+.engine-omnibox-control:focus-within {
+    border-color: var(--tblr-primary, #206bc4); box-shadow: 0 0 0 2px rgba(32, 107, 196, 0.18); z-index: 3;
+}
+.engine-omnibox-pills { display: contents; }
+.engine-form-field-group .engine-omnibox-pill {
+    max-width: min(100%, 265px); height: 21px; max-height: 21px; padding: 0 6px; font-size: 0.74rem; line-height: 1;
+}
+.engine-omnibox-input {
+    flex: 1 1 64px; min-width: 54px; width: 64px; height: 22px; margin: 0; padding: 0 2px;
+    border: 0; outline: none; box-shadow: none; background: transparent;
+    color: var(--tblr-body-color, #1e293b); font-size: 0.78125rem; line-height: 22px;
+}
+:is([data-bs-theme="dark"], .theme-dark) .engine-omnibox-control {
+    background-color: #111827; border-color: rgba(255, 255, 255, 0.16); color: #f8fafc;
+}
+:is([data-bs-theme="dark"], .theme-dark) .engine-omnibox-control--readonly { background-color: #161f30; }
+:is([data-bs-theme="dark"], .theme-dark) .engine-omnibox-input { color: #f8fafc; }
+:is([data-bs-theme="dark"], .theme-dark) .engine-omnibox-input::placeholder { color: #94a3b8; }
+
+/* ==========================================================================
+   2. Auto-Fit Day/Week Mini Calendar Preview (Zero Inner Vertical Scrollbar)
+   ========================================================================== */
+.engine-cal-split-pane {
+    display: flex;
+    flex-direction: column;
+    height: 100%;
+    user-select: none;
+}
+
+.engine-cal-split-scroll {
+    overflow-y: hidden;
+    overflow-x: auto;
+    flex: 1 1 auto;
+    display: flex;
+    flex-direction: column;
+}
+
+.engine-cal-split-table {
+    display: flex;
+    flex-direction: column;
+    flex: 1 1 auto;
+    min-width: 100%;
+}
+
+.engine-cal-split-hdr-row,
+.engine-cal-split-row {
+    display: grid;
+    border-bottom: 1px solid var(--tblr-border-color-translucent, rgba(4, 32, 69, 0.07));
+}
+
+.engine-cal-split-row {
+    flex: 1 1 23px;
+    min-height: 23px;
+}
+
+.engine-cal-split-table--day .engine-cal-split-hdr-row,
+.engine-cal-split-table--day .engine-cal-split-row {
+    grid-template-columns: 46px minmax(0, 1fr);
+}
+
+.engine-cal-split-table--week .engine-cal-split-hdr-row,
+.engine-cal-split-table--week .engine-cal-split-row {
+    grid-template-columns: 44px repeat(7, minmax(46px, 1fr));
+}
+
+.engine-cal-split-hdr-row {
+    background-color: var(--tblr-bg-surface-secondary, #f8fafc);
+}
+
+.engine-cal-split-time-col {
+    padding: 1px 5px;
+    font-size: 0.66rem;
+    line-height: 1.2;
+    display: flex;
+    align-items: center;
+    justify-content: flex-end;
+    color: var(--tblr-secondary, #64748b);
+    border-right: 1px solid var(--tblr-border-color-translucent, rgba(4, 32, 69, 0.08));
+}
+
+.engine-cal-split-day-hdr {
+    padding: 3px 4px;
+    font-size: 0.68rem;
+    font-weight: 600;
+    text-align: center;
+    color: var(--tblr-body-color, #1e293b);
+    border-right: 1px solid var(--tblr-border-color-translucent, rgba(4, 32, 69, 0.06));
+}
+
+.engine-cal-split-cell {
+    position: relative;
+    min-height: 23px;
+    display: flex;
+    flex-direction: column;
+    border-right: 1px solid var(--tblr-border-color-translucent, rgba(4, 32, 69, 0.05));
+}
+
+.engine-cal-split-half {
+    flex: 1 1 50%;
+    min-height: 11px;
+    padding: 0 4px;
+    cursor: pointer;
+    display: flex;
+    align-items: center;
+    gap: 3px;
+    transition: background-color 0.08s ease;
+}
+
+.engine-cal-split-half--top {
+    border-bottom: 1px dotted var(--tblr-border-color-translucent, rgba(4, 32, 69, 0.04));
+}
+
+.engine-cal-split-half:hover {
+    background-color: rgba(32, 107, 196, 0.09);
+}
+
+.engine-cal-split-half--draft,
+.engine-cal-split-cell--draft .engine-cal-split-half--draft {
+    background-color: rgba(32, 107, 196, 0.14);
+}
+
+.engine-cal-split-half--selecting {
+    background-color: rgba(32, 107, 196, 0.24);
+    box-shadow: inset 2px 0 0 var(--tblr-primary, #206bc4);
+}
+
+.engine-cal-split-event,
+.engine-cal-split-draft {
+    font-size: 0.65rem;
+    line-height: 1.15;
+    padding: 0 4px;
+    border-radius: 3px;
+    max-width: 100%;
+}
+
+.engine-cal-split-event {
+    font-weight: 500;
+    background-color: rgba(100, 116, 139, 0.15);
+    color: var(--tblr-body-color, #1e293b);
+    border-left: 2px solid var(--tblr-secondary, #64748b);
+}
+
+.engine-cal-split-draft {
+    font-weight: 600;
+    background-color: rgba(32, 107, 196, 0.18);
+    color: var(--tblr-primary, #206bc4);
+    border: 1px dashed var(--tblr-primary, #206bc4);
+}
+
+/* ==========================================================================
+   3. Compact Centered Customizer Modals (Fields, 360° View, Block Settings)
+   ========================================================================== */
+.engine-r360-fields-customizer,
+.engine-r360-customizer-drawer,
+.engine-r360-block-settings-modal {
+    z-index: 1085;
+}
+
+.modal-backdrop.engine-r360-stacked-backdrop {
+    z-index: 1080;
+}
+
+.engine-fld-cust-grid {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 4px;
+}
+
+@media (max-width: 767.98px) {
+    .engine-fld-cust-grid {
+        grid-template-columns: minmax(0, 1fr);
+    }
+}
+
+.engine-fld-cust-item {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.35rem;
+    min-height: 29px;
+    padding: 2px 6px;
+    border-radius: 5px;
+    border: 1px solid var(--tblr-border-color-translucent, rgba(4, 32, 69, 0.09));
+    background-color: var(--tblr-bg-surface, #ffffff);
+}
+
+.engine-fld-cust-item:hover {
+    border-color: var(--tblr-primary, #206bc4);
+    background-color: rgba(32, 107, 196, 0.03);
+}
+
+.engine-r360-field-highlighted {
+    border-radius: 6px;
+    box-shadow: 0 0 0 1px rgba(245, 159, 0, 0.35);
+}
+
+:is([data-bs-theme="dark"], .theme-dark) .engine-cal-split-hdr-row {
+    background-color: var(--tblr-bg-surface, #182433);
+}
+
+:is([data-bs-theme="dark"], .theme-dark) .engine-fld-cust-item {
+    background-color: #111827;
+    border-color: rgba(255, 255, 255, 0.12);
+}
+
+:root[data-theme="wcag"] :is(.engine-cal-split-event, .engine-cal-split-draft) {
+    background-color: #ffffff;
+    color: #000000;
+    border: 2px solid #000000;
+}
+
+/* ==========================================================================
+   4. Directional Pipeline Status Stepper (`>`), View Switcher `⋮` & 360° Badges
+   ========================================================================== */
+.engine-status-pipeline-bar {
+    padding: 0.35rem 0.65rem;
+    border-radius: 9px;
+    background-color: var(--tblr-bg-surface, #ffffff);
+    border: 1px solid var(--tblr-border-color-translucent, rgba(4, 32, 69, 0.08));
+    box-shadow: 0 1px 2px rgba(15, 23, 42, 0.03);
+}
+.engine-status-pipeline-track {
+    display: flex; align-items: center; flex-wrap: wrap; gap: 0.25rem;
+}
+.engine-status-pipeline-label {
+    display: inline-flex; align-items: center; gap: 0.35rem; margin-right: 0.35rem;
+    font-size: 0.72rem; font-weight: 600; text-transform: uppercase; letter-spacing: 0.03em;
+    color: var(--tblr-secondary, #64748b);
+}
+.engine-status-step {
+    display: inline-flex; align-items: center; gap: 0.35rem;
+    padding: 0.24rem 0.68rem; border-radius: 999px; border: 1px solid transparent;
+    background: transparent; color: var(--tblr-secondary, #64748b);
+    font-size: 0.78rem; font-weight: 500; line-height: 1.25; cursor: pointer;
+    transition: background-color 0.14s ease, color 0.14s ease, border-color 0.14s ease, box-shadow 0.14s ease;
+}
+.engine-status-step--passed { color: var(--tblr-body-color, #334155); }
+.engine-status-step:not([aria-disabled="true"]):hover {
+    background-color: rgba(32, 107, 196, 0.09); color: var(--tblr-primary, #206bc4);
+}
+.engine-status-step--current {
+    --amm-st-bg: #1d4ed8; --amm-st-fg: #ffffff; --amm-st-ring: rgba(29, 78, 216, 0.24);
+    background-color: var(--amm-st-bg); color: var(--amm-st-fg);
+    border-color: var(--amm-st-bg); font-weight: 700; cursor: default; opacity: 1;
+    box-shadow: 0 0 0 3px var(--amm-st-ring), 0 1px 3px rgba(15, 23, 42, 0.14);
+}
+.engine-status-step-active-icon { font-size: 0.72rem; }
+:is(.engine-status-step--color-primary, .engine-status-step--color-blue) {
+    --amm-st-bg: #1d4ed8; --amm-st-ring: rgba(29, 78, 216, 0.24);
+}
+:is(.engine-status-step--color-azure, .engine-status-step--color-info, .engine-status-step--color-cyan) {
+    --amm-st-bg: #0369a1; --amm-st-ring: rgba(3, 105, 161, 0.24);
+}
+:is(.engine-status-step--color-success, .engine-status-step--color-green, .engine-status-step--color-lime) {
+    --amm-st-bg: #15803d; --amm-st-ring: rgba(21, 128, 61, 0.24);
+}
+.engine-status-step--color-teal { --amm-st-bg: #0f766e; --amm-st-ring: rgba(15, 118, 110, 0.24); }
+:is(.engine-status-step--color-warning, .engine-status-step--color-orange, .engine-status-step--color-yellow) {
+    --amm-st-bg: #b45309; --amm-st-ring: rgba(180, 83, 9, 0.24);
+}
+:is(.engine-status-step--color-danger, .engine-status-step--color-red) {
+    --amm-st-bg: #b91c1c; --amm-st-ring: rgba(185, 28, 28, 0.24);
+}
+.engine-status-step--color-indigo { --amm-st-bg: #4338ca; --amm-st-ring: rgba(67, 56, 202, 0.24); }
+.engine-status-step--color-purple { --amm-st-bg: #7e22ce; --amm-st-ring: rgba(126, 34, 206, 0.24); }
+.engine-status-step--color-pink { --amm-st-bg: #be185d; --amm-st-ring: rgba(190, 24, 93, 0.24); }
+.engine-status-step--color-secondary { --amm-st-bg: #334155; --amm-st-ring: rgba(51, 65, 85, 0.24); }
+.engine-status-step-dot, .engine-r360-status-dot {
+    width: 7px; height: 7px; border-radius: 999px; display: inline-block; flex-shrink: 0;
+}
+.engine-status-step-arrow {
+    font-size: 0.68rem; color: var(--tblr-border-color, #cbd5e1); margin: 0 0.05rem;
+}
+.engine-status-step-arrow--active { color: var(--tblr-primary, #206bc4); opacity: 0.85; }
+
+.engine-view-pill-capsule { border-radius: calc(var(--tblr-border-radius, 6px) - 2px); }
+.engine-view-pill-capsule.is-active.has-settings-dots {
+    background-color: var(--tblr-bg-surface, #ffffff);
+    box-shadow: 0 1px 3px rgba(0, 0, 0, 0.08);
+}
+.engine-view-pill-capsule.is-active.has-settings-dots .js-btn-record-layout.active {
+    box-shadow: none; padding-right: 0.35rem;
+}
+.engine-view-pill-dots-btn {
+    border: 0; border-left: 1px solid var(--tblr-border-color-translucent, rgba(4, 32, 69, 0.1));
+    background: transparent; color: var(--tblr-secondary, #64748b);
+    padding: 0.22rem 0.35rem; line-height: 1; cursor: pointer;
+    border-radius: 0 calc(var(--tblr-border-radius, 6px) - 2px) calc(var(--tblr-border-radius, 6px) - 2px) 0;
+    transition: color 0.14s ease, background-color 0.14s ease;
+}
+.engine-view-pill-dots-btn:hover {
+    color: var(--tblr-primary, #206bc4); background-color: rgba(32, 107, 196, 0.08);
+}
+
+.engine-r360-count-circle {
+    min-width: 20px; height: 20px; padding: 0 5px; border-radius: 999px;
+    display: inline-flex; align-items: center; justify-content: center; flex-shrink: 0;
+    font-size: 0.69rem; font-weight: 700; font-variant-numeric: tabular-nums; line-height: 1;
+}
+.engine-r360-count-circle--zero {
+    background-color: #f1f5f9; color: #334155;
+}
+.engine-r360-count-circle--active {
+    background-color: #eff6ff; color: #1d4ed8;
+}
+.engine-r360-count-circle--spotlight {
+    background-color: #fffbeb; color: #92400e;
+}
+.engine-r360-count-circle--success {
+    background-color: #ecfdf5; color: #065f46;
+}
+.engine-r360-rel-footer {
+    padding: 0.25rem 0.55rem; background-color: var(--tblr-bg-surface-secondary, #f8fafc);
+}
+.engine-r360-edit-btn { width: 28px; height: 28px; border-radius: 7px; }
+
+:is([data-bs-theme="dark"], .theme-dark) .engine-status-pipeline-bar {
+    background-color: var(--tblr-bg-surface, #182433); border-color: rgba(255, 255, 255, 0.1);
+}
+:is([data-bs-theme="dark"], .theme-dark) .engine-view-pill-capsule.is-active.has-settings-dots {
+    background-color: #1e293b;
+}
+:is([data-bs-theme="dark"], .theme-dark) .engine-r360-count-circle--zero {
+    background-color: #1e293b; color: #cbd5e1;
+}
+:is([data-bs-theme="dark"], .theme-dark) .engine-r360-count-circle--active {
+    background-color: #1e3a8a; color: #dbeafe;
+}
+:is([data-bs-theme="dark"], .theme-dark) .engine-r360-count-circle--spotlight {
+    background-color: #78350f; color: #fef3c7;
+}
+:is([data-bs-theme="dark"], .theme-dark) .engine-r360-count-circle--success {
+    background-color: #064e3b; color: #d1fae5;
+}
+:is([data-bs-theme="dark"], .theme-dark) .engine-r360-rel-footer {
+    background-color: rgba(255, 255, 255, 0.03);
+}
+:root[data-theme="wcag"] :is(.engine-status-pipeline-bar, .engine-r360-count-circle) {
+    background-color: #ffffff; color: #000000; border: 2px solid #000000;
+}
+:root[data-theme="wcag"] .engine-status-step--current {
+    background-color: #003e8a; color: #ffffff; border: 2px solid #000000;
+    box-shadow: 0 0 0 2px #ffffff, 0 0 0 4px #000000;
+}

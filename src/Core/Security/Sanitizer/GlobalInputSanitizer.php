@@ -9,6 +9,7 @@ namespace App\Core\Security\Sanitizer;
 defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
 use App\Core\Security\Http\SafeRedirectPathNormalizer;
+use OverflowException;
 
 /**
  * Enterprise Global Input Sanitizer.
@@ -21,12 +22,28 @@ use App\Core\Security\Http\SafeRedirectPathNormalizer;
  */
 final class GlobalInputSanitizer implements InputSanitizerInterface
 {
-    private const int MAX_RECURSION_DEPTH = 16;
+    public const int MAX_RECURSION_DEPTH = 32;
     private const int MAX_IDENTIFIER_LENGTH = 64;
     private const int MAX_FILENAME_LENGTH = 255;
     private const string REGEX_CONTROL_CHARS = '/[\x00-\x08\x0B\x0C\x0E-\x1F\x7F]/u';
     private const string REGEX_CONTROL_ALL = '/[\x00-\x1F\x7F]/u';
     private const string REGEX_DANGEROUS_PROTOCOLS = '#^(?:javascript|data|vbscript|file):#i';
+
+    /** @var list<string> Field keys whose exact leading/trailing whitespace must be preserved. */
+    private const array UNTRIMMED_SECRET_KEYS = [
+        'password',
+        'current_password',
+        'new_password',
+        'old_password',
+        'password_confirm',
+        'password_confirmation',
+        'confirm_password',
+        'client_secret',
+        'api_secret',
+        'secret_key',
+        'private_key',
+        'passphrase',
+    ];
 
     /** {@inheritdoc} */
     public function cleanString(
@@ -133,20 +150,30 @@ final class GlobalInputSanitizer implements InputSanitizerInterface
      * @param bool $stripTags Whether to strip tags from strings.
      * @param int $depth Current recursion depth.
      * @return array<string|int, mixed>
+     * @throws OverflowException When input array nesting reaches or exceeds MAX_RECURSION_DEPTH.
      */
     public static function sanitizeArray(array $data, bool $stripTags = false, int $depth = 0): array
     {
         if ($depth >= self::MAX_RECURSION_DEPTH) {
-            return [];
+            throw new OverflowException(
+                sprintf('Input payload exceeds maximum allowed nesting depth of %d.', self::MAX_RECURSION_DEPTH)
+            );
         }
 
         $result = [];
         foreach ($data as $key => $value) {
             $cleanKey = is_string($key) ? self::sanitizeString($key, true, true, false) : $key;
+            $isSecretKey = is_string($cleanKey)
+                && in_array(strtolower($cleanKey), self::UNTRIMMED_SECRET_KEYS, true);
             if (is_array($value)) {
                 $result[$cleanKey] = self::sanitizeArray($value, $stripTags, $depth + 1);
             } elseif (is_string($value)) {
-                $result[$cleanKey] = self::sanitizeString($value, $stripTags, true, true);
+                $result[$cleanKey] = self::sanitizeString(
+                    $value,
+                    $isSecretKey ? false : $stripTags,
+                    !$isSecretKey,
+                    true
+                );
             } else {
                 $result[$cleanKey] = self::sanitizeScalar($value);
             }

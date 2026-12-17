@@ -133,4 +133,28 @@ CREATE TABLE IF NOT EXISTS `c_mod_orders_records` (
   CONSTRAINT `fk_order_owner` FOREIGN KEY (`owner`) REFERENCES `c_mod_users_records` (`id`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
+CREATE TABLE IF NOT EXISTS `c_mod_quotes_records_relations` (
+  `record_id` int(10) unsigned NOT NULL,
+  `field_key` varchar(32) NOT NULL,
+  `target_module_id` smallint(5) unsigned NOT NULL,
+  `target_record_id` bigint(20) unsigned NOT NULL,
+  PRIMARY KEY (`record_id`,`field_key`),
+  KEY `idx_c_quo_rel_tgt` (`target_module_id`,`target_record_id`,`record_id`),
+  KEY `idx_c_quo_rel_fld` (`field_key`,`target_module_id`,`target_record_id`,`record_id`),
+  CONSTRAINT `fk_c_quo_rel_rec` FOREIGN KEY (`record_id`)
+    REFERENCES `c_mod_quotes_records` (`id`) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE IF NOT EXISTS `c_mod_orders_records_relations` (
+  `record_id` int(10) unsigned NOT NULL,
+  `field_key` varchar(32) NOT NULL,
+  `target_module_id` smallint(5) unsigned NOT NULL,
+  `target_record_id` bigint(20) unsigned NOT NULL,
+  PRIMARY KEY (`record_id`,`field_key`),
+  KEY `idx_c_ord_rel_tgt` (`target_module_id`,`target_record_id`,`record_id`),
+  KEY `idx_c_ord_rel_fld` (`field_key`,`target_module_id`,`target_record_id`,`record_id`),
+  CONSTRAINT `fk_c_ord_rel_rec` FOREIGN KEY (`record_id`)
+    REFERENCES `c_mod_orders_records` (`id`) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
 -- Legacy cleanup: drop u_ and a_ views

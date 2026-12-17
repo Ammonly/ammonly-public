@@ -78,8 +78,9 @@ final readonly class MetadataWorkloadIsolationRepairer
             ', ',
             array_map(static fn(string $n): string => "'{$n}'", MetadataCatalogRepairer::PANEL_ONLY_MODULES)
         );
-        $cond = "(`id` IN (16, 98) AND `name` = 'users') OR `name` IN ({$panelOnlySql})";
         $tierId = $tierDesc !== null ? $tierDesc->id : 0;
+        $cond = ($tierId > 0 ? "(`name` = 'users' AND `tier_id` != {$tierId}) OR " : '')
+            . "`name` IN ({$panelOnlySql})";
         if (isset($existingTables[AppTier::panel()->coreTable('module_records')])) {
             $extraAllowed = $prefix === $shopPrefix ? ['shop_shipping_methods', 'shop_payment_methods'] : [];
             $sysWorkload = BootstrapModuleCatalogConfig::getStringList('workload_system_modules');

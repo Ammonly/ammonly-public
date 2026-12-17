@@ -148,8 +148,10 @@
         map.on("zoomend", () => plotPoints(map, markersLayer, currentPoints));
         fitMapToPointsBounds(map, currentPoints);
 
-        const resizeObserver = new ResizeObserver(() => map.invalidateSize());
-        resizeObserver.observe(containerEl);
+        const resizeObserver = globalThis.ResizeObserver
+            ? new ResizeObserver(() => map.invalidateSize())
+            : null;
+        resizeObserver?.observe(containerEl);
 
         mapInstances.set(containerEl, {
             map,

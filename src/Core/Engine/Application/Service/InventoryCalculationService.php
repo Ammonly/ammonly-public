@@ -23,6 +23,20 @@ final class InventoryCalculationService
     }
 
     /**
+     * Validates an array of submitted line items prior to persistence.
+     *
+     * @param array<int|string, mixed> $rawItems
+     */
+    public function assertValidLineItems(array $rawItems): void
+    {
+        foreach ($rawItems as $item) {
+            if (is_array($item)) {
+                InventoryMarginCalculator::assertValidLineItem($item);
+            }
+        }
+    }
+
+    /**
      * Calculates line item values, margins, discounts, tax breakdown and currency totals.
      *
      * @param array<int, array<string, mixed>> $rawItems

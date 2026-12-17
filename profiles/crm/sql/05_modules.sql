@@ -171,6 +171,9 @@ VALUES
 (65,'crud','workflows','Workflows','/automation/workflows',
  '/api/v1/engine/workflows/list','bi bi-diagram-3-fill','1.0.0',1,1,1,'list', 3, 'crm',
  'Automation workflow and trigger engine','c_mod_workflows_records','wf','id','[1]',1,1),
+(16,'crud','users','Users','/users',
+ '/api/v1/engine/users/list','bi bi-people','1.0.0',1,1,1,'list', 3, 'crm',
+ 'CRM user accounts management module','c_mod_users_records','usr','id','[1,3]',1,1),
 (270,'crud','account_lockouts','Account Lockouts','/security/lockouts',
  '/api/v1/engine/account_lockouts/list','bi bi-shield-slash','1.1.0',1,1,1,'list', 3, 'crm',
  'User account security lockout registry and incident monitoring','c_sys_account_lockouts','lck','id','[1]',1,1)
@@ -243,7 +246,7 @@ WHERE `name` = 'newsletter';
 
 UPDATE `c_core_module_records`
 SET `is_configuration` = 1, `is_panel_managed` = 1
-WHERE `id` IN (6, 7, 20, 21, 23, 45, 53, 55, 65, 270);
+WHERE `id` IN (6, 7, 16, 20, 21, 23, 45, 53, 55, 65, 270);
 
 UPDATE `c_core_module_records`
 SET `is_configuration` = 1

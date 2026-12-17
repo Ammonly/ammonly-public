@@ -5,26 +5,28 @@
   @description Alternative module view containers: Gridstack workspace, Calendar, Kanban, and Gantt.
 #}
 
-    {# 3B. Gridstack Workspace Card: Grid View Container (12/12 Columns) #}
+    {# 3B. Bento Analytics Workspace Card: Grid View Container (12/12 CSS Grid) #}
     <article class="card shadow-sm border-secondary-subtle engine-grid-card
                     {{ (module.hasGrid and (not module.hasList or module.defaultView == 'grid')) ? '' : 'd-none' }}
-                    gridstack-workspace-card"
+                    bento-workspace-card"
              id="view-grid-container-{{ module.name|e('html_attr') }}"
-             aria-label="{{ module.label|trans('module')|e('html') }} Gridstack Workspace">
+             aria-label="{{ module.label|trans('module')|e('html') }} Analytics Workspace">
         <div class="card-body p-0 position-relative">
-            <div class="grid-stack grid-stack-12" id="gridstack-{{ module.name|e('html_attr') }}"
+            <div class="ammonly-bento-grid ammonly-bento-grid--padded"
+                 id="gridstack-{{ module.name|e('html_attr') }}"
+                 data-bento-grid="1"
                  data-module-name="{{ module.name|e('html_attr') }}">
-                {# Empty 12/12 Canvas placeholder ready for widgets #}
-                <div class="gridstack-placeholder-banner my-4 text-center py-5"
+                {# Empty 12/12 Bento placeholder ready for widgets #}
+                <div class="bento-placeholder-banner bento-span-12 my-4 text-center py-5"
                      id="gridstack-empty-{{ module.name|e('html_attr') }}">
-                    <i class="bi bi-grid-3x3-gap text-primary fs-1 mb-2 d-inline-block"></i>
+                    <i class="bi bi-grid-1x2 text-primary fs-1 mb-2 d-inline-block"></i>
                     <h3 class="h4 mb-1">
-                        {{ 'gridstack_workspace'|trans('app')
-                            |default('Gridstack Workspace (12/12 Layout)') }}
+                        {{ 'dashboard_workspace'|trans('app')
+                            |default('Analytics Workspace (12-Column Bento Grid)') }}
                     </h3>
                     <p class="text-secondary small mb-3">
-                        {{ 'gridstack_ready_desc'|trans('app')|default(
-                            '12-column grid is ready.'
+                        {{ 'bento_ready_desc'|trans('app')|default(
+                            '12-column responsive Bento CSS Grid is ready.'
                         ) }}
                     </p>
                     {% if can_add_widget|default(false) %}

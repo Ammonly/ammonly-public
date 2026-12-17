@@ -145,15 +145,34 @@
         setText(targetEl, rawRichHtml);
     }
 
+    function dispatchAfterSwapLifecycle(targetEl) {
+        const doc = resolveDoc(targetEl);
+        if (!doc || typeof root.CustomEvent !== "function") return;
+        let reachedBody = false;
+        let reachedDoc = false;
+        const onBody = () => { reachedBody = true; };
+        const onDoc = () => { reachedDoc = true; };
+        doc.body?.addEventListener?.("htmx:afterSwap", onBody);
+        doc.addEventListener?.("htmx:afterSwap", onDoc);
+        const ev = new root.CustomEvent("htmx:afterSwap", {
+            bubbles: true, detail: { elt: targetEl, target: targetEl },
+        });
+        if (typeof targetEl.dispatchEvent === "function") targetEl.dispatchEvent(ev);
+        doc.body?.removeEventListener?.("htmx:afterSwap", onBody);
+        doc.removeEventListener?.("htmx:afterSwap", onDoc);
+        if (!reachedBody) doc.body?.dispatchEvent?.(ev);
+        if (!reachedDoc) doc.dispatchEvent?.(ev);
+    }
+
     /**
      * Sink 3: Swaps a trusted server-rendered Twig/HTMX HTML fragment into `targetEl`.
      * Rejects full HTML documents (`<!DOCTYPE html>`), strips `<script>` tags unless
      * `options.allowScripts === true`, disposes existing overlays/listeners, and runs
-     * `htmx.process(targetEl)` + `AmmonlyLifecycle.mount(targetEl)`.
+     * `htmx.process(targetEl)` + `AmmonlyLifecycle.mount(targetEl)` + `htmx:afterSwap`.
      *
      * @param {Element|null|undefined} targetEl
      * @param {string} serverFragmentHtml
-     * @param {{allowScripts?: boolean, processHtmx?: boolean}} [options={}]
+     * @param {{allowScripts?: boolean, processHtmx?: boolean, dispatchAfterSwap?: boolean}} [options={}]
      * @returns {boolean} True when the fragment was swapped; false if rejected.
      */
     function swapServerFragment(targetEl, serverFragmentHtml, options = {}) {
@@ -178,12 +197,18 @@
             root.disposeBootstrapOverlays(targetEl);
         }
         const safeFragment = options.allowScripts === true ? html : stripExecutableScriptTags(html);
-        targetEl.innerHTML = safeFragment;
+        const trustedFragment = typeof root.AmmonlyTrustedTypes?.createServerFragmentHTML === "function"
+            ? root.AmmonlyTrustedTypes.createServerFragmentHTML(safeFragment)
+            : safeFragment;
+        targetEl.innerHTML = trustedFragment;
         if (options.processHtmx !== false && typeof root.htmx?.process === "function") {
             root.htmx.process(targetEl);
         }
         if (typeof root.AmmonlyLifecycle?.mount === "function") {
             root.AmmonlyLifecycle.mount(targetEl);
+        }
+        if (options.dispatchAfterSwap !== false) {
+            dispatchAfterSwapLifecycle(targetEl);
         }
         return true;
     }

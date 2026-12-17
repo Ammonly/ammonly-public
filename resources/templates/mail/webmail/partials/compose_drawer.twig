@@ -4,7 +4,12 @@
   @file resources/templates/mail/webmail/partials/compose_drawer.twig
   @description Slide-out Offcanvas panel for composing emails with rich WYSIWYG/Plain-Text editor and D&D upload.
 #}
-<div class="offcanvas offcanvas-end shadow webmail-compose-drawer webmail-compose-offcanvas is-popout show"
+{% set is_centered = is_centered_modal|default(false) %}
+{% if is_centered %}
+<div class="webmail-compose-modal-backdrop" data-action="close-compose"></div>
+{% endif %}
+<div class="offcanvas offcanvas-end shadow webmail-compose-drawer webmail-compose-offcanvas
+            {{ is_centered ? 'is-centered-modal' : 'is-popout' }} show"
      tabindex="-1"
      id="webmail-compose-drawer"
      aria-labelledby="webmail-compose-drawer-title"
@@ -58,6 +63,8 @@
           class="d-flex flex-column h-100 flex-grow-1 overflow-hidden">
         {{ csrf_field() }}
         <input type="hidden" name="ticket_id" value="{{ ticket_id|default('') }}">
+        <input type="hidden" name="context_module" value="{{ context_module|default('')|e('html_attr') }}">
+        <input type="hidden" name="context_record_id" value="{{ context_record_id|default('')|e('html_attr') }}">
         <input type="hidden" name="in_reply_to" value="{{ in_reply_to|default('')|e('html_attr') }}">
         <input type="hidden" name="references" value="{{ references|default('')|e('html_attr') }}">
         <input type="hidden" name="replied_folder" value="{{ replied_folder|default('')|e('html_attr') }}">

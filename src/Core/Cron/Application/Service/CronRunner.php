@@ -26,14 +26,10 @@ use Error;
 use Exception;
 use Nyholm\Psr7\Factory\Psr17Factory;
 use PDO;
+use Psr\Container\ContainerInterface;
 
 /**
  * Enterprise Background CRON Automation Engine Service.
- *
- * Dispatches due background tasks via REST API /api/v1/cron with `yiisoft/mutex` concurrency locks,
- * pre-instantiation class/interface allowlist validation, atomic DB lock verification, and guaranteed unlock.
- *
- * @package App\Core\Cron\Application\Service
  */
 class CronRunner
 {
@@ -50,6 +46,7 @@ class CronRunner
         ?string $tablePrefix = null,
         ?CronExpressionEvaluator $evaluator = null,
         ?DistributedLockService $lockService = null,
+        private readonly ?ContainerInterface $container = null,
     ) {
         $resolvedPrefix = $tablePrefix ?? (new TierPrefixResolver())->resolvePrefix();
         $this->tablePrefix = SqlIdentifierValidator::assertIdentifier($resolvedPrefix, 'table_prefix');
@@ -254,6 +251,13 @@ class CronRunner
             ));
         }
 
+        if ($this->container !== null && $this->container->has($cleanClass)) {
+            $resolved = $this->container->get($cleanClass);
+            if ($resolved instanceof CronTaskInterface) {
+                return $resolved;
+            }
+        }
+
         return new $cleanClass();
     }
 
@@ -336,20 +340,12 @@ class CronRunner
 
     /** Writes execution log record. */
     private function writeLog(
-        int $jobId,
-        bool $isSuccess,
-        int $durationMs,
-        int $memoryPeak,
-        string $output,
-        ?string $errorMessage
+        int $jobId, bool $isSuccess, int $durationMs, int $memoryPeak, string $output, ?string $errorMessage
     ): void {
         $payload = [
-            'job_id'            => $jobId,
-            'status'            => $isSuccess ? 1 : 0,
-            'duration_ms'       => $durationMs,
+            'job_id' => $jobId, 'status' => $isSuccess ? 1 : 0, 'duration_ms' => $durationMs,
             'memory_peak_bytes' => max(0, $memoryPeak),
-            'output_log'        => $output !== '' ? $output : null,
-            'error_message'     => $errorMessage,
+            'output_log' => $output !== '' ? $output : null, 'error_message' => $errorMessage,
         ];
 
         if ($this->source instanceof CronExecutionGatewayInterface) {

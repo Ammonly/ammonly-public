@@ -78,8 +78,6 @@ INSERT INTO `p_core_menu_records` (
     -- 7B. Widgets (Grid, Record, Record Views)
     (650, 10, 'group_widgets', 'group', 'Widgets', NULL, 'bi bi-window-stack', 650, 1, 1, 1),
     (610, 650, 'system_widgets', 'view', 'Widgets - Grid', '/system/widgets', 'bi bi-grid-1x2', 10, 1, 1, 1),
-    (620, 650, 'system_widgets_record', 'view', 'Widgets - Record',
-     '/system/widgets-record', 'bi bi-window-stack', 20, 1, 1, 1),
     (622, 650, 'system_record_views', 'view', 'Record Views',
      '/system/record-views', 'bi bi-columns-gap', 22, 1, 1, 1),
 

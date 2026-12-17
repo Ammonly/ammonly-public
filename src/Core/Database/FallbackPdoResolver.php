@@ -168,6 +168,7 @@ final class FallbackPdoResolver implements ResettableCacheInterface
         $merged['username'] = $credentials[0];
         $merged['password'] = $credentials[1];
         $merged['charset'] = self::nonEmptyOrDefault($merged['charset'] ?? null, 'utf8mb4');
+        $merged['statement_timeout_seconds'] ??= 0;
 
         return $merged;
     }

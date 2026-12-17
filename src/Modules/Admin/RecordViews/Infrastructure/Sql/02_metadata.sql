@@ -136,20 +136,11 @@ VALUES
  'Standard record fields summary, audit logs, and metadata card', 1, 1, 1),
 (3, 'OPP_SALES_PROCESS', 'opportunities', 'process', 'Sales Process', 'bi bi-kanban',
  'preset', NULL,
- CONCAT(
-   '{"visible_sections":["basic","parties","dates"],',
-   '"layout":{"widget-fields-summary":{"x":0,"y":0,"w":4,"h":12},',
-   '"widget-checklist":{"x":4,"y":0,"w":4,"h":12},',
-   '"widget-relations":{"x":8,"y":0,"w":4,"h":12}}}'
- ),
+ '{"visible_sections":["basic","parties","dates"],"layout_archetype":"ops_two_column"}',
  0, 15, 'Focused sales pipeline workspace combining deal essentials, checklist, and relations', 1, 1, 1),
 (4, 'OPP_FULL_CARD', 'opportunities', 'details', 'Standard Card', 'bi bi-card-list',
  'preset', NULL,
- CONCAT(
-   '{"hidden_widgets":["widget-checklist"],',
-   '"layout":{"widget-fields-summary":{"x":0,"y":0,"w":5,"h":14},',
-   '"widget-relations":{"x":5,"y":0,"w":7,"h":14}}}'
- ),
+ '{"layout_archetype":"ops_two_column"}',
  0, 25, 'Complete administrative view displaying all field sections and full-width relation tabs', 1, 1, 1),
 (5, 'OPP_360_SUMMARY', 'opportunities', 'summary_360', '360° View', 'bi bi-bullseye',
  'custom', 'record_360_workspace',

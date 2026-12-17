@@ -12,6 +12,7 @@ use App\Core\Bootstrap\Configurator\SecurityAndTemplateConfigurator;
 use App\Core\Bootstrap\Support\LazyServiceProxyFactory as LazyProxy;
 use App\Core\Engine\Infrastructure\Repository\SqlAuditRepository;
 use App\Core\Engine\Infrastructure\Settings\EngineSettings;
+use App\Core\Event\RecordEventListenerRegistry;
 use App\Core\Event\SystemEventDispatcher;
 use App\Core\Security\Sso\Application\SsoBootstrapAssembler;
 use App\Core\Security\StepUp\ReAuthenticationService;
@@ -53,7 +54,8 @@ final readonly class UserAndAuthBootstrapProvider
     public function __construct(
         private Psr17Factory $psr17Factory,
         private SessionInterface $session,
-        private ?TierPrefixResolverInterface $tierResolver = null
+        private ?TierPrefixResolverInterface $tierResolver = null,
+        private ?RecordEventListenerRegistry $extensionRegistry = null,
     ) {
     }
 
@@ -189,14 +191,12 @@ final readonly class UserAndAuthBootstrapProvider
             )
             : null;
 
-        return new SystemEventDispatcher(
+        return SystemEventDispatcher::createWithRegistry(
             $auditRepo,
             $engineSettings,
-            $davListener,
-            $workflowListener,
-            null,
-            null,
-            $sessionListener
+            [$davListener, $workflowListener],
+            $sessionListener,
+            $this->extensionRegistry
         );
     }
 

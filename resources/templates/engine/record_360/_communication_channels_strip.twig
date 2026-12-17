@@ -1,0 +1,205 @@
+{# For full copyright and license information, please see the LICENSE.md file. #}
+
+{#
+  @file resources/templates/engine/record_360/_communication_channels_strip.twig
+  @description Interactive 4-Channel Communication Strip placed directly above Unified 360° Timeline:
+               Notes | Calendar | Email | Phone — showing live tabular counts (updated via `hx-swap-oob`),
+               click-to-filter timeline activation, and CBAC-gated `+` quick-add buttons.
+#}
+{% set tl = ws.timeline|default({'counts': {}}) %}
+{% set counts = tl.counts|default({}) %}
+{% set hero = ws.hero|default({}) %}
+{% set rail = ws.right_rail|default({}) %}
+{% set acts = ws.timeline_actions|default({}) %}
+{% set mod_name = module.name|default(ws.module_name|default('')) %}
+{% set cur_base = current_base|default(base_path|default('')) %}
+
+{% set can_view_notes = can_view('module', 'comments') %}
+{% set can_add_note = can_view_notes and can_action('create', 'comments') %}
+
+{% set can_view_cal = can_view('module', 'calendar') %}
+{% set can_add_cal = can_view_cal and can_action('create', 'calendar') %}
+{% set cal_modal_url = cur_base ~ '/calendar/create?modal=1&source_module='
+    ~ (mod_name|url_encode) ~ '&source_id=' ~ (record_id|url_encode) %}
+{% set cal_prefill_fld = acts.schedule_prefill_field
+    |default(rail.schedule_prefill_field|default('related_party_ref')) %}
+{% set cal_prefill_val = acts.schedule_prefill_value
+    |default(rail.schedule_prefill_value|default(mod_name ~ ':' ~ record_id)) %}
+
+{% set can_view_mail = can_view('module', 'emails') or can_view('module', 'webmail') %}
+{% set mail_to = acts.recipient_email|default(hero.email|default('')) %}
+{% set can_send_mail = can_view('module', 'webmail') or (can_view_mail and mail_to != '') %}
+
+{% set phone_candidates = [] %}
+{% for pk in ['phone', 'mobile', 'work_phone'] %}
+    {% if mod_name != '' and can_field(mod_name, pk, 'read') %}
+        {% set pv = (record[pk]|default('')) ~ '' %}
+        {% if pv|trim != '' and (pv|trim not in phone_candidates) %}
+            {% set phone_candidates = phone_candidates|merge([pv|trim]) %}
+        {% endif %}
+    {% endif %}
+{% endfor %}
+{% if phone_candidates|length == 0 and hero.phone|default('')|trim != '' %}
+    {% set phone_candidates = [hero.phone|trim] %}
+{% endif %}
+{% set primary_phone = phone_candidates[0]|default('') %}
+{% set can_view_phone = primary_phone != ''
+    or (mod_name != '' and (can_field(mod_name, 'phone', 'read') or can_field(mod_name, 'mobile', 'read'))) %}
+{% set cal_call_url = cal_modal_url ~ '&event_type=call' %}
+
+{% if can_view_notes or can_view_cal or can_view_mail or can_view_phone %}
+<div class="engine-r360-channels-grid"
+     data-r360-channels-strip="1"
+     role="region"
+     aria-label="{{ 'Communication & Timeline'|trans('app')|default('Communication & Timeline')|e('html_attr') }}">
+
+    {# 1. Notes Channel Block #}
+    {% if can_view_notes %}
+        <div class="engine-r360-channel-card"
+             data-r360-channel-filter="comment"
+             role="button"
+             tabindex="0"
+             aria-pressed="false">
+            <div class="d-flex align-items-center gap-2 min-w-0">
+                <span class="engine-r360-kpi-icon bg-primary-lt text-primary" aria-hidden="true">
+                    <i class="bi bi-chat-left-text"></i>
+                </span>
+                <div class="min-w-0">
+                    <div class="engine-r360-kpi-label text-body-secondary text-truncate">
+                        {{ 'r360_channel_notes'|trans('app')|default('Notes') }}
+                    </div>
+                    <div class="engine-r360-kpi-value fw-bold text-body"
+                         id="r360-ch-cnt-{{ record_id|e('html_attr') }}-comment"
+                         data-r360-channel-count="comment">{{ counts.comment|default(0) }}</div>
+                </div>
+            </div>
+            {% if can_add_note %}
+                <button type="button"
+                        class="btn btn-icon btn-xs btn-ghost-primary flex-shrink-0"
+                        data-r360-action="focus-note"
+                        title="{{ 'r360_save_note'|trans('app')|default('Add Note')|e('html_attr') }}"
+                        aria-label="{{ 'r360_save_note'|trans('app')|default('Add Note')|e('html_attr') }}">
+                    <i class="bi bi-plus-lg" aria-hidden="true"></i>
+                </button>
+            {% endif %}
+        </div>
+    {% endif %}
+
+    {# 2. Calendar Channel Block #}
+    {% if can_view_cal %}
+        <div class="engine-r360-channel-card"
+             data-r360-channel-filter="calendar"
+             role="button"
+             tabindex="0"
+             aria-pressed="false">
+            <div class="d-flex align-items-center gap-2 min-w-0">
+                <span class="engine-r360-kpi-icon bg-warning-lt text-warning" aria-hidden="true">
+                    <i class="bi bi-calendar3"></i>
+                </span>
+                <div class="min-w-0">
+                    <div class="engine-r360-kpi-label text-body-secondary text-truncate">
+                        {{ 'r360_channel_calendar'|trans('app')|default('Calendar') }}
+                    </div>
+                    <div class="engine-r360-kpi-value fw-bold text-body"
+                         id="r360-ch-cnt-{{ record_id|e('html_attr') }}-calendar"
+                         data-r360-channel-count="calendar">{{ counts.calendar|default(0) }}</div>
+                </div>
+            </div>
+            {% if can_add_cal %}
+                <button type="button"
+                        class="btn btn-icon btn-xs btn-ghost-primary flex-shrink-0 js-r360-open-modal"
+                        data-modal-url="{{ cal_modal_url|e('html_attr') }}"
+                        data-target-module="calendar"
+                        data-prefill-field="{{ cal_prefill_fld|e('html_attr') }}"
+                        data-prefill-value="{{ cal_prefill_val|e('html_attr') }}"
+                        title="{{ 'r360_add_related'|trans('app')|default('Add')|e('html_attr') }}"
+                        aria-label="{{ 'r360_add_related'|trans('app')|default('Add')|e('html_attr') }}">
+                    <i class="bi bi-plus-lg" aria-hidden="true"></i>
+                </button>
+            {% endif %}
+        </div>
+    {% endif %}
+
+    {# 3. Email Channel Block #}
+    {% if can_view_mail %}
+        <div class="engine-r360-channel-card"
+             data-r360-channel-filter="email"
+             role="button"
+             tabindex="0"
+             aria-pressed="false">
+            <div class="d-flex align-items-center gap-2 min-w-0">
+                <span class="engine-r360-kpi-icon bg-azure-lt text-azure" aria-hidden="true">
+                    <i class="bi bi-envelope"></i>
+                </span>
+                <div class="min-w-0">
+                    <div class="engine-r360-kpi-label text-body-secondary text-truncate">
+                        {{ 'r360_channel_email'|trans('app')|default('Email') }}
+                    </div>
+                    <div class="engine-r360-kpi-value fw-bold text-body"
+                         id="r360-ch-cnt-{{ record_id|e('html_attr') }}-email"
+                         data-r360-channel-count="email">{{ counts.email|default(0) }}</div>
+                </div>
+            </div>
+            {% if can_send_mail %}
+                <button type="button"
+                        class="btn btn-icon btn-xs btn-ghost-primary flex-shrink-0"
+                        data-r360-action="compose-email"
+                        data-presentation="modal"
+                        data-email-to="{{ mail_to|e('html_attr') }}"
+                        data-module="{{ mod_name|e('html_attr') }}"
+                        data-record-id="{{ record_id|e('html_attr') }}"
+                        title="{{ 'Send Email'|trans('app')|default('Send Email')|e('html_attr') }}"
+                        aria-label="{{ 'Send Email'|trans('app')|default('Send Email')|e('html_attr') }}">
+                    <i class="bi bi-plus-lg" aria-hidden="true"></i>
+                </button>
+            {% endif %}
+        </div>
+    {% endif %}
+
+    {# 4. Phone Channel Block #}
+    {% if can_view_phone %}
+        <div class="engine-r360-channel-card"
+             data-r360-channel-filter="calendar"
+             role="button"
+             tabindex="0"
+             aria-pressed="false">
+            <div class="d-flex align-items-center gap-2 min-w-0">
+                <span class="engine-r360-kpi-icon bg-green-lt text-green" aria-hidden="true">
+                    <i class="bi bi-telephone"></i>
+                </span>
+                <div class="min-w-0">
+                    <div class="engine-r360-kpi-label text-body-secondary text-truncate">
+                        {{ 'r360_channel_phone'|trans('app')|default('Phone') }}
+                    </div>
+                    <div class="d-flex align-items-center gap-1 min-w-0">
+                        <span class="engine-r360-kpi-value fw-bold text-body"
+                              title="{{ primary_phone|e('html_attr') }}">
+                            {{ phone_candidates|length }}
+                        </span>
+                        {% if primary_phone != '' %}
+                            <a href="tel:{{ primary_phone|e('html_attr') }}"
+                               class="engine-r360-phone-dial-link text-success text-decoration-none"
+                               title="{{ ('Call'|trans('app')|default('Call')) ~ ': ' ~ primary_phone }}"
+                               aria-label="{{ ('Call'|trans('app')|default('Call')) ~ ': ' ~ primary_phone }}">
+                                <i class="bi bi-telephone-outbound" aria-hidden="true"></i>
+                            </a>
+                        {% endif %}
+                    </div>
+                </div>
+            </div>
+            {% if can_add_cal %}
+                <button type="button"
+                        class="btn btn-icon btn-xs btn-ghost-primary flex-shrink-0 js-r360-open-modal"
+                        data-modal-url="{{ cal_call_url|e('html_attr') }}"
+                        data-target-module="calendar"
+                        data-prefill-field="{{ cal_prefill_fld|e('html_attr') }}"
+                        data-prefill-value="{{ cal_prefill_val|e('html_attr') }}"
+                        title="{{ 'r360_add_related'|trans('app')|default('Add')|e('html_attr') }}"
+                        aria-label="{{ 'r360_add_related'|trans('app')|default('Add')|e('html_attr') }}">
+                    <i class="bi bi-plus-lg" aria-hidden="true"></i>
+                </button>
+            {% endif %}
+        </div>
+    {% endif %}
+</div>
+{% endif %}

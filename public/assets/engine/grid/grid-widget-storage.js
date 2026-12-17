@@ -72,14 +72,38 @@
         },
 
         /**
-         * Extracts widget positions array from GridStack engine nodes.
+         * Extracts widget positions array from Bento CSS Grid tiles (or legacy engine nodes).
          *
-         * @param {object} grid GridStack instance.
-         * @returns {Array<object>} Serialized items array.
+         * @param {object} grid Bento Grid controller or legacy GridStack object.
+         * @returns {Array<object>} Serialized items array packed onto a 12-column row cursor.
          */
         extractGridItems(grid) {
+            const containerEl = grid?.el || (typeof grid?.querySelectorAll === 'function' ? grid : null);
+            const bentoTiles = containerEl?.querySelectorAll?.('[data-bento-item="1"]') || [];
+            if (bentoTiles.length > 0) {
+                const items = [];
+                let curX = 0;
+                let curY = 0;
+                let rowMaxH = 0;
+                bentoTiles.forEach((tileEl) => {
+                    const relId = Number.parseInt(String(tileEl.getAttribute?.('gs-id') || ''), 10);
+                    if (Number.isNaN(relId) || relId <= 0) return;
+                    const w = Math.min(12, Math.max(1, Number.parseInt(tileEl.dataset?.bentoSpan || '6', 10) || 6));
+                    const h = Math.max(1, Number.parseInt(tileEl.dataset?.bentoHeight || '6', 10) || 6);
+                    if (curX + w > 12) {
+                        curX = 0;
+                        curY += Math.max(1, rowMaxH);
+                        rowMaxH = 0;
+                    }
+                    items.push({ relation_id: relId, x: curX, y: curY, w, h });
+                    curX += w;
+                    if (h > rowMaxH) rowMaxH = h;
+                });
+                return items;
+            }
+
             const items = [];
-            const nodes = grid.engine ? (grid.engine.nodes || []) : [];
+            const nodes = grid?.engine ? (grid.engine.nodes || []) : [];
             nodes.forEach((node) => {
                 const relId = node.id
                     || node.el?.getAttribute('gs-id')

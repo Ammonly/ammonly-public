@@ -29,7 +29,7 @@ final readonly class DedicatedRouteStepUpMap
     /** @var list<string> */
     private const array ENGINE_RECORD_EDIT_TAILS = [
         'kanban-move', 'content-versions-restore', 'change-password', 'quick-note',
-        'complete-and-followup', 'lock', 'sla-pause', 'pending-timer',
+        'complete-and-followup', 'reschedule', 'lock', 'sla-pause', 'pending-timer',
     ];
 
     /** @return array{kind: 'crud', module: string, op: string}|null */
@@ -63,7 +63,8 @@ final readonly class DedicatedRouteStepUpMap
         return preg_match(
             '#^/(?:api/v1/|htmx/)?engine/[a-z0-9_-]+/'
             . '(?:check-password|\d+/check-password|export|import/analyze|export-modal|export-download'
-            . '|import-upload|\d+/(?:favorite|pin)|widget/(?:positions|reset|\d+/(?:params|reset))'
+            . '|import-upload|\d+/(?:favorite|pin|mark-timeline-read)|widget/(?:positions|reset|\d+/(?:params|reset))'
+            . '|record-views/[a-z0-9_-]+/preferences'
             . '|filters/(?:save-from-columns|\d+/(?:columns|columns/reset|cards|cards/reset))'
             . '|quick-search|\d+/vote)$#i',
             $path

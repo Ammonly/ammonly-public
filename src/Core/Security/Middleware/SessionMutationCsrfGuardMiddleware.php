@@ -65,9 +65,12 @@ final readonly class SessionMutationCsrfGuardMiddleware implements MiddlewareInt
         if (!$isUnsafeMethod || $request->getAttribute('internal_subrequest') === true) {
             return false;
         }
-        $hasStatelessAuth = str_starts_with(trim($request->getHeaderLine('Authorization')), 'Bearer ')
+        $isApiV1Path = str_starts_with($request->getUri()->getPath(), '/api/v1/');
+        $hasStatelessAuth = $isApiV1Path && (
+            str_starts_with(trim($request->getHeaderLine('Authorization')), 'Bearer ')
             || trim($request->getHeaderLine('X-API-Key')) !== ''
-            || trim($request->getHeaderLine('X-Signature')) !== '';
+            || trim($request->getHeaderLine('X-Signature')) !== ''
+        );
 
         return !$hasStatelessAuth && $this->hasAuthenticatedBrowserSession($request);
     }

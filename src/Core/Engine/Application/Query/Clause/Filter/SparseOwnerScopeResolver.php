@@ -316,10 +316,15 @@ final readonly class SparseOwnerScopeResolver
         }
         $qShared = SqlIdentifierValidator::quote($sharedTable);
         $limit = self::VECTOR_FETCH_LIMIT;
-        $stmt = $pdo->prepare(
-            "SELECT `record_id` FROM {$qShared} WHERE `email` = ? AND `module_name` = ? LIMIT {$limit}"
-        );
-        $stmt->execute([$normEmail, $module->name]);
+        if (str_ends_with($sharedTable, '_shared')) {
+            $stmt = $pdo->prepare("SELECT `record_id` FROM {$qShared} WHERE `email` = ? LIMIT {$limit}");
+            $stmt->execute([$normEmail]);
+        } else {
+            $stmt = $pdo->prepare(
+                "SELECT `record_id` FROM {$qShared} WHERE `email` = ? AND `module_name` = ? LIMIT {$limit}"
+            );
+            $stmt->execute([$normEmail, $module->name]);
+        }
         $ids = array_map('intval', $stmt->fetchAll(PDO::FETCH_COLUMN));
 
         return count($ids) >= self::VECTOR_FETCH_LIMIT ? null : $ids;

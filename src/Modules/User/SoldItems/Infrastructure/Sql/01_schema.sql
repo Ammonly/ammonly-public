@@ -78,3 +78,15 @@ CREATE TABLE IF NOT EXISTS `c_mod_sold_items_records_co_owners` (
   CONSTRAINT `fk_c_sitm_co_record`
     FOREIGN KEY (`record_id`) REFERENCES `c_mod_sold_items_records` (`id`) ON DELETE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE IF NOT EXISTS `c_mod_sold_items_records_relations` (
+  `record_id` int(10) unsigned NOT NULL,
+  `field_key` varchar(32) NOT NULL,
+  `target_module_id` smallint(5) unsigned NOT NULL,
+  `target_record_id` bigint(20) unsigned NOT NULL,
+  PRIMARY KEY (`record_id`,`field_key`),
+  KEY `idx_c_sitm_rel_tgt` (`target_module_id`,`target_record_id`,`record_id`),
+  KEY `idx_c_sitm_rel_fld` (`field_key`,`target_module_id`,`target_record_id`,`record_id`),
+  CONSTRAINT `fk_c_sitm_rel_rec` FOREIGN KEY (`record_id`)
+    REFERENCES `c_mod_sold_items_records` (`id`) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;

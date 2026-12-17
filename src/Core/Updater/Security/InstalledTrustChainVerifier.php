@@ -13,7 +13,7 @@ use App\Core\Updater\Contract\KeyRingInterface;
 use App\Core\Updater\Dto\{KeyRingEntryDto, UpdateManifestDto};
 use App\Core\Updater\Infrastructure\Repository\SqlSystemPatchRepository;
 use App\Core\Updater\Security\Algorithm\SignatureAlgorithmRegistry;
-use App\Core\Updater\Security\KeyRing\{JsonFileKeyRing, KeyRingRotationService};
+use App\Core\Updater\Security\KeyRing\{JsonFileKeyRing, KeyRingRotationService, TufKeyringPersistenceHelper};
 use Exception;
 use PDO;
 
@@ -42,8 +42,11 @@ final readonly class InstalledTrustChainVerifier
         }
         $boot = $this->loadOnDiskKeyRing('tuf_bootstrap_keyring.json');
         $live = $this->loadOnDiskKeyRing('keyring.json');
+        $livePath = $this->projectRoot . '/config/updater/keyring.json';
         if ($boot === null || $live === null) {
-            return [$live ?? $boot, false];
+            return ($boot !== null && (is_link($livePath) || file_exists($livePath)))
+                ? [$this->resolveLastVerifiedAnchorFromHistory($boot), true]
+                : [$live ?? $boot, false];
         }
 
         if ($live->getKeyringVersion() > $boot->getKeyringVersion()) {
@@ -60,12 +63,64 @@ final readonly class InstalledTrustChainVerifier
     {
         $rawLive = (string) @file_get_contents($this->projectRoot . '/config/updater/keyring.json');
         try {
-            return [(new KeyRingRotationService())->verifyAndApplyJson($rawLive, $boot), false];
+            return [$this->verifyChainFromAnchor($boot, $rawLive), false];
         } catch (Exception $e) {
             error_log('[InstalledTrustChainVerifier] Tampered keyring.json detected: ' . $e->getMessage());
 
-            return [$boot, true];
+            return [$this->resolveLastVerifiedAnchorFromHistory($boot), true];
         }
+    }
+
+    public function verifyChainFromAnchor(JsonFileKeyRing $anchor, string $targetRawJson): JsonFileKeyRing
+    {
+        $decoded = $targetRawJson !== '' && json_validate($targetRawJson) ? json_decode($targetRawJson, true) : null;
+        $targetVer = is_array($decoded) && is_numeric($decoded['keyring_version'] ?? null)
+            ? (int) $decoded['keyring_version']
+            : 0;
+        $svc = new KeyRingRotationService();
+        $cursor = $anchor;
+        foreach (TufKeyringPersistenceHelper::loadOrderedHistoryStepRawFiles(
+            $this->projectRoot,
+            $anchor->getKeyringVersion(),
+            $targetVer
+        ) as $stepRaw) {
+            $cursor = $svc->verifyAndApplyJson($stepRaw, $cursor);
+        }
+
+        return $svc->verifyAndApplyJson($targetRawJson, $cursor);
+    }
+
+    private function resolveLastVerifiedAnchorFromHistory(JsonFileKeyRing $boot): JsonFileKeyRing
+    {
+        $svc = new KeyRingRotationService();
+        $cursor = $boot;
+        $steps = TufKeyringPersistenceHelper::loadOrderedHistoryStepRawFiles(
+            $this->projectRoot,
+            $boot->getKeyringVersion(),
+            PHP_INT_MAX
+        );
+        foreach ($steps as $stepRaw) {
+            try {
+                $cursor = $svc->verifyAndApplyJson($stepRaw, $cursor);
+            } catch (Exception) {
+                break;
+            }
+        }
+        $trustedFile = $this->projectRoot . TufKeyringPersistenceHelper::REL_TRUSTED_KEYRING;
+        if (!is_link($trustedFile) && is_file($trustedFile) && is_readable($trustedFile)) {
+            try {
+                $rawTrusted = (string) @file_get_contents($trustedFile);
+                $decoded = json_validate($rawTrusted) ? json_decode($rawTrusted, true) : null;
+                $cand = is_array($decoded) ? JsonFileKeyRing::fromArray($decoded) : null;
+                if ($cand !== null && $cand->getKeyringVersion() > $cursor->getKeyringVersion()) {
+                    $cursor = $svc->verifyAndApplyJson($rawTrusted, $cursor);
+                }
+            } catch (Exception $e) {
+                error_log('[InstalledTrustChainVerifier] Trusted keyring fallback skipped: ' . $e->getMessage());
+            }
+        }
+
+        return $cursor;
     }
 
     public function isVerifiedRotatedTufKeyring(string $absPath): bool
@@ -84,7 +139,11 @@ final readonly class InstalledTrustChainVerifier
         }
         $verified = false;
         try {
-            (new KeyRingRotationService())->verifyAndApplyJson($raw, $anchor);
+            if ($anchor instanceof JsonFileKeyRing) {
+                $this->verifyChainFromAnchor($anchor, $raw);
+            } else {
+                (new KeyRingRotationService())->verifyAndApplyJson($raw, $anchor);
+            }
             $verified = true;
         } catch (Exception $e) {
             error_log('[InstalledTrustChainVerifier] Unverified keyring rotation rejected: ' . $e->getMessage());

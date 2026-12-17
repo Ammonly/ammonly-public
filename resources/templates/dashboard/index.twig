@@ -6,10 +6,9 @@
                Supports multiple independent Menu-assigned Dashboards isolated by `dashboard_scope`,
                `#1080` ViewTemplate `style_config`, Menu `page_heading`, and `PositionManager` (`?tp=1`).
 #}
-{% extends 'layouts/admin_main.twig' %}
+{% extends active_shell_template.twig_template|default('layouts/admin_main.twig') %}
 
 {% block styles %}
-    <link rel="stylesheet" href="/assets/vendor/gridstack/gridstack.min.css">
     <link rel="stylesheet" href="/assets/vendor/leaflet/leaflet.css">
     <link rel="stylesheet" href="{{ asset('/assets/engine/grid/map-widget.css') }}">
     <link rel="stylesheet" href="{{ asset('/assets/engine/grid/grid-selection.css') }}">
@@ -206,14 +205,15 @@
         </div>
     </div>
 
-    {# 2. Main Unified 12-Column GridStack Workspace Canvas for Dashboard #}
-    <article class="card shadow-sm border-secondary-subtle gridstack-workspace-card mb-2"
+    {# 2. Main Unified 12-Column Bento CSS Grid Cockpit for Dashboard #}
+    <article class="card shadow-sm border-secondary-subtle bento-workspace-card mb-2"
              id="view-grid-container-dashboard"
              aria-label="{{ 'dashboard_workspace'|trans('app')|default('Dashboard Workspace') }}">
         <div class="card-body p-2 position-relative" id="dashboard-workspace-body">
-            <div class="gridstack-module-wrapper" id="gridstack-wrapper-dashboard">
-                <div class="grid-stack grid-stack-12"
+            <div class="bento-module-wrapper" id="gridstack-wrapper-dashboard">
+                <div class="ammonly-bento-grid"
                      id="gridstack-dashboard"
+                     data-bento-grid="1"
                      data-module-name="dashboard"
                      data-dashboard-scope="{{ eff_scope|e('html_attr') }}"
                      data-tab-id="{{ active_tab_id|e('html_attr') }}"
@@ -221,14 +221,15 @@
                      data-initial-device="{{ initial_grid_device|default('desktop')|e('html_attr') }}"
                      data-initial-widgets="{{ initial_grid_widgets|json_encode(15)|e('html_attr') }}"
                      {%- endif %}>
-                    <div class="gridstack-placeholder-banner my-4 text-center py-5"
+                    <div class="bento-placeholder-banner bento-span-12 my-4 text-center py-5"
                          id="gridstack-empty-dashboard">
-                        <i class="bi bi-grid-3x3-gap text-primary fs-1 mb-2 d-inline-block"></i>
+                        <i class="bi bi-grid-1x2 text-primary fs-1 mb-2 d-inline-block"></i>
                         <h3 class="h4 mb-1">
-                            {{ 'gridstack_workspace'|trans('app')|default('Dashboard Workspace (12/12 Layout)') }}
+                            {{ 'dashboard_workspace'|trans('app')|default('Dashboard Bento Cockpit') }}
                         </h3>
                         <p class="text-secondary small mb-3">
-                            {{ 'gridstack_ready_desc'|trans('app')|default('12-column grid is ready.') }}
+                            {{ 'bento_ready_desc'|trans('app')
+                                |default('12-column responsive Bento CSS Grid is ready for KPIs, charts, and lists.') }}
                         </p>
                         {% if can_add_widget|default(false) %}
                         <button type="button"
@@ -257,7 +258,6 @@
 {% endblock %}
 
 {% block scripts %}
-    <script {{ csp_script_attr() }} src="{{ asset('/assets/vendor/gridstack/gridstack-all.js') }}" defer></script>
     <script {{ csp_script_attr() }} src="{{ asset('/assets/engine/widget-entrance-effects.js') }}" defer></script>
     <script {{ csp_script_attr() }} src="{{ asset('/assets/vendor/echarts/echarts.min.js') }}" defer></script>
     <script {{ csp_script_attr() }} src="{{ asset('/assets/vendor/leaflet/leaflet.js') }}" defer></script>

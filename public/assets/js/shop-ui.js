@@ -49,16 +49,13 @@
         const banner = document.getElementById("shopCookieBanner");
         if (banner) banner.hidden = true;
         if (document.body?.dataset) document.body.dataset.shopConsentDecided = "1";
-        let payload;
-        if (selection && typeof selection === "object") {
-            payload = {
+        const presetName = ["essential", "functional", "all"].includes(selection) ? selection : "essential";
+        const payload = (selection && typeof selection === "object")
+            ? {
                 preset: "custom", functional: Boolean(selection.functional),
                 analytics: Boolean(selection.analytics), marketing: Boolean(selection.marketing),
-            };
-        } else {
-            const safePreset = ["essential", "functional", "all"].includes(selection) ? selection : "essential";
-            payload = { preset: safePreset };
-        }
+            }
+            : { preset: presetName };
         return postPrivacyJson(document.body?.dataset?.shopPrivacyConsent || "", payload);
     }
 
@@ -69,7 +66,6 @@
             marketing: chk("cookieOptMarketing"),
         };
     }
-
     function openCookiePreferencesModal(banner, trigger) {
         const modalEl = document.getElementById("shopCookieModal");
         const bsModal = globalThis.bootstrap?.Modal;
@@ -80,7 +76,6 @@
             if (modalUrl) globalThis.AmmonlyShopPrivacy?.loadModalContent?.(modalUrl);
         } else if (banner) banner.hidden = false;
     }
-
     function handleCookieBannerClick(e, banner) {
         const target = e.target instanceof Element ? e.target : null;
         if (!target) return;
@@ -90,25 +85,26 @@
         const openTrigger = target.closest("[data-shop-cookie-open]");
         if (openTrigger) openCookiePreferencesModal(banner, openTrigger);
     }
-
     function initCookieConsent() {
         const banner = document.getElementById("shopCookieBanner");
         if (banner && document.body?.dataset?.shopConsentDecided !== "1") banner.hidden = false;
         document.addEventListener("click", (e) => handleCookieBannerClick(e, banner));
     }
-
     function resolveHtmxErrorText(status) {
         const dict = globalThis.__AMMONLY_I18N__ || {};
+        const tr = (key, fb) => {
+            const v = globalThis.AmmonlyUtils?.t?.(key);
+            return (v && v !== key) ? v : (dict[key] || dict[key.slice(5)] || fb);
+        };
         if (status === 403 || status === 419) {
-            return dict["shop.htmx_csrf_expired"]
-                || "Session expired or invalid security token. Please refresh the page and retry.";
+            return tr("shop.htmx_csrf_expired",
+                "Session expired or invalid security token. Please refresh the page and retry.");
         }
         if (status === 429) {
-            return dict["shop.htmx_rate_limited"] || "Too many requests. Please wait a moment and try again.";
+            return tr("shop.htmx_rate_limited", "Too many requests. Please wait a moment and try again.");
         }
-        return dict["shop.htmx_server_error"] || "Service is temporarily unavailable. Please try again in a moment.";
+        return tr("shop.htmx_server_error", "Service is temporarily unavailable. Please try again in a moment.");
     }
-
     function renderHtmxErrorFeedback(detail, status) {
         const msg = resolveHtmxErrorText(status);
         showStoreToast(status >= 500 ? "danger" : "warning", msg);
@@ -126,7 +122,6 @@
         }
         alertEl.textContent = String(msg);
     }
-
     function initHtmxValidationSwap() {
         document.body?.addEventListener("htmx:beforeSwap", (e) => {
             if (e.detail?.xhr?.status === 422) { e.detail.shouldSwap = true; e.detail.isError = false; }
@@ -137,7 +132,6 @@
         });
         document.body?.addEventListener("htmx:sendError", (e) => renderHtmxErrorFeedback(e.detail, 503));
     }
-
     function syncThemeButtons(cleanMode) {
         const isDark = cleanMode === "dark";
         document.querySelectorAll("[data-shop-theme-toggle]").forEach((btn) => {
@@ -146,37 +140,41 @@
             if (icon) icon.className = isDark ? "bi bi-sun" : "bi bi-moon-stars";
         });
     }
-
+    function syncStorefrontThemeAttributes() {
+        const rp = String(document.documentElement?.dataset?.shopPreset || "").trim().toLowerCase();
+        const bp = String(document.body?.dataset?.shopPreset || "").trim().toLowerCase();
+        const isWcag = rp === "wcag-aaa" || bp === "wcag-aaa";
+        if (document.documentElement?.dataset) document.documentElement.dataset.theme = isWcag ? "wcag" : "tabler";
+        if (isWcag) document.body?.classList?.add?.("theme-wcag");
+        document.body?.classList?.toggle?.("theme-wcag", isWcag);
+    }
     function applyThemeMode(mode, persist = true) {
         const cleanMode = mode === "light" ? "light" : "dark";
         document.body?.classList.toggle("shop-body-light", cleanMode === "light");
         document.body?.classList.toggle("shop-body-dark", cleanMode === "dark");
         document.documentElement.dataset.bsTheme = cleanMode;
+        syncStorefrontThemeAttributes();
         syncThemeButtons(cleanMode);
         const prefsUrl = document.body?.dataset?.shopPrivacyPreferences || "";
         if (persist && prefsUrl !== "") postPrivacyJson(prefsUrl, { theme_mode: cleanMode });
     }
-
     function initThemeToggle() {
         const isDark = document.documentElement?.dataset?.bsTheme === "dark"
             || Boolean(document.body?.classList?.contains?.("shop-body-dark"));
-        if (document.documentElement?.dataset) {
-            document.documentElement.dataset.theme = "tabler";
-        }
-        document.body?.classList?.toggle?.("theme-wcag", false);
+        syncStorefrontThemeAttributes();
         syncThemeButtons(isDark ? "dark" : "light");
         document.querySelectorAll("[data-shop-theme-toggle]").forEach((b) => b.addEventListener("click", () => {
-            applyThemeMode(document.body.classList.contains("shop-body-light") ? "dark" : "light", true);
+            const isLight = Boolean(document.body?.classList?.contains?.("shop-body-light"))
+                || document.documentElement?.dataset?.bsTheme === "light";
+            applyThemeMode(isLight ? "dark" : "light", true);
         }));
     }
 
     function registerScopedKeydown(scopeId, handler) {
         if (globalThis.AmmonlyKeyboardManager?.registerScoped) {
-            globalThis.AmmonlyKeyboardManager.registerScoped(scopeId, handler);
-            return;
+            return globalThis.AmmonlyKeyboardManager.registerScoped(scopeId, handler);
         }
-        const docRef = globalThis.document;
-        docRef?.addEventListener?.("keydown", handler);
+        globalThis.document?.addEventListener?.("keydown", handler);
     }
 
     function initSearchShortcut() {
@@ -226,6 +224,12 @@
         return left;
     }
 
+    function createToastEl(cls, role) {
+        const toast = Object.assign(document.createElement("div"), { className: cls });
+        toast.setAttribute("role", role);
+        return toast;
+    }
+
     function showStoreToast(type, message) {
         const container = document.getElementById("store-toast-container");
         if (!container || !message) return;
@@ -234,10 +238,10 @@
             danger: "bi-exclamation-triangle-fill text-danger", warning: "bi-exclamation-circle-fill text-warning",
             info: "bi-info-circle-fill text-info", success: "bi-check-circle-fill text-success",
         };
-        const toast = Object.assign(document.createElement("div"), {
-            className: `store-toast store-toast--${norm} p-3 d-flex align-items-start justify-content-between gap-3`,
-        });
-        toast.setAttribute("role", norm === "danger" || norm === "warning" ? "alert" : "status");
+        const toast = createToastEl(
+            `store-toast store-toast--${norm} p-3 d-flex align-items-start justify-content-between gap-3`,
+            norm === "danger" || norm === "warning" ? "alert" : "status"
+        );
         const closeLbl = container.dataset.dismissLabel || "Dismiss notification";
         const closeBtn = Object.assign(document.createElement("button"), {
             type: "button", className: "store-toast__close", title: closeLbl,
@@ -255,10 +259,9 @@
     function showCartToast() {
         const container = document.getElementById("store-toast-container");
         if (!container) return;
-        const toast = Object.assign(document.createElement("div"), {
-            className: "store-toast store-toast--success p-3 d-flex align-items-center justify-content-between gap-3",
-        });
-        toast.setAttribute("role", "status");
+        const toast = createToastEl(
+            "store-toast store-toast--success p-3 d-flex align-items-center justify-content-between gap-3", "status"
+        );
         const link = Object.assign(document.createElement("a"), {
             href: container.dataset.cartUrl || "/shop/cart", className: "shop-btn shop-btn--primary shop-btn--sm",
             textContent: container.dataset.viewCartLabel || "Cart",
@@ -268,7 +271,6 @@
         container.appendChild(toast);
         bindToastLifecycle(toast, 3800);
     }
-
     function initStoreToasts() {
         document.querySelectorAll("#store-toast-container .store-toast").forEach((el) => {
             bindToastLifecycle(el, el.classList.contains("store-toast--danger") ? 7500 : 6000);
@@ -279,7 +281,6 @@
         });
         globalThis.showToastNotification = (type, message) => showStoreToast(type, message);
     }
-
     function initCartFeedback() {
         document.body?.addEventListener("cart-updated", () => {
             ["cart-counter-badge", "cart-counter-badge-mobile", "header-cart-badge"].forEach((id) => {
@@ -287,11 +288,10 @@
                 if (b) { b.classList.remove("cart-pulse"); b.getBoundingClientRect?.(); b.classList.add("cart-pulse"); }
             });
             const container = document.getElementById("store-toast-container");
-            const hasToast = container?.querySelector(".store-toast");
+            const hasToast = Boolean(container?.querySelector(".store-toast"));
             if (!document.getElementById("shopMiniCartOffcanvas") && container && !hasToast) showCartToast();
         });
     }
-
     function initPrintButtons() {
         document.querySelectorAll("[data-shop-print]").forEach((btn) => {
             btn.addEventListener("click", () => globalThis.print?.());
@@ -350,15 +350,14 @@
         scope.querySelectorAll('form[action^="/shop"]').forEach((form) => {
             if ((form.getAttribute("method") || "get").toLowerCase() !== "get") return;
             kept.forEach((k) => {
-                if (form.querySelector(`input[name="${k}"]`)) return;
-                const hid = Object.assign(document.createElement("input"), {
-                    type: "hidden", name: k, value: cur.get(k) || "",
-                });
-                form.appendChild(hid);
+                if (!form.querySelector(`input[name="${k}"]`)) {
+                    form.appendChild(Object.assign(document.createElement("input"), {
+                        type: "hidden", name: k, value: cur.get(k) || "",
+                    }));
+                }
             });
         });
     }
-
     function initHtmxPreviewAndQuickView() {
         document.body?.addEventListener("htmx:afterSwap", (e) => {
             const target = e.detail?.target || e.target;
@@ -370,20 +369,18 @@
             }
         });
     }
-
     function initCartSteppers() {
         document.addEventListener("click", (e) => {
             const stepBtn = e.target instanceof Element ? e.target.closest("[data-cart-qty-step]") : null;
             if (!(stepBtn instanceof HTMLElement) || stepBtn.closest("[data-cart-qty-form]")) return;
             const delta = Number.parseInt(stepBtn.dataset.cartQtyStep || "0", 10);
-            const input = stepBtn.closest(".shop-qty-stepper, .input-group, form")
-                ?.querySelector('input[name="quantity"]');
+            const scope = stepBtn.closest(".shop-qty-stepper, .input-group, form");
+            const input = scope?.querySelector('input[name="quantity"]');
             if (input instanceof HTMLInputElement && delta !== 0) {
                 input.value = String(Math.max(1, Math.min(99, (Number.parseInt(input.value, 10) || 1) + delta)));
             }
         });
     }
-
     function initStorefrontUi() {
         [
             initTemplateTokensAndHoverCards, propagatePreviewQueryToLinks, initHtmxPreviewAndQuickView,
@@ -391,7 +388,6 @@
             initPrintButtons, initCartSteppers, initCookieConsent, initHtmxValidationSwap,
         ].forEach((fn) => fn());
     }
-
     if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", initStorefrontUi);
     else initStorefrontUi();
 })();

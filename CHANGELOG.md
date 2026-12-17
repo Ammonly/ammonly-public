@@ -7,6 +7,83 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ---
 
+## [0.0.18] - 2026-12-17 (Early Public Preview — Testing Only, Not for Production)
+
+> [!WARNING]
+> **Early Testing & Architecture Review Release (`v0.0.18`):** Intended strictly for sandbox evaluation and community
+> security/architecture feedback — **not for live production use**. Distributed as **strictly ONE self-contained
+> universal archive** (`ammonly-v0.0.18.zip`, zero detached `.sig` / `.sha256` / `.sbom` sidecars) embedding the
+> `AMMONLY-ENVELOPE-v1:` Ed25519 EOCD signature, signed `manifest.json`, and CycloneDX 1.5 `sbom.cdx.json` for both
+> fresh installations and sequential `0.0.17 -> 0.0.18` in-place upgrades.
+
+### Security
+
+- **TUF Trust-Chain Hardening, Dual-Threshold Root Rotation & Post-Finalization Keyring Persistence**: Enforced
+  dual-threshold (`threshold >= 2`) root signatures, persisted TUF rotation history and trusted keyrings outside the
+  updated tree only after finalization succeeds (restoring on rollback), rejected `root`-role package envelopes prior
+  to extraction, enforced explicit `allowed_paths` on `hotfix` keys, failed closed when installed version/epoch metadata
+  cannot be verified, and validated unpacked `bin/install` upgrades against the live keyring and `manifest.json` hashes.
+- **Impersonation Privilege Ceiling, API Key Plane/IP/mTLS Policy, MFA Session Binding & CSRF Rotation**: Injected
+  repository-backed `PermissionGuard` into `UserImpersonationService` (`ImpersonationPrivilegeCeilingPolicy` fail-close),
+  centralized API key IP allowlist, mTLS, `/api/v1/*` plane, and zero-session-fallback checks in
+  `ApiKeyAccessPolicyValidator`, bound Shop customer MFA challenges strictly to session `shop_mfa_ticket` with atomic
+  consumption, rotated CSRF tokens across login/MFA/impersonation boundaries, scoped stateless CSRF exemptions strictly
+  to `/api/v1/*`, blocked dotfile access under `^~ /uploads/` and `^~ /assets/theme-tokens/` in Nginx, and enforced HTTP
+  `400` on JSON depth `> 32` while preserving password/secret whitespace in `GlobalInputSanitizer`.
+- **Docker Build Context & Release Manifest LF Integrity**: Shipped `.dockerignore` in release packages and branches,
+  scrubbed `config/settings/*.php` in `Dockerfile`, expanded production `.gitignore` runtime/secret exclusions,
+  normalized text files to LF before computing `manifest.json` digests, and enforced post-commit SHA-256 verification.
+
+### Added
+
+- **3-Column 360° Record Workspaces, Bento Dashboard, UIType `7011` Omnibox & Calendar Split-View**: Unified 3-column
+  360° record workspaces with pipeline status bars, stage checklists, per-module relation tables and compact relation
+  blocks, email relation bridges, centered customizer modals, chronological activity timelines with per-module read
+  watermarks, UIType `7011` omnibox search, Calendar split-view drag slots, and a Bento CSS Grid dashboard.
+- **Typed OpenAPI 3.1 Schemas, RFC 9457 Problem Details & Custom Tier/UIType Extension Seams**: Added
+  `OpenApiComponentSchemaBuilder` and `OpenApiUiTypeSchemaMapper` for typed `/api/v1/*` request/response envelopes,
+  `ProblemDetails`, `RateLimit-*` headers, and `53` UIType schemas; added content-negotiated RFC 9457
+  `application/problem+json` error responses; centralized extensible `UiTypeTransformerPipeline`, DI-backed cross-tier
+  sync handlers, post-commit `InvoiceIssuedEvent` dispatch, and published `EXTENDING.md`.
+- **Storefront WCAG AAA Contrast Toggle, Per-Tier Web App Manifest & Bilingual Entry Portal**: Added a 1-click WCAG AAA
+  High-Contrast toggle in the Storefront header and mobile drawer (preserving `data-theme="wcag"` across `shop-ui.js`
+  initialization), per-tier `/manifest.webmanifest` and touch icons, and a CSP-safe EN/PL switcher on `portal.html`.
+
+### Changed
+
+- **Keyset Cross-Tier Replication, Unified Pagination & Slimmed Admin i18n Bundles**: Replaced unbounded `fetchAll()`
+  replication queries with keyset cursor pagination, unified `page`/`per_page` + `meta` pagination across REST
+  endpoints, excluded `shop` shards from Admin JS i18n bundles, lifted Clean Core reserved metadata `AUTO_INCREMENT`
+  floors above `1..9999`, and updated Tabler `1.8.4`, EventCalendar `5.24.0`, and Symfony `8.2.2`.
+
+### Fixed
+
+- **Transactional Engine CRUD, Shared PDO Savepoints, Fail-Close Audit Chain & Fenced Sync Queue Leases**: Wrapped
+  `UniversalCrudService` mutations in atomic `FOR UPDATE` transactions with post-commit cross-tier sync and event I/O,
+  shared nested savepoint counters per PDO via `WeakMap`, deferred fail-close audit hash-chain writes to transaction
+  end, renewed and fenced sync queue worker leases by `worker_lock_token`, caught `Throwable` at worker transaction
+  boundaries, and exempted CLI/`schema_admin` connections from the 5s statement timeout.
+- **Invoicing Series Periods, Exact `BigDecimal` Inventory Math, Pre-Tax-Point FX & Validation Guards**: Resolved
+  invoice series periods from `issue_date` with fail-close series allocation, switched inventory margin/totals to exact
+  `Brick\Math\BigDecimal` while rejecting non-positive quantities and negative unit prices, resolved pre-tax-point
+  business-day exchange rates via active `#80 Integrations`, aligned statutory Art. 106e visualization labels and FA(3)
+  sandbox draft tax mappings, failed closed on unknown workflow DAG node types, and added ISO 13616 Mod-97
+  `IbanValidator` and international `TaxIdentifierValidator` checks.
+- **Full EN/PL Localization, CLDR Plurals & Updater/Installer Hygiene**: Added `LocalePluralAndDateFormatter`
+  (`trans_plural`, `localized_long_date`, `AmmonlyUtils.tp()`), localized remaining template strings and number/currency
+  formats via `user_number`/`user_currency` and `DateTimeFormatter`, unified extension overlay SQL discovery, retained
+  full transitive `Installer` dependencies in `bin/post-install-cleanup.php`, separated `pre_update_db_*.sql` snapshots
+  from manual `db_backup_*.sql` dumps, skipped Docker rebuilds on read-only `install.sh` flags, and reconciled retired
+  `#33` core tables/grants, 360°/Bento view templates, and isolated workload-node catalogs for `1:1` upgrade parity.
+- **Atomic Updater Directory Permissions, Root Manifest Rollback & Legacy Tax Rule Deduplication**: Preserved existing
+  `0755` application directory permissions during `AtomicFileWriter` sibling temporary stream writes and rollbacks,
+  backed up and restored (or cleaned up newly added) root `manifest.json` and `0755` CLI executable modes in
+  `RollbackService`, deduplicated legacy repeated seed rows and disambiguated customized duplicate-named rules in
+  `*_mod_tax_rules_records` prior to applying `uk_tax_rule_name`, and surfaced failed DDL item diagnostics across
+  isolated `PostUpdateFinalizerService` subprocesses even when `display_errors` is disabled.
+
+---
+
 ## [0.0.17] - 2026-12-16 (Early Public Preview — Testing Only, Not for Production)
 
 > [!WARNING]

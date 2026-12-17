@@ -265,7 +265,7 @@ final class DataImportService implements DataImportServiceInterface
                     if ($startedTx) {
                         $this->pdo->commit();
                     }
-                } catch (Exception $e) {
+                } catch (\Exception|\Error $e) {
                     if ($startedTx && $this->pdo->inTransaction()) {
                         $this->pdo->rollBack();
                     }

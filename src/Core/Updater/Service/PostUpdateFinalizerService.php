@@ -16,6 +16,7 @@ use App\Core\Installer\Service\TierPhysicalTableSynchronizer;
 use App\Core\Tier\Application\Service\TierStoragePathResolver;
 use App\Core\Tier\Domain\Model\AppTier;
 use App\Core\Tier\Domain\Service\TierRegistry;
+use App\Core\Updater\Dto\SchemaDriftItemDto;
 use App\Core\Updater\Dto\UpdateManifestDto;
 use App\Core\Updater\Exception\UpdaterException;
 use App\Core\Updater\Infrastructure\Repository\SqlSystemPatchRepository;
@@ -75,7 +76,10 @@ final class PostUpdateFinalizerService
         if ($explicitService !== null) {
             $report('db_backup', 'Creating pre-update database SQL snapshot...');
 
-            return [$explicitService, $explicitService->createBackup('pre_update_' . $version)];
+            return [
+                $explicitService,
+                $explicitService->createBackup($version, DatabaseBackupService::PREFIX_PRE_UPDATE),
+            ];
         }
         $tierTables = self::discoverAffectedTierTables($pdo, $finalizer, $tier);
         if ($pdo === null || $tierTables === []) {
@@ -89,7 +93,10 @@ final class PostUpdateFinalizerService
         $report('db_backup', 'Creating selective tier SQL snapshot of affected tables...');
         $dbBackup = new DatabaseBackupService($pdo, $backupDir);
 
-        return [$dbBackup, $dbBackup->createSelectiveBackup($tierTables, 'pre_update_' . $version)];
+        return [
+            $dbBackup,
+            $dbBackup->createSelectiveBackup($tierTables, $version, DatabaseBackupService::PREFIX_PRE_UPDATE),
+        ];
     }
 
     /** @return list<string> */
@@ -142,18 +149,9 @@ final class PostUpdateFinalizerService
     }
 
     /**
-     * Executes the complete post-update database and asset finalization pipeline.
-     *
-     * @return array{
-     *     schema_applied: int,
-     *     schema_failed: int,
-     *     metadata_synced: bool,
-     *     tiers_synced: bool,
-     *     assets_published: int,
-     *     gateway_config_updated: bool,
-     *     compose_stack_updated?: bool
-     * }
-     * @throws UpdaterException If any mandatory database schema migration step fails.
+     * @return array{schema_applied: int, schema_failed: int, metadata_synced: bool, tiers_synced: bool,
+     *     assets_published: int, gateway_config_updated: bool, compose_stack_updated?: bool}
+     * @throws UpdaterException
      */
     public function finalize(): array
     {
@@ -216,15 +214,8 @@ final class PostUpdateFinalizerService
     }
 
     /**
-     * @return array{
-     *     schema_applied: int,
-     *     schema_failed: int,
-     *     metadata_synced: bool,
-     *     tiers_synced: bool,
-     *     assets_published: int,
-     *     gateway_config_updated: bool,
-     *     compose_stack_updated?: bool
-     * }
+     * @return array{schema_applied: int, schema_failed: int, metadata_synced: bool, tiers_synced: bool,
+     *     assets_published: int, gateway_config_updated: bool, compose_stack_updated?: bool}
      */
     private function runIsolatedSubprocessFinalizer(): array
     {
@@ -252,9 +243,23 @@ final class PostUpdateFinalizerService
 
         $fixReport = $synchronizer->fix();
         if ($fixReport['failed'] > 0) {
+            $details = [];
+            foreach ($fixReport['items'] as $item) {
+                if ($item->status === SchemaDriftItemDto::STATUS_FAILED && count($details) < 5) {
+                    $details[] = sprintf(
+                        '%s.%s (%s): %s',
+                        $item->tableName,
+                        $item->targetName,
+                        $item->operation,
+                        $item->errorMessage ?? 'failed'
+                    );
+                }
+            }
+            $suffix = $details !== [] ? ': ' . implode('; ', $details) : '.';
             throw new UpdaterException(sprintf(
-                'Post-update database schema synchronization failed on %d item(s).',
-                $fixReport['failed']
+                'Post-update database schema synchronization failed on %d item(s)%s',
+                $fixReport['failed'],
+                $suffix
             ));
         }
 
@@ -278,6 +283,8 @@ final class PostUpdateFinalizerService
             $synced = true;
         } catch (RuntimeException $e) {
             error_log('PostUpdateFinalizerService metadata sync warning: ' . $e->getMessage());
+        } catch (\Error $e) {
+            throw new UpdaterException('Post-update metadata catalog sync crashed: ' . $e->getMessage(), 0, $e);
         }
 
         return $synced;

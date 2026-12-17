@@ -11,6 +11,8 @@ defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 use App\Core\Audit\Application\Service\SecurityAuditLoggerInterface;
 use App\Core\Engine\Application\Security\PermissionGuard;
 use App\Core\Instance\Application\Service\InstanceContextManagerInterface;
+use App\Core\Security\Csrf\CsrfTokenManagerInterface;
+use App\Core\Security\Csrf\YiiSessionCsrfTokenManager;
 use App\Core\Tier\Domain\Model\AppTier;
 use App\Modules\User\Application\DTO\ImpersonationSwitchRequestDto;
 use App\Modules\User\Application\Service\ImpersonationPanelService;
@@ -52,6 +54,7 @@ final readonly class ImpersonationWebController
         ?ImpersonationPanelService               $panelService = null,
         ?PermissionGuard                         $permissionGuard = null,
         ?RequestValidationService                $validationService = null,
+        private ?CsrfTokenManagerInterface       $csrfTokenManager = null,
     ) {
         $this->validationService = $validationService ?? new RequestValidationService();
         $this->sessionManager = $sessionManager ?? new ImpersonationSessionManager(
@@ -103,6 +106,7 @@ final readonly class ImpersonationWebController
         }
 
         $this->sessionManager->switchSessionIdentity($currentUserSession, $targetUser, $targetContext, $request);
+        $this->rotateCsrfToken();
 
         return $this->createRedirect(self::ROUTE_DASHBOARD);
     }
@@ -147,9 +151,20 @@ final readonly class ImpersonationWebController
      */
     public function revert(ServerRequestInterface $request): ResponseInterface
     {
-        $this->sessionManager->revertSession($request);
+        if ($this->sessionManager->revertSession($request)) {
+            $this->rotateCsrfToken();
+        }
 
         return $this->createRedirect(self::ROUTE_DASHBOARD);
+    }
+
+    private function rotateCsrfToken(): void
+    {
+        if ($this->csrfTokenManager !== null) {
+            $this->csrfTokenManager->regenerateToken();
+            return;
+        }
+        $this->session->set(YiiSessionCsrfTokenManager::SESSION_CSRF_KEY, bin2hex(random_bytes(32)));
     }
 
     /**

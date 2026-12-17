@@ -10,6 +10,7 @@ defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
 use App\Core\Settings\Domain\Model\SettingValidationOutcome;
 use App\Core\Settings\Domain\Model\SettingValidationRule;
+use App\Shared\Domain\Validation\IbanValidator;
 use DateTimeZone;
 
 /**
@@ -202,9 +203,8 @@ final readonly class SettingValueValidator
         }
 
         if ($rule->format === 'iban') {
-            $compact = strtoupper((string) preg_replace('/\s+/', '', $trimmed));
-            return preg_match('/^[A-Z]{2}[0-9A-Z]{13,32}$/', $compact) === 1
-                ? SettingValidationOutcome::valid($compact)
+            return IbanValidator::isValid($trimmed)
+                ? SettingValidationOutcome::valid(IbanValidator::normalize($trimmed))
                 : SettingValidationOutcome::invalid('INVALID_IBAN', 'Please enter a valid IBAN bank account number.');
         }
 

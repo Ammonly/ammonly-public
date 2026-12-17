@@ -66,11 +66,12 @@
 
     function renderEnforcementBadge(item) {
         if (item.is_required) {
-            return `<span class="badge bg-danger-subtle text-danger ms-1">` +
+            return `<span class="badge bg-danger-subtle text-danger-emphasis border border-danger-subtle ms-1">` +
                 `${escapeHtml(t("Required", "Required"))}</span>`;
         }
         return item.is_warning
-            ? `<span class="badge bg-warning-subtle text-warning ms-1">${escapeHtml(t("Warning", "Warning"))}</span>`
+            ? `<span class="badge bg-warning-subtle text-warning-emphasis border border-warning-subtle ms-1">` +
+              `${escapeHtml(t("Warning", "Warning"))}</span>`
             : "";
     }
 
@@ -335,6 +336,34 @@
             `aria-label="${escapeHtml(t("Close", "Close"))}"></button></div>`;
     }
 
+    function resolveCurrentStageProgress(state, curVal) {
+        if (state?.current_stage_progress && typeof state.current_stage_progress === "object") {
+            return state.current_stage_progress;
+        }
+        const st = (state?.stages || []).find((s) => Boolean(s.is_current) || String(s.value || "") === curVal);
+        const total = Number(st?.total_count ?? (st?.items || []).length);
+        const done = Number(st?.completed_count ?? (st?.items || []).filter((i) => Boolean(i.is_completed)).length);
+        return {
+            total_count: total, completed_count: done, percent: total > 0 ? Math.round((done * 100) / total) : 0,
+        };
+    }
+
+    function renderCurrentStageItems(stages, currentStageValue, uiState, canUpdate) {
+        const list = Array.isArray(stages) ? stages : [];
+        const curVal = String(currentStageValue || "");
+        const activeStage = list.find((st) => Boolean(st.is_current) || String(st.value || "") === curVal);
+        const filtered = (activeStage?.items || []).filter((it) => matchesFilter(it, uiState?.filterMode || "all"));
+        if (filtered.length === 0) {
+            return `<div class="text-body-secondary small px-2 py-2 fst-italic">` +
+                `${escapeHtml(t("No checklist items configured for this stage.", "No items for this stage."))}</div>`;
+        }
+        const hintHtml = activeStage?.stage_hint_text
+            ? `<div class="chk-hint-box mb-2">${escapeHtml(activeStage.stage_hint_text)}</div>`
+            : "";
+        return `${hintHtml}<div class="d-flex flex-column gap-1">` +
+            `${filtered.map((it) => renderItemRow(it, uiState || {}, canUpdate)).join("")}</div>`;
+    }
+
     globalThis.AmmonlyChecklistRecordRenderers = {
         escapeHtml,
         sanitizeColorToken,
@@ -343,6 +372,8 @@
         renderAlertBannerHtml,
         renderStageStepper,
         renderStageAccordion,
+        resolveCurrentStageProgress,
+        renderCurrentStageItems,
         renderStageMenuOptions,
         renderRelationsTableRows,
     };

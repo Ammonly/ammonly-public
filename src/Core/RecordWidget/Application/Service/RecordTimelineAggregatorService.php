@@ -26,7 +26,7 @@ use PDOException;
  */
 final readonly class RecordTimelineAggregatorService
 {
-    public const array DEFAULT_SOURCES = ['comments', 'calendar', 'checklist', 'emails', 'audit'];
+    public const array DEFAULT_SOURCES = ['comments', 'calendar', 'checklist', 'emails', 'documents', 'audit'];
     private const string SQL_FROM = 'FROM ';
     private const string MOD_AUDIT = 'logs_audit_update';
 
@@ -44,6 +44,14 @@ final readonly class RecordTimelineAggregatorService
         $this->defaultPrefix = TierPrefixResolver::explicitOrActive($defaultPrefix);
         $this->securityFilter = $securityFilter ?? new RecordTimelineSecurityFilter();
         $this->sourceLoader = $sourceLoader ?? new RecordTimelineSourceLoader($pdo, $this->securityFilter);
+    }
+
+    /**
+     * Fetches the underlying PDO handle if configured (used by read-state annotators in the same tier).
+     */
+    public function getPdo(): ?PDO
+    {
+        return $this->pdo;
     }
 
     public function withGuard(PermissionGuard $guard): self
@@ -86,11 +94,8 @@ final readonly class RecordTimelineAggregatorService
     ): array {
         $mod = strtolower(trim($moduleName));
         if (
-            $this->pdo === null
-            || $mod === ''
-            || $recordId <= 0
-            || $context === null
-            || $this->guard === null
+            $this->pdo === null || $mod === '' || $recordId <= 0
+            || $context === null || $this->guard === null
             || !$this->securityFilter->canViewModule($context, $this->guard, $mod)
         ) {
             return [];
@@ -99,12 +104,7 @@ final readonly class RecordTimelineAggregatorService
         $prefix = $this->resolveActivePrefix($tablePrefix);
         $parentTable = $this->resolveModuleRecordTable($prefix, $mod);
         if (!$this->securityFilter->canAccessParentRecord(
-            $this->pdo,
-            $parentTable,
-            $mod,
-            $recordId,
-            $context,
-            $this->guard
+            $this->pdo, $parentTable, $mod, $recordId, $context, $this->guard
         )) {
             return [];
         }
@@ -161,11 +161,12 @@ final readonly class RecordTimelineAggregatorService
         if ($missing === []) {
             return $entries;
         }
-        $authors = $this->resolveAuthorNames($this->resolveActivePrefix($prefix), $missing, $context);
+        $authors = $this->resolveAuthorIdentities($this->resolveActivePrefix($prefix), $missing, $context);
         foreach ($entries as &$entry) {
             if (!isset($entry['author_name'])) {
                 $uid = (int) ($entry['author_id'] ?? 0);
-                $entry['author_name'] = $authors[$uid] ?? ($uid > 0 ? ('User #' . $uid) : 'System');
+                $entry['author_name'] = $authors[$uid]['name'] ?? ($uid > 0 ? ('User #' . $uid) : 'System');
+                $entry['author_username'] = $authors[$uid]['username'] ?? '';
             }
         }
         unset($entry);
@@ -202,10 +203,7 @@ final readonly class RecordTimelineAggregatorService
         PermissionContext $context,
     ): bool {
         if (
-            $this->pdo === null
-            || $mod === ''
-            || $recordId <= 0
-            || $this->guard === null
+            $this->pdo === null || $mod === '' || $recordId <= 0 || $this->guard === null
             || !$this->securityFilter->canViewModule($context, $this->guard, $mod)
             || !$this->securityFilter->canViewModule($context, $this->guard, self::MOD_AUDIT)
         ) {
@@ -213,12 +211,7 @@ final readonly class RecordTimelineAggregatorService
         }
 
         return $this->securityFilter->canAccessParentRecord(
-            $this->pdo,
-            $this->resolveModuleRecordTable($prefix, $mod),
-            $mod,
-            $recordId,
-            $context,
-            $this->guard
+            $this->pdo, $this->resolveModuleRecordTable($prefix, $mod), $mod, $recordId, $context, $this->guard
         );
     }
 
@@ -254,6 +247,10 @@ final readonly class RecordTimelineAggregatorService
             $items = $this->sourceLoader->loadEmailEntries($prefix, $mod, $recordId, $context, $guard);
             array_push($entries, ...$items);
         }
+        if (in_array('documents', $activeSources, true)) {
+            $items = $this->sourceLoader->loadDocumentEntries($prefix, $mod, $recordId, $context, $guard);
+            array_push($entries, ...$items);
+        }
         if (in_array('audit', $activeSources, true)) {
             array_push($entries, ...$this->fetchAuditStream($prefix, $mod, $recordId, $context));
         }
@@ -287,10 +284,11 @@ final readonly class RecordTimelineAggregatorService
         });
 
         $sliced = array_slice($entries, 0, $limit);
-        $authors = $this->resolveAuthorNames($prefix, $sliced, $context);
+        $authors = $this->resolveAuthorIdentities($prefix, $sliced, $context);
         foreach ($sliced as &$entry) {
             $uid = (int) ($entry['author_id'] ?? 0);
-            $entry['author_name'] = $authors[$uid] ?? ($uid > 0 ? ('User #' . $uid) : 'System');
+            $entry['author_name'] = $authors[$uid]['name'] ?? ($uid > 0 ? ('User #' . $uid) : 'System');
+            $entry['author_username'] = $authors[$uid]['username'] ?? '';
         }
         unset($entry);
 
@@ -299,9 +297,9 @@ final readonly class RecordTimelineAggregatorService
 
     /**
      * @param list<array<string, mixed>> $entries
-     * @return array<int, string>
+     * @return array<int, array{name: string, username: string}>
      */
-    private function resolveAuthorNames(string $prefix, array $entries, PermissionContext $context): array
+    private function resolveAuthorIdentities(string $prefix, array $entries, PermissionContext $context): array
     {
         $ids = array_values(array_unique(array_filter(array_map(
             static fn(array $e): int => (int) ($e['author_id'] ?? 0),
@@ -320,12 +318,7 @@ final readonly class RecordTimelineAggregatorService
             $params[$ph] = $id;
         }
         $hdSuffix = $this->securityFilter->buildHelpdeskCompanySuffix(
-            $prefix,
-            $cols,
-            'users',
-            $context,
-            $this->guard,
-            $params
+            $prefix, $cols, 'users', $context, $this->guard, $params
         );
         if ($hdSuffix === null) {
             return [];
@@ -335,8 +328,9 @@ final readonly class RecordTimelineAggregatorService
              . SqlIdentifierValidator::quote($usrTable) . " WHERE `id` IN ({$inSql}){$hdSuffix}";
         $map = [];
         foreach ($this->safeFetchAll($sql, $params) as $r) {
+            $uname = trim((string) ($r['username'] ?? ''));
             $full = trim(((string) ($r['first_name'] ?? '')) . ' ' . ((string) ($r['last_name'] ?? '')));
-            $map[(int) $r['id']] = $full !== '' ? $full : (string) ($r['username'] ?? '');
+            $map[(int) $r['id']] = ['name' => $full !== '' ? $full : $uname, 'username' => $uname];
         }
 
         return $map;
@@ -362,27 +356,19 @@ final readonly class RecordTimelineAggregatorService
 
     private function findTierTable(string $tableName): ?string
     {
-        if ($this->pdo === null || !SqlIdentifierValidator::isValid($tableName)) {
-            return null;
-        }
-
-        return SqlTableSchemaHelper::getTableColumns($this->pdo, $tableName) !== [] ? $tableName : null;
+        return ($this->pdo !== null && SqlIdentifierValidator::isValid($tableName)
+            && SqlTableSchemaHelper::getTableColumns($this->pdo, $tableName) !== []) ? $tableName : null;
     }
 
-    /**
-     * @param array<int|string, mixed> $params
-     * @return list<array<string, mixed>>
-     */
+    /** @param array<int|string, mixed> $params @return list<array<string, mixed>> */
     private function safeFetchAll(string $sql, array $params): array
     {
         try {
             $stmt = $this->pdo?->prepare($sql);
             $stmt?->execute($params);
-
             return $stmt !== null ? $stmt->fetchAll(PDO::FETCH_ASSOC) : [];
         } catch (PDOException $e) {
             error_log('[RecordTimelineAggregatorService] ' . $e->getMessage());
-
             return [];
         }
     }

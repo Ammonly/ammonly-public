@@ -3,18 +3,21 @@
 {#
   @file resources/templates/engine/modal_create.twig
   @description Universal Modal Record Creation / Duplication View.
-               Rendered via HTMX fetch into #engine-modal-container.
-               Field controls are driven by the shared form_fields.twig partial.
-  @var ModuleMetadata  module         The active module metadata.
-  @var FieldMetadata[] fields         All field metadata definitions for this module.
-  @var array           record         Initial record data (prefilled when duplicating).
-  @var array           module_options Options for module_reference fields.
-  @var array           user_options   Options for user_reference fields.
-  @var int|null        current_user_id Currently authenticated user ID.
+               Supports header Fields Customizer (`⚙️`) persisted per `(user_id, module_name)` and
+               Unified Split-View (`.modal-xl`: Left 7/12 Form Fields | Right 5/12 Day/Week Schedule Preview)
+               for `hasCalendar` / `isCalendarModule()` modules authorized via CBAC.
 #}
+{% set show_cal_split = (module.isCalendarModule() or module.hasCalendar)
+    and can_view('module', module.name)
+    and can_field(module.name, 'start_date', 'read') %}
+{% set c_prefs = create_view_prefs|default({}) %}
+{% set cust_id = 'modal-create-' ~ (module.name|default('mod')) %}
+
 <div class="modal fade" id="engine-record-modal" tabindex="-1"
+     data-force-centered="1"
      aria-labelledby="engine-modal-title" aria-hidden="true">
-    <div class="modal-dialog modal-lg modal-dialog-centered modal-dialog-scrollable">
+    <div class="modal-dialog {{ show_cal_split ? 'modal-xl' : 'modal-lg' }}
+                modal-dialog-centered modal-dialog-scrollable">
         <form id="record-modal-form"
               class="modal-content shadow-xl engine-modal-content border border-secondary-subtle"
               method="post"
@@ -26,6 +29,9 @@
                   %}?source_module={{ source_module|e('url') }}&source_id={{
                       source_id|e('url') }}{% endif %}{% endif %}"
               data-module="{{ module.name|e('html_attr') }}"
+              {% if record_id is defined and record_id > 0 %}
+              data-record-id="{{ record_id|e('html_attr') }}"
+              {% endif %}
               data-mode="{% if record_id is defined and record_id > 0 %}edit{% else %}create{% endif %}"
               novalidate>
             <input type="hidden" name="_csrf" value="{{ csrf_token() }}">
@@ -41,8 +47,8 @@
                        value="{{ duplicate_from|e('html_attr') }}">
             {% endif %}
 
-            {# Modal Header with Action Buttons #}
-            <div class="modal-header bg-body-tertiary border-bottom py-2.5 px-3
+            {# Modal Header with Fields Customizer Gear, Expand, Cancel & Save #}
+            <div class="modal-header bg-body-tertiary border-bottom py-2 px-3
                         justify-content-between align-items-center">
                 <div class="d-flex align-items-center gap-2 min-w-0 text-truncate me-2">
                     <i class="{{ module.getIconClass()|e('html_attr') }} text-primary fs-5"
@@ -52,20 +58,30 @@
                         <span class="text-secondary opacity-50 mx-1">/</span>
                         <span class="fw-normal text-secondary text-truncate" id="engine-modal-subtitle">
                             {% if record_id is defined and record_id > 0 %}
-                                {{ 'edit_record'|trans('action')|default('Edit rekord') }}
+                                {{ 'edit_record'|trans('action')|default('Edit record') }}
                             {% else %}
-                                {{ 'add_record'|trans('action')|default('Add rekord') }}
+                                {{ 'add_record'|trans('action')|default('Add record') }}
                             {% endif %}
                         </span>
                     </h2>
                 </div>
                 <div class="d-flex align-items-center gap-1 flex-shrink-0">
                     <button type="button"
+                            class="btn btn-icon btn-sm btn-ghost-secondary"
+                            data-bs-toggle="modal"
+                            data-bs-target="#r360-fields-customizer-{{ cust_id|e('html_attr') }}"
+                            title="{{ 'r360_customize_fields'|trans('app')
+                                |default('Customize Fields')|e('html_attr') }}"
+                            aria-label="{{ 'r360_customize_fields'|trans('app')
+                                |default('Customize Fields')|e('html_attr') }}">
+                        <i class="bi bi-sliders" aria-hidden="true"></i>
+                    </button>
+                    <button type="button"
                             class="btn btn-icon btn-sm btn-ghost-secondary btn-modal-expand-full"
                             data-module="{{ module.name|e('html_attr') }}"
                             data-route-url="{{ module.routeUrl|e('html_attr') }}"
-                            title="{{ 'open_full_form'|trans('action')|default('Otworz w pelnym widoku') }}"
-                            aria-label="{{ 'open_full_form'|trans('action')|default('Otworz w pelnym widoku') }}">
+                            title="{{ 'open_full_form'|trans('action')|default('Open full form') }}"
+                            aria-label="{{ 'open_full_form'|trans('action')|default('Open full form') }}">
                         <i class="bi bi-arrows-angle-expand" aria-hidden="true"></i>
                     </button>
                     <button type="button" class="btn btn-icon btn-sm btn-ghost-secondary"
@@ -83,85 +99,92 @@
                 </div>
             </div>
 
-            {# Modal Body with Scroll Support #}
+            {# Modal Body: Unified Split-View (7/12 Form | 5/12 Schedule) for Calendar Modules #}
             <div class="modal-body p-3">
                 <div id="modal-form-alert-container"></div>
 
-                {# Form Fields — rendered by shared partial (DRY) #}
-                {% include 'engine/partials/form_fields.twig' with {
-                    'module': module,
-                    'fields': fields,
-                    'sections': sections|default([]),
-                    'record': record,
-                    'view_mode': 'modal_create',
-                    'create_mode': create_mode|default('quick'),
-                    'module_options': module_options,
-                    'user_options': user_options,
-                    'current_user_id': current_user_id
-                } %}
+                {% if show_cal_split %}
+                    <div class="row g-3 align-items-start">
+                        <div class="col-12 col-lg-7">
+                            {% include 'engine/partials/_create_fields_with_prefs.twig' with {
+                                'module': module,
+                                'fields': fields,
+                                'sections': sections|default([]),
+                                'record': record,
+                                'view_mode': 'modal_create',
+                                'create_mode': create_mode|default('quick'),
+                                'module_options': module_options,
+                                'user_options': user_options,
+                                'current_user_id': current_user_id,
+                                'create_view_prefs': c_prefs,
+                                'field_dependencies': field_dependencies|default([]),
+                                'picklist_dependencies': picklist_dependencies|default([])
+                            } %}
+                        </div>
+                        <div class="col-12 col-lg-5">
+                            {% include 'engine/partials/_calendar_create_split_preview.twig' with {
+                                'module': module,
+                                'record': record,
+                                'base_path': base_path|default('')
+                            } %}
+                        </div>
+                    </div>
+                {% else %}
+                    {% include 'engine/partials/_create_fields_with_prefs.twig' with {
+                        'module': module,
+                        'fields': fields,
+                        'sections': sections|default([]),
+                        'record': record,
+                        'view_mode': 'modal_create',
+                        'create_mode': create_mode|default('quick'),
+                        'module_options': module_options,
+                        'user_options': user_options,
+                        'current_user_id': current_user_id,
+                        'create_view_prefs': c_prefs,
+                        'field_dependencies': field_dependencies|default([]),
+                        'picklist_dependencies': picklist_dependencies|default([])
+                    } %}
+                {% endif %}
             </div>
 
-            {# Modal Footer with Action Buttons #}
-            <div class="modal-footer bg-body-tertiary border-top py-2.5 px-3
+            {# Modal Footer #}
+            <div class="modal-footer bg-body-tertiary border-top py-2 px-3
                         justify-content-between align-items-center">
-                <div class="d-flex align-items-center gap-1.5 engine-footer-modes-wrapper">
+                <div>
                     <button type="button"
-                            class="btn btn-icon btn-sm btn-ghost-secondary btn-toggle-create-mode"
-                            id="btn-modal-toggle-create-mode"
-                            data-mode="tabs"
-                            title="{{ 'more_options'|trans('action')|default('More options') }}"
-                            aria-label="{{ 'more_options'|trans('action')|default('More options') }}">
-                        <i class="bi bi-sliders2 fs-4" aria-hidden="true"></i>
+                            class="btn btn-sm btn-ghost-secondary d-inline-flex align-items-center gap-1"
+                            data-bs-toggle="modal"
+                            data-bs-target="#r360-fields-customizer-{{ cust_id|e('html_attr') }}">
+                        <i class="bi bi-sliders" aria-hidden="true"></i>
+                        <span>{{ 'r360_customize_fields'|trans('app')|default('Customize Fields') }}</span>
                     </button>
-
-                    <div class="vr my-1 opacity-25 engine-footer-divider d-none d-lg-block"></div>
-
-                    {# Segmented Layout Mode Switcher: Center Modal / Right-Side Modal / 4/12 Side Panel #}
-                    <div class="btn-group btn-group-sm engine-layout-mode-group d-none d-lg-inline-flex" role="group"
-                         aria-label="{{ 'presentation_mode'|trans('action')|default('Tryb prezentacji') }}">
-                        <button type="button"
-                                class="btn btn-icon btn-sm btn-ghost-secondary js-btn-layout-mode js-mode-center active"
-                                data-layout-mode="center"
-                                data-module="{{ module.name|e('html_attr') }}"
-                                disabled
-                                title="{{ 'mode_modal_center'|trans('action')|default('Center') }}"
-                                aria-label="{{ 'mode_modal_center'|trans('action')|default('Center') }}">
-                            <i class="bi bi-window" aria-hidden="true"></i>
-                        </button>
-                        <button type="button"
-                                class="btn btn-icon btn-sm btn-ghost-secondary js-btn-layout-mode js-mode-side"
-                                data-layout-mode="side"
-                                data-module="{{ module.name|e('html_attr') }}"
-                                title="{{ 'mode_modal_right'|trans('action')|default('Right') }}"
-                                aria-label="{{ 'mode_modal_right'|trans('action')|default('Right') }}">
-                            <i class="bi bi-layout-sidebar-reverse" aria-hidden="true"></i>
-                        </button>
-                        <button type="button"
-                                class="btn btn-icon btn-sm btn-ghost-secondary js-btn-layout-mode js-mode-docked"
-                                data-layout-mode="docked"
-                                data-module="{{ module.name|e('html_attr') }}"
-                                title="{{ 'mode_panel_docked'|trans('action')|default('Docked') }}"
-                                aria-label="{{ 'mode_panel_docked'|trans('action')|default('Docked') }}">
-                            <i class="bi bi-layout-split" aria-hidden="true"></i>
-                        </button>
-                    </div>
                 </div>
-                <div class="d-flex align-items-center gap-1">
-                    <button type="button" class="btn btn-icon btn-sm btn-ghost-secondary"
-                            data-bs-dismiss="modal"
-                            title="{{ 'cancel'|trans('action')|default('Cancel') }}"
-                            aria-label="{{ 'cancel'|trans('action')|default('Cancel') }}">
-                        <i class="bi bi-x-lg" aria-hidden="true"></i>
+                <div class="d-flex align-items-center gap-2">
+                    <button type="button" class="btn btn-sm btn-ghost-secondary"
+                            data-bs-dismiss="modal">
+                        {{ 'cancel'|trans('action')|default('Cancel') }}
                     </button>
                     <button type="submit"
-                            class="btn btn-icon btn-sm btn-ghost-primary btn-modal-submit"
-                            id="btn-modal-submit-record"
-                            title="{{ 'save'|trans('action')|default('Save') }}"
-                            aria-label="{{ 'save'|trans('action')|default('Save') }}">
+                            class="btn btn-sm btn-primary d-inline-flex align-items-center gap-1 btn-modal-submit"
+                            id="btn-modal-submit-record">
                         <i class="bi bi-check-lg" aria-hidden="true"></i>
+                        <span>{{ 'save'|trans('action')|default('Save') }}</span>
                     </button>
                 </div>
             </div>
         </form>
     </div>
+
+    {% include 'engine/record_360/_modal_customize_fields.twig' with {
+        'module': module,
+        'fields': fields|default([]),
+        'customizer_id': cust_id,
+        'customizer_view_slug': 'create_form',
+        'view_context': 'create',
+        'active_fields_display_mode': c_prefs.fields_display_mode|default(''),
+        'active_visible_fields': c_prefs.visible_fields|default([]),
+        'has_explicit_visible_fields': c_prefs.has_explicit_visible_fields|default(false),
+        'active_highlighted_fields': c_prefs.highlighted_fields|default([]),
+        'current_base': base_path|default('')
+    } %}
 </div>

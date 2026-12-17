@@ -23,6 +23,7 @@ final class DeclarativeSchemaSynchronizer
     private readonly SqlTableDefinitionParser $parser;
     private readonly SchemaDriverIntrospector $introspector;
     private readonly SchemaColumnAndIndexDriftComparator $comparator;
+    private readonly SchemaConstraintDriftComparator $constraintComparator;
 
     /** @param list<string>|null $explicitSqlFiles Optional explicit list of SQL files to inspect. */
     public function __construct(
@@ -34,6 +35,7 @@ final class DeclarativeSchemaSynchronizer
         $this->parser = $parser ?? new SqlTableDefinitionParser(projectRoot: $this->projectRoot);
         $this->introspector = new SchemaDriverIntrospector($this->pdo, $this->parser);
         $this->comparator = new SchemaColumnAndIndexDriftComparator($this->introspector);
+        $this->constraintComparator = new SchemaConstraintDriftComparator($this->pdo, $this->introspector);
     }
 
     /** @return list<string> */
@@ -54,36 +56,26 @@ final class DeclarativeSchemaSynchronizer
             $root . '/profiles/*/sql/01_*.sql',
             $root . '/profiles/*/sql/*schema*.sql',
             $root . '/src/Core/*/Infrastructure/Sql/*.sql',
-            $root . '/extensions/*/tiers/*/sql/01_*.sql',
-            $root . '/extensions/*/tiers/*/sql/*schema*.sql',
-            $root . '/extensions/*/overlay/sql/*/01_*.sql',
-            $root . '/extensions/*/overlay/sql/*/*schema*.sql',
         ];
         $modulePatterns = [
             $root . '/src/Modules/*/Infrastructure/Sql/*.sql',
             $root . '/src/Modules/*/*/Infrastructure/Sql/*.sql',
             $root . '/src/Modules/*/*/*/Infrastructure/Sql/*.sql',
-            $root . '/extensions/*/src/Modules/*/Infrastructure/Sql/*.sql',
-            $root . '/extensions/*/src/Modules/*/*/Infrastructure/Sql/*.sql',
-            $root . '/extensions/*/tiers/*/sql/*.sql',
-            $root . '/extensions/*/tiers/*/Modules/*/Infrastructure/Sql/*.sql',
-            $root . '/extensions/*/tiers/*/Modules/*/*/Infrastructure/Sql/*.sql',
-            $root . '/extensions/*/overlay/Modules/*/Infrastructure/Sql/*.sql',
-            $root . '/extensions/*/overlay/Modules/*/*/Infrastructure/Sql/*.sql',
         ];
 
         $discovered = [];
-        foreach ($basePatterns as $pattern) {
-            foreach (glob($pattern) ?: [] as $file) {
-                $discovered[$file] = true;
-            }
-        }
-        foreach ($modulePatterns as $pattern) {
-            foreach (glob($pattern) ?: [] as $file) {
-                if ($this->isModuleDdlFile($file)) {
-                    $discovered[$file] = true;
-                }
-            }
+        $this->appendMatchingGlobFiles(
+            $basePatterns,
+            static fn(string $file): bool => !is_link($file) && is_file($file),
+            $discovered
+        );
+        $this->appendMatchingGlobFiles(
+            $modulePatterns,
+            ExtensionSqlDiscovery::isDdlSqlFile(...),
+            $discovered
+        );
+        foreach (ExtensionSqlDiscovery::discoverExtensionDdlFiles($root) as $extFile) {
+            $discovered[$extFile] = true;
         }
 
         $files = array_keys($discovered);
@@ -92,18 +84,20 @@ final class DeclarativeSchemaSynchronizer
         return $files;
     }
 
-    private function isModuleDdlFile(string $filePath): bool
+    /**
+     * @param list<string>           $patterns
+     * @param callable(string): bool $filter
+     * @param array<string, true>    $discovered
+     */
+    private function appendMatchingGlobFiles(array $patterns, callable $filter, array &$discovered): void
     {
-        if (str_contains(strtolower(basename($filePath)), 'schema')) {
-            return true;
+        foreach ($patterns as $pattern) {
+            foreach (glob($pattern) ?: [] as $file) {
+                if ($filter($file)) {
+                    $discovered[$file] = true;
+                }
+            }
         }
-        if (is_link($filePath) || !is_file($filePath) || !is_readable($filePath)) {
-            return false;
-        }
-
-        $contents = AtomicFileWriter::invokeFilesystem(static fn(): string|false => file_get_contents($filePath));
-
-        return is_string($contents) && stripos($contents, 'CREATE TABLE') !== false;
     }
 
     /**
@@ -129,30 +123,60 @@ final class DeclarativeSchemaSynchronizer
 
         $preIndexItems = array_values(array_filter(
             $pendingItems,
-            static fn(SchemaDriftItemDto $i): bool => $i->operation !== SchemaDriftItemDto::OP_ADD_INDEX
+            static fn(SchemaDriftItemDto $i): bool => !in_array(
+                $i->operation,
+                [SchemaDriftItemDto::OP_ADD_INDEX, SchemaDriftItemDto::OP_ADD_CONSTRAINT],
+                true
+            )
         ));
 
         [$applied1, $failed1, $res1] = $this->executeDriftBatch($preIndexItems, $driver, $expectedTables);
         $renameReconciler->reconcileTables($tableNames, $driver);
+        (new TaxRuleDuplicateReconciler($this->pdo, $this->introspector))->reconcile($tableNames, $driver);
         $this->introspector->resetCache();
+        $postColumnDrift = $this->computeDrift($expectedTables);
         $indexItems = array_values(array_filter(
-            $this->computeDrift($expectedTables),
+            $postColumnDrift,
             static fn(SchemaDriftItemDto $i): bool => $i->operation === SchemaDriftItemDto::OP_ADD_INDEX
         ));
         [$applied2, $failed2, $res2] = $this->executeDriftBatch($indexItems, $driver, $expectedTables);
-        if ($failed1 === 0 && $failed2 === 0) {
+        $constraintItems = $this->filterSafeConstraintDrifts($postColumnDrift, $expectedTables, $driver);
+        [$applied3, $failed3, $res3] = $this->executeDriftBatch($constraintItems, $driver, $expectedTables);
+        if ($failed1 === 0 && $failed2 === 0 && $failed3 === 0) {
+            $liveTables = $this->introspector->fetchLiveTables($driver);
             $renameReconciler->dropMigratedLegacyColumns($tableNames, $driver, $expectedTables);
-            (new LegacyNewsletterSchemaReconciler($this->pdo, $this->introspector))
-                ->reconcile($this->introspector->fetchLiveTables($driver), $driver);
+            (new LegacyNewsletterSchemaReconciler($this->pdo, $this->introspector))->reconcile($liveTables, $driver);
+            (new MetadataAutoIncrementFloorReconciler($this->pdo))->reconcile($liveTables, $driver);
         }
         $this->introspector->resetCache();
         \App\Core\Engine\Infrastructure\Schema\SqlTableSchemaHelper::resetCache();
 
         return [
-            'applied' => $applied1 + $applied2,
-            'failed'  => $failed1 + $failed2,
-            'items'   => [...$res1, ...$res2],
+            'applied' => $applied1 + $applied2 + $applied3,
+            'failed'  => $failed1 + $failed2 + $failed3,
+            'items'   => [...$res1, ...$res2, ...$res3],
         ];
+    }
+
+    /**
+     * @param list<SchemaDriftItemDto>   $driftItems
+     * @param array<string, ParsedTable> $expectedTables
+     * @return list<SchemaDriftItemDto>
+     */
+    private function filterSafeConstraintDrifts(array $driftItems, array $expectedTables, string $driver): array
+    {
+        $safe = [];
+        foreach ($driftItems as $item) {
+            if ($item->operation !== SchemaDriftItemDto::OP_ADD_CONSTRAINT) {
+                continue;
+            }
+            $def = $expectedTables[$item->tableName]['constraints'][$item->targetName] ?? null;
+            if ($this->constraintComparator->canSafelyApplyConstraint($item->tableName, $def, $driver)) {
+                $safe[] = $item;
+            }
+        }
+
+        return $safe;
     }
 
     /**
@@ -293,7 +317,13 @@ final class DeclarativeSchemaSynchronizer
             array_push(
                 $driftItems,
                 ...$this->comparator->compareTableColumns($tableName, $tableDef['columns'], $driver),
-                ...$this->comparator->compareTableIndexes($tableName, $tableDef['indexes'], $driver)
+                ...$this->comparator->compareTableIndexes($tableName, $tableDef['indexes'], $driver),
+                ...$this->constraintComparator->compareTableConstraints(
+                    $tableName,
+                    $tableDef['constraints'] ?? [],
+                    $driver,
+                    $liveTables
+                )
             );
         }
 

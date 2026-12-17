@@ -9,23 +9,83 @@ namespace App\Core\Engine\Application\Transformer;
 defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
 use App\Core\Format\Application\Service\UserNumberFormatService;
+use App\Core\Memory\Domain\Contract\ResettableCacheInterface;
 
 /**
- * Factory for instantiating the default set of UiType transformers.
+ * Factory and extensible registry for UiType transformers across HTTP, CLI, Seeder, and Queue runtimes.
  *
  * @package App\Core\Engine\Application\Transformer
  */
-final class DefaultTransformersFactory
+final class DefaultTransformersFactory implements ResettableCacheInterface
 {
     /**
-     * Returns an array containing all default UiType transformers.
+     * Custom extension transformers keyed by logical registration name, evaluated before built-ins.
+     *
+     * @var array<string, UiTypeTransformerInterface|callable(?UserNumberFormatService): UiTypeTransformerInterface>
+     */
+    private static array $customTransformers = [];
+
+    /**
+     * Registers a custom or overriding UiType transformer (or factory closure) evaluated ahead of built-ins.
+     *
+     * @param UiTypeTransformerInterface|callable(?UserNumberFormatService): UiTypeTransformerInterface $transformer
+     */
+    public static function registerCustomTransformer(
+        string $registrationKey,
+        UiTypeTransformerInterface|callable $transformer
+    ): void {
+        self::$customTransformers[$registrationKey] = $transformer;
+    }
+
+    public static function resetCustomTransformers(): void
+    {
+        self::$customTransformers = [];
+    }
+
+    public static function resetMemoryState(): void
+    {
+        self::resetCustomTransformers();
+    }
+
+    /**
+     * Builds a unified `UiTypeTransformerPipeline` including registered custom and DI-provided transformers.
+     *
+     * @param iterable<int, UiTypeTransformerInterface> $extraTransformers
+     */
+    public static function createPipeline(
+        ?UserNumberFormatService $formatService = null,
+        iterable $extraTransformers = []
+    ): UiTypeTransformerPipeline {
+        $prepend = [];
+        foreach ($extraTransformers as $transformer) {
+            if ($transformer instanceof UiTypeTransformerInterface) {
+                $prepend[] = $transformer;
+            }
+        }
+
+        return new UiTypeTransformerPipeline(array_merge(
+            $prepend,
+            self::createDefaultTransformers($formatService)
+        ));
+    }
+
+    /**
+     * Returns an array containing registered custom UiType transformers followed by all built-in defaults.
      *
      * @param UserNumberFormatService|null $formatService Optional number format service.
      * @return array<int, UiTypeTransformerInterface> Transformers collection.
      */
     public static function createDefaultTransformers(?UserNumberFormatService $formatService = null): array
     {
-        return [
+        $custom = [];
+        foreach (self::$customTransformers as $entry) {
+            $resolved = $entry instanceof UiTypeTransformerInterface ? $entry : $entry($formatService);
+            if ($resolved instanceof UiTypeTransformerInterface) {
+                $custom[] = $resolved;
+            }
+        }
+
+        return array_merge($custom, [
             new StringInputTransformer(),
             new PasswordInputTransformer(),
             new EmailInputTransformer(),
@@ -69,10 +129,11 @@ final class DefaultTransformersFactory
             new TagsTransformer(),
             new SuperuserTransformer(),
             new VirtualCompositeTransformer(),
+            new VirtualRelationOmniboxTransformer(),
             new EncryptedStringTransformer(),
             new QrCodeTransformer(),
             new EditorTransformer(),
-        ];
+        ]);
     }
 }
 

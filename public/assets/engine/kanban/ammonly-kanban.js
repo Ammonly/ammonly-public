@@ -387,6 +387,8 @@
     }
     if (document.readyState === "loading") { document.addEventListener("DOMContentLoaded", () => mountAll(document)); }
     else { mountAll(document); }
+    document.addEventListener?.("htmx:afterSwap", (e) => mountAll(e?.detail?.target || e?.target || document));
+    document.addEventListener?.("amm:surfaceSwapped", () => mountAll(document));
     const refreshInstance = (el) => {
         const rootEl = resolveKanbanRoot(el);
         return rootEl && instances.get(rootEl) && refreshBoard(instances.get(rootEl));

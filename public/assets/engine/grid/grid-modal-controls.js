@@ -226,8 +226,9 @@
         }
         allRows.forEach((row) => {
             const hideInSummary = mode === 'summary' && hasAnySummary && row.dataset.summaryField !== '1';
+            const hideByRule = row.dataset.prefHidden === '1' || row.dataset.depHidden === '1';
             row.classList.toggle('engine-summary-hidden', hideInSummary);
-            row.classList.toggle('d-none', hideInSummary);
+            row.classList.toggle('d-none', hideInSummary || hideByRule);
         });
 
         const activeBtn = tabsHeader?.querySelector('.engine-section-tab-btn.active');

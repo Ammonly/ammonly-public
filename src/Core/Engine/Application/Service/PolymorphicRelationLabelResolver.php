@@ -338,14 +338,18 @@ final class PolymorphicRelationLabelResolver implements ResettableCacheInterface
             return $rows;
         }
         $srcPrefix = null;
+        $srcName = null;
+        $srcTable = null;
         try {
             $srcMod = $metadata->findModuleById($polyFields[0]->moduleId);
             $srcPrefix = TierRegistry::extractTablePrefix($srcMod->tableName);
+            $srcName = $srcMod->name;
+            $srcTable = $srcMod->tableName;
         } catch (Exception) {
             $srcPrefix = null;
         }
         $relations = (new PolymorphicRelationManager($srcPrefix))
-            ->batchFetchRelations($pdo, $polyFields[0]->moduleId, $recordIds);
+            ->batchFetchRelations($pdo, $polyFields[0]->moduleId, $recordIds, null, $srcName, $srcTable);
         if ($relations !== []) {
             $this->applyResolvedRelations($rows, $relations, $metadata);
         }

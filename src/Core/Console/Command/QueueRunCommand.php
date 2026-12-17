@@ -11,10 +11,11 @@ defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 use App\Core\Cron\Domain\Contract\CronTaskInterface;
 use App\Modules\Automation\Queue\Application\Task\ProcessQueueTask;
 use App\Modules\Mail\Application\Task\ProcessMailQueueTask;
+use Exception;
+use Psr\Container\ContainerInterface;
 use Symfony\Component\Console\Command\Command;
 use Symfony\Component\Console\Input\InputInterface;
 use Symfony\Component\Console\Output\OutputInterface;
-use Exception;
 
 /**
  * Queue Worker Console Command.
@@ -31,7 +32,8 @@ final class QueueRunCommand extends Command
      */
     public function __construct(
         private ?CronTaskInterface $queueWorker = null,
-        private ?CronTaskInterface $mailWorker = null
+        private ?CronTaskInterface $mailWorker = null,
+        private readonly ?ContainerInterface $container = null,
     ) {
         parent::__construct('queue:run');
     }
@@ -49,7 +51,7 @@ final class QueueRunCommand extends Command
 
         $output->writeln('<info>[1/2] Processing general background task queue...</info>');
         try {
-            $queueWorker = $this->queueWorker ?? new ProcessQueueTask();
+            $queueWorker = $this->queueWorker ?? $this->resolveTaskFromContainer(ProcessQueueTask::class);
             $resQueue = $queueWorker->run();
             $output->writeln("Result: {$resQueue}");
         } catch (Exception $e) {
@@ -59,7 +61,7 @@ final class QueueRunCommand extends Command
 
         $output->writeln('<info>[2/2] Processing outgoing email queue...</info>');
         try {
-            $mailWorker = $this->mailWorker ?? new ProcessMailQueueTask();
+            $mailWorker = $this->mailWorker ?? $this->resolveTaskFromContainer(ProcessMailQueueTask::class);
             $resMail = $mailWorker->run();
             $output->writeln("Result: {$resMail}");
         } catch (Exception $e) {
@@ -68,5 +70,20 @@ final class QueueRunCommand extends Command
         }
 
         return $hasFailure ? Command::FAILURE : Command::SUCCESS;
+    }
+
+    /**
+     * @param class-string<CronTaskInterface> $taskClass
+     */
+    private function resolveTaskFromContainer(string $taskClass): CronTaskInterface
+    {
+        if ($this->container !== null && $this->container->has($taskClass)) {
+            $resolved = $this->container->get($taskClass);
+            if ($resolved instanceof CronTaskInterface) {
+                return $resolved;
+            }
+        }
+
+        return new $taskClass();
     }
 }

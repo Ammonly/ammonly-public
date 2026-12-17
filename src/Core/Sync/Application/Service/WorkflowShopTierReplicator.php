@@ -131,7 +131,7 @@ final class WorkflowShopTierReplicator
         $idMap = $this->bridge->preloadIdentityMap('crm', 'suppliers', 'shop', 'suppliers');
         $crmLookup = $this->bridge->preloadUniqueLookup(AppTier::shop()->moduleTable('suppliers'), 'crm_supplier_id');
         $slugLookup = $this->bridge->preloadUniqueLookup(AppTier::shop()->moduleTable('suppliers'), 'slug');
-        $rows = $this->bridge->fetchRows(AppTier::crm()->moduleTable('suppliers'));
+        $rows = $this->bridge->iterateRowsKeyset(AppTier::crm()->moduleTable('suppliers'));
 
         $spec = [
             'mod' => 'suppliers', 'table' => AppTier::shop()->moduleTable('suppliers'),
@@ -258,8 +258,8 @@ final class WorkflowShopTierReplicator
         int $workflowId, array $skuImageMap, array $skuCatSlugMap
     ): int {
         $mod = $isProduct ? 'products' : 'services';
-        $crmTable = "c_mod_{$mod}_records";
-        $shopTable = "s_mod_{$mod}_records";
+        $crmTable = AppTier::crm()->moduleTable($mod);
+        $shopTable = AppTier::shop()->moduleTable($mod);
         if (!$this->hasTables($crmTable, $shopTable)) {
             return 0;
         }
@@ -268,7 +268,7 @@ final class WorkflowShopTierReplicator
             $isProduct, $mod, $shopTable, $supplierMap, $categoryMap, $skuImageMap, $skuCatSlugMap
         );
         $count = 0;
-        foreach ($this->bridge->fetchRows($crmTable) as $row) {
+        foreach ($this->bridge->iterateRowsKeyset($crmTable) as $row) {
             if ($this->syncSingleCatalogRow($row, $isProduct, $mod, $shopTable, $workflowId, $ctx)) {
                 $count++;
             }

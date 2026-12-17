@@ -49,21 +49,103 @@ final class WorkflowCrossTierPersistenceBridge
         string $table,
         array $criteria = [],
         string $orderByColumn = 'id',
-        string $orderDirection = 'ASC'
+        string $orderDirection = 'ASC',
+        int $afterId = 0,
+        int $limit = 0
     ): array {
-        return $this->repository->fetchRows($table, $criteria, $orderByColumn, $orderDirection);
+        return $this->repository->fetchRows($table, $criteria, $orderByColumn, $orderDirection, $afterId, $limit);
+    }
+
+    /**
+     * Streams rows in bounded keyset cursor batches (`WHERE id > :afterId ORDER BY id ASC LIMIT :batchSize`).
+     *
+     * @param array<string, int|float|string|bool|null> $criteria
+     * @return iterable<int, array<string, mixed>>
+     */
+    public function iterateRowsKeyset(string $table, array $criteria = [], int $batchSize = 500): iterable
+    {
+        $afterId = 0;
+        $safeBatch = max(1, $batchSize);
+        while (true) {
+            $batch = $this->repository->fetchRows($table, $criteria, 'id', 'ASC', $afterId, $safeBatch);
+            if ($batch === []) {
+                break;
+            }
+            $maxId = $afterId;
+            foreach ($batch as $row) {
+                $rowId = (int) ($row['id'] ?? 0);
+                if ($rowId > $maxId) {
+                    $maxId = $rowId;
+                }
+                yield $row;
+            }
+            if (count($batch) < $safeBatch || $maxId <= $afterId) {
+                break;
+            }
+            $afterId = $maxId;
+        }
     }
 
     /** @return list<array<string, mixed>> */
-    public function fetchEligibleCrmCompanies(bool $checkHelpdeskFlag): array
+    public function fetchEligibleCrmCompanies(bool $checkHelpdeskFlag, int $afterId = 0, int $limit = 0): array
     {
-        return $this->repository->fetchEligibleCrmCompanies($checkHelpdeskFlag);
+        return $this->repository->fetchEligibleCrmCompanies($checkHelpdeskFlag, $afterId, $limit);
+    }
+
+    /** @return iterable<int, array<string, mixed>> */
+    public function iterateEligibleCrmCompaniesKeyset(bool $checkHelpdeskFlag, int $batchSize = 500): iterable
+    {
+        $afterId = 0;
+        $safeBatch = max(1, $batchSize);
+        while (true) {
+            $batch = $this->repository->fetchEligibleCrmCompanies($checkHelpdeskFlag, $afterId, $safeBatch);
+            if ($batch === []) {
+                break;
+            }
+            $maxId = $afterId;
+            foreach ($batch as $row) {
+                $rowId = (int) ($row['id'] ?? 0);
+                if ($rowId > $maxId) {
+                    $maxId = $rowId;
+                }
+                yield $row;
+            }
+            if (count($batch) < $safeBatch || $maxId <= $afterId) {
+                break;
+            }
+            $afterId = $maxId;
+        }
     }
 
     /** @return list<array<string, mixed>> */
-    public function fetchPublicCrmComments(bool $checkInternalFlag): array
+    public function fetchPublicCrmComments(bool $checkInternalFlag, int $afterId = 0, int $limit = 0): array
     {
-        return $this->repository->fetchPublicCrmComments($checkInternalFlag);
+        return $this->repository->fetchPublicCrmComments($checkInternalFlag, $afterId, $limit);
+    }
+
+    /** @return iterable<int, array<string, mixed>> */
+    public function iteratePublicCrmCommentsKeyset(bool $checkInternalFlag, int $batchSize = 500): iterable
+    {
+        $afterId = 0;
+        $safeBatch = max(1, $batchSize);
+        while (true) {
+            $batch = $this->repository->fetchPublicCrmComments($checkInternalFlag, $afterId, $safeBatch);
+            if ($batch === []) {
+                break;
+            }
+            $maxId = $afterId;
+            foreach ($batch as $row) {
+                $rowId = (int) ($row['id'] ?? 0);
+                if ($rowId > $maxId) {
+                    $maxId = $rowId;
+                }
+                yield $row;
+            }
+            if (count($batch) < $safeBatch || $maxId <= $afterId) {
+                break;
+            }
+            $afterId = $maxId;
+        }
     }
 
     /**

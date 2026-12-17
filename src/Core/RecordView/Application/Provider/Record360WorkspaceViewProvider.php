@@ -11,6 +11,7 @@ defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 use App\Core\Tier\Domain\Service\TierRegistry;
 use App\Core\Engine\Application\Security\PermissionGuard;
 use App\Core\Engine\Domain\Model\PermissionContext;
+use App\Core\RecordView\Application\Service\RecordSectionBlockRegistry;
 use App\Core\RecordView\Application\Service\Relation360PortfolioHydrator;
 use App\Core\RecordView\Domain\Contract\RecordViewProviderInterface;
 use App\Core\Tier\Application\Service\TierPrefixResolver;
@@ -19,21 +20,24 @@ use PDO;
 
 /**
  * Custom Record View Workspace Provider (`record_360_workspace`) rendering a modern,
- * relation-driven 4-zone 360° summary view across CRM and Helpdesk modules.
+ * relation-driven 3-Column & 2-Column 360° summary view across CRM, Helpdesk, and Panel modules.
  */
 final readonly class Record360WorkspaceViewProvider implements RecordViewProviderInterface
 {
     public const string PROVIDER_KEY = 'record_360_workspace';
 
     private Relation360PortfolioHydrator $hydrator;
+    private RecordSectionBlockRegistry $blockRegistry;
 
     public function __construct(
         private ?PDO $pdo = null,
         private ?PermissionGuard $guard = null,
         private ?string $defaultPrefix = null,
         ?Relation360PortfolioHydrator $hydrator = null,
+        ?RecordSectionBlockRegistry $blockRegistry = null,
     ) {
         $this->hydrator = $hydrator ?? new Relation360PortfolioHydrator();
+        $this->blockRegistry = $blockRegistry ?? new RecordSectionBlockRegistry();
     }
 
     public function getProviderKey(): string
@@ -49,13 +53,19 @@ final readonly class Record360WorkspaceViewProvider implements RecordViewProvide
     /** {@inheritdoc} */
     public function getStylesheets(): array
     {
-        return ['/assets/css/engine-record-360.css'];
+        return [
+            '/assets/css/engine-record-360.css',
+            '/assets/css/engine-record-360-timeline.css',
+        ];
     }
 
     /** {@inheritdoc} */
     public function getScripts(): array
     {
-        return ['/assets/engine/record/record-360-workspace.js'];
+        return [
+            '/assets/engine/record/record-360-timeline-actions.js',
+            '/assets/engine/record/record-360-workspace.js',
+        ];
     }
 
     /** {@inheritdoc} */
@@ -74,6 +84,18 @@ final readonly class Record360WorkspaceViewProvider implements RecordViewProvide
         }
 
         $prefix = $this->resolveActiveTierPrefix($context, $level);
+        $hasOrchestratorSlug = is_string($record['_record_view_slug'] ?? null) && $record['_record_view_slug'] !== '';
+        $viewSlug = $hasOrchestratorSlug ? $record['_record_view_slug'] : 'summary_360';
+        $userPrefs = $hasOrchestratorSlug
+            ? $this->blockRegistry->readUserPreferences(
+                $this->pdo,
+                $prefix,
+                $context->actorUserId,
+                $moduleName,
+                $viewSlug
+            )
+            : [];
+        $effectiveCfg = $this->blockRegistry->resolveEffectiveConfig($cfg, $userPrefs);
 
         return [
             'workspace_360' => $this->hydrator->hydrateHeroShell(
@@ -81,7 +103,10 @@ final readonly class Record360WorkspaceViewProvider implements RecordViewProvide
                 $prefix,
                 $moduleName,
                 $recordId,
-                array_merge($record, ['_record_view_config' => $cfg]),
+                array_merge($record, [
+                    '_record_view_config' => $effectiveCfg,
+                    '_record_view_slug'   => $viewSlug,
+                ]),
                 $context,
                 $this->guard
             ),

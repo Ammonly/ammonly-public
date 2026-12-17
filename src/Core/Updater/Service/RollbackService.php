@@ -11,57 +11,29 @@ defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 use App\Core\Updater\Dto\UpdateManifestDto;
 use App\Core\Updater\Exception\UpdaterException;
 use App\Core\Updater\Security\ZipSecurityGuard;
-use Error;
-use Exception;
+use Error, Exception, ZipArchive;
 use Yiisoft\Files\FileHelper;
-use ZipArchive;
 
-/**
- * Service managing pre-update file backups and rollback execution upon update failure.
- *
- * @package App\Core\Updater\Service
- */
+/** Service managing pre-update file backups and rollback execution upon update failure. */
 final class RollbackService
 {
     private const string ROLLBACK_MANIFEST_FILE = 'rollback_manifest.json';
+    private const string REL_LIVE_KEYRING = 'config/updater/keyring.json';
+    private const string REL_ROOT_MANIFEST = 'manifest.json';
 
-    /**
-     * RollbackService constructor.
-     *
-     * @param string $projectRoot Absolute path to application root.
-     * @param ZipSecurityGuard $securityGuard Path security guard.
-     */
     public function __construct(
         private readonly string $projectRoot,
         private readonly ZipSecurityGuard $securityGuard = new ZipSecurityGuard(),
-    ) {
-    }
+    ) {}
 
-    /**
-     * Creates a rollback backup ZIP archive containing all files targeted for modification or deletion,
-     * plus tracking newly introduced files (including manifest delta vs previousManifest) for removal on rollback.
-     *
-     * @param UpdateManifestDto $manifest Manifest describing update changes.
-     * @param string $backupDir Directory where backup ZIP will be saved.
-     * @param list<string> $extraFilesToDelete Additional orphaned files scheduled for deletion.
-     * @param UpdateManifestDto|null $previousManifest Optional previously installed manifest for delta tracking.
-     * @return string Path to the generated backup ZIP file.
-     * @throws UpdaterException If backup archive cannot be written.
-     */
+    /** @param list<string> $extraFilesToDelete @throws UpdaterException */
     public function createPreUpdateBackup(
-        UpdateManifestDto $manifest,
-        string $backupDir,
-        array $extraFilesToDelete = [],
-        ?UpdateManifestDto $previousManifest = null,
+        UpdateManifestDto $manifest, string $backupDir,
+        array $extraFilesToDelete = [], ?UpdateManifestDto $previousManifest = null,
     ): string {
         AtomicFileWriter::ensureSafeDirectory($backupDir, 0700);
-
-        $backupFileName = sprintf(
-            'pre_update_backup_%s_%s_%s.zip',
-            preg_replace('/[^0-9A-Za-z._-]/', '_', $manifest->version),
-            date('YmdHis'),
-            bin2hex(random_bytes(4))
-        );
+        $safeVer = preg_replace('/[^0-9A-Za-z._-]/', '_', $manifest->version);
+        $backupFileName = sprintf('pre_update_backup_%s_%s_%s.zip', $safeVer, date('YmdHis'), bin2hex(random_bytes(4)));
         $backupPath = rtrim($backupDir, '/\\') . '/' . $backupFileName;
         AtomicFileWriter::createPrivateFile($backupPath, 0600);
 
@@ -73,18 +45,16 @@ final class RollbackService
                 throw new UpdaterException(sprintf('Failed to create rollback backup archive at: %s', $backupPath));
             }
             $zipOpen = true;
-
             $uniqueFiles = $this->collectBackupTargets($manifest, $extraFilesToDelete);
             [$backedUpCount, $backedUpSet] = $this->addFilesToBackupArchive($zip, $uniqueFiles);
-
-            $metaData = [
+            $keyringSha = $this->backupLiveKeyringIfPresent($zip, $backedUpCount);
+            $metaJson = (string) json_encode([
                 'version' => $manifest->version,
                 'created_at' => date('c'),
                 'backed_up_count' => $backedUpCount,
+                'keyring_sha256' => $keyringSha,
                 'files_to_remove_on_rollback' => $this->identifyNewFiles($manifest, $previousManifest, $backedUpSet),
-            ];
-
-            $metaJson = (string) json_encode($metaData, JSON_PRETTY_PRINT);
+            ], JSON_PRETTY_PRINT);
             if ($zip->addFromString(self::ROLLBACK_MANIFEST_FILE, $metaJson) !== true) {
                 throw new UpdaterException('Failed to append rollback metadata manifest to backup archive.');
             }
@@ -101,18 +71,12 @@ final class RollbackService
         } finally {
             umask($previousUmask);
         }
-
         AtomicFileWriter::invokeFilesystem(static fn (): bool => chmod($backupPath, 0600));
 
         return $backupPath;
     }
 
-    /**
-     * Restores files from backup archive and cleans up newly introduced files so zero orphan files remain.
-     *
-     * @param string $backupPath Path to the pre-update backup ZIP.
-     * @throws UpdaterException If archive cannot be opened or read.
-     */
+    /** @throws UpdaterException */
     public function restoreFromBackup(string $backupPath): void
     {
         if (is_link($backupPath) || !file_exists($backupPath) || !is_readable($backupPath)) {
@@ -125,29 +89,44 @@ final class RollbackService
         }
 
         $newFilesToRemove = [];
+        $keyringSha = null;
+        $hasMeta = false;
         try {
-            $metaJson = $zip->getFromName(self::ROLLBACK_MANIFEST_FILE);
-            if (is_string($metaJson) && trim($metaJson) !== '') {
-                /** @var array{files_to_remove_on_rollback?: list<string>}|null $decoded */
-                $decoded = json_decode($metaJson, true);
-                if (is_array($decoded) && isset($decoded['files_to_remove_on_rollback'])) {
-                    $newFilesToRemove = $decoded['files_to_remove_on_rollback'];
-                }
-            }
-
-            $this->restoreArchiveEntries($zip);
+            [$hasMeta, $newFilesToRemove, $keyringSha] = $this->readRollbackManifestMeta($zip);
+            $this->restoreArchiveEntries($zip, $keyringSha);
         } finally {
             $zip->close();
         }
 
         $this->removeRollbackNewFiles($newFilesToRemove);
+        if ($hasMeta && $keyringSha === null) {
+            $this->removeNewlyCreatedLiveKeyringIfPresent();
+        }
+    }
+
+    /** @return array{0: bool, 1: list<string>, 2: ?string} */
+    private function readRollbackManifestMeta(ZipArchive $zip): array
+    {
+        $metaJson = $zip->getFromName(self::ROLLBACK_MANIFEST_FILE);
+        if (!is_string($metaJson) || trim($metaJson) === '') {
+            return [false, [], null];
+        }
+        $decoded = json_decode($metaJson, true);
+        if (!is_array($decoded)) {
+            return [false, [], null];
+        }
+        /** @var list<string> $filesToRemove */
+        $filesToRemove = is_array($decoded['files_to_remove_on_rollback'] ?? null)
+            ? $decoded['files_to_remove_on_rollback']
+            : [];
+        $keyringSha = is_string($decoded['keyring_sha256'] ?? null) ? $decoded['keyring_sha256'] : null;
+
+        return [true, $filesToRemove, $keyringSha];
     }
 
     public function restoreUpdateSnapshot(
-        string $backupPath,
-        UpdateStatePersistenceService $stateService,
-        ?DatabaseBackupService $dbBackup = null,
-        ?string $sqlBackupPath = null,
+        string $backupPath, UpdateStatePersistenceService $stateService,
+        ?DatabaseBackupService $dbBackup = null, ?string $sqlBackupPath = null,
     ): ?string {
         try {
             $this->restoreFromBackup($backupPath);
@@ -164,36 +143,25 @@ final class RollbackService
         }
     }
 
-    /**
-     * @param list<string> $extraFilesToDelete
-     * @return list<string>
-     */
+    /** @param list<string> $extraFilesToDelete @return list<string> */
     private function collectBackupTargets(UpdateManifestDto $manifest, array $extraFilesToDelete): array
     {
-        $filesToBackup = [];
-        foreach ($manifest->filesAddOrUpdate as $item) {
-            if (!ZipSecurityGuard::isProtectedRuntimePath($item['target_path'])) {
-                $filesToBackup[] = $item['target_path'];
-            }
-        }
-        foreach ($manifest->filesDelete as $delPath) {
-            if (!ZipSecurityGuard::isProtectedRuntimePath($delPath)) {
-                $filesToBackup[] = $delPath;
-            }
-        }
-        foreach ($extraFilesToDelete as $extraDelPath) {
-            if (!ZipSecurityGuard::isProtectedRuntimePath($extraDelPath)) {
-                $filesToBackup[] = $extraDelPath;
-            }
-        }
+        $candidates = [
+            self::REL_ROOT_MANIFEST,
+            ...array_map(static fn(array $i): string => $i['target_path'], $manifest->filesAddOrUpdate),
+            ...$manifest->filesDelete,
+            ...$extraFilesToDelete,
+        ];
 
-        return array_values(array_unique($filesToBackup));
+        return array_values(array_unique(array_filter(
+            $candidates,
+            static fn(string $p): bool => !ZipSecurityGuard::isProtectedRuntimePath($p)
+        )));
     }
 
     /**
      * @param list<string> $uniqueFiles
      * @return array{0: int, 1: array<string, bool>}
-     * @throws UpdaterException
      */
     private function addFilesToBackupArchive(ZipArchive $zip, array $uniqueFiles): array
     {
@@ -216,7 +184,41 @@ final class RollbackService
         return [$backedUpCount, $backedUpSet];
     }
 
-    private function restoreArchiveEntries(ZipArchive $zip): void
+    private function backupLiveKeyringIfPresent(ZipArchive $zip, int &$backedUpCount): ?string
+    {
+        $absPath = $this->resolveSafeLiveKeyringPath();
+        if (!is_file($absPath) || !is_readable($absPath)) {
+            return null;
+        }
+        if ($zip->addFile($absPath, self::REL_LIVE_KEYRING) !== true) {
+            throw new UpdaterException('Failed to add live updater keyring to rollback backup archive.');
+        }
+        $backedUpCount++;
+        $sha = hash_file('sha256', $absPath);
+
+        return is_string($sha) ? strtolower($sha) : null;
+    }
+
+    private function resolveSafeLiveKeyringPath(): string
+    {
+        $updaterDir = $this->securityGuard->assertSafePath($this->projectRoot, 'config/updater');
+        $keyringPath = $updaterDir . '/keyring.json';
+        if (is_link($keyringPath)) {
+            throw new UpdaterException('Refusing to operate on symlinked config/updater/keyring.json.');
+        }
+
+        return $keyringPath;
+    }
+
+    private function removeNewlyCreatedLiveKeyringIfPresent(): void
+    {
+        $absPath = $this->resolveSafeLiveKeyringPath();
+        if (is_file($absPath)) {
+            FileHelper::unlink($absPath);
+        }
+    }
+
+    private function restoreArchiveEntries(ZipArchive $zip, ?string $expectedKeyringSha = null): void
     {
         $numFiles = $zip->numFiles;
         $maxTotalBytes = $this->securityGuard->getMaxTotalUncompressedBytes();
@@ -227,44 +229,74 @@ final class RollbackService
             if ($entry === false) {
                 throw new UpdaterException(sprintf('Unable to inspect rollback archive entry at index %d.', $i));
             }
-            $entryName = $entry['name'];
-            if ($entryName === self::ROLLBACK_MANIFEST_FILE) {
+            $destPath = $this->resolveRestorableEntryDestination($zip, $i, $entry['name'], $expectedKeyringSha);
+            if ($destPath === null) {
                 continue;
             }
-
-            $this->securityGuard->assertSafeEntryName($entryName);
-            $this->securityGuard->assertNotSymlinkEntry($zip, $i, $entryName);
-
-            if (str_ends_with(str_replace('\\', '/', $entryName), '/')) {
-                continue;
-            }
-
-            $destPath = $this->securityGuard->assertSafePath($this->projectRoot, $entryName);
-            if (is_link($destPath)) {
-                throw new UpdaterException(sprintf('Refusing to restore backup over symlink: %s', $entryName));
-            }
-
             $stream = $zip->getStreamIndex($i);
             if ($stream === false) {
-                throw new UpdaterException(sprintf('Failed to open rollback stream for entry: %s', $entryName));
+                throw new UpdaterException(sprintf('Failed to open rollback stream for entry: %s', $entry['name']));
             }
-
             $remaining = max(0, $maxTotalBytes - $restoredBytes);
             $expectedSize = isset($entry['size']) ? (int) $entry['size'] : null;
             $expectedCrc32 = isset($entry['crc']) ? (int) $entry['crc'] : null;
+            $mode = self::resolveRestoredFileMode($entry['name'], $destPath);
             try {
                 $restoredBytes += AtomicFileWriter::copyStreamAtomically(
-                    $stream,
-                    $destPath,
-                    $remaining,
-                    0644,
-                    $expectedSize,
-                    $expectedCrc32
+                    $stream, $destPath, $remaining, $mode, $expectedSize, $expectedCrc32
                 );
             } finally {
                 fclose($stream);
             }
         }
+    }
+
+    private static function resolveRestoredFileMode(string $entryName, string $destPath): int
+    {
+        $norm = ltrim(str_replace('\\', '/', $entryName), '/');
+        $existingPerms = is_file($destPath)
+            ? (int) AtomicFileWriter::invokeFilesystem(static fn(): int|false => fileperms($destPath))
+            : 0;
+        $isExec = $norm === 'install.sh'
+            || (str_starts_with($norm, 'bin/') && !str_ends_with($norm, '.php'))
+            || ($existingPerms & 0111) !== 0;
+
+        return $isExec ? 0755 : 0644;
+    }
+
+    private function resolveRestorableEntryDestination(
+        ZipArchive $zip, int $index, string $entryName, ?string $expectedKeyringSha
+    ): ?string {
+        if ($entryName === self::ROLLBACK_MANIFEST_FILE) {
+            return null;
+        }
+        $normName = str_replace('\\', '/', $entryName);
+        $isLiveKeyring = $normName === self::REL_LIVE_KEYRING;
+        if (!$isLiveKeyring) {
+            $this->securityGuard->assertSafeEntryName($entryName);
+        }
+        $this->securityGuard->assertNotSymlinkEntry($zip, $index, $entryName);
+        if (str_ends_with($normName, '/')) {
+            return null;
+        }
+        $destPath = $isLiveKeyring
+            ? $this->resolveSafeLiveKeyringPath()
+            : $this->securityGuard->assertSafePath($this->projectRoot, $entryName);
+        if (is_link($destPath)) {
+            throw new UpdaterException(sprintf('Refusing to restore backup over symlink: %s', $entryName));
+        }
+
+        return $this->isUnchangedLiveKeyring($isLiveKeyring, $expectedKeyringSha, $destPath) ? null : $destPath;
+    }
+
+    private function isUnchangedLiveKeyring(bool $isLiveKeyring, ?string $expectedSha, string $destPath): bool
+    {
+        if (!$isLiveKeyring || $expectedSha === null || !is_file($destPath)) {
+            return false;
+        }
+        $currentSha = hash_file('sha256', $destPath);
+
+        return is_string($currentSha) && hash_equals($expectedSha, strtolower($currentSha));
     }
 
     /** @param list<string> $newFilesToRemove */
@@ -281,66 +313,52 @@ final class RollbackService
         }
     }
 
-    /**
-     * Identifies newly added files (absent before update, or added in $manifest minus $previousManifest
-     * and not present in pre-update backup) so rollback removes every newly added file.
-     *
-     * @param array<string, bool> $backedUpSet
-     * @return list<string>
-     */
+    /** @param array<string, bool> $backedUpSet @return list<string> */
     private function identifyNewFiles(
-        UpdateManifestDto $manifest,
-        ?UpdateManifestDto $previousManifest,
-        array $backedUpSet,
+        UpdateManifestDto $manifest, ?UpdateManifestDto $previousManifest, array $backedUpSet,
     ): array {
         /** @var array<string, bool> $previousPaths */
         $previousPaths = [];
-        if ($previousManifest !== null) {
-            foreach ($previousManifest->filesAddOrUpdate as $prevItem) {
-                $normPrev = ltrim(str_replace('\\', '/', $prevItem['target_path']), '/');
-                if ($normPrev !== '') {
-                    $previousPaths[$normPrev] = true;
-                }
+        $prevItems = $previousManifest !== null ? $previousManifest->filesAddOrUpdate : [];
+        foreach ($prevItems as $prevItem) {
+            $normPrev = ltrim(str_replace('\\', '/', $prevItem['target_path']), '/');
+            if ($normPrev !== '') {
+                $previousPaths[$normPrev] = true;
             }
         }
-
         /** @var array<string, bool> $newFiles */
         $newFiles = [];
         foreach ($manifest->filesAddOrUpdate as $item) {
-            $relPath = $item['target_path'];
-            $normRel = ltrim(str_replace('\\', '/', $relPath), '/');
+            $normRel = ltrim(str_replace('\\', '/', $item['target_path']), '/');
             if ($normRel === '' || ZipSecurityGuard::isProtectedRuntimePath($normRel)) {
                 continue;
             }
-
             $absPath = $this->securityGuard->assertSafePath($this->projectRoot, $normRel);
-            $absentOnDisk = !file_exists($absPath);
             $addedSincePrevious = $previousManifest !== null
                 && !isset($previousPaths[$normRel])
                 && !isset($backedUpSet[$normRel]);
-
-            if ($absentOnDisk || $addedSincePrevious) {
+            if (!file_exists($absPath) || $addedSincePrevious) {
                 $newFiles[$normRel] = true;
             }
+        }
+        if (!isset($backedUpSet[self::REL_ROOT_MANIFEST])
+            && !file_exists($this->projectRoot . '/' . self::REL_ROOT_MANIFEST)
+        ) {
+            $newFiles[self::REL_ROOT_MANIFEST] = true;
         }
 
         return array_keys($newFiles);
     }
 
-    /**
-     * Retains at most `$maxKeep` most recent file and SQL backup archives in `$backupDir`, deleting older ones.
-     */
+    /** Retains at most `$maxKeep` most recent pre-update file and SQL backup archives in `$backupDir`. */
     public function pruneOldBackups(string $backupDir, int $maxKeep = 3): int
     {
         if ($maxKeep < 1 || is_link($backupDir) || !is_dir($backupDir)) {
             return 0;
         }
-        $deleted = 0;
-        foreach (['pre_update_backup_*.zip', 'db_backup_*.sql'] as $pattern) {
-            $deleted += $this->pruneMatchingFamily(rtrim($backupDir, '/\\') . '/' . $pattern, $maxKeep);
-        }
-
-        return $deleted;
+        $base = rtrim($backupDir, '/\\') . '/';
+        return $this->pruneMatchingFamily($base . 'pre_update_backup_*.zip', $maxKeep)
+            + $this->pruneMatchingFamily($base . 'pre_update_db_*.sql', $maxKeep);
     }
 
     private function pruneMatchingFamily(string $globPattern, int $maxKeep): int

@@ -8,6 +8,10 @@ namespace App\Modules\Comments\Domain\Model;
 
 defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
+use DateTimeImmutable;
+use DateTimeZone;
+use Exception;
+
 /**
  * Hydrator and state transformation helper for Comment domain entities.
  *
@@ -120,29 +124,83 @@ final class CommentHydrator
     }
 
     /**
-     * Formats creation timestamp into human-readable relative string.
+     * Formats creation timestamp into locale- and timezone-aware relative string without outer layer dependencies.
      */
-    public static function formatRelativeTime(string $createdAt, ?int $referenceTs = null): string
-    {
-        if ($createdAt === '') {
-            return '';
-        }
-
-        $createdTs = strtotime($createdAt);
-        if ($createdTs === false) {
+    public static function formatRelativeTime(
+        string $createdAt,
+        ?int $referenceTs = null,
+        ?string $locale = null,
+        ?string $timezone = null,
+    ): string {
+        $parsed = self::parseTimestamp($createdAt, $timezone);
+        if ($createdAt === '' || $parsed === null) {
             return $createdAt;
         }
 
         $now = $referenceTs ?? time();
-        $diff = max(0, $now - $createdTs);
+        $diff = max(0, $now - $parsed->getTimestamp());
+        if ($diff >= 172800) {
+            return $parsed->format('Y-m-d H:i');
+        }
 
-        return match (true) {
-            $diff < 60 => 'just now',
-            $diff < 3600 => ((int) floor($diff / 60)) . ' min ago',
-            $diff < 86400 => ((int) floor($diff / 3600)) . ' hours ago',
-            $diff < 172800 => 'yesterday at ' . date('H:i', $createdTs),
-            default => date('Y-m-d H:i', $createdTs),
-        };
+        $lang = strtolower(substr(trim((string) ($locale ?? 'en')), 0, 2));
+
+        return self::renderRelativeDuration($diff, preg_match('/^[a-z]{2}$/', $lang) === 1 ? $lang : 'en');
+    }
+
+    private static function parseTimestamp(string $raw, ?string $timezone): ?DateTimeImmutable
+    {
+        $trimmed = trim($raw);
+        if ($trimmed === '') {
+            return null;
+        }
+        try {
+            $dt = new DateTimeImmutable($trimmed);
+            if ($timezone !== null && $timezone !== '') {
+                $dt = $dt->setTimezone(new DateTimeZone($timezone));
+            }
+
+            return $dt;
+        } catch (Exception $e) {
+            error_log('[CommentHydrator] Invalid timestamp or timezone: ' . $e->getMessage());
+
+            return null;
+        }
+    }
+
+    private static function renderRelativeDuration(int $diffSeconds, string $lang): string
+    {
+        if ($diffSeconds < 45) {
+            [$key, $count, $fallback] = ['datetime.relative.just_now', 0, 'just now'];
+        } elseif ($diffSeconds < 3600) {
+            $mins = max(1, (int) floor($diffSeconds / 60));
+            [$key, $count, $fallback] = ['datetime.relative.minutes_ago', $mins, $mins . ' min ago'];
+        } elseif ($diffSeconds < 86400) {
+            $hours = max(1, (int) floor($diffSeconds / 3600));
+            $enFallback = $hours === 1 ? '1 hour ago' : ($hours . ' hours ago');
+            [$key, $count, $fallback] = ['datetime.relative.hours_ago', $hours, $enFallback];
+        } else {
+            [$key, $count, $fallback] = ['datetime.relative.yesterday', 1, 'yesterday'];
+        }
+
+        return self::translateRelativeKey($key, $count, $lang, $fallback);
+    }
+
+    private static function translateRelativeKey(string $key, int $count, string $lang, string $fallback): string
+    {
+        if ($lang === 'en') {
+            return $fallback;
+        }
+        $file = dirname(__DIR__, 6) . "/resources/translations/{$lang}/app_part18.php";
+        if (!is_file($file)) {
+            return $fallback;
+        }
+        $catalog = require $file;
+        $tpl = is_array($catalog) && isset($catalog[$key]) && is_string($catalog[$key]) ? $catalog[$key] : '';
+
+        return $tpl !== ''
+            ? strtr($tpl, ['{count}' => (string) $count, '%count%' => (string) $count])
+            : $fallback;
     }
 
     /**

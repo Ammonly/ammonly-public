@@ -35,8 +35,9 @@
             }
 
             const relationId = Number.parseInt(refreshBtn.dataset.relationId || '0', 10);
-            const gridCanvas = refreshBtn.closest('.grid-stack');
+            const gridCanvas = refreshBtn.closest('.ammonly-bento-grid, [data-bento-grid="1"], .grid-stack');
             const moduleAttr = refreshBtn.dataset.moduleName
+                || gridCanvas?.dataset?.moduleName
                 || (gridCanvas ? gridCanvas.id.replace('gridstack-', '') : '')
                 || 'dashboard';
 
@@ -181,7 +182,9 @@
                 const currentClass = globalThis.AmmonlyWidgetManager?.getDeviceClass() || 'desktop';
                 if (currentClass !== activeDeviceClass) {
                     activeDeviceClass = currentClass;
-                    document.querySelectorAll('.grid-stack[data-module-name]').forEach((gridEl) => {
+                    document.querySelectorAll(
+                        '.ammonly-bento-grid[data-module-name], .grid-stack[data-module-name]'
+                    ).forEach((gridEl) => {
                         const mod = gridEl.dataset.moduleName;
                         if (mod) {
                             globalThis.AmmonlyWidgetManager?.loadGridWidgets(mod);

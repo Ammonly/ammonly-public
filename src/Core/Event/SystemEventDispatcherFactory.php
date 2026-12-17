@@ -1,0 +1,92 @@
+<?php
+
+declare(strict_types=1);
+
+/** @license For full copyright and license information, please see the LICENSE.md file. */
+
+namespace App\Core\Event;
+
+defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
+
+use App\Core\Engine\Infrastructure\Repository\SqlAuditRepository;
+use App\Core\Engine\Infrastructure\Settings\EngineSettings;
+use App\Core\Sync\Application\Listener\SyncRecordLifecycleListener;
+use App\Modules\Automation\Application\Listener\WorkflowRecordLifecycleListener;
+use App\Modules\Automation\Application\Service\WorkflowDagEngine;
+use App\Modules\Automation\Infrastructure\Repository\SqlWorkflowRepository;
+use App\Modules\Calendar\Application\Listener\CalendarInvitationRecordListener;
+use App\Modules\Dav\Application\Listener\DavSyncRecordListener;
+use App\Modules\Dav\Application\Service\DavQueueDispatcher;
+use App\Modules\User\Infrastructure\Listener\UserSessionRevocationListener;
+use App\Modules\User\Infrastructure\Repository\SqlUserSessionRepository;
+use PDO;
+use Psr\Container\ContainerInterface;
+
+/**
+ * Unified factory constructing `SystemEventDispatcher` with the complete core + extension listener set
+ * across HTTP, CLI, CRON, Background Queue, Inbound Mail, and Installer entry points.
+ */
+final readonly class SystemEventDispatcherFactory
+{
+    public static function createForPdo(
+        PDO $pdo,
+        string $tablePrefix,
+        ?ContainerInterface $container = null,
+        ?RecordEventListenerRegistry $extensionRegistry = null,
+    ): SystemEventDispatcher {
+        if ($container !== null && $container->has(SystemEventDispatcher::class)) {
+            $resolved = $container->get(SystemEventDispatcher::class);
+            if ($resolved instanceof SystemEventDispatcher) {
+                return $resolved;
+            }
+        }
+
+        $auditRepo = new SqlAuditRepository($pdo, $tablePrefix);
+        $settings = new EngineSettings($pdo, $tablePrefix);
+        $davListener = self::resolveOrNull($container, DavSyncRecordListener::class)
+            ?? new DavSyncRecordListener(new DavQueueDispatcher($pdo, $tablePrefix));
+        $workflowListener = self::resolveOrNull($container, WorkflowRecordLifecycleListener::class);
+        if (
+            $workflowListener === null
+            && \App\Core\Engine\Infrastructure\Schema\SqlTableSchemaHelper::getTableColumns(
+                $pdo,
+                $tablePrefix . 'mod_workflows_records'
+            ) !== []
+        ) {
+            $workflowListener = new WorkflowRecordLifecycleListener(
+                new WorkflowDagEngine(new SqlWorkflowRepository($pdo, $tablePrefix), $pdo, $tablePrefix),
+                $pdo
+            );
+        }
+        $calendarListener = self::resolveOrNull($container, CalendarInvitationRecordListener::class);
+        $syncListener = self::resolveOrNull($container, SyncRecordLifecycleListener::class)
+            ?? new SyncRecordLifecycleListener(pdo: $pdo);
+        $sessionListener = new UserSessionRevocationListener(new SqlUserSessionRepository($pdo, $tablePrefix));
+        $registry = $extensionRegistry ?? self::resolveRegistry($container);
+
+        return SystemEventDispatcher::createWithRegistry(
+            $auditRepo,
+            $settings,
+            [$davListener, $workflowListener, $calendarListener, $syncListener],
+            $sessionListener,
+            $registry
+        );
+    }
+
+    private static function resolveOrNull(?ContainerInterface $container, string $serviceId): ?object
+    {
+        if ($container === null || !$container->has($serviceId)) {
+            return null;
+        }
+        $instance = $container->get($serviceId);
+
+        return is_object($instance) ? $instance : null;
+    }
+
+    private static function resolveRegistry(?ContainerInterface $container): ?RecordEventListenerRegistry
+    {
+        $resolved = self::resolveOrNull($container, RecordEventListenerRegistry::class);
+
+        return $resolved instanceof RecordEventListenerRegistry ? $resolved : null;
+    }
+}

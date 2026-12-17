@@ -46,7 +46,12 @@ interface SyncChangeJournalRepositoryInterface
     public function reclaimStaleLocks(string $cutoffDatetime): int;
 
     /**
-     * Marks a job `completed` and runs the optional post-update callback inside a single DB transaction.
+     * Renews the active worker lease timestamp on a `processing` job fenced by `$workerToken`.
+     */
+    public function renewJobLease(int $queueId, string $workerToken, string $lockedAt): bool;
+
+    /**
+     * Marks a job `completed` (optionally fenced by `$workerToken`) and runs the post-update callback atomically.
      *
      * @param callable(): void|null $inTransactionCallback
      */
@@ -54,8 +59,9 @@ interface SyncChangeJournalRepositoryInterface
         int $queueId,
         ?int $targetRecordId,
         string $processedAt,
-        ?callable $inTransactionCallback = null
-    ): void;
+        ?callable $inTransactionCallback = null,
+        ?string $workerToken = null,
+    ): bool;
 
     /**
      * Returns live status counts, identity map total, and recent queue records for Monitor telemetry.

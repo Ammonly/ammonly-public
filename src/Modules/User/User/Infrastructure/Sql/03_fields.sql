@@ -53,6 +53,15 @@ VALUES
  NULL, NULL, NULL, NULL, NULL, NULL, NULL, '0', NULL, 1, 1),
 (16, 1601, 'hide_pinned_menu', 'usr.hide_pinned_menu', 'Hide pinned menu', 5001, 1, 1, 0, 0, 0, 0, 52, NULL,
  NULL, NULL, NULL, NULL, NULL, NULL, NULL, '0', NULL, 1, 1),
+(16, 1601, 'structures',
+ CONCAT(
+   '(SELECT GROUP_CONCAT(s.name SEPARATOR \', \') FROM p_rel_users_structure rus ',
+   'JOIN p_mod_structure_records s ON s.id = rus.structure_id WHERE rus.user_id = usr.id)'
+ ),
+ 'Structure Units', 7005, 0, 1, 0, 0, 0, 0, 60, NULL,
+ 'system_structure', 'p_mod_structure_records', 'id', 'name', NULL, NULL, NULL, NULL, 'Select units...', 1, 1),
+(16, 1601, 'profile_id', 'usr.profile_id', 'Profile', 7001, 1, 1, 0, 0, 0, 0, 145, NULL,
+ 'system_profiles', 'p_mod_profiles_records', 'id', 'name', NULL, NULL, NULL, NULL, 'Select profile...', 1, 1),
 (16, 1603, 'is_ai_agent', 'usr.is_ai_agent', 'AI System Agent', 5001, 1, 1, 0, 0, 1, 1, 880, NULL,
  NULL, NULL, NULL, NULL, NULL, NULL, NULL, '0', NULL, 1, 1),
 (16, 1603, 'ai_integration_id', 'usr.ai_integration_id', 'Linked AI Integration', 7001, 1, 1, 0, 0, 1, 1, 885, NULL,

@@ -8,11 +8,17 @@
     contact: { icon: 'bi-person-vcard', color: 'info', label: 'Contact'|trans },
     company: { icon: 'bi-building', color: 'primary', label: 'Company'|trans },
     partner: { icon: 'bi-people', color: 'azure', label: 'Partner'|trans },
+    supplier: { icon: 'bi-truck', color: 'teal', label: 'suppliers'|trans('module')|default('Supplier'|trans) },
     project: { icon: 'bi-kanban', color: 'success', label: 'Project'|trans },
     contract: { icon: 'bi-file-earmark-check', color: 'success', label: 'Contract'|trans },
     opportunity: { icon: 'bi-graph-up-arrow', color: 'success', label: 'Opportunity'|trans },
+    campaign: { icon: 'bi-megaphone', color: 'success', label: 'campaigns'|trans('module')|default('Campaign'|trans) },
     task: { icon: 'bi-check2-square', color: 'warning', label: 'Task'|trans },
-    ticket: { icon: 'bi-ticket-detailed', color: 'warning', label: 'Ticket'|trans }
+    stage: { icon: 'bi-diagram-3', color: 'warning', label: 'project_stages'|trans('module')|default('Stage'|trans) },
+    ticket: { icon: 'bi-ticket-detailed', color: 'warning', label: 'Ticket'|trans },
+    quote: { icon: 'bi-file-earmark-text', color: 'warning', label: 'quotes'|trans('module')|default('Quote'|trans) },
+    order: { icon: 'bi-bag-check', color: 'warning', label: 'orders'|trans('module')|default('Order'|trans) },
+    invoice: { icon: 'bi-receipt-cutoff', color: 'warning', label: 'invoices'|trans('module')|default('Invoice'|trans) }
 } %}
 {% if candidates is empty %}
     <div class="p-2 text-body-secondary small fst-italic border rounded bg-body-tertiary mb-1 shadow-sm">

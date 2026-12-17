@@ -8,11 +8,45 @@ namespace App\Core\Engine\Application\Service;
 
 defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
+use Brick\Math\BigDecimal;
+use Brick\Math\RoundingMode;
+use InvalidArgumentException;
+
 /**
  * Calculator for inventory line item margins, markups, discounts, and base currency conversions.
+ *
+ * Uses exact `Brick\Math\BigDecimal` (`RoundingMode::HalfUp`) arithmetic internally to prevent
+ * IEEE-754 floating-point drift across fractional quantities, discounts, and exchange rates.
  */
 final class InventoryMarginCalculator
 {
+    private const int SCALE_MONEY = 2;
+    private const int SCALE_WORK = 8;
+
+    /**
+     * Validates a user-submitted line item before saving (`quantity > 0`, `unit_price >= 0`, `0 <= discount <= 100`).
+     *
+     * @param array<string, mixed> $item
+     * @throws InvalidArgumentException When line item numeric bounds are violated.
+     */
+    public static function assertValidLineItem(array $item): void
+    {
+        $qty = self::parseStrictField($item, 'quantity', BigDecimal::one());
+        if (!$qty->isGreaterThan(BigDecimal::zero())) {
+            throw new InvalidArgumentException('Inventory line item quantity must be greater than zero.');
+        }
+
+        $unitPrice = self::parseStrictField($item, 'unit_price', BigDecimal::zero());
+        if ($unitPrice->isLessThan(BigDecimal::zero())) {
+            throw new InvalidArgumentException('Inventory line item unit price cannot be negative.');
+        }
+
+        $discPct = self::parseStrictField($item, 'discount_percent', BigDecimal::zero());
+        if ($discPct->isLessThan(BigDecimal::zero()) || $discPct->isGreaterThan(BigDecimal::of('100'))) {
+            throw new InvalidArgumentException('Inventory line item discount percent must be between 0 and 100.');
+        }
+    }
+
     /**
      * Calculates financial values and margins for a single line item.
      *
@@ -28,115 +62,199 @@ final class InventoryMarginCalculator
         bool $enableDiscounts = true,
         bool $enableTaxes = true
     ): array {
-        $rawQty = (float) ($item['quantity'] ?? 1.0);
-        $qty = $rawQty > 0.0 ? $rawQty : 1.0;
-        $safeRate = $exchangeRate > 0.0 ? $exchangeRate : 1.0;
-        $unitPrice = max(0.0, (float) ($item['unit_price'] ?? 0.0));
-        $rawDiscountPercent = $enableDiscounts ? (float) ($item['discount_percent'] ?? 0.0) : 0.0;
-        $discountPercent = min(100.0, max(0.0, $rawDiscountPercent));
-        $taxPercent = $enableTaxes ? max(0.0, (float) ($item['tax_percent'] ?? 23.0)) : 0.0;
-        $purchaseCost = max(0.0, (float) ($item['purchase_cost'] ?? 0.0));
+        $qty = self::decimal($item['quantity'] ?? '1');
+        if ($qty->isLessThan(BigDecimal::zero())) {
+            throw new InvalidArgumentException('Inventory line item quantity cannot be negative.');
+        }
+        $unitPrice = self::decimal($item['unit_price'] ?? '0');
+        if ($unitPrice->isLessThan(BigDecimal::zero())) {
+            throw new InvalidArgumentException('Inventory line item unit price cannot be negative.');
+        }
 
-        $netAmount = round($qty * $unitPrice, 2);
-        [$discountAmount, $discountPercent] = $this->resolveDiscountValues(
+        $rawRate = self::decimal($exchangeRate);
+        $safeRate = $rawRate->isGreaterThan(BigDecimal::zero()) ? $rawRate : BigDecimal::one();
+        $rawDiscPct = $enableDiscounts ? self::decimal($item['discount_percent'] ?? '0') : BigDecimal::zero();
+        $discountPct = self::clampPercent($rawDiscPct);
+        $taxPct = $enableTaxes ? self::maxZero(self::decimal($item['tax_percent'] ?? '0')) : BigDecimal::zero();
+        $purchaseCost = self::maxZero(self::decimal($item['purchase_cost'] ?? '0'));
+
+        if ($qty->isZero()) {
+            return $this->buildZeroQuantityFinancials($unitPrice, $discountPct, $taxPct, $purchaseCost);
+        }
+
+        $netAmount = $qty->multipliedBy($unitPrice)->toScale(self::SCALE_MONEY, RoundingMode::HalfUp);
+        [$discountAmount, $discountPct] = $this->resolveDiscountValues(
             $item,
             $netAmount,
-            $discountPercent,
+            $discountPct,
             $enableDiscounts
         );
 
-        $priceAfterDiscount = max(0.0, round($netAmount - $discountAmount, 2));
-        $unitPriceAfterDiscount = round($priceAfterDiscount / $qty, 2);
-        [$taxPercent, $taxAmount] = $this->resolveTaxValues($item, $priceAfterDiscount, $taxPercent, $enableTaxes);
-        $grossAmount = $enableTaxes ? round($priceAfterDiscount + $taxAmount, 2) : $priceAfterDiscount;
+        $priceAfterDiscount = self::maxZero(
+            $netAmount->minus($discountAmount)->toScale(self::SCALE_MONEY, RoundingMode::HalfUp)
+        );
+        $unitPriceAfterDiscount = $priceAfterDiscount->dividedBy($qty, self::SCALE_MONEY, RoundingMode::HalfUp);
+        [$taxPct, $taxAmount] = $this->resolveTaxValues($item, $priceAfterDiscount, $taxPct, $enableTaxes);
+        $grossAmount = $enableTaxes
+            ? $priceAfterDiscount->plus($taxAmount)->toScale(self::SCALE_MONEY, RoundingMode::HalfUp)
+            : $priceAfterDiscount;
 
-        $totalItemPurchase = round($qty * $purchaseCost, 2);
-        $marginAmount = round($priceAfterDiscount - $totalItemPurchase, 2);
+        $totalItemPurchase = $qty->multipliedBy($purchaseCost)->toScale(self::SCALE_MONEY, RoundingMode::HalfUp);
+        $marginAmount = $priceAfterDiscount
+            ->minus($totalItemPurchase)
+            ->toScale(self::SCALE_MONEY, RoundingMode::HalfUp);
         [$marginPercent, $markupPercent] = $this->calculateMarginAndMarkup(
             $marginAmount,
             $priceAfterDiscount,
             $totalItemPurchase
         );
 
-        $baseNet = round($priceAfterDiscount * $safeRate, 2);
-        $baseDiscount = round($discountAmount * $safeRate, 2);
-        $baseTax = round($taxAmount * $safeRate, 2);
-        $baseGross = round($grossAmount * $safeRate, 2);
-        $basePurchase = round($totalItemPurchase * $safeRate, 2);
-        $baseMargin = round($baseNet - $basePurchase, 2);
+        $baseNet = $priceAfterDiscount->multipliedBy($safeRate)->toScale(self::SCALE_MONEY, RoundingMode::HalfUp);
+        $baseDiscount = $discountAmount->multipliedBy($safeRate)->toScale(self::SCALE_MONEY, RoundingMode::HalfUp);
+        $baseTax = $taxAmount->multipliedBy($safeRate)->toScale(self::SCALE_MONEY, RoundingMode::HalfUp);
+        $baseGross = $grossAmount->multipliedBy($safeRate)->toScale(self::SCALE_MONEY, RoundingMode::HalfUp);
+        $basePurchase = $totalItemPurchase->multipliedBy($safeRate)->toScale(self::SCALE_MONEY, RoundingMode::HalfUp);
+        $baseMargin = $baseNet->minus($basePurchase)->toScale(self::SCALE_MONEY, RoundingMode::HalfUp);
 
         return [
-            'quantity' => $qty,
-            'unit_price' => $unitPrice,
-            'discount_percent' => $discountPercent,
-            'discount_amount' => $discountAmount,
-            'tax_percent' => $taxPercent,
-            'tax_amount' => $taxAmount,
-            'purchase_cost' => $purchaseCost,
-            'net_amount' => $netAmount,
-            'price_after_discount' => $priceAfterDiscount,
-            'unit_price_after_discount' => $unitPriceAfterDiscount,
-            'gross_amount' => $grossAmount,
-            'total_purchase' => $totalItemPurchase,
-            'margin_amount' => $marginAmount,
-            'margin_percent' => $marginPercent,
-            'markup_percent' => $markupPercent,
-            'base_net' => $baseNet,
-            'base_discount' => $baseDiscount,
-            'base_tax' => $baseTax,
-            'base_gross' => $baseGross,
-            'base_purchase' => $basePurchase,
-            'base_margin' => $baseMargin,
+            'quantity' => self::toFloat($qty),
+            'unit_price' => self::toFloat($unitPrice),
+            'discount_percent' => self::toFloat($discountPct),
+            'discount_amount' => self::toFloat($discountAmount),
+            'tax_percent' => self::toFloat($taxPct),
+            'tax_amount' => self::toFloat($taxAmount),
+            'purchase_cost' => self::toFloat($purchaseCost),
+            'net_amount' => self::toFloat($netAmount),
+            'price_after_discount' => self::toFloat($priceAfterDiscount),
+            'unit_price_after_discount' => self::toFloat($unitPriceAfterDiscount),
+            'gross_amount' => self::toFloat($grossAmount),
+            'total_purchase' => self::toFloat($totalItemPurchase),
+            'margin_amount' => self::toFloat($marginAmount),
+            'margin_percent' => self::toFloat($marginPercent),
+            'markup_percent' => self::toFloat($markupPercent),
+            'base_net' => self::toFloat($baseNet),
+            'base_discount' => self::toFloat($baseDiscount),
+            'base_tax' => self::toFloat($baseTax),
+            'base_gross' => self::toFloat($baseGross),
+            'base_purchase' => self::toFloat($basePurchase),
+            'base_margin' => self::toFloat($baseMargin),
+        ];
+    }
+
+    /**
+     * @return array<string, float>
+     */
+    private function buildZeroQuantityFinancials(
+        BigDecimal $unitPrice,
+        BigDecimal $discountPct,
+        BigDecimal $taxPct,
+        BigDecimal $purchaseCost
+    ): array {
+        return [
+            'quantity' => 0.0,
+            'unit_price' => self::toFloat($unitPrice),
+            'discount_percent' => self::toFloat($discountPct),
+            'discount_amount' => 0.0,
+            'tax_percent' => self::toFloat($taxPct),
+            'tax_amount' => 0.0,
+            'purchase_cost' => self::toFloat($purchaseCost),
+            'net_amount' => 0.0,
+            'price_after_discount' => 0.0,
+            'unit_price_after_discount' => 0.0,
+            'gross_amount' => 0.0,
+            'total_purchase' => 0.0,
+            'margin_amount' => 0.0,
+            'margin_percent' => 0.0,
+            'markup_percent' => 0.0,
+            'base_net' => 0.0,
+            'base_discount' => 0.0,
+            'base_tax' => 0.0,
+            'base_gross' => 0.0,
+            'base_purchase' => 0.0,
+            'base_margin' => 0.0,
         ];
     }
 
     /**
      * @param array<string, mixed> $item
-     * @return array{0: float, 1: float}
+     */
+    private static function parseStrictField(array $item, string $field, BigDecimal $defaultWhenOmitted): BigDecimal
+    {
+        if (!array_key_exists($field, $item) || $item[$field] === null || $item[$field] === '') {
+            return $defaultWhenOmitted;
+        }
+        $raw = $item[$field];
+        if (is_float($raw) && !is_finite($raw)) {
+            throw new InvalidArgumentException(sprintf('Inventory line item %s must be a finite number.', $field));
+        }
+        if (!is_int($raw) && !is_float($raw) && (!is_string($raw) || !is_numeric(trim($raw)))) {
+            throw new InvalidArgumentException(sprintf('Inventory line item %s must be numeric.', $field));
+        }
+
+        return self::decimal($raw);
+    }
+
+    /**
+     * @param array<string, mixed> $item
+     * @return array{0: BigDecimal, 1: BigDecimal}
      */
     private function resolveDiscountValues(
         array $item,
-        float $netAmount,
-        float $discountPercent,
+        BigDecimal $netAmount,
+        BigDecimal $discountPercent,
         bool $enableDiscounts
     ): array {
         if (!$enableDiscounts) {
-            return [0.0, 0.0];
+            return [BigDecimal::zero(), BigDecimal::zero()];
         }
 
-        $rawDiscountAmount = (float) ($item['discount_amount'] ?? 0.0);
-        $boundedAmount = min($netAmount, max(0.0, $rawDiscountAmount));
+        $rawDiscountAmount = self::maxZero(self::decimal($item['discount_amount'] ?? '0'));
+        $boundedAmount = $rawDiscountAmount->isGreaterThan($netAmount) ? $netAmount : $rawDiscountAmount;
         $discountMode = (string) ($item['discount_mode'] ?? '');
+        $hundred = BigDecimal::of('100');
 
-        if ($discountMode === 'percent' || ($discountPercent > 0.0 && $boundedAmount === 0.0)) {
-            $amount = min($netAmount, max(0.0, round(($netAmount * $discountPercent) / 100.0, 2)));
-            $percent = $discountPercent;
-        } elseif ($boundedAmount > 0.0) {
-            $amount = $boundedAmount;
-            $computedPct = $netAmount > 0.0 ? round(($boundedAmount / $netAmount) * 100.0, 2) : 0.0;
-            $percent = $discountPercent === 0.0 ? min(100.0, max(0.0, $computedPct)) : $discountPercent;
-        } else {
-            $amount = 0.0;
-            $percent = $discountPercent;
+        $amount = BigDecimal::zero();
+        $percent = $discountPercent;
+        if (
+            $discountMode === 'percent'
+            || ($discountPercent->isGreaterThan(BigDecimal::zero()) && $boundedAmount->isEqualTo(BigDecimal::zero()))
+        ) {
+            $computed = $netAmount
+                ->multipliedBy($discountPercent)
+                ->dividedBy($hundred, self::SCALE_MONEY, RoundingMode::HalfUp);
+            $amount = $computed->isGreaterThan($netAmount) ? $netAmount : self::maxZero($computed);
+        } elseif ($boundedAmount->isGreaterThan(BigDecimal::zero())) {
+            $amount = $boundedAmount->toScale(self::SCALE_MONEY, RoundingMode::HalfUp);
+            $computedPct = $netAmount->isGreaterThan(BigDecimal::zero())
+                ? $amount->multipliedBy($hundred)->dividedBy($netAmount, self::SCALE_MONEY, RoundingMode::HalfUp)
+                : BigDecimal::zero();
+            $percent = $discountPercent->isEqualTo(BigDecimal::zero())
+                ? self::clampPercent($computedPct)
+                : $discountPercent;
         }
 
         return [$amount, $percent];
     }
 
     /**
-     * @return array{0: float, 1: float}
+     * @return array{0: BigDecimal, 1: BigDecimal}
      */
     private function calculateMarginAndMarkup(
-        float $marginAmount,
-        float $priceAfterDiscount,
-        float $totalItemPurchase
+        BigDecimal $marginAmount,
+        BigDecimal $priceAfterDiscount,
+        BigDecimal $totalItemPurchase
     ): array {
-        $marginPercent = $priceAfterDiscount > 0.0
-            ? round(($marginAmount / $priceAfterDiscount) * 100.0, 2)
-            : 0.0;
-        $markupPercent = $totalItemPurchase > 0.0
-            ? round(($marginAmount / $totalItemPurchase) * 100.0, 2)
-            : 0.0;
+        $hundred = BigDecimal::of('100');
+        $marginPercent = $priceAfterDiscount->isGreaterThan(BigDecimal::zero())
+            ? $marginAmount
+                ->multipliedBy($hundred)
+                ->dividedBy($priceAfterDiscount, self::SCALE_MONEY, RoundingMode::HalfUp)
+            : BigDecimal::zero();
+        $markupPercent = $totalItemPurchase->isGreaterThan(BigDecimal::zero())
+            ? $marginAmount
+                ->multipliedBy($hundred)
+                ->dividedBy($totalItemPurchase, self::SCALE_MONEY, RoundingMode::HalfUp)
+            : BigDecimal::zero();
 
         return [$marginPercent, $markupPercent];
     }
@@ -145,33 +263,42 @@ final class InventoryMarginCalculator
      * Preserves historical stored tax amounts and JSON tax parameters when `tax_percent` is zero.
      *
      * @param array<string, mixed> $item
-     * @return array{0: float, 1: float}
+     * @return array{0: BigDecimal, 1: BigDecimal}
      */
     private function resolveTaxValues(
         array $item,
-        float $priceAfterDiscount,
-        float $taxPercent,
+        BigDecimal $priceAfterDiscount,
+        BigDecimal $taxPercent,
         bool $enableTaxes
     ): array {
         if (!$enableTaxes) {
-            return [0.0, 0.0];
+            return [BigDecimal::zero(), BigDecimal::zero()];
         }
-        $effectivePct = ($taxPercent <= 0.0 && !empty($item['tax_param_json']))
+        $hundred = BigDecimal::of('100');
+        $effectivePct = ($taxPercent->isLessThanOrEqualTo(BigDecimal::zero()) && !empty($item['tax_param_json']))
             ? $this->extractTaxPercentFromJson($item['tax_param_json'])
             : $taxPercent;
-        if ($effectivePct > 0.0) {
-            return [$effectivePct, round(($priceAfterDiscount * $effectivePct) / 100.0, 2)];
-        }
-        $storedTax = max(0.0, (float) ($item['tax_amount'] ?? 0.0));
-        $useStored = empty($item['_recalc']) && $storedTax > 0.0;
-        $derivedPct = ($useStored && $priceAfterDiscount > 0.0)
-            ? round(($storedTax / $priceAfterDiscount) * 100.0, 2)
-            : 0.0;
+        if ($effectivePct->isGreaterThan(BigDecimal::zero())) {
+            $taxAmt = $priceAfterDiscount
+                ->multipliedBy($effectivePct)
+                ->dividedBy($hundred, self::SCALE_MONEY, RoundingMode::HalfUp);
 
-        return $useStored ? [$derivedPct, round($storedTax, 2)] : [0.0, 0.0];
+            return [$effectivePct, $taxAmt];
+        }
+        $storedTax = self::maxZero(self::decimal($item['tax_amount'] ?? '0'));
+        $useStored = empty($item['_recalc']) && $storedTax->isGreaterThan(BigDecimal::zero());
+        $derivedPct = ($useStored && $priceAfterDiscount->isGreaterThan(BigDecimal::zero()))
+            ? $storedTax
+                ->multipliedBy($hundred)
+                ->dividedBy($priceAfterDiscount, self::SCALE_MONEY, RoundingMode::HalfUp)
+            : BigDecimal::zero();
+
+        return $useStored
+            ? [$derivedPct, $storedTax->toScale(self::SCALE_MONEY, RoundingMode::HalfUp)]
+            : [BigDecimal::zero(), BigDecimal::zero()];
     }
 
-    private function extractTaxPercentFromJson(mixed $raw): float
+    private function extractTaxPercentFromJson(mixed $raw): BigDecimal
     {
         $decoded = null;
         if (is_string($raw)) {
@@ -180,14 +307,51 @@ final class InventoryMarginCalculator
             $decoded = $raw;
         }
         if (!is_array($decoded)) {
-            return 0.0;
+            return BigDecimal::zero();
         }
         foreach (['value', 'rate', 'tax_percent', 'groupTax', 'individualTax', 'globalTax'] as $key) {
             if (isset($decoded[$key]) && is_numeric($decoded[$key]) && (float) $decoded[$key] > 0.0) {
-                return (float) $decoded[$key];
+                return self::decimal($decoded[$key]);
             }
         }
 
-        return 0.0;
+        return BigDecimal::zero();
+    }
+
+    private static function decimal(mixed $value): BigDecimal
+    {
+        if ($value instanceof BigDecimal) {
+            return $value;
+        }
+        if (is_int($value)) {
+            return BigDecimal::of($value);
+        }
+        if (is_float($value)) {
+            $rawStr = is_finite($value)
+                ? rtrim(rtrim(number_format($value, self::SCALE_WORK, '.', ''), '0'), '.')
+                : '';
+        } else {
+            $rawStr = trim((string) $value);
+        }
+
+        return ($rawStr !== '' && is_numeric($rawStr)) ? BigDecimal::of($rawStr) : BigDecimal::zero();
+    }
+
+    private static function maxZero(BigDecimal $value): BigDecimal
+    {
+        return $value->isGreaterThan(BigDecimal::zero()) ? $value : BigDecimal::zero();
+    }
+
+    private static function clampPercent(BigDecimal $value): BigDecimal
+    {
+        $nonNeg = self::maxZero($value);
+        $hundred = BigDecimal::of('100');
+
+        return $nonNeg->isGreaterThan($hundred) ? $hundred : $nonNeg;
+    }
+
+    private static function toFloat(BigDecimal $value): float
+    {
+        return (float) $value->__toString();
     }
 }

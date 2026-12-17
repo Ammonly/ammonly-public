@@ -25,6 +25,7 @@ use PDO;
  * }
  * @phpstan-type LiveIndex array{
  *     unique: bool,
+ *     fulltext?: bool,
  *     columns: list<string>,
  *     order: int
  * }
@@ -176,7 +177,14 @@ final class SchemaDriverIntrospector
             $isUnique = $driver === 'sqlite'
                 ? ((int) ($row['unique'] ?? 0)) === 1
                 : (isset($row['Non_unique']) && (int) $row['Non_unique'] === 0);
-            $indexes[$name] = ['unique' => $isUnique, 'columns' => [], 'order' => $order++];
+            $isFulltext = $driver !== 'sqlite'
+                && strtoupper((string) ($row['Index_type'] ?? '')) === 'FULLTEXT';
+            $indexes[$name] = [
+                'unique'   => $isUnique,
+                'fulltext' => $isFulltext,
+                'columns'  => [],
+                'order'    => $order++,
+            ];
         }
         $colName = ($driver !== 'sqlite' && isset($row['Column_name']) && is_string($row['Column_name']))
             ? trim($row['Column_name'])
@@ -192,6 +200,17 @@ final class SchemaDriverIntrospector
             return false;
         }
 
+        $ddl = $this->fetchLiveCreateTableDdl($tableName);
+        $pattern = '/\bjson_valid\s*\(\s*`?' . preg_quote($colName, '/') . '`?\s*\)/i';
+
+        return $ddl !== '' && preg_match($pattern, $ddl) === 1;
+    }
+
+    public function fetchLiveCreateTableDdl(string $tableName): string
+    {
+        if (preg_match(self::IDENTIFIER_PATTERN, $tableName) !== 1) {
+            return '';
+        }
         if (!array_key_exists($tableName, $this->liveCreateTableCache)) {
             $ddl = '';
             try {
@@ -204,10 +223,7 @@ final class SchemaDriverIntrospector
             $this->liveCreateTableCache[$tableName] = $ddl;
         }
 
-        $ddl = $this->liveCreateTableCache[$tableName];
-        $pattern = '/\bjson_valid\s*\(\s*`?' . preg_quote($colName, '/') . '`?\s*\)/i';
-
-        return $ddl !== '' && preg_match($pattern, $ddl) === 1;
+        return $this->liveCreateTableCache[$tableName];
     }
 
     /** @param array<string, ParsedTable> $expectedTables */
@@ -219,11 +235,11 @@ final class SchemaDriverIntrospector
         }
 
         $likePattern = '/^CREATE\s+TABLE\s+IF\s+NOT\s+EXISTS\s+`?(\w+)`?\s+LIKE\s+`?(\w+)`?;$/i';
-        $idxPattern = '/^ALTER\s+TABLE\s+`?(\w+)`?\s+ADD\s+(UNIQUE\s+)?INDEX\s+`?(\w+)`?\s*\((.+)\);$/i';
+        $idxPattern = '/^ALTER\s+TABLE\s+`?(\w+)`?\s+ADD\s+(UNIQUE\s+|FULLTEXT\s+)?INDEX\s+`?(\w+)`?\s*\((.+)\);$/i';
         if (preg_match($likePattern, trim($sql), $m) && isset($expectedTables[$m[2]])) {
             $adapted = str_replace('`' . $m[2] . '`', '`' . $m[1] . '`', $expectedTables[$m[2]]['create_sql']);
         } elseif (preg_match($idxPattern, trim($sql), $m)) {
-            $unique = trim($m[2]) !== '' ? 'UNIQUE ' : '';
+            $unique = stripos(trim($m[2]), 'UNIQUE') === 0 ? 'UNIQUE ' : '';
             $sqliteCols = (string) preg_replace('/\(\d+\)/', '', $m[4]);
             $adapted = sprintf('CREATE %sINDEX IF NOT EXISTS `%s` ON `%s` (%s);', $unique, $m[3], $m[1], $sqliteCols);
         }

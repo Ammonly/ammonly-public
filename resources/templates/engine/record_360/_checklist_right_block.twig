@@ -1,0 +1,109 @@
+{# For full copyright and license information, please see the LICENSE.md file. #}
+
+{#
+  @file resources/templates/engine/record_360/_checklist_right_block.twig
+  @description Interactive current-stage Checklist block rendered at the top of the 360° Right Column.
+               Displays a flat task list and simple counter strictly for the record's active status.
+#}
+{% if has_checklist|default(false) and checklist_state is defined and checklist_state is not null
+    and checklist_state.has_checklist|default(false) and ('system:process_checklist' not in hidden_blocks) %}
+    {% set chk_cur = checklist_state.current_stage|default({'value': '', 'label': 'Open', 'color': 'primary'}) %}
+    {% set cur_prog = checklist_state.current_stage_progress|default(null) %}
+    {% if cur_prog is null %}
+        {% set cur_prog = {'completed_count': 0, 'total_count': 0, 'percent': 0} %}
+        {% for st in checklist_state.stages|default([]) %}
+            {% if st.is_current|default(false) or (st.value|default('') == chk_cur.value|default('')) %}
+                {% set st_tot = st.total_count|default(0) %}
+                {% set st_dn = st.completed_count|default(0) %}
+                {% set cur_prog = {
+                    'completed_count': st_dn,
+                    'total_count': st_tot,
+                    'percent': st_tot > 0 ? ((st_dn * 100) / st_tot)|round : 0
+                } %}
+            {% endif %}
+        {% endfor %}
+    {% endif %}
+    {% set cl_done = cur_prog.completed_count|default(0) %}
+    {% set cl_total = cur_prog.total_count|default(0) %}
+    {% set cl_pct = cur_prog.percent|default(cl_total > 0 ? ((cl_done * 100) / cl_total)|round : 0) %}
+    {% set chk_nxt = checklist_state.next_stage|default(null) %}
+    {% set chk_expanded = ('system:process_checklist' in expanded_blocks) or (cl_done < cl_total) %}
+    {% set chk_cnt_cls = cl_done >= cl_total and cl_total > 0
+        ? 'engine-r360-count-circle--success' : 'engine-r360-count-circle--active' %}
+    {% if cl_total > 0 %}
+    <section class="card shadow-sm border-secondary-subtle engine-r360-rel-block ammonly-checklist-card"
+             id="ammonly-checklist-widget"
+             data-chk-mode="current-stage"
+             data-r360-block-key="system:process_checklist"
+             data-module="{{ mod_name|e('html_attr') }}"
+             data-record-id="{{ record_id|e('html_attr') }}"
+             data-initial-state="{{ checklist_state|json_encode(15)|e('html_attr') }}">
+        <div class="visually-hidden" aria-live="polite" data-chk-sr-status></div>
+        <div class="card-header engine-r360-rel-hdr px-3 py-2 d-flex align-items-center justify-content-between gap-2{{
+            not chk_expanded ? ' border-bottom-0' : '' }}">
+            <div class="d-flex align-items-center gap-2 min-w-0 flex-grow-1 cursor-pointer js-r360-collapse-trigger"
+                 data-block-key="system:process_checklist">
+                <span class="engine-r360-block-icon engine-r360-block-icon--sm bg-teal-lt text-teal"
+                      aria-hidden="true">
+                    <i class="bi bi-list-check"></i>
+                </span>
+                <h2 class="m-0 fw-semibold text-body text-truncate engine-r360-rel-title">
+                    {{ 'Checklist'|trans('module')|default('Checklist') }}
+                </h2>
+                <span class="engine-r360-count-circle {{ chk_cnt_cls }}" data-chk-counter>
+                    {{ cl_done }} / {{ cl_total }}
+                </span>
+            </div>
+            <div class="d-flex align-items-center gap-1 flex-shrink-0">
+                <span class="fs-xs fw-semibold text-body-secondary engine-r360-tabular" data-chk-percent>
+                    {{ cl_pct }}%
+                </span>
+                <button type="button"
+                        class="btn btn-icon btn-xs btn-ghost-secondary js-r360-collapse-btn"
+                        data-block-key="system:process_checklist"
+                        aria-expanded="{{ chk_expanded ? 'true' : 'false' }}"
+                        title="{{ lbl_toggle|e('html_attr') }}"
+                        aria-label="{{ lbl_toggle|e('html_attr') }}">
+                    <i class="bi {{ chk_expanded ? 'bi-chevron-up' : 'bi-chevron-down' }}" aria-hidden="true"></i>
+                </button>
+            </div>
+        </div>
+
+        <div class="js-r360-block-body{{ not chk_expanded ? ' d-none' : '' }}"
+             data-block-body="system:process_checklist">
+            <div class="px-3 py-2 border-bottom">
+                <div class="d-flex align-items-center justify-content-between gap-2 mb-2">
+                    <div class="d-flex align-items-center gap-2 min-w-0">
+                        <span class="chk-stage-dot bg-primary" data-chk-stage-dot></span>
+                        <span class="fs-xs fw-semibold text-body text-truncate" data-chk-stage-label>
+                            {{ chk_cur.label|default('Open')|e('html') }}
+                        </span>
+                    </div>
+                    <button type="button"
+                            class="btn btn-xs btn-success py-1 px-2 chk-next-stage-btn{{
+                                (checklist_state.can_advance_current_stage|default(false)
+                                    and checklist_state.can_update_record|default(false)) ? '' : ' d-none' }}"
+                            data-chk-action="advance-next-stage">
+                        <span data-chk-next-stage-text>
+                            {{ chk_nxt ? chk_nxt.label|e('html') : ('Next stage'|trans('app')|default('Next stage')) }}
+                        </span>
+                        <i class="bi bi-arrow-right-short" aria-hidden="true"></i>
+                    </button>
+                </div>
+                <div class="progress progress-sm chk-progress-track"
+                     role="progressbar"
+                     aria-label="{{ 'Checklist'|trans('module')|default('Checklist') }}"
+                     aria-valuenow="{{ cl_pct }}"
+                     aria-valuemin="0"
+                     aria-valuemax="100"
+                     data-chk-progressbar>
+                    <div class="progress-bar bg-primary chk-progress-fill chk-w-{{ ((cl_pct // 5) * 5) }}"
+                         data-chk-progress-fill></div>
+                </div>
+            </div>
+            <div class="px-3 pt-2 d-none" data-chk-alert-wrap role="alert" aria-live="polite"></div>
+            <div class="px-2 py-2 chk-stages-scroll" data-chk-stages-list></div>
+        </div>
+    </section>
+    {% endif %}
+{% endif %}

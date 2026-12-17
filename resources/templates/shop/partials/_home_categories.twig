@@ -31,9 +31,11 @@
                         <div class="category-card-content">
                             <div class="d-flex flex-wrap align-items-center gap-2 mb-2">
                                 <span class="shop-badge shop-badge--neutral category-card-badge tabular-nums">
-                                    {{- 'categories_items_count'|trans('shop', {
-                                        'count': cat.productsCount + cat.servicesCount
-                                    }) -}}
+                                    {{- trans_plural(
+                                        'categories_items_count',
+                                        cat.productsCount + cat.servicesCount,
+                                        'shop'
+                                    ) -}}
                                 </span>
                             </div>
                             <h3 class="h4 fw-bold category-card-title mb-1">{{ cat.categoryName }}</h3>

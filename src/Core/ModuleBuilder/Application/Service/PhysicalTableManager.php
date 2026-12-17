@@ -110,7 +110,7 @@ final class PhysicalTableManager
     }
 
     /**
-     * Drops physical database table and its `_co_owners` companion if they exist.
+     * Drops physical database table and its companion tables (`_co_owners`, `_relations`, `_favorites`, `_shared`).
      *
      * @param string $tableName Table name to drop.
      */
@@ -122,28 +122,33 @@ final class PhysicalTableManager
 
         $pdo = $this->resolveDdlConnectionForTable($tableName);
         $isSqlite = (string) $pdo->getAttribute(PDO::ATTR_DRIVER_NAME) === 'sqlite';
-        $coTableName = $tableName . '_co_owners';
-        $hasValidCoTable = SqlIdentifierValidator::isValid($coTableName);
+        $companions = [];
+        foreach (['_relations', '_favorites', '_shared', '_co_owners', '_reads'] as $suffix) {
+            $cand = $tableName . $suffix;
+            if (SqlIdentifierValidator::isValid($cand)) {
+                $companions[] = $cand;
+            }
+        }
 
         if ($isSqlite) {
-            if ($hasValidCoTable) {
-                $pdo->exec(sprintf('DROP TABLE IF EXISTS "%s"', $coTableName));
+            foreach ($companions as $comp) {
+                $pdo->exec(sprintf('DROP TABLE IF EXISTS "%s"', $comp));
             }
             $pdo->exec(sprintf('DROP TABLE IF EXISTS "%s"', $tableName));
             \App\Core\Engine\Infrastructure\Schema\SqlTableSchemaHelper::resetCache();
             return;
         }
 
-        $safeName = SqlIdentifierValidator::quote($tableName);
-        $sql = $hasValidCoTable
-            ? sprintf('DROP TABLE IF EXISTS %s, %s', SqlIdentifierValidator::quote($coTableName), $safeName)
-            : sprintf('DROP TABLE IF EXISTS %s', $safeName);
-        $pdo->exec($sql);
+        $dropTargets = array_map(
+            static fn(string $t): string => SqlIdentifierValidator::quote($t),
+            [...$companions, $tableName]
+        );
+        $pdo->exec('DROP TABLE IF EXISTS ' . implode(', ', $dropTargets));
         \App\Core\Engine\Infrastructure\Schema\SqlTableSchemaHelper::resetCache();
     }
 
     /**
-     * Creates physical SQL table and its `_co_owners` companion for a new module.
+     * Creates physical SQL table and its companion tables for a new module.
      *
      * @return string Executed base table DDL statement.
      */
@@ -159,6 +164,8 @@ final class PhysicalTableManager
         $pdo->exec($ddl);
         try {
             $this->createCoOwnersTable($tableName, $isSqlite);
+            $this->createReadsTable($tableName, $isSqlite);
+            $this->ensureFieldDrivenCompanionTables($tableName, $definition->fields, $isSqlite);
         } catch (\Exception $e) {
             $this->dropTableIfExists($tableName);
             throw $e;
@@ -181,6 +188,66 @@ final class PhysicalTableManager
         return $ddl;
     }
 
+    public function createRelationsTable(string $tableName, bool $isSqlite): string
+    {
+        $ddl = $this->ddlBuilder->buildCreateRelationsTableDdl($tableName, $isSqlite);
+        $this->resolveDdlConnectionForTable($tableName)->exec($ddl);
+
+        return $ddl;
+    }
+
+    public function createFavoritesTable(string $tableName, bool $isSqlite): string
+    {
+        $ddl = $this->ddlBuilder->buildCreateFavoritesTableDdl($tableName, $isSqlite);
+        $this->resolveDdlConnectionForTable($tableName)->exec($ddl);
+
+        return $ddl;
+    }
+
+    public function createReadsTable(string $tableName, bool $isSqlite): string
+    {
+        $ddl = $this->ddlBuilder->buildCreateReadsTableDdl($tableName, $isSqlite);
+        $this->resolveDdlConnectionForTable($tableName)->exec($ddl);
+
+        return $ddl;
+    }
+
+    public function createSharedEmailsTable(string $tableName, bool $isSqlite): string
+    {
+        $ddl = $this->ddlBuilder->buildCreateSharedEmailsTableDdl($tableName, $isSqlite);
+        $this->resolveDdlConnectionForTable($tableName)->exec($ddl);
+
+        return $ddl;
+    }
+
+    /** @param list<ModuleFieldDto> $fields */
+    private function ensureFieldDrivenCompanionTables(string $tableName, array $fields, bool $isSqlite): void
+    {
+        $needsRelations = false;
+        $needsFavorites = false;
+        $needsShared = false;
+        foreach ($fields as $field) {
+            $ut = strtolower($field->uitypeName);
+            $utId = (int) ($field->uitypeId ?? 0);
+            if ($ut === 'relation_polymorphic' || $utId === 7008) {
+                $needsRelations = true;
+            } elseif ($ut === 'favorite' || $utId === 5002 || strtolower($field->fieldKey) === 'is_favorite') {
+                $needsFavorites = true;
+            } elseif ($ut === 'shared_emails' || $utId === 7009 || strtolower($field->fieldKey) === 'shared_with') {
+                $needsShared = true;
+            }
+        }
+        if ($needsRelations) {
+            $this->createRelationsTable($tableName, $isSqlite);
+        }
+        if ($needsFavorites) {
+            $this->createFavoritesTable($tableName, $isSqlite);
+        }
+        if ($needsShared) {
+            $this->createSharedEmailsTable($tableName, $isSqlite);
+        }
+    }
+
     /**
      * Checks existing physical columns and applies delta ALTER TABLE statements for new fields.
      *
@@ -199,6 +266,9 @@ final class PhysicalTableManager
         $executedSqls = [];
 
         foreach ($definition->fields as $field) {
+            if ($this->ddlBuilder->isNonPhysicalField($field)) {
+                continue;
+            }
             $colName = strtolower($field->fieldKey);
             if (in_array($colName, $existingColumns, true)) {
                 continue;
@@ -213,6 +283,10 @@ final class PhysicalTableManager
             $pdo->exec($sql);
             $executedSqls[] = $sql;
             $existingColumns[] = $colName;
+        }
+
+        if (strlen($tableName) <= self::MAX_BASE_TABLE_NAME_LENGTH) {
+            $this->ensureFieldDrivenCompanionTables($tableName, $definition->fields, $isSqlite);
         }
 
         if ($executedSqls !== []) {

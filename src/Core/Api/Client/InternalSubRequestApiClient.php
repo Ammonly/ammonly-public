@@ -119,9 +119,11 @@ final readonly class InternalSubRequestApiClient implements TierApiClientInterfa
         $queryString = '';
         if ($queryParams !== []) {
             $queryString = http_build_query($queryParams);
+            $parsedQuery = [];
+            parse_str($queryString, $parsedQuery);
             $request = $request
                 ->withUri($request->getUri()->withQuery($queryString))
-                ->withQueryParams($queryParams);
+                ->withQueryParams($parsedQuery);
         }
 
         $actorToken = $this->createSignedActorToken($targetTier);
@@ -184,7 +186,9 @@ final readonly class InternalSubRequestApiClient implements TierApiClientInterfa
             return '';
         }
 
-        $sessionUser = $this->session?->get('user');
+        $sessionUser = $this->session !== null
+            ? \App\Core\Engine\Application\Service\ReleasedSessionValueReader::read($this->session, 'user')
+            : null;
         $profileId = is_array($sessionUser) ? max(0, (int) ($sessionUser['profile_id'] ?? 0)) : 0;
         $isSuperuser = is_array($sessionUser) && !empty($sessionUser['is_superuser']);
         $sessionId = (string) ($this->session?->getId() ?? '');

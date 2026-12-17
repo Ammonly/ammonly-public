@@ -6,9 +6,6 @@
     "autoload": {
         "psr-4": {
             "App\\": "src/",
-            "App\\Profile\\Panel\\": "profiles/panel/src/",
-            "App\\Profile\\Crm\\": "profiles/crm/src/",
-            "App\\Profile\\Helpdesk\\": "profiles/helpdesk/src/",
             "App\\Modules\\Tax\\": "src/Modules/Platform/Tax/",
             "App\\Modules\\Discount\\": "src/Modules/Platform/Discount/",
             "App\\Modules\\Currencies\\": "src/Modules/Platform/Currencies/",

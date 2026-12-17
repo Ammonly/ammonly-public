@@ -14,7 +14,7 @@ use App\Core\Updater\Domain\Repository\{SystemPatchRepositoryInterface, SystemVe
 use App\Core\Updater\Dto\{KeyRingEntryDto, StagedHotfixPreviewDto, UpdateManifestDto};
 use App\Core\Updater\Exception\UpdaterException;
 use App\Core\Updater\Infrastructure\Repository\SqlSystemPatchRepository;
-use App\Core\Updater\Security\KeyRing\KeyRingRotationService;
+use App\Core\Updater\Security\KeyRing\{KeyRingRotationService, TufKeyringPersistenceHelper};
 use App\Core\Updater\Security\ZipSecurityGuard;
 use App\Core\Updater\Validator\ManifestValidator;
 use Error;
@@ -23,13 +23,11 @@ use PDO;
 
 /**
  * Orchestrates versionless manual hotfix inspection, atomic file application, and rollback on List 2.
- *
  * @phpstan-type HotfixExecutionResult array{
  *     success: bool, record_id: int, patch_id: string, title: string,
  *     system_version: string, version_unchanged: bool, files_updated: int,
  *     files_deleted: int, schema_changes: int, duration_ms: int, backup_path: string
  * }
- * @package App\Core\Updater\Service
  */
 final readonly class HotfixManagerService
 {
@@ -185,7 +183,6 @@ final readonly class HotfixManagerService
 
         try {
             $report('inspect', 'Validating hotfix archive, envelope, and manifest...');
-            $keyringFile = $this->resolveWritableKeyringPath();
             $effectiveRing = (new KeyRingRotationService())->verifyEnvelopeAndRotateIfPresent(
                 $snapshot['zip'], $this->keyRing, $security,
                 [KeyRingEntryDto::ROLE_RELEASE, KeyRingEntryDto::ROLE_HOTFIX], null, $this->requireSignature
@@ -207,7 +204,6 @@ final readonly class HotfixManagerService
             if ($errors !== []) {
                 throw new UpdaterException('Hotfix manifest validation failed: ' . implode('; ', $errors));
             }
-            KeyRingRotationService::persistRotatedRing($this->keyRing, $effectiveRing, $keyringFile);
             $report('staging', 'Extracting verified hotfix files to isolated staging directory...');
             $fileOps->extractToStaging($snapshot['zip'], $stagingDir);
 
@@ -219,6 +215,7 @@ final readonly class HotfixManagerService
                     'file_ops' => $fileOps, 'rollback' => $rollback, 'state' => $state, 'tier' => $tier,
                     'lock' => $lock, 'zip' => $snapshot['zip'], 'staging_dir' => $stagingDir,
                     'current_version' => $currentVersion, 'started_ns' => $startedNs, 'context' => $context,
+                    'effective_ring' => $effectiveRing,
                 ]);
             } finally {
                 $lock->release();
@@ -234,7 +231,8 @@ final readonly class HotfixManagerService
      * @param array{
      *     file_ops:FileOperationsService, rollback:RollbackService, state:UpdateStatePersistenceService,
      *     tier:AppTier, lock:MaintenanceModeLockService, zip:string, staging_dir:string,
-     *     current_version:string, started_ns:int, context:array<string,mixed>
+     *     current_version:string, started_ns:int, context:array<string,mixed>,
+     *     effective_ring:?KeyRingInterface
      * } $runCtx
      * @return HotfixExecutionResult
      */
@@ -284,6 +282,9 @@ final readonly class HotfixManagerService
             $doneMsg = sprintf('Hotfix %s applied (version stays v%s).', $patchId, $runCtx['current_version']);
             $report('completed', $doneMsg);
             $this->persistAppliedHotfixManifestCopy($runCtx['staging_dir'], $patchId);
+            TufKeyringPersistenceHelper::persistCommittedRotation(
+                $this->projectRoot, $this->keyRing, $runCtx['effective_ring']
+            );
             $durationMs = (int) round((hrtime(true) - $runCtx['started_ns']) / 1_000_000);
 
             $recordId = 0;
@@ -334,15 +335,11 @@ final readonly class HotfixManagerService
     /** @return list<string> */
     private function extractUpdatePaths(UpdateManifestDto $manifest): array
     {
-        $paths = [];
-        foreach ($manifest->filesAddOrUpdate as $item) {
-            $norm = ltrim(str_replace('\\', '/', $item['target_path']), '/');
-            if ($norm !== '') {
-                $paths[] = $norm;
-            }
-        }
-
-        return array_values(array_unique($paths));
+        $paths = array_map(
+            static fn(array $item): string => ltrim(str_replace('\\', '/', $item['target_path']), '/'),
+            $manifest->filesAddOrUpdate
+        );
+        return array_values(array_unique(array_filter($paths, static fn(string $p): bool => $p !== '')));
     }
 
     private function resolveSigningKeyId(UpdateManifestDto $manifest): ?string
@@ -352,7 +349,6 @@ final readonly class HotfixManagerService
                 return trim($sig->keyId);
             }
         }
-
         return null;
     }
 
@@ -385,10 +381,5 @@ final readonly class HotfixManagerService
         $destDir = $this->projectRoot . '/storage/updates/hotfix_manifests';
         AtomicFileWriter::ensureSafeDirectory($destDir);
         @copy($src, $destDir . '/' . $safeId . '.json');
-    }
-    private function resolveWritableKeyringPath(): ?string
-    {
-        $path = $this->projectRoot . '/config/updater/keyring.json';
-        return is_file($path) && is_writable($path) && is_writable(dirname($path)) ? $path : null;
     }
 }

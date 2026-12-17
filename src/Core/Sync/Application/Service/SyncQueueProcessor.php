@@ -42,22 +42,18 @@ final readonly class SyncQueueProcessor
      */
     public function processBatch(int $batchSize = 50): array
     {
-        $alreadyClaimed = false;
-        if ($this->changeJournal !== null) {
-            $this->changeJournal->reclaimStaleLocks(self::DEFAULT_LEASE_TIMEOUT_SECONDS);
-            $batch = $this->changeJournal->claimPendingBatch($batchSize);
-            $alreadyClaimed = true;
-        } elseif ($this->queueRepo instanceof SqlSyncQueueRepository) {
-            $batch = $this->queueRepo->claimPendingBatch($batchSize);
-            $alreadyClaimed = true;
-        } else {
-            $batch = $this->queueRepo->fetchPendingBatch($batchSize);
-        }
+        [$batch, $alreadyClaimed] = $this->claimOrFetchBatch($batchSize);
 
         $summary = ['processed' => 0, 'success' => 0, 'failed' => 0];
         foreach ($batch as $task) {
             $queueId = (int) ($task['id'] ?? 0);
             if ($queueId <= 0) {
+                continue;
+            }
+            $workerToken = isset($task['worker_lock_token']) && is_string($task['worker_lock_token'])
+                ? $task['worker_lock_token']
+                : null;
+            if ($alreadyClaimed && !$this->renewClaimedLease($queueId, $workerToken)) {
                 continue;
             }
 
@@ -69,17 +65,12 @@ final readonly class SyncQueueProcessor
             $result = $this->executeJobSafely($task);
             $status = $result['status'] ?? 'failed';
             if ($status === 'success' || $status === 'skipped') {
-                $this->markTaskCompleted($task, $result);
+                $this->markTaskCompleted($task, $result, $workerToken);
                 $summary['success']++;
                 continue;
             }
 
-            $retryCount = (int) ($task['retry_count'] ?? 0);
-            $delay = !empty($result['fast_retry'])
-                ? self::SERIALIZATION_CONFLICT_DELAY_SECONDS
-                : min(3600, 60 * (2 ** $retryCount));
-            $errorMsg = (string) ($result['error'] ?? 'Sync execution failed');
-            $this->queueRepo->markFailed($queueId, $errorMsg, $delay);
+            $this->markTaskFailed($queueId, $task, $result, $workerToken);
             $summary['failed']++;
         }
 
@@ -87,10 +78,41 @@ final readonly class SyncQueueProcessor
     }
 
     /**
+     * @return array{0: list<array<string, mixed>>, 1: bool}
+     */
+    private function claimOrFetchBatch(int $batchSize): array
+    {
+        if ($this->changeJournal !== null) {
+            $this->changeJournal->reclaimStaleLocks(self::DEFAULT_LEASE_TIMEOUT_SECONDS);
+
+            return [$this->changeJournal->claimPendingBatch($batchSize), true];
+        }
+        if ($this->queueRepo instanceof SqlSyncQueueRepository) {
+            $this->queueRepo->reclaimStaleLocks(self::DEFAULT_LEASE_TIMEOUT_SECONDS);
+
+            return [$this->queueRepo->claimPendingBatch($batchSize), true];
+        }
+
+        return [$this->queueRepo->fetchPendingBatch($batchSize), false];
+    }
+
+    private function renewClaimedLease(int $queueId, ?string $workerToken): bool
+    {
+        if ($this->changeJournal !== null && $workerToken !== null && $workerToken !== '') {
+            return $this->changeJournal->renewJobLease($queueId, $workerToken);
+        }
+        if ($this->queueRepo instanceof SqlSyncQueueRepository) {
+            return $this->queueRepo->renewJobLease($queueId, $workerToken);
+        }
+
+        return true;
+    }
+
+    /**
      * @param array<string, mixed> $task
      * @param array<string, mixed> $result
      */
-    private function markTaskCompleted(array $task, array $result): void
+    private function markTaskCompleted(array $task, array $result, ?string $workerToken): void
     {
         $queueId = (int) ($task['id'] ?? 0);
         if ($this->changeJournal !== null) {
@@ -104,8 +126,33 @@ final readonly class SyncQueueProcessor
 
             return;
         }
+        if ($this->queueRepo instanceof SqlSyncQueueRepository) {
+            $this->queueRepo->markCompleted($queueId, $workerToken);
+
+            return;
+        }
 
         $this->queueRepo->markCompleted($queueId);
+    }
+
+    /**
+     * @param array<string, mixed> $task
+     * @param array<string, mixed> $result
+     */
+    private function markTaskFailed(int $queueId, array $task, array $result, ?string $workerToken): void
+    {
+        $retryCount = (int) ($task['retry_count'] ?? 0);
+        $delay = !empty($result['fast_retry'])
+            ? self::SERIALIZATION_CONFLICT_DELAY_SECONDS
+            : min(3600, 60 * (2 ** $retryCount));
+        $errorMsg = (string) ($result['error'] ?? 'Sync execution failed');
+
+        if ($this->queueRepo instanceof SqlSyncQueueRepository) {
+            $this->queueRepo->markFailed($queueId, $errorMsg, $delay, $workerToken);
+
+            return;
+        }
+        $this->queueRepo->markFailed($queueId, $errorMsg, $delay);
     }
 
     /**

@@ -74,16 +74,16 @@
     },
     "event-calendar": {
       "package": "@event-calendar/core",
-      "version": "5.23.0",
+      "version": "5.24.0",
       "license": "MIT",
       "files": {
         "event-calendar.min.css": {
-          "bytes": 14673,
-          "sha256": "14e2afb3ebaf71525b415dd4b11baca8084db38c6ec11f0d7adc0becf51fc543"
+          "bytes": 15994,
+          "sha256": "1c0dd38dcc5dbc31f81a1a3fa24c5cf7248cb0b872bb349a4d794d199b50636d"
         },
         "event-calendar.min.js": {
-          "bytes": 149146,
-          "sha256": "f9cbbc4d63c0c97af4af2c8192464df33ee687a84653ebe68f5ff5fefbd3c6bf"
+          "bytes": 149533,
+          "sha256": "e5eef761c745b90abf5a324b7913118cd5e07cdd2066542ac4070c6070596772"
         }
       }
     },
@@ -202,16 +202,16 @@
     },
     "tabler": {
       "package": "@tabler/core",
-      "version": "1.8.2",
+      "version": "1.8.4",
       "license": "MIT",
       "files": {
         "tabler.min.css": {
-          "bytes": 738658,
-          "sha256": "e47827a24935c3875186efe6480e4901f1049dddf1fd0e7eb5ae15dad176a1c4"
+          "bytes": 746517,
+          "sha256": "1e4fe9bdf9902d3c03cac9faf62eb052937b36a0f31526b99d45088bece00191"
         },
         "tabler.min.js": {
           "bytes": 209321,
-          "sha256": "bfe153e7dc801be7a62380ca1afa6839562a7cd3f8b31b6697a69881e381bc66"
+          "sha256": "2cd101a4430af67927f4a3d2df0ac3737c67c2c2c816f947b98930d0e94cb056"
         }
       }
     },

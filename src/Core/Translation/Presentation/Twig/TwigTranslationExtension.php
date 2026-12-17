@@ -15,7 +15,9 @@ use App\Core\Template\Infrastructure\Twig\AbstractAttributeTwigExtension;
 use App\Core\Translation\Application\Service\JsTranslationCatalogBuilder;
 use App\Core\Translation\Domain\Contract\ExactMessageLookupInterface;
 use App\Core\Translation\Domain\Contract\LocaleContextInterface;
+use App\Core\Translation\Domain\Support\LocalePluralAndDateFormatter;
 use App\Shared\Utils\JsonArrayHelper;
+use DateTimeInterface;
 use Twig\Attribute\AsTwigFilter;
 use Twig\Attribute\AsTwigFunction;
 use Twig\Extension\GlobalsInterface;
@@ -177,6 +179,55 @@ class TwigTranslationExtension extends AbstractAttributeTwigExtension implements
     public function jsonDecodeFilter(mixed $value, bool $assoc = true): mixed
     {
         return JsonArrayHelper::decode($value);
+    }
+
+    /**
+     * Translates a CLDR pluralized message key (`{baseKey}_{one|few|many}`) with `{count}` interpolation.
+     *
+     * @param array<string, mixed> $parameters
+     */
+    #[AsTwigFilter('trans_plural')]
+    #[AsTwigFunction('trans_plural')]
+    public function translatePlural(
+        string $baseKey,
+        int|float $count,
+        string $category = 'app',
+        array $parameters = [],
+    ): string {
+        if ($baseKey === '') {
+            return '';
+        }
+        $locale = $this->localeContext->getLocale();
+        $suffix = LocalePluralAndDateFormatter::resolvePluralSuffix($count, $locale);
+        $params = ['count' => $count, ...$parameters];
+        foreach (["{$baseKey}_{$suffix}", "{$baseKey}_many", $baseKey] as $candidate) {
+            $resolved = $this->resolveTranslation($candidate, $category, $params);
+            if ($resolved !== null && $resolved !== $candidate) {
+                return $resolved;
+            }
+        }
+
+        return $this->resolveTranslation($baseKey, $category, $params) ?? $baseKey;
+    }
+
+    /**
+     * Formats a date as a locale- and user-timezone-aware long header date (`EEEE, d MMMM`).
+     */
+    #[AsTwigFilter('localized_long_date')]
+    #[AsTwigFunction('localized_long_date')]
+    public function formatLocalizedLongDate(
+        DateTimeInterface|int|string|null $date = 'now',
+        ?string $timezone = null,
+        ?string $locale = null,
+    ): string {
+        $activeLocale = ($locale !== null && trim($locale) !== '') ? trim($locale) : $this->localeContext->getLocale();
+
+        return LocalePluralAndDateFormatter::formatLongDate(
+            $date,
+            $timezone,
+            $activeLocale,
+            fn(string $word): string => $this->translateDirect($word, 'app')
+        );
     }
 
     /**

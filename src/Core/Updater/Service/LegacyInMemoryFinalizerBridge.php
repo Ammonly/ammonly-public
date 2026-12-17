@@ -48,22 +48,27 @@ final class LegacyInMemoryFinalizerBridge
     ): array {
         $inlinePhp = <<<'PHP'
 define('AMMONLY_APP', true);
-$root = getenv('AMMONLY_FINALIZE_ROOT') ?: getcwd();
-require $root . '/vendor/autoload.php';
-\App\Core\Bootstrap\Configurator\ModularAutoloadRepairer::repair($root);
-$u = getenv('AMMONLY_FINALIZE_DB_USER') ?: null;
-$p = getenv('AMMONLY_FINALIZE_DB_PASS') ?: null;
-$pdo = \App\Core\Database\FallbackPdoResolver::resolveSchemaAdminConnection(null, $u, $p)
-    ?? \App\Core\Database\FallbackPdoResolver::resolveDefaultConnection();
-$f = new \App\Core\Updater\Service\PostUpdateFinalizerService(
-    $root,
-    $pdo,
-    null,
-    null,
-    getenv('AMMONLY_FINALIZE_ASSETS') === '1',
-    getenv('AMMONLY_FINALIZE_PROFILE') ?: 'panel'
-);
-echo "\nAMMONLY_FINALIZE_JSON:" . json_encode($f->finalize(), JSON_THROW_ON_ERROR) . "\n";
+try {
+    $root = getenv('AMMONLY_FINALIZE_ROOT') ?: getcwd();
+    require $root . '/vendor/autoload.php';
+    \App\Core\Bootstrap\Configurator\ModularAutoloadRepairer::repair($root);
+    $u = getenv('AMMONLY_FINALIZE_DB_USER') ?: null;
+    $p = getenv('AMMONLY_FINALIZE_DB_PASS') ?: null;
+    $pdo = \App\Core\Database\FallbackPdoResolver::resolveSchemaAdminConnection(null, $u, $p)
+        ?? \App\Core\Database\FallbackPdoResolver::resolveDefaultConnection();
+    $f = new \App\Core\Updater\Service\PostUpdateFinalizerService(
+        $root,
+        $pdo,
+        null,
+        null,
+        getenv('AMMONLY_FINALIZE_ASSETS') === '1',
+        getenv('AMMONLY_FINALIZE_PROFILE') ?: 'panel'
+    );
+    echo "\nAMMONLY_FINALIZE_JSON:" . json_encode($f->finalize(), JSON_THROW_ON_ERROR) . "\n";
+} catch (\Exception | \Error $e) {
+    fwrite(STDERR, $e::class . ': ' . $e->getMessage() . "\n");
+    exit(1);
+}
 PHP;
         $env = array_merge($_ENV, getenv() ?: [], [
             self::ENV_FINALIZE_ROOT    => $projectRoot,

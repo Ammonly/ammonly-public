@@ -14,6 +14,7 @@ use App\Core\Engine\Domain\Model\PermissionContext;
 use App\Modules\Automation\Application\Service\Dag\WorkflowActionExecutor;
 use App\Modules\Automation\Application\Service\Dag\WorkflowDagParser;
 use App\Modules\Automation\Domain\Repository\WorkflowRepositoryInterface;
+use App\Modules\Automation\Domain\Service\WorkflowNodeTypeRegistry;
 use InvalidArgumentException;
 
 /**
@@ -51,6 +52,7 @@ final readonly class WorkflowGraphDefinitionGuard
         'action_create_comment' => ['comments', 'create'], 'action_archive_to_documents' => ['documents', 'create'],
         'action_send_notification' => ['notifications', 'view'], 'cadence_step' => ['calendar', 'create'],
         'action_send_email_template' => ['mail_templates', 'view'], 'action_cadence_step' => ['calendar', 'create'],
+        'action_send_email' => ['mail_templates', 'view'], 'action_send_email_pdf' => ['mail_templates', 'view'],
         'action_send_email_with_pdf' => ['mail_templates', 'view'],
         'action_newsletter_resolve_contact' => ['contacts', 'create'],
         'action_newsletter_evaluate_campaign' => ['campaigns', 'view'],
@@ -265,11 +267,11 @@ final readonly class WorkflowGraphDefinitionGuard
 
     /** @param array<string, mixed> $data */
     private function authorizeSingleNode(
-        string $type,
-        array $data,
-        PermissionContext $context,
-        string $targetModule,
+        string $type, array $data, PermissionContext $context, string $targetModule
     ): void {
+        if ($type === '' || !WorkflowNodeTypeRegistry::isSupported($type)) {
+            throw new InvalidArgumentException(sprintf('Unsupported workflow node type "%s".', $type));
+        }
         if (isset(self::CROSS_MODULE_NODE_REQUIREMENTS[$type])) {
             [$reqMod, $reqCap] = self::CROSS_MODULE_NODE_REQUIREMENTS[$type];
             $this->assertModuleCapability($context, $reqMod, $reqCap);

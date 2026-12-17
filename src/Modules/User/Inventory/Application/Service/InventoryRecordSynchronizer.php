@@ -14,6 +14,7 @@ use App\Core\Engine\Application\Persistence\RecordSecurityRowReader;
 use App\Core\Engine\Application\Security\PermissionGuard;
 use App\Core\Engine\Application\Service\InventoryApplicationService;
 use App\Core\Engine\Application\Service\InventoryCalculationService;
+use App\Core\Engine\Application\Service\InventoryMarginCalculator;
 use App\Core\Engine\Application\Service\UniversalCrudServiceInterface;
 use App\Core\Engine\Domain\Exception\PermissionDeniedException;
 use App\Core\Engine\Domain\Model\FieldMetadata;
@@ -132,12 +133,9 @@ final class InventoryRecordSynchronizer
         $reason = (new BusinessRecordStateLockGuard($pdo, $prefix))
             ->detectMutationBlockReason($moduleName, $row, 'edit_items', [], [], $context, $this->permissionGuard);
         if ($reason !== null) {
-            throw new PermissionDeniedException(sprintf(
-                'Record #%d in module "%s" is locked (%s).',
-                $recordId,
-                $moduleName,
-                $reason
-            ));
+            throw new PermissionDeniedException(
+                sprintf('Record #%d in module "%s" is locked (%s).', $recordId, $moduleName, $reason)
+            );
         }
     }
 
@@ -208,19 +206,18 @@ final class InventoryRecordSynchronizer
         return $inventoryService->getRecordItems($moduleId, $recordId, $context);
     }
 
-    /**
-     * @param array<int, array<string, mixed>> $items
-     * @param array<string, mixed>             $body
-     */
+    /** @param array<int, array<string, mixed>> $items @param array<string, mixed> $body */
     public function persistSavedItems(
-        object $module,
-        string $moduleName,
-        int $recordId,
-        array $items,
-        array $body,
-        InventoryApplicationService $inventoryService,
-        ?PermissionContext $context = null
+        object $module, string $moduleName, int $recordId, array $items,
+        array $body, InventoryApplicationService $inventoryService, ?PermissionContext $context = null
     ): void {
+        foreach ((isset($body['items']) && is_array($body['items'])) ? $body['items'] : [] as $rawItem) {
+            if (is_array($rawItem)) {
+                InventoryMarginCalculator::assertValidLineItem($rawItem);
+            }
+        }
+        array_walk($items, static fn(array $row) => InventoryMarginCalculator::assertValidLineItem($row));
+
         if ($this->instanceContextManager?->isRemote() && $this->remoteGateway !== null) {
             $activeInstance = $this->instanceContextManager->getActiveInstance();
             if ($activeInstance !== null) {
@@ -229,18 +226,14 @@ final class InventoryRecordSynchronizer
                 return;
             }
         }
-
         $ownerId = $context !== null && $context->actorUserId > 0 ? $context->actorUserId : 1;
         $inventoryService->saveRecordItems($module->id, $recordId, $items, $ownerId, $context);
         $this->syncParentRecordFieldsFromForm($module, $recordId, $body, $context);
     }
 
     public function syncAfterItemDeleted(
-        object $module,
-        int $recordId,
-        InventoryApplicationService $inventoryService,
-        InventoryCalculationService $calculationService,
-        ?PermissionContext $context = null
+        object $module, int $recordId, InventoryApplicationService $inventoryService,
+        InventoryCalculationService $calculationService, ?PermissionContext $context = null
     ): void {
         if ($recordId <= 0 || $this->isContextDenied($context)) {
             return;
@@ -249,20 +242,11 @@ final class InventoryRecordSynchronizer
         if ($this->pdo === null || $tableName === '' || !SqlIdentifierValidator::isValid($tableName)) {
             return;
         }
-        $this->assertParentRecordNotLocked(
-            $this->pdo,
-            (string) ($module->name ?? ''),
-            $tableName,
-            $recordId,
-            $context
-        );
+        $this->assertParentRecordNotLocked($this->pdo, (string) ($module->name ?? ''), $tableName, $recordId, $context);
         $remainingItems = $inventoryService->getRecordItems((int) ($module->id ?? 0), $recordId, $context);
         $baseCurrency = RuntimeSettingResolver::getString('default_currency', $this->pdo, null, '');
         [$docCurrency, $docRate] = $this->resolveParentCurrencyAndRate(
-            $this->pdo,
-            $tableName,
-            $recordId,
-            $baseCurrency
+            $this->pdo, $tableName, $recordId, $baseCurrency
         );
         $calculated = $calculationService->calculateItemsSummary($remainingItems, $docCurrency, $docRate);
         $this->updateParentDocumentTotals($this->pdo, $module, $tableName, $recordId, $calculated['items']);
@@ -312,12 +296,15 @@ final class InventoryRecordSynchronizer
         if (!isset($cols['subtotal'], $cols['grand_total'])) {
             return;
         }
-        [$subtotal, $taxTotal, $discountTotal, $grandTotal] = [0.0, 0.0, 0.0, 0.0];
+        $subtotal = \Brick\Math\BigDecimal::zero();
+        $taxTotal = \Brick\Math\BigDecimal::zero();
+        $discountTotal = \Brick\Math\BigDecimal::zero();
+        $grandTotal = \Brick\Math\BigDecimal::zero();
         foreach ($items as $item) {
-            $subtotal += (float) ($item['net_amount'] ?? 0.0);
-            $taxTotal += (float) ($item['tax_amount'] ?? 0.0);
-            $discountTotal += (float) ($item['discount_amount'] ?? 0.0);
-            $grandTotal += (float) ($item['gross_amount'] ?? 0.0);
+            $subtotal = $subtotal->plus(self::parseItemDecimal($item['net_amount'] ?? '0'));
+            $taxTotal = $taxTotal->plus(self::parseItemDecimal($item['tax_amount'] ?? '0'));
+            $discountTotal = $discountTotal->plus(self::parseItemDecimal($item['discount_amount'] ?? '0'));
+            $grandTotal = $grandTotal->plus(self::parseItemDecimal($item['gross_amount'] ?? '0'));
         }
         $setParts = [
             '`subtotal` = :subtotal', '`tax_total` = :tax_total',
@@ -331,11 +318,28 @@ final class InventoryRecordSynchronizer
         $sql = 'UPDATE `' . $tableName . '` SET ' . implode(', ', $setParts)
             . " WHERE `id` = :record_id{$accessClause}";
         $pdo->prepare($sql)->execute([
-            ':subtotal' => round($subtotal, 2), ':tax_total' => round($taxTotal, 2),
-            ':discount_total' => round($discountTotal, 2), ':grand_total' => round($grandTotal, 2),
+            ':subtotal' => (float) $subtotal->toScale(2, \Brick\Math\RoundingMode::HalfUp)->__toString(),
+            ':tax_total' => (float) $taxTotal->toScale(2, \Brick\Math\RoundingMode::HalfUp)->__toString(),
+            ':discount_total' => (float) $discountTotal->toScale(2, \Brick\Math\RoundingMode::HalfUp)->__toString(),
+            ':grand_total' => (float) $grandTotal->toScale(2, \Brick\Math\RoundingMode::HalfUp)->__toString(),
             ':record_id' => $recordId,
         ]);
         $this->syncShopOrderIfApplicable($pdo, (string) ($module->name ?? ''), $tableName, $recordId);
+    }
+
+    private static function parseItemDecimal(mixed $raw): \Brick\Math\BigDecimal
+    {
+        if (is_float($raw)) {
+            if (!is_finite($raw)) {
+                return \Brick\Math\BigDecimal::zero();
+            }
+            $str = rtrim(rtrim(number_format($raw, 6, '.', ''), '0'), '.');
+
+            return $str !== '' ? \Brick\Math\BigDecimal::of($str) : \Brick\Math\BigDecimal::zero();
+        }
+        $str = trim((string) $raw);
+
+        return ($str !== '' && is_numeric($str)) ? \Brick\Math\BigDecimal::of($str) : \Brick\Math\BigDecimal::zero();
     }
 
     private function syncShopOrderIfApplicable(PDO $pdo, string $moduleName, string $tableName, int $recordId): void

@@ -2,151 +2,297 @@
 
 {#
   @file resources/templates/engine/record_360/_timeline_360.twig
-  @description Zone 3 of 360° Record Workspace: Unified chronological activity stream merging
-               direct record events with BOLA-filtered child relation roll-up badges and quick note composer.
+  @description Compact Unified 360° Timeline Card:
+               - Header Row 1: Title + total/unread counters | Mark-as-read + icon-only centered modal triggers.
+               - Header Row 2: Single-line channel filter bar ("All" text + icon-only channel tabs with counts).
+               - Body: Full-width differentiated compact cards with hover/focus contextual actions.
 #}
-{% set tl = ws.timeline|default({'entries': [], 'counts': {'all': 0}}) %}
+{% set tl = ws.timeline|default({'entries': [], 'counts': {'all': 0}, 'unread_count': 0}) %}
 {% set counts = tl.counts|default({'all': 0}) %}
 {% set entries = tl.entries|default([]) %}
+{% set unread_cnt = tl.unread_count|default(0) %}
+{% set acts = ws.timeline_actions|default({}) %}
+{% set can_note = acts.can_comment|default(ws.can_post_comment|default(false)) %}
+{% set can_pin_note = can_note and can_action('edit', 'comments') %}
+{% set can_cal = acts.can_schedule|default(ws.right_rail.can_schedule|default(false)) %}
+{% set can_mail = acts.can_send_email|default(can_view('webmail')) %}
+{% set can_view_docs = can_view('module', 'documents') %}
+{% set can_doc = acts.can_add_document|default(can_view_docs and can_action('create', 'documents')) %}
+{% set cal_fld = acts.schedule_prefill_field
+    |default(ws.right_rail.schedule_prefill_field|default('related_party_ref')) %}
+{% set doc_fld = acts.document_prefill_field|default('related_party_ref') %}
+{% set cal_val = acts.schedule_prefill_value
+    |default(ws.right_rail.schedule_prefill_value|default('')) %}
+{% set mail_to = acts.recipient_email|default(ws.hero.email|default('')) %}
+{% set mod_name = module.name|default(ws.module_name|default('')) %}
+{% set lbl_preview = 'r360_preview_entry'|trans('app')|default('Preview') %}
+{% set lbl_open_rec = 'r360_open_full_record'|trans('app')|default('Open full record') %}
+{% set lbl_mark_read = 'r360_mark_timeline_read'|trans('app')|default('Mark changes as read') %}
+{% set lbl_all_read = 'r360_all_timeline_read'|trans('app')|default('All changes read') %}
+{% set type_labels = {
+    'email': 'r360_filter_emails'|trans('app')|default('Emails'),
+    'calendar': 'r360_filter_calendar'|trans('app')|default('Calendar'),
+    'comment': 'r360_filter_notes'|trans('app')|default('Notes'),
+    'document': 'r360_filter_documents'|trans('app')|default('Documents'),
+    'checklist': 'Checklist'|trans('module')|default('Checklist'),
+    'audit': 'r360_filter_audit'|trans('app')|default('Changes')
+} %}
 
 <article class="card shadow-sm border-secondary-subtle engine-r360-timeline-card"
          data-r360-timeline="1"
-         data-module="{{ module.name|e('html_attr') }}"
-         data-record-id="{{ record_id|e('html_attr') }}">
-    <div class="card-header py-2.5 px-3 d-flex flex-wrap align-items-center justify-content-between gap-2">
-        <div class="d-flex align-items-center gap-2">
-            <span class="avatar avatar-xs bg-azure-lt text-azure rounded" aria-hidden="true">
-                <i class="bi bi-clock-history"></i>
-            </span>
-            <h2 class="h4 m-0 fw-semibold text-body">
-                {{ 'r360_timeline_title'|trans('app')|default('Unified 360° Timeline') }}
-            </h2>
-            <span class="badge bg-secondary-subtle text-secondary-emphasis rounded-pill font-monospace"
-                  data-r360-role="timeline-count">
-                {{ counts.all|default(entries|length) }}
-            </span>
+         data-module="{{ mod_name|e('html_attr') }}"
+         data-record-id="{{ record_id|e('html_attr') }}"
+         data-recipient-email="{{ mail_to|e('html_attr') }}">
+    <div class="card-header py-2 px-3 vstack gap-2">
+        {# Header Row 1: Title + Counters (Left) | Mark Read + Creation Icon Buttons (Right) #}
+        <div class="d-flex align-items-center justify-content-between gap-2">
+            <div class="d-flex align-items-center gap-2 min-w-0">
+                <span class="engine-r360-block-icon engine-r360-block-icon--sm bg-azure-lt text-azure"
+                      aria-hidden="true">
+                    <i class="bi bi-chat-left-dots"></i>
+                </span>
+                <h2 class="h4 m-0 fw-semibold text-body text-truncate">
+                    {{ 'r360_timeline_title'|trans('app')|default('Unified 360° Timeline') }}
+                </h2>
+                <span class="badge bg-secondary-subtle text-secondary-emphasis rounded-pill font-monospace"
+                      data-r360-role="timeline-count">
+                    {{ counts.all|default(entries|length) }}
+                </span>
+                <span class="badge bg-primary-subtle text-primary-emphasis border border-primary-subtle
+                             rounded-pill font-monospace{{ unread_cnt > 0 ? '' : ' d-none' }}"
+                      data-r360-role="timeline-unread-badge">
+                    <span data-r360-role="timeline-unread-count">{{ unread_cnt }}</span>
+                    {{ 'r360_new_badge'|trans('app')|default('new') }}
+                </span>
+            </div>
+
+            <div class="d-flex align-items-center gap-1 flex-shrink-0"
+                 role="toolbar"
+                 aria-label="{{ 'Actions'|trans('app')|default('Actions')|e('html_attr') }}">
+                {% set read_lbl = unread_cnt > 0 ? lbl_mark_read : lbl_all_read %}
+                <button type="button"
+                        class="btn btn-icon btn-sm {{ unread_cnt > 0
+                            ? 'btn-outline-primary' : 'btn-ghost-secondary opacity-75' }}"
+                        data-r360-action="mark-timeline-read"
+                        data-label-unread="{{ lbl_mark_read|e('html_attr') }}"
+                        data-label-read="{{ lbl_all_read|e('html_attr') }}"
+                        title="{{ read_lbl|e('html_attr') }}"
+                        aria-label="{{ read_lbl|e('html_attr') }}">
+                    <i class="bi bi-check2-all" aria-hidden="true"></i>
+                </button>
+
+                {% if can_note or can_cal or can_mail or can_doc %}
+                    <span class="vr mx-1 opacity-25" aria-hidden="true"></span>
+                {% endif %}
+
+                {% if can_note %}
+                    {% set lbl_add_note = 'r360_save_note'|trans('app')|default('Add Note') %}
+                    <button type="button"
+                            class="btn btn-icon btn-sm btn-ghost-primary"
+                            data-r360-activity-btn="comment"
+                            data-r360-action="open-note-modal"
+                            title="{{ lbl_add_note|e('html_attr') }}"
+                            aria-label="{{ lbl_add_note|e('html_attr') }}">
+                        <i class="bi bi-chat-left-text" aria-hidden="true"></i>
+                    </button>
+                {% endif %}
+
+                {% if can_cal %}
+                    {% set lbl_add_cal = 'r360_schedule_activity'|trans('app')|default('Schedule Activity') %}
+                    {% set cal_modal_url = current_base ~ '/calendar/create?modal=1&source_module='
+                        ~ (mod_name|url_encode) ~ '&source_id=' ~ (record_id|url_encode) %}
+                    <button type="button"
+                            class="btn btn-icon btn-sm btn-ghost-primary js-r360-open-modal"
+                            data-r360-activity-btn="calendar"
+                            data-modal-url="{{ cal_modal_url|e('html_attr') }}"
+                            data-target-module="calendar"
+                            data-prefill-field="{{ cal_fld|e('html_attr') }}"
+                            data-prefill-value="{{ cal_val|e('html_attr') }}"
+                            title="{{ lbl_add_cal|e('html_attr') }}"
+                            aria-label="{{ lbl_add_cal|e('html_attr') }}">
+                        <i class="bi bi-calendar-plus" aria-hidden="true"></i>
+                    </button>
+                {% endif %}
+
+                {% if can_mail %}
+                    {% set lbl_send_mail = 'Send Email'|trans('app')|default('Send Email') %}
+                    <button type="button"
+                            class="btn btn-icon btn-sm btn-ghost-primary"
+                            data-r360-activity-btn="email"
+                            data-r360-action="compose-email"
+                            data-presentation="modal"
+                            data-email-to="{{ mail_to|e('html_attr') }}"
+                            data-module="{{ mod_name|e('html_attr') }}"
+                            data-record-id="{{ record_id|e('html_attr') }}"
+                            title="{{ lbl_send_mail|e('html_attr') }}"
+                            aria-label="{{ lbl_send_mail|e('html_attr') }}">
+                        <i class="bi bi-envelope-plus" aria-hidden="true"></i>
+                    </button>
+                {% endif %}
+
+                {% if can_doc %}
+                    {% set lbl_add_doc = 'r360_add_document'|trans('app')|default('Add Document') %}
+                    {% set doc_modal_url = current_base ~ '/documents/create?modal=1&source_module='
+                        ~ (mod_name|url_encode) ~ '&source_id=' ~ (record_id|url_encode) %}
+                    <button type="button"
+                            class="btn btn-icon btn-sm btn-ghost-primary js-r360-open-modal"
+                            data-r360-activity-btn="document"
+                            data-modal-url="{{ doc_modal_url|e('html_attr') }}"
+                            data-target-module="documents"
+                            data-prefill-field="{{ doc_fld|e('html_attr') }}"
+                            data-prefill-value="{{ cal_val|e('html_attr') }}"
+                            title="{{ lbl_add_doc|e('html_attr') }}"
+                            aria-label="{{ lbl_add_doc|e('html_attr') }}">
+                        <i class="bi bi-file-earmark-plus" aria-hidden="true"></i>
+                    </button>
+                {% endif %}
+            </div>
         </div>
 
-        {# Source Filter Pills #}
-        <div class="engine-r360-tab-pills" role="group"
-             aria-label="{{ 'r360_timeline_title'|trans('app')|default('Unified 360° Timeline') }}">
+        {# Header Row 2: Single-Line Filter Strip ("All" text + icon-only tabs with live counts) #}
+        <div class="engine-r360-tab-pills engine-r360-tab-pills--nowrap"
+             role="group"
+             aria-label="{{ 'r360_timeline_title'|trans('app')|default('Unified 360° Timeline')|e('html_attr') }}">
             <button type="button"
                     class="engine-r360-tab-btn active"
                     data-r360-timeline-filter="all"
                     aria-pressed="true">
                 <span>{{ 'r360_filter_all'|trans('app')|default('All') }}</span>
             </button>
+
+            {% set mail_lbl = type_labels.email ~ (counts.email|default(0) > 0 ? (' (' ~ counts.email ~ ')') : '') %}
             <button type="button"
-                    class="engine-r360-tab-btn"
-                    data-r360-timeline-filter="comment"
-                    aria-pressed="false">
-                <i class="bi bi-chat-left-text" aria-hidden="true"></i>
-                <span>{{ 'r360_filter_notes'|trans('app')|default('Notes') }}</span>
-            </button>
-            <button type="button"
-                    class="engine-r360-tab-btn"
-                    data-r360-timeline-filter="calendar"
-                    aria-pressed="false">
-                <i class="bi bi-calendar3" aria-hidden="true"></i>
-                <span>{{ 'r360_filter_calendar'|trans('app')|default('Activities') }}</span>
-            </button>
-            <button type="button"
-                    class="engine-r360-tab-btn"
+                    class="engine-r360-tab-btn engine-r360-tab-btn--icon"
                     data-r360-timeline-filter="email"
-                    aria-pressed="false">
+                    aria-pressed="false"
+                    title="{{ mail_lbl|e('html_attr') }}"
+                    aria-label="{{ mail_lbl|e('html_attr') }}">
                 <i class="bi bi-envelope" aria-hidden="true"></i>
-                <span>{{ 'r360_filter_emails'|trans('app')|default('Emails') }}</span>
+                {% if counts.email|default(0) > 0 %}
+                    <span class="engine-r360-tab-count">{{ counts.email }}</span>
+                {% endif %}
             </button>
+
+            {% set note_lbl = type_labels.comment
+                ~ (counts.comment|default(0) > 0 ? (' (' ~ counts.comment ~ ')') : '') %}
             <button type="button"
-                    class="engine-r360-tab-btn"
+                    class="engine-r360-tab-btn engine-r360-tab-btn--icon"
+                    data-r360-timeline-filter="comment"
+                    aria-pressed="false"
+                    title="{{ note_lbl|e('html_attr') }}"
+                    aria-label="{{ note_lbl|e('html_attr') }}">
+                <i class="bi bi-chat-left-text" aria-hidden="true"></i>
+                <span class="engine-r360-tab-count{{ counts.comment|default(0) > 0 ? '' : ' d-none' }}"
+                      data-r360-tab-count="comment">{{ counts.comment|default(0) }}</span>
+            </button>
+
+            {% set cal_lbl = type_labels.calendar
+                ~ (counts.calendar|default(0) > 0 ? (' (' ~ counts.calendar ~ ')') : '') %}
+            <button type="button"
+                    class="engine-r360-tab-btn engine-r360-tab-btn--icon"
+                    data-r360-timeline-filter="calendar"
+                    aria-pressed="false"
+                    title="{{ cal_lbl|e('html_attr') }}"
+                    aria-label="{{ cal_lbl|e('html_attr') }}">
+                <i class="bi bi-calendar3" aria-hidden="true"></i>
+                {% if counts.calendar|default(0) > 0 %}
+                    <span class="engine-r360-tab-count">{{ counts.calendar }}</span>
+                {% endif %}
+            </button>
+
+            {% if can_view_docs or counts.document|default(0) > 0 %}
+                {% set doc_lbl = type_labels.document
+                    ~ (counts.document|default(0) > 0 ? (' (' ~ counts.document ~ ')') : '') %}
+                <button type="button"
+                        class="engine-r360-tab-btn engine-r360-tab-btn--icon"
+                        data-r360-timeline-filter="document"
+                        aria-pressed="false"
+                        title="{{ doc_lbl|e('html_attr') }}"
+                        aria-label="{{ doc_lbl|e('html_attr') }}">
+                    <i class="bi bi-file-earmark-richtext" aria-hidden="true"></i>
+                    {% if counts.document|default(0) > 0 %}
+                        <span class="engine-r360-tab-count"
+                              data-r360-channel-count="document">{{ counts.document }}</span>
+                    {% endif %}
+                </button>
+            {% endif %}
+
+            {% if counts.checklist|default(0) > 0 %}
+                {% set chk_lbl = type_labels.checklist ~ ' (' ~ counts.checklist ~ ')' %}
+                <button type="button"
+                        class="engine-r360-tab-btn engine-r360-tab-btn--icon"
+                        data-r360-timeline-filter="checklist"
+                        aria-pressed="false"
+                        title="{{ chk_lbl|e('html_attr') }}"
+                        aria-label="{{ chk_lbl|e('html_attr') }}">
+                    <i class="bi bi-check2-square" aria-hidden="true"></i>
+                    <span class="engine-r360-tab-count">{{ counts.checklist }}</span>
+                </button>
+            {% endif %}
+
+            {% set aud_lbl = type_labels.audit ~ (counts.audit|default(0) > 0 ? (' (' ~ counts.audit ~ ')') : '') %}
+            <button type="button"
+                    class="engine-r360-tab-btn engine-r360-tab-btn--icon"
                     data-r360-timeline-filter="audit"
-                    aria-pressed="false">
-                <i class="bi bi-pencil-square" aria-hidden="true"></i>
-                <span>{{ 'r360_filter_audit'|trans('app')|default('Changes') }}</span>
+                    aria-pressed="false"
+                    title="{{ aud_lbl|e('html_attr') }}"
+                    aria-label="{{ aud_lbl|e('html_attr') }}">
+                <i class="bi bi-clock-history" aria-hidden="true"></i>
+                {% if counts.audit|default(0) > 0 %}
+                    <span class="engine-r360-tab-count">{{ counts.audit }}</span>
+                {% endif %}
             </button>
         </div>
     </div>
 
-    <div class="card-body p-3">
-        {# Quick Note Composer #}
-        {% if ws.can_post_comment|default(false) %}
-            <div class="d-flex align-items-center gap-2 mb-3 pb-3 border-bottom">
-                <input type="text"
-                       class="form-control form-control-sm"
-                       data-r360-role="quick-note-input"
-                       maxlength="2000"
-                       placeholder="{{ 'r360_quick_note_placeholder'|trans('app')
-                           |default('Add a quick note (press Enter to save)...')|e('html_attr') }}"
-                       aria-label="{{ 'r360_quick_note_placeholder'|trans('app')
-                           |default('Add a quick note (press Enter to save)...')|e('html_attr') }}">
-                <button type="button"
-                        class="btn btn-sm btn-primary flex-shrink-0 d-inline-flex align-items-center gap-1"
-                        data-r360-role="quick-note-submit">
-                    <i class="bi bi-send" aria-hidden="true"></i>
-                    <span>{{ 'r360_save_note'|trans('app')|default('Add Note') }}</span>
-                </button>
-            </div>
-        {% endif %}
-
-        {# Chronological Stream #}
+    <div class="card-body p-2 p-sm-3">
+        {# Chronological Communication Stream (100% Width Cards — Zero Redundant Button Bars) #}
         <div class="engine-r360-timeline-feed" data-r360-role="timeline-feed">
             {% if entries|length == 0 %}
-                <div class="text-secondary small text-center py-4" data-r360-role="timeline-empty">
+                <div class="text-body-secondary small text-center py-4" data-r360-role="timeline-empty">
                     <i class="bi bi-chat-square-dots fs-2 d-block mb-1 opacity-50" aria-hidden="true"></i>
                     {{ 'r360_no_timeline_entries'|trans('app')
-                        |default('No activity recorded yet for this record or its relations.') }}
+                        |default('No emails, notes, documents, or calendar events recorded yet.') }}
                 </div>
             {% else %}
                 {% for item in entries %}
-                    {% set b_color = item.badge_color|default('secondary')|e('html_attr') %}
-                    {% set i_cls = item.icon|default('bi-dot')|e('html_attr') %}
-                    <div class="engine-r360-timeline-item d-flex align-items-start gap-2.5"
-                         data-r360-timeline-type="{{ item.type|default('note')|e('html_attr') }}">
-                        <span class="avatar avatar-xs bg-{{ b_color }}-lt text-{{ b_color }}
-                                     rounded-circle flex-shrink-0 mt-0.5"
-                              aria-hidden="true">
-                            <i class="bi {{ i_cls }}"></i>
-                        </span>
-                        <div class="flex-grow-1 min-w-0">
-                            <div class="d-flex flex-wrap align-items-center justify-content-between gap-1 small">
-                                <div class="d-flex flex-wrap align-items-center gap-1.5 min-w-0">
-                                    <span class="fw-semibold text-body">
-                                        {{ item.title|default('Activity')|e('html') }}
-                                    </span>
-                                    <span class="text-secondary">
-                                        · {{ item.author_name|default('System')|e('html') }}
-                                    </span>
-                                    {% if item.is_rollup|default(false) %}
-                                        {% set raw_orig = item.origin_url|default('') %}
-                                        {% set orig_url = (current_base and not (raw_orig starts with current_base))
-                                            ? (current_base ~ raw_orig) : raw_orig %}
-                                        <a href="{{ orig_url|e('html_attr') }}"
-                                           class="badge bg-azure-lt text-azure text-decoration-none">
-                                            <i class="bi bi-arrow-return-right me-0.5" aria-hidden="true"></i>
-                                            {{ item.origin_module_label|default('')|trans('module')
-                                                |default(item.origin_module_label|default(''))|e('html') }}:
-                                            {{ item.origin_title|default('')|e('html') }}
-                                        </a>
-                                    {% endif %}
-                                </div>
-                                <span class="text-secondary font-monospace small">
-                                    {{ item.occurred_at|default('')|slice(0, 16)|e('html') }}
-                                </span>
-                            </div>
-                            {% if item.summary|default('') != '' %}
-                                <div class="small text-body mt-1 text-break">
-                                    {{ item.summary|e('html') }}
-                                </div>
-                            {% endif %}
-                        </div>
-                    </div>
+                    {% include 'engine/record_360/_timeline_entry_card.twig' with {
+                        'item': item,
+                        'type_labels': type_labels,
+                        'lbl_preview': lbl_preview,
+                        'lbl_open_rec': lbl_open_rec,
+                        'current_base': current_base,
+                        'can_note': can_note,
+                        'can_mail': can_mail,
+                        'mail_to': mail_to,
+                        'mod_name': mod_name,
+                        'record_id': record_id
+                    } only %}
                 {% endfor %}
             {% endif %}
         </div>
     </div>
+
+    {% include 'engine/record_360/_modal_timeline_preview.twig' with {'record_id': record_id} only %}
+    {% include 'engine/record_360/_modal_timeline_actions.twig' with {
+        'record_id': record_id,
+        'can_pin_note': can_pin_note
+    } only %}
 </article>
 {% if ws.hx_oob|default(false) %}
     <div class="engine-r360-kpi-value fw-bold text-body"
          id="r360-kpi-val-{{ record_id|e('html_attr') }}-activity"
          hx-swap-oob="true">{{ counts.all|default(entries|length) }}</div>
+    <div class="engine-r360-kpi-value fw-bold text-body"
+         id="r360-ch-cnt-{{ record_id|e('html_attr') }}-comment"
+         data-r360-channel-count="comment"
+         hx-swap-oob="true">{{ counts.comment|default(0) }}</div>
+    <div class="engine-r360-kpi-value fw-bold text-body"
+         id="r360-ch-cnt-{{ record_id|e('html_attr') }}-calendar"
+         data-r360-channel-count="calendar"
+         hx-swap-oob="true">{{ counts.calendar|default(0) }}</div>
+    <div class="engine-r360-kpi-value fw-bold text-body"
+         id="r360-ch-cnt-{{ record_id|e('html_attr') }}-email"
+         data-r360-channel-count="email"
+         hx-swap-oob="true">{{ counts.email|default(0) }}</div>
 {% endif %}

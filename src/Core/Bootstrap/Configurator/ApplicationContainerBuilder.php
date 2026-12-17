@@ -219,11 +219,7 @@ final readonly class ApplicationContainerBuilder
             )
             : null;
         $tierApiClient = $this->createClusterAwareTierClient(
-            $activeTier,
-            $localSubRequestClient,
-            $pdo instanceof PDO ? $pdo : null,
-            $tierSigner,
-            (string) ($services['basePath'] ?? dirname(__DIR__, 4))
+            $context, $services, $activeTier, $localSubRequestClient, $tierSigner, $actorSigner
         );
         \App\Core\Api\Client\ClusterTierClientRuntimeRegistry::set($tierApiClient);
 
@@ -338,16 +334,25 @@ final readonly class ApplicationContainerBuilder
         ]);
     }
 
+    /**
+     * @param array<string, mixed> $context
+     * @param array<string, mixed> $services
+     */
     private function createClusterAwareTierClient(
+        array $context,
+        array $services,
         AppTier $activeTier,
         ?TierApiClientInterface $localClient,
-        ?PDO $pdo,
         TierCryptographicSigner $signer,
-        string $basePath,
+        ?\App\Core\Security\Cryptography\ActorTokenSigner $actorSigner = null,
     ): ?TierApiClientInterface {
         if (!$activeTier->isControlPlane()) {
             return $localClient;
         }
+        $pdo = ($context['pdo'] ?? null) instanceof PDO ? $context['pdo'] : null;
+        $basePath = (string) ($services['basePath'] ?? dirname(__DIR__, 4));
+        $currentUser = ($context['currentUser'] ?? null) instanceof CurrentUser ? $context['currentUser'] : null;
+        $session = ($context['session'] ?? null) instanceof SessionInterface ? $context['session'] : null;
 
         return new ClusterAwareTierApiClient(
             $activeTier,
@@ -355,7 +360,11 @@ final readonly class ApplicationContainerBuilder
             new \App\Core\Tier\Application\Service\TierTopologyService($pdo),
             new \App\Core\Tier\Application\Service\ClusterPeerKeyStore($basePath),
             $signer,
-            $basePath
+            $basePath,
+            null,
+            $currentUser,
+            $actorSigner,
+            $session
         );
     }
 
@@ -367,7 +376,7 @@ final readonly class ApplicationContainerBuilder
             SystemClock::class           => static fn(): SystemClock => new SystemClock(),
             SsrfPinnedHttpClient::class  => static fn(): SsrfPinnedHttpClient => new SsrfPinnedHttpClient(),
             SqlTransactionManager::class => static fn(): ?SqlTransactionManager =>
-                $pdo !== null ? new SqlTransactionManager($pdo) : null,
+                $pdo !== null ? SqlTransactionManager::forPdo($pdo) : null,
         ];
     }
 }

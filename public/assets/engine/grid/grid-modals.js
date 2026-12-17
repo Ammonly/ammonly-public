@@ -112,13 +112,14 @@
     function showModalInstance(modalEl, targetModule, onSaveCallback, preferredMode = null) {
         const bootstrapObj = globalThis.bootstrap;
         const modalInstance = bootstrapObj?.Modal ? bootstrapObj.Modal.getOrCreateInstance(modalEl) : null;
-        let activeMode = preferredMode;
+        const forceCenter = modalEl?.dataset?.forceCentered === '1';
+        let activeMode = forceCenter ? 'center' : preferredMode;
         if (!activeMode) {
             try { activeMode = localStorage.getItem('ammonly_form_layout_mode'); } catch (err) {
                 globalThis.AmmonlyDebug?.(err);
             }
         }
-        applyModalLayoutMode(modalEl, activeMode === 'side' ? 'side' : 'center');
+        applyModalLayoutMode(modalEl, (!forceCenter && activeMode === 'side') ? 'side' : 'center');
 
         if (modalInstance) {
             modalInstance.show();
@@ -188,6 +189,9 @@
         globalThis.AmmonlyGridFilters?.initModalTomSelects?.(modalEl);
         if (typeof globalThis.initFilterVisualBuilder === 'function') globalThis.initFilterVisualBuilder(modalEl);
         if (typeof globalThis.initEntityRelationSelects === 'function') globalThis.initEntityRelationSelects(modalEl);
+        globalThis.initEntityRelationOmniboxes?.(modalEl);
+        globalThis.AmmonlyRecordFieldsCustomizer?.init?.(modalEl);
+        globalThis.AmmonlyCalendarCreateSplitPreview?.init?.(modalEl);
         const modalForm = modalEl.querySelector('#record-modal-form') || modalEl.querySelector('form');
         if (modalForm) {
             FormSync()?.initUnifiedFormContainers?.(modalForm);
@@ -261,7 +265,9 @@
                 throw new Error('Invalid modal fragment response.');
             }
             disposeExistingModal(modalContainer);
-            modalContainer.innerHTML = html;
+            if (typeof globalThis.AmmonlyDom?.swapServerFragment === 'function') {
+                globalThis.AmmonlyDom.swapServerFragment(modalContainer, html);
+            } else { modalContainer.innerHTML = html; }
             const modalEl = document.getElementById('engine-record-modal');
             if (!modalEl || !modalEl.querySelector('.modal-content')) {
                 clearDomNode(modalContainer);
@@ -300,14 +306,10 @@
         if (typeof globalThis.AmmonlyEditorFullscreen?.syncAll === 'function') {
             globalThis.AmmonlyEditorFullscreen.syncAll();
         }
-
         FormSync()?.storeModalPrefill?.(moduleName, payload);
-
         const modalInstance = modalEl && globalThis.bootstrap?.Modal
-            ? globalThis.bootstrap.Modal.getInstance(modalEl)
-            : null;
+            ? globalThis.bootstrap.Modal.getInstance(modalEl) : null;
         hideModal(modalInstance, modalEl);
-
         const targetUrl = resolveTargetUrl(btn, form, moduleName);
         if (targetUrl) {
             const fallback = moduleName ? `/${moduleName}` : '/';
@@ -348,9 +350,7 @@
 
     document.addEventListener('click', function (e) {
         const btn = e.target.closest('.btn-modal-expand-full, .btn-modal-goto-full');
-        if (!btn) {
-            return;
-        }
+        if (!btn) return;
         e.preventDefault();
         const modalEl = btn.closest('.modal') || document.getElementById('engine-record-modal');
         const form = modalEl?.querySelector('form');

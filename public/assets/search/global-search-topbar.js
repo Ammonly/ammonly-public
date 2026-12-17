@@ -147,10 +147,13 @@
         }
 
         const safeTime = esc(time);
+        const foundText = typeof I18n()?.tp === "function"
+            ? I18n().tp("foundResults", total)
+            : t("foundResults", { count: total });
         html += `
             <div class="p-2 border-top bg-body-tertiary d-flex align-items-center justify-content-between">
                 <span class="small text-secondary">
-                    ${esc(t("foundResults", { count: total }))} (${safeTime} ms)
+                    ${esc(foundText)} (${safeTime} ms)
                 </span>
                 <button type="button"
                         class="btn btn-link btn-sm p-0 text-decoration-none"

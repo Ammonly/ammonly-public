@@ -12,6 +12,7 @@ use App\Core\Security\Sanitizer\GlobalInputSanitizer;
 use App\Core\Security\Sanitizer\InputSanitizerInterface;
 use App\Core\Security\Sanitizer\SanitizedUploadedFile;
 use Nyholm\Psr7\Factory\Psr17Factory;
+use OverflowException;
 use Psr\Http\Message\ResponseFactoryInterface;
 use Psr\Http\Message\ResponseInterface;
 use Psr\Http\Message\ServerRequestInterface;
@@ -56,32 +57,29 @@ final readonly class InputSanitizerMiddleware implements MiddlewareInterface
      */
     public function process(ServerRequestInterface $request, RequestHandlerInterface $handler): ResponseInterface
     {
-        // 1. Sanitize Query Parameters
-        $rawQueryParams = $request->getQueryParams();
-        if (!empty($rawQueryParams)) {
-            $cleanedQueryParams = $this->sanitizer->cleanQueryParams($rawQueryParams);
-            $request = $request->withQueryParams($cleanedQueryParams);
-        }
+        try {
+            $rawQueryParams = $request->getQueryParams();
+            if (!empty($rawQueryParams)) {
+                $request = $request->withQueryParams($this->sanitizer->cleanQueryParams($rawQueryParams));
+            }
 
-        // 2. Centralized Body Ingestion, JSON Parsing, Syntax Validation & Sanitization
-        $bodyResult = $this->resolveAndSanitizeBody($request);
-        if ($bodyResult instanceof ResponseInterface) {
-            return $bodyResult;
-        }
-        $request = $bodyResult;
+            $bodyResult = $this->resolveAndSanitizeBody($request);
+            if ($bodyResult instanceof ResponseInterface) {
+                return $bodyResult;
+            }
+            $request = $bodyResult;
 
-        // 3. Sanitize Cookie Parameters
-        $rawCookies = $request->getCookieParams();
-        if (!empty($rawCookies)) {
-            $cleanedCookies = $this->sanitizer->cleanArray($rawCookies);
-            $request = $request->withCookieParams($cleanedCookies);
-        }
+            $rawCookies = $request->getCookieParams();
+            if (!empty($rawCookies)) {
+                $request = $request->withCookieParams($this->sanitizer->cleanArray($rawCookies));
+            }
 
-        // 4. Sanitize Uploaded Files Tree
-        $rawFiles = $request->getUploadedFiles();
-        if (!empty($rawFiles)) {
-            $sanitizedFiles = $this->sanitizeUploadedFilesTree($rawFiles);
-            $request = $request->withUploadedFiles($sanitizedFiles);
+            $rawFiles = $request->getUploadedFiles();
+            if (!empty($rawFiles)) {
+                $request = $request->withUploadedFiles($this->sanitizeUploadedFilesTree($rawFiles));
+            }
+        } catch (OverflowException $e) {
+            return $this->createJsonBadRequestResponse('Invalid input payload: ' . $e->getMessage());
         }
 
         return $handler->handle($request);
@@ -93,13 +91,21 @@ final readonly class InputSanitizerMiddleware implements MiddlewareInterface
      * @param array<string|int, mixed> $files Uploaded files map.
      * @return array<string|int, mixed> Sanitized uploaded files map.
      */
-    private function sanitizeUploadedFilesTree(array $files): array
+    private function sanitizeUploadedFilesTree(array $files, int $depth = 0): array
     {
+        if ($depth >= GlobalInputSanitizer::MAX_RECURSION_DEPTH) {
+            throw new OverflowException(
+                sprintf(
+                    'Uploaded files payload exceeds maximum allowed nesting depth of %d.',
+                    GlobalInputSanitizer::MAX_RECURSION_DEPTH
+                )
+            );
+        }
         $result = [];
         foreach ($files as $key => $file) {
             $cleanKey = is_string($key) ? $this->sanitizer->cleanString($key, true, true, false) : $key;
             if (is_array($file)) {
-                $result[$cleanKey] = $this->sanitizeUploadedFilesTree($file);
+                $result[$cleanKey] = $this->sanitizeUploadedFilesTree($file, $depth + 1);
             } elseif ($file instanceof UploadedFileInterface) {
                 $result[$cleanKey] = $this->wrapUploadedFile($file);
             } else {

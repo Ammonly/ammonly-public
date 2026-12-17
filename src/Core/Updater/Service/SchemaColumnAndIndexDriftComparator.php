@@ -165,21 +165,23 @@ final readonly class SchemaColumnAndIndexDriftComparator
                 $idxDef['add_sql']
             );
         }
-        $colsDiffer = $driver !== 'sqlite'
-            && $liveIdx['columns'] !== []
-            && ($liveIdx['unique'] !== $idxDef['unique'] || $liveIdx['columns'] !== $idxDef['columns']);
+        $expFt = (bool) ($idxDef['fulltext'] ?? false);
+        $ftDiffer = isset($liveIdx['fulltext']) && ((bool) $liveIdx['fulltext']) !== $expFt;
+        $colsDiffer = $driver !== 'sqlite' && $liveIdx['columns'] !== []
+            && ($liveIdx['unique'] !== $idxDef['unique'] || $ftDiffer || $liveIdx['columns'] !== $idxDef['columns']);
         if (!$colsDiffer) {
             return null;
         }
         $quoted = array_map(static fn(string $c): string => '`' . $c . '`', $idxDef['columns']);
-        $kw = $idxDef['unique'] ? 'ADD UNIQUE INDEX' : 'ADD INDEX';
+        $kw = 'ADD INDEX';
+        if ($expFt) {
+            $kw = 'ADD FULLTEXT INDEX';
+        } elseif ($idxDef['unique']) {
+            $kw = 'ADD UNIQUE INDEX';
+        }
         $fixSql = sprintf(
             'ALTER TABLE `%s` DROP INDEX `%s`, %s `%s` (%s);',
-            $tableName,
-            $idxName,
-            $kw,
-            $idxName,
-            implode(', ', $quoted)
+            $tableName, $idxName, $kw, $idxName, implode(', ', $quoted)
         );
 
         return new SchemaDriftItemDto(

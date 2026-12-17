@@ -8,14 +8,13 @@ namespace App\Core\RecordView\Application\Service;
 
 defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
-use App\Core\Tier\Domain\Model\AppTier;
-use App\Core\Tier\Domain\Service\TierRegistry;
 use App\Core\Engine\Application\Security\PermissionGuard;
 use App\Core\RecordView\Application\DTO\RecordViewResolveQuery;
 use App\Core\RecordView\Domain\Model\ResolvedRecordViewState;
 use App\Core\RecordView\Infrastructure\Repository\SqlRecordViewRepository;
-use App\Core\RecordWidget\Application\Service\RecordWidgetCanvasHydrator;
 use App\Core\Tier\Application\Service\TierPrefixResolver;
+use App\Core\Tier\Domain\Model\AppTier;
+use App\Core\Tier\Domain\Service\TierRegistry;
 use PDO;
 use Yiisoft\Session\SessionInterface;
 
@@ -61,22 +60,9 @@ final readonly class RecordViewDetailStateResolver
             level: $query->level,
         ));
 
-        if ($resolved->isCustomWorkspace()) {
-            return $resolved;
-        }
-
-        $hydrator = new RecordWidgetCanvasHydrator($this->pdo, $effectivePrefix, null, $this->guard);
-        $tiles = $hydrator->hydrateTiles(
-            $query->moduleName,
-            $query->recordId,
-            $query->record,
-            $resolved->activeView->slug,
-            $resolved->widgetsConfig,
-            $query->context->actorUserId,
-            $query->context
-        );
-
-        return $resolved->withCustomContext(['custom_record_widgets' => $tiles]);
+        return $resolved->isCustomWorkspace()
+            ? $resolved
+            : $resolved->withCustomContext(['custom_record_widgets' => []]);
     }
 
     private function resolveEffectivePrefix(?string $level, ?string $fallbackPrefix): string
@@ -93,11 +79,11 @@ final readonly class RecordViewDetailStateResolver
             return $mapped;
         }
         $trimmed = trim((string) $fallbackPrefix);
-        if (TierRegistry::isValidPrefix((string) ($trimmed))) {
+        if (TierRegistry::isValidPrefix($trimmed)) {
             return $trimmed;
         }
         $resolved = trim((new TierPrefixResolver())->resolvePrefix());
 
-        return TierRegistry::isValidPrefix((string) ($resolved)) ? $resolved : AppTier::panel()->prefix();
+        return TierRegistry::isValidPrefix($resolved) ? $resolved : AppTier::panel()->prefix();
     }
 }

@@ -82,24 +82,3 @@ CREATE TABLE IF NOT EXISTS `p_core_relation_grid_records` (
 CREATE TABLE IF NOT EXISTS `h_core_relation_grid_records` LIKE `p_core_relation_grid_records`;
 CREATE TABLE IF NOT EXISTS `c_core_relation_grid_records` LIKE `p_core_relation_grid_records`;
 CREATE TABLE IF NOT EXISTS `s_core_relation_grid_records` LIKE `p_core_relation_grid_records`;
-
--- ============================================================================
--- Table Structure: p_core_relations_records
--- Description: Central polymorphic relation table (ID, module_id, record_id)
--- ============================================================================
-
-CREATE TABLE IF NOT EXISTS `p_core_relations_records` (
-  `source_module_id` int(10) unsigned NOT NULL,
-  `source_record_id` int(10) unsigned NOT NULL,
-  `relation_key` varchar(32) NOT NULL,
-  `target_module_id` int(10) unsigned NOT NULL,
-  `target_record_id` int(10) unsigned NOT NULL,
-  PRIMARY KEY (`source_module_id`,`source_record_id`,`relation_key`),
-  KEY `idx_rel_target` (`target_module_id`,`target_record_id`),
-  KEY `idx_rel_source` (`source_module_id`,`source_record_id`)
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
-
--- Physical Per-Tier Tables for Multi-Tier Architecture
-CREATE TABLE IF NOT EXISTS `h_core_relations_records` LIKE `p_core_relations_records`;
-CREATE TABLE IF NOT EXISTS `c_core_relations_records` LIKE `p_core_relations_records`;
-CREATE TABLE IF NOT EXISTS `s_core_relations_records` LIKE `p_core_relations_records`;

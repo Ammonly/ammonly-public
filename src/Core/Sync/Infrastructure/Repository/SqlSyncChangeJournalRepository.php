@@ -122,17 +122,44 @@ final readonly class SqlSyncChangeJournalRepository implements SyncChangeJournal
                  `locked_at` = NULL,
                  `error_message` = :reason
              WHERE `status` = :processing
-               AND `locked_at` IS NOT NULL
-               AND `locked_at` < :cutoff"
+               AND (
+                   (`locked_at` IS NOT NULL AND `locked_at` < :cutoff)
+                   OR (`locked_at` IS NULL AND `scheduled_at` < :cutoffLegacy)
+               )"
         );
         $stmt->execute([
-            ':pending'    => 'pending',
-            ':reason'     => 'Reclaimed stale worker lock after lease expiration',
-            ':processing' => 'processing',
-            ':cutoff'     => $cutoffDatetime,
+            ':pending'      => 'pending',
+            ':reason'       => 'Reclaimed stale worker lock after lease expiration',
+            ':processing'   => 'processing',
+            ':cutoff'       => $cutoffDatetime,
+            ':cutoffLegacy' => $cutoffDatetime,
         ]);
 
         return $stmt->rowCount();
+    }
+
+    /** {@inheritdoc} */
+    public function renewJobLease(int $queueId, string $workerToken, string $lockedAt): bool
+    {
+        if ($queueId <= 0 || $workerToken === '') {
+            return false;
+        }
+        $panelPrefix = AppTier::panel()->prefix();
+        $stmt = $this->pdo->prepare(
+            "UPDATE `{$panelPrefix}core_sync_queue_records`
+             SET `locked_at` = :now
+             WHERE `id` = :id
+               AND `status` = :processing
+               AND `worker_lock_token` = :token"
+        );
+        $stmt->execute([
+            ':now'        => $lockedAt,
+            ':id'         => $queueId,
+            ':processing' => 'processing',
+            ':token'      => $workerToken,
+        ]);
+
+        return $stmt->rowCount() === 1;
     }
 
     /** {@inheritdoc} */
@@ -140,8 +167,9 @@ final readonly class SqlSyncChangeJournalRepository implements SyncChangeJournal
         int $queueId,
         ?int $targetRecordId,
         string $processedAt,
-        ?callable $inTransactionCallback = null
-    ): void {
+        ?callable $inTransactionCallback = null,
+        ?string $workerToken = null,
+    ): bool {
         $panelPrefix = AppTier::panel()->prefix();
         $startedTx = !$this->pdo->inTransaction();
         if ($startedTx) {
@@ -149,27 +177,41 @@ final readonly class SqlSyncChangeJournalRepository implements SyncChangeJournal
         }
 
         try {
+            $hasToken = $workerToken !== null && $workerToken !== '';
+            $fenceSql = $hasToken
+                ? ' AND `status` = :processing AND `worker_lock_token` = :token'
+                : '';
             $stmt = $this->pdo->prepare(
                 "UPDATE `{$panelPrefix}core_sync_queue_records`
                  SET `status` = :completed,
                      `target_record_id` = :trid,
-                     `processed_at` = :now
-                 WHERE `id` = :id"
+                     `processed_at` = :now,
+                     `worker_lock_token` = NULL,
+                     `locked_at` = NULL
+                 WHERE `id` = :id{$fenceSql}"
             );
-            $stmt->execute([
+            $params = [
                 ':completed' => 'completed',
                 ':trid'      => $targetRecordId,
                 ':now'       => $processedAt,
                 ':id'        => $queueId,
-            ]);
+            ];
+            if ($hasToken) {
+                $params[':processing'] = 'processing';
+                $params[':token'] = $workerToken;
+            }
+            $stmt->execute($params);
+            $updated = $stmt->rowCount() === 1;
 
-            if ($inTransactionCallback !== null) {
+            if ($updated && $inTransactionCallback !== null) {
                 $inTransactionCallback();
             }
 
             if ($startedTx && $this->pdo->inTransaction()) {
                 $this->pdo->commit();
             }
+
+            return $updated;
         } catch (Exception $e) {
             if ($startedTx && $this->pdo->inTransaction()) {
                 $this->pdo->rollBack();

@@ -1,0 +1,197 @@
+{# For full copyright and license information, please see the LICENSE.md file. #}
+
+{#
+  @file resources/templates/engine/record_360/_highlighted_fields_hero.twig
+  @description Renders user-starred Highlighted Fields above the fields widget with UIType-aware visual styles
+               (thumbnail/avatar for image fields, enlarged bold text for string/composite fields, KPI callout
+               for currency/numeric fields, semantic badge pills for status/picklists, entity chips for relations,
+               copyable/callable chips for identifiers/email/phone, and masked placeholders for secrets).
+#}
+{% set hl_keys = highlighted_keys|default([]) %}
+{% set cur_base = current_base|default(base_path|default('')) %}
+{% set mod_name = module.name|default('') %}
+{% set field_map = {} %}
+{% for f in fields|default([]) %}
+    {% set field_map = field_map|merge({(f.fieldKey): f}) %}
+{% endfor %}
+
+{% set resolved_items = [] %}
+{% for hk in hl_keys %}
+    {% set hf = field_map[hk]|default(null) %}
+    {% if hf is not null and mod_name != '' and can_field(mod_name, hf.fieldKey, 'read') %}
+        {% set resolved_items = resolved_items|merge([hf]) %}
+    {% endif %}
+{% endfor %}
+
+{% if resolved_items|length > 0 %}
+<div class="engine-r360-highlighted-hero d-flex flex-column gap-2 pt-2 mt-2 border-top"
+     data-r360-highlighted-hero="1">
+    {% for f in resolved_items %}
+        {% set fk = f.fieldKey %}
+        {% set uid = f.uitypeId|default(0) %}
+        {% set uname = f.uitypeName|default('') %}
+        {% set raw_val = record[fk]|default('') %}
+        {% set str_val = (raw_val is iterable ? '' : (raw_val ~ ''))|trim %}
+        {% set f_lbl = (f.label is not empty ? f.label|trans('field') : fk|trans('field'))
+            |default(f.label|default(fk)) %}
+
+        {# 1. Secret / Password Masking (1008, 1030) #}
+        {% if uid in [1008, 1030] or uname in ['password', 'password_input', 'encrypted_secret']
+            or fk in ['password', 'password_hash'] %}
+            <div class="engine-r360-hl-item d-flex align-items-center justify-content-between gap-2"
+                 data-hl-field="{{ fk|e('html_attr') }}">
+                <span class="text-body-secondary fs-xs fw-medium">{{ f_lbl|e('html') }}</span>
+                <span class="font-monospace text-secondary small">••••••••</span>
+            </div>
+
+        {# 2. Image / Logo / Avatar Thumbnail (6012, 8003) #}
+        {% elseif uid in [6012, 8003] or uname in ['avatar_picker', 'multi_image', 'images_gallery']
+            or fk in ['logo', 'avatar', 'photo', 'image'] %}
+            {% if str_val != '' %}
+                <div class="engine-r360-hl-media d-flex align-items-center gap-2"
+                     data-hl-field="{{ fk|e('html_attr') }}">
+                    <span class="engine-r360-hl-thumb flex-shrink-0 overflow-hidden">
+                        {% if str_val starts with '/assets/' %}
+                            <img src="{{ asset(str_val)|e('html_attr') }}"
+                                 alt="{{ f_lbl|e('html_attr') }}"
+                                 class="w-100 h-100 object-fit-cover">
+                        {% elseif str_val starts with '/uploads/' or str_val starts with '/storage/' %}
+                            <img src="{{ (cur_base ~ str_val)|e('html_attr') }}"
+                                 alt="{{ f_lbl|e('html_attr') }}"
+                                 class="w-100 h-100 object-fit-cover">
+                        {% elseif str_val starts with 'bi-' or str_val starts with 'bi ' %}
+                            {% set ic = str_val starts with 'bi ' ? str_val : ('bi ' ~ str_val) %}
+                            <i class="{{ ic|e('html_attr') }}" aria-hidden="true"></i>
+                        {% else %}
+                            <i class="bi bi-image" aria-hidden="true"></i>
+                        {% endif %}
+                    </span>
+                    <span class="text-body-secondary fs-xs fw-medium text-truncate">{{ f_lbl|e('html') }}</span>
+                </div>
+            {% endif %}
+
+        {# 3. Virtual Relation Omnibox (7011) #}
+        {% elseif uid == 7011 or uname == 'virtual_relation_omnibox' %}
+            {% set badges = record[fk ~ '_badges']|default([]) %}
+            {% if badges is iterable and badges|length > 0 %}
+                <div class="engine-r360-hl-item d-flex flex-column gap-1"
+                     data-hl-field="{{ fk|e('html_attr') }}">
+                    <span class="text-body-secondary fs-xs fw-semibold text-uppercase">{{ f_lbl|e('html') }}</span>
+                    <div class="d-flex flex-wrap gap-1">
+                        {% for b in badges %}
+                            {% set b_url = b.url|default('') %}
+                            {% if cur_base and b_url != '' and not (b_url starts with cur_base) %}
+                                {% set b_url = cur_base ~ b_url %}
+                            {% endif %}
+                            {% set b_ic = b.module_icon|default('bi bi-link-45deg') %}
+                            {% set b_lbl = b.label|default('') %}
+                            {% if b_url != '' %}
+                                <a href="{{ b_url|e('html_attr') }}"
+                                   class="engine-r360-parent-chip text-decoration-none">
+                                    <i class="{{ b_ic|e('html_attr') }} text-primary" aria-hidden="true"></i>
+                                    <span class="fw-semibold text-body text-truncate">{{ b_lbl|e('html') }}</span>
+                                </a>
+                            {% else %}
+                                <span class="engine-r360-parent-chip">
+                                    <i class="{{ b_ic|e('html_attr') }} text-primary" aria-hidden="true"></i>
+                                    <span class="fw-semibold text-body text-truncate">{{ b_lbl|e('html') }}</span>
+                                </span>
+                            {% endif %}
+                        {% endfor %}
+                    </div>
+                </div>
+            {% endif %}
+
+        {# 4. Polymorphic & Direct Relations (7001..7010) #}
+        {% elseif uid in [7001, 7002, 7004, 7005, 7007, 7008, 7010]
+            or uname in ['relation_polymorphic', 'relation_1m', 'entity_reference', 'user_reference'] %}
+            {% set rel_lbl = (record[fk ~ '_label']|default(str_val)) ~ '' %}
+            {% set rel_url = (record[fk ~ '_url']|default('')) ~ '' %}
+            {% if cur_base and rel_url != '' and not (rel_url starts with cur_base) %}
+                {% set rel_url = cur_base ~ rel_url %}
+            {% endif %}
+            {% if rel_lbl|trim != '' %}
+                <div class="engine-r360-hl-item d-flex align-items-center justify-content-between gap-2"
+                     data-hl-field="{{ fk|e('html_attr') }}">
+                    <span class="text-body-secondary fs-xs fw-medium text-truncate">{{ f_lbl|e('html') }}</span>
+                    {% set rel_ic = record[fk ~ '_module_icon']|default(f.getIconClass()) %}
+                    {% if rel_url != '' %}
+                        <a href="{{ rel_url|e('html_attr') }}" class="engine-r360-parent-chip text-decoration-none">
+                            <i class="{{ rel_ic|e('html_attr') }} text-primary" aria-hidden="true"></i>
+                            <span class="fw-semibold text-body text-truncate">{{ rel_lbl|e('html') }}</span>
+                        </a>
+                    {% else %}
+                        <span class="engine-r360-parent-chip">
+                            <i class="{{ f.getIconClass()|e('html_attr') }} text-primary" aria-hidden="true"></i>
+                            <span class="fw-semibold text-body text-truncate">{{ rel_lbl|e('html') }}</span>
+                        </span>
+                    {% endif %}
+                </div>
+            {% endif %}
+
+        {# 5. Currency & Numeric KPI Callout (3001, 2001, 2002, 2003) #}
+        {% elseif uid in [3001, 2001, 2002, 2003]
+            or uname in ['currency_amount', 'currency', 'decimal', 'integer', 'percentage'] %}
+            {% if str_val != '' %}
+                {% set disp_num = record[fk ~ '_formatted']|default(str_val) %}
+                <div class="engine-r360-hl-kpi d-flex align-items-center justify-content-between gap-2"
+                     data-hl-field="{{ fk|e('html_attr') }}">
+                    <span class="text-body-secondary fs-xs fw-semibold text-uppercase">{{ f_lbl|e('html') }}</span>
+                    <span class="fs-5 fw-bold text-primary engine-r360-tabular">{{ disp_num|e('html') }}</span>
+                </div>
+            {% endif %}
+
+        {# 6. Picklist / Status / Boolean Semantic Pill (6001, 6010, 6013, 6015, 8001, 8004, 5001) #}
+        {% elseif uid in [6001, 6010, 6013, 6015, 8001, 8004, 5001]
+            or uname in ['single_select', 'picklist', 'badge_status', 'special_access', 'boolean', 'toggle'] %}
+            {% if str_val != '' %}
+                {% set p_col = (record[fk ~ '_color']|default('primary'))|e('html_attr') %}
+                {% set p_lbl = record[fk ~ '_label']|default(str_val|trans('picklist')|default(str_val)) %}
+                <div class="engine-r360-hl-item d-flex align-items-center justify-content-between gap-2"
+                     data-hl-field="{{ fk|e('html_attr') }}">
+                    <span class="text-body-secondary fs-xs fw-medium">{{ f_lbl|e('html') }}</span>
+                    <span class="badge bg-{{ p_col }}-subtle text-{{ p_col }}-emphasis border fw-semibold">
+                        {{ p_lbl|e('html') }}
+                    </span>
+                </div>
+            {% endif %}
+
+        {# 7. Email / Phone / Copyable Identifier (1003, 1004, 1005, 1006) #}
+        {% elseif uid in [1003, 1004, 1005, 1006]
+            or fk in ['email', 'work_email', 'phone', 'mobile', 'nip', 'tax_identifier'] %}
+            {% if str_val != '' %}
+                <div class="engine-r360-hl-item d-flex align-items-center justify-content-between gap-2"
+                     data-hl-field="{{ fk|e('html_attr') }}">
+                    <span class="text-body-secondary fs-xs fw-medium">{{ f_lbl|e('html') }}</span>
+                    {% if uid == 1004 or fk in ['email', 'work_email'] %}
+                        <a href="mailto:{{ str_val|e('html_attr') }}"
+                           class="engine-r360-parent-chip text-decoration-none">
+                            <i class="bi bi-envelope text-primary" aria-hidden="true"></i>
+                            <span class="text-truncate">{{ str_val|e('html') }}</span>
+                        </a>
+                    {% elseif uid == 1003 or fk in ['phone', 'mobile'] %}
+                        <a href="tel:{{ str_val|e('html_attr') }}" class="engine-r360-parent-chip text-decoration-none">
+                            <i class="bi bi-telephone text-primary" aria-hidden="true"></i>
+                            <span class="font-monospace">{{ str_val|e('html') }}</span>
+                        </a>
+                    {% else %}
+                        <button type="button" class="engine-r360-copy-chip"
+                                data-r360-copy="{{ str_val|e('html_attr') }}"
+                                title="{{ ('Copy'|trans('action')|default('Copy')) ~ ': ' ~ str_val }}">
+                            <span class="font-monospace fw-semibold">{{ str_val|e('html') }}</span>
+                            <i class="bi bi-copy text-secondary" aria-hidden="true"></i>
+                        </button>
+                    {% endif %}
+                </div>
+            {% endif %}
+
+        {# 8. Default Text / Virtual Composite Enlarged Bold Typography (1001, 1010, etc.) #}
+        {% elseif str_val != '' %}
+            <div class="engine-r360-hl-heading" data-hl-field="{{ fk|e('html_attr') }}">
+                <div class="text-body-secondary fs-xs fw-medium">{{ f_lbl|e('html') }}</div>
+                <div class="fs-5 fw-bold text-body text-break lh-sm">{{ str_val|e('html') }}</div>
+            </div>
+        {% endif %}
+    {% endfor %}
+</div>
+{% endif %}

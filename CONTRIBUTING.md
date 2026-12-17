@@ -58,9 +58,15 @@ Every change must preserve Ammonly's defense-in-depth invariants; PRs that weake
    composer validate --strict
    composer audit --locked
    php bin/yii system:update --check-schema
+   find src profiles -name "*.php" -print0 | xargs -0 -n1 php -l
    ```
-   Include clear reproduction steps, test coverage for both positive and negative (`401`/`403`/BOLA/`422`) paths, and
-   verification output in your Pull Request description.
+   > **Note on Clean Core Release Packaging (`--no-dev`)**: Public release archives and `ammonly-public` snapshots ship
+   > strictly as a **Clean Core** production tree (`composer install --no-dev`, with `tests/`, `require-dev`, and
+   > internal QA runners intentionally stripped to minimize attack surface and archive footprint). Contributors may
+   > verify PHP syntax (`php -l`), schema parity (`--check-schema`), and runtime reproduction steps locally; when you
+   > submit a PR, core maintainers execute the full automated PHPStan, PHPUnit, MariaDB integration, and 4-tier HTTP
+   > security contract matrix against your branch prior to merge. Include clear reproduction steps for both positive
+   > and negative (`401`/`403`/BOLA/`422`) paths in your Pull Request description.
 
 ---
 

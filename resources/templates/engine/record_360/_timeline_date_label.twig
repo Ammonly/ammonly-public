@@ -1,0 +1,55 @@
+{# For full copyright and license information, please see the LICENSE.md file. #}
+
+{#
+  @file resources/templates/engine/record_360/_timeline_date_label.twig
+  @description Renders a compact, localized date/time or range label from `RelativeTimelineDateFormatter`
+               (e.g. "Dzisiaj od 08:00 do 13:45", "Wczoraj, 16:20", "20 gru, 14:00–15:30").
+#}
+{% set dd = date_desc|default({}) %}
+{% set kind = dd.kind|default('raw') %}
+{% set ts = dd.time_start|default(fallback|default('')) %}
+{% set te = dd.time_end|default('') %}
+{% set m_idx = dd.month_idx|default(0) %}
+{% set em_idx = dd.end_month_idx|default(0) %}
+{% set m_lbl = m_idx > 0 ? (('r360_month_short_' ~ m_idx)|trans('app')|default(m_idx ~ '')) : '' %}
+{% set em_lbl = em_idx > 0 ? (('r360_month_short_' ~ em_idx)|trans('app')|default(em_idx ~ '')) : '' %}
+{% set pad_m = m_idx < 10 ? ('0' ~ m_idx) : (m_idx ~ '') %}
+{% set pad_d = (dd.day|default('')|length == 1) ? ('0' ~ dd.day) : dd.day|default('') %}
+{%- if kind == 'today_range' -%}
+    {{- ('r360_date_today_from_to'|trans('app')|default('Today from %start% to %end%'))
+        |replace({'%start%': ts, '%end%': te}) -}}
+{%- elseif kind == 'today_time' -%}
+    {{- ('r360_date_today_at'|trans('app')|default('Today, %time%'))|replace({'%time%': ts}) -}}
+{%- elseif kind == 'today_all_day' -%}
+    {{- 'r360_date_today_all_day'|trans('app')|default('Today (all day)') -}}
+{%- elseif kind == 'tomorrow_range' -%}
+    {{- ('r360_date_tomorrow_from_to'|trans('app')|default('Tomorrow from %start% to %end%'))
+        |replace({'%start%': ts, '%end%': te}) -}}
+{%- elseif kind == 'tomorrow_time' -%}
+    {{- ('r360_date_tomorrow_at'|trans('app')|default('Tomorrow, %time%'))|replace({'%time%': ts}) -}}
+{%- elseif kind == 'tomorrow_all_day' -%}
+    {{- 'r360_date_tomorrow_all_day'|trans('app')|default('Tomorrow (all day)') -}}
+{%- elseif kind == 'yesterday_range' -%}
+    {{- ('r360_date_yesterday_from_to'|trans('app')|default('Yesterday from %start% to %end%'))
+        |replace({'%start%': ts, '%end%': te}) -}}
+{%- elseif kind == 'yesterday_time' -%}
+    {{- ('r360_date_yesterday_at'|trans('app')|default('Yesterday, %time%'))|replace({'%time%': ts}) -}}
+{%- elseif kind == 'yesterday_all_day' -%}
+    {{- 'r360_date_yesterday_all_day'|trans('app')|default('Yesterday (all day)') -}}
+{%- elseif kind == 'same_year_range' -%}
+    {{- dd.day ~ ' ' ~ m_lbl ~ ', ' ~ ts ~ '–' ~ te -}}
+{%- elseif kind == 'same_year_time' -%}
+    {{- dd.day ~ ' ' ~ m_lbl ~ ', ' ~ ts -}}
+{%- elseif kind == 'same_year_all_day' -%}
+    {{- dd.day ~ ' ' ~ m_lbl -}}
+{%- elseif kind == 'multi_day_same_year' -%}
+    {{- dd.day ~ ' ' ~ m_lbl ~ ' ' ~ ts ~ ' – ' ~ dd.end_day ~ ' ' ~ em_lbl ~ ' ' ~ te -}}
+{%- elseif kind == 'other_year_range' -%}
+    {{- pad_d ~ '.' ~ pad_m ~ '.' ~ dd.year ~ ', ' ~ ts ~ '–' ~ te -}}
+{%- elseif kind == 'other_year_time' -%}
+    {{- pad_d ~ '.' ~ pad_m ~ '.' ~ dd.year ~ ', ' ~ ts -}}
+{%- elseif kind in ['other_year_all_day', 'multi_day_other_year'] -%}
+    {{- pad_d ~ '.' ~ pad_m ~ '.' ~ dd.year -}}
+{%- else -%}
+    {{- fallback|default(ts) -}}
+{%- endif -%}

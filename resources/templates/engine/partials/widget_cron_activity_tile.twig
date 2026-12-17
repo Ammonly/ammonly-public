@@ -28,9 +28,9 @@
      data-widget-type="chart"
      data-cron-id="{{ record_id }}">
 
-    {# Widget Header #}
-    <header class="card-header py-1.5 px-3 bg-body-tertiary d-flex align-items-center
-                   justify-content-between gap-2 border-bottom user-select-none widget-drag-handle">
+    {# Card Header #}
+    <header class="card-header py-2 px-3 bg-body-tertiary d-flex align-items-center
+                   justify-content-between gap-2 border-bottom">
         <div class="d-flex align-items-center gap-1.5 overflow-hidden flex-nowrap me-auto min-w-0">
             <span class="text-primary d-inline-flex align-items-center flex-shrink-0">
                 <i class="bi bi-cpu widget-title-icon fs-5" aria-hidden="true"></i>
@@ -145,20 +145,6 @@
                     data-cron-id="{{ record_id }}">
                 <i class="bi bi-arrow-clockwise" aria-hidden="true"></i>
             </button>
-
-            {# 4. Auto-height Button #}
-            <button type="button"
-                    class="btn btn-icon btn-sm btn-ghost-secondary widget-header-btn js-widget-auto-height"
-                    data-widget-id="widget-cron-activity"
-                    title="{{ 'Fit height'|trans('action')|default('Fit height') }}"
-                    aria-label="{{ 'Fit height'|trans('action')|default('Fit height') }}">
-                <i class="bi bi-arrows-vertical" aria-hidden="true"></i>
-            </button>
-
-            {# 5. Widget Manage Actions Dropdown #}
-            {% include 'engine/partials/widget_header_menu.twig' with {
-                'widget_id': 'widget-cron-activity'
-            } %}
         </div>
     </header>
 

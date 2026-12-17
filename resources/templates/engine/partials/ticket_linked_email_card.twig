@@ -1,14 +1,5 @@
 {# For full copyright and license information, please see the LICENSE.md file. #}
-
-{#
-  @file resources/templates/engine/partials/ticket_linked_email_card.twig
-  @description Linked email messages manager for tickets with action dropdown, live search, sort and modals.
-  @var array|null linked_emails  List of linked email records.
-  @var array|null linked_email   Fallback single linked email record.
-  @var int        record_id      Active ticket record ID.
-  @var array|null ticket_context Ticket context data (ticket_no, subject, contact_email).
-  @var array|null mailboxes      Active user mailboxes.
-#}
+{# @file resources/templates/engine/partials/ticket_linked_email_card.twig #}
 {% set emails_list = linked_emails|default([]) %}
 {% if emails_list is empty and linked_email is defined and linked_email is not null %}
     {% set emails_list = [linked_email] %}
@@ -17,7 +8,7 @@
 <section class="d-flex flex-column h-100 border-0 shadow-none bg-transparent rounded-0"
          id="ticket-linked-emails-panel"
          data-ticket-id="{{ record_id }}"
-         aria-label="Linked messages e-mail">
+         aria-label="{{ 'ticket_emails.panel_aria'|trans('app')|default('Linked email messages') }}">
 
     {# Card Header: Title, Counter & Live Search #}
     <header class="record-subtoolbar extension-card-header px-3 border-bottom d-flex align-items-center
@@ -29,7 +20,7 @@
             </h3>
             <span class="badge bg-primary-subtle text-primary-emphasis rounded-pill ms-1"
                   id="badge-ticket-emails-total-count"
-                  title="Number linked messages e-mail">
+                  title="{{ 'ticket_emails.count_title'|trans('app')|default('Number of linked email messages') }}">
                 {{ emails_list|length }}
             </span>
         </div>
@@ -40,8 +31,9 @@
                     id="btn-rescan-emails-header-{{ record_id }}"
                     data-module="{{ module_name|default('tickets')|e('html_attr') }}"
                     data-record-id="{{ record_id }}"
-                    title="Refresh i link matching maile"
-                    aria-label="Refresh i link matching maile">
+                    title="{{ 'ticket_emails.rescan_title'|trans('app')|default('Refresh and link matching emails') }}"
+                    aria-label="{{ 'ticket_emails.rescan_title'|trans('app')
+                        |default('Refresh and link matching emails') }}">
                 <i class="bi bi-arrow-clockwise fs-5" aria-hidden="true"></i>
             </button>
             {% if emails_list is not empty %}
@@ -52,9 +44,11 @@
                     <input type="search"
                            class="form-control form-control-sm border-start-0 input-ticket-emails-search py-1 px-2"
                            id="input-ticket-emails-search-{{ record_id }}"
-                           placeholder="Search w mailach..."
+                           placeholder="{{ 'ticket_emails.search_placeholder'|trans('app')
+                               |default('Search in emails...') }}"
                            autocomplete="off"
-                           aria-label="Filter linked messages">
+                           aria-label="{{ 'ticket_emails.filter_aria'|trans('app')
+                               |default('Filter linked messages') }}">
                 </div>
             {% endif %}
         </div>
@@ -97,7 +91,7 @@
                         data-module="{{ module_name|default('tickets')|e('html_attr') }}"
                         data-record-id="{{ record_id }}">
                     <i class="bi bi-arrow-clockwise" aria-hidden="true"></i>
-                    <span>Refresh i link</span>
+                    <span>{{ 'ticket_emails.rescan_btn'|trans('app')|default('Refresh and link') }}</span>
                 </button>
             </div>
         </div>
@@ -107,29 +101,38 @@
             <div class="table-responsive">
                 <table class="table table-vcenter table-hover table-nowrap card-table mb-0"
                        id="table-ticket-linked-emails-{{ record_id }}"
-                       aria-label="Lista messages linked ze ticket">
+                       aria-label="{{ 'ticket_emails.table_aria'|trans('app')
+                           |default('List of emails linked to ticket') }}">
                     <thead>
                         <tr class="text-secondary small text-uppercase border-bottom">
                             <th scope="col" class="text-center py-2 px-1 engine-action-col engine-col-w-48"
-                                aria-label="Actions">
+                                aria-label="{{ 'ticket_emails.col_actions'|trans('app')|default('Actions') }}">
                                 <i class="bi bi-gear fs-5" aria-hidden="true"></i>
                             </th>
                             <th scope="col" class="text-center py-2 px-1 text-secondary engine-col-w-36"
-                                title="Kierunek messages" aria-label="Kierunek">#</th>
+                                title="{{ 'ticket_emails.col_direction_title'|trans('app')
+                                    |default('Message direction') }}"
+                                aria-label="{{ 'ticket_emails.col_direction'|trans('app')
+                                    |default('Direction') }}">#</th>
                             <th scope="col" class="cursor-pointer th-ticket-email-sort py-2 px-2"
-                                data-sort-key="from" title="Sort po sender">
-                                <span>Nadawca</span>
+                                data-sort-key="from"
+                                title="{{ 'ticket_emails.sort_sender'|trans('app')|default('Sort by sender') }}">
+                                <span>{{ 'ticket_emails.col_sender'|trans('app')|default('Sender') }}</span>
                                 <i class="bi bi-chevron-expand ms-1 text-secondary small" aria-hidden="true"></i>
                             </th>
                             <th scope="col" class="cursor-pointer th-ticket-email-sort py-2 px-2"
-                                data-sort-key="subject" title="Sort po temacie">
-                                <span>Subject messages</span>
+                                data-sort-key="subject"
+                                title="{{ 'ticket_emails.sort_subject'|trans('app')|default('Sort by subject') }}">
+                                <span>{{ 'ticket_emails.col_subject'|trans('app')|default('Message subject') }}</span>
                                 <i class="bi bi-chevron-expand ms-1 text-secondary small" aria-hidden="true"></i>
                             </th>
-                            <th scope="col" class="py-2 px-2">Odbiorca</th>
+                            <th scope="col" class="py-2 px-2">
+                                {{- 'ticket_emails.col_recipient'|trans('app')|default('Recipient') -}}
+                            </th>
                             <th scope="col" class="cursor-pointer th-ticket-email-sort py-2 px-2"
-                                data-sort-key="date" title="Sort po dacie">
-                                <span>Date</span>
+                                data-sort-key="date"
+                                title="{{ 'ticket_emails.sort_date'|trans('app')|default('Sort by date') }}">
+                                <span>{{ 'ticket_emails.col_date'|trans('app')|default('Date') }}</span>
                                 <i class="bi bi-chevron-expand ms-1 text-secondary small" aria-hidden="true"></i>
                             </th>
                         </tr>
@@ -143,6 +146,8 @@
                                 data-to="{{ email.to_email|default('')|lower|e('html_attr') }}"
                                 data-date="{{ email.received_at|default('')|e('html_attr') }}">
                                 <td class="text-center py-1.5 px-1 engine-action-col text-nowrap">
+                                    {% set row_opt_lbl = 'ticket_emails.row_options'|trans('app', {'id': email.id})
+                                        |default('Options for message #' ~ email.id) %}
                                     <div class="dropdown">
                                         <button type="button"
                                                 class="btn btn-icon btn-ghost-secondary btn-sm p-1 rounded
@@ -152,77 +157,83 @@
                                                 data-bs-boundary="viewport"
                                                 data-bs-popper-config='{"strategy":"fixed"}'
                                                 aria-expanded="false"
-                                                title="Options dla messages #{{ email.id }}"
-                                                aria-label="Options dla messages #{{ email.id }}">
+                                                title="{{ row_opt_lbl|e('html_attr') }}"
+                                                aria-label="{{ row_opt_lbl|e('html_attr') }}">
                                             <i class="bi bi-three-dots-vertical fs-5" aria-hidden="true"></i>
                                         </button>
-                                        <ul class="dropdown-menu dropdown-menu-start
-                                                   shadow border-secondary-subtle p-1 engine-z-1070"
+                                        <ul class="dropdown-menu dropdown-menu-start shadow border-secondary-subtle
+                                                   p-1 engine-z-1070"
                                             aria-labelledby="btn-ticket-email-dots-{{ email.id }}">
                                             <li>
                                                 <button type="button" data-bs-toggle="modal"
-                                                        class="dropdown-item d-flex align-items-center
-                                                               gap-2 py-1.5 px-2 rounded"
+                                                        class="dropdown-item d-flex align-items-center gap-2
+                                                               py-1.5 px-2 rounded"
                                                         data-bs-target="#modal-email-preview-{{ email.id }}">
                                                     <i class="bi bi-eye text-primary fs-5"></i>
-                                                    <span>Preview</span>
+                                                    <span>{{ 'ticket_emails.preview'|trans('app')
+                                                        |default('Preview') }}</span>
                                                 </button>
                                             </li>
                                             <li>
                                                 <button type="button" data-bs-toggle="modal"
-                                                        class="dropdown-item d-flex align-items-center
-                                                               gap-2 py-1.5 px-2 rounded"
+                                                        class="dropdown-item d-flex align-items-center gap-2
+                                                               py-1.5 px-2 rounded"
                                                         data-bs-target="#modal-email-raw-source-{{ email.id }}">
                                                     <i class="bi bi-file-earmark-code text-info fs-5"></i>
-                                                    <span>Oryginalna content</span>
+                                                    <span>{{ 'ticket_emails.raw_source'|trans('app')
+                                                        |default('Original source') }}</span>
                                                 </button>
                                             </li>
                                             <li>
                                                 <button type="button" data-email-id="{{ email.id }}"
                                                         data-ticket-id="{{ record_id }}"
-                                                        class="dropdown-item d-flex align-items-center
-                                                               gap-2 py-1.5 px-2 rounded btn-ticket-email-reply">
+                                                        class="dropdown-item d-flex align-items-center gap-2
+                                                               py-1.5 px-2 rounded btn-ticket-email-reply">
                                                     <i class="bi bi-reply text-secondary fs-5"></i>
-                                                    <span>Reply</span>
+                                                    <span>{{ 'ticket_emails.reply'|trans('app')
+                                                        |default('Reply') }}</span>
                                                 </button>
                                             </li>
                                             <li>
                                                 <button type="button" data-email-id="{{ email.id }}"
                                                         data-ticket-id="{{ record_id }}"
-                                                        class="dropdown-item d-flex align-items-center
-                                                               gap-2 py-1.5 px-2 rounded btn-ticket-email-reply-all">
+                                                        class="dropdown-item d-flex align-items-center gap-2
+                                                               py-1.5 px-2 rounded btn-ticket-email-reply-all">
                                                     <i class="bi bi-reply-all text-secondary fs-5"></i>
-                                                    <span>Reply All</span>
+                                                    <span>{{ 'ticket_emails.reply_all'|trans('app')
+                                                        |default('Reply All') }}</span>
                                                 </button>
                                             </li>
                                             <li>
                                                 <button type="button" data-email-id="{{ email.id }}"
                                                         data-ticket-id="{{ record_id }}"
-                                                        class="dropdown-item d-flex align-items-center
-                                                               gap-2 py-1.5 px-2 rounded btn-ticket-email-forward">
+                                                        class="dropdown-item d-flex align-items-center gap-2
+                                                               py-1.5 px-2 rounded btn-ticket-email-forward">
                                                     <i class="bi bi-forward text-secondary fs-5"></i>
-                                                    <span>Forward</span>
+                                                    <span>{{ 'ticket_emails.forward'|trans('app')
+                                                        |default('Forward') }}</span>
                                                 </button>
                                             </li>
                                             <li>
                                                 <button type="button" data-action="open-ticket-split-modal"
-                                                        data-module="{{
-                                                            module_name|default('tickets')|e('html_attr')
-                                                        }}"
+                                                        data-module="{{ module_name|default('tickets')
+                                                            |e('html_attr') }}"
                                                         data-email-id="{{ email.id }}" data-ticket-id="{{ record_id }}"
-                                                        class="dropdown-item d-flex align-items-center
-                                                               gap-2 py-1.5 px-2 rounded btn-ticket-email-split">
+                                                        class="dropdown-item d-flex align-items-center gap-2
+                                                               py-1.5 px-2 rounded btn-ticket-email-split">
                                                     <i class="bi bi-arrows-angle-expand text-primary fs-5"></i>
-                                                    <span>Split to New Ticket</span>
+                                                    <span>{{ 'ticket_emails.split_ticket'|trans('app')
+                                                        |default('Split to New Ticket') }}</span>
                                                 </button>
                                             </li>
                                             <li>
                                                 <button type="button" data-action="open-webmail-smart-create"
                                                         data-email-id="{{ email.id }}"
-                                                        class="dropdown-item d-flex align-items-center
-                                                               gap-2 py-1.5 px-2 rounded">
+                                                        class="dropdown-item d-flex align-items-center gap-2
+                                                               py-1.5 px-2 rounded">
                                                     <i class="bi bi-magic text-indigo fs-5"></i>
-                                                    <span>Smart Create Record</span>
+                                                    <span>{{ 'ticket_emails.smart_create'|trans('app')
+                                                        |default('Smart Create Record') }}</span>
                                                 </button>
                                             </li>
                                             <li>
@@ -230,68 +241,67 @@
                                                         data-module="tickets" data-record-id="{{ record_id }}"
                                                         data-target-module="emails"
                                                         data-target-record-id="{{ email.id }}"
-                                                        class="dropdown-item d-flex align-items-center
-                                                               gap-2 py-1.5 px-2 rounded">
+                                                        class="dropdown-item d-flex align-items-center gap-2
+                                                               py-1.5 px-2 rounded">
                                                     <i class="bi bi-arrow-left-right text-azure fs-5"></i>
-                                                    <span>Toggle Sync</span>
+                                                    <span>{{ 'ticket_emails.toggle_sync'|trans('app')
+                                                        |default('Toggle Sync') }}</span>
                                                 </button>
                                             </li>
                                             <li><hr class="dropdown-divider my-1"></li>
                                             <li>
-                                                <a class="dropdown-item d-flex align-items-center
-                                                          gap-2 py-1.5 px-2 rounded"
+                                                <a class="dropdown-item d-flex align-items-center gap-2
+                                                          py-1.5 px-2 rounded"
                                                    href="{{ base_path|default('') }}/emails/{{ email.id }}">
                                                     <i class="bi bi-box-arrow-up-right text-secondary fs-5"></i>
-                                                    <span>Open w module Maile</span>
+                                                    <span>{{ 'ticket_emails.open_in_emails'|trans('app')
+                                                        |default('Open in Emails module') }}</span>
                                                 </a>
                                             </li>
                                             <li>
-                                                <button type="button"
-                                                        class="dropdown-item d-flex align-items-center
-                                                               gap-2 py-1.5 px-2 rounded text-danger
-                                                               btn-unlink-ticket-email"
-                                                        data-ticket-id="{{ record_id }}"
+                                                <button type="button" data-ticket-id="{{ record_id }}"
                                                         data-email-id="{{ email.id }}"
-                                                        data-email-subject="{{ email.subject|e('html_attr') }}">
+                                                        data-email-subject="{{ email.subject|e('html_attr') }}"
+                                                        class="dropdown-item d-flex align-items-center gap-2
+                                                               py-1.5 px-2 rounded text-danger btn-unlink-ticket-email">
                                                     <i class="bi bi-link-45deg text-danger fs-5"></i>
                                                     <span>{{ 'Unlink relation'|trans }}</span>
                                                 </button>
                                             </li>
                                         </ul>
                                     </div>
-
-                                    {# Raw data template for instant modal quoting #}
-                                    <script type="application/json" id="ticket-email-raw-data-{{ email.id }}">
-{{ {
-    "id": email.id,
-    "from_email": email.from_email|default(''),
-    "from_name": email.from_name|default(''),
-    "to_email": email.to_email|default(''),
-    "reply_to": email.reply_to|default(''),
-    "subject": email.subject|default(''),
-    "received_at": email.received_at|default(''),
-    "body_text": email.body_text|default(''),
-    "body_html": email.body_html|default('')
-}|json_encode(15)|raw }}
-                                    </script>
+                                    {% set email_raw = {
+                                        "id": email.id, "from_email": email.from_email|default(''),
+                                        "from_name": email.from_name|default(''),
+                                        "to_email": email.to_email|default(''),
+                                        "reply_to": email.reply_to|default(''), "subject": email.subject|default(''),
+                                        "received_at": email.received_at|default(''),
+                                        "body_text": email.body_text|default(''),
+                                        "body_html": email.body_html|default('')
+                                    } %}
+                                    <script type="application/json" id="ticket-email-raw-data-{{ email.id }}">{{
+                                        email_raw|json_encode(15)|raw
+                                    }}</script>
                                 </td>
-
-                                {# Col 2: Direction #}
                                 <td class="text-center py-1.5 px-1 engine-col-w-36">
                                     {% if email.direction == 'inbound' %}
                                         <span class="badge bg-success-subtle text-success-emphasis border
-                                                     border-success-subtle
-                                                     p-1.5 rounded-circle d-inline-flex align-items-center"
-                                              title="Message incoming"
-                                              aria-label="Incoming">
+                                                     border-success-subtle p-1.5 rounded-circle
+                                                     d-inline-flex align-items-center"
+                                              title="{{ 'ticket_emails.incoming_title'|trans('app')
+                                                  |default('Incoming message') }}"
+                                              aria-label="{{ 'ticket_emails.incoming'|trans('app')
+                                                  |default('Incoming') }}">
                                             <i class="bi bi-arrow-down-left" aria-hidden="true"></i>
                                         </span>
                                     {% else %}
                                         <span class="badge bg-primary-subtle text-primary-emphasis border
-                                                     border-primary-subtle
-                                                     p-1.5 rounded-circle d-inline-flex align-items-center"
-                                              title="Message outgoing"
-                                              aria-label="Outgoing">
+                                                     border-primary-subtle p-1.5 rounded-circle
+                                                     d-inline-flex align-items-center"
+                                              title="{{ 'ticket_emails.outgoing_title'|trans('app')
+                                                  |default('Outgoing message') }}"
+                                              aria-label="{{ 'ticket_emails.outgoing'|trans('app')
+                                                  |default('Outgoing') }}">
                                             <i class="bi bi-arrow-up-right" aria-hidden="true"></i>
                                         </span>
                                     {% endif %}
@@ -300,12 +310,10 @@
                                 {# Col 3: Sender #}
                                 <td class="py-1.5 px-2">
                                     <div class="d-flex align-items-center gap-2">
-                                        <span class="avatar avatar-xs rounded-circle
-                                                     bg-primary-subtle text-primary-emphasis fw-bold">
-                                            {{ email.from_name
-                                                ? email.from_name|slice(0, 2)|upper
-                                                : (email.from_email ? email.from_email|slice(0, 2)|upper : 'EM') }}
-                                        </span>
+                                        {% set av_txt = email.from_name ? email.from_name|slice(0, 2)|upper
+                                            : (email.from_email ? email.from_email|slice(0, 2)|upper : 'EM') %}
+                                        <span class="avatar avatar-xs rounded-circle bg-primary-subtle
+                                                     text-primary-emphasis fw-bold">{{ av_txt }}</span>
                                         <div class="d-flex flex-column engine-max-w-180">
                                             <span class="fw-semibold text-body text-truncate">
                                                 {{ email.from_name|default(email.from_email)|e('html') }}
@@ -326,11 +334,14 @@
                                                            text-decoration-none text-truncate cursor-pointer text-start"
                                                     data-bs-toggle="modal"
                                                     data-bs-target="#modal-email-preview-{{ email.id }}">
-                                                {{ email.subject|default('(None tematu)')|e('html') }}
+                                                {{ email.subject|default(
+                                                    'ticket_emails.no_subject'|trans('app')|default('(No subject)')
+                                                )|e('html') }}
                                             </button>
                                             {% if email.has_attachments|default(0) == 1 %}
                                                 <i class="bi bi-paperclip text-body-secondary small"
-                                                   title="Message posiada attachments"
+                                                   title="{{ 'ticket_emails.has_attachments'|trans('app')
+                                                       |default('Message has attachments') }}"
                                                    aria-hidden="true"></i>
                                             {% endif %}
                                         </div>
@@ -365,14 +376,15 @@
         <footer class="card-footer py-2 px-3 bg-body-tertiary border-top
                        d-flex align-items-center justify-content-between">
             <span class="small text-secondary">
-                in total linked: <strong id="ticket-emails-visible-count">{{ emails_list|length }}</strong>
+                {{ 'ticket_emails.total_linked'|trans('app')|default('Total linked:') }}
+                <strong id="ticket-emails-visible-count">{{ emails_list|length }}</strong>
             </span>
             <button type="button"
                     class="btn btn-sm btn-outline-primary d-inline-flex align-items-center gap-1
                            btn-open-ticket-email-picker"
                     data-ticket-id="{{ record_id }}">
                 <i class="bi bi-search" aria-hidden="true"></i>
-                <span>Link kolejny</span>
+                <span>{{ 'ticket_emails.link_another'|trans('app')|default('Link another') }}</span>
             </button>
         </footer>
 

@@ -23,7 +23,7 @@ VALUES
  1, 1, 1),
 (39, 'tax_identifier', 'cmp.tax_identifier', 'Tax ID', 1001,
  1, 1, 0, 0, 0, 0, 30, 3901, NULL, NULL,
- NULL, NULL, NULL, NULL, NULL, NULL, NULL, 'PL1234567890',
+ NULL, NULL, NULL, NULL, '{"format":"tax_id"}', NULL, NULL, 'PL5261040828',
  1, 1, 1),
 (39, 'status', 'cmp.status', 'Status', 6001,
  1, 1, 1, 0, 0, 0, 40, 3901, 51, NULL,

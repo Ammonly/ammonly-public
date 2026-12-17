@@ -306,7 +306,11 @@ final readonly class Fa3XmlSerializerService
                 $pb->addText($dom, $row, $ns, 'line_net_value', (string) ($line['net_amount'] ?? '0.00'));
             }
             if (!$margin->isMarginActive()) {
-                $this->partyBuilder->addText($dom, $row, $ns, 'line_vat_code', (string) ($line['tax_code'] ?? '23'));
+                $rawLineTaxCode = (string) ($line['einvoice_rate_code'] ?? $line['tax_code'] ?? '');
+                $fa3RateCode = \App\Modules\User\Invoices\Domain\Service\Fa3TaxCodeNormalizer::toFa3RateCode(
+                    $rawLineTaxCode
+                );
+                $this->partyBuilder->addText($dom, $row, $ns, 'line_vat_code', $fa3RateCode);
             }
             if (!empty($line['gtu_code'])) {
                 $this->partyBuilder->addText($dom, $row, $ns, 'line_gtu', (string) $line['gtu_code']);

@@ -30,7 +30,7 @@ CREATE TABLE IF NOT EXISTS `p_core_picklist_records` (
     CONSTRAINT `fk_picklist_module`     FOREIGN KEY (`module_id`)
         REFERENCES `p_core_module_records` (`id`) ON DELETE CASCADE,
     KEY `idx_p_core_picklist_records_shared` (`is_shared`)
-) ENGINE=InnoDB AUTO_INCREMENT=1000 DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+) ENGINE=InnoDB AUTO_INCREMENT=1000000 DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 -- Physical Per-Tier Tables for Multi-Tier Architecture
 CREATE TABLE IF NOT EXISTS `h_core_picklist_records` LIKE `p_core_picklist_records`;
@@ -92,7 +92,7 @@ CREATE TABLE IF NOT EXISTS `p_core_picklist_value_records` (
     KEY `idx_picklist_val_owner`        (`owner`),
     CONSTRAINT `fk_picklist_val_parent` FOREIGN KEY (`picklist_id`)
         REFERENCES `p_core_picklist_records` (`id`) ON DELETE CASCADE
-) ENGINE=InnoDB AUTO_INCREMENT=50000 DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+) ENGINE=InnoDB AUTO_INCREMENT=100000000 DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 -- Physical Per-Tier Tables for Multi-Tier Architecture
 CREATE TABLE IF NOT EXISTS `h_core_picklist_value_records` LIKE `p_core_picklist_value_records`;

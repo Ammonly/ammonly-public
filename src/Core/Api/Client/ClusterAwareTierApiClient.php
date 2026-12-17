@@ -9,8 +9,10 @@ namespace App\Core\Api\Client;
 defined('AMMONLY_APP') || exit('Direct script access is forbidden.');
 
 use App\Core\Api\Domain\Model\ApiPlane;
+use App\Core\Security\Cryptography\ActorTokenSigner;
 use App\Core\Security\Cryptography\TierCryptographicSigner;
 use App\Core\Tier\Application\DTO\TierTopologyDto;
+use App\Core\Tier\Application\Service\AppUrlResolver;
 use App\Core\Tier\Application\Service\ClusterPeerKeyStore;
 use App\Core\Tier\Application\Service\TierTopologyService;
 use App\Core\Tier\Domain\Model\AppTier;
@@ -19,6 +21,8 @@ use DomainException;
 use InvalidArgumentException;
 use RuntimeException;
 use UnexpectedValueException;
+use Yiisoft\Session\SessionInterface;
+use Yiisoft\User\CurrentUser;
 
 /**
  * Topology-aware `TierApiClientInterface` routing inter-tier calls across All-in-One and Multi-Server clusters.
@@ -35,6 +39,7 @@ use UnexpectedValueException;
 final readonly class ClusterAwareTierApiClient implements TierApiClientInterface
 {
     private ClusterHttpTransportClient $transportClient;
+    private bool $hasCustomTransport;
 
     public function __construct(
         private AppTier $localTier,
@@ -42,10 +47,14 @@ final readonly class ClusterAwareTierApiClient implements TierApiClientInterface
         private TierTopologyService $topologyService,
         private ClusterPeerKeyStore $peerKeyStore,
         private TierCryptographicSigner $fallbackSigner,
-        string $basePath,
+        private string $basePath,
         ?ClusterHttpTransportClient $transportClient = null,
+        private ?CurrentUser $currentUser = null,
+        private ?ActorTokenSigner $actorSigner = null,
+        private ?SessionInterface $session = null,
     ) {
         $this->transportClient = $transportClient ?? new ClusterHttpTransportClient($basePath, true);
+        $this->hasCustomTransport = $transportClient !== null;
     }
 
     public function get(
@@ -124,7 +133,7 @@ final readonly class ClusterAwareTierApiClient implements TierApiClientInterface
 
         return $topology->topologyMode === 'remote'
             ? $this->buildRemoteHttpClient($targetTier, $topology)
-            : $this->requireLocalClient($targetTier);
+            : ($this->tryBuildContainerIngressHttpClient($targetTier) ?? $this->requireLocalClient($targetTier));
     }
 
     private function assertOneWayTopology(AppTier $targetTier, ?ApiPlane $plane): void
@@ -190,11 +199,93 @@ final readonly class ClusterAwareTierApiClient implements TierApiClientInterface
             baseUrl: $origin,
             signer: $signer,
             activeTier: $this->localTier,
+            currentUser: $this->currentUser,
+            actorSigner: $this->actorSigner,
             timeoutSeconds: 15,
             transportRunner: fn(string $url, array $headers, string $method, ?string $body): array =>
-                $this->dispatchClusterHttp($method, $url, $headers, $body, $tlsPin),
+                $this->dispatchClusterHttp($this->transportClient, $method, $url, $headers, $body, $tlsPin),
             bearerToken: $pairedBearer,
+            session: $this->session,
         );
+    }
+
+    private function tryBuildContainerIngressHttpClient(AppTier $targetTier): ?TierApiClientInterface
+    {
+        $appEnv = strtolower($this->readEnv('APP_ENV'));
+        $rawTierUrl = $this->readEnv('AMMONLY_' . strtoupper($targetTier->value) . '_URL');
+        if (
+            ($appEnv === 'test' && $this->readEnv('AMMONLY_ENABLE_CROSS_TIER_HTTP_IN_TEST') !== '1')
+            || preg_match('#^https?://#i', $rawTierUrl) !== 1
+        ) {
+            return null;
+        }
+        [$baseUrl, $transport] = $this->resolveContainerIngressTarget($rawTierUrl, $targetTier);
+        if ($baseUrl === '') {
+            return null;
+        }
+
+        return new HttpTierApiClient(
+            baseUrl: $baseUrl,
+            signer: $this->fallbackSigner,
+            activeTier: $this->localTier,
+            currentUser: $this->currentUser,
+            actorSigner: $this->actorSigner,
+            timeoutSeconds: 15,
+            transportRunner: fn(string $url, array $headers, string $method, ?string $body): array =>
+                $this->dispatchClusterHttp($transport, $method, $url, $headers, $body, null),
+            session: $this->session,
+        );
+    }
+
+    /** @return array{0: string, 1: ClusterHttpTransportClient} */
+    private function resolveContainerIngressTarget(string $rawUrl, AppTier $targetTier): array
+    {
+        $scheme = strtolower((string) parse_url($rawUrl, PHP_URL_SCHEME));
+        $host = strtolower(trim((string) parse_url($rawUrl, PHP_URL_HOST), '[]'));
+        $port = parse_url($rawUrl, PHP_URL_PORT);
+        $rawPath = rtrim((string) parse_url($rawUrl, PHP_URL_PATH), '/');
+        $cleanPath = preg_replace('#/api/v1(?:/[a-z0-9_-]+)?$#i', '', $rawPath);
+        $mountPath = is_string($cleanPath) && $cleanPath !== '' ? $cleanPath : ('/' . $targetTier->folderName());
+        $portPart = is_int($port) ? (':' . $port) : '';
+        $isInternalAlias = $host !== '' && !str_contains($host, '.') && filter_var($host, FILTER_VALIDATE_IP) === false;
+        if (!$isInternalAlias) {
+            return [$host !== '' ? "{$scheme}://{$host}{$portPart}{$mountPath}" : '', $this->transportClient];
+        }
+        $publicHost = $this->resolvePrimaryPublicDomain();
+        $effectiveHost = $publicHost !== '' ? $publicHost : $host;
+        $transport = $this->transportClient;
+        if (!$this->hasCustomTransport && $publicHost !== '') {
+            $resolvedIp = gethostbyname($host);
+            if ($resolvedIp !== '' && $resolvedIp !== $host && filter_var($resolvedIp, FILTER_VALIDATE_IP) !== false) {
+                $transport = new ClusterHttpTransportClient(
+                    $this->basePath,
+                    true,
+                    dnsResolver: static fn(): array => [$resolvedIp]
+                );
+            }
+        }
+
+        return ["{$scheme}://{$effectiveHost}{$portPart}{$mountPath}", $transport];
+    }
+
+    private function resolvePrimaryPublicDomain(): string
+    {
+        foreach (explode(',', $this->readEnv('ALLOWED_DOMAINS')) as $item) {
+            $candidate = ltrim(strtolower(trim(explode(':', trim($item))[0])), '*.');
+            if ($candidate !== '' && str_contains($candidate, '.')) {
+                return $candidate;
+            }
+        }
+        $fallbackHost = strtolower(trim((string) parse_url(AppUrlResolver::resolveBaseUrl(), PHP_URL_HOST), '[]'));
+
+        return str_contains($fallbackHost, '.') ? $fallbackHost : '';
+    }
+
+    private function readEnv(string $name): string
+    {
+        $val = $_ENV[$name] ?? $_SERVER[$name] ?? getenv($name);
+
+        return is_string($val) ? trim($val) : '';
     }
 
     /**
@@ -202,6 +293,7 @@ final readonly class ClusterAwareTierApiClient implements TierApiClientInterface
      * @return array{status: int, body: string}
      */
     private function dispatchClusterHttp(
+        ClusterHttpTransportClient $transport,
         string $method,
         string $url,
         array $headers,
@@ -209,7 +301,7 @@ final readonly class ClusterAwareTierApiClient implements TierApiClientInterface
         ?string $tlsPin,
     ): array {
         try {
-            return $this->transportClient->send($method, $url, $headers, $body, $tlsPin);
+            return $transport->send($method, $url, $headers, $body, $tlsPin);
         } catch (InvalidArgumentException | UnexpectedValueException | RuntimeException $e) {
             $errBody = (string) json_encode([
                 'success' => false,

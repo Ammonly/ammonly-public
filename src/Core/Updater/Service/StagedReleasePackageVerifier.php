@@ -50,6 +50,9 @@ final readonly class StagedReleasePackageVerifier
         callable $report,
         bool $allowUnsupportedJump = false,
     ): array {
+        if (trim($this->projectRoot) === '') {
+            throw new UpdaterException('Cannot verify release update: invalid project root path.');
+        }
         $detachedVerified = $this->verifyDetachedEnvelopeIfPresent($immutableZip, $immutableSig, $report);
         $report('inspect', 'Validating update archive integrity, TUF envelope, and manifest...');
         $effectiveRing = (new KeyRingRotationService())->verifyEnvelopeAndRotateIfPresent(
@@ -70,6 +73,12 @@ final readonly class StagedReleasePackageVerifier
         $activeTierName = $stateService->getActiveTier()->value;
         $report('validate', sprintf('Validating target %s on tier "%s"...', $manifest->version, $activeTierName));
         $currentVersion = $stateService->resolveCurrentVersion();
+        if ($currentVersion === null || trim($currentVersion) === '') {
+            throw new UpdaterException(
+                'Cannot verify release update: currently installed system version is unreadable from database '
+                . 'and baseline manifest (anti-downgrade fail-close guard).'
+            );
+        }
         $validator = $this->validator ?? new ManifestValidator(
             keyRing: $effectiveRing,
             policy: $this->policy,
@@ -88,11 +97,6 @@ final readonly class StagedReleasePackageVerifier
         }
 
         PostUpdateFinalizerService::verifyArchivePackageBindings($manifest, $immutableZip);
-        KeyRingRotationService::persistRotatedRing(
-            $this->keyRing,
-            $effectiveRing,
-            $this->resolveWritableKeyringPath()
-        );
 
         return [
             'manifest'        => $manifest,
@@ -126,12 +130,5 @@ final readonly class StagedReleasePackageVerifier
         }
 
         return true;
-    }
-
-    private function resolveWritableKeyringPath(): ?string
-    {
-        $path = $this->projectRoot . '/config/updater/keyring.json';
-
-        return is_file($path) && is_writable($path) && is_writable(dirname($path)) ? $path : null;
     }
 }

@@ -1,0 +1,257 @@
+{# For full copyright and license information, please see the LICENSE.md file. #}
+
+{#
+  @file resources/templates/engine/record_360/_modal_customize_fields.twig
+  @description Offcanvas Fields & Section Format Customizer shared by the 360° Record View Left Fields Widget
+               (`view_context = 'detail'`) and Create / Modal Create Forms (`view_context = 'create'`).
+               Persists per `(user_id, module_name)` via `/api/v1/engine/{module}/record-views/{slug}/preferences`.
+#}
+{% set ctx_mode = view_context|default('detail') %}
+{% set slug_val = customizer_view_slug|default(ws.view_slug|default('summary_360')) %}
+{% set scope_key = customizer_id|default((module.name|default('mod')) ~ '-' ~ (record_id|default('create'))) %}
+{% set cur_mode = active_fields_display_mode|default('') %}
+{% set cur_vis = active_visible_fields|default([]) %}
+{% set has_exp_vis = has_explicit_visible_fields|default(false) %}
+{% set cur_hl = active_highlighted_fields|default([]) %}
+{% set cur_hide_empty = active_hide_empty_fields|default(false) %}
+{% set cur_hide_hdr_dups = active_hide_header_duplicates is defined ? active_hide_header_duplicates : true %}
+{% set internal_skip = ['id', 'c_uid', 'c_etag', 'sequence'] %}
+{% if ctx_mode != 'detail' %}
+    {% set internal_skip = internal_skip|merge([
+        'created_at', 'created_by', 'updated_at', 'updated_by', 'special_access'
+    ]) %}
+{% endif %}
+
+{# Order customizable fields: explicit user order first, then remaining authorized fields #}
+{% set auth_fields = [] %}
+{% set auth_map = {} %}
+{% for f in fields|default([]) %}
+    {% set perm_op = ctx_mode == 'detail' ? 'read' : 'write' %}
+    {% if f.fieldKey not in internal_skip and can_field(module.name, f.fieldKey, perm_op) %}
+        {% set auth_fields = auth_fields|merge([f]) %}
+        {% set auth_map = auth_map|merge({(f.fieldKey): f}) %}
+    {% endif %}
+{% endfor %}
+
+{% set ordered_fields = [] %}
+{% set placed_keys = [] %}
+{% if has_exp_vis %}
+    {% for vk in cur_vis %}
+        {% if auth_map[vk] is defined and vk not in placed_keys %}
+            {% set ordered_fields = ordered_fields|merge([auth_map[vk]]) %}
+            {% set placed_keys = placed_keys|merge([vk]) %}
+        {% endif %}
+    {% endfor %}
+{% endif %}
+{% for f in auth_fields %}
+    {% if f.fieldKey not in placed_keys %}
+        {% set ordered_fields = ordered_fields|merge([f]) %}
+        {% set placed_keys = placed_keys|merge([f.fieldKey]) %}
+    {% endif %}
+{% endfor %}
+
+<div class="modal fade engine-r360-fields-customizer"
+     tabindex="-1"
+     id="r360-fields-customizer-{{ scope_key|e('html_attr') }}"
+     data-fields-customizer="1"
+     data-module="{{ module.name|e('html_attr') }}"
+     data-view-slug="{{ slug_val|e('html_attr') }}"
+     data-view-context="{{ ctx_mode|e('html_attr') }}"
+     data-base-path="{{ (current_base|default(base_path|default('')))|e('html_attr') }}"
+     aria-labelledby="r360-fields-cust-title-{{ scope_key|e('html_attr') }}"
+     aria-hidden="true">
+    <div class="modal-dialog modal-lg modal-dialog-centered modal-dialog-scrollable">
+        <div class="modal-content shadow-xl border border-secondary-subtle">
+            <div class="modal-header bg-body-tertiary border-bottom py-2 px-3">
+                <div class="hstack gap-2 min-w-0">
+                    <span class="avatar avatar-xs bg-primary-lt text-primary rounded flex-shrink-0" aria-hidden="true">
+                        <i class="bi bi-sliders"></i>
+                    </span>
+                    <h2 class="modal-title h5 m-0 fw-semibold text-truncate"
+                        id="r360-fields-cust-title-{{ scope_key|e('html_attr') }}">
+                        {{ 'r360_customize_fields_title'|trans('app')|default('Customize Fields & Layout') }}
+                    </h2>
+                </div>
+                <button type="button"
+                        class="btn-close"
+                        data-bs-dismiss="modal"
+                        aria-label="{{ 'close'|trans('action')|default('Close') }}"></button>
+            </div>
+
+            <div class="px-3 py-2 border-bottom bg-body d-flex flex-wrap align-items-center
+                        justify-content-between gap-2">
+                <div class="hstack gap-2 flex-grow-1">
+                    <label class="small fw-semibold text-body-secondary text-nowrap mb-0"
+                           for="r360-fields-mode-select-{{ scope_key|e('html_attr') }}">
+                        {{ 'r360_fields_display_mode_label'|trans('app')|default('Format') }}:
+                    </label>
+                    <select class="form-select form-select-sm w-auto"
+                            id="r360-fields-mode-select-{{ scope_key|e('html_attr') }}"
+                            data-fld-cust-role="display-mode">
+                        <option value="tabs_icons" {{ cur_mode in ['', 'tabs_icons'] ? 'selected' : '' }}>
+                            {{ 'r360_mode_tabs_icons'|trans('app')|default('Tabs with icons') }}
+                        </option>
+                        <option value="tabs_full" {{ cur_mode == 'tabs_full' ? 'selected' : '' }}>
+                            {{ 'r360_mode_tabs_full'|trans('app')|default('Tabs with icons and labels') }}
+                        </option>
+                        <option value="accordion" {{ cur_mode == 'accordion' ? 'selected' : '' }}>
+                            {{ 'r360_mode_accordion'|trans('app')|default('Collapsible sections') }}
+                        </option>
+                        <option value="flat" {{ cur_mode == 'flat' ? 'selected' : '' }}>
+                            {{ 'r360_mode_flat'|trans('app')|default('All fields flat (no sections)') }}
+                        </option>
+                        <option value="highlights_only" {{ cur_mode == 'highlights_only' ? 'selected' : '' }}>
+                            {{ 'r360_mode_highlights_only'|trans('app')|default('Highlighted fields only') }}
+                        </option>
+                    </select>
+
+                    <div class="input-group input-group-sm flex-grow-1">
+                        <span class="input-group-text bg-body-tertiary px-2">
+                            <i class="bi bi-search text-secondary" aria-hidden="true"></i>
+                        </span>
+                        <input type="search"
+                               class="form-control form-control-sm"
+                               data-fld-cust-role="search"
+                               placeholder="{{ 'r360_search_fields_placeholder'|trans('app')
+                                   |default('Filter fields...')|e('html_attr') }}"
+                               aria-label="{{ 'r360_search_fields_placeholder'|trans('app')
+                                   |default('Filter fields...')|e('html_attr') }}">
+                    </div>
+                </div>
+
+                {% if ctx_mode == 'detail' %}
+                    <div class="d-flex flex-wrap align-items-center gap-3 w-100 pt-1 border-top">
+                        <div class="form-check form-switch m-0">
+                            <input class="form-check-input"
+                                   type="checkbox"
+                                   id="r360-hide-hdr-dups-{{ scope_key|e('html_attr') }}"
+                                   data-fld-cust-role="hide-header-duplicates"
+                                   {{ cur_hide_hdr_dups ? 'checked' : '' }}>
+                            <label class="form-check-label fs-xs fw-medium text-nowrap"
+                                   for="r360-hide-hdr-dups-{{ scope_key|e('html_attr') }}">
+                                {{ 'r360_hide_header_duplicates'|trans('app')
+                                    |default('Hide fields shown in header') }}
+                            </label>
+                        </div>
+                        <div class="form-check form-switch m-0">
+                            <input class="form-check-input"
+                                   type="checkbox"
+                                   id="r360-hide-empty-{{ scope_key|e('html_attr') }}"
+                                   data-fld-cust-role="hide-empty"
+                                   {{ cur_hide_empty ? 'checked' : '' }}>
+                            <label class="form-check-label fs-xs fw-medium text-nowrap"
+                                   for="r360-hide-empty-{{ scope_key|e('html_attr') }}">
+                                {{ 'r360_hide_empty_fields'|trans('app')|default('Hide empty fields') }}
+                            </label>
+                        </div>
+                    </div>
+                {% endif %}
+            </div>
+
+            <div class="modal-body p-3">
+                <div class="text-body-secondary fs-xs mb-2 px-1">
+                    {{ 'r360_fields_order_hint'|trans('app')
+                        |default('Drag or use arrows to reorder, toggle visibility, or star fields.') }}
+                </div>
+
+                <div class="engine-fld-cust-grid" data-fld-cust-role="list">
+                    {% set up_lbl = 'r360_move_up'|trans('app')|default('Move up') %}
+                    {% set dn_lbl = 'r360_move_down'|trans('app')|default('Move down') %}
+                    {% for f in ordered_fields %}
+                        {% set fk = f.fieldKey %}
+                        {% set f_lbl = (f.label is not empty ? f.label|trans('field') : fk|trans('field'))
+                            |default(f.label|default(fk)) %}
+                        {% set is_virt = f.uitypeId in [1010, 7011] or f.isVirtualField() %}
+                        {% set def_vis = ctx_mode == 'detail' ? f.isVisibleInDetail() : f.isVisibleInCreate() %}
+                        {% set is_vis = has_exp_vis ? (fk in cur_vis) : def_vis %}
+                        {% set is_hl = fk in cur_hl %}
+                        {% set lock_req = (ctx_mode != 'detail') and f.isMandatory and not is_virt %}
+                        {% if lock_req %}{% set is_vis = true %}{% endif %}
+                        <div class="engine-fld-cust-item js-fld-cust-row"
+                             data-field-key="{{ fk|e('html_attr') }}"
+                             data-field-label="{{ f_lbl|lower|e('html_attr') }}"
+                             data-is-virtual="{{ is_virt ? '1' : '0' }}"
+                             data-is-mandatory="{{ lock_req ? '1' : '0' }}">
+                            <div class="hstack gap-2 min-w-0">
+                                <span class="text-secondary cursor-grab px-1 js-fld-cust-handle" aria-hidden="true">
+                                    <i class="bi bi-grip-vertical"></i>
+                                </span>
+                                <i class="{{ f.getIconClass()|e('html_attr') }} text-primary flex-shrink-0 fs-6"
+                                   aria-hidden="true"></i>
+                                <span class="fs-xs fw-medium text-body text-truncate"
+                                      title="{{ f_lbl|e('html_attr') }}">
+                                    {{ f_lbl|e('html') }}
+                                </span>
+                                {% if lock_req %}
+                                    <span class="text-danger fw-bold fs-xs" aria-hidden="true">*</span>
+                                {% endif %}
+                                {% if is_virt %}
+                                    <span class="badge bg-azure-lt text-azure fs-xs px-1 py-0">
+                                        {{ 'r360_virtual_field_badge'|trans('app')|default('Virtual') }}
+                                    </span>
+                                {% endif %}
+                            </div>
+
+                            <div class="hstack gap-1 flex-shrink-0">
+                                <button type="button"
+                                        class="btn btn-icon btn-xs btn-ghost-secondary js-fld-cust-move"
+                                        data-dir="-1"
+                                        title="{{ up_lbl|e('html_attr') }}"
+                                        aria-label="{{ up_lbl|e('html_attr') }}">
+                                    <i class="bi bi-chevron-up" aria-hidden="true"></i>
+                                </button>
+                                <button type="button"
+                                        class="btn btn-icon btn-xs btn-ghost-secondary js-fld-cust-move"
+                                        data-dir="1"
+                                        title="{{ dn_lbl|e('html_attr') }}"
+                                        aria-label="{{ dn_lbl|e('html_attr') }}">
+                                    <i class="bi bi-chevron-down" aria-hidden="true"></i>
+                                </button>
+                                <button type="button"
+                                        class="btn btn-icon btn-xs {{ is_hl
+                                            ? 'btn-warning text-white active'
+                                            : 'btn-ghost-secondary' }} js-fld-cust-highlight"
+                                        aria-pressed="{{ is_hl ? 'true' : 'false' }}"
+                                        title="{{ 'r360_highlight_field'|trans('app')
+                                            |default('Highlight above fields')|e('html_attr') }}"
+                                        aria-label="{{ 'r360_highlight_field'|trans('app')
+                                            |default('Highlight above fields')|e('html_attr') }}">
+                                    <i class="bi {{ is_hl ? 'bi-star-fill' : 'bi-star' }}" aria-hidden="true"></i>
+                                </button>
+                                <div class="form-check form-switch m-0 ms-1">
+                                    <input class="form-check-input m-0 js-fld-cust-visible"
+                                           type="checkbox"
+                                           aria-label="{{ f_lbl|e('html_attr') }}"
+                                           {{ is_vis ? 'checked' : '' }}
+                                           {{ lock_req ? 'disabled' : '' }}>
+                                </div>
+                            </div>
+                        </div>
+                    {% endfor %}
+                </div>
+            </div>
+
+            <div class="modal-footer border-top py-2 px-3 bg-body-tertiary justify-content-between">
+                <button type="button"
+                        class="btn btn-sm btn-ghost-danger"
+                        data-fld-cust-role="reset">
+                    <i class="bi bi-arrow-counterclockwise me-1" aria-hidden="true"></i>
+                    <span>{{ 'Reset to default'|trans('action')|default('Reset to default') }}</span>
+                </button>
+                <div class="hstack gap-2">
+                    <button type="button"
+                            class="btn btn-sm btn-ghost-secondary"
+                            data-bs-dismiss="modal">
+                        {{ 'cancel'|trans('action')|default('Cancel') }}
+                    </button>
+                    <button type="button"
+                            class="btn btn-sm btn-primary"
+                            data-fld-cust-role="save">
+                        <i class="bi bi-check-lg me-1" aria-hidden="true"></i>
+                        <span>{{ 'save'|trans('action')|default('Save') }}</span>
+                    </button>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>

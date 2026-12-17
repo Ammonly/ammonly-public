@@ -35,12 +35,26 @@
         label: 'Partner'|trans
     }]) %}
 {% endif %}
+{% if supplier is defined and supplier %}
+    {% set linked_items = linked_items|merge([{
+        unlink_type: 'supplier',
+        name: supplier.name,
+        url: supplier.url|default('#'),
+        icon: 'bi-truck',
+        color: 'teal',
+        label: 'suppliers'|trans('module')|default('Supplier'|trans)
+    }]) %}
+{% endif %}
 {% if process %}
     {% set proc_type = process.type|default('project') %}
     {% set proc_meta = {
         project: { icon: 'bi-kanban', color: 'success', label: 'Project'|trans },
         contract: { icon: 'bi-file-earmark-check', color: 'success', label: 'Contract'|trans },
-        opportunity: { icon: 'bi-graph-up-arrow', color: 'success', label: 'Opportunity'|trans }
+        opportunity: { icon: 'bi-graph-up-arrow', color: 'success', label: 'Opportunity'|trans },
+        campaign: {
+            icon: 'bi-megaphone', color: 'success',
+            label: 'campaigns'|trans('module')|default('Campaign'|trans)
+        }
     }[proc_type]|default({ icon: 'bi-kanban', color: 'success', label: 'Project'|trans }) %}
     {% set linked_items = linked_items|merge([{
         unlink_type: 'process',
@@ -53,9 +67,23 @@
 {% endif %}
 {% if subprocess %}
     {% set sub_type = subprocess.type|default('task') %}
-    {% set sub_meta = sub_type == 'ticket'
-        ? { icon: 'bi-ticket-detailed', color: 'warning', label: 'Ticket'|trans }
-        : { icon: 'bi-check2-square', color: 'warning', label: 'Task'|trans } %}
+    {% set sub_meta = {
+        ticket: { icon: 'bi-ticket-detailed', color: 'warning', label: 'Ticket'|trans },
+        task: { icon: 'bi-check2-square', color: 'warning', label: 'Task'|trans },
+        stage: {
+            icon: 'bi-diagram-3', color: 'warning',
+            label: 'project_stages'|trans('module')|default('Stage'|trans)
+        },
+        quote: {
+            icon: 'bi-file-earmark-text', color: 'warning',
+            label: 'quotes'|trans('module')|default('Quote'|trans)
+        },
+        order: { icon: 'bi-bag-check', color: 'warning', label: 'orders'|trans('module')|default('Order'|trans) },
+        invoice: {
+            icon: 'bi-receipt-cutoff', color: 'warning',
+            label: 'invoices'|trans('module')|default('Invoice'|trans)
+        }
+    }[sub_type]|default({ icon: 'bi-check2-square', color: 'warning', label: 'Task'|trans }) %}
     {% set linked_items = linked_items|merge([{
         unlink_type: 'subprocess',
         name: subprocess.name,

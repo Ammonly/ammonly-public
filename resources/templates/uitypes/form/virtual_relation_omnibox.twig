@@ -1,0 +1,206 @@
+{# For full copyright and license information, please see the LICENSE.md file. #}
+
+{#
+  @file resources/templates/uitypes/form/virtual_relation_omnibox.twig
+  @description Virtual Multi-Module Relation Omnibox (UIType 7011).
+               Auto-discovers constituent UIType 7008 fields in the module, searches across all
+               CBAC-authorized target modules in one control, and writes into the constituent 7008 slots.
+#}
+{% types {
+    field: 'object',
+    record?: 'iterable',
+    view_mode?: 'string',
+    is_readonly_mode?: 'bool',
+    fields?: 'iterable',
+    module?: 'object|null',
+    currentModule?: 'object|null',
+    module_name?: 'string',
+    base_path?: 'string'
+} %}
+{% set is_detail_view = view_mode is defined and view_mode == 'detail' %}
+{% set eff_vm = view_mode|default('create') %}
+{% set source_mod_name = module.name|default(currentModule.name|default(module_name|default('calendar'))) %}
+{% set all_fields = (fields is defined and fields is iterable) ? (fields|values) : [] %}
+{% set configured_slot_keys = (field.getCompositeFields is defined) ? (field.getCompositeFields()|values) : [] %}
+
+{% set candidate_slots = all_fields|filter(
+    f => f.fieldKey != field.fieldKey
+        and (f.uitypeName == 'relation_polymorphic' or (f.uitypeId is defined and f.uitypeId == 7008))
+        and (configured_slot_keys is empty or f.fieldKey in configured_slot_keys)
+)|values %}
+
+{% set readable_slots = candidate_slots|filter(f => can_field(source_mod_name, f.fieldKey, 'read'))|values %}
+{% set writable_slots = candidate_slots|filter(
+    f => not f.isReadonly and can_field(source_mod_name, f.fieldKey, 'write')
+)|values %}
+
+{% set prebuilt_badges = record[field.fieldKey ~ '_badges']|default([]) %}
+{% set active_pills = [] %}
+{% if prebuilt_badges is iterable and prebuilt_badges|length > 0 %}
+    {% for b in prebuilt_badges %}
+        {% set b_mod = b.module|default('') %}
+        {% set b_id = b.id|default('') %}
+        {% set b_slot = b.slot_key|default(b.slot|default('')) %}
+        {% if b_mod and b_id %}
+            {% set active_pills = active_pills|merge([{
+                'slot_key': b_slot,
+                'slot_label': b_slot ? (b_slot|trans('field')|default(b_slot)) : '',
+                'module': b_mod,
+                'module_label': b_mod|trans('module')|default(b.module_label|default(b_mod)),
+                'id': b_id,
+                'value': b_mod ~ ':' ~ b_id,
+                'label': b.label|default('#' ~ b_id),
+                'icon': b.icon|default('bi bi-link-45deg'),
+                'linkable': (b.linkable|flag(true)) and tier_has_module(b_mod) and can_view('module', b_mod)
+            }]) %}
+        {% endif %}
+    {% endfor %}
+{% else %}
+    {% for s_field in readable_slots %}
+        {% set s_val = record[s_field.fieldKey]|default(s_field.defaultValue|default('')) %}
+        {% if s_val and ':' in (s_val ~ '') %}
+            {% set parts = (s_val ~ '')|split(':') %}
+            {% set p_mod = parts[0]|default('') %}
+            {% set p_id = parts[1]|default('') %}
+            {% if p_mod and p_id %}
+                {% set p_unlinked = record[s_field.fieldKey ~ '_unlinked']|default(false) %}
+                {% set active_pills = active_pills|merge([{
+                    'slot_key': s_field.fieldKey,
+                    'slot_label': s_field.label|trans('field')|default(s_field.label),
+                    'module': p_mod,
+                    'module_label': p_mod|trans('module')|default(p_mod),
+                    'id': p_id,
+                    'value': p_mod ~ ':' ~ p_id,
+                    'label': record[s_field.fieldKey ~ '_label']|default('#' ~ p_id),
+                    'icon': 'bi bi-link-45deg',
+                    'linkable': (not p_unlinked) and tier_has_module(p_mod) and can_view('module', p_mod)
+                }]) %}
+            {% endif %}
+        {% endif %}
+    {% endfor %}
+{% endif %}
+
+{% set slots_meta = [] %}
+{% for s_field in writable_slots %}
+    {% set s_cat = (s_field.getAllowedRelationModuleCatalog is defined)
+        ? s_field.getAllowedRelationModuleCatalog()
+        : [] %}
+    {% set auth_mods = s_cat
+        |filter(m => tier_has_module(m.name) and can_view('module', m.name))
+        |map(m => {
+            'name': m.name,
+            'icon': m.icon|default('bi bi-link-45deg'),
+            'label': m.name|trans('module')|default(m.name)
+        })
+        |values %}
+    {% if auth_mods is not empty %}
+        {% set is_standalone_visible = (eff_vm == 'detail')
+            ? s_field.isVisibleInDetail()
+            : ((eff_vm == 'edit') ? s_field.isVisibleInEdit() : s_field.isVisibleInCreate()) %}
+        {% set slots_meta = slots_meta|merge([{
+            'slot_key': s_field.fieldKey,
+            'slot_label': s_field.label|trans('field')|default(s_field.label),
+            'standalone_visible': is_standalone_visible,
+            'current_val': record[s_field.fieldKey]|default(s_field.defaultValue|default('')),
+            'modules': auth_mods
+        }]) %}
+    {% endif %}
+{% endfor %}
+
+{% if is_detail_view %}
+    <div class="engine-omnibox-control engine-omnibox-control--readonly js-detail-display-box"
+         data-omnibox-display="{{ field.fieldKey|e('html_attr') }}">
+        {% if active_pills is not empty %}
+            {% for pill in active_pills %}
+                {% if pill.linkable %}
+                    <a href="{{ base_path|default('') }}/{{ pill.module|e('html_attr') }}/{{ pill.id|e('html_attr') }}"
+                       class="badge bg-primary-subtle text-primary-emphasis border border-primary-subtle
+                              d-inline-flex align-items-center gap-1 text-decoration-none fw-medium"
+                       title="{{ pill.module_label|e('html_attr') }}: {{ pill.label|e('html_attr') }}">
+                        <i class="{{ pill.icon|e('html_attr') }}" aria-hidden="true"></i>
+                        <span class="opacity-75">{{ pill.module_label|e('html') }}:</span>
+                        <span class="text-truncate">{{ pill.label|e('html') }}</span>
+                    </a>
+                {% else %}
+                    <span class="badge bg-secondary-subtle text-body-secondary border
+                                 d-inline-flex align-items-center gap-1 fw-medium">
+                        <i class="{{ pill.icon|e('html_attr') }}" aria-hidden="true"></i>
+                        <span class="opacity-75">{{ pill.module_label|e('html') }}:</span>
+                        <span class="text-truncate">{{ pill.label|e('html') }}</span>
+                    </span>
+                {% endif %}
+            {% endfor %}
+        {% else %}
+            <span class="engine-field-value-text text-body-secondary">-</span>
+        {% endif %}
+    </div>
+{% endif %}
+
+{% set omnibox_disabled = (is_readonly_mode|default(false) and not is_detail_view) or (slots_meta is empty) %}
+{% set omnibox_url = '/api/v1/engine/' ~ source_mod_name
+    ~ '/relation-options?field_key=' ~ field.fieldKey ~ '&target_module=all' %}
+
+<div class="engine-relation-omnibox position-relative flex-grow-1{{
+    is_detail_view ? ' d-none js-detail-omnibox-editor' : '' }}"
+     data-omnibox-field="{{ field.fieldKey|e('html_attr') }}"
+     data-source-module="{{ source_mod_name|e('html_attr') }}"
+     data-autocomplete-url="{{ omnibox_url|e('html_attr') }}"
+     data-slots="{{ slots_meta|json_encode(15)|e('html_attr') }}"
+     data-initial-pills="{{ active_pills|json_encode(15)|e('html_attr') }}">
+    {% for s_meta in slots_meta %}
+        {% if not s_meta.standalone_visible and not is_detail_view %}
+            <input type="hidden"
+                   class="js-omnibox-slot-input"
+                   id="field-{{ s_meta.slot_key|e('html_attr') }}"
+                   name="{{ s_meta.slot_key|e('html_attr') }}"
+                   data-slot-key="{{ s_meta.slot_key|e('html_attr') }}"
+                   value="{{ (s_meta.current_val ~ '')|e('html_attr') }}"
+                   {% if omnibox_disabled %}disabled{% endif %}>
+        {% elseif is_detail_view %}
+            <input type="hidden"
+                   class="js-omnibox-slot-input"
+                   data-slot-key="{{ s_meta.slot_key|e('html_attr') }}"
+                   value="{{ (s_meta.current_val ~ '')|e('html_attr') }}"
+                   disabled>
+        {% endif %}
+    {% endfor %}
+
+    <div class="engine-omnibox-control js-omnibox-control">
+        <div class="engine-omnibox-pills js-omnibox-pills">
+            {% for pill in active_pills %}
+                <span class="badge bg-primary-subtle text-primary-emphasis border border-primary-subtle
+                             d-inline-flex align-items-center gap-1 fw-medium engine-omnibox-pill js-omnibox-pill"
+                      data-slot-key="{{ pill.slot_key|e('html_attr') }}"
+                      data-target-module="{{ pill.module|e('html_attr') }}"
+                      data-record-id="{{ pill.id|e('html_attr') }}">
+                    <i class="{{ pill.icon|e('html_attr') }} flex-shrink-0" aria-hidden="true"></i>
+                    <span class="opacity-75 flex-shrink-0">{{ pill.module_label|e('html') }}:</span>
+                    <span class="text-truncate">{{ pill.label|e('html') }}</span>
+                    {% if not omnibox_disabled %}
+                        <button type="button"
+                                class="btn-close btn-close-sm ms-1 p-0 flex-shrink-0 js-omnibox-pill-remove"
+                                data-slot-key="{{ pill.slot_key|e('html_attr') }}"
+                                aria-label="{{ 'clear'|trans('action')|default('Remove')|e('html_attr') }}"></button>
+                    {% endif %}
+                </span>
+            {% endfor %}
+        </div>
+        {% if not omnibox_disabled %}
+            <input type="text"
+                   class="engine-omnibox-input js-omnibox-search-input"
+                   id="field-{{ field.fieldKey|e('html_attr') }}"
+                   size="8"
+                   autocomplete="off"
+                   placeholder="{{ (active_pills is empty
+                       ? (field.placeholder ? field.placeholder|trans('field')
+                           : 'omnibox_relations_placeholder'|trans('app'))
+                           |default('Search company, contact, deal, project, order...')
+                       : ('+' ~ ('add'|trans('action')|default('Add')) ~ '...'))|e('html_attr') }}"
+                   aria-label="{{ field.label|trans('field')|default(field.label)|e('html_attr') }}">
+        {% elseif active_pills is empty %}
+            <span class="text-body-secondary small">-</span>
+        {% endif %}
+    </div>
+
+    <div class="dropdown-menu w-100 shadow-sm p-1 mt-1 js-omnibox-dropdown" role="listbox"></div>
+</div>

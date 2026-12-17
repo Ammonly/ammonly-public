@@ -10,7 +10,7 @@ return [
     'about_category' => 'O kategorii',
     'accessibility_features_heading' => 'Wdrożone ułatwienia dostępności',
     'accessibility_feat_contrast' =>
-        'Przełącznik wysokiego kontrastu WCAG AAA (kontrast >= 7:1, ramki 2px, widoczny fokus 3px, brak rozmyć).',
+        'Przełącznik trybu jasnego i ciemnego ze zweryfikowanym kontrastem WCAG 2.2 AA oraz wyraźnym fokusem.',
     'accessibility_feat_forms' =>
         'Powiązane etykiety pól, komunikaty błędów aria-live, autocomplete oraz pola dotykowe >= 44x44px.',
     'accessibility_feat_keyboard' =>
@@ -20,8 +20,7 @@ return [
         'W przypadku napotkania barier dostępności podczas korzystania ze sklepu prosimy o kontakt:',
     'accessibility_feedback_heading' => 'Kontakt w sprawie dostępności',
     'accessibility_intro' =>
-        'Zapewniamy dostępność cyfrową sklepu zgodnie z Europejskim Aktem o Dostępności (EAA) oraz WCAG 2.2 '
-        . 'AA/AAA.',
+        'Zapewniamy dostępność cyfrową sklepu zgodnie z Europejskim Aktem o Dostępności (EAA) oraz WCAG 2.2 AA.',
     'accessibility_statement_title' => 'Deklaracja dostępności (WCAG 2.2)',
     'account' => 'Konto',
     'account_breadcrumb' => 'Konto',

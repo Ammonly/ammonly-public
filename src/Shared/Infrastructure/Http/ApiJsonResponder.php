@@ -37,6 +37,7 @@ use Yiisoft\DataResponse\Formatter\JsonDataResponseFormatter;
 final readonly class ApiJsonResponder
 {
     public const string JSON_CONTENT_TYPE = 'application/json';
+    public const string PROBLEM_JSON_CONTENT_TYPE = 'application/problem+json';
 
     public function __construct(
         private ResponseFactoryInterface $responseFactory = new Psr17Factory(),
@@ -57,6 +58,7 @@ final readonly class ApiJsonResponder
         int $statusCode = 400,
         mixed $data = null,
         ?string $errorCode = null,
+        ?ServerRequestInterface $request = null,
     ): ResponseInterface {
         [$slug, $defaultCode] = self::resolveStatusSlugAndCode($statusCode);
         $safeMessage = ($statusCode >= 500 && !CentralErrorHandler::isDebugMode())
@@ -67,11 +69,23 @@ final readonly class ApiJsonResponder
             : null;
         $resolvedCode = $errorCode ?? $dataCode ?? $defaultCode;
 
+        if (self::prefersProblemJson($request)) {
+            return $this->problemDetails(
+                title: self::resolveProblemTitle($statusCode),
+                statusCode: $statusCode,
+                detail: $safeMessage,
+                errorCode: $resolvedCode,
+                extensions: $data !== null ? ['details' => $data] : [],
+            );
+        }
+
         return $this->payload([
             'type'         => AppUrlResolver::resolveProblemTypeUrl($slug),
             'title'        => $safeMessage,
+            'detail'       => $safeMessage,
             'status'       => false,
             'success'      => false,
+            'http_status'  => $statusCode,
             'error'        => $safeMessage,
             'message'      => $safeMessage,
             'error_code'   => $resolvedCode,
@@ -86,13 +100,28 @@ final readonly class ApiJsonResponder
     }
 
     /** @param array<string, mixed> $errors */
-    public function validation(array $errors, string $message = 'Validation failed'): ResponseInterface
-    {
+    public function validation(
+        array $errors,
+        string $message = 'Validation failed',
+        ?ServerRequestInterface $request = null,
+    ): ResponseInterface {
+        if (self::prefersProblemJson($request)) {
+            return $this->problemDetails(
+                title: 'Unprocessable Content',
+                statusCode: 422,
+                detail: $message,
+                errorCode: 'VALIDATION_FAILED',
+                extensions: ['invalid_params' => $errors, 'errors' => $errors],
+            );
+        }
+
         return $this->payload([
             'type'           => AppUrlResolver::resolveProblemTypeUrl('validation-error'),
             'title'          => $message,
+            'detail'         => $message,
             'status'         => false,
             'success'        => false,
+            'http_status'    => 422,
             'error'          => $message,
             'message'        => $message,
             'error_code'     => 'VALIDATION_FAILED',
@@ -105,6 +134,36 @@ final readonly class ApiJsonResponder
             'invalid_params' => $errors,
             'errors'         => $errors,
         ], 422);
+    }
+
+    /**
+     * Emits a strict RFC 9457 Problem Details (`application/problem+json`) response with integer `status`.
+     *
+     * @param array<string, mixed> $extensions
+     */
+    public function problemDetails(
+        string $title,
+        int $statusCode = 400,
+        ?string $detail = null,
+        string $type = 'about:blank',
+        ?string $errorCode = null,
+        array $extensions = [],
+    ): ResponseInterface {
+        $problem = ['type' => $type, 'title' => $title, 'status' => $statusCode];
+        if ($detail !== null && $detail !== '') {
+            $problem['detail'] = $detail;
+        }
+        if ($errorCode !== null && $errorCode !== '') {
+            $problem['error_code'] = $errorCode;
+        }
+        foreach ($extensions as $k => $v) {
+            if (!isset($problem[$k])) {
+                $problem[$k] = $v;
+            }
+        }
+
+        return $this->payload($problem, $statusCode)
+            ->withHeader('Content-Type', self::PROBLEM_JSON_CONTENT_TYPE);
     }
 
     public function statusMessage(
@@ -186,21 +245,29 @@ final readonly class ApiJsonResponder
                 => MfaStepUpResponseBuilder::buildFromException($this->responseFactory, $e, $request),
             $e instanceof ModuleNotFoundException,
             $e instanceof RecordNotFoundException
-                => $this->error($e->getMessage(), 404, null, 'RESOURCE_NOT_FOUND'),
+                => $this->error($e->getMessage(), 404, null, 'RESOURCE_NOT_FOUND', $request),
             $e instanceof RemoteInstanceApiException && $e->getCode() === 404
-                => $this->error('The resource does not exist on the target tier.', 404, null, 'RESOURCE_NOT_FOUND'),
+                => $this->error(
+                    'The resource does not exist on the target tier.',
+                    404,
+                    null,
+                    'RESOURCE_NOT_FOUND',
+                    $request
+                ),
             $e instanceof PermissionDeniedException
-                => $this->error($e->getMessage(), 403, null, 'PERMISSION_DENIED'),
+                => $this->error($e->getMessage(), 403, null, 'PERMISSION_DENIED', $request),
             $e instanceof StructureReassignRequiredException
-                => $this->error($e->getMessage(), 422, null, 'STRUCTURE_REASSIGN_REQUIRED'),
+                => $this->error($e->getMessage(), 422, null, 'STRUCTURE_REASSIGN_REQUIRED', $request),
             $e instanceof ValidationException
-                => $this->validation($e->getErrors()),
-            default => $this->buildInternalServerErrorResponse($e),
+                => $this->validation($e->getErrors(), 'Validation failed', $request),
+            default => $this->buildInternalServerErrorResponse($e, $request),
         };
     }
 
-    private function buildInternalServerErrorResponse(Throwable $e): ResponseInterface
-    {
+    private function buildInternalServerErrorResponse(
+        Throwable $e,
+        ?ServerRequestInterface $request = null,
+    ): ResponseInterface {
         error_log(sprintf(
             '[ApiJsonResponder] HTTP 500 (%s): %s in %s:%d',
             $e::class,
@@ -215,8 +282,35 @@ final readonly class ApiJsonResponder
                 : 'Server error: ' . DatabaseErrorSanitizer::sanitizeServerException($e),
             500,
             null,
-            'INTERNAL_SERVER_ERROR'
+            'INTERNAL_SERVER_ERROR',
+            $request
         );
+    }
+
+    private static function prefersProblemJson(?ServerRequestInterface $request): bool
+    {
+        if ($request === null) {
+            return false;
+        }
+
+        return str_contains(strtolower($request->getHeaderLine('Accept')), self::PROBLEM_JSON_CONTENT_TYPE);
+    }
+
+    private static function resolveProblemTitle(int $statusCode): string
+    {
+        return match ($statusCode) {
+            400 => 'Bad Request',
+            401 => 'Unauthorized',
+            403 => 'Forbidden',
+            404 => 'Not Found',
+            405 => 'Method Not Allowed',
+            409 => 'Conflict',
+            413 => 'Content Too Large',
+            415 => 'Unsupported Media Type',
+            422 => 'Unprocessable Content',
+            429 => 'Too Many Requests',
+            default => 'Internal Server Error',
+        };
     }
 
     /** @return array{0: string, 1: string} */

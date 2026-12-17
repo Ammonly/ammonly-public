@@ -21,7 +21,26 @@
     and not cmd_locked_other
     and not cmd_sys_ro
     and can_action('edit', module.name) %}
-{% set cmd_has_docs = cmd_id > 0 and (module.supportsDocumentActions() or has_pdf_templates|default(false)) %}
+{% set cmd_has_docs = cmd_id > 0
+    and has_pdf_templates|default(false)
+    and can_action('export_pdf', module.name) %}
+{% set is_r360_detail = cmd_mode == 'detail'
+    and cmd_id > 0
+    and is_custom_record_view|default(false)
+    and workspace_360 is defined
+    and workspace_360 is not null %}
+{% if is_r360_detail %}
+    {% if quick_status_context|default(null) is not empty or manual_workflows|default([]) is not empty %}
+        {% include 'engine/partials/record_quick_status_actions.twig' with {
+            'module': module,
+            'record': record,
+            'record_id': cmd_id,
+            'quick_status_context': quick_status_context|default(null),
+            'manual_workflows': manual_workflows|default([]),
+            'current_level': current_level|default(null)
+        } %}
+    {% endif %}
+{% else %}
 <header class="card shadow-xs border-secondary-subtle mb-2 px-3 py-2 record-command-header"
         id="record-command-header-{{ module.name|e('html_attr') }}-{{ cmd_id|e('html_attr') }}"
         data-amm-command-header="{{ cmd_mode|e('html_attr') }}"
@@ -33,7 +52,7 @@
                 <i class="{{ module.getIconClass()|e('html_attr') }}" aria-hidden="true"></i>
             </span>
             <div class="min-w-0">
-                <div class="d-flex align-items-center gap-1.5 flex-wrap">
+                <div class="d-flex align-items-center gap-2 flex-wrap">
                     <span class="extra-small text-uppercase fw-semibold text-body-secondary">
                         {{ module.label|trans('module')|default(module.label)|e('html') }}
                     </span>
@@ -56,54 +75,45 @@
             </div>
         </div>
 
-        <div class="hstack gap-1.5 flex-wrap">
-            {% if cmd_has_docs and cmd_mode == 'detail' %}
-                <div class="btn-group btn-group-sm" role="group"
-                     aria-label="{{ 'Document actions'|trans('app')|default('Document actions') }}">
-                    <button type="button"
-                            class="btn btn-outline-secondary"
-                            hx-get="{{ base_path|default('') }}/htmx/pdf/{{
-                                module.name|lower|e('html_attr') }}/print-modal/{{ cmd_id }}"
-                            hx-target="#modal-print-record-container"
-                            hx-swap="innerHTML"
-                            title="{{ 'Print'|trans }}">
-                        <i class="bi bi-printer" aria-hidden="true"></i>
-                    </button>
-                    <button type="button"
-                            class="btn btn-outline-secondary text-danger-emphasis"
-                            hx-get="{{ base_path|default('') }}/htmx/pdf/{{
-                                module.name|lower|e('html_attr') }}/print-modal/{{ cmd_id }}?action=download"
-                            hx-target="#modal-print-record-container"
-                            hx-swap="innerHTML"
-                            title="{{ 'Download PDF'|trans }}">
-                        <i class="bi bi-file-earmark-pdf" aria-hidden="true"></i>
-                    </button>
-                </div>
-            {% endif %}
+        {% if cmd_mode == 'detail' and (cmd_has_docs or cmd_can_edit) %}
+            <div class="hstack gap-2 flex-wrap">
+                {% if cmd_has_docs %}
+                    <div class="btn-group btn-group-sm" role="group"
+                         aria-label="{{ 'Document actions'|trans('app')|default('Document actions') }}">
+                        <button type="button"
+                                class="btn btn-outline-secondary"
+                                hx-get="{{ base_path|default('') }}/htmx/pdf/{{
+                                    module.name|lower|e('html_attr') }}/print-modal/{{ cmd_id }}"
+                                hx-target="#modal-print-record-container"
+                                hx-swap="innerHTML"
+                                title="{{ 'Print'|trans }}"
+                                aria-label="{{ 'Print'|trans }}">
+                            <i class="bi bi-printer" aria-hidden="true"></i>
+                        </button>
+                        <button type="button"
+                                class="btn btn-outline-secondary text-danger-emphasis"
+                                hx-get="{{ base_path|default('') }}/htmx/pdf/{{
+                                    module.name|lower|e('html_attr') }}/print-modal/{{ cmd_id }}?action=download"
+                                hx-target="#modal-print-record-container"
+                                hx-swap="innerHTML"
+                                title="{{ 'Download PDF'|trans }}"
+                                aria-label="{{ 'Download PDF'|trans }}">
+                            <i class="bi bi-file-earmark-pdf" aria-hidden="true"></i>
+                        </button>
+                    </div>
+                {% endif %}
 
-            {% if cmd_id > 0 and module.isWritable() %}
-                <div class="btn-group btn-group-sm" role="group"
-                     aria-label="{{ 'Record workspace mode'|trans('app')|default('Record workspace mode') }}">
-                    <a {{ amm_nav(module, 'detail', cmd_id, {
-                           'tab': active_record_tab|default(null),
+                {% if cmd_can_edit %}
+                    <a {{ amm_nav(module, 'edit', cmd_id, {
                            'return_url': return_url|default(null)
                        }) }}
-                       class="btn {{ cmd_mode == 'detail' ? 'btn-primary active' : 'btn-outline-secondary' }}">
-                        <i class="bi bi-eye me-1" aria-hidden="true"></i>
-                        <span>{{ 'details'|trans('action')|default('Details') }}</span>
+                       class="btn btn-sm btn-primary d-inline-flex align-items-center gap-1">
+                        <i class="bi bi-pencil-square" aria-hidden="true"></i>
+                        <span>{{ 'edit'|trans('action')|default('Edit') }}</span>
                     </a>
-                    {% if cmd_can_edit %}
-                        <a {{ amm_nav(module, 'edit', cmd_id, {
-                               'return_url': return_url|default(null)
-                           }) }}
-                           class="btn {{ cmd_mode == 'edit' ? 'btn-primary active' : 'btn-outline-secondary' }}">
-                            <i class="bi bi-pencil-square me-1" aria-hidden="true"></i>
-                            <span>{{ 'edit'|trans('action')|default('Edit') }}</span>
-                        </a>
-                    {% endif %}
-                </div>
-            {% endif %}
-        </div>
+                {% endif %}
+            </div>
+        {% endif %}
     </div>
 
     {% if cmd_mode == 'detail'
@@ -120,3 +130,4 @@
         </div>
     {% endif %}
 </header>
+{% endif %}

@@ -3,27 +3,22 @@
 "use strict";
 
 /**
- * @file checklist-record-widget.js
- * @description Interactive controller for the Checklist Record Widget (`widget-checklist`)
- *              and Related Checklist Execution Tab (`related_checklist`).
+ * Interactive controller for the Checklist Record Widget (`widget-checklist`) and Related Execution Tab.
  * @module Checklist/RecordWidget
  */
-
 (function () {
     const t = (key, fallback) => String((globalThis.AmmonlyUtils?.t || globalThis.t)?.(key) ?? (fallback ?? key));
-
     const getCsrfToken = () => globalThis.AmmonlyApiClient?.getCsrfToken?.()
         || globalThis.AmmonlyUtils?.getCsrfToken?.()
         || (typeof document !== "undefined"
             ? (document.querySelector?.('meta[name="csrf-token"]')?.getAttribute?.("content")
-                || document.querySelector?.('meta[name="csrf-token"]')?.content || "")
-            : "");
+                || document.querySelector?.('meta[name="csrf-token"]')?.content || "") : "");
 
     function extractApiErrorMessage(json) {
         if (json?.errors && typeof json.errors === "object") {
-            const msgs = Object.values(json.errors).flatMap((val) => {
-                if (Array.isArray(val)) return val.map(String);
-                return val ? [String(val)] : [];
+            const msgs = Object.values(json.errors).flatMap((v) => {
+                if (Array.isArray(v)) return v.map(String);
+                return v ? [String(v)] : [];
             });
             if (msgs.length > 0) return msgs.join(" ");
         }
@@ -86,15 +81,10 @@
         const tabBtnBadge = globalThis.document?.querySelector("#tab-btn-related_checklist .badge");
         if (tabBtnBadge) tabBtnBadge.textContent = String(relations.length);
         if (!relRoot) return;
-
-        const setTxt = (sel, val) => {
-            const el = relRoot.querySelector(sel);
-            if (el) el.textContent = String(val);
-        };
+        const setTxt = (sel, val) => { const el = relRoot.querySelector(sel); if (el) el.textContent = String(val); };
         setTxt('[data-chk-rel-count="all"]', relations.length);
         setTxt('[data-chk-rel-count="completed"]', completedCnt);
         setTxt('[data-chk-rel-count="revoked"]', relations.length - completedCnt);
-
         const tbody = relRoot.querySelector("[data-chk-rel-tbody]");
         if (tbody && globalThis.AmmonlyChecklistRecordRenderers) {
             tbody.innerHTML = globalThis.AmmonlyChecklistRecordRenderers.renderRelationsTableRows(
@@ -105,21 +95,22 @@
 
     function renderAlert(alertWrap, type, message, confirmStageValue) {
         if (!alertWrap) return;
-        if (!message) {
-            alertWrap.classList.add("d-none");
-            alertWrap.innerHTML = "";
-            return;
-        }
-        alertWrap.classList.remove("d-none");
-        alertWrap.innerHTML = globalThis.AmmonlyChecklistRecordRenderers.renderAlertBannerHtml(
-            type, message, confirmStageValue
-        );
+        alertWrap.classList.toggle("d-none", !message);
+        alertWrap.innerHTML = message
+            ? globalThis.AmmonlyChecklistRecordRenderers.renderAlertBannerHtml(type, message, confirmStageValue) : "";
     }
 
     function renderProgressHeader(root, prog) {
+        const total = Number(prog.total_count || 0);
+        const done = Number(prog.completed_count || 0);
         const counterEl = root.querySelector("[data-chk-counter]");
         if (counterEl) {
-            counterEl.textContent = `${Number(prog.completed_count || 0)} / ${Number(prog.total_count || 0)}`;
+            counterEl.textContent = `${done} / ${total}`;
+            if (counterEl.classList.contains("engine-r360-count-circle")) {
+                const isDone = total > 0 && done >= total;
+                counterEl.classList.toggle("engine-r360-count-circle--success", isDone);
+                counterEl.classList.toggle("engine-r360-count-circle--active", !isDone);
+            }
         }
         const pct = Number(prog.percent || 0);
         const pctEl = root.querySelector("[data-chk-percent]");
@@ -154,26 +145,37 @@
         if (menuEl) menuEl.innerHTML = R.renderStageMenuOptions(state.stage_options || [], cur.value);
     }
 
+    function renderStagesBodyHtml(stages, curVal, uiState, canUpdate, isCurrentStageOnly, R) {
+        if (isCurrentStageOnly && R.renderCurrentStageItems) {
+            return R.renderCurrentStageItems(stages, curVal, uiState, canUpdate);
+        }
+        return stages.map((st) => R.renderStageAccordion(st, uiState, canUpdate)).join("");
+    }
+
     function renderWidget(root, state, uiState) {
         const R = globalThis.AmmonlyChecklistRecordRenderers;
         if (!root || !state || !R) return;
 
         const cur = state.current_stage || {};
+        const curVal = String(cur.value || "");
         const canUpdate = Boolean(state.can_update_record);
-        if (cur.value && cur.value !== uiState.lastStageValue) {
-            uiState.openStages.add(String(cur.value));
-            uiState.lastStageValue = String(cur.value);
+        const isCurrentOnly = root.dataset?.chkMode === "current-stage";
+        if (curVal && curVal !== uiState.lastStageValue) {
+            uiState.openStages.add(curVal);
+            uiState.lastStageValue = curVal;
         }
-
-        renderProgressHeader(root, state.progress || {});
+        const stages = state.stages || [];
+        const effectiveProg = isCurrentOnly && R.resolveCurrentStageProgress
+            ? R.resolveCurrentStageProgress(state, curVal)
+            : (state.progress || {});
+        if (isCurrentOnly) root.classList.toggle("d-none", Number(effectiveProg.total_count || 0) === 0);
+        renderProgressHeader(root, effectiveProg);
         renderStageControls(root, state, cur, state.next_stage || null, canUpdate, R);
-        updateFilterCounts(root, state.stages || []);
+        updateFilterCounts(root, stages);
 
         const stagesList = root.querySelector("[data-chk-stages-list]");
         if (stagesList) {
-            stagesList.innerHTML = (state.stages || [])
-                .map((st) => R.renderStageAccordion(st, uiState, canUpdate))
-                .join("");
+            stagesList.innerHTML = renderStagesBodyHtml(stages, curVal, uiState, canUpdate, isCurrentOnly, R);
         }
         syncRelatedTab(state, uiState);
     }
@@ -281,6 +283,7 @@
             renderWidget(root, currentState, uiState);
         }
 
+        function locateItem(id) { locateItemInWidget(root, currentState, uiState, id); }
         const actionHandlers = {
             "toggle-hint": (el, ev) => {
                 ev.stopPropagation();
@@ -319,7 +322,7 @@
                 tabBtn?.click();
                 tabBtn?.scrollIntoView?.({ behavior: "smooth", block: "nearest" });
             },
-            "focus-prereq": (el) => locateItemInWidget(root, currentState, uiState, Number(el.dataset.prereqId || 0)),
+            "focus-prereq": (el) => locateItem(Number(el.dataset.prereqId || 0)),
         };
 
         root.addEventListener("change", async (event) => {
@@ -384,9 +387,9 @@
 
     if (globalThis.document?.readyState === "loading") {
         globalThis.document.addEventListener("DOMContentLoaded", initAll);
-    } else if (globalThis.document) {
-        initAll();
-    }
+    } else if (globalThis.document) initAll();
+    globalThis.document?.addEventListener?.("htmx:afterSwap", initAll);
+    globalThis.document?.addEventListener?.("amm:surfaceSwapped", initAll);
 
     globalThis.AmmonlyChecklistWidget = {
         mountWidget, extractApiErrorMessage, parseInitialState, renderWidget, syncRelatedTab,

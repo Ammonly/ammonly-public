@@ -88,6 +88,12 @@
         drawer.style.bottom = "";
     }
 
+    function resetCenteredModalState(drawer) {
+        if (!drawer.classList.contains("is-centered-modal")) return;
+        drawer.classList.remove("is-centered-modal");
+        document.querySelector(".webmail-compose-modal-backdrop")?.remove();
+    }
+
     /**
      * Closes the active compose drawer.
      */
@@ -99,6 +105,7 @@
                 "show",
                 "is-maximized",
                 "is-popout",
+                "is-centered-modal",
                 "is-moved",
                 "is-dragging"
             );
@@ -119,6 +126,7 @@
             return;
         }
 
+        resetCenteredModalState(drawer);
         resetPopoutState(drawer);
         resetDrawerPosition(drawer);
 
@@ -145,6 +153,7 @@
             return;
         }
 
+        resetCenteredModalState(drawer);
         resetMaximizeState(drawer);
         resetDrawerPosition(drawer);
 

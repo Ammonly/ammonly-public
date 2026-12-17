@@ -13,6 +13,9 @@
         searching: "Searching...",
         ready: "Ready to search",
         foundResults: "Found: {count} results",
+        foundResults_one: "Found: {count} result",
+        foundResults_few: "Found: {count} results",
+        foundResults_many: "Found: {count} results",
         foundOne: "Found: 1 result",
         noResultsTitle: 'No results found for "{term}"',
         noResultsHint: "Try changing the query or using different keywords.",
@@ -172,7 +175,39 @@
         return tr(`module.${cleanName}`, tr(enLabel, enLabel));
     }
 
+    function resolvePluralSuffix(count) {
+        if (typeof globalThis.AmmonlyUtils?.resolvePluralSuffix === "function") {
+            return globalThis.AmmonlyUtils.resolvePluralSuffix(count, getLocale());
+        }
+        const num = Number(count);
+        if (!Number.isFinite(num) || !Number.isInteger(num)) return "many";
+        const abs = Math.abs(num);
+        if (abs === 1) return "one";
+        if (getLocale() === "pl") {
+            const mod10 = abs % 10;
+            const mod100 = abs % 100;
+            if (mod10 >= 2 && mod10 <= 4 && !(mod100 >= 12 && mod100 <= 14)) return "few";
+        }
+        return "many";
+    }
+
+    function tp(key, count, params = {}) {
+        const merged = { count, ...(params || {}) };
+        if (typeof globalThis.AmmonlyUtils?.tp === "function") {
+            const suffix = resolvePluralSuffix(count);
+            const fb = EN_I18N[`${key}_${suffix}`] || EN_I18N[key] || key;
+            return globalThis.AmmonlyUtils.tp(`search.${key}`, count, merged, fb);
+        }
+        const suffix = resolvePluralSuffix(count);
+        const suffixedKey = `${key}_${suffix}`;
+        const defaultFallback = EN_I18N[suffixedKey] || EN_I18N[key] || key;
+        return tr(`search.${suffixedKey}`, tr(defaultFallback, defaultFallback, merged), merged);
+    }
+
     function t(key, params = {}) {
+        if (key === "foundResults" && params && params.count !== undefined) {
+            return tp("foundResults", params.count, params);
+        }
         const defaultFallback = EN_I18N[key] || key;
         return tr(`search.${key}`, tr(defaultFallback, defaultFallback, params), params);
     }
@@ -205,7 +240,9 @@
     globalThis.AmmonlySearchI18n = {
         getLocale,
         getModuleLabel,
+        resolvePluralSuffix,
         t,
+        tp,
         escapeHtml,
         highlightMatch,
     };

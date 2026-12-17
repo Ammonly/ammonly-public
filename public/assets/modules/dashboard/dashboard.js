@@ -90,7 +90,7 @@
 
     function persistWidgetLimitIfGridItem(widgetKey, newLimit) {
         const updatedCard = document.getElementById(`dashboard-widget-${widgetKey}`);
-        const gridItem = updatedCard?.closest('.grid-stack-item');
+        const gridItem = updatedCard?.closest('[data-bento-item="1"], .ammonly-bento-item, .grid-stack-item');
         const relationId = Number.parseInt(gridItem?.getAttribute('gs-id') || '0', 10);
         if (relationId > 0 && globalThis.AmmonlyWidgetManager?.saveWidgetParams) {
             globalThis.AmmonlyWidgetManager.saveWidgetParams('dashboard', relationId, { limit: newLimit });

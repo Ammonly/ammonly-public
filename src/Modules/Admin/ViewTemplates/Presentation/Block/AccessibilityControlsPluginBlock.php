@@ -142,8 +142,8 @@ final readonly class AccessibilityControlsPluginBlock extends AbstractConfigurab
         $darkPressed = !empty($d['is_dark']) ? self::ARIA_PRESSED_TRUE : self::ARIA_PRESSED_FALSE;
 
         return sprintf(
-            '<div class="d-inline-flex align-items-center gap-2 ammonly-plugin-a11y-controls">'
-            . '<button type="button" class="shop-action-pill" id="btn-shop-theme-toggle" '
+            '<div class="d-inline-flex align-items-center gap-1 ammonly-plugin-a11y-controls ammonly-plugin-a11y-shop">'
+            . '<button type="button" class="shop-action-pill shop-theme-toggle" id="btn-shop-theme-toggle" '
             . 'data-shop-theme-toggle="1" %s title="%s" aria-label="%s">'
             . '<i class="bi %s" aria-hidden="true"></i></button></div>',
             $darkPressed,

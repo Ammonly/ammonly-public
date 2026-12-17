@@ -284,12 +284,19 @@
         return html;
     }
 
+    function formatFoundResultsText(t, totalCnt) {
+        const tp = I18n()?.tp;
+        return typeof tp === "function" ? tp("foundResults", totalCnt) : t("foundResults", { count: totalCnt });
+    }
+
     function renderResults(ctx, data, term) {
         const esc = escapeHtmlSafe;
         const t = I18n()?.t || ((k) => k);
         const getLabel = I18n()?.getModuleLabel || ((m, l) => l || m);
         const groups = data.groups || [];
-        if (ctx.metricsBadge) ctx.metricsBadge.textContent = t("foundResults", { count: data.total_results || 0 });
+        if (ctx.metricsBadge) {
+            ctx.metricsBadge.textContent = formatFoundResultsText(t, data.total_results || 0);
+        }
         if (ctx.execTime) ctx.execTime.textContent = `${data.execution_time_ms || 0} ms`;
         if (groups.length === 0) {
             const aiBtnHtml = isAiCopilotAvailable()

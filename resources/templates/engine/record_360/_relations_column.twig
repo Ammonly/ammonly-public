@@ -1,0 +1,355 @@
+{# For full copyright and license information, please see the LICENSE.md file. #}
+
+{#
+  @file resources/templates/engine/record_360/_relations_column.twig
+  @description Right 3/12 CRM Relations Column:
+               1. Interactive Stage-Driven Checklist at the top (when configured for the module),
+               2. Calendar block with circular semantic count badge right after title,
+               3. Compact default-collapsed Related Module Blocks with circular count badge after title,
+                  single-row 2-3 column items, and expanded footer holding financial/hours summary + block settings.
+#}
+{% macro render_rel_card(rel, ctx) %}
+    {% set rel_label = rel.label|trans('module')|default(rel.label) %}
+    {% set rel_items = rel.items|default([]) %}
+    {% set rel_count = rel.total_count|default(rel_items|length) %}
+    {% set is_spotlight = rel.is_highlighted|default(false) %}
+    {% set is_expanded = rel.is_expanded|default(false) %}
+    {% set has_cfg = rel.has_custom_config|default(false) %}
+    {% set block_key = 'relation:' ~ rel.target_module %}
+    {% set cnt_cls = rel_count == 0
+        ? 'engine-r360-count-circle--zero'
+        : (is_spotlight ? 'engine-r360-count-circle--spotlight' : 'engine-r360-count-circle--active') %}
+    {% set create_href = (ctx.base and not (rel.create_url starts with ctx.base))
+        ? (ctx.base ~ rel.create_url) : rel.create_url %}
+    {% set list_href = (ctx.base and not (rel.list_url starts with ctx.base))
+        ? (ctx.base ~ rel.list_url) : rel.list_url %}
+    {% set settings_json = (rel.settings_payload|default({
+        'target_module': rel.target_module,
+        'label': rel_label,
+        'status_field': '',
+        'statuses': [],
+        'filters': [],
+        'available_columns': [],
+        'active_config': {'filter_id': 0, 'status': '', 'limit': 5, 'columns': []}
+    }))|json_encode(15) %}
+
+    <section class="card shadow-sm border-secondary-subtle engine-r360-rel-block{{
+                 rel_count == 0 ? ' engine-r360-rel-block--empty' : '' }}{{
+                 is_spotlight ? ' engine-r360-rel-block--spotlight' : '' }}"
+             data-r360-relation-block="{{ rel.target_module|e('html_attr') }}"
+             data-r360-block-key="{{ block_key|e('html_attr') }}"
+             data-r360-spotlight="{{ is_spotlight ? '1' : '0' }}">
+        <div class="card-header engine-r360-rel-hdr d-flex align-items-center justify-content-between gap-1.5{{
+            not is_expanded ? ' border-bottom-0' : '' }}">
+            <div class="d-flex align-items-center gap-1.5 min-w-0 flex-grow-1 cursor-pointer js-r360-collapse-trigger"
+                 data-block-key="{{ block_key|e('html_attr') }}">
+                <span class="engine-r360-block-icon engine-r360-block-icon--sm {{ is_spotlight
+                    ? 'bg-warning-lt text-warning' : 'bg-primary-lt text-primary' }}" aria-hidden="true">
+                    <i class="{{ rel.icon_class|default('bi bi-folder2')|e('html_attr') }}"></i>
+                </span>
+                <h2 class="m-0 fw-semibold text-body text-truncate engine-r360-rel-title"
+                    title="{{ rel_label|e('html_attr') }}">
+                    {{ rel_label|e('html') }}
+                </h2>
+                <span class="engine-r360-count-circle {{ cnt_cls }}">{{ rel_count }}</span>
+                {% if is_spotlight %}
+                    <i class="bi bi-star-fill text-warning fs-xs flex-shrink-0" aria-hidden="true"></i>
+                {% endif %}
+            </div>
+
+            <div class="d-flex align-items-center gap-0.5 flex-shrink-0">
+                {% if rel.can_create|default(false) %}
+                    <button type="button"
+                            class="btn btn-icon btn-xs btn-ghost-primary js-r360-open-modal"
+                            data-modal-url="{{ create_href|e('html_attr') }}"
+                            data-target-module="{{ rel.target_module|e('html_attr') }}"
+                            data-prefill-field="{{ rel.target_field_key|default('')|e('html_attr') }}"
+                            data-prefill-value="{{ ctx.record_id|e('html_attr') }}"
+                            title="{{ ('+ ' ~ rel_label)|e('html_attr') }}"
+                            aria-label="{{ ('+ ' ~ rel_label)|e('html_attr') }}">
+                        <i class="bi bi-plus-lg" aria-hidden="true"></i>
+                    </button>
+                {% endif %}
+                <button type="button"
+                        class="btn btn-icon btn-xs btn-ghost-secondary js-r360-collapse-btn"
+                        data-block-key="{{ block_key|e('html_attr') }}"
+                        aria-expanded="{{ is_expanded ? 'true' : 'false' }}"
+                        title="{{ ctx.lbl_toggle|e('html_attr') }}"
+                        aria-label="{{ ctx.lbl_toggle|e('html_attr') }}">
+                    <i class="bi {{ is_expanded ? 'bi-chevron-up' : 'bi-chevron-down' }}" aria-hidden="true"></i>
+                </button>
+            </div>
+        </div>
+
+        <div class="js-r360-block-body{{ not is_expanded ? ' d-none' : '' }}"
+             data-block-body="{{ block_key|e('html_attr') }}">
+            {% if rel_items|length > 0 %}
+                <div class="card-body p-0 divide-y">
+                    {% for item in rel_items %}
+                        {% set item_url = (ctx.base and not (item.url starts with ctx.base))
+                            ? (ctx.base ~ item.url) : item.url %}
+                        {% set sec_cells = item.secondary_cells|default([]) %}
+                        <div class="engine-r360-single-row-item">
+                            <a href="{{ item_url|e('html_attr') }}"
+                               class="engine-r360-row-primary fw-medium text-body text-decoration-none text-truncate"
+                               title="{{ (item.primary_text|default(item.title))|e('html_attr') }}">
+                                {{ (item.primary_text|default(item.title))|e('html') }}
+                            </a>
+                            <div class="d-flex align-items-center gap-1 flex-shrink-0">
+                                {% for cell in sec_cells %}
+                                    {% if cell.is_status|default(false) %}
+                                        <span class="badge bg-secondary-subtle text-secondary-emphasis
+                                                     engine-r360-row-badge text-truncate">
+                                            {{ cell.text|trans('picklist')|default(cell.text)|e('html') }}
+                                        </span>
+                                    {% else %}
+                                        <span class="engine-r360-row-meta text-truncate{{ cell.is_numeric|default(false)
+                                            ? ' engine-r360-tabular fw-medium text-body'
+                                            : ' text-body-secondary' }}">
+                                            {{ cell.text|e('html') }}
+                                        </span>
+                                    {% endif %}
+                                {% endfor %}
+                                {% if item.email|default('') != '' and sec_cells|length < 2 %}
+                                    <button type="button"
+                                            class="btn btn-icon btn-xs btn-ghost-secondary"
+                                            data-r360-action="compose-email"
+                                            data-email-to="{{ item.email|e('html_attr') }}"
+                                            data-module="{{ ctx.mod_name|e('html_attr') }}"
+                                            data-record-id="{{ ctx.record_id|e('html_attr') }}"
+                                            title="{{ item.email|e('html_attr') }}"
+                                            aria-label="{{ item.email|e('html_attr') }}">
+                                        <i class="bi bi-envelope" aria-hidden="true"></i>
+                                    </button>
+                                {% endif %}
+                                {% if item.phone|default('') != '' and sec_cells|length < 2 %}
+                                    <a href="tel:{{ item.phone|e('html_attr') }}"
+                                       class="btn btn-icon btn-xs btn-ghost-secondary"
+                                       title="{{ item.phone|e('html_attr') }}"
+                                       aria-label="{{ item.phone|e('html_attr') }}">
+                                        <i class="bi bi-telephone" aria-hidden="true"></i>
+                                    </a>
+                                {% endif %}
+                            </div>
+                        </div>
+                    {% endfor %}
+                </div>
+            {% else %}
+                <div class="px-2.5 py-2 text-body-secondary fs-xs">
+                    {{ (has_cfg ? ctx.lbl_empty_filtered : ctx.lbl_empty)|e('html') }}
+                </div>
+            {% endif %}
+
+            {# Expanded Block Footer: Amount / Hours Summary + Show All Link + Block Settings Trigger #}
+            <div class="card-footer engine-r360-rel-footer d-flex align-items-center justify-content-between gap-2">
+                <div class="d-flex align-items-center gap-2 flex-wrap min-w-0">
+                    {% if rel.total_amount is defined and rel.total_amount is not null and rel_count > 0 %}
+                        <span class="fs-xs fw-semibold text-primary engine-r360-tabular">
+                            Σ {{ rel.total_amount|user_number(2) }}
+                        </span>
+                    {% elseif rel.total_hours is defined and rel.total_hours is not null and rel_count > 0 %}
+                        <span class="fs-xs fw-medium text-body-secondary engine-r360-tabular">
+                            ⏱ {{ rel.total_hours|user_number(1) }} h
+                        </span>
+                    {% endif %}
+                    {% if rel_count > (rel_items|length) %}
+                        <a href="{{ list_href|e('html_attr') }}"
+                           class="fs-xs fw-medium text-primary text-decoration-none d-inline-flex align-items-center">
+                            <span>{{ ctx.lbl_show_all|e('html') }} ({{ rel_count }})</span>
+                            <i class="bi bi-arrow-right-short" aria-hidden="true"></i>
+                        </a>
+                    {% endif %}
+                </div>
+                <button type="button"
+                        class="btn btn-xs {{ has_cfg
+                            ? 'btn-ghost-primary text-primary fw-semibold'
+                            : 'btn-ghost-secondary' }} d-inline-flex align-items-center gap-1 py-0.5 px-1.5
+                            flex-shrink-0 js-r360-block-settings-btn"
+                        data-target-module="{{ rel.target_module|e('html_attr') }}"
+                        data-block-label="{{ rel_label|e('html_attr') }}"
+                        data-block-settings="{{ settings_json|e('html_attr') }}"
+                        title="{{ ctx.lbl_settings|e('html_attr') }}"
+                        aria-label="{{ ctx.lbl_settings|e('html_attr') }}">
+                    <i class="bi bi-sliders" aria-hidden="true"></i>
+                </button>
+            </div>
+        </div>
+    </section>
+{% endmacro %}
+
+{% import _self as rel_ui %}
+{% set rail = ws.right_rail|default({}) %}
+{% set tasks = rail.upcoming_tasks|default([]) %}
+{% set relation_blocks = ws.module_relation_blocks|default(ws.pinned_relation_cards|default([])) %}
+{% set hidden_blocks = ws.hidden_blocks|default([]) %}
+{% set expanded_blocks = ws.expanded_blocks|default([]) %}
+{% set mod_name = module.name|default(ws.module_name|default('')) %}
+{% set cal_deep_href = (current_base and not (rail.calendar_deep_url|default('/calendar') starts with current_base))
+    ? (current_base ~ rail.calendar_deep_url|default('/calendar'))
+    : rail.calendar_deep_url|default('/calendar') %}
+{% set lbl_toggle = 'r360_toggle_block'|trans('app')|default('Collapse / expand block') %}
+{% set render_ctx = {
+    'base': current_base,
+    'mod_name': mod_name,
+    'record_id': record_id,
+    'lbl_settings': 'r360_block_settings'|trans('app')|default('Related block settings'),
+    'lbl_toggle': lbl_toggle,
+    'lbl_empty': 'r360_empty_relations_title'|trans('app')|default('No related records yet'),
+    'lbl_empty_filtered': 'r360_empty_filtered_block'|trans('app')|default('No records match the active filter.'),
+    'lbl_show_all': 'r360_show_all'|trans('app')|default('Show all')
+} %}
+
+{# 1. Interactive Stage-Driven Checklist Block at the Top of the Right Column #}
+{{ include('engine/record_360/_checklist_right_block.twig', {
+    'has_checklist': has_checklist|default(false),
+    'checklist_state': checklist_state|default(null),
+    'hidden_blocks': hidden_blocks,
+    'expanded_blocks': expanded_blocks,
+    'mod_name': mod_name,
+    'record_id': record_id,
+    'lbl_toggle': lbl_toggle
+}, with_context = false) }}
+
+{# 2. Calendar Block (Circular Count Right After Title, Default-Collapsed & Single-Row) #}
+{% if 'system:upcoming_tasks' not in hidden_blocks %}
+    {% set cal_expanded = 'system:upcoming_tasks' in expanded_blocks %}
+    {% set cal_cnt_cls = tasks|length == 0 ? 'engine-r360-count-circle--zero' : 'engine-r360-count-circle--spotlight' %}
+    <section class="card shadow-sm border-secondary-subtle engine-r360-rel-block"
+             data-r360-block-key="system:upcoming_tasks">
+        <div class="card-header engine-r360-rel-hdr d-flex align-items-center justify-content-between gap-1.5{{
+            not cal_expanded ? ' border-bottom-0' : '' }}">
+            <div class="d-flex align-items-center gap-1.5 min-w-0 flex-grow-1 cursor-pointer js-r360-collapse-trigger"
+                 data-block-key="system:upcoming_tasks">
+                <span class="engine-r360-block-icon engine-r360-block-icon--sm bg-warning-lt text-warning"
+                      aria-hidden="true">
+                    <i class="bi bi-calendar2-check"></i>
+                </span>
+                <h2 class="m-0 fw-semibold text-body text-truncate engine-r360-rel-title">
+                    {{ 'r360_next_steps_title'|trans('app')|default('Calendar') }}
+                </h2>
+                <span class="engine-r360-count-circle {{ cal_cnt_cls }}">{{ tasks|length }}</span>
+            </div>
+            <div class="d-flex align-items-center gap-0.5 flex-shrink-0">
+                {% if rail.can_schedule|default(false) %}
+                    {% set cal_add_url = current_base ~ '/calendar/create?modal=1&source_module='
+                        ~ (mod_name|url_encode) ~ '&source_id=' ~ (record_id|url_encode) %}
+                    <button type="button"
+                            class="btn btn-icon btn-xs btn-ghost-primary js-r360-open-modal"
+                            data-modal-url="{{ cal_add_url|e('html_attr') }}"
+                            data-target-module="calendar"
+                            data-prefill-field="{{ rail.schedule_prefill_field
+                                |default('related_party_ref')|e('html_attr') }}"
+                            data-prefill-value="{{ rail.schedule_prefill_value|default('')|e('html_attr') }}"
+                            title="{{ 'r360_schedule_activity'|trans('app')|default('Schedule Activity') }}"
+                            aria-label="{{ 'r360_schedule_activity'|trans('app')|default('Schedule Activity') }}">
+                        <i class="bi bi-plus-lg" aria-hidden="true"></i>
+                    </button>
+                {% endif %}
+                <a href="{{ cal_deep_href|e('html_attr') }}"
+                   class="btn btn-xs btn-icon btn-ghost-secondary"
+                   title="{{ 'r360_open_calendar'|trans('app')|default('Open in Calendar') }}"
+                   aria-label="{{ 'r360_open_calendar'|trans('app')|default('Open in Calendar') }}">
+                    <i class="bi bi-box-arrow-up-right" aria-hidden="true"></i>
+                </a>
+                <button type="button"
+                        class="btn btn-icon btn-xs btn-ghost-secondary js-r360-collapse-btn"
+                        data-block-key="system:upcoming_tasks"
+                        aria-expanded="{{ cal_expanded ? 'true' : 'false' }}"
+                        title="{{ lbl_toggle|e('html_attr') }}"
+                        aria-label="{{ lbl_toggle|e('html_attr') }}">
+                    <i class="bi {{ cal_expanded ? 'bi-chevron-up' : 'bi-chevron-down' }}" aria-hidden="true"></i>
+                </button>
+            </div>
+        </div>
+
+        <div class="js-r360-block-body{{ not cal_expanded ? ' d-none' : '' }}"
+             data-block-body="system:upcoming_tasks">
+            {% if tasks|length > 0 %}
+                <div class="card-body p-0 divide-y">
+                    {% for task in tasks %}
+                        {% set t_url = (current_base and not (task.url starts with current_base))
+                            ? (current_base ~ task.url) : task.url %}
+                        <div class="engine-r360-single-row-item"
+                             data-r360-task-row="{{ task.id|e('html_attr') }}">
+                            <div class="d-flex align-items-center gap-1.5 min-w-0 flex-grow-1">
+                                {% if task.target_module == 'calendar' %}
+                                    <button type="button"
+                                            class="btn btn-xs btn-icon btn-ghost-success p-0 engine-r360-task-check"
+                                            data-r360-complete-event="{{ task.id|e('html_attr') }}"
+                                            title="{{ 'r360_mark_done'|trans('app')|default('Mark as completed') }}"
+                                            aria-label="{{ 'r360_mark_done'|trans('app')
+                                                |default('Mark as completed') }}">
+                                        <i class="bi bi-circle" aria-hidden="true"></i>
+                                    </button>
+                                {% endif %}
+                                <a href="{{ t_url|e('html_attr') }}"
+                                   class="engine-r360-row-primary fw-medium text-body text-decoration-none
+                                          text-truncate">
+                                    {{ task.title|e('html') }}
+                                </a>
+                            </div>
+                            {% if task.date != '' %}
+                                <span class="badge {{ task.is_overdue
+                                    ? 'bg-danger-subtle text-danger-emphasis'
+                                    : 'bg-secondary-subtle text-secondary-emphasis' }}
+                                    font-monospace engine-r360-row-badge flex-shrink-0">
+                                    {{ task.date|slice(0, 16)|e('html') }}
+                                </span>
+                            {% endif %}
+                        </div>
+                    {% endfor %}
+                </div>
+            {% else %}
+                <div class="px-2.5 py-2 text-body-secondary fs-xs">
+                    {{ 'r360_no_upcoming_tasks'|trans('app')|default('No open tasks scheduled.') }}
+                </div>
+            {% endif %}
+        </div>
+    </section>
+{% endif %}
+
+{# 3. Immediate Related Module Blocks & Optional "More (N)" Overflow Section #}
+{% set immediate_blocks = [] %}
+{% set overflow_blocks = [] %}
+{% for rel in relation_blocks %}
+    {% if rel.is_overflow|default(false) %}
+        {% set overflow_blocks = overflow_blocks|merge([rel]) %}
+    {% else %}
+        {% set immediate_blocks = immediate_blocks|merge([rel]) %}
+    {% endif %}
+{% endfor %}
+
+{% for rel in immediate_blocks %}
+    {{ rel_ui.render_rel_card(rel, render_ctx) }}
+{% endfor %}
+
+{% if overflow_blocks|length > 0 %}
+    {% set lbl_more = 'r360_more_relations'|trans('app')|default('More') %}
+    {% set lbl_less = 'r360_show_less_relations'|trans('app')|default('Show less') %}
+    <div class="engine-r360-more-section">
+        <button type="button"
+                class="btn btn-xs btn-ghost-secondary w-100 d-flex align-items-center justify-content-center gap-1.5
+                       py-1 engine-r360-more-btn js-r360-more-toggle"
+                aria-expanded="false"
+                data-more-count="{{ overflow_blocks|length }}"
+                data-label-more="{{ lbl_more|e('html_attr') }}"
+                data-label-less="{{ lbl_less|e('html_attr') }}">
+            <i class="bi bi-chevron-down js-r360-more-icon" aria-hidden="true"></i>
+            <span class="js-r360-more-text">{{ lbl_more|e('html') }} ({{ overflow_blocks|length }})</span>
+        </button>
+        <div class="engine-r360-relations-stack mt-1.5 d-none js-r360-more-container">
+            {% for rel in overflow_blocks %}
+                {{ rel_ui.render_rel_card(rel, render_ctx) }}
+            {% endfor %}
+        </div>
+    </div>
+{% endif %}
+
+{% if ws.hx_oob|default(false) %}
+    <div class="engine-r360-kpi-value fw-bold text-body"
+         id="r360-kpi-val-{{ record_id|e('html_attr') }}-actions"
+         hx-swap-oob="true">{{ ws.oob_open_actions_count|default(tasks|length) }}</div>
+    <div class="engine-r360-kpi-value fw-bold text-body"
+         id="r360-kpi-val-{{ record_id|e('html_attr') }}-linked"
+         hx-swap-oob="true">{{ ws.oob_linked_count|default(0) }}</div>
+{% endif %}

@@ -30,7 +30,7 @@ final readonly class DockerStackTemplateGenerator
 
     /** @var list<string> Application code & runtime directories shared with host for Panel ZIP self-updates. */
     private const array SHARED_CODE_DIRS = [
-        'bin', 'config', 'database', 'licenses', 'profiles', 'public', 'resources', 'runtime', 'src', 'vendor',
+        'bin', 'config', 'licenses', 'profiles', 'public', 'resources', 'runtime', 'src', 'vendor',
     ];
 
     private DockerTierManifestResolver $tierResolver;
